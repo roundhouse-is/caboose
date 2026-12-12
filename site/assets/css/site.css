@@ -362,6 +362,26 @@ footer { border-top: 2px solid var(--text); font-size: 1rem; }
 .foot p:first-child { flex-wrap: nowrap; gap: 12px; }
 .foot a { display: inline-flex; align-items: center; min-height: 48px; }
 
+/* A page of text, such as the privacy policy. */
+.policy { max-width: 820px; overflow-wrap: break-word; display: grid; gap: 16px; padding-top: clamp(40px, 6vw, 72px); padding-bottom: 96px; }
+.policy > * { min-width: 0; }
+.policy h1 { font-size: clamp(52px, 8vw, 84px); }
+.policy h2 { margin-top: 40px; font-size: clamp(32px, 4vw, 40px); }
+.policy h3 { margin-top: 16px; font-size: 20px; line-height: 1.3; color: var(--text); }
+.policy ul { display: grid; gap: 10px; list-style: disc; padding-left: 22px; }
+.policy li::marker { color: var(--brand); }
+.policy .notice { padding: 12px 16px; border: 2px solid var(--amber); border-radius: 14px; color: var(--text); font-weight: 600; }
+.policy table { width: 100%; border-collapse: collapse; }
+.policy th, .policy td { padding: 14px 24px 14px 0; border-top: 2px solid var(--line); text-align: left; vertical-align: top; }
+.policy th { border-top: 0; color: var(--text); font-size: 16px; }
+.policy td:first-child { width: 36%; color: var(--text); font-weight: 600; }
+@media (max-width: 600px) {
+  .policy thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .policy tr, .policy td { display: block; }
+  .policy tr { padding: 14px 0; border-top: 2px solid var(--line); }
+  .policy td, .policy td:first-child { width: auto; padding: 0; border: 0; }
+}
+
 .lost main { display: grid; gap: 24px; padding-top: 80px; padding-bottom: 120px; }
 
 /* Step switching. A browser without :has() shows every part in turn. */

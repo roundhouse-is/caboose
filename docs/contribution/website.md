@@ -13,6 +13,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 | Path | Holds |
 |---|---|
 | `site/index.html`, `site/404.html` | The page and the not-found page |
+| `site/privacy/index.html` | The [privacy policy](#the-privacy-policy) of both apps and of this website |
 | `site/assets/css/site.css` | Colours, type, layout and the demos |
 | `site/assets/fonts/` | Archivo and JetBrains Mono subsets with their OFL licences |
 | `site/brand/` | The mark, lockups, avatar, icons and social cards, with their sources. Its `README.md` says which file is for what |
@@ -31,6 +32,18 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 ## The one action
 
 `SITE_DOWNLOAD_URL` in the `Makefile` is where every "Get Caboose" button leads: the latest GitHub release. The APK people download there is the `play` flavor: Play Protect stops the `full` one, see [Build flavors](../architecture/build-flavors.md). The page says that Android asks once to allow installs from the browser, and that the app does not update itself.
+
+## The privacy policy
+
+The policy is served at `/privacy/` and linked in the footer, and the Android app links to it in Settings under About. It is a draft: it says so at the top, asks search engines to leave it out, and has a placeholder for its date.
+
+| To publish | Change |
+|---|---|
+| The date | `SITE_PRIVACY_DATE` in the `Makefile` |
+| The draft marks | Remove the `robots` line and the paragraph with the class `notice`, and add `/privacy/` to `sitemap.xml` |
+| The contact address | `SITE_CONTACT` in the `Makefile`. The app has its own default for reports, see [Address for reports](../usage/build-and-run.md#address-for-reports) |
+
+Every sentence in it is a fact of the code of both apps. A change that makes something leave the phone, keeps something new or asks for a permission changes the policy in the same pull request, and the [answers for the stores](../reference/store-privacy-answers.md) with it. It makes no promise that the code does not keep, and does not call the app audited or certified.
 
 ## The demos
 
@@ -80,8 +93,8 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 - The choices of a server have the words of [the first page](../design/hosted-providers.md#the-first-page) of the app. Roundhouse is marked as recommended and stands beside the person's own computer, in a card of the same size.
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
 - Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the page.
-- Mail names only the app password, and Google Drive backup is named with its limit. Google sign-in works for a test list of accounts.
-- While nobody can download the iPhone app, the page only says that it is being built. It gives no date, shows no iPhone screen and names none of its features.
+- Mail names only the app password, which is how a new Gmail account is added. Google Drive backup is named with its limit: its sign-in works for a test list of accounts.
+- While nobody can download the iPhone app, the page only says that it is being built. It gives no date, shows no iPhone screen and names none of its features. The privacy policy covers the iPhone app.
 
 ## Fonts
 

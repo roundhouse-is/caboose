@@ -1,0 +1,92 @@
+---
+type: Reference
+title: Privacy answers for the stores
+description: The answers for the Data safety form of Google Play and the App Privacy section of the App Store, each with the reason in the code.
+status: draft
+tags: [privacy, play, app-store, policy]
+---
+
+# Privacy answers for the stores
+
+These answers come from the same facts as the privacy policy on the website (`site/privacy/index.html`, see [The website](../contribution/website.md#the-privacy-policy)). When one changes, the other changes too. The store pages were read on 12 December 2026. This is a reading of them, not a ruling.
+
+## What the two stores mean
+
+| | Google Play [1] | App Store [2] |
+|---|---|---|
+| Collected | Data that leaves the device, to anybody | Data that leaves the device so that the developer or a partner can access it for longer than the request needs |
+| Shared | Data passed to a third party. Not counted: what the user starts or agrees to after a clear notice | No separate answer |
+| Not counted | Data that stays on the phone, and data that only sender and receiver can read | Data that stays on the phone |
+
+Caboose has no server of its maker. Its maker receives nothing but mails that people send themselves. Data still leaves the phone, to the AI server the person set up, and that counts as collected for Google.
+
+## Google Play: Data safety
+
+The answers are for the `play` flavor.
+
+| Question | Answer |
+|---|---|
+| Does the app collect or share user data | Yes, it collects. It does not share: each transfer goes to a service the person set up, or follows a request of theirs |
+| Is all of it encrypted in transit | No. The app allows `http://` for a server at home, so "Yes" would be untrue |
+| Can people ask for their data to be deleted | There is nothing at the maker to delete. Data on the phone is deleted in the app. Choose "No" unless the form offers this case |
+| Account creation | The app has none |
+
+| Data type | When it leaves the phone | Goes to |
+|---|---|---|
+| Other in-app messages | Every message in a chat | AI server |
+| Emails | When Caboose reads a mail or a mail rule judges one | AI server. Sent mail goes to the mail provider |
+| Email address | Signing in to mail or Google Drive | Mail provider, Google |
+| Photos | A photo added to a chat, a camera frame in Live | AI server |
+| Voice or sound recordings | Live, and speaking a message | The server with the speech job |
+| Files and docs | A file added to a chat, a backup to Google Drive | AI server, Google |
+| Calendar events | When a question needs them | AI server |
+| Approximate and precise location | When a question needs it, and the address lookup of Android | AI server, the address service (Google on most phones) |
+| Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
+| Other user-generated content | Instructions, memories and skills in the prompt | AI server |
+| Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device | |
+| Crash logs, diagnostics | Not collected by the app. See the WebView below | |
+| Contacts, SMS, call log, health, payment | Not collected | |
+
+For each type that is collected: the purpose is app functionality, it is optional, it is not for advertising or analytics, and it is not only kept for the moment, because the AI server decides that.
+
+The WebView of Android can send diagnostic data to Google if the person allowed that for the phone, and it checks addresses with Safe Browsing [3]. The app turns neither off. `android.webkit.WebView.MetricsOptOut` in the manifest would end the first.
+
+The `full` flavor is not on Google Play. There, text of allowed notifications and of the screen also goes to the AI server.
+
+## App Store: App Privacy
+
+| Question | Answer |
+|---|---|
+| Is data collected | "Data Not Collected" fits if the AI server, which the person picks and whose terms they accept, is not a partner of the maker. This is the one point that needs a decision, because the server may keep what it gets |
+| Otherwise | Photos or Videos, Audio Data, Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
+| Tracking | No |
+
+The safe choice is the second row. Declaring more than needed does no harm, and a wrong "not collected" can end in a rejection.
+
+The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The setup of the iPhone app asks for the address of a server, so the person picks it. It does not yet say in words what goes there.
+
+| Missing in the iPhone app | Why it matters |
+|---|---|
+| A privacy manifest, `PrivacyInfo.xcprivacy` | The app uses `UserDefaults`, which Apple lists among the calls that need a stated reason |
+| A link to the privacy policy in Settings | Rule 5.1.1 wants it in the app as well as in App Store Connect [4] |
+
+## What the stores ask of the maker
+
+| | Google Play | App Store |
+|---|---|---|
+| Privacy policy | A public address that is no PDF, linked in the Play Console and in the app. It names the app or the developer and a point of contact [5] | An address in App Store Connect and a link in the app [4] |
+| Postal address | Not in the policy. A personal developer account has to give a legal address. Google shows the name, the country and the mail address, and the full address only for an account that earns money on Google Play [6] | Not in the policy. Someone who counts as a trader in the EU has to give an address, a phone number and a mail address, which the store shows. Others state that they are not a trader [7] |
+
+## What differs on the iPhone
+
+The iPhone app has no mail, backup, location, camera, timetable, skills or Nowledge Mem. It reads and adds calendar events and adds reminders and alarms. Settings, with the address of the server and the instructions, can be in the phone's own backup. Chats, memories, pictures, connections and keys are not.
+
+## Sources
+
+1. [Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469)
+2. [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+3. [Manage WebView objects](https://developer.android.com/guide/webapps/managing-webview)
+4. [App Review Guidelines, 5.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)
+5. [User Data](https://support.google.com/googleplay/android-developer/answer/10144311)
+6. [Information shown about developers](https://support.google.com/googleplay/android-developer/answer/13628312)
+7. [Trader requirements in the EU](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)
