@@ -65,10 +65,7 @@ The safe choice is the second row. Declaring more than needed does no harm, and 
 
 The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The setup of the iPhone app asks for the address of a server, so the person picks it. It does not yet say in words what goes there.
 
-| Missing in the iPhone app | Why it matters |
-|---|---|
-| A privacy manifest, `PrivacyInfo.xcprivacy` | The app uses `UserDefaults`, which Apple lists among the calls that need a stated reason |
-| A link to the privacy policy in Settings | Rule 5.1.1 wants it in the app as well as in App Store Connect [4] |
+The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to the privacy policy in Settings, which rule 5.1.1 wants [4]. The manifest says that nothing is collected. If the second row above is declared, the manifest has to say the same.
 
 ## What the stores ask of the maker
 
