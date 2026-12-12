@@ -35,6 +35,8 @@ One set of texts is used for every country, although the rule for the United Sta
 | Tracking | No, and no domains | |
 | Data that is collected | None | Apple means data that the maker of the app or a partner can read for longer than a request needs. The makers of Caboose get nothing |
 
+The privacy policy opens from About in Settings. Guideline 5.1.1(i) asks for the link inside the app too.
+
 ## Open before a release
 
 | Item | Why |

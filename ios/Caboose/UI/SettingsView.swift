@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    /// Apple asks for the policy inside the app as well as on the page in the store.
+    static let privacy = URL(string: "https://caboose.roundhouse.is/privacy/")!
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var signOut = false
@@ -54,6 +56,7 @@ struct SettingsView: View {
                             valueRow("Last answer", l.model)
                             valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
                         }
+                        Link("Privacy policy", destination: Self.privacy).voice(.body, Ink.redText)
                     } header: { head("About") }
                 }
                 .listRowBackground(Ink.surface)
