@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,11 +21,16 @@ internal fun diagnostics(t: TurnStats): List<Pair<String, String>> = listOf(
     "Tools offered" to "${t.tools}, ${t.tier.name.lowercase()} set, picked by ${t.plan}",
 )
 
+/** The address of `site/privacy/index.html`. Google Play wants the policy linked in the app too. */
+internal const val PRIVACY_URL = "https://caboose.roundhouse.is/privacy/"
+
 /** Settings, About: the version, what the server offers, and the figures of the last answer. */
 @Composable
 fun AboutSection(caps: CapsReport) {
+    val ctx = LocalContext.current
     Text("Caboose ${BuildConfig.VERSION_NAME}", style = T.bold, color = C.text)
     Text("Chats, memory and files are stored on this phone only.", style = T.small, color = C.text2)
+    TextAction("Privacy policy") { browse(ctx, PRIVACY_URL) }
     Section("Your server", modifier = Modifier.padding(top = 14.dp))
     caps.lines().forEach { Text(it, style = T.small, color = C.text2) }
     val last by Telemetry.last.collectAsStateWithLifecycle()
