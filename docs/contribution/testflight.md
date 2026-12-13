@@ -8,12 +8,12 @@ tags: [contribution, ios, release]
 
 # Send the iPhone app to TestFlight
 
-The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboose" alone was taken. Nobody has installed a build from TestFlight on a real iPhone yet.
+The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboose" alone was taken. People join through the public link of the group "Friends & Family", which works once Apple has let a build through. A new build reaches them only after a maintainer adds it to the group in App Store Connect. Nobody has installed a build from TestFlight on a real iPhone yet.
 
-| Build | Sent | Made from | What Apple said |
+| Build | Sent | Last change to the app in it | What Apple said |
 |---|---|---|---|
-| 0.1.0 (1) | 13 December 2026 | `32e95de0` | No errors and no warnings. Ready for testing |
-| 0.1.0 (2) | 13 December 2026 | `a0791220` | No errors and no warnings. Ready for testing |
+| 0.1.0 (1) | 13 December 2026 | "archive the app for TestFlight" | No errors and no warnings. Ready for testing |
+| 0.1.0 (2) | 13 December 2026 | "say what the example asks about" | No errors and no warnings. Sent to the review for outside testers the same day |
 
 ## Once, at Apple
 
@@ -46,7 +46,7 @@ Nobody signs in to Xcode, and no certificate has to be in a keychain. So it also
 
 Look at the exported file before the upload. `codesign -d --entitlements -` has to show the app group for the app and for `PlugIns/Share.appex`.
 
-The version comes from `ios/project.yml` and is raised by the [release pull request](releases.md). The build number in the project stays 1. `ios/store.plist` leaves it to Xcode, which manages the number at each upload. Add each build to the table at the top, with its commit.
+The version comes from `ios/project.yml` and is raised by the [release pull request](releases.md). The build number in the project stays 1. `ios/store.plist` leaves it to Xcode, which manages the number at each upload. Add a build that was sent by hand to the table at the top. The one of a release is made from its tag.
 
 After some minutes the build is under TestFlight.
 
