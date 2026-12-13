@@ -60,7 +60,10 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     static let openRouter = Service(
         id: "openrouter", name: "OpenRouter", real: "https://openrouter.ai/api", paths: [.images: "/v1/images"],
         // Without the question the list leaves out every model that does not write text.
-        list: "/v1/models?output_modalities=all", pictures: "/v1/images/models", edits: "/v1/images", auto: "openrouter/auto", openList: true)
+        list: "/v1/models?output_modalities=all", pictures: "/v1/images/models", edits: "/v1/images", auto: "openrouter/auto", openList: true, plan: KeyPlan(
+            cost: ["You pay OpenRouter for what you use. Caboose takes nothing.", "One message can take several requests. Caboose shows what an answer cost when OpenRouter says so."],
+            data: ["Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model.", "Settings in your OpenRouter account decide whether these companies may learn from them."],
+            site: "openrouter.ai", way: "Keys"))
 
     /// Plans people already pay for, reached with a key, in the order they are shown.
     static let plans = [

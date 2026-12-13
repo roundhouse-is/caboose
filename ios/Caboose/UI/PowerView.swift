@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pages that lead to a server: one question, the page behind the answer, and what works now.
 enum PowerPage: Hashable {
-    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), ready
+    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), ready
 
     /// Where the key or the sign-in of a server is renewed.
     static func again(_ url: String) -> PowerPage {
@@ -40,9 +40,10 @@ struct PowerPages: View {
         case .example: ExampleView { path = [.choose] }
         case .home: HomeView(done: ready)
         case .roundhouse, .address: ConnectView(kind: page, change: change, done: ready)
-        case .openRouter: OpenRouterView(done: ready)
+        case .openRouter: OpenRouterView(done: ready) { path.append(.key(Service.openRouter.id)) }
         case .plans: PlansView { path.append(.plan($0)) }
         case .plan(let id): if let s = Service.of(id) { PlanKeyView(service: s, done: ready) }
+        case .key(let id): if let s = Service.of(id) { PlanKeyView(service: s, made: true, done: ready) }
         case .ready: ReadyView(change: change, close: close)
         }
     }
@@ -130,6 +131,11 @@ private struct Facts: View {
     }
 }
 
+private struct LeavesFacts: View {
+    let service: Service
+    var body: some View { Facts(title: "What leaves the iPhone", lines: (service.plan?.data ?? []) + ["Your saved chats, your memory and the key stay on this iPhone."]) }
+}
+
 /// Numbered, because the person leaves the app between two of them.
 struct NumberedStep<Content: View>: View {
     let number: Int, title: String
@@ -172,7 +178,7 @@ struct PasteWords: View {
 
 /// What it costs and who gets the messages, then the browser, then back.
 private struct OpenRouterView: View {
-    let done: () -> Void
+    let done: () -> Void, hasKey: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.dynamicTypeSize) private var size
@@ -191,7 +197,11 @@ private struct OpenRouterView: View {
             }
         } foot: {
             switch flow?.state ?? .idle {
-            case .idle: Button("Agree and go to OpenRouter") { begin() }.buttonStyle(MainButton())
+            case .idle:
+                VStack(spacing: 2) {
+                    Button("Agree and go to OpenRouter") { begin() }.buttonStyle(MainButton())
+                    Button("I have a key") { hasKey() }.buttonStyle(WordButton(color: Ink.soft))
+                }
             case .failed:
                 VStack(spacing: 2) {
                     Button("Try again") { begin() }.buttonStyle(MainButton())
@@ -210,14 +220,14 @@ private struct OpenRouterView: View {
     }
     @ViewBuilder private var about: some View {
         Text("OpenRouter is a company that passes your messages to many AI models. You use your own account there.").voice(.body, Ink.soft)
-        Facts(title: "What it costs", lines: ["You pay OpenRouter for what you use. Caboose takes nothing.", "One message can take several requests. Caboose shows what an answer cost when OpenRouter says so."])
+        Facts(title: "What it costs", lines: Service.openRouter.plan?.cost ?? [])
         Stencil("Stop Caboose at", Ink.soft)
         // The system's segments do not grow with the text.
         if size.isAccessibilitySize { Wrap { ForEach(OpenRouter.limits, id: \.self) { n in Chip(text: "$\(n)", on: n == limit) { limit = n } } } } else {
             Picker("Stop Caboose at", selection: $limit) { ForEach(OpenRouter.limits, id: \.self) { Text("$\($0)").tag($0) } }.pickerStyle(.segmented)
         }
         Text("This fills in the limit on OpenRouter's page. You can change it there, also later.").voice(.small, Ink.soft)
-        Facts(title: "What leaves the iPhone", lines: ["Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model.", "Settings in your OpenRouter account decide whether these companies may learn from them.", "Your saved chats, your memory and the key stay on this iPhone."])
+        LeavesFacts(service: .openRouter)
     }
     @ViewBuilder private var code: some View {
         Text("Paste the code that OpenRouter showed you.").voice(.body, Ink.soft)
@@ -257,6 +267,8 @@ private struct PlansView: View {
 /// A service with a key to fetch: what it costs, its page, paste, check.
 private struct PlanKeyView: View {
     let service: Service
+    /// The person has a key already, so there is none to make.
+    var made = false
     let done: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var open
@@ -278,12 +290,12 @@ private struct PlanKeyView: View {
 
     var body: some View {
         SetupPage(title: service.name) {
-            if agreed { steps } else {
+            if made { bring; LeavesFacts(service: service) } else if agreed { steps } else {
                 Facts(title: "What it costs", lines: plan.cost)
-                Facts(title: "What leaves the iPhone", lines: plan.data + ["Your saved chats, your memory and the key stay on this iPhone."])
+                LeavesFacts(service: service)
             }
         } foot: {
-            if !agreed { Button(plan.page != nil ? "Agree and open \(type.isAccessibilitySize ? service.name : plan.site)" : "Agree and go on") { agreed = true; if let p = plan.page { open(p) } }.buttonStyle(MainButton()) }
+            if !agreed, !made { Button(plan.page != nil ? "Agree and open \(type.isAccessibilitySize ? service.name : plan.site)" : "Agree and go on") { agreed = true; if let p = plan.page { open(p) } }.buttonStyle(MainButton()) }
             else if list != nil { Button("Continue", action: keep).buttonStyle(MainButton()).disabled(asks && chat.isEmpty) }
         }
         .onChange(of: key) { if !key.isEmpty { found = nil; note = nil } }
@@ -294,12 +306,21 @@ private struct PlanKeyView: View {
             Text(plan.page != nil ? "On \(plan.site), sign in and make a new key, under \(plan.way). Then copy it." : "In your browser, open \(plan.site) and sign in. Go to \(plan.way). Make a new key, then copy it.").voice(.small, Ink.soft)
             if let p = plan.page { Button("Open \(plan.site)") { open(p) }.buttonStyle(OutlineButton()) }
         }
-        NumberedStep(number: 2, title: "Bring it here") {
-            Text("A key works like a password. It stays in the Keychain of this iPhone.").voice(.small, Ink.soft)
-            PasteWords { t in let k = t.trimmingCharacters(in: .whitespacesAndNewlines); if Pasted.looksLikeKey(k) { check(k) } else { found = nil; note = "Copy it again at \(plan.site)." } }.disabled(busy)
-            KeyField(text: $key, hint: "Or type it here", label: "Key") { check(key) }
-            if !key.isEmpty, found == nil { Button(busy ? "Checking" : "Check this key") { check(key) }.buttonStyle(OutlineButton()).disabled(busy) }
-        }
+        NumberedStep(number: 2, title: "Bring it here") { field }
+        result
+    }
+    @ViewBuilder private var bring: some View {
+        Text("Copy a key from \(plan.site), under \(plan.way).").voice(.body, Ink.soft)
+        field
+        result
+    }
+    @ViewBuilder private var field: some View {
+        Text("A key works like a password. It stays in the Keychain of this iPhone.").voice(.small, Ink.soft)
+        PasteWords { t in let k = t.trimmingCharacters(in: .whitespacesAndNewlines); if Pasted.looksLikeKey(k) { check(k) } else { found = nil; note = "Copy it again at \(plan.site)." } }.disabled(busy)
+        KeyField(text: $key, hint: "Or type it here", label: "Key") { check(key) }
+        if !key.isEmpty, found == nil { Button(busy ? "Checking" : "Check this key") { check(key) }.buttonStyle(OutlineButton()).disabled(busy) }
+    }
+    @ViewBuilder private var result: some View {
         if let note { NoteCard(color: Ink.red, title: "That does not look like a key", line: note) }
         if let found {
             switch found {

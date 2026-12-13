@@ -119,6 +119,7 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 ```
 Setup ── Welcome, Do you have an AI server?
   ├─ No, or I am not sure ── OpenRouter: cost, limit, sign-in page   pushed, then the sheet of iOS
+  │    └─ I have a key ── paste it, what leaves the iPhone          pushed
   ├─ Yes, Roundhouse; Type an address ── address and key             pushed
   ├─ Yes, on my computer ── let the iPhone in, its address           pushed
   ├─ I have an AI plan already ── a plan, its key                    pushed

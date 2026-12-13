@@ -47,6 +47,23 @@ final class PowerUITests: ScreenTest {
         app.buttons["Cancel"].tap()
         XCTAssert(app.buttons["Try again"].waitForExistence(timeout: patience))
     }
+    private func keyForOpenRouter() {
+        openRouter()
+        start()
+        tap("No, or I am not sure")
+        tap("I have a key")
+        seen("Copy a key from openrouter.ai, under Keys.")
+        seen("Your saved chats, your memory and the key stay on this iPhone.")
+        let key = app.secureTextFields["Key"]
+        key.tap(); key.typeText("sk-or-stand-in-0123456789\n")
+        seen("The key works")
+        tap("Continue")
+        seen("Caboose uses OpenRouter.")
+    }
+    func testAKeyThatIsThereIsEnough() {
+        keyForOpenRouter()
+        XCTAssertFalse(server.paths.contains("/openrouter/v1/auth/keys"))
+    }
     func testClosingTheSignInPageChangesNothing() {
         openRouter()
         server.on("/auth") { _ in StandIn.Reply(type: "text/html", pieces: [Data("<h1>Agree?</h1>".utf8)]) }

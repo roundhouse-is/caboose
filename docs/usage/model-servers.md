@@ -74,7 +74,7 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 
 | Choice | What you do |
 |---|---|
-| **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back |
+| **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back. On iPhone, **I have a key** takes one you made there yourself |
 | **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
 | **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
 | **I have an AI plan already** | Mammouth, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
