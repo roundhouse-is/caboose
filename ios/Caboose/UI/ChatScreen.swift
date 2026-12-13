@@ -10,6 +10,7 @@ struct ChatScreen: View {
     @State private var live: LiveModel?
     @State private var picture: Entry?
     @State private var settings = false
+    @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
     @State private var follows = true
@@ -161,12 +162,13 @@ struct ChatScreen: View {
                     if !older.isEmpty { LazyVStack(alignment: .leading, spacing: 20) { rows(older) } }
                     if !chat.entries.isEmpty { VStack(alignment: .leading, spacing: 20) { rows(chat.entries.suffix(Self.ready)) } }
                     // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
-                    if chat.busy { running }
+                    if chat.busy { running.environment(\.partUse, nil) }
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 16)
             }
             .scrollPosition($position)
+            .picksParts("Ask about this", parts) { chat.ask(about: $0) }
             // The position knows no rows. It would hold on to one when those above it grow, and lose the margin and the end.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
@@ -269,6 +271,7 @@ private struct Composer: View {
             if chat.mode == .image, !chat.photos.isEmpty { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
+                if chat.mode != .image { PartRow(part: $chat.part) }
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
@@ -297,6 +300,7 @@ private struct Composer: View {
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .padding(.top, 4).background(Ink.ground)
+        .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text } }
         .onChange(of: picks) {
             guard !picks.isEmpty else { return }

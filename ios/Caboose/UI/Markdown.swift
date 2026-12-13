@@ -229,7 +229,7 @@ struct MarkdownView: View {
     var body: some View {
         Group { if page == nil { VStack(alignment: .leading, spacing: 10) { rows } } else { LazyVStack(alignment: .leading, spacing: 10) { rows } } }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(Ink.text).textSelection(.enabled)
+        .foregroundStyle(Ink.text)
         // A link is never followed on sight: the whole address comes first.
         .environment(\.openURL, OpenURLAction { u in
             if u.absoluteString.hasPrefix(PastChats.scheme) { gone = router?.open(ref: String(u.absoluteString.dropFirst(PastChats.scheme.count))) != true } else { opening = u; asks = true }
@@ -245,7 +245,7 @@ struct MarkdownView: View {
             defer { if case .item(_, let t, _) = b, Markdown.box(t) != nil { boxes += 1 } }
             return (b, boxes)
         }
-        return ForEach(all.indices, id: \.self) { row(all[$0].0, box: all[$0].1) }
+        return ForEach(all.indices, id: \.self) { i in row(all[i].0, box: all[i].1).part(i) { [text] in Parts.of(Markdown.blocks(text)) } }
     }
     @ViewBuilder private func row(_ b: Block, box n: Int) -> some View {
         switch b {

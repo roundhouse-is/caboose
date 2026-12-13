@@ -46,6 +46,19 @@ final class DocumentUITests: ScreenTest {
         XCTAssertEqual(server.paths.filter { $0 == "/pots.png" }.count, 1)
     }
 
+    func testAPartOfADocumentIsChanged() {
+        server.add(call(##"{"name":"Trip","text":"# Trip\n\nTwo nights by the lake.\n\nBring a stove."}"##), .words("The plan is there."),
+                   call(#"{"name":"Trip","change":[{"find":"Two nights","put":"Three nights"}]}"#), .words("Three nights now."))
+        open()
+        sleep(3); say("Plan the trip"); seen("The plan is there.")
+        tap("Document. Trip"); seen("Two nights by the lake.")
+        app.staticTexts["Two nights by the lake."].press(forDuration: 1)
+        tap("Change this"); seen("About this part")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("One more night"); app.buttons["Send"].tap(); seen("Three nights by the lake.")
+        XCTAssert(server.chats[2].body.contains("> Two nights by the lake.\\n\\nOne more night"))
+    }
+
     func testADocumentIsReadTickedChangedAndDeleted() {
         server.add(call(##"{"name":"Packing","about":"For two nights","text":"# Packing\n\n- [ ] Tent\n- [ ] Stove"}"##), .words("It has two items."),
                    call(#"{"name":"Packing","change":[{"find":"- [ ] Stove","put":"- [ ] Lamp"}]}"#), .words("The stove is a lamp now."))

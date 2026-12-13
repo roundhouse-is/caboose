@@ -65,6 +65,9 @@ struct DocumentSheet: View {
     @State private var asks = false
     @State private var versions = false
     @State private var shares = false
+    @State private var parts = PartPicker()
+    /// What the next change is about.
+    @State private var part = ""
 
     private struct Page { var doc: Document?, name: String, line: String, kind: DocKind, text: String, version: Int, busy: Bool }
     private var page: Page? {
@@ -123,11 +126,12 @@ struct DocumentSheet: View {
     }
 
     private func content(_ p: Page) -> some View {
-        Group {
+        let changes = p.doc != nil && earlier == nil && chat.writes
+        return Group {
             switch p.kind {
             case .csv: DocumentTable(name: p.name, rows: Csv.rows(p.text))
             case .web: DocumentPage(name: p.name, html: p.text, whole: p.doc != nil, media: chat.store.media)
-            case .text: ScrollView { VStack(alignment: .leading, spacing: 12) { title(p.name); LazyVStack(alignment: .leading, spacing: 0) { ForEach(Array(LongText.lines(p.text, 2_000).enumerated()), id: \.offset) { Text($0.element).voice(.mono).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) } } }.padding(16) }
+            case .text: ScrollView { VStack(alignment: .leading, spacing: 12) { title(p.name); LazyVStack(alignment: .leading, spacing: 0) { ForEach(Array(LongText.lines(p.text, 2_000).enumerated()), id: \.offset) { l in Text(l.element).voice(.mono).part(l.offset) { Parts.of(lines: LongText.lines(p.text, 2_000)) }.frame(maxWidth: .infinity, alignment: .leading) } } }.padding(16) }
             case .markdown:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -138,6 +142,7 @@ struct DocumentSheet: View {
                 }
             }
         }
+        .picksParts(changes ? "Change this" : nil, parts) { part = Quote.clip($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity).grounded()
         .safeAreaInset(edge: .top, spacing: 0) {
             if let n = earlier {
@@ -148,7 +153,7 @@ struct DocumentSheet: View {
                 .padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if let d = p.doc, earlier == nil, chat.writes { AskForChange(chat: chat, doc: d, version: p.version, close: leave) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if changes, let d = p.doc { AskForChange(chat: chat, doc: d, version: p.version, part: $part, close: leave) } }
     }
     /// `d` is nil while the text cannot be changed.
     private func page(of d: Document?) -> MarkdownView.Page {
@@ -190,6 +195,7 @@ private struct DocumentPage: View {
 /// One line that sends to the chat of the document. The answer stands above it in short, with Undo when it changed the text.
 private struct AskForChange: View {
     let chat: ChatModel, doc: Document, version: Int
+    @Binding var part: String
     let close: () -> Void
     @State private var words = ""
     /// The version that was there when the last change was asked for.
@@ -202,6 +208,7 @@ private struct AskForChange: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let before { answer(before) }
+            PartRow(part: $part)
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Ask for a change", text: $words, prompt: prompt("Ask for a change", "Change", type), axis: .vertical).voice(.body).lineLimit(1...(type.isAccessibilitySize ? 3 : 5)).focused($typing).padding(.vertical, 10).padding(.leading, 14)
                     .accessibilityLabel("Ask for a change")
@@ -210,12 +217,13 @@ private struct AskForChange: View {
             .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8).background(Ink.ground).overlay(alignment: .top) { Rule() }
+        .onChange(of: part) { if !part.isEmpty { typing = true } }
     }
     private func send() {
         before = version
         let t = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        words = ""; typing = false
-        chat.submit(t)
+        chat.submit(t, part: part)
+        words = ""; part = ""; typing = false
     }
     private func answer(_ before: Int) -> some View {
         let changed = !chat.busy && version > before, waits = chat.approval != nil
@@ -256,7 +264,7 @@ private struct DocumentTable: View {
             Rule(heavy: true)
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                    Section { ForEach(rows.indices.dropFirst(), id: \.self) { row(rows[$0], widths, strong: false) } } header: { if let head = rows.first { row(head, widths, strong: true) } }
+                    Section { ForEach(rows.indices.dropFirst(), id: \.self) { i in row(rows[i], widths, strong: false).part(i) { Parts.of(lines: rows.map { Parts.table([$0]) }) } } } header: { if let head = rows.first { row(head, widths, strong: true) } }
                 }
             }
             .defaultScrollAnchor(.topLeading)

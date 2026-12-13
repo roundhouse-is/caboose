@@ -119,6 +119,8 @@ Hold a word in an answer to select it and move the handles for more. The bar has
 | An answer that is being written | Not until it is finished. |
 | Cards, steps, pictures and your own messages | Not selectable. Copy under More takes a whole message. |
 
+On iPhone hold a paragraph, a list item or a table of an answer. The whole answer opens with the held part picked. Move the handles, then tap **Ask about this**, or **Copy** in the menu of the system. The quote stands above the text box until you send or remove it, and above your question in the chat. With VoiceOver **Ask about this** is an action of each part.
+
 ### Report an answer
 
 **Report this answer** is for an answer that is offensive or wrong in a way someone should know. A model on the server you chose wrote it, so whoever runs that server can change the model. The sheet says so and shows the whole report before anything opens: the model name, the app version and the answer, or for an image its description with the picture attached. The rest of the chat and the server's address are not in it.

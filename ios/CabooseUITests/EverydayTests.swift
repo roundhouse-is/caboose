@@ -34,6 +34,17 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(picture.exists)
     }
 
+    /// A held paragraph is picked, and the question goes out with it.
+    func testAPartOfAnAnswerIsAskedAbout() {
+        server.add(.words("Plant the beans in May.\n\nWater them twice a week."), .words("Because of the heat."))
+        open(); say("When do beans go in?"); seen("Water them twice a week.")
+        app.staticTexts["Water them twice a week."].press(forDuration: 1)
+        tap("Ask about this"); seen("About this part")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("Why?"); app.buttons["Send"].tap(); seen("Because of the heat.")
+        XCTAssert(server.chats[1].body.contains("> Water them twice a week.\\n\\nWhy?"))
+    }
+
     /// The rows above are only guessed in height while they are out of sight, and the thread must not stop behind its end.
     func testAShortAnswerIsSeenAfterLongOnes() {
         for _ in 1...5 { server.add(.words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 300))) }

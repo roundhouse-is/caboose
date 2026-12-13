@@ -10,7 +10,11 @@ struct WaitingRow: View {
             ForEach(w.photos, id: \.self) { f in PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
             ForEach(w.files) { FileChip(name: $0.name, line: $0.status) }
             if !w.text.isEmpty {
-                Text(w.text).voice(.body).padding(.horizontal, 16).padding(.vertical, 11)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !w.part.isEmpty { PartQuote(part: w.part, lines: 3) }
+                    Text(w.text).voice(.body)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 11)
                     .overlay { UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18).strokeBorder(Ink.text, style: StrokeStyle(lineWidth: 2, dash: [6, 5])) }
             }
             HStack(spacing: 8) { Lamp(color: Ink.amber); Text(w.old ? "Old. Send anyway?" : "Waiting").voice(.small) }.padding(.top, 6).accessibilityElement(children: .combine)

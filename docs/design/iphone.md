@@ -76,16 +76,15 @@ What Android has and the iPhone could have, with what a person would miss most f
 | 2 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
 | 3 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
 | 4 | Location: where am I, what is near, how to get there | Not there | Yes, after a question |
-| 5 | A question about a part of an answer, and **Change this** for a part of a document | Copy, Read aloud | Yes |
-| 6 | Backup and restore to a folder | Not there | Yes |
-| 7 | Research as a job in parts | Not there | While the app is open, see 1 |
-| 8 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 9 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 10 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
-| 11 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
-| 12 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
-| 13 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 14 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 5 | Backup and restore to a folder | Not there | Yes |
+| 6 | Research as a job in parts | Not there | While the app is open, see 1 |
+| 7 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 8 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 9 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
+| 10 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
+| 11 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
+| 12 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 13 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

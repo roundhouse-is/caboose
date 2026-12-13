@@ -45,6 +45,8 @@ import SwiftData
     var file: String?
     /// Its photo or picture was deleted, and a line says so in its place.
     var gone = false
+    /// On a question: the part of an answer or a document that it is about.
+    var part = ""
     /// On a question: it was asked in Search mode.
     var search = false
     /// On a question: the app found by itself that it needs the web, so its answer is checked as in Search mode.
@@ -116,7 +118,7 @@ import SwiftData
     /// What later turns send of it, or nil.
     var turn: Turn? {
         guard [.text, .photo, .picture].contains(kind), role != .system else { return nil }
-        return role == .user ? Turn(role: .user, text: text, photo: file, pages: files.flatMap(\.shots), leads: kind == .photo, tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
+        return role == .user ? Turn(role: .user, text: Quote.join(part, text), photo: file, pages: files.flatMap(\.shots), leads: kind == .photo, tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
     }
 }
 
@@ -124,6 +126,7 @@ import SwiftData
 @Model final class Waiting {
     var typed = Date.now
     var text = ""
+    var part = ""
     var photos: [String] = []
     var search = false
     @Relationship(deleteRule: .cascade, inverse: \Attached.waiting) var attached: [Attached] = []
@@ -132,7 +135,7 @@ import SwiftData
     var agreed = false
     var chat: Chat?
 
-    init(text: String, photos: [String], search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.photos = photos; self.search = search; self.typed = typed; self.agreed = agreed }
+    init(text: String, part: String, photos: [String], search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.part = part; self.photos = photos; self.search = search; self.typed = typed; self.agreed = agreed }
     /// What was asked a day ago may not be wanted any more.
     var old: Bool { !agreed && -typed.timeIntervalSinceNow > 86_400 }
 }

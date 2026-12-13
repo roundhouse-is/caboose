@@ -34,23 +34,27 @@ enum Face {
         return (CTFontManagerCreateFontDescriptorsFromURL(u as CFURL) as? [CTFontDescriptor])?.first
     }
     private static let archivo = load("archivo"), mono = load("jbmono")
-    private static var made: [String: Font] = [:]
+    private static var made: [String: CTFont] = [:]
     private static func axis(_ tag: String) -> NSNumber { NSNumber(value: tag.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }) }
 
     static func text(_ size: CGFloat, _ weight: Int = 400, width: Int = 100, slant: Bool = false) -> Font {
-        make("a", archivo, size, [axis("wght"): weight, axis("wdth"): width], slant, .system(size: size, weight: weight > 500 ? .bold : .regular))
+        make("a", archivo, size, [axis("wght"): weight, axis("wdth"): width], slant).map { Font($0) } ?? .system(size: size, weight: weight > 500 ? .bold : .regular)
     }
     static func mono(_ size: CGFloat, _ weight: Int = 400) -> Font {
-        make("m", mono, size, [axis("wght"): weight], false, .system(size: size, design: .monospaced))
+        make("m", mono, size, [axis("wght"): weight], false).map { Font($0) } ?? .system(size: size, design: .monospaced)
     }
-    private static func make(_ kind: String, _ base: CTFontDescriptor?, _ size: CGFloat, _ axes: [NSNumber: Int], _ slant: Bool, _ other: Font) -> Font {
-        guard let base else { return other }
+    /// The plain voice for a text view of the system.
+    static func words(_ size: CGFloat) -> UIFont {
+        make("a", archivo, size, [axis("wght"): 400, axis("wdth"): 100], false) ?? .systemFont(ofSize: size)
+    }
+    private static func make(_ kind: String, _ base: CTFontDescriptor?, _ size: CGFloat, _ axes: [NSNumber: Int], _ slant: Bool) -> CTFont? {
+        guard let base else { return nil }
         let id = "\(kind)\(size)\(axes.values.sorted())\(slant)"
         if let f = made[id] { return f }
         let d = CTFontDescriptorCreateCopyWithAttributes(base, [kCTFontVariationAttribute: axes] as CFDictionary)
         // Archivo comes without an italic, so it is leaned over.
         var lean = CGAffineTransform(a: 1, b: 0, c: slant ? 0.2 : 0, d: 1, tx: 0, ty: 0)
-        let f = Font(CTFontCreateWithFontDescriptor(d, size, &lean))
+        let f = CTFontCreateWithFontDescriptor(d, size, &lean)
         made[id] = f
         return f
     }

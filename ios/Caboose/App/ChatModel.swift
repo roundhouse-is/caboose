@@ -11,6 +11,8 @@ import SwiftData
     private(set) var entries: [Entry] = []
 
     var draft = ""
+    /// The part of an answer that the next message is about. A picture is drawn from the words alone.
+    var part = ""
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
@@ -78,12 +80,16 @@ import SwiftData
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let photos = mode == .image ? [] : photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
-        draft = ""; self.photos = []; hint = nil; self.mode = .text
-        submit(text, photos: photos, files: files, mode: mode)
+        let part = mode == .image ? "" : part, photos = mode == .image ? [] : photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
+        draft = ""; self.part = ""; self.photos = []; hint = nil; self.mode = .text
+        submit(text, part: part, photos: photos, files: files, mode: mode)
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    func ask(about words: String) {
+        part = Quote.clip(words)
+        if mode == .image { mode = .text }
+    }
     func attach(photos new: [Data]) {
         let all = photos + new
         photos = Array(all.prefix(Pictures.most))
@@ -95,18 +101,18 @@ import SwiftData
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; photos = c.photos; files = c.files; mode = c.mode }
+    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; mode = c.mode }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
 
     /// `waits` is false for what somebody is waiting for aloud.
-    func submit(_ text: String, photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
+    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
         guard !busy else { return }
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
-        if later { return hold(Waiting(text: text, photos: photos, search: mode == .search), kept(files)) }
+        if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
         typed = waits && mode != .image ? (.now, false) : nil
-        put(text, photos: photos, search: mode == .search, files: kept(files))
+        put(text, part: part, photos: photos, search: mode == .search, files: kept(files))
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits)
     }
@@ -163,10 +169,10 @@ import SwiftData
     }
 
     /// Puts a question into the thread. Each photo has a place of its own there, so that it can be opened and deleted by itself.
-    private func put(_ text: String, photos: [String], search: Bool, files: [Attached]) {
+    private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached]) {
         photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
         let e = Entry(order: 0, role: .user, text: text, file: photos.last)
-        e.search = search
+        e.part = part; e.search = search
         files.forEach { $0.entry = e }
         add(e)
     }
@@ -560,7 +566,7 @@ import SwiftData
         queue.removeAll { $0 === w }
         let search = w.search, files = w.files
         files.forEach { $0.waiting = nil }
-        put(w.text, photos: w.photos, search: search, files: files)
+        put(w.text, part: w.part, photos: w.photos, search: search, files: files)
         store.context.delete(w)
         start(search ? .search : .text)
     }
@@ -585,7 +591,7 @@ import SwiftData
         guard let q = entries.last, q.role == .user else { return false }
         let photos = self.photos(at: entries.count - 1), all = entries.suffix(1 + entries.dropLast().reversed().prefix { $0.kind == .photo }.count)
         entries.removeLast(all.count)
-        hold(Waiting(text: q.text, photos: photos, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
+        hold(Waiting(text: q.text, part: q.part, photos: photos, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
         all.forEach(store.context.delete)
         try? store.context.save()
         return true

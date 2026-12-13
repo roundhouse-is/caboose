@@ -77,7 +77,7 @@ The iPhone app writes documents too. The card, the changes, the checklists and t
 - **Make it a document** is under **More** below an answer. Sharing is the same too, and a PDF lists the addresses of its links at the end, where they can be tapped. A very wide table on its own gets a page on its side or smaller letters, and one in a text only smaller letters, before each row becomes a list.
 - All documents are under [**Files**](library.md#on-iphone), above your chats.
 - [Web pages](#web-pages) and [pictures](#pictures) are the same.
-- Not there yet: **Change this** for a selected part.
+- Hold a paragraph, a line or a table, pick the words and tap **Change this**. They stand above **Ask for a change** until you send or remove them. An earlier version and a web page cannot be changed in parts.
 
 ## Delete
 

@@ -218,7 +218,11 @@ struct EntryView: View {
             picture("Photo") { PictureView(store: chat.store, file: $0, label: "Attached photo", most: 800).frame(maxWidth: 220) }
             FileChips(files: entry.files, chat: chat)
             if !entry.text.isEmpty {
-                Text(entry.text).voice(.body, Ink.ground).padding(.horizontal, 16).padding(.vertical, 11)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !entry.part.isEmpty { PartQuote(part: entry.part, lines: 3, color: Ink.ground) }
+                    Text(entry.text).voice(.body, Ink.ground)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
                     .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { UIPasteboard.general.string = entry.text }
                     .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { UIPasteboard.general.string = entry.text }] }
