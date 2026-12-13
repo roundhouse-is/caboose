@@ -1,0 +1,18 @@
+# One grouped pull request a month for each kind. A new major version comes alone, since it can break
+# something. The titles start with ci or build, which release-please does not count as a release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }
+    commit-message: { prefix: "ci(deps)" }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
+  - package-ecosystem: gradle
+    directory: "/android"
+    schedule: { interval: monthly }
+    commit-message: { prefix: "build(deps)" }
+    cooldown: { default-days: 7 }
+    groups:
+      android: { patterns: ["*"], update-types: [minor, patch] }
