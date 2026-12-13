@@ -29,6 +29,18 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(picture.exists)
     }
 
+    /// The rows above are only guessed in height while they are out of sight, and the thread must not stop behind its end.
+    func testAShortAnswerIsSeenAfterLongOnes() {
+        for _ in 1...5 { server.add(.words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 300))) }
+        server.add(.words("Two beds."))
+        open()
+        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: 10)); sleep(1) }
+        say("How many beds?")
+        // The thread went empty a moment after the answer was there.
+        sleep(3)
+        XCTAssert(app.staticTexts["Two beds."].isHittable && app.buttons["Regenerate"].isHittable)
+    }
+
     /// The way back to the end stands over the box, so it covers nothing of a wide table.
     func testTheWayToTheEndCoversNothing() {
         let rows = (1...30).map { "| Platform \($0) | 08:15 | Harbour and Old Town | three minutes late | Change at the junction |" }.joined(separator: "\n")

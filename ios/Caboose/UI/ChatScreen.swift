@@ -150,12 +150,11 @@ struct ChatScreen: View {
     private var thread: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if !chat.entries.isEmpty {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        ForEach(chat.entries) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 } }
-                    }
-                    .scrollTargetLayout()
-                }
+                // A lazy stack only guesses how high its rows are. At its end the thread could then stop below all of them and look empty, so
+                // the last rows are always laid out.
+                let older = chat.entries.dropLast(Self.ready)
+                if !older.isEmpty { LazyVStack(alignment: .leading, spacing: 20) { rows(older) }.scrollTargetLayout() }
+                if !chat.entries.isEmpty { VStack(alignment: .leading, spacing: 20) { rows(chat.entries.suffix(Self.ready)) }.scrollTargetLayout() }
                 // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
                 if chat.busy { running }
                 ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
@@ -171,6 +170,11 @@ struct ChatScreen: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height - $0.containerSize.height } action: { _, _ in if follows { toEnd() } }
         .onChange(of: chat.busy) { if chat.busy { follows = true; toEnd() } }
         .onChange(of: chat.approval?.id) { if chat.approval != nil { follows = true; withAnimation { position.scrollTo(edge: .bottom) } } }
+    }
+
+    private static let ready = 10
+    private func rows(_ some: ArraySlice<Entry>) -> some View {
+        ForEach(some) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 } }
     }
 
     /// Without an animation, so it does not cut into the one of the keyboard.
