@@ -43,7 +43,7 @@ The policy is served at `/privacy/` and linked in the footer, and both apps link
 | The date, with every change of the text | `SITE_PRIVACY_DATE` in the `Makefile` |
 | The contact address | `SITE_CONTACT` in the `Makefile`. The app has its own default for reports, see [Address for reports](../usage/build-and-run.md#address-for-reports) |
 
-Every sentence in it is a fact of the code of both apps. A change that makes something leave the phone, keeps something new or asks for a permission changes the policy in the same pull request, and the [answers for the stores](../reference/store-privacy-answers.md) with it. It makes no promise that the code does not keep, and does not call the app audited or certified.
+Every sentence in it is a fact of the code of both apps. A change that makes something leave the phone, keeps something new or asks for a permission changes the policy in the same pull request, and the [answers for the stores](../reference/store-privacy-answers.md) with it. The test version for iPhone has a part of its own, because there Apple sends us crash reports. It makes no promise that the code does not keep, and does not call the app audited or certified.
 
 ## The demos
 

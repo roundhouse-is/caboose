@@ -53,6 +53,10 @@ The WebView of Android can send diagnostic data to Google if the person allowed 
 
 The `full` flavor is not on Google Play. There, text of allowed notifications and of the screen also goes to the AI server.
 
+## TestFlight
+
+Apple collects crash reports and usage data of a test version and passes them to the maker. A tester cannot turn that off. Somebody who joined through a public link has no name and no mail address there, unless they enter one with their feedback [8]. The policy says so in a part of its own.
+
 ## App Store: App Privacy
 
 | Question | Answer |
@@ -95,3 +99,4 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 5. [User Data](https://support.google.com/googleplay/android-developer/answer/10144311)
 6. [Information shown about developers](https://support.google.com/googleplay/android-developer/answer/13628312)
 7. [Trader requirements in the EU](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)
+8. [TestFlight, Privacy and Data](https://testflight.apple.com/)
