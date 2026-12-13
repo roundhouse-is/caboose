@@ -25,7 +25,8 @@ import java.time.ZonedDateTime
 
 /** The 4x2 home-screen widget. It reads the local database and draws; it makes no network call. */
 class CabooseWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = async { WidgetSync.render(ctx, ids) }
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = async { TextSizeWork.watch(ctx); WidgetSync.render(ctx, ids) }
+    override fun onDisabled(ctx: Context) = TextSizeWork.stop(ctx)
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: android.os.Bundle) = async { WidgetSync.render(ctx, intArrayOf(id)) }
 
     private fun async(block: suspend () -> Unit) {
@@ -72,9 +73,12 @@ object WidgetSync {
         if (intent?.data?.toString() == ASK && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Handoff.offer(Prefill(""))
     }
 
+    private fun ids(ctx: Context) = AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, CabooseWidget::class.java))
+    fun placed(ctx: Context) = ids(ctx).isNotEmpty()
+
     suspend fun render(ctx: Context, only: IntArray? = null) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = only ?: mgr.getAppWidgetIds(ComponentName(ctx, CabooseWidget::class.java))
+        val ids = only ?: ids(ctx)
         if (ids.isEmpty()) return
         val list = AppDb.get(ctx).dao().automationsOnce()
         val signedIn = Prefs.get(ctx).value.onboarded

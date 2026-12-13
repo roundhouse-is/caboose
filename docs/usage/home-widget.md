@@ -23,7 +23,7 @@ Add "Caboose" from the launcher's widget list. The default size is 4x2. It follo
 | Next run | `NEXT RUN`, name, day and time, relative time | entry and voice |
 | Last run failed | red lamp, `FAILED`, name, `Open to retry` | entry and voice |
 | No runs | `No runs scheduled`, `Add one` (opens Timetable) | entry and voice |
-| All runs paused | `Automations are off` | entry and voice |
+| All runs paused | `The timetable is paused` | entry and voice |
 | Not set up | `Set up Caboose` | one `Open Caboose` button |
 | Nobody can hear, or nobody can speak | as above | entry only, full width |
 
@@ -31,6 +31,6 @@ The voice button follows the same rule as the Live tab: it is drawn only when th
 
 ## Size and privacy
 
-- A widget one row high shows only the entry row, in the middle. The run shows as soon as there is room for its name, and the relative-time line when there is room for that too. Larger text needs more room.
+- A widget one row high shows only the entry row, in the middle. The run shows as soon as there is room for its name, and the relative-time line when there is room for that too. Larger text needs more room. When the text size of the phone changes, the widget follows within seconds, also when Caboose is not open.
 - On the lock screen the run name reads `Scheduled run`. Chat text never appears in the widget.
-- The widget makes no network call. It reads the automation list on the phone and refreshes when an automation or the setup state changes, and about once an hour.
+- The widget makes no network call. It reads the automation list on the phone and refreshes when an automation, the setup state or the text size changes, and about once an hour. Nothing of Caboose keeps running for that: Android watches the text size and starts the app when it changed.

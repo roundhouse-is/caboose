@@ -13,8 +13,13 @@ The widget is an `AppWidgetProvider` that draws `RemoteViews`. Jetpack Glance is
 | Piece | Role |
 |---|---|
 | `WidgetLogic` | Pure: automations, setup flag, Live flag, lock-screen flag and the clock in; a `WidgetModel` of plain text and flags out. Unit tested. It reuses `Plan.nextRun` and `Plan.nextIndex` |
-| `WidgetSync` | Reads the automation table, builds the model, updates every widget. Triggered by the provider, by a collector on the automation table and the setup flag, by a capability change and by the hourly platform update |
+| `WidgetSync` | Reads the automation table, builds the model, updates every widget. Triggered by the provider, by a collector on the automation table and the setup flag, by a capability change, by `TextSizeWork` and by the hourly platform update |
+| `TextSizeWork` | One WorkManager job with a content trigger on the `font_scale` setting. It draws the widget and sets the next watch. Started by `onUpdate`, ended when the last widget is removed |
 | `CabooseWidget` | The provider, registered in the manifest |
+
+## Text size
+
+The launcher inflates the widget and enlarges its words by itself. Which lines have room is decided in `WidgetLogic.fit` when the app draws, because a layout resource can be chosen by the size of the screen but not by the size of the text. Only a running process hears of a configuration change, so the job scheduler of Android watches the setting instead. A trigger serves one change. A second change while the widget is being drawn is caught by the next change or by the hourly update.
 
 ## State
 
