@@ -136,6 +136,15 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      # On a fresh machine the list of simulators can still be empty, and then no test starts.
+      - name: Start the simulator
+        run: |
+          set -euo pipefail
+          for _ in {1..30}; do
+            if xcrun simctl list devices available | grep -q 'iPhone 17 ('; then break; fi
+            sleep 5
+          done
+          xcrun simctl bootstatus 'iPhone 17' -b
       - name: Build and test
         run: make ios/test
       - name: Keep the results of a failure
