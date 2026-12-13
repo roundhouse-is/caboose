@@ -2,8 +2,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="mcp_auth.xml" />
+        <exclude domain="sharedpref" path="messages.xml" />
+        <exclude domain="root" path="app_webview_browser" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="mcp_auth.xml" />
+        <exclude domain="sharedpref" path="messages.xml" />
+        <exclude domain="root" path="app_webview_browser" />
     </device-transfer>
 </data-extraction-rules>

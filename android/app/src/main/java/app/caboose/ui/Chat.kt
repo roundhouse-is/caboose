@@ -120,7 +120,6 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             if (always) OutlineButton("Always for this tool", onClick = onAlways)
             PrimaryButton("Allow once", onClick = onAllow)
         }
-        if (!always) Text(GateRule.hint(g.step.risk), style = T.small.copy(fontSize = 12.sp), color = C.text2, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
     }
 }
 
@@ -473,6 +472,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
             if (caps.image || caps.tts) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Text", mode == "Text") { mode = "Text" }
                 if (caps.image) Chip("Image", mode == "Image") { mode = "Image" }
+                Chip(if (s.autoMode) "Auto on" else "Auto off", s.autoMode) { app.prefs.update { it.copy(autoMode = !it.autoMode) } }
                 if (caps.tts) Chip(if (s.speakReplies) "Voice on" else "Voice off", s.speakReplies) { app.prefs.update { it.copy(speakReplies = !it.speakReplies) } }
             }
             if (attach.isNotEmpty()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

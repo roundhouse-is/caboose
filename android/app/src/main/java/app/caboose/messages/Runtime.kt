@@ -1,0 +1,361 @@
+package app.caboose.messages
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import app.caboose.MainActivity
+import app.caboose.R
+import app.caboose.agent.Caps
+import app.caboose.data.Prefs
+import app.caboose.net.ChatEvent
+import app.caboose.net.Rh
+import app.caboose.net.RhModel
+import kotlinx.coroutines.*
+import java.time.Instant
+import java.time.ZoneId
+
+/** The system apps whose notifications are looked at. Every other package is dropped on arrival. */
+object Apps {
+    private val whatsapp = setOf("com.whatsapp", "com.whatsapp.w4b")
+    private val sms = setOf("com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging")
+    fun of(pkg: String): MsgApp? = when (pkg) { in whatsapp -> MsgApp.WhatsApp; in sms -> MsgApp.Sms; else -> null }
+}
+
+/** A draft that is waiting for the user. Held in memory only: it ends with the process or after 30 minutes. */
+class Pending(
+    val id: Int, val contact: Contact, val app: MsgApp, val key: String,
+    var reply: Notification.Action?, val open: PendingIntent?, val incoming: String,
+    var draft: String, val verdict: Verdict?, val createdAt: Long,
+) {
+    var window: UndoWindow? = null
+    var undoSecs = 0
+}
+
+object Drafts {
+    private val map = java.util.concurrent.ConcurrentHashMap<Int, Pending>()
+    private val seen = object : LinkedHashMap<String, Long>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Long>?) = size > 64 }
+    private val arrivals = HashMap<String, ArrayDeque<Long>>()
+    private var next = 7000
+    @Synchronized fun nextId() = ++next
+    fun put(p: Pending) { map[p.id] = p }
+    fun get(id: Int): Pending? = map[id]
+    fun drop(id: Int) { map.remove(id) }
+    fun all(): Collection<Pending> = map.values
+    fun byKey(key: String) = map.values.filter { it.key == key }
+    /** True the first time a notification text is seen, so an updated re-post does not draft twice. */
+    @Synchronized fun firstSight(tag: String, now: Long): Boolean = if (seen.containsKey(tag)) false else { seen[tag] = now; true }
+    @Synchronized fun arrived(contactId: String, now: Long): List<Long> = arrivals.getOrPut(contactId) { ArrayDeque() }.also { it.addLast(now); while (it.size > 5) it.removeFirst() }.toList()
+}
+
+object Replier {
+    /** Fires the reply action of the original notification. This is the only send path: no SmsManager, no accessibility. */
+    fun fire(a: Notification.Action, text: String, ctx: Context): Boolean {
+        val ri = a.remoteInputs?.firstOrNull() ?: return false
+        return try {
+            val i = Intent(); val b = Bundle(); b.putCharSequence(ri.resultKey, text)
+            RemoteInput.addResultsToIntent(a.remoteInputs, i, b)
+            a.actionIntent.send(ctx, 0, i); true
+        } catch (_: PendingIntent.CanceledException) { false }
+    }
+    fun copy(ctx: Context, text: String) {
+        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("draft", text))
+    }
+}
+
+object Drafter {
+    /** One gateway call. Any failure is a not-ok verdict, which the gate turns into a plain ask. Text is hashed in debug logs only. */
+    suspend fun ask(s: app.caboose.data.Settings, p: Pending): Verdict = try {
+        val sb = StringBuilder()
+        withTimeout(45_000) {
+            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming), null, "messages", intent = "background", maxTokens = 400) { if (it is ChatEvent.Delta) sb.append(it.text) }
+        }
+        if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft in=${Redact.tag(p.incoming)} out=${Redact.tag(sb.toString())}")
+        Prompt.parse(sb.toString())
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft failed ${Redact.throwable(e, listOf(p.incoming, p.contact.name))}")
+        Verdict(false)
+    }
+}
+
+object MsgNotif {
+    const val CH_DRAFT = "msg_drafts"
+    const val CH_NEEDS = "msg_needs"
+    const val CH_SUMMARY = "msg_summaries"
+    const val A_SEND = "app.caboose.msg.SEND"
+    const val A_DISMISS = "app.caboose.msg.DISMISS"
+    const val A_EDIT = "app.caboose.msg.EDIT"
+    const val A_UNDO = "app.caboose.msg.UNDO"
+    const val A_NOW = "app.caboose.msg.NOW"
+    const val A_OPEN = "app.caboose.msg.OPEN"
+    const val A_ANYWAY = "app.caboose.msg.ANYWAY"
+    const val A_FIRE = "app.caboose.msg.FIRE"
+    const val X_ID = "id"
+    const val K_EDIT = "edit"
+    const val EXPIRE_MS = 30 * 60_000L
+    private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT
+
+    fun channels(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_DRAFT, "Reply drafts", NotificationManager.IMPORTANCE_DEFAULT).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
+        nm.createNotificationChannel(NotificationChannel(CH_NEEDS, "Needs you", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
+        nm.createNotificationChannel(NotificationChannel(CH_SUMMARY, "Summaries", NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
+    }
+
+    private fun act(ctx: Context, action: String, p: Pending, mutable: Boolean = false): PendingIntent =
+        PendingIntent.getBroadcast(ctx, p.id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, p.id),
+            FLAGS or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+
+    private fun openLog(ctx: Context, id: Int) = PendingIntent.getActivity(ctx, id, Intent(ctx, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun base(ctx: Context, ch: String, title: String, text: String, publicText: String, p: Pending): NotificationCompat.Builder {
+        val pub = NotificationCompat.Builder(ctx, ch).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose").setContentText(publicText).build()
+        return NotificationCompat.Builder(ctx, ch).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text.lineSequence().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub)
+            // The body opens the log, never sends.
+            .setContentIntent(openLog(ctx, p.id)).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+    }
+
+    private fun post(ctx: Context, p: Pending, b: NotificationCompat.Builder) {
+        if (!app.caboose.work.Notif.canPost(ctx)) return
+        try { NotificationManagerCompat.from(ctx).notify(p.id, b.build()) } catch (_: SecurityException) { }
+    }
+
+    fun draft(ctx: Context, p: Pending) {
+        val name = p.contact.name
+        val text = "$name: ${p.incoming.take(300)}\nDraft: ${p.draft}\nSource: ${p.app.name}. Needs your tap."
+        val edit = NotificationCompat.Action.Builder(0, "Edit", act(ctx, A_EDIT, p, mutable = true))
+            .addRemoteInput(androidx.core.app.RemoteInput.Builder(K_EDIT).setLabel("Edit and send").build()).setAllowGeneratedReplies(false).build()
+        val b = base(ctx, CH_DRAFT, "Reply to $name", text, "Draft ready", p)
+            .addAction(0, "Send", act(ctx, A_SEND, p)).addAction(edit).addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
+            .setTimeoutAfter(EXPIRE_MS)
+        post(ctx, p, b)
+    }
+
+    fun needsYou(ctx: Context, p: Pending, why: String) {
+        val b = base(ctx, CH_NEEDS, "Needs you: ${p.contact.name}", why, "Needs you", p)
+            .addAction(0, "Open chat", act(ctx, A_OPEN, p)).addAction(0, "Draft anyway", act(ctx, A_ANYWAY, p)).addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
+            .setTimeoutAfter(EXPIRE_MS)
+        post(ctx, p, b)
+    }
+
+    fun tellMe(ctx: Context, p: Pending) {
+        post(ctx, p, base(ctx, CH_SUMMARY, "${p.contact.name} wrote", "A message from ${p.contact.name} in ${p.app.name} matched your rule.", "New message", p)
+            .addAction(0, "Dismiss", act(ctx, A_DISMISS, p)).setTimeoutAfter(EXPIRE_MS))
+    }
+
+    fun undo(ctx: Context, p: Pending, secs: Long) {
+        val b = base(ctx, CH_DRAFT, "Sending to ${p.contact.name} in $secs s", "Sending: ${p.draft}\nIn reply to: ${p.incoming.take(200)}", "About to send", p)
+            .setProgress(p.undoSecs, (p.undoSecs - secs.toInt()).coerceIn(0, p.undoSecs), false)
+            .addAction(0, "Undo", act(ctx, A_UNDO, p)).addAction(0, "Send now", act(ctx, A_NOW, p))
+            .addAction(NotificationCompat.Action.Builder(0, "Edit", act(ctx, A_EDIT, p, mutable = true)).addRemoteInput(androidx.core.app.RemoteInput.Builder(K_EDIT).setLabel("Edit and send").build()).build())
+        post(ctx, p, b)
+    }
+
+    fun receipt(ctx: Context, p: Pending, title: String, text: String) {
+        post(ctx, p, base(ctx, CH_DRAFT, title, text, title, p).setTimeoutAfter(5_000))
+    }
+
+    fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
+
+    fun alarm(ctx: Context, p: Pending, at: Long): Boolean {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return false
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, act(ctx, A_FIRE, p))
+        return true
+    }
+    fun unalarm(ctx: Context, p: Pending) = ctx.getSystemService(AlarmManager::class.java).cancel(act(ctx, A_FIRE, p))
+}
+
+private fun hourNow(now: Long) = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+
+/** Reads allowed notifications. Everything else is dropped in memory. Message text is never logged or stored. */
+class MessageListener : NotificationListenerService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val limiter = RateLimit()
+    private val store by lazy { MsgStore.get(this) }
+
+    override fun onListenerConnected() { store.prune(System.currentTimeMillis()) }
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val st = store.state()
+        if (!st.on || !st.consented || sbn.packageName == packageName) return
+        val now = System.currentTimeMillis()
+        val app = Apps.of(sbn.packageName) ?: return
+        val n = sbn.notification
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val parsed = parse(n) ?: return
+        val c = Matcher.find(st.contacts, app, parsed.name, parsed.conv)
+        if (c == null) { store.countIgnored(now); return }
+        if (!Drafts.firstSight(sbn.key + Redact.hash(parsed.text), now)) return
+        if (st.pausedUntil > now) return
+        if (c.convId.isBlank() && parsed.conv.isNotBlank()) store.update { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(convId = parsed.conv) else it }) }
+        MsgNotif.channels(this)
+        store.add(LogEntry(now, c.name, app, Event.Read))
+        val reply = n.actions?.firstOrNull { a -> a.remoteInputs?.isNotEmpty() == true }
+        val p = Pending(Drafts.nextId(), c, app, sbn.key, reply, n.contentIntent, parsed.text, "", null, now)
+        Drafts.put(p)
+        if (parsed.group || c.group) { if (Sniff.sensitive(parsed.text)) needs(p, "Looks sensitive. Caboose will not draft this.") else Drafts.drop(p.id); return }
+        if (Sniff.sensitive(parsed.text)) { needs(p, if (Sniff.injection(parsed.text)) "Tries to give orders. Caboose will not draft this." else "Looks sensitive. Caboose will not draft this."); return }
+        when (Rules.action(c, st.rules, parsed.text)) {
+            null -> Drafts.drop(p.id)
+            RuleAction.TellMe -> { MsgNotif.tellMe(this, p); store.add(LogEntry(now, c.name, app, Event.NeedsYou, note = "rule")) }
+            RuleAction.Draft -> scope.launch { work(p) }
+        }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rank: RankingMap?, reason: Int) {
+        if (sbn.packageName == packageName) {
+            val p = Drafts.get(sbn.id) ?: return
+            if (reason == REASON_TIMEOUT) { store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Expired)); Drafts.drop(p.id) }
+            return
+        }
+        // The original is gone: the reply path is gone with it, and a waiting auto-send is cancelled because the user answered there.
+        Drafts.byKey(sbn.key).forEach { p ->
+            p.reply = null
+            if (p.window != null) {
+                p.window?.cancel(); MsgNotif.unalarm(this, p); MsgNotif.cancel(this, p.id)
+                store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Cancelled, note = "answered in the app"))
+            }
+        }
+    }
+
+    private class Parsed(val name: String, val conv: String, val text: String, val group: Boolean)
+
+    private fun parse(n: Notification): Parsed? {
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
+        val last = style?.messages?.lastOrNull()
+        val text = (last?.text ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if (text.isBlank()) return null
+        val group = style?.isGroupConversation == true
+        val name = (if (group) style?.conversationTitle?.toString() else last?.person?.name?.toString())
+            ?: n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return null
+        return Parsed(name, n.shortcutId.orEmpty(), text, group)
+    }
+
+    private fun needs(p: Pending, why: String) {
+        MsgNotif.needsYou(this, p, why)
+        store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.NeedsYou, layer = "code"))
+    }
+
+    private suspend fun work(p: Pending) {
+        val now = System.currentTimeMillis()
+        val s = Prefs.get(this).value
+        if (cachedModels.isEmpty() && s.url.isNotBlank()) cachedModels = runCatching { Rh(s).models() }.getOrDefault(emptyList())
+        val models = cachedModels
+        if (models.isNotEmpty() && !Caps.of(models, s).drafting) return
+        val verdict = if (!limiter.allow(now) || s.url.isBlank()) null else Drafter.ask(s, p)
+        val c = store.state().contacts.firstOrNull { it.id == p.contact.id } ?: p.contact
+        val recent = Drafts.arrived(c.id, now)
+        val ctr = store.counters(c.id, now, recent, replied = false)
+        val d = Gate.decide(c, p.app, verdict, ctr, now, hourNow(now), store.today(now), localSensitive = false, replyAvailable = p.reply != null)
+        val shown = Pending(p.id, c, p.app, p.key, p.reply, p.open, p.incoming, verdict?.draft.orEmpty(), verdict, p.createdAt)
+        Drafts.put(shown)
+        when {
+            d == Decision.SendAfterUndo && startUndo(shown, now) -> {}
+            verdict?.ok != true -> { store.add(LogEntry(now, c.name, p.app, Event.Fault, note = "no draft")); MsgNotif.needsYou(this, shown, "Could not draft this one. Open the chat.") }
+            verdict.sensitive -> needs(shown, "Looks sensitive. Caboose will not draft this.")
+            d == Decision.Notify || shown.draft.isBlank() -> { MsgNotif.tellMe(this, shown); store.add(LogEntry(now, c.name, p.app, Event.Read, note = "no reply needed", layer = "gateway")) }
+            else -> { MsgNotif.draft(this, shown); store.add(LogEntry(now, c.name, p.app, Event.Drafted, layer = "gateway", note = s.chatModel)) }
+        }
+    }
+
+    private fun startUndo(p: Pending, now: Long): Boolean {
+        val secs = p.contact.auto.undoSecs.coerceIn(10, 600)
+        p.undoSecs = secs; p.window = UndoWindow(now, secs * 1000L)
+        if (!MsgNotif.alarm(this, p, now + secs * 1000L)) { p.window = null; return false }
+        store.add(LogEntry(now, p.contact.name, p.app, Event.Drafted, layer = "gateway", note = "auto-send, undo ${secs}s", undoSecs = secs))
+        scope.launch {
+            while (true) {
+                val w = p.window ?: break
+                if (w.tick(System.currentTimeMillis()) != UndoWindow.Tick.Wait) break
+                MsgNotif.undo(this@MessageListener, p, w.remainingSecs(System.currentTimeMillis())); delay(1000)
+            }
+        }
+        return true
+    }
+
+    companion object {
+        @Volatile var cachedModels: List<RhModel> = emptyList()
+    }
+}
+
+/** Handles the buttons on Caboose's own notifications. Each send here is backed by a [Consent]. */
+class MessageActionReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        val store = MsgStore.get(ctx)
+        val id = i.getIntExtra(MsgNotif.X_ID, -1)
+        val p = Drafts.get(id)
+        val now = System.currentTimeMillis()
+        if (p == null) {
+            // The process ended since the draft was made. Nothing is resumed or sent.
+            MsgNotif.cancel(ctx, id); return
+        }
+        val out = Outbox { text -> p.reply?.let { Replier.fire(it, text, ctx) } ?: false }
+        fun fail() { Replier.copy(ctx, p.draft); store.add(LogEntry(now, p.contact.name, p.app, Event.Expired, note = "reply gone, draft copied")); MsgNotif.receipt(ctx, p, "Reply gone", "${p.contact.name}'s notification is gone, so Caboose cannot reply from here. Open ${p.app.name}. The draft is copied.") }
+        fun sent(text: String, by: Event) {
+            if (out.send(text, Consent.UserTap, now)) { store.add(LogEntry(now, p.contact.name, p.app, by)); MsgNotif.receipt(ctx, p, "Sent to ${p.contact.name}", "Sent."); Drafts.drop(p.id) } else fail()
+        }
+        when (i.action) {
+            MsgNotif.A_SEND -> sent(p.draft, Event.SentByYou)
+            MsgNotif.A_EDIT -> {
+                val typed = RemoteInput.getResultsFromIntent(i)?.getCharSequence(MsgNotif.K_EDIT)?.toString().orEmpty()
+                p.window?.cancel(); MsgNotif.unalarm(ctx, p)
+                if (typed.isNotBlank()) sent(typed, Event.SentByYou)
+            }
+            MsgNotif.A_DISMISS -> { store.add(LogEntry(now, p.contact.name, p.app, Event.Dismissed)); MsgNotif.cancel(ctx, p.id); Drafts.drop(p.id) }
+            MsgNotif.A_OPEN -> runCatching { p.open?.send() }
+            MsgNotif.A_ANYWAY -> {
+                // Drafts only. It never sends.
+                val pr = goAsync()
+                CoroutineScope(Dispatchers.Default).launch {
+                    try {
+                        val v = Drafter.ask(Prefs.get(ctx).value, p)
+                        if (v.ok && v.draft.isNotBlank()) { p.draft = v.draft; MsgNotif.draft(ctx, p); store.add(LogEntry(now, p.contact.name, p.app, Event.Drafted, note = "asked by you", layer = "gateway")) }
+                        else MsgNotif.receipt(ctx, p, "No draft", "Could not draft this one. Open the chat.")
+                    } finally { pr.finish() }
+                }
+            }
+            MsgNotif.A_UNDO -> {
+                p.window?.cancel(); MsgNotif.unalarm(ctx, p)
+                val (streak, pause) = Gate.afterUndo(store.state().undoStreak[p.contact.id] ?: 0)
+                store.update { s ->
+                    s.copy(undoStreak = s.undoStreak + (p.contact.id to streak), contacts = if (pause) s.contacts.map { if (it.id == p.contact.id) it.copy(auto = it.auto.copy(pausedDay = store.today(now))) else it } else s.contacts)
+                }
+                store.add(LogEntry(now, p.contact.name, p.app, Event.Cancelled, note = if (pause) "Auto-send paused for ${p.contact.name} until tomorrow." else "Cancelled by you"))
+                MsgNotif.cancel(ctx, p.id); Drafts.drop(p.id)
+            }
+            MsgNotif.A_NOW -> { p.window?.cancel(); MsgNotif.unalarm(ctx, p); sent(p.draft, Event.SentByYou) }
+            MsgNotif.A_FIRE -> {
+                val w = p.window ?: return
+                val st = store.state()
+                val c = st.contacts.firstOrNull { it.id == p.contact.id } ?: return
+                // Re-run the gate at fire time: a switch turned off or a cap hit since the countdown began stops the send.
+                val d = Gate.decide(c, p.app, p.verdict, store.counters(c.id, now, emptyList(), false), now, hourNow(now), store.today(now), localSensitive = false, replyAvailable = p.reply != null, paused = st.pausedUntil > now)
+                if (out.send(p.draft, Consent.UndoElapsed(w, d), now)) {
+                    store.countAuto(c.id, now); store.update { it.copy(undoStreak = it.undoStreak - c.id) }
+                    store.add(LogEntry(now, c.name, p.app, Event.SentByCaboose, note = c.auto.instruction.take(80), layer = "gateway", undoSecs = p.undoSecs))
+                    MsgNotif.receipt(ctx, p, "Sent to ${c.name}", "Sent. Caboose cannot take it back."); Drafts.drop(p.id)
+                } else {
+                    store.add(LogEntry(now, c.name, p.app, Event.Cancelled, note = "not sent"))
+                    MsgNotif.receipt(ctx, p, "Not sent", "Caboose did not send to ${c.name}. The draft is copied."); Replier.copy(ctx, p.draft); Drafts.drop(p.id)
+                }
+            }
+        }
+    }
+
+    private fun hourNow(now: Long) = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+}

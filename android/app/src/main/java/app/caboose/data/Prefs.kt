@@ -66,6 +66,8 @@ data class Settings(
     val theme: String = "system",           // system | dark | light
     val instructions: String = "",
     val speakReplies: Boolean = false,
+    /** Auto mode: every approval is granted in chat. One switch for the whole app, kept until it is turned off. */
+    val autoMode: Boolean = false,
     val toolOn: Map<String, Boolean> = emptyMap(),
     val toolPerm: Map<String, String> = emptyMap(),   // auto | ask | off
     val onboarded: Boolean = false,
@@ -111,6 +113,7 @@ class Prefs(ctx: Context) {
         theme = sp.getString("theme", "system") ?: "system",
         instructions = sp.getString("instructions", "") ?: "",
         speakReplies = sp.getBoolean("speakReplies", false),
+        autoMode = sp.getBoolean("autoMode", false),
         toolOn = parseMap(sp.getString("toolOn", "")).mapValues { it.value == "1" },
         toolPerm = parseMap(sp.getString("toolPerm", "")),
         onboarded = sp.getBoolean("onboarded", false),
@@ -139,7 +142,7 @@ class Prefs(ctx: Context) {
             .putString("chatModel", n.chatModel).putString("imageModel", n.imageModel)
             .putString("sttModel", n.sttModel).putString("ttsModel", n.ttsModel)
             .putString("ttsVoice", n.ttsVoice).putString("theme", n.theme)
-            .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies)
+            .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putBoolean("onboarded", n.onboarded)

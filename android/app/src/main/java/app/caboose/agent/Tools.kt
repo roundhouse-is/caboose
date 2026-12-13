@@ -241,7 +241,7 @@ object Builtins {
             }, "local", "auto", "Built in") { a, env -> Delegate.run(a, env) },
         ToolDef("research", "research", "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.",
             obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
-    )
+    ) + app.caboose.browser.BrowserTools.all
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */

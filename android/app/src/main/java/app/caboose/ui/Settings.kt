@@ -1,6 +1,8 @@
 package app.caboose.ui
 
 import app.caboose.agent.Router
+import app.caboose.automation.ScreenLane
+import app.caboose.browser.BrowserSettings
 import app.caboose.agent.Tri
 import app.caboose.agent.Telemetry
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.messages.MessagesEntry
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -155,6 +158,12 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
 
             Section("Capabilities") {
                 capsReport(models, caps).lines().forEach { Text(it, style = T.small, color = C.text2) }
+            }
+
+            if (caps.drafting) Section("Messages") { MessagesEntry() }
+            if (caps.research) Section("Browser") {
+                BrowserSettings()
+                ScreenLane.SettingsRow()
             }
 
             Section("Look") { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }

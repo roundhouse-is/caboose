@@ -1,13 +1,6 @@
 package app.caboose.agent
 
-/** Which approvals may be remembered. Reads and local work can become automatic; anything that touches the phone, sends or writes remotely always asks. */
+/** Any tool may be remembered as always allowed. The user decides per tool, or turns on auto mode for everything. */
 object GateRule {
-    fun canAlways(risk: String): Boolean = risk == "read" || risk == "local"
-
-    /** The one-line reason shown in place of "Always for this tool". */
-    fun hint(risk: String): String = when (risk) {
-        "phone" -> "Phone actions always ask first."
-        "remote" -> "Tools that write to other services always ask first."
-        else -> "This tool always asks first."
-    }
+    fun canAlways(@Suppress("UNUSED_PARAMETER") risk: String): Boolean = true
 }

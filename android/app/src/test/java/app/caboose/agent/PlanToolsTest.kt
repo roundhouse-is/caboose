@@ -7,11 +7,14 @@ class PlanToolsTest {
     private val all = Builtins.all
     private val full = Budget.forCtx(131_072)
     private val minimal = Budget.forCtx(4_096)
-    private fun plan(b: Budget, vararg texts: String) = ContextEngine.plan(all, texts.toList(), b).map { it.name }
+    private fun plan(b: Budget, vararg texts: String) = planTools(all, texts.toList(), b).map { it.name }
 
     @Test fun newToolsAreRegisteredLastAndBuiltIn() {
-        assertEquals(listOf("delegate", "research"), all.takeLast(2).map { it.name })
-        assertTrue(all.takeLast(2).all { it.group == "Built in" })
+        // The four browser tools come after them.
+        val tail = all.dropLast(4).takeLast(2)
+        assertEquals(listOf("delegate", "research"), tail.map { it.name })
+        assertTrue(tail.all { it.group == "Built in" })
+        assertEquals(listOf("browser_open", "browser_read", "browser_click", "browser_type"), all.takeLast(4).map { it.name })
         assertEquals("auto", all.first { it.name == "web_fetch" }.defaultPerm)
         assertEquals("read", all.first { it.name == "web_fetch" }.risk)
     }
@@ -54,5 +57,11 @@ class PlanToolsTest {
         val p = plan(Budget.forCtx(8_192), "research in parallel https://x.org draw an alarm timer")
         assertEquals(3, p.size)
         assertEquals(listOf("web_search", "code_run", "memory_save"), p)
+    }
+
+    @Test fun browseWordsAddTheBrowserTools() {
+        val p = plan(full, "browse to my bank and log in to it")
+        assertTrue(listOf("browser_open", "browser_read", "browser_click", "browser_type").all { it in p })
+        assertFalse("browser_open" in plan(full, "what is the capital of France"))
     }
 }

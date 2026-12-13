@@ -135,7 +135,9 @@ class Agent(private val ctx: Context) {
                     } else {
                         var allowed = true
                         var decision = ""
-                        if (registry.perm(def) == "ask" && !interactive) {
+                        if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode) {
+                            decision = "auto"
+                        } else if (registry.perm(def) == "ask" && !interactive) {
                             allowed = false; decision = "skipped"
                         } else if (registry.perm(def) == "ask") {
                             step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))

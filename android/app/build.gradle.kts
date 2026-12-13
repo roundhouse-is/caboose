@@ -16,6 +16,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // play: store build, no screen automation. full: sideload build, carries the accessibility lane scaffold.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("play") { dimension = "dist" }
+        create("full") { dimension = "dist" }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

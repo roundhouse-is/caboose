@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.ui.*
 import app.caboose.surfaces.Handoff
@@ -40,6 +41,8 @@ class CabooseApp : Application() {
     }
 }
 
+// Lint in the full flavor reports a missing type although the merged manifest has one (microphone).
+@android.annotation.SuppressLint("ForegroundServiceType")
 class LiveService : Service() {
     private var watch: kotlinx.coroutines.Job? = null
     override fun onBind(intent: Intent?): IBinder? = null
@@ -107,6 +110,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                BrowserPanelHost()
                 if (!settings.onboarded) {
                     SetupScreen(app) { }
                 } else Column(Modifier.fillMaxSize()) {

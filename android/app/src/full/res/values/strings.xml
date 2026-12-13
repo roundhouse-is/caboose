@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_service_label">Caboose screen control</string>
+    <string name="screen_service_description">Caboose can use apps you allow by reading the screen and tapping. It does nothing until you switch it on, and it asks before it sends, buys or posts.</string>
+</resources>

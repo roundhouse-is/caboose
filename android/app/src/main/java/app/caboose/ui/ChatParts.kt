@@ -111,5 +111,5 @@ fun receiptText(label: String, decision: String): String {
         "phone.open" -> "Opened link"
         else -> "$label done"
     }
-    return what + if (decision == "always") ", always allowed" else ", once"
+    return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> ", once" }
 }

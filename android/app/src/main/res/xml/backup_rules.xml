@@ -2,4 +2,6 @@
 <!-- Sign-in tokens are sealed with a key that never leaves this phone, so they are never copied off it. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="mcp_auth.xml" />
+    <exclude domain="sharedpref" path="messages.xml" />
+    <exclude domain="root" path="app_webview_browser" />
 </full-backup-content>

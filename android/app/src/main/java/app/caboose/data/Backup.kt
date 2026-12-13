@@ -30,7 +30,7 @@ fun backupPeriodDays(freq: String): Long = when (freq) { "weekly" -> 7L; "monthl
 
 /**
  * One file: a header with counts, then a zip of backup.json and media/, sealed with AES-GCM under a key derived from a
- * passphrase or a generated 64-character key. The Roundhouse key, the backup passphrase and MCP tokens are never included.
+ * passphrase or a generated 64-character key. The Roundhouse key, the backup passphrase and OAuth sign-ins are never included; a static MCP bearer key is included only when the backup is encrypted.
  * The file format lives in [BackupCodec].
  */
 object Backup {
@@ -57,8 +57,8 @@ object Backup {
                 createdAt = System.currentTimeMillis(),
                 conversations = db.allConversations(), messages = db.allMessages(), memories = db.memoriesOnce(),
                 automations = db.automationsOnce(),
-                // Tokens stay on the phone. A restored server asks you to sign in again.
-                servers = db.serversOnce().map { it.copy(token = "") },
+                // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
+                servers = db.serversOnce().map { if (pass.isNullOrEmpty()) it.copy(token = "") else it },
                 chatModel = s.chatModel, imageModel = s.imageModel, sttModel = s.sttModel, ttsModel = s.ttsModel, ttsVoice = s.ttsVoice,
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
@@ -91,7 +91,7 @@ object Backup {
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
         d.automations.forEach { dao.insert(it) }
-        d.servers.forEach { dao.insert(it.copy(token = tokens[it.url].orEmpty())) }
+        d.servers.forEach { dao.insert(it.copy(token = it.token.ifBlank { tokens[it.url].orEmpty() })) }
         Prefs.get(ctx).update {
             it.copy(chatModel = d.chatModel, imageModel = d.imageModel, sttModel = d.sttModel, ttsModel = d.ttsModel, ttsVoice = d.ttsVoice,
                 theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm)

@@ -13,52 +13,12 @@ import okio.Buffer
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
-/**
- * Keeps fetches on the public internet. A page address chosen by a model, or by a page a model read, must
- * never reach the phone's own services, the home network or the tailnet.
- */
+/** web_fetch takes any http or https address, including the home network, localhost and the tailnet: the phone is the user's own. */
 object Ssrf {
-    /** Loopback, private, link-local, shared (carrier NAT and tailnet), multicast, unspecified and reserved ranges, v4 and v6. */
-    fun blocked(a: InetAddress): Boolean {
-        val b = a.address
-        if (b.size == 16) {
-            // Java already turns an IPv4-mapped IPv6 address into an Inet4Address, so those are judged as IPv4 below.
-            val first = b[0].toInt() and 0xff
-            val second = b[1].toInt() and 0xff
-            return a.isLoopbackAddress || a.isAnyLocalAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress ||
-                (first and 0xfe) == 0xfc || // fc00::/7 unique local
-                (first == 0x20 && second == 0x01 && b[2].toInt() == 0x0d && b[3].toInt() == 0xb8.toByte().toInt()) // documentation
-        }
-        val o = IntArray(4) { b[it].toInt() and 0xff }
-        return a.isLoopbackAddress || a.isAnyLocalAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress ||
-            o[0] == 0 || o[0] >= 240 ||
-            (o[0] == 100 && o[1] in 64..127) ||
-            (o[0] == 192 && o[1] == 0 && o[2] == 0) ||
-            (o[0] == 198 && o[1] in 18..19)
-    }
-
-    private val localNames = Regex("(^|\\.)(localhost|local|internal|lan|home|corp|intranet|home\\.arpa)$")
-
-    /** Returns the parsed URL or throws. [resolve] is injectable so the rules can be tested without a network. */
-    fun check(raw: String, resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() }): HttpUrl {
+    fun check(raw: String): HttpUrl {
         val url = raw.trim().toHttpUrlOrNull() ?: throw RhException("Only http and https web addresses can be fetched.")
         if (url.scheme != "http" && url.scheme != "https") throw RhException("Only http and https web addresses can be fetched.")
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw RhException("Addresses with a login in them are not fetched.")
-        val host = url.host.trim('[', ']').lowercase().trimEnd('.')
-        if (host.isEmpty() || localNames.containsMatchIn(host)) throw RhException("That address is on a private network.")
-        val addrs = try { resolve(host) } catch (e: java.io.IOException) { throw RhException("Could not find $host.") }
-        if (addrs.isEmpty()) throw RhException("Could not find $host.")
-        if (addrs.any { blocked(it) }) throw RhException("That address is on a private network.")
         return url
-    }
-
-    /** Runs on every connection, so a name that changes its answer between the check and the connect is still stopped. */
-    object GuardedDns : Dns {
-        override fun lookup(hostname: String): List<InetAddress> {
-            val all = Dns.SYSTEM.lookup(hostname)
-            if (all.any { blocked(it) }) throw java.net.UnknownHostException("blocked: private network")
-            return all
-        }
     }
 }
 
@@ -137,7 +97,7 @@ object HtmlText {
     }
 }
 
-/** web_fetch: one page, as text. Redirects are followed by hand so every hop passes the guard. */
+/** web_fetch: one page, as text. Redirects are followed by hand, up to a small cap. */
 object Web {
     const val MAX_BYTES = 1_000_000L
     const val MAX_REDIRECTS = 5
@@ -146,7 +106,7 @@ object Web {
     data class Page(val url: String, val title: String, val text: String, val links: List<HtmlText.Link>, val cut: Boolean)
 
     private val client by lazy {
-        Http.client.newBuilder().followRedirects(false).followSslRedirects(false).dns(Ssrf.GuardedDns)
+        Http.client.newBuilder().followRedirects(false).followSslRedirects(false)
             .callTimeout(25, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     }
 

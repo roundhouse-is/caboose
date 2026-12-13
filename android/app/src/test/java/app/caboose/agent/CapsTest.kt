@@ -24,7 +24,13 @@ class CapsTest {
         assertTrue(Caps.of(listOf(m("fast", alias = true, pool = true)), s).research)
     }
 
-    @Test fun theThreeToolsAreTheOnesGated() = assertEquals(setOf("web_fetch", "delegate", "research"), Caps.researchTools)
+    @Test fun draftingIsHiddenOnlyWhenNoTextModelCanCallTools() {
+        assertTrue(Caps.of(emptyList(), s).drafting)
+        assertFalse(Caps.of(listOf(m("plain", tools = false), m("tts", modality = "speech")), s).drafting)
+        assertTrue(Caps.of(listOf(m("good", tools = true)), s).drafting)
+    }
+
+    @Test fun theGatedToolsAreResearchAndBrowser() = assertEquals(setOf("web_fetch", "delegate", "research", "browser_open", "browser_read", "browser_click", "browser_type"), Caps.researchTools)
 
     @After fun reset() { Catalog.models = emptyList() }
 

@@ -18,6 +18,15 @@ private val intents = listOf(
     "message_draft" to Regex("\\b(text|sms|message|whatsapp|tell (him|her|them|\\w+) )", RegexOption.IGNORE_CASE),
     "open_url" to Regex("(\\bopen\\b|\\blaunch\\b|https?://|\\bwebsite\\b)", RegexOption.IGNORE_CASE),
     "device_info" to Regex("\\b(battery|charging|wi-?fi|network|connection)", RegexOption.IGNORE_CASE),
+    // Research and URL intent. Trigger words are listed in docs/architecture/research-and-subagents.md.
+    "web_fetch" to Regex("(https?://|\\bwww\\.|\\b(this|that|the) (page|link|article|site|url)\\b)", RegexOption.IGNORE_CASE),
+    "delegate" to Regex("\\b(delegate|in parallel|sub-?agents?|helpers?|at the same time|independently)\\b", RegexOption.IGNORE_CASE),
+    "research" to Regex("\\b(research|investigate|deep dive|look into|literature|citations?|cite|sources|write-?up|report on|compare)\\b", RegexOption.IGNORE_CASE),
+    // Browser lane: pages that need a login, clicks or forms.
+    "browser_open" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out)|click (on|the)|web ?site)\\b", RegexOption.IGNORE_CASE),
+    "browser_read" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in)\\b", RegexOption.IGNORE_CASE),
+    "browser_click" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|click (on|the))\\b", RegexOption.IGNORE_CASE),
+    "browser_type" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out))\\b", RegexOption.IGNORE_CASE),
 )
 
 private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map { it.value }.toSet()
@@ -27,10 +36,10 @@ private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
 
 /** Names of the tools one message asks for beyond the core set: intent words first, then remote keyword overlap by score. */
 fun ruleHits(all: List<ToolDef>, text: String): List<String> {
-    val builtin = all.filter { it.group == "Built in" }.map { it.name }.toSet()
+    val builtin = all.filter { it.group == "Built in" || it.group == "Browser" }.map { it.name }.toSet()
     val tw = words(text)
     val intent = intents.filter { (n, re) -> n in builtin && re.containsMatchIn(text) }.map { it.first }
-    val remote = all.filter { it.group != "Built in" }.map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
+    val remote = all.filter { it.group != "Built in" && it.group != "Browser" }.map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
         .sortedWith(compareByDescending<Pair<ToolDef, Int>> { it.second }.thenBy { it.first.name }).map { it.first.name }
     return intent + remote
 }
