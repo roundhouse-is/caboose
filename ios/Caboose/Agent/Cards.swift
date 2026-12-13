@@ -194,6 +194,12 @@ nonisolated enum Cards {
 
     private typealias LampOf = (_ kind: String, _ status: String, _ exit: Int?, _ tool: String) -> Card.Lamp
 
+    /// All that a row says, in the order it came, whatever its fields are called.
+    private static func said(_ e: JSON) -> [String] {
+        let parts = e.fields.map { $0.flatMap { said($0.value) } } ?? e.items.map { $0.flatMap(said) } ?? full(e, 60).map { [$0] } ?? []
+        return parts.enumerated().filter { i, p in !parts[..<i].contains(p) }.map(\.element)
+    }
+
     /// `lamp` decides the lamps, so that what was kept shows what the app had decided.
     private static func build(_ raw: [JSON.Field], _ lamp: LampOf) -> Checked {
         let o = unframed(raw)
@@ -202,7 +208,8 @@ nonisolated enum Cards {
         /// Models leave the type out where the other fields say it all.
         func guessed() -> String {
             if ChartData.kind(of: text(o["kind"], 16)) != nil || (o["x"]?.items != nil || o["labels"]?.items != nil) && ["y", "series", "values", "data", "datasets"].contains(where: { o[$0] != nil }) { return "chart" }
-            return first("cols", "columns", "headers")?.items != nil && first("rows", "items", "data")?.items != nil ? "table" : ""
+            if first("cols", "columns", "headers")?.items != nil, first("rows", "items", "data")?.items != nil { return "table" }
+            return text(o["kind"], 16).map { $0.lowercased() }.flatMap { types.contains($0) ? $0 : nil } ?? ""
         }
         var type = full(o["type"], 40)?.lowercased() ?? guessed()
         let hint = ChartData.kind(of: type) ?? ChartData.kind(of: chartWord.replacing(type, with: ""))
@@ -215,8 +222,14 @@ nonisolated enum Cards {
         case "departures":
             guard let all = first("rows", "items", "options", "choices")?.items else { return .invalid(path: "rows", reason: "need 2 or more", text: "") }
             let rows: [Card.Pick] = all.prefix(12).compactMap { e in
-                guard let label = full(e.fields == nil ? e : e["label"], 60) else { return nil }
-                return Card.Pick(label: label, time: text(e["time"], 12) ?? "", meta: text(["meta", "subtitle", "sub"].lazy.compactMap { e[$0] }.first { $0 != .null }, 60) ?? "", value: full(e["value"], 80) ?? label)
+                if let label = full(e["label"], 60) {
+                    let rest = JSON.object((e.fields ?? []).filter { !["label", "time", "value"].contains($0.key) })
+                    let meta = text(["meta", "subtitle", "sub"].lazy.compactMap { e[$0] }.first { $0 != .null }, 60) ?? said(rest).joined(separator: ", ").cut(60)
+                    return Card.Pick(label: label, time: text(e["time"], 12) ?? "", meta: meta, value: full(e["value"], 80) ?? label)
+                }
+                // Two rows may begin alike, so what is picked is all of it.
+                let all = said(e)
+                return all.first.map { Card.Pick(label: $0, time: "", meta: all.dropFirst().joined(separator: ", ").cut(60), value: all.joined(separator: ", ").cut(80)) }
             }
             head.more = max(0, all.count - 12)
             let card = Card.departures(.init(head: head, rows: rows, multi: o["multi"]?.word?.lowercased() == "true"))
@@ -248,19 +261,28 @@ nonisolated enum Cards {
             return .shown(.chart(.init(head: head, kind: ChartData.kind(asked, r), x: r.x, series: r.series, unit: full(o["unit"], ChartData.mostUnit) ?? (found.count <= ChartData.mostUnit ? found : ""))))
         case "card":
             guard !head.title.isEmpty else { return .invalid(path: "title", reason: "required", text: "") }
+            // A fact in one string has its name before the colon. One without is a line of the text.
+            let lines = o["facts"]?.items?.compactMap { f in f.word?.contains(": ") == false ? text(f, 120) : nil } ?? []
+            let body = ([words(600)] + lines).filter { !$0.isEmpty }.joined(separator: "\n").cut(600)
             let facts: [Card.Fact] = o["facts"]?.items?.prefix(8).compactMap { f in
+                if let s = f.word {
+                    guard let colon = s.range(of: ": ") else { return nil }
+                    let k = clean(String(s[..<colon.lowerBound])).cut(24)
+                    return k.isEmpty ? nil : .init(key: k, value: clean(String(s[colon.upperBound...])).cut(60))
+                }
                 let pair = f.items.map { ($0.first, $0.dropFirst().first) } ?? (["key", "label"].lazy.compactMap { f[$0] }.first { $0 != .null }, f["value"])
                 guard let k = full(pair.0, 24), let v = text(pair.1, 60) else { return nil }
                 return .init(key: k, value: v)
             } ?? []
             let actions: [Card.Action] = o["actions"]?.items?.prefix(3).compactMap { a in full(a.fields == nil ? a : a["label"], 24).map { .init(label: $0, value: full(a["value"], 80) ?? $0) } } ?? []
             let (to, issue) = link(o["link"])
-            return .shown(.note(.init(head: head, text: words(600), facts: facts, actions: actions, link: to)), issue: issue)
+            return .shown(.note(.init(head: head, text: body, facts: facts, actions: actions, link: to)), issue: issue)
         case "receipt":
             guard !head.title.isEmpty else { return .invalid(path: "title", reason: "required", text: "") }
             let status = switch text(o["status"], 12)?.lowercased() { case "fail", "failed", "error": "fail"; case "pending", "running": "pending"; default: "ok" }
             let tool = text(o["tool"], 48) ?? "", (to, issue) = link(o["link"])
-            return .shown(.receipt(.init(head: head, detail: text(o["detail"], 120) ?? "", status: status, tool: tool, link: to, lamp: lamp("receipt", status, nil, tool))), issue: issue)
+            let detail = text(o["detail"], 120) ?? (o["rows"]?.items ?? []).map { said($0).joined(separator: " ") }.joined(separator: ", ").cut(120)
+            return .shown(.receipt(.init(head: head, detail: detail, status: status, tool: tool, link: to, lamp: lamp("receipt", status, nil, tool))), issue: issue)
         case "": return .invalid(path: "type", reason: "required", text: joined(head.title, words(600)))
         default: return .unknown(text: joined(head.title, words(600)))
         }
@@ -272,6 +294,13 @@ nonisolated enum Cards {
             if kind == "receipt" { return status == "pending" ? .amber : status == "ok" && trust.did(tool) ? .green : status == "fail" && trust.failed(tool) ? .red : .none }
             return exit != nil && same(tool) == "code_run" && trust.did(tool) ? (exit == 0 ? .green : .red) : .none
         }
+    }
+
+    /// The chart in a block of code of a document, which goes through the checks of a card. Nil when it is none: then it is shown as written.
+    static func chart(_ lang: String, _ code: String) -> Card.Chart? {
+        guard lang.lowercased() == "chart" || (lang.lowercased() == "json" && code.contains("\"series\"")), let f = read(code).fields,
+              case .shown(.chart(let c), issue: _) = check(f.filter { $0.key != "type" } + [.init("type", .string("chart"))], Trust([])) else { return nil }
+        return c
     }
 
     // MARK: Keeping
@@ -390,7 +419,7 @@ nonisolated enum Cards {
             failures += 1
             let why = path.isEmpty ? reason : "\(path): \(reason)"
             if failures == 1, failedChart { return Out(result: "error: \(why). Send ui_show again, like \(Cards.example)") }
-            if failures == 1 { return Out(result: String("error: \(why). Send ui.show again or answer in text.".prefix(160))) }
+            if failures == 1 { return Out(result: String("error: \(why). Send ui_show again or answer in text.".prefix(160))) }
             return Out(result: "error: not shown. Answer in text.", text: text.isEmpty ? nil : text)
         }
 

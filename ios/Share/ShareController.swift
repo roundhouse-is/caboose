@@ -22,9 +22,12 @@ import UniformTypeIdentifiers
 @Observable final class Parcel {
     private(set) var text = ""
     private(set) var picture: Data?
+    private(set) var files: [URL] = []
     private(set) var reading = true
     private(set) var problem: String?
     let replaces: Bool
+    /// Copies of the files until they are handed over, each in a folder of its own, because two can have the same name.
+    private let place = URL.temporaryDirectory.appending(path: "share-\(UUID().uuidString)")
     private let items: [NSExtensionItem], inbox: Inbox?, done: (Bool) -> Void
     var ready: Bool { !reading && problem == nil }
 
@@ -35,7 +38,7 @@ import UniformTypeIdentifiers
 
     func read() {
         Task {
-            var parts: [String] = [], failed = false
+            var parts: [String] = [], links: [String] = [], failed = false
             for item in items {
                 if let t = item.attributedContentText?.string { parts.append(t) }
                 for a in item.attachments ?? [] {
@@ -43,25 +46,45 @@ import UniformTypeIdentifiers
                         guard picture == nil else { continue }
                         if let data = await Parcel.data(a, .image) { picture = await Pictures.photo(data) }
                         failed = failed || picture == nil
+                    } else if let t = Parcel.file(a) {
+                        guard files.count < 4 else { continue }
+                        if let f = await Parcel.copy(a, t, to: place.appending(path: "\(files.count)")) { files.append(f) } else { failed = true }
                     } else if a.canLoadObject(ofClass: URL.self) {
-                        // A file would be a path that means nothing to the app.
-                        if let u = await Parcel.url(a), !u.isFileURL { parts.append(u.absoluteString) }
+                        if let u = await Parcel.url(a), !u.isFileURL { links.append(u.absoluteString) }
                     } else if a.canLoadObject(ofClass: String.self), let t = await Parcel.string(a) { parts.append(t) }
                 }
             }
-            text = Inbox.draft(parts)
+            // The address of a file that came along says nothing more.
+            text = Inbox.draft(parts + (files.isEmpty ? links : []))
             if inbox == nil { problem = "Caboose cannot take this here. Copy it and paste it into a chat." }
-            else if text.isEmpty, picture == nil { problem = failed ? "That picture could not be read." : "There is no text, link or picture in this." }
+            else if text.isEmpty, picture == nil, files.isEmpty { problem = failed ? "It could not be read." : "There is no text, link, picture or file in this." }
             reading = false
         }
     }
     func add() {
-        do { try inbox?.put(text, picture: picture); done(true) } catch { problem = "It could not be saved. Is the iPhone full?" }
+        do { try inbox?.put(text, picture: picture, files: files); finish(true) } catch { problem = "It could not be saved. Is the iPhone full?" }
     }
-    func cancel() { done(false) }
+    func cancel() { finish(false) }
+    private func finish(_ added: Bool) { try? FileManager.default.removeItem(at: place); done(added) }
 
     private static func data(_ a: NSItemProvider, _ type: UTType) async -> Data? {
         await withCheckedContinuation { c in _ = a.loadDataRepresentation(for: type) { d, _ in c.resume(returning: d) } }
+    }
+    /// The type under which a file is handed over. Text that was selected has none of these.
+    private static func file(_ a: NSItemProvider) -> String? {
+        a.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .pdf) == true || UTType($0)?.conforms(to: .rtf) == true || UTType($0) == UTType(filenameExtension: "docx") }
+            ?? (a.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) ? a.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .data) == true && $0 != UTType.fileURL.identifier } : nil)
+    }
+    /// The file is there only as long as the block runs.
+    private static func copy(_ a: NSItemProvider, _ type: String, to folder: URL) async -> URL? {
+        await withCheckedContinuation { c in
+            _ = a.loadFileRepresentation(forTypeIdentifier: type) { u, _ in
+                let to = u.map { folder.appending(path: $0.lastPathComponent) }
+                guard let u, let to else { return c.resume(returning: nil) }
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                c.resume(returning: (try? FileManager.default.copyItem(at: u, to: to)) == nil ? nil : to)
+            }
+        }
     }
     private static func url(_ a: NSItemProvider) async -> URL? {
         await withCheckedContinuation { c in _ = a.loadObject(ofClass: URL.self) { u, _ in c.resume(returning: u) } }
@@ -84,6 +107,7 @@ struct ShareView: View {
                             if let data = parcel.picture, let image = UIImage(data: data) {
                                 Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 220).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Shared picture")
                             }
+                            ForEach(parcel.files, id: \.self) { f in HStack(spacing: 10) { Image(systemName: "doc").foregroundStyle(Ink.soft).accessibilityHidden(true); Text(f.lastPathComponent).voice(.strong) } }
                             if !parcel.text.isEmpty { Text(parcel.text.prefix(2_000)).voice(.body).lineLimit(8).frame(maxWidth: .infinity, alignment: .leading) }
                         }
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()

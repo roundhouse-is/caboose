@@ -21,20 +21,21 @@ nonisolated struct LongText: Equatable, Sendable {
     }
 
     /// "5", "3-9", "2, 7 to 9" as the numbers of parts there are.
-    func numbers(_ s: String) -> [Int] {
+    func numbers(_ s: String) -> [Int] { Self.numbers(s, parts.count) }
+    static func numbers(_ s: String, _ count: Int) -> [Int] {
         var out: [Int] = []
         for m in s.matches(of: /(\d{1,6})(?:\s*(?:-|\x{2013}|to)\s*(\d{1,6}))?/) {
-            let a = max(Int(m.1) ?? 1, 1), b = min(m.2.flatMap { Int($0) } ?? a, parts.count)
+            let a = max(Int(m.1) ?? 1, 1), b = min(m.2.flatMap { Int($0) } ?? a, count)
             if a <= b { out += (a...b).filter { !out.contains($0) } }
         }
         return out
     }
-    /// "Parts 3 to 7 and 9".
-    static func names(_ numbers: [Int]) -> String {
+    /// "parts 3 to 7 and 9".
+    static func names(_ numbers: [Int], _ unit: String = "part") -> String {
         var runs: [ClosedRange<Int>] = []
         for n in Set(numbers).sorted() { if let l = runs.last, l.upperBound == n - 1 { runs[runs.count - 1] = l.lowerBound...n } else { runs.append(n...n) } }
         let t = runs.map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound) to \($0.upperBound)" }
-        return (Set(numbers).count == 1 ? "Part " : "Parts ") + (t.count < 2 ? t.joined() : t.dropLast().joined(separator: ", ") + " and " + t.last!)
+        return unit + (Set(numbers).count == 1 ? " " : "s ") + (t.count < 2 ? t.joined() : t.dropLast().joined(separator: ", ") + " and " + t.last!)
     }
 
     private static func pieces(_ line: Substring, _ size: Int) -> [String] {

@@ -51,6 +51,13 @@ nonisolated struct Budget: Equatable {
     }
     /// What one read of a page returns. A small window still gets a whole part, or every answer would take ten calls.
     var pageChars: Int { max(resultChars, min(window * 54 / 100, 3_000)) }
+    /// Characters of files that one message may hold whole.
+    var fileChars: Int {
+        let most = switch window { case ...8_192: 1_400; case ...16_384: 2_800; case ...32_768: 5_600; case ...131_072: 15_000; default: 22_000 }
+        return min(window * 7 / 30, most) * 36 / 10
+    }
+    /// Rounds for work that is many steps of one size. It may take half the window.
+    func steps(of chars: Int) -> Int { min(max(max(window, 8_192) / 2 / (chars * 10 / 36 + 60), 4), 30) }
     /// A rough count. Tokens are never shown, they only decide what fits.
     static func tokens(_ s: String) -> Int { s.utf16.count * 10 / 36 + 1 }
 

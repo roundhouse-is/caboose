@@ -15,6 +15,11 @@ nonisolated enum Need: String, CaseIterable, Sendable {
         }
         return Question(name: rawValue, words: words)
     }
+    /// Asked along with the others when the chat can write documents. It is only said to the person while nothing has come, so a no leaves the
+    /// usual line and no words stand in for the decision model.
+    static let document = Question(name: "document", words: "Does the person ask for a document to be written now, or for the document of this chat to be changed? A document is a longer text to keep, print or send as a file, such as a letter, a report, a checklist or a table. A short message, a translation, a rewrite of a sentence, an explanation or a question about a document does not count.")
+    static func writes(_ said: Scored) -> Bool { (said.chance(document.name) ?? 0) >= 0.5 }
+
     /// From the start of the turn. Later than this the answer is shown as it comes.
     static let seconds = 1.5
 
@@ -24,8 +29,8 @@ nonisolated enum Need: String, CaseIterable, Sendable {
         photo ? [] : allCases.filter { w in tools.contains { $0.name == w.tool } && !(w == .picture && pictures) }
     }
     /// What the decision model reads. It sees the words of the message only, so it is told what else the chat has.
-    static func state(_ text: String, photos: Bool, drawn: Bool) -> JSON {
-        .object([.init("message", .string(String(text.prefix(1_500))))] + (photos ? [.init("the chat has a photo", .bool(true))] : []) + (drawn ? [.init("the chat has a picture", .bool(true))] : []))
+    static func state(_ text: String, photos: Bool, drawn: Bool, document: Bool = false) -> JSON {
+        .object([.init("message", .string(String(text.prefix(1_500))))] + (photos ? [.init("the chat has a photo", .bool(true))] : []) + (drawn ? [.init("the chat has a picture", .bool(true))] : []) + (document ? [.init("the chat has a document", .bool(true))] : []))
     }
     static func of(_ text: String, _ which: [Need], _ said: Scored) -> Need? {
         if case .of = said { return which.first { (said.chance($0.rawValue) ?? 0) >= $0.limit } }

@@ -54,8 +54,11 @@ nonisolated struct CardNet {
     /// An answer without numbers costs no question.
     private static func few(_ answer: String) -> Bool { answer.matches(of: /\d[\d.,]*/).count < 3 }
 
+    /// The chart that was asked for may stand in a document of this answer, unless one was refused.
+    private func stands(_ inDocument: Bool) -> Bool { inDocument && !turn.failedChart }
+
     /// The answer is whole. The decision model is asked about one with numbers, and only then.
-    mutating func end(_ answer: String, _ trust: Cards.Trust, _ decide: Decide) async -> End {
+    mutating func end(_ answer: String, _ trust: Cards.Trust, inDocument: Bool = false, _ decide: Decide) async -> End {
         guard on, !answer.isBlank, !(wantsJSON && answer.contains("{")) else { return End() }
         var out = End(), taken: [CardText.Hit] = []
         for hit in wantsJSON ? [] : CardText.find(answer) {
@@ -65,7 +68,7 @@ nonisolated struct CardNet {
             if let k = o.kept { out.cards.append(k) }
         }
         if !taken.isEmpty { out.text = CardText.without(answer, taken) }
-        if turn.charts { return out }
+        if turn.charts || stands(inDocument) { return out }
         let table = Self.chart(in: answer) ?? turn.table.flatMap(ChartData.of), owed = turn.failedChart
         let says = (owed ? table != nil : table == nil && Self.few(answer)) ? Claim() : await judge(answer, decide)
         if owed || says.asked || says.said, let table, let k = turn.handle(Cards.json(.chart(table)).encoded, trust).kept { out.cards.append(k) } else if owed || says.said, !says.missing { out.note = Self.note }
@@ -75,8 +78,8 @@ nonisolated struct CardNet {
     /// One more try in the same turn, once, for an answer without its chart: the chart was refused and the model went on in words, or one was
     /// asked for and it never sent any. Not when it tried again by itself, or when the numbers stand in a table that `end` can draw. Returns what the model is told. `answer` is then taken back, as it speaks of a
     /// fault that may be gone.
-    mutating func again(_ answer: String, _ decide: Decide) async -> String? {
-        guard on, !tried, !wantsJSON, !turn.charts, turn.failures < 2, turn.table == nil, Self.chart(in: answer) == nil, CardText.find(answer).isEmpty else { return nil }
+    mutating func again(_ answer: String, inDocument: Bool = false, _ decide: Decide) async -> String? {
+        guard on, !tried, !wantsJSON, !turn.charts, !stands(inDocument), turn.failures < 2, turn.table == nil, Self.chart(in: answer) == nil, CardText.find(answer).isEmpty else { return nil }
         if !turn.failedChart {
             if Self.few(answer) { return nil }
             let c = await judge(answer, decide)

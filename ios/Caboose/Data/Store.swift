@@ -13,6 +13,7 @@ import SwiftData
     var carries = ""
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
+    @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []
 
     init(title: String, system: String) { self.title = title; self.system = system }
     var ordered: [Entry] { entries.sorted { $0.order < $1.order } }
@@ -20,8 +21,9 @@ import SwiftData
 
 /// One item of a thread.
 @Model final class Entry {
-    /// `fault` says why an answer is missing or cut, `memory` that something was remembered, and `card` is what `ui_show` drew. None of them goes to the model.
-    enum Kind: String, Codable { case text, picture, fault, memory, card }
+    /// `fault` says why an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a
+    /// document that an answer wrote. None of them goes to the model.
+    enum Kind: String, Codable { case text, picture, fault, memory, card, document }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -36,6 +38,8 @@ import SwiftData
     var another: String?
     /// A file in the media folder of the store.
     var file: String?
+    /// Its photo or picture was deleted, and a line says so in its place.
+    var gone = false
     /// On a question: it was asked in Search mode.
     var search = false
     /// On a question: the app found by itself that it needs the web, so its answer is checked as in Search mode.
@@ -52,6 +56,7 @@ import SwiftData
     /// On a card: what was picked on it, as indexes with a comma between two. It can be picked once.
     var picked: String?
     var chat: Chat?
+    @Relationship(deleteRule: .cascade, inverse: \Meaning.entry) var meanings: [Meaning] = []
 
     init(order: Int, role: Turn.Role, kind: Kind = .text, text: String, file: String? = nil) {
         self.order = order; roleName = role.rawValue; kindName = kind.rawValue; self.text = text; self.file = file
@@ -60,13 +65,17 @@ import SwiftData
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
     /// It stands beside an answer and is not one, so the answer above it is still the newest.
-    var beside: Bool { kind == .memory || kind == .card }
+    var beside: Bool { [.memory, .card, .document].contains(kind) }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
     }
+    /// The files that came with a question.
+    @Relationship(deleteRule: .cascade, inverse: \Attached.entry) var attached: [Attached] = []
+    var files: [Attached] { attached.inOrder }
     /// What can be read in it. A card is kept as data.
     var words: String {
+        if kind == .document { return DocCard.of(text).map { "\($0.name)\n\($0.about)" } ?? "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
     }
@@ -102,7 +111,7 @@ import SwiftData
     /// What later turns send of it, or nil.
     var turn: Turn? {
         guard kind == .text || kind == .picture, role != .system else { return nil }
-        return role == .user ? Turn(role: .user, text: text, photo: file, tail: tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
+        return role == .user ? Turn(role: .user, text: text, photo: file, pages: files.flatMap(\.shots), tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
     }
 }
 
@@ -112,6 +121,8 @@ import SwiftData
     var text = ""
     var file: String?
     var search = false
+    @Relationship(deleteRule: .cascade, inverse: \Attached.waiting) var attached: [Attached] = []
+    var files: [Attached] { attached.inOrder }
     /// It is old and goes out all the same, because somebody said so.
     var agreed = false
     var chat: Chat?
@@ -126,19 +137,23 @@ import SwiftData
     var text = ""
     var learned = false
     var created = Date.now
+    @Relationship(deleteRule: .cascade, inverse: \Meaning.memory) var meanings: [Meaning] = []
     init(text: String, learned: Bool) { self.text = text; self.learned = learned }
 }
 
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
 /// a way into the saved one.
 final class Store {
-    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self])
+    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self])
     let container: ModelContainer
     let media: URL
     /// Where the rest of what the app keeps is, next to the chats.
     var home: URL { temporary ? media : media.deletingLastPathComponent() }
     let temporary: Bool
     var context: ModelContext { container.mainContext }
+    /// Set while rows of `Meaning` are saved, which is no change by the user.
+    private(set) var savesMeanings = false
+    func saveMeanings() { savesMeanings = true; try? context.save(); savesMeanings = false }
 
     private init(_ container: ModelContainer, media: URL, temporary: Bool) {
         self.container = container; self.media = media; self.temporary = temporary
@@ -169,18 +184,27 @@ final class Store {
     static func sweep() { try? FileManager.default.removeItem(at: temporaryMedia) }
     func discard() { if temporary { try? FileManager.default.removeItem(at: media) } }
 
-    func keep(_ data: Data, as type: String) throws -> String {
-        let name = "\(UUID().uuidString).\(type)"
+    /// `chat` is given for what no message holds, see `removeLoaded`.
+    func keep(_ data: Data, as type: String, for chat: Chat? = nil) throws -> String {
+        let name = "\(chat.map { $0.id.uuidString + "-" } ?? "")\(UUID().uuidString).\(type)"
         try data.write(to: media.appending(path: name), options: .atomic)
         return name
     }
+    func removeMedia(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: media.appending(path: f)) } }
     func data(_ file: String) -> Data? { try? Data(contentsOf: media.appending(path: file)) }
 
     func delete(_ entries: [Entry]) {
-        for e in entries { if let f = e.file { try? FileManager.default.removeItem(at: media.appending(path: f)) }; context.delete(e) }
+        for e in entries { forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots)); context.delete(e) }
+    }
+    /// The message stays, so the chat can still be read.
+    func deletePicture(_ e: Entry) {
+        guard let f = e.file else { return }
+        e.file = nil; e.gone = true
+        try? context.save()
+        removeMedia([f])
     }
     func delete(_ w: Waiting) {
-        if let f = w.file { try? FileManager.default.removeItem(at: media.appending(path: f)) }
+        removeMedia([w.file].compactMap(\.self) + w.files.flatMap(\.shots))
         context.delete(w)
     }
     /// How many messages wait, in all chats.
@@ -194,6 +218,7 @@ final class Store {
     func delete(_ chat: Chat) {
         delete(chat.entries)
         chat.waiting.forEach(delete)
+        removeLoaded(chat.id, still: [])
         context.delete(chat)
         try? context.save()
     }
@@ -228,7 +253,7 @@ final class Store {
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.updated, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault && ($0.kind != .card || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
+        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
         return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
     }
 }

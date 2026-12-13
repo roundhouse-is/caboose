@@ -13,6 +13,9 @@ nonisolated enum ChatEvent: Equatable, Sendable {
     case reasoning(String)
     /// All text of this answer so far was thinking. See `Thinking`.
     case unsaid
+    /// A piece of a call that writes a document, which is shown as it comes. Any other call stays out of sight until it is whole, so a broken
+    /// stream can be asked for once more.
+    case writing(index: Int, String)
     case calls([ToolCall])
     case usage(Usage)
     case done(finish: String?, model: String?)
@@ -126,6 +129,7 @@ nonisolated struct ChatStream {
             call.name += f?["name"] as? String ?? ""
             call.arguments += f?["arguments"] as? String ?? ""
             calls[i] = call
+            if call.name == DocWrite.name, let more = f?["arguments"] as? String, !more.isEmpty { out.append(.writing(index: i, more)) }
         }
         return out
     }

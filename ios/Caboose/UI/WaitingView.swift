@@ -8,6 +8,7 @@ struct WaitingRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
             if let f = w.file { PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
+            ForEach(w.files) { FileChip(name: $0.name, line: $0.status) }
             if !w.text.isEmpty {
                 Text(w.text).voice(.body).padding(.horizontal, 16).padding(.vertical, 11)
                     .overlay { UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18).strokeBorder(Ink.text, style: StrokeStyle(lineWidth: 2, dash: [6, 5])) }
@@ -20,7 +21,7 @@ struct WaitingRow: View {
             }
         }
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
-        .sheet(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: w.file != nil) { chat.change(w, to: $0) } }
+        .sheet(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: w.file != nil || !w.files.isEmpty) { chat.change(w, to: $0) } }
     }
 }
 

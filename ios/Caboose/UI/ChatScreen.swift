@@ -40,13 +40,18 @@ struct ChatScreen: View {
                 }
             }
             .fullScreenCover(item: $live) { LiveView(live: $0) }
-            .sheet(item: $picture) { PictureSheet(store: chat.store, entry: $0) }
+            .sheet(item: $picture) { PictureSheet(store: chat.store, entry: $0, removal: chat.removal) }
+            .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings) { SettingsView() }
             .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
             .onDisappear { aloud.stop() }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
             .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
             .modifier(WaitingRunner(chat: chat))
+            .onChange(of: chat.files.reading == nil) {
+                guard chat.files.reading == nil, let said = chat.files.problem ?? chat.files.all.last.map({ "\($0.name), \($0.seen(app.caps.vision).text.status)" }) else { return }
+                AccessibilityNotification.Announcement(said).post()
+            }
             .onChange(of: chat.finished) {
                 if app.settings.readAnswers, app.caps.speak, live == nil, phase == .active, let e = chat.answer { aloud.toggle(e, app); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
@@ -149,6 +154,7 @@ struct ChatScreen: View {
                     LazyVStack(alignment: .leading, spacing: 20) {
                         ForEach(chat.entries) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 } }
                     }
+                    .scrollTargetLayout()
                 }
                 // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
                 if chat.busy { running }
@@ -157,6 +163,7 @@ struct ChatScreen: View {
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
         .scrollPosition($position)
+        .task { if let p = chat.place { chat.place = nil; follows = false; position.scrollTo(id: p, anchor: .center) } }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end { follows = true } }
@@ -176,10 +183,11 @@ struct ChatScreen: View {
     private var running: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let by = chat.asking, chat.entries.last?.another != by { AnotherAnswer(model: by) }
-            if !chat.steps.isEmpty { TrackView(steps: chat.steps, live: true) }
+            if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true) }
             ForEach(chat.steps.filter { $0.decision != nil && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
+            ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
             if chat.drawing {
                 working("Drawing")
@@ -207,6 +215,7 @@ private struct Composer: View {
     @State private var note: String?
     @State private var adds = false
     @State private var picking = false
+    @State private var opening = false
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -215,7 +224,7 @@ private struct Composer: View {
 
     private var caps: Caps { app.caps }
     private var searches: Bool { Tools.offered(caps, app.settings.level, temporary: false).contains { $0.name == "web_search" } }
-    private var writes: Bool { !chat.draft.isEmpty || chat.photo != nil }
+    private var writes: Bool { !chat.draft.isEmpty || chat.photo != nil || !chat.files.isEmpty || chat.files.reading != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -229,25 +238,29 @@ private struct Composer: View {
                 }
             }
             if chat.mode == .image, chat.photo != nil { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
-            if let note = note ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
-            HStack(alignment: .bottom, spacing: 0) {
-                if !additions.isEmpty {
-                    Button { adds = true } label: { Self.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
-                        .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $pick, matching: .images)
-                } else { Color.clear.frame(width: 12, height: 44) }
-                VStack(alignment: .leading, spacing: 8) {
-                    if let data = chat.photo, let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Attached photo")
-                            .overlay(alignment: .topTrailing) {
-                                Button("Remove photo", systemImage: "xmark.circle.fill") { chat.photo = nil; pick = nil }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
-                            }
-                            .padding(.top, 8)
+            if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
+            VStack(alignment: .leading, spacing: 0) {
+                FileDraftsRow(files: chat.files)
+                HStack(alignment: .bottom, spacing: 0) {
+                    if !additions.isEmpty {
+                        Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
+                            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $pick, matching: .images)
+                            .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true) { if case .success(let all) = $0 { note = nil; chat.attach(all) } } }
+                    } else { Color.clear.frame(width: 12, height: 44) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let data = chat.photo, let image = UIImage(data: data) {
+                            Image(uiImage: image).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Attached photo")
+                                .overlay(alignment: .topTrailing) {
+                                    Button("Remove photo", systemImage: "xmark.circle.fill") { chat.photo = nil; pick = nil }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
+                                }
+                                .padding(.top, 8)
+                        }
+                        TextField(hint, text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(1...(type.isAccessibilitySize ? 3 : 6)).focused(typing).frame(minHeight: line).padding(.vertical, 10)
+                            .accessibilityLabel("Message").onChange(of: chat.draft) { before, _ in chat.typed(before) }
                     }
-                    TextField(hint, text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(1...(type.isAccessibilitySize ? 3 : 6)).focused(typing).frame(minHeight: line).padding(.vertical, 10)
-                        .accessibilityLabel("Message")
+                    .contentShape(.rect).onTapGesture { typing.wrappedValue = true }
+                    action.padding(.leading, 6)
                 }
-                .contentShape(.rect).onTapGesture { typing.wrappedValue = true }
-                action.padding(.leading, 6)
             }
             .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.text : Ink.edge, lineWidth: 2) }
             .padding(.horizontal, 12).padding(.bottom, 8)
@@ -272,8 +285,9 @@ private struct Composer: View {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
         if caps.vision, chat.mode != .image { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if chat.mode != .image, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if searches { mode(.search, "Looks on the web for this message") }
-        if caps.images { mode(.image, "Draws what you describe") }
+        if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
         if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
         if caps.speak { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
         return all
@@ -295,26 +309,36 @@ private struct Composer: View {
 
     @ViewBuilder private var action: some View {
         if chat.busy {
-            round("Stop", "stop.fill", Circle()) { chat.stop() }
+            RoundButton(label: "Stop", icon: "stop.fill", side: side, on: true) { chat.stop() }
         } else if !writes, caps.live {
             Button { typing.wrappedValue = false; goLive() } label: {
-                Self.glyph("waveform", side * 0.43).foregroundStyle(Ink.onRed).padding(.top, 5).frame(width: side * 0.8, height: side * 0.91).background(Ink.red, in: Arch()).padding(.trailing, 13).frame(height: side).contentShape(.rect)
+                Image.glyph("waveform", side * 0.43).foregroundStyle(Ink.onRed).padding(.top, 5).frame(width: side * 0.8, height: side * 0.91).background(Ink.red, in: Arch()).padding(.trailing, 13).frame(height: side).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityLabel("Live").accessibilityHint("Talk with Caboose")
         } else {
-            round("Send", "arrow.up", Circle()) { typing.wrappedValue = false; pick = nil; chat.send() }.disabled(!chat.canSend)
+            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { typing.wrappedValue = false; pick = nil; chat.send() }
         }
-    }
-    /// Fitted into a share of its button, so that no text size makes it outgrow it.
-    private nonisolated static func glyph(_ name: String, _ size: CGFloat) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: size, height: size) }
-    private func round(_ label: String, _ icon: String, _ shape: some Shape, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Self.glyph(icon, side * 0.36).foregroundStyle(chat.busy || chat.canSend ? Ink.onRed : Ink.soft).frame(width: side, height: side).background(chat.busy || chat.canSend ? Ink.button : Ink.line, in: shape) }
-            .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
 
+/// The red button at the end of a text box.
+struct RoundButton: View {
+    let label: String, icon: String, side: CGFloat, on: Bool
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) { Image.glyph(icon, side * 0.36).foregroundStyle(on ? Ink.onRed : Ink.soft).frame(width: side, height: side).background(on ? Ink.button : Ink.line, in: .circle) }
+            .buttonStyle(.plain).accessibilityLabel(label).disabled(!on)
+    }
+}
+extension Image {
+    /// Fitted into a share of its button, so that no text size makes it outgrow it.
+    static func glyph(_ name: String, _ size: CGFloat) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: size, height: size) }
+}
+
 struct PictureSheet: View {
-    let store: Store, entry: Entry
+    let store: Store, entry: Entry, removal: Removal<Filed>
+    /// The way to its chat, when it is not open under it. It is called before this closes.
+    var toChat: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -330,10 +354,19 @@ struct PictureSheet: View {
             .onTapGesture(count: 2) { withAnimation { zoom = zoom > 1 ? 1 : 2.5 } }
             .accessibilityZoomAction { zoom = $0.direction == .zoomIn ? min(5, zoom + 1) : max(1, zoom - 1) }
             .grounded()
-            .safeAreaInset(edge: .bottom) { if !entry.text.isEmpty, entry.role == .assistant { Text(entry.text).voice(.small, Ink.soft).lineLimit(4).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground) } }
+            .safeAreaInset(edge: .bottom) {
+                if toChat != nil || !entry.text.isEmpty && entry.role == .assistant {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !entry.text.isEmpty { Text(entry.text).voice(.small, Ink.soft).lineLimit(4) }
+                        if let toChat { Text(Filed.picture(entry).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()) }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground)
+                }
+            }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
-                if let f = entry.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)) } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(entry)); dismiss() }.tint(Ink.text) }
+                if let f = entry.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
             }
         }
     }

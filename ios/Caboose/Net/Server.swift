@@ -259,8 +259,8 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     // MARK: Pictures and speech
 
-    func post(_ path: String, _ body: JSON, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
-        var r = try request(path, timeout: timeout)
+    func post(_ path: String, _ body: JSON, timeout: TimeInterval, intent: String = "interactive") async throws -> (Data, HTTPURLResponse) {
+        var r = try request(path, intent: intent, timeout: timeout)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data(body.encoded.utf8)

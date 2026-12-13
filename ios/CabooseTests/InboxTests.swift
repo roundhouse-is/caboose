@@ -24,16 +24,16 @@ import Testing
     @Test func itBecomesADraftAndIsNotSent() async throws {
         let s = try StandIn(), (a, _) = try saved(s), r = Router(a)
         r.new()
-        let first = try #require(r.path.last)
+        let first = try #require(r.now)
         first.draft = "Compare:"
         try inbox.put("https://example.org/a", picture: nil)
         r.receive(inbox)
-        #expect(r.path == [first] && first.draft == "Compare:\n\nhttps://example.org/a" && first.empty && s.chats.isEmpty)
+        #expect(r.path == [.chat(first)] && first.draft == "Compare:\n\nhttps://example.org/a" && first.empty && s.chats.isEmpty)
         // A temporary chat and one that has started are left alone.
         r.setTemporary(true)
         try inbox.put("Private to nobody", picture: nil)
         r.receive(inbox)
-        #expect(r.path.count == 1 && r.path.last?.temporary == false && r.path.last?.draft == "Private to nobody")
+        #expect(r.path.count == 1 && r.now?.temporary == false && r.now?.draft == "Private to nobody")
         r.receive(inbox)
         #expect(r.granted == 2)
     }
@@ -41,13 +41,13 @@ import Testing
         let s = try StandIn(), (a, _) = try saved(s), r = Router(a)
         try inbox.put("", picture: Data([1]))
         r.receive(inbox)
-        #expect(r.path.last?.photo == Data([1]) && r.path.last?.hint == nil)
+        #expect(r.now?.photo == Data([1]) && r.now?.hint == nil)
         let blind = #"{"data":[{"id":"small-9b","modality":"text","architecture":{"input_modalities":["text"]}}]}"#
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(blind.utf8), url: s.url), chatModel: "small-9b")
         r.new()
         try inbox.put("What is this?", picture: Data([1]))
         r.receive(inbox)
-        #expect(r.path.last?.photo == nil && r.path.last?.hint != nil && r.path.last?.draft == "What is this?")
+        #expect(r.now?.photo == nil && r.now?.hint != nil && r.now?.draft == "What is this?")
     }
     @Test func itWaitsUntilTheAppIsSetUp() throws {
         let r = Router(AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!))

@@ -48,15 +48,23 @@ private struct LargeChart: View {
         if !chart.head.title.isEmpty { Text(chart.head.title).voice(.title).accessibilityAddTraits(.isHeader) }
         ChartBody(chart: chart, look: $look, whole: true)
     }
-    private func draw() -> Data? {
-        let r = ImageRenderer(content: VStack(alignment: .leading, spacing: 12) { page }.padding(16).frame(width: width, alignment: .leading).background(Ink.ground).environment(\.colorScheme, scheme).environment(\.dynamicTypeSize, type))
+    private func draw() -> Data? { ChartPicture.png(VStack(alignment: .leading, spacing: 12) { page }.padding(16), width: width, background: Ink.ground, scheme, type) }
+}
+
+extension EnvironmentValues {
+    /// For a picture of a chart, which nobody can tap.
+    @Entry fileprivate var still = false
+}
+
+struct ChartPicture: Transferable {
+    let draw: @MainActor @Sendable () -> Data?
+    /// For paper: dark on white and without a title, which stands above it as text.
+    @MainActor static func png(_ c: Card.Chart, width: CGFloat) -> Data? { png(ChartBody(chart: c, look: .constant(Look()), whole: true), width: width, background: .white, .light, .large) }
+    @MainActor fileprivate static func png(_ page: some View, width: CGFloat, background: Color, _ scheme: ColorScheme, _ type: DynamicTypeSize) -> Data? {
+        let r = ImageRenderer(content: page.frame(width: width, alignment: .leading).background(background).environment(\.colorScheme, scheme).environment(\.dynamicTypeSize, type).environment(\.still, true))
         r.scale = 3
         return r.uiImage?.pngData()
     }
-}
-
-private struct ChartPicture: Transferable {
-    let draw: @MainActor @Sendable () -> Data?
     static var transferRepresentation: some TransferRepresentation { DataRepresentation(exportedContentType: .png) { p in guard let d = await p.draw() else { throw CocoaError(.fileWriteUnknown) }; return d }.suggestedFileName("Chart.png") }
 }
 
@@ -213,6 +221,7 @@ private struct Plot: View {
     let whole: Bool
     @ScaledMetric(relativeTo: .caption) private var small = 12
     @State private var width: CGFloat = 320
+    @Environment(\.still) private var still
     @Environment(\.dynamicTypeSize) private var type
     private var lines: Int { (chart.series.count > 1 ? 2 : 1) * (type.isAccessibilitySize ? 2 : 1) }
 
@@ -221,7 +230,7 @@ private struct Plot: View {
         let read = look.at.map { "\(chart.x[$0]): \(chart.read($0, shown))" }
         VStack(alignment: .leading, spacing: 8) {
             // It has its place before anything is picked, so the chart does not move under the finger.
-            Text(read ?? "Tap or drag to read a value.").voice(read == nil ? .small : .smallStrong, read == nil ? Ink.faint : Ink.text).lineLimit(lines...(lines + 6))
+            if read != nil || !still { Text(read ?? "Tap or drag to read a value.").voice(read == nil ? .small : .smallStrong, read == nil ? Ink.faint : Ink.text).lineLimit(lines...(lines + 6)) }
             Canvas { c, size in draw(c, size, shown, scale, d) }
                 .frame(height: (whole ? 360 : 200) + small * 2)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

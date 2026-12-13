@@ -9,21 +9,20 @@ enum Phone {
     }
 
     static func addEvent(_ a: Arguments) async throws -> String {
-        guard !a.text("title").isEmpty, let start = When.date(a.text("start")) else { throw ToolFault("I could not read the time \"\(a.text("start"))\". Use 2026-12-19T21:40.") }
+        guard !a.text("title").isEmpty, let when = When.Span(a.text("start"), a.text("end")) else { throw ToolFault("I could not read the time \"\(a.text("start"))\". Use 2026-12-19T21:40.") }
         let store = EKEventStore()
         guard try await store.requestWriteOnlyAccessToEvents() else { throw refused("the calendar") }
         let e = EKEvent(eventStore: store)
         e.title = a.text("title")
-        e.startDate = start
-        e.isAllDay = a.text("start").count == 10
-        // The last day of an all-day event is meant whole, and EventKit leaves out a day that the end only touches at midnight.
-        e.endDate = max(When.date(a.text("end")) ?? start.addingTimeInterval(3600), start).addingTimeInterval(e.isAllDay ? 12 * 3600 : 0)
+        e.isAllDay = when.allDay
+        e.startDate = when.start
+        e.endDate = when.end
         e.location = a.text("location").isEmpty ? nil : a.text("location")
         e.notes = a.text("notes").isEmpty ? nil : a.text("notes")
         guard let calendar = store.defaultCalendarForNewEvents else { throw ToolFault("This iPhone has no calendar to add to.") }
         e.calendar = calendar
         try store.save(e, span: .thisEvent)
-        return "Added \"\(a.text("title"))\" to the calendar for \(When.full(start))."
+        return "Added \"\(a.text("title"))\" to the calendar for \(when.words())."
     }
 
     static func addReminder(_ a: Arguments) async throws -> String {

@@ -67,6 +67,22 @@ struct PictureTests {
         #expect(wide == 1536 && broken == nil)
     }
 
+    @Test func aDeletedPictureLeavesALineAndIsNotSentAgain() async throws {
+        let s = try StandIn(.words("A cat."), .words("No photo."), .words("Still none.")), (a, c) = try saved(s)
+        c.photo = try camera(1); c.draft = "Who is this?"; c.send(); await c.wait()
+        let e = try #require(c.entries.first), file = try #require(e.file)
+        #expect(s.chats[0].body.contains("image_url"))
+        c.removal.start(.picture(e)); c.removal.undo()
+        #expect(c.removal.thing == nil && e.file == file && !e.gone, "it was only out of sight")
+        // The next message does not wait for the end of Undo.
+        c.removal.start(.picture(e)); c.submit("And now?"); await c.wait()
+        #expect(e.gone && e.file == nil && e.text == "Who is this?" && a.store.data(file) == nil && !s.chats[1].body.contains("image_url"))
+        #expect(a.store.chat(try #require(c.chat).id.uuidString)?.ordered.first?.gone == true)
+    }
+
+    /// Who listens to the screen has to find Undo first.
+    @Test func undoStaysLongerWithVoiceOver() { #expect(Removal<Int>.seconds(reads: false) == 5 && Removal<Int>.seconds(reads: true) == 60) }
+
     /// A picture that was asked for with a photo is a new one, and says so on the screen and to the model.
     @Test func aPictureForAPhotoIsNotCalledAnEdit() async throws {
         let s = try StandIn(), a = try fresh()

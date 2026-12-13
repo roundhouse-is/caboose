@@ -16,6 +16,19 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in this image?\n\n[Background"#) && server.chats[0].body.contains(#""},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
     }
 
+    func testAPictureIsDeletedAndBroughtBack() {
+        server.add(.call("image_generate", #"{"prompt":"A small red train"}"#), .words("Here it is."))
+        open(); say("A train, please"); seen("Here it is.")
+        let picture = app.buttons["A small red train"]
+        picture.tap(); tap("Delete")
+        seen("Picture deleted"); tap("Undo")
+        XCTAssert(picture.waitForExistence(timeout: 5))
+        picture.tap(); tap("Delete")
+        XCTAssert(app.buttons["Undo"].waitForExistence(timeout: 5) && app.buttons["Undo"].waitForNonExistence(timeout: 10))
+        seen("Picture deleted")
+        XCTAssertFalse(picture.exists)
+    }
+
     /// The way back to the end stands over the box, so it covers nothing of a wide table.
     func testTheWayToTheEndCoversNothing() {
         let rows = (1...30).map { "| Platform \($0) | 08:15 | Harbour and Old Town | three minutes late | Change at the junction |" }.joined(separator: "\n")
@@ -68,7 +81,7 @@ final class EverydayTests: ScreenTest {
         app.buttons["New chat"].tap()
         say("When does it open?"); seen("At nine.")
         app.navigationBars.buttons.firstMatch.tap()
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats'")).firstMatch
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, memory'")).firstMatch
         XCTAssert(field.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(field.frame.height, 30, "the words grow with the text")
         field.tap(); field.typeText("brass")

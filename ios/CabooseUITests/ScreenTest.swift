@@ -18,26 +18,39 @@ import XCTest
         app.launch()
         seen("What are we working on?")
     }
+    /// A tap that can be the first of a test run, which the simulator can lose, so it is done again when `next` does not come. In a bare app
+    /// with one button, 7 of 12 test runs lost their first tap and none of the 24 taps after later launches. Here 2 of 6 and 2 of 5 runs of
+    /// the Live test lost it, with no touch at the window of the app. Every other tap has to work the first time.
+    func tapFirst(_ b: XCUIElement, until next: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        XCTAssert(b.waitForExistence(timeout: 10), file: file, line: line)
+        b.tap()
+        if next.waitForExistence(timeout: 5) { return }
+        XCTContext.runActivity(named: "The first tap was lost") { _ in b.tap() }
+        XCTAssert(next.waitForExistence(timeout: 5), "two taps on \(b) did nothing", file: file, line: line)
+    }
+    /// Leaves the first screen.
+    func getStarted() { tapFirst(app.buttons["Get started"], until: button("Yes, on my computer")) }
     func seen(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssert(found.waitForExistence(timeout: 10), "\(text) is not on the screen", file: file, line: line)
     }
     func say(_ text: String) {
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
-        XCTAssert(box.waitForExistence(timeout: 10))
-        box.tap(); box.typeText(text)
+        tapFirst(box, until: app.keyboards.firstMatch)
+        box.typeText(text)
         app.buttons["Send"].tap()
     }
     /// A button by the start of its label, for rows that also read their value.
+    func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     func tap(_ start: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
-        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        let b = button(start)
         // A row further down is made only when the list gets there.
         for _ in 0..<5 { if b.waitForExistence(timeout: 2), b.isHittable { break }; app.swipeUp() }
         XCTAssert(b.waitForExistence(timeout: 10), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
     /// Something behind the plus.
-    func turnOn(_ name: String) { app.buttons["Add to your message"].tap(); tap(name) }
+    func turnOn(_ name: String) { tapFirst(app.buttons["Add to your message"], until: button(name)); tap(name) }
     /// The system asks before it shows the page. The stand-in says yes on that page at once.
     func allowTheBrowser() {
         let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"].firstMatch
@@ -45,7 +58,7 @@ import XCTest
         go.tap()
     }
     func openSettings() {
-        app.navigationBars.buttons.firstMatch.tap()
+        tapFirst(app.navigationBars.buttons.firstMatch, until: button("Settings"))
         tap("Settings")
     }
 }

@@ -11,7 +11,7 @@ final class HomeUITests: ScreenTest {
         server.on("/v1/chat/completions") { _ in .words("I am awake.") }
         server.hold("/v1/load")
         app.launch()
-        app.buttons["Get started"].tap()
+        getStarted()
         tap("Yes, on my computer")
         tap("Ollama")
         seen("Expose Ollama to the network")
@@ -32,7 +32,7 @@ final class HomeUITests: ScreenTest {
     }
     func testANameForTheIPhoneIsExplained() {
         app.launch()
-        app.buttons["Get started"].tap()
+        getStarted()
         tap("Yes, on my computer")
         let address = app.textFields["Address of the computer"]
         for _ in 0..<3 where !address.isHittable { app.swipeUp() }

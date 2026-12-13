@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// An attached file: its name and how much of it was read.
+struct FileChip: View {
+    let name: String, line: String
+    var busy = false
+    /// In a row that scrolls, where the words would otherwise be measured on one line and then cut.
+    var width: CGFloat?
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        HStack(spacing: 10) {
+            if busy { ProgressView().accessibilityHidden(true) } else if !type.isAccessibilitySize { Image(systemName: "doc").foregroundStyle(Ink.soft).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 1) { Text(name).voice(.smallStrong).lineLimit(2); if !line.isEmpty { Text(line).voice(.small, Ink.soft) } }.multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(width: width, alignment: .leading).frame(minHeight: 44).card().contentShape(.rect).accessibilityElement(children: .combine)
+    }
+}
+
+/// The files of the next message, in one row however many they are, so that in large text the words still have room.
+struct FileDraftsRow: View {
+    let files: FileDrafts
+    @Environment(AppModel.self) private var app
+    @State private var open: FileDrafts.Draft?
+    @Environment(\.dynamicTypeSize) private var type
+    /// Wide enough in large text that the whole line has room above the keyboard.
+    private var width: CGFloat { type.isAccessibilitySize ? 290 : 250 }
+    var body: some View {
+        if !files.isEmpty || files.reading != nil {
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(files.all) { f in
+                        one("Remove \(f.name)") { files.remove(f) } chip: {
+                            let chip = FileChip(name: f.name, line: f.seen(app.caps.vision).text.status, width: width)
+                            if f.text.pasted { Button { open = f } label: { chip }.buttonStyle(.plain) } else { chip }
+                        }
+                    }
+                    if let r = files.reading { one("Stop reading") { files.stop() } chip: { FileChip(name: r, line: "", busy: true, width: width) } }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+            }
+            .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .defaultScrollAnchor(.trailing, for: .sizeChanges)
+            .sheet(item: $open) { d in PasteSheet(text: Paste.text(d.text)) { files.change(d, to: $0) } }
+        }
+    }
+    private func one(_ label: String, _ away: @escaping () -> Void, @ViewBuilder chip: () -> some View) -> some View {
+        HStack(spacing: 0) { chip(); Button(label, systemImage: "xmark", action: away).labelStyle(.iconOnly).foregroundStyle(Ink.text).target() }
+    }
+}
+
+/// A pasted text, to read and to change before it is sent.
+struct PasteSheet: View {
+    @State var text: String
+    let done: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $text).voice(.body).scrollContentBackground(.hidden).padding(.horizontal, 12).grounded().accessibilityLabel("Pasted text")
+                .navigationTitle("Pasted text").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.red) } }
+        }
+        // Also when it is pulled down.
+        .onDisappear { done(text) }
+    }
+}
+
+/// The files of a message in the thread. Each opens its words.
+struct FileChips: View {
+    let files: [Attached], chat: ChatModel
+    @State private var open: Attached?
+    var body: some View {
+        ForEach(files) { f in
+            let removed = chat.removal.thing == .file(f)
+            if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
+            else { Button { open = f } label: { FileChip(name: f.name, line: f.status) }.buttonStyle(.plain).accessibilityHint("Shows what was read") }
+        }
+        .sheet(item: $open) { FileSheet(file: $0, removal: chat.removal) }
+    }
+}
+
+/// What was read of a file, page by page. The file itself is not kept.
+struct FileSheet: View {
+    let file: Attached, removal: Removal<Filed>
+    /// The way to its chat, when it is not open under it. It is called before this closes.
+    var toChat: (() -> Void)?
+    private enum Line { case head(String), words(String), none }
+    @State private var lines: [Line] = []
+    @State private var text: FileText?
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text(file.name).voice(.title).accessibilityAddTraits(.isHeader)
+                    Text(file.status).voice(.small, Ink.soft)
+                    ForEach(lines.indices, id: \.self) { i in
+                        switch lines[i] {
+                        case .head(let t): Stencil(t).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                        case .words(let t): Text(t).voice(.body).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        case .none: Text("No words on this page").voice(.small, Ink.soft)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .grounded()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let toChat { Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground).overlay(alignment: .top) { Rule() } }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.file(file)); dismiss() }.tint(Ink.text) }
+                if let text { ToolbarItem(placement: .primaryAction) { ShareLink(item: text.parts.joined(separator: "\n\n"), subject: Text(file.name)).tint(Ink.text) } }
+            }
+        }
+        .onAppear {
+            guard let t = file.text else { return }
+            text = t
+            lines = t.parts.enumerated().flatMap { i, p in (t.parts.count > 1 ? [.head("\(t.unit) \(i + 1)")] : []) + (p.isBlank ? [.none] : LongText.lines(p, 2_000).map(Line.words)) }
+        }
+    }
+}

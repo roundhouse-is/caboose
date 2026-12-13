@@ -3,6 +3,8 @@ import SwiftUI
 extension Step {
     /// The tool in words. A server's tool also says where it is.
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
+    /// What it did, where that is known, else the tool.
+    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? label }
     /// What the call was for.
     var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
@@ -38,7 +40,7 @@ struct TrackView: View {
                     ForEach(steps) { s in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(PastChats.title(s) ?? s.label).voice(.smallStrong)
+                                Text(s.heading).voice(.smallStrong)
                                 Text(s.word).voice(.small, Ink.faint)
                             }
                             if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(3) }
@@ -63,7 +65,7 @@ struct TrackView: View {
     private var summary: String {
         if live, let now = steps.last, now.state == .running { return now.label }
         let failed = steps.count { $0.state == .failed }
-        return steps.count == 1 ? PastChats.title(steps[0]) ?? steps[0].label : "\(steps.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
+        return steps.count == 1 ? steps[0].heading : "\(steps.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
     }
 }
 
@@ -186,7 +188,7 @@ struct EntryView: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.red, fill: .clear)
         case .picture:
             VStack(alignment: .leading, spacing: 6) {
-                if let f = entry.file { Button { show(entry) } label: { PictureView(store: chat.store, file: f, label: entry.text) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
+                picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
                 if chat.hadPhoto(entry) { Text(Pictures.described).voice(.small, Ink.soft) }
                 if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
@@ -197,13 +199,23 @@ struct EntryView: View {
                 .padding(.leading, -10)
             }
         case .card: CardView(kept: entry.text, picks: entry.picks, pick: chat.busy ? nil : { chat.pick(entry, $0) })
+        case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
     }
 
+    /// The picture of this message, or the line that says it was deleted.
+    @ViewBuilder private func picture(_ name: String, _ view: (String) -> some View) -> some View {
+        let removed = chat.removal.thing == .picture(entry)
+        if entry.gone || removed {
+            DeletedLine(what: name, undo: removed ? { chat.removal.undo() } : nil)
+        } else if let f = entry.file { Button { show(entry) } label: { view(f) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
+    }
+
     private var question: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if let f = entry.file { Button { show(entry) } label: { PictureView(store: chat.store, file: f, label: "Attached photo", most: 800) }.buttonStyle(.plain).frame(maxWidth: 220) }
+            picture("Photo") { PictureView(store: chat.store, file: $0, label: "Attached photo", most: 800).frame(maxWidth: 220) }
+            FileChips(files: entry.files, chat: chat)
             if !entry.text.isEmpty {
                 Text(entry.text).voice(.body, Ink.ground).padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
@@ -246,8 +258,11 @@ struct EntryView: View {
                 all.append(Choice(label: "Ask another model", detail: to, icon: "person.2") { ask(o) })
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
+            if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
-            return all + [Choice(label: Report.label, icon: "flag") { reports = true }]
+            all.append(Choice(label: Report.label, icon: "flag") { reports = true })
+            if entry.file != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
+            return all
         }
         .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }
         .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
