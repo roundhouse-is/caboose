@@ -1,0 +1,96 @@
+package app.caboose.data
+
+import app.caboose.agent.AnswerTag
+import app.caboose.agent.Fault
+import app.caboose.agent.Modes
+import app.caboose.agent.Tile
+import app.caboose.agent.Tiles
+import app.caboose.agent.ToolStep
+import app.caboose.agent.UiShow
+import app.caboose.docs.DocMessage
+import app.caboose.docs.DocText
+import app.caboose.documents.DocCard
+import app.caboose.documents.DocPictures
+import app.caboose.net.ServiceFault
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+/** The two apps open each other's backups. `android.cbk` is opened by BackupTests of the iPhone app, and `iphone.cbk` was made by it. */
+class BackupAcrossTest {
+    private val lease = DocText("page", listOf("Two rooms and a bath."))
+    private val doc = BackupDoc(
+        createdAt = 1_700_000_000_000,
+        conversations = listOf(
+            Conversation("0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", "The flat", 1_000, 9_000, true, "You are Caboose on a Pixel.", "They look at a flat.", 4, "big", 1),
+            Conversation("0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12", "Research", 2_000, 8_000),
+        ),
+        messages = listOf(
+            m(1, "user", "", "image", "/data/user/0/app/files/media/img_1.png"),
+            m(2, "user", "What is on these?", "image", "/data/user/0/app/files/media/img_2.png"),
+            m(3, "assistant", "Two rooms.", ref = "by:auto", model = "big", cost = 0.01, steps = listOf(
+                ToolStep("1", "web.search", """{"query":"rooms"}""", "done", "Found", 1_500), ToolStep("2", "My Notes/find_page", "{}", "denied", "You said no.", decision = "skipped"), ToolStep("3", "device.info", "{}", "done", "Battery and network read. Not kept."))),
+            m(4, "assistant", "Three rooms.", ref = "also:first|small", model = "small"),
+            m(5, "user", "About this part of the answer:\n> Two rooms.\n\nIs that in the lease?" + DocMessage.compose(listOf(Triple("lease.pdf", "doc-1a2b.txt", lease)), 32_000), ref = "mode:search"),
+            m(6, "assistant", "A plan", "image", model = "image", tiles = Tiles.encode(listOf(Tile(Tile.READY, "/data/user/0/app/files/media/img_3.png"), Tile(Tile.FAILED, why = "No room."), Tile(Tile.DELETED)))),
+            m(7, "system", Json.encodeToString(DocCard(7, "Plan", "What to ask", 2)), "document"),
+            m(8, "system", """{"v":1,"type":"departures","title":"Viewings","rows":[{"label":"Monday"},{"label":"Tuesday"}]}""", "ui"),
+            m(9, "user", "Picked: Tuesday", ref = "ui:8:1"),
+            m(10, "assistant", "No credit.", "error", "service:Credit:first"),
+            m(11, "system", "Likes trains", "memory"),
+            m(12, "user", "Look into trams").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
+            m(13, "system", "{\"question\":\"trams\"}", "research").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
+            m(14, "assistant", "Trams are back.").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
+        ),
+        memories = listOf(Memory(1, "Likes trains", "learned", false, 1), Memory(2, "Lives in Bern", "you", false, 2)),
+        automations = listOf(Automation(1, "Morning", "Say good morning", "daily", 7, 0)),
+        servers = listOf(McpServer(1, "My Notes", "https://notes.example/mcp", "note-key"), McpServer(2, "Papers", "https://papers.example/mcp")),
+        chatModel = "big", imageModel = "image", sttModel = "transcribe", ttsModel = "say", ttsVoice = "v", theme = "dark", instructions = "Be brief.",
+        toolOn = mapOf("web_search" to false), toolPerm = mapOf("calendar_add" to "auto"),
+        modelServers = listOf(ServerCopy("first", "One", "https://one.example", true), ServerCopy("two", "Two", "https://two.example", true)),
+        jobs = mapOf("chat" to JobPick("", "big"), "images" to JobPick("two", "draw"), "tts" to JobPick("first", "say")),
+        searchBy = "kagi", documents = listOf(Document(7, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", "Plan", "What to ask", "markdown", 7_000, 7_500), Document(8, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12", "Report", "", "markdown", 14_000, 14_000)),
+        documentVersions = listOf(DocVersion(1, 7, 1, "# Plan", createdAt = 7_000), DocVersion(2, 7, 2, "# Plan\n![](picture:img_3.png)", createdAt = 7_500), DocVersion(3, 8, 1, "# Trams", createdAt = 14_000)),
+    )
+    private fun m(id: Long, role: String, text: String, kind: String = "text", ref: String? = null, model: String? = null, cost: Double? = null, steps: List<ToolStep> = emptyList(), tiles: String? = null) =
+        Message(id, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", role, text, id * 1_000, kind, ref, if (steps.isEmpty()) null else Json.encodeToString(steps), model, tiles, null, cost)
+
+    private fun file(name: String) = javaClass.getResource("/backups/$name")!!.readBytes()
+
+    /** When this fails after a change of the format, write the file again with [BackupFiles.pack], this [doc] and [media]. */
+    @Test fun theFileOfTheOtherTestHoldsThis() {
+        val o = BackupFiles.open(file("android.cbk"), PASS)
+        assertEquals(doc, o.doc); assertEquals(media.map { it.name }.toSet(), o.media.keys)
+        assertEquals(BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, true, true, "Pixel 9"), BackupFiles.header(file("android.cbk")))
+    }
+    private val media get() = listOf(1, 2, 3).map { n -> BackupCodec.Media("img_$n.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() } } + lease.encode().toByteArray().let { b -> BackupCodec.Media("doc-1a2b.txt", b.size.toLong()) { b.inputStream() } }
+
+    @Test fun aBackupOfAnIPhoneOpens() {
+        assertEquals("1 chat, 1 document, 2 memories, 0 scheduled runs", BackupFiles.header(file("iphone.cbk"))!!.counts()); assertEquals("iPhone", BackupFiles.header(file("iphone.cbk"))!!.device)
+        val o = BackupFiles.open(file("iphone.cbk"), PASS)
+        val chat = o.doc.conversations.single(); assertEquals("The flat", chat.title); assertEquals("a new prompt is written here", "", chat.sys); assertEquals("They look at a flat.", chat.summary); assertEquals(3L, chat.summaryUpTo)
+        val m = o.doc.messages.map { Backup.here(it, "/here", o.media.keys) }
+        assertEquals(listOf("image", "image", "text", "text", "text", "image", "document", "ui", "text", "error"), m.map { it.kind })
+        val names = m.mapNotNull { it.mediaPath?.takeIf { p -> it.kind == "image" && p.startsWith("/here/") }?.substringAfterLast('/') }
+        assertEquals(3, names.size); assertEquals("two", String(o.media.getValue(names[1])))
+        assertEquals(listOf("web.search"), Json.decodeFromString<List<ToolStep>>(m[2].toolJson!!).map { it.name }); assertEquals("auto", AnswerTag.model(m[2].mediaPath))
+        assertEquals("small", AnswerTag.added(m[3].mediaPath)); assertTrue(Modes.searches(m[4].mediaPath))
+        val ref = DocMessage.refs(m[4].content).single(); assertEquals("lease.pdf", ref.name); assertTrue(ref.whole)
+        assertEquals(listOf("Two rooms and a bath.", ""), DocText.decode(String(o.media.getValue(ref.id)))!!.pages); assertTrue(m[4].content.startsWith("About this part of the answer:\n> Two rooms.\n\nIs that in the lease?\n\n[attached: "))
+        val card = DocCard.of(m[6])!!; assertEquals("markdown", o.doc.documents.single { it.id == card.doc }.kind)
+        assertEquals(names[2], DocPictures.used(o.doc.documentVersions.last { it.documentId == card.doc }.text).single())
+        assertEquals(m[7].id to listOf(1), UiShow.picksOf(m[8].mediaPath)); assertEquals(ServiceFault.Why.Credit, Fault.service(m[9])!!.first)
+        assertEquals("note-key", o.doc.servers.single().token); assertEquals("https://one.example", o.doc.modelServers.single().url); assertEquals("draw", o.doc.jobs["images"]!!.model)
+        assertEquals(mapOf("web_search" to false, "calendar_add" to true), o.doc.toolOn); assertEquals("dark", o.doc.theme); assertEquals(listOf("learned", "you"), o.doc.memories.map { it.source })
+    }
+
+    @Test fun picturesAreFoundInTheFolderOfThisPhone() {
+        assertEquals("/new/a.png", Backup.here("/old/media/a.png", "/new", setOf("a.png")))
+        listOf("/old/media/b.png", "deleted", "mode:search", "by:a.png").forEach { assertEquals(it, Backup.here(it, "/new", setOf("a.png"))) }
+        val drawn = Backup.here(Message(1, "c", "assistant", "", 1, "image", tiles = Tiles.encode(listOf(Tile(Tile.READY, "/old/a.png"), Tile(Tile.DELETED)))), "/new", setOf("a.png"))
+        assertEquals(listOf("/new/a.png"), Tiles.paths(drawn.tiles)); assertEquals(2, Tiles.decode(drawn.tiles).size)
+    }
+
+    private companion object { const val PASS = "a good passphrase" }
+}

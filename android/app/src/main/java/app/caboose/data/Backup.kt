@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.documentfile.provider.DocumentFile
+import app.caboose.agent.Tiles
 import app.caboose.documents.DocKeep
 import app.caboose.documents.DocPictures
 import app.caboose.surfaces.RunTools
@@ -102,6 +103,11 @@ object Backup {
         } finally { _progress.value = null }
     }
 
+    /** [path] in the folder of this phone. A file from another phone, another profile or an iPhone has another folder in front, see [media] for the names that came. */
+    internal fun here(path: String, dir: String, media: Set<String>): String = path.substringAfterLast('/').let { if (path.startsWith("/") && it in media) "$dir/$it" else path }
+    internal fun here(m: Message, dir: String, media: Set<String>): Message = m.copy(mediaPath = m.mediaPath?.let { here(it, dir, media) },
+        tiles = m.tiles?.let { t -> Tiles.decode(t).takeIf { it.isNotEmpty() }?.let { all -> Tiles.encode(all.map { it.copy(path = here(it.path, dir, media)) }) } ?: t })
+
     suspend fun restore(ctx: Context, file: File, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport = ChatFiles.lock.withLock {
         onStage(RestoreStage.Unlock)
         // Opened to the end before anything on the phone is cleared.
@@ -115,16 +121,16 @@ object Backup {
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
         d.conversations.forEach { dao.upsert(it) }
+        val dir = mediaDir(ctx).apply { mkdirs() }; val came = opened.media.toSet()
         // A backup of an earlier version may hold more than is kept now.
-        dao.insertAll(d.messages.map(SavedSteps::tidy))
+        dao.insertAll(d.messages.map { SavedSteps.tidy(here(it, dir.path, came)) })
         val papers = AppDb.get(ctx).documents(); val (documents, texts) = DocKeep.belonging(d.conversations, d.documents, d.documentVersions)
         // Those of the chats that are replaced go also when the file is from before there were documents.
         papers.clear(); documents.forEach { papers.insert(it) }; texts.forEach { papers.insert(it) }
         if (documents.isEmpty()) app.caboose.documents.Reports.adopt(AppDb.get(ctx))
-        val dir = mediaDir(ctx).apply { mkdirs() }
         opened.media.forEach { n -> File(staged, n).let { f -> if (!f.renameTo(File(dir, n))) f.copyTo(File(dir, n), overwrite = true) } }
         staged.deleteRecursively()
-        d.files.forEach { dao.insert(it) }
+        d.files.forEach { dao.insert(it.copy(path = here(it.path, dir.path, came))) }
         onStage(RestoreStage.Memories)
         dao.clearMemories()
         d.memories.forEach { dao.insert(it) }
