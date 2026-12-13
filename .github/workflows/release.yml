@@ -1,0 +1,171 @@
+# Builds the two APKs of a release, signs them and publishes the draft that release-please made.
+#
+# The build runs the code of the repository and sees no secret. The signing job sees the key, checks
+# nothing out and builds nothing. It runs in the `release-signing` environment, and only when the
+# repository variable ANDROID_SIGNING is `true`. Without it the release stays a draft: an unsigned APK
+# cannot be installed, so it is never attached.
+#
+# Started by hand with an empty `tag` it builds the chosen branch and keeps the unsigned files with the
+# run. With the tag of a draft it builds, signs and publishes that one again, after a failure.
+# See docs/contribution/releases.md.
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a draft release, vX.Y.Z (empty: build only, publish nothing)"
+        type: string
+        default: ""
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The tag becomes a commit once. The build takes that commit, and nothing is attached if the tag moved.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.plan.outputs.ref }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          # A tag on a side branch is never built or signed.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
+          case "$status" in
+            identical | behind) ;;
+            *) echo "$TAG is not on main ($status)" >&2; exit 1 ;;
+          esac
+          echo "ref=$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # No cache: what is released is built from its sources only.
+      - name: Build
+        run: make build/release
+      - name: Collect the files
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir out
+          for flavor in play full; do
+            dir=android/app/build/outputs/apk/$flavor/release
+            version=$(jq -r '.elements[0].versionName' "$dir/output-metadata.json")
+            echo "$flavor $version, version code $(jq -r '.elements[0].versionCode' "$dir/output-metadata.json")"
+            [ -z "$TAG" ] || [ "$TAG" = "v$version" ] || { echo "$TAG is not the version of the app" >&2; exit 1; }
+          done
+          cp android/app/build/outputs/apk/play/release/app-play-release-unsigned.apk out/Caboose.apk
+          cp android/app/build/outputs/apk/full/release/app-full-release-unsigned.apk out/Caboose-full.apk
+          cp .github/release-notes/install.md out/
+          (cd out && sha256sum -- * | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    needs: build
+    if: inputs.tag != '' && vars.ANDROID_SIGNING == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release-signing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: in
+      - name: Sign with the release key
+        env:
+          KEYSTORE: ${{ secrets.CABOOSE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.CABOOSE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CABOOSE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CABOOSE_KEY_PASSWORD }}
+          # The certificate in docs/contribution/releases.md. With another key no phone could update.
+          CERTIFICATE: 0dff500ad8342687d67f238a9c1074ab2c1d03ccb33369c5c0dc8a34ccf7b8ab
+        run: |
+          set -euo pipefail
+          (cd in && sha256sum --check SHA256SUMS)
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 --decode > "$key")
+          mkdir out
+          for name in Caboose.apk Caboose-full.apk; do
+            "$apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:KEY_PASSWORD --v4-signing-enabled false --out "out/$name" "in/$name"
+            "$apksigner" verify --print-certs "out/$name" | tee "$RUNNER_TEMP/certs"
+            grep -q "certificate SHA-256 digest: $CERTIFICATE" "$RUNNER_TEMP/certs"
+          done
+          (cd out && sha256sum -- *.apk | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [plan, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+      - name: Attach the files
+        env:
+          SHA: ${{ needs.plan.outputs.ref }}
+        run: |
+          set -euo pipefail
+          (cd files/signed && sha256sum --check SHA256SUMS)
+          now=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          [ "$now" = "$SHA" ] || { echo "$TAG moved from $SHA to $now" >&2; exit 1; }
+          # What people may have downloaded is never replaced. A draft nobody saw may be.
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is published already" >&2; exit 1; }
+          gh release upload "$TAG" files/signed/* --clobber
+      - name: Say which file to take, and publish
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json body --jq .body > notes.md
+          grep -q '<!-- install -->' notes.md || { echo; cat files/unsigned/install.md; } >> notes.md
+          gh release edit "$TAG" --notes-file notes.md --draft=false

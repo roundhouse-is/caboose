@@ -1,0 +1,165 @@
+# The checks on every pull request and every push to main: the same Makefile targets as `make check`,
+# in parallel, and the tests of the iPhone app, which need a Mac. See docs/contribution/ci.md.
+#
+# It holds no secret and only reads. It uses `pull_request`, never `pull_request_target`, so a pull
+# request from a fork is checked too and gets nothing it could misuse.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The run of the latest commit covers everything before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Which parts a pull request or a push touches. When that cannot be told, every job runs.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.paths.outputs.android }}
+      ios: ${{ steps.paths.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          changed="$RUNNER_TEMP/changed"
+          if [ -n "$BASE" ] && git diff --no-renames --name-only "$BASE...$HEAD" > "$changed"; then
+            cat "$changed"
+            all='^(Makefile$|\.github/workflows/ci\.yml$)'
+            # The iPhone app reads its fonts and its test cases from android/.
+            grep -qE "$all|^android/" "$changed" && android=true || android=false
+            grep -qE "$all|^ios/|^android/app/src/(test/resources|main/res/font)/" "$changed" && ios=true || ios=false
+          else
+            android=true ios=true
+          fi
+          { echo "android=$android"; echo "ios=$ios"; } | tee -a "$GITHUB_OUTPUT"
+
+  hygiene:
+    name: hooks, docs and site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install okf and pre-commit
+        env:
+          OKF_VERSION: "0.5.2"
+          OKF_SHA256: 05ecf191f1ef1396cdeefa9a1fd877d491b32b91f2a4a4d06393656e880e90b6
+        run: |
+          set -euo pipefail
+          archive="okf_${OKF_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/okfcli/okf/releases/download/v${OKF_VERSION}/$archive"
+          echo "$OKF_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --status -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$HOME/.local/bin" okf
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          python3 -m pip install --quiet pre-commit==4.7.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Hooks on every file
+        run: pre-commit run --all-files --show-diff-on-failure
+      # The hook above looks at staged changes only, and a fresh checkout has none.
+      - name: Secrets in the history
+        run: pre-commit run gitleaks-history --hook-stage manual --all-files
+      - name: Docs
+        run: make docs/check
+      - name: Site
+        run: make site/build
+
+  android:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Lint
+        run: make lint
+      - name: Test
+        run: make test
+      - name: Keep the reports of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: android/app/build/reports
+          retention-days: 7
+
+  # A Mac costs ten times the minutes of Linux while the repository is private, so there this job runs
+  # only when it is started by hand. In a public repository it runs like the others.
+  ios:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.ios != 'false'
+      && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build and test
+        run: make ios/test
+      - name: Keep the results of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-results
+          path: ios/build/Logs/Test
+          retention-days: 7
+
+  # The one job to require before a merge. A job that was skipped, because nothing of it changed,
+  # counts as passed.
+  gate:
+    if: always()
+    needs: [changes, hygiene, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          PASSED: >-
+            ${{ needs.changes.result == 'success' && needs.hygiene.result == 'success'
+            && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "$RESULTS"
+          test "$PASSED" = true

@@ -1,14 +1,25 @@
 ---
 type: Guide
 title: Releases
-description: How a release is numbered, signed and checked before it is published.
+description: How a release is numbered, checked, signed and published, and what GitHub needs for it.
 status: stable
 tags: [release, signing, contribution]
 ---
 
 # Releases
 
-A release is two APKs: `play` and `full`. Both carry the same application id and the same signature, so a phone holds one of them at a time.
+A release is two APKs on a GitHub release. `Caboose.apk` is the `play` flavor and the one people download. `Caboose-full.apk` is the `full` flavor, see [Build flavors](../architecture/build-flavors.md). Both carry the same application id and the same signature, so a phone holds one of them at a time. The names never change, so `releases/latest/download/Caboose.apk` is always the newest version.
+
+## How a release is made
+
+1. Every push to `main` runs `release-please.yml`. It reads the commits since the last release and keeps one release pull request up to date, with the new version and `CHANGELOG.md`. Before 1.0 a `feat` or a breaking change raises the middle number and a `fix` the last one.
+2. Go through [Before the merge](#before-the-merge).
+3. Merge the pull request. This is the decision to release. release-please tags the merge and makes the release as a draft, which only maintainers see.
+4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their `SHA256SUMS`, says in the notes which file to take, and publishes the draft.
+
+When a step fails, or signing is not switched on, the release stays a draft and nobody sees it. Start `release.yml` by hand with the tag to try again. With an empty tag it only builds, and keeps the unsigned files with the run.
+
+The version is written in `android/app/build.gradle.kts` and `ios/project.yml`. Only the release pull request changes it. `versionCode` follows from it: 1.2.3 becomes 1002003.
 
 ## The key
 
@@ -22,14 +33,25 @@ The certificate of the release key has this SHA-256 digest. Anyone can compare a
 0dff500ad8342687d67f238a9c1074ab2c1d03ccb33369c5c0dc8a34ccf7b8ab
 ```
 
-## Steps
+## Before the merge
 
-1. Raise `versionCode` by one and set `versionName` in `android/app/build.gradle.kts`. Android refuses an update whose `versionCode` is lower.
-2. Run `make check`.
-3. Run `CABOOSE_SIGNING=<path to keystore.properties> make build/release`. Without `CABOOSE_SIGNING` the APKs come out unsigned, with `unsigned` in their names.
-4. Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
-5. Check each APK with `apksigner verify --print-certs`. The digest must be the one above.
-6. Install it over the previous release on a phone and open it. Chats and sign-ins must still be there.
+1. `ci.yml` has passed on the last commit of `main`. The checks do not start by themselves on the release pull request, because a workflow made it.
+2. Run `make build/release` with `CABOOSE_SIGNING=<path to keystore.properties>`. Without it the APKs come out unsigned, with `unsigned` in their names. Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
+3. Install the APK over the previous release on a phone and open it. Chats and sign-ins must still be there.
+4. Read the notes in the pull request. They become the notes of the release, so edit them there when they are hard to understand.
+
+## What GitHub needs
+
+| Setting | Why |
+|---|---|
+| Environment `release-signing`, with a required reviewer, only for `main` | Each signing waits for a yes, and no other job can read the key |
+| Secrets of that environment: `CABOOSE_KEYSTORE` (the PKCS12 file in base64), `CABOOSE_KEYSTORE_PASSWORD`, `CABOOSE_KEY_ALIAS`, `CABOOSE_KEY_PASSWORD` | The key. They are never secrets of the repository, which every workflow on a branch can read |
+| Repository variable `ANDROID_SIGNING` set to `true` | Switches the signing job on. It fails when the certificate is not the one above |
+| A rule for `v*` tags: nobody moves or deletes them | A release keeps the sources it was built from |
+| A rule for `main`: the check `gate` is required | See [Checks on GitHub](ci.md) |
+| Actions may create pull requests | release-please opens one |
+
+On the free plan, environments and rules work only in a public repository. Do not put the key on GitHub before that.
 
 ## From a debug build
 
