@@ -55,6 +55,13 @@ import SwiftData
     var search = false
     /// On a question: the app found by itself that it needs the web, so its answer is checked as in Search mode.
     var found = false
+    /// On a question: it was asked with Make a picture, so it is drawn and not answered. `changes` is the picture that it was to change, and
+    /// `sure` says that the person picked it.
+    var draws = false
+    var changes: UUID?
+    var sure = false
+    /// On a picture: how it came to be.
+    var madeData: Data?
     /// On a question: what else went out with it, which every later turn sends again. Nothing on the screen shows either, and they go with it.
     var tail = ""
     var keptData: Data?
@@ -118,6 +125,10 @@ import SwiftData
     var kept: KeptTurn? {
         get { keptData.flatMap { try? JSONDecoder().decode(KeptTurn.self, from: $0) } }
         set { keptData = newValue.flatMap { $0.rounds.isEmpty ? nil : try? JSONEncoder().encode($0) } }
+    }
+    var made: Made? {
+        get { madeData.flatMap { try? JSONDecoder().decode(Made.self, from: $0) } }
+        set { madeData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
     /// What later turns send of it, or nil.
     var turn: Turn? {

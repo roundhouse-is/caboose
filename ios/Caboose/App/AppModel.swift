@@ -73,7 +73,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")
         list = saved?.url == settings.url ? saved : nil
-        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]
+        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         if ready { key = Keychain.read(settings.url) ?? "" }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
@@ -101,6 +101,33 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func refusedPhoto(_ model: String) {
         // One model behind an alias says nothing about the next.
         if list?.models.first(where: { $0.id == model })?.alias != true { blind[sight(model)] = .now + 86_400 }
+    }
+    private struct Edits: Codable { var yes: Bool, until: Date }
+    /// Which models change a picture, from what their servers answered. A yes is kept for a week and a no for a day.
+    private var edits: [String: Edits] = [:] { didSet { save(edits, "edits") } }
+    /// What was learned of a model before the list said that it takes pictures does not count afterwards.
+    private func learnEdits(_ model: String, _ yes: Bool, takes: Bool) { edits[sight(model) + (takes ? " takes" : "")] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }
+    private static let gone = [404, 405, 501]
+    /// Whether `model` can change a picture. One that lists image input can, until its place turns out to be missing. Roundhouse and OpenRouter
+    /// say it for every model. Elsewhere a model is asked once, with a request that holds no picture.
+    func edits(with model: String) async -> Bool {
+        let takes = list?.models.first { $0.id == model }?.vision == true
+        if !takes, list?.roundhouse == true || service == .openRouter { return false }
+        if let known = edits[sight(model) + (takes ? " takes" : "")], known.until > .now { return known.yes }
+        if takes { return true }
+        // Only a complaint about the request shows that the place is there. A busy or failing server shows nothing either way.
+        let at = sight(model), code = await server.editProbe(model)
+        guard at == sight(model) else { return false }
+        if [400, 413, 415, 422].contains(code) { learnEdits(model, true, takes: false); return true }
+        if Self.gone.contains(code) { learnEdits(model, false, takes: false) }
+        return false
+    }
+    /// After an edit failed with `code`: whether this server cannot do it with `model`.
+    func refusedEdit(_ model: String, _ code: Int) -> Bool {
+        let takes = list?.models.first { $0.id == model }?.vision == true
+        if Self.gone.contains(code) { learnEdits(model, false, takes: takes); return true }
+        // The place is there, but a model that never said it takes pictures may still refuse one.
+        return !takes && [400, 415, 422].contains(code)
     }
     /// Servers and models that refused the calls of earlier turns. They get the words only, until the app starts again. A 500 can be a bad
     /// moment of the server, so it takes two of them.

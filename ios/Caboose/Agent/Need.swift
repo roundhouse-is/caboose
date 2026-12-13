@@ -23,14 +23,14 @@ nonisolated enum Need: String, CaseIterable, Sendable {
     /// From the start of the turn. Later than this the answer is shown as it comes.
     static let seconds = 1.5
 
-    /// What a question can wish for: only what the chat has a tool for. What a photo shows is not on the web, and the iPhone cannot change a
-    /// picture, so nothing is drawn by the app where the words may be about one that is there.
-    static func able(_ tools: [Tool], photo: Bool, pictures: Bool) -> [Need] {
-        photo ? [] : allCases.filter { w in tools.contains { $0.name == w.tool } && !(w == .picture && pictures) }
+    /// What a question can wish for: only what the chat has a tool for. A photo that comes along can only be changed, what it shows is not on
+    /// the web.
+    static func able(_ tools: [Tool], photo: Bool) -> [Need] {
+        allCases.filter { w in tools.contains { $0.name == w.tool } && (!photo || w == .picture) }
     }
     /// What the decision model reads. It sees the words of the message only, so it is told what else the chat has.
-    static func state(_ text: String, photos: Bool, drawn: Bool, document: Bool = false) -> JSON {
-        .object([.init("message", .string(String(text.prefix(1_500))))] + (photos ? [.init("the chat has a photo", .bool(true))] : []) + (drawn ? [.init("the chat has a picture", .bool(true))] : []) + (document ? [.init("the chat has a document", .bool(true))] : []))
+    static func state(_ text: String, photos: Bool, attached: Bool = false, drawn: Bool, document: Bool = false) -> JSON {
+        .object([.init("message", .string(String(text.prefix(1_500))))] + (photos ? [.init(attached ? "the message has a photo attached" : "the chat has a photo", .bool(true))] : []) + (drawn ? [.init("the chat has a picture", .bool(true))] : []) + (document ? [.init("the chat has a document", .bool(true))] : []))
     }
     static func of(_ text: String, _ which: [Need], _ said: Scored) -> Need? {
         if case .of = said { return which.first { (said.chance($0.rawValue) ?? 0) >= $0.limit } }

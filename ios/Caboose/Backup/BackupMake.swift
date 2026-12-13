@@ -57,20 +57,28 @@ struct BackupMake {
                 }
             }
             // A pick is kept with the question that it sent.
-            var picked: String?
+            var picked: String?, sent: [UUID: Int] = [:]
             for e in c.ordered {
                 var m = BackupDoc.Message(id: messages.count + 1, conversationId: id, role: e.roleName, content: e.text, createdAt: e.created.milliseconds, model: e.model, cost: e.cost)
                 if let f = e.file { add(f) }
+                sent[e.id] = m.id
+                // Android keeps the photo in front of words that say what to draw from it.
+                let apart = e.draws && e.file != nil
+                if apart {
+                    messages.append(.init(id: m.id, conversationId: id, role: e.roleName, content: "", createdAt: m.createdAt, kind: "image", mediaPath: e.file.map(BackupWords.path)))
+                    m.id += 1
+                }
                 switch e.kind {
                 case .text where e.role == .user:
                     m.content = Quote.join(e.part, e.text) + e.files.map { BackupWords.sent(add($0)) }.joined()
                     let shots = e.files.flatMap(\.shots)
                     if !shots.isEmpty { m.shots = shots }
-                    if e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
+                    if !apart, e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.draws ? BackupWords.draws(e.changes.flatMap { sent[$0] }, sure: e.sure) : e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
                 case .text:
                     m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another); m.toolJson = BackupWords.json(e.steps)
                 case .photo, .picture:
                     m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted
+                    m.made = e.made.map { BackupWords.origin($0, $0.from.flatMap { sent[$0] }) }
                 case .fault:
                     m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another)
                 case .memory: m.kind = "memory"

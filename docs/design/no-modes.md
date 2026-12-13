@@ -106,8 +106,7 @@ The iPhone asks the same questions with the same limits, and has the same words 
 
 - There is no research on iPhone, so it is not asked about.
 - A document is asked about together with a picture and the web, and not alone. The line "Thinking about the document" stands until the first words or the first step.
-- The app does not draw by itself in a chat that has a photo or a picture. The iPhone cannot change a picture, and the words may ask for that. The chat model still can.
-- A message with a photo is not asked about at all.
+- A message with a photo is asked about a picture only, because what the photo shows is not on the web.
 - The decision model is the one that the server lists. There is no setting for it.
 
 ## Pictures

@@ -269,12 +269,49 @@ nonisolated struct Server: ChatBackend, Sendable {
         return try await send(r)
     }
 
-    func image(_ prompt: String, model: String) async throws -> Data {
+    /// The same as a form, with a file behind the fields.
+    private func form(_ path: String, _ fields: [(String, String)], _ file: (name: String, as: String, type: String, data: Data)? = nil, timeout: TimeInterval) async throws -> Data {
+        let mark = "caboose-\(UUID().uuidString)"
+        var body = Data()
+        func say(_ s: String) { body.append(Data(s.utf8)) }
+        for (name, value) in fields { say("--\(mark)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n") }
+        if let file {
+            say("--\(mark)\r\nContent-Disposition: form-data; name=\"\(file.name)\"; filename=\"\(file.as)\"\r\nContent-Type: \(file.type)\r\n\r\n")
+            body.append(file.data); say("\r\n")
+        }
+        say("--\(mark)--\r\n")
+        var r = try request(path, timeout: timeout)
+        r.httpMethod = "POST"
+        r.setValue("multipart/form-data; boundary=\(mark)", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        return try await send(r).0
+    }
+
+    func image(_ prompt: String, model: String, seed: Int? = nil) async throws -> Data {
         if model.isEmpty { throw Job.images.unnamed }
+        var ask: [JSON.Field] = [.init("model", .string(model)), .init("prompt", .string(prompt))]
         // The sizes differ from model to model there.
-        let ask: JSON = service == .openRouter ? .obj(("model", .string(model)), ("prompt", .string(prompt)))
-            : .obj(("model", .string(model)), ("prompt", .string(prompt)), ("size", .string("1024x1024")), ("n", .int(1)), ("response_format", .string("b64_json")))
-        let (data, _) = try await post(path(.images), ask, timeout: 600)
+        if service != .openRouter { ask += [.init("size", .string("1024x1024")), .init("n", .int(1)), .init("response_format", .string("b64_json"))] }
+        if let seed { ask.append(.init("seed", .int(seed))) }
+        return try picture(await post(path(.images), .object(ask), timeout: 600).0)
+    }
+    /// Changes `picture` as `words` say. The size is left out, so the server keeps the shape of the picture.
+    func edit(_ picture: Data, _ words: String, model: String, seed: Int? = nil) async throws -> Data {
+        let jpeg = picture.starts(with: [0xFF, 0xD8]), type = jpeg ? "image/jpeg" : "image/png"
+        if service == .openRouter {
+            let image = JSON.obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:\(type);base64,\(picture.base64EncodedString())")))))
+            let ask: [JSON.Field] = [.init("model", .string(model)), .init("prompt", .string(words))] + (seed.map { [.init("seed", .int($0))] } ?? []) + [.init("input_references", .array([image]))]
+            return try self.picture(await post(edits, .object(ask), timeout: 600).0)
+        }
+        let fields = [("model", model), ("prompt", words), ("n", "1"), ("response_format", "b64_json")] + (seed.map { [("seed", "\($0)")] } ?? [])
+        return try self.picture(await form(edits, fields, ("image", jpeg ? "image.jpg" : "image.png", type, picture), timeout: 600))
+    }
+    /// What the place for changes answers to a request that holds no picture, 0 when nothing answers.
+    func editProbe(_ model: String) async -> Int {
+        do { _ = try await form(edits, [("model", model)], timeout: 8); return 200 } catch { return (error as? ServerError)?.code ?? 0 }
+    }
+    private var edits: String { service?.edits ?? "/v1/images/edits" }
+    private func picture(_ data: Data) throws -> Data {
         let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         CostMeter.current?.add(((o?["usage"] as? [String: Any])?["cost"] as? NSNumber)?.doubleValue)
         guard let o, let b64 = (o["data"] as? [[String: Any]])?.first?["b64_json"] as? String,
@@ -294,19 +331,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     func transcribe(wav: Data, model: String) async throws -> String {
         if model.isEmpty { throw Job.hear.unnamed }
-        let mark = "caboose-\(UUID().uuidString)"
-        var body = Data()
-        for (name, value) in [("model", model), ("response_format", "json")] {
-            body.append(Data("--\(mark)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
-        }
-        body.append(Data("--\(mark)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
-        body.append(wav)
-        body.append(Data("\r\n--\(mark)--\r\n".utf8))
-        var r = try request(path(.hear), timeout: 120)
-        r.httpMethod = "POST"
-        r.setValue("multipart/form-data; boundary=\(mark)", forHTTPHeaderField: "Content-Type")
-        r.httpBody = body
-        let (data, _) = try await send(r)
+        let data = try await form(path(.hear), [("model", model), ("response_format", "json")], ("file", "speech.wav", "audio/wav", wav), timeout: 120)
         let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         return (o?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }

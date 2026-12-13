@@ -106,23 +106,4 @@ struct PictureTests {
 
     /// Who listens to the screen has to find Undo first.
     @Test func undoStaysLongerWithVoiceOver() { #expect(Removal<Int>.seconds(reads: false) == 5 && Removal<Int>.seconds(reads: true) == 60) }
-
-    /// A picture that was asked for with a photo is a new one, and says so on the screen and to the model.
-    @Test func aPictureForAPhotoIsNotCalledAnEdit() async throws {
-        let s = try StandIn(), a = try fresh()
-        s.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#) }
-        s.on("/v1/chat/completions") { r in
-            r.body.contains("No photo was edited") ? .words("New.") : r.body.contains("tool_call_id") ? .words("Done.") : .call("image_generate", #"{"prompt":"A man with a hat"}"#)
-        }
-        let list = ModelList(models: [ServerModel(id: "m", tools: true, vision: true), ServerModel(id: "d", kind: "image_generation")], kinds: true)
-        try a.connect(url: s.url, key: "", list: list, chatModel: "m")
-        let c = ChatModel(a)
-        c.photos = [try camera(1)]; c.draft = "Give him a hat"; c.send(); await c.wait()
-        let made = try #require(c.entries.first { $0.kind == .picture })
-        #expect(c.hadPhoto(made) && c.hadPhoto() && c.entries.contains { $0.text == "New." })
-        let plain = ChatModel(a)
-        plain.submit("Draw a hat"); await plain.wait()
-        let other = try #require(plain.entries.first { $0.kind == .picture })
-        #expect(!plain.hadPhoto(other) && plain.entries.contains { $0.text == "Done." })
-    }
 }

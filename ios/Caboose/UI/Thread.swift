@@ -191,7 +191,7 @@ struct EntryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
-                if chat.hadPhoto(entry) { Text(Pictures.described).voice(.small, Ink.soft) }
+                madeLine
                 if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
                 HStack(spacing: 0) {
                     if newest, !chat.busy { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }
@@ -203,6 +203,22 @@ struct EntryView: View {
         case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
+        }
+    }
+
+    /// Where a changed picture came from, what the server could not do with a photo, and the way out when the words may not have been a change.
+    @ViewBuilder private var madeLine: some View {
+        let made = entry.made, label = ImageChange.label(made), note = ImageChange.note(made), origin = chat.origin(entry)
+        if let note { Text(note).voice(.small, Ink.soft) }
+        if label != nil || note != nil {
+            Wrap(gap: 18) {
+                if let label {
+                    if let origin { Button(label) { show(origin) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Opens the picture that it was made from") } else if note == nil { Text(label).voice(.small, Ink.soft).frame(minHeight: 44) }
+                }
+                if note != nil { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }
+                if made?.unsure == true, chat.app.caps.images, !chat.busy { Button("New picture") { chat.newPicture(entry) }.buttonStyle(WordButton()) }
+            }
+            .sheet(item: $power) { $0 }
         }
     }
 
@@ -265,6 +281,7 @@ struct EntryView: View {
                 all.append(Choice(label: "Ask another model", detail: to, icon: "person.2") { ask(o) })
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
+            if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
             all.append(Choice(label: Report.label, icon: "flag") { reports = true })

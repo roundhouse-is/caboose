@@ -32,9 +32,8 @@ struct NeedTests {
     }
     @Test func onlyWhatTheChatCanDoIsAsked() {
         let tools = Tools.all
-        #expect(Need.able(tools, photo: false, pictures: false) == [.picture, .search])
-        #expect(Need.able(tools, photo: false, pictures: true) == [.search], "it cannot change a picture")
-        #expect(Need.able(tools, photo: true, pictures: true).isEmpty && Need.able([], photo: false, pictures: false).isEmpty)
+        #expect(Need.able(tools, photo: false) == [.picture, .search])
+        #expect(Need.able(tools, photo: true) == [.picture] && Need.able([], photo: false).isEmpty, "a photo can only be changed")
     }
 
     // MARK: One turn
@@ -44,7 +43,7 @@ struct NeedTests {
     private func server(_ search: Double, _ picture: Double = 0, _ replies: StandIn.Reply...) throws -> StandIn {
         let s = try StandIn(models: Self.listed)
         replies.forEach { s.add($0) }
-        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"search":{"noul":\#(search)},"picture":{"noul":\#(picture)}}}"#) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"search":{"noul":\#(search)},"picture":{"noul":\#(picture)},"change":{"noul":0.9}}}"#) }
         return s
     }
     private func chat(_ s: StandIn) async throws -> (AppModel, ChatModel) {
@@ -71,12 +70,12 @@ struct NeedTests {
         #expect(c.entries.last?.text == "From the web." && c.entries.last?.steps.count == 1)
     }
     @Test func aPictureIsDrawnWithTheWordsOfTheMessage() async throws {
-        let s = try server(0.1, 0.8, .words("I cannot draw."), .words("Here it is."), .words("Darker."))
+        let s = try server(0.1, 0.8, .words("I cannot draw."), .words("Here it is."), .words("I cannot."), .words("A fox under a dark sky"), .words("Darker."))
         let (_, c) = try await chat(s)
         c.submit("A fox in the snow, please"); await c.wait()
         #expect(c.entries.map(\.kind) == [.text, .picture, .text] && c.entries[1].text == "A fox in the snow, please" && c.entries[2].text == "Here it is.")
         c.submit("Make the sky darker"); await c.wait()
-        #expect(c.entries.last?.text == "Darker." && c.entries.filter { $0.kind == .picture }.count == 1)
+        #expect(c.entries.last?.text == "Darker." && c.entries.dropLast().last?.text == "A fox under a dark sky" && c.entries.dropLast().last?.made?.from == c.entries[1].id, "a follow-up changes the picture")
     }
     @Test func anyOtherAnswerIsShownAsItComes() async throws {
         let s = try server(0.2, 0.2, .words("Because."), .words("Aloud."))

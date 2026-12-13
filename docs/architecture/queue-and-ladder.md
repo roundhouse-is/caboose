@@ -115,6 +115,14 @@ words + image ──▶ change or new? ── new ──▶ draw the words alone
 
 On a gateway with no edits path, `POST /v1/images/edits` answers 404 and image models list text input only. A Roundhouse with the path lists image input for the models that can edit, and answers 400 to the form for every model.
 
+### Changing an image on iPhone
+
+`App/ImageMaker.swift` takes the same steps, and `Agent/ImageChange.swift` holds the same questions, limits and words. Both apps have tests with the same cases. The differences:
+
+- How a picture came to be, and the picture that a question was to change, are fields of the message. In a backup they have the form of Android, so a picture changed on one phone still knows its origin on the other.
+- What is learned of a model belongs to one address and model, because the iPhone has no path of its own for edits.
+- There is no Live frame and one picture for each request.
+
 ## Schema 5
 
 `MIGRATION_4_5` adds `send_queue` and the nullable column `messages.tiles`. There is no destructive fallback. Schema 6 is in [Storage](storage.md). `MIGRATION_6_7` adds the nullable column `messages.made`.

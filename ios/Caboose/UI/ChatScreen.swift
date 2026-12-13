@@ -219,9 +219,9 @@ struct ChatScreen: View {
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
-            if chat.drawing {
-                working("Drawing")
-                if chat.hadPhoto() { Text(Pictures.described).voice(.small, Ink.soft) }
+            if let drawing = chat.drawing {
+                working(drawing)
+                if let note = chat.drawNote { Text(note).voice(.small, Ink.soft) }
             } else if chat.streaming.isEmpty && chat.steps.isEmpty { working(chat.waitsFor ?? "Working") }
         }
     }
@@ -268,7 +268,7 @@ private struct Composer: View {
                     }
                 }
             }
-            if chat.mode == .image, !chat.photos.isEmpty { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
+            if chat.mode == .image { PictureStart(chat: chat) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
                 if chat.mode != .image { PartRow(part: $chat.part) }
@@ -301,6 +301,7 @@ private struct Composer: View {
         }
         .padding(.top, 4).background(Ink.ground)
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
+        .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text } }
         .onChange(of: picks) {
             guard !picks.isEmpty else { return }
@@ -323,7 +324,7 @@ private struct Composer: View {
     private var additions: [Choice] {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
-        if caps.vision, chat.mode != .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if chat.mode != .image, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if searches { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
@@ -344,7 +345,7 @@ private struct Composer: View {
     }
 
     /// In large text only one word fits into the line.
-    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .image: type.isAccessibilitySize ? "Image" : "Describe an image" } }
+    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
 
     @ViewBuilder private var action: some View {
         if chat.busy {
@@ -357,6 +358,28 @@ private struct Composer: View {
         } else {
             RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { typing.wrappedValue = false; chat.send() }
         }
+    }
+}
+
+/// What Make a picture starts from: the attached photo if there is one, else the picture that it would change.
+private struct PictureStart: View {
+    let chat: ChatModel
+    @State private var edits: Bool?
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        Group {
+            if !chat.photos.isEmpty {
+                Text(ImageChange.photoNote(chat.photos.count, edits: edits, sees: chat.app.caps.vision) ?? "").voice(.small, Ink.soft).task { edits = await chat.editsPhotos() }
+            } else if let s = chat.changing {
+                HStack(spacing: 8) {
+                    PictureView(store: chat.store, file: s.file, label: s.prompt, most: 160, fills: true).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 10))
+                    Text("Change this image").voice(.small)
+                    Button("Do not change this image", systemImage: "xmark") { chat.dropChange() }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target()
+                }
+                .padding(.leading, 4).card(Ink.line)
+            }
+        }
+        .padding(.horizontal, 20)
     }
 }
 

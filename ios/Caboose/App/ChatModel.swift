@@ -34,7 +34,9 @@ import SwiftData
     /// The document on the screen.
     var reading: Reading?
     private(set) var approval: Approval?
-    private(set) var drawing = false
+    /// What is going on while a picture is made, and what the server cannot do with the photo.
+    private(set) var drawing: String?
+    private(set) var drawNote: String?
     /// The model whose answer is on its way, when it was asked as another one.
     private(set) var asking: String?
     /// What an answer that has not begun waits for, when it is worth a line.
@@ -80,7 +82,7 @@ import SwiftData
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let part = mode == .image ? "" : part, photos = mode == .image ? [] : photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
+        let part = mode == .image ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
         draft = ""; self.part = ""; self.photos = []; hint = nil; self.mode = .text
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
@@ -112,7 +114,7 @@ import SwiftData
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
         if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
         typed = waits && mode != .image ? (.now, false) : nil
-        put(text, part: part, photos: photos, search: mode == .search, files: kept(files))
+        put(text, part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits)
     }
@@ -124,7 +126,7 @@ import SwiftData
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
         let old = Array(entries[(at + 1)...])
         let written = old.compactMap { DocCard.of($0)?.doc }
-        let drew = old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
+        let drew = entries[at].draws || old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
         entries.removeSubrange((at + 1)...)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
@@ -169,10 +171,12 @@ import SwiftData
     }
 
     /// Puts a question into the thread. Each photo has a place of its own there, so that it can be opened and deleted by itself.
-    private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached]) {
+    private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached], draws: Bool = false) {
         photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
         let e = Entry(order: 0, role: .user, text: text, file: photos.last)
-        e.part = part; e.search = search
+        e.part = part; e.search = search; e.draws = draws
+        if draws, photos.isEmpty { e.changes = changing?.entry; e.sure = e.changes != nil && tapped != nil }
+        if draws { tapped = nil }
         files.forEach { $0.entry = e }
         add(e)
     }
@@ -200,7 +204,7 @@ import SwiftData
             chat?.half = nil; chat?.halfBy = nil
             try? store.context.save()
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = false; asking = nil; waitsFor = nil; cutOff = false
+            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; waitsFor = nil; cutOff = false
             work = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -228,7 +232,7 @@ import SwiftData
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {
         if approval != nil { return "Waiting for your OK" }
-        if drawing { return "Drawing" }
+        if let drawing { return drawing }
         if let s = steps.last(where: { $0.state == .running }) { return s.label }
         return waitsFor ?? (full.isEmpty ? "Working" : "Writing")
     }
@@ -277,7 +281,7 @@ import SwiftData
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
                 backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
-                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
+                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
@@ -475,9 +479,9 @@ import SwiftData
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
     private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String) -> FirstTool? {
         let writes = tools.contains { $0.name == DocWrite.name }, photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture && $0.file != nil }, text = asked?.text ?? ""
-        let able = Need.able(tools, photo: hadPhoto(), pictures: photos || drawn), picked = picked && tools.contains { $0.name == Need.search.tool }
+        let able = Need.able(tools, photo: hadPhoto()), picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
-        let state = Need.state(text, photos: photos, drawn: drawn, document: chat?.documents.isEmpty == false)
+        let state = Need.state(text, photos: photos, attached: hadPhoto(), drawn: drawn, document: chat?.documents.isEmpty == false)
         // The chat may be closed while the decision model is asked.
         let heard = picked ? nil : Task { [app, weak self] in
             let said = await app.decide(able.map(\.question) + (writes ? [Need.document] : []), state, seconds: Need.seconds), need = Need.of(text, able, said)
@@ -632,27 +636,51 @@ import SwiftData
 
     // MARK: Pictures
 
-    private func draw(_ prompt: String) async throws -> String {
-        drawing = true
-        defer { drawing = false }
-        let model = app.model(.images)
-        let data = try await app.server.image(prompt, model: model)
+    /// The picture that the person picked to change, and the newest one when they put it away.
+    private(set) var tapped: UUID?
+    private var away: UUID?
+    /// What a message with Make a picture would change: the one that was picked, else the newest.
+    var changing: PictureSource? {
+        if let tapped, let s = entries.first(where: { $0.id == tapped }).flatMap(PictureSource.init) { return s }
+        return ImageMaker.latest(entries).flatMap { $0.entry == away ? nil : $0 }
+    }
+    func change(_ e: Entry) { tapped = e.id; mode = .image }
+    func dropChange() { tapped = nil; away = ImageMaker.latest(entries)?.entry }
+    /// For a change that may not have been one: draws its words on their own.
+    func newPicture(_ e: Entry) {
+        guard !busy, let words = e.made?.words, !words.isEmpty else { return }
+        dropChange()
+        submit(words, mode: .image)
+    }
+    /// The entry that a picture was made from, while it still has its picture.
+    func origin(_ e: Entry) -> Entry? { e.made?.from.flatMap { id in entries.first { $0.id == id && $0.file != nil } } }
+    /// Whether the server changes a photo. Asked without sending one.
+    func editsPhotos() async -> Bool { await ImageMaker(app: app, store: store).editor() != nil }
+
+    /// Draws what `what` comes to, and adds it to the chat.
+    private func draw(_ what: (ImageMaker) async throws -> PictureAsk) async throws -> Entry {
+        drawing = "Drawing"
+        defer { drawing = nil; drawNote = nil }
+        let maker = ImageMaker(app: app, store: store, step: { self.drawing = $0 }, note: { self.drawNote = $0 })
+        let (data, r) = try await maker.draw(maker.plan(what(maker)))
         try Task.checkCancellation()
-        let e = Entry(order: 0, role: .assistant, kind: .picture, text: prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
-        e.model = model
+        let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
+        e.model = r.model; e.made = r.made
         add(e)
-        return entries.contains { $0.role == .user && $0.file != nil } ? Pictures.told : "The image was created and shown to the user."
+        return e
     }
-    /// The question that `e` answers came with a photo, so a picture here may be taken for that photo changed. Without `e` it is the newest one.
-    func hadPhoto(_ e: Entry? = nil) -> Bool {
-        let at = e.flatMap { entries.firstIndex(of: $0) } ?? entries.endIndex
-        return entries[..<at].lastIndex { $0.role == .user }.map { !photos(at: $0).isEmpty } ?? false
-    }
+    /// For the draw tool of the chat model.
+    private func draw(for prompt: String) async throws -> String { ImageChange.told(try await draw { await $0.meant(prompt, self.entries) }.made ?? Made()) }
+    /// The newest question came with a photo.
+    func hadPhoto() -> Bool { entries.lastIndex { $0.role == .user }.map { !photos(at: $0).isEmpty } ?? false }
 
     private func drawOnly() async {
         do {
-            _ = try await draw(entries.last { $0.role == .user }?.text ?? "")
-            if let e = entries.last(where: { $0.kind == .picture }) { e.cost = meter.total; try? store.context.save() }
+            guard let q = entries.last(where: { $0.role == .user }) else { return }
+            let photo = ImageMaker.photo(of: q, in: entries), picked = q.changes.flatMap { id in entries.first { $0.id == id } }.flatMap(PictureSource.init)
+            let e = try await draw { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
+            e.cost = meter.total
+            try? store.context.save()
         } catch is CancellationError { if cutOff { fault(Self.ended, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
     }
 

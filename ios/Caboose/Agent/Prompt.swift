@@ -84,7 +84,7 @@ nonisolated enum Prompt {
 
     static func message(_ role: Turn.Role, _ text: String) -> JSON { .obj(("role", .string(role.rawValue)), ("content", .string(text))) }
 
-    private static func userPhotos(_ text: String, _ all: [String]) -> JSON {
+    static func userPhotos(_ text: String, _ all: [String]) -> JSON {
         .obj(("role", .string("user")), ("content", .array([.obj(("type", .string("text")), ("text", .string(text)))] + all.map { base64 in
             .obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:image/\(base64.hasPrefix("iVBOR") ? "png" : "jpeg");base64,\(base64)")))))
         })))

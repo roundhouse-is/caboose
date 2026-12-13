@@ -23,7 +23,7 @@ struct KnownServerTests {
             #expect(rows.count == got.models.count, "\(d)")
             for (w, g) in zip(rows, got.models) {
                 var g = g
-                g.decision = false; g.voices = nil
+                g.decision = false; g.voices = nil; g.seed = nil
                 #expect(g == w, "\(d)")
             }
         }

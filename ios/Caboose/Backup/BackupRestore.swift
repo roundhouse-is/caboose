@@ -90,10 +90,21 @@ struct BackupRestore {
             guard let d = documents[p.id], carded.insert(p.id).inserted else { return }
             add(Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: d.name, about: d.about, version: d.newest?.number ?? 1).kept), at: p.createdAt)
         }
+        var pictures: [Int: [Int: Entry]] = [:]
+        func source(_ from: Int?, _ take: Int?) -> UUID? { from.flatMap { pictures[$0]?[take ?? 0]?.id } }
         for (i, m) in rows.enumerated() {
-            for e in entries(m, next: i + 1 < rows.count ? rows[i + 1] : nil, documents) {
+            let new = entries(m, next: i + 1 < rows.count ? rows[i + 1] : nil, documents), origin = BackupWords.made(m.made), draws = BackupWords.draws(m.mediaPath)
+            let takes = takes(m), each = takes?.map(\.at) ?? [0]
+            if m.kind == "image" { pictures[m.id] = Dictionary(uniqueKeysWithValues: zip(each, new)) }
+            for (n, e) in new.enumerated() {
                 add(e, at: m.createdAt)
                 if e.kind == .card { cards[m.id] = e }
+                if e.kind == .picture, let origin {
+                    e.made = origin.made
+                    e.made?.from = source(origin.from, origin.take)
+                    if let takes { e.made?.seed = takes[n].take.seed }
+                }
+                if e.role == .user, e.kind == .text, let draws { e.draws = true; e.changes = source(draws.from, draws.take); e.sure = draws.sure && e.changes != nil }
             }
             if let p = m.mediaPath?.split(separator: ":", omittingEmptySubsequences: false), p.count == 3, p[0] == "ui" { Int(p[1]).flatMap { cards[$0] }?.picks = p[2].split(separator: ",").compactMap { Int($0) } }
             papers.filter { $0.createdAt == m.createdAt }.forEach(way)
@@ -103,6 +114,12 @@ struct BackupRestore {
         c.summary = c.summed >= 0 ? t.summary ?? "" : ""
         if c.summary.isEmpty { c.summed = -1 }
         c.changed = Date(milliseconds: t.updatedAt)
+    }
+    private func every(_ m: BackupDoc.Message) -> [BackupDoc.Take] { m.tiles.flatMap { try? JSONDecoder().decode([BackupDoc.Take].self, from: Data($0.utf8)) } ?? [] }
+    /// The finished ones of several pictures for one prompt, each with its place among them. Nil for a single picture.
+    private func takes(_ m: BackupDoc.Message) -> [(at: Int, take: BackupDoc.Take)]? {
+        let all = every(m)
+        return all.isEmpty ? nil : all.enumerated().filter { ["ready", BackupWords.deleted].contains($0.element.state) }.map { ($0.offset, $0.element) }
     }
     private func card(_ json: String) -> BackupDoc.Card? { try? JSONDecoder().decode(BackupDoc.Card.self, from: Data(json.utf8)) }
 
@@ -121,15 +138,15 @@ struct BackupRestore {
             e.file = p.file; e.gone = p.gone
             return [e]
         case "image":
-            guard let all = m.tiles.flatMap({ try? JSONDecoder().decode([BackupDoc.Take].self, from: Data($0.utf8)) }), !all.isEmpty else {
+            guard let there = takes(m) else {
                 let e = picture(.picture, m.mediaPath)
                 e.cost = m.cost
                 return [e]
             }
-            let there = all.filter { ["ready", BackupWords.deleted].contains($0.state) }.map { picture(.picture, $0.path) }
-            if there.isEmpty { return [Entry(order: 0, role: .system, kind: .fault, text: all.compactMap(\.why).first { !$0.isEmpty } ?? "Could not draw that.")] }
-            there[0].cost = m.cost
-            return there
+            let all = there.map { picture(.picture, $0.take.path) }
+            if all.isEmpty { return [Entry(order: 0, role: .system, kind: .fault, text: every(m).compactMap(\.why).first { !$0.isEmpty } ?? "Could not draw that.")] }
+            all[0].cost = m.cost
+            return all
         case "error":
             let e = Entry(order: 0, role: .system, kind: .fault, text: m.content), f = BackupWords.fault(m.mediaPath)
             e.cut = f.cut; e.reason = f.reason

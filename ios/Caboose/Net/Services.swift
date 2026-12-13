@@ -22,6 +22,8 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     /// Where it differs from the usual places.
     var paths: [Job: String] = [:]
     var list = "/v1/models"
+    /// Where it changes a picture.
+    var edits = "/v1/images/edits"
     var auto = ""
     /// The jobs whose place its documentation gives.
     var jobs = Set(Job.kinds)
@@ -56,7 +58,7 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     static let openRouter = Service(
         id: "openrouter", name: "OpenRouter", real: "https://openrouter.ai/api", paths: [.images: "/v1/images"],
         // Without the question the list leaves out every model that does not write text.
-        list: "/v1/models?output_modalities=all", auto: "openrouter/auto", openList: true)
+        list: "/v1/models?output_modalities=all", edits: "/v1/images", auto: "openrouter/auto", openList: true)
 
     /// Plans people already pay for, reached with a key, in the order they are shown.
     static let plans = [

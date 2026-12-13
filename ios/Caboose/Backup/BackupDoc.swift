@@ -6,7 +6,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Talk: Codable { var id: String, title: String, createdAt: Int, updatedAt: Int, pinned: Bool?, summary: String?, summaryUpTo: Int? }
     struct Message: Codable {
         var id: Int, conversationId: String, role: String, content: String, createdAt: Int
-        var kind: String?, mediaPath: String?, toolJson: String?, model: String?, tiles: String?, cost: Double?
+        var kind: String?, mediaPath: String?, toolJson: String?, model: String?, tiles: String?, made: String?, cost: Double?
         /// Pages of its files that go as pictures, which only the iPhone has.
         var shots: [String]?
     }
@@ -19,7 +19,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// What the iPhone does not have, such as a scheduled run. It is counted and no more.
     struct Other: Codable {}
     /// One picture of several for one prompt.
-    struct Take: Codable { var state: String?, path: String?, why: String? }
+    struct Take: Codable { var state: String?, path: String?, why: String?, seed: Int? }
+    /// How a picture came to be: `Made`, with the number of the message that it was made from, and which of its pictures when it has several.
+    struct Origin: Codable { var seed: Int?, how: String?, from: Int?, take: Int?, words: String?, unsure: Bool?, photo: Bool? }
     /// A step under an answer.
     struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String? }
     struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
@@ -47,6 +49,23 @@ nonisolated enum BackupWords {
     static func path(_ file: String) -> String { "/media/\(file)" }
     static func file(_ path: String?) -> String? { path.flatMap { $0.hasPrefix("/") ? $0.split(separator: "/").last.map(String.init) : nil } }
     static let deleted = "deleted"
+
+    // MARK: Pictures
+
+    /// The tag of a question that was asked with Make a picture: how many to draw, what it was to change and whether the person picked that.
+    static func draws(_ from: Int?, sure: Bool) -> String { "mode:image:1" + (from.map { ":\($0):-:\(sure ? 1 : 0)" } ?? "") }
+    static func draws(_ tag: String?) -> (from: Int?, take: Int?, sure: Bool)? {
+        guard let p = tag?.split(separator: ":").map(String.init), p.count >= 3, p[0] == "mode", p[1] == "image" else { return nil }
+        return p.count == 6 ? (Int(p[3]), Int(p[4]), p[5] == "1") : (nil, nil, false)
+    }
+    static func origin(_ m: Made, _ from: Int?) -> String {
+        text(BackupDoc.Origin(seed: m.seed, how: m.how.rawValue, from: from ?? 0, words: m.words, unsure: m.unsure, photo: m.photo))
+    }
+    /// Without the message that it came from, which has another name here.
+    static func made(_ json: String?) -> (made: Made, from: Int, take: Int?)? {
+        guard let o = json.flatMap({ try? JSONDecoder().decode(BackupDoc.Origin.self, from: Data($0.utf8)) }) else { return nil }
+        return (Made(seed: o.seed, how: o.how.flatMap(Made.How.init) ?? .drawn, words: o.words ?? "", unsure: o.unsure ?? false, photo: o.photo ?? false), o.from ?? 0, o.take)
+    }
 
     // MARK: Who was asked
 

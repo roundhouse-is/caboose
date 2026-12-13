@@ -36,7 +36,8 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | A first page that asks whether there is an AI server, sign-in with OpenRouter, known plans, an example chat | The same, without a link to a page that sells credit | Built |
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
 | Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
-| Photos turned upright, and a line when a server cannot edit photos | Photos are upright and carry no place. The app never edits a photo, whatever the server can do, and says so | Built |
+| Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
+| Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone), one at a time | Built |
 | Ask another model, and a model set for second opinions | The same, on the one server there is. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
@@ -49,7 +50,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
-| A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research and changes to a picture | Built |
+| A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research | Built |
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Backup and restore with a passphrase | The same file, by hand, to and from Files. The passphrase is typed each time | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
@@ -80,10 +81,9 @@ What Android has and the iPhone could have, with what a person would miss most f
 | 5 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
 | 6 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
 | 7 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 8 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
-| 9 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
-| 10 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 11 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 8 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
+| 9 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 10 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

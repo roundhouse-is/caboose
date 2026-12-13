@@ -157,6 +157,33 @@ import UIKit
         #expect(b.connections.all.map(\.name) == ["Notes"] && b.connections.key(b.connections.all[0]) == "note-key")
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appending(path: "media").path))
     }
+    /// What a picture was made from has another name on the next phone.
+    @Test func aChangedPictureKnowsItsOriginOnTheNextPhone() async throws {
+        let a = try phone(), b = try phone(), c = Chat(title: "Cat", system: "")
+        a.store.context.insert(c)
+        func add(_ e: Entry) -> Entry { e.order = c.entries.count; a.store.context.insert(e); e.chat = c; return e }
+        func file(_ s: String) throws -> String { try a.store.keep(Data(s.utf8), as: "png") }
+        let asked = add(Entry(order: 0, role: .user, text: "As a drawing", file: try file("photo"))); asked.draws = true
+        let first = add(Entry(order: 0, role: .assistant, kind: .picture, text: "A cat", file: try file("cat"))); first.made = Made(seed: 42, how: .edited, from: asked.id, words: "As a drawing", photo: true)
+        let wish = add(Entry(order: 0, role: .user, text: "Make it red")); wish.draws = true; wish.changes = first.id; wish.sure = true
+        let red = add(Entry(order: 0, role: .assistant, kind: .picture, text: "A red cat", file: try file("red"))); red.made = Made(seed: 42, how: .redrawn, from: first.id, words: "Make it red", unsure: true)
+        try a.store.context.save()
+        _ = try await BackupMake.write(a, pass: "", pictures: true, to: self.file)
+        _ = try await BackupRestore.run(b, self.file, pass: "")
+        let e = try chats(b)[0].ordered
+        // The photo stands in front of its words, as on Android.
+        #expect(e.map(\.kind) == [.photo, .text, .picture, .text, .picture] && e[1].draws && e[1].changes == nil && e[0].file == asked.file)
+        #expect(e[2].made == Made(seed: 42, how: .edited, from: e[0].id, words: "As a drawing", photo: true))
+        #expect(e[3].draws && e[3].changes == e[2].id && e[3].sure && e[4].made == Made(seed: 42, how: .redrawn, from: e[2].id, words: "Make it red", unsure: true))
+        #expect(ImageMaker.photo(of: e[1], in: e)?.entry == e[0].id)
+    }
+    /// Android can hold several pictures for one prompt, and names the one that was changed by its place among them.
+    @Test func thePictureOfSeveralThatWasChangedIsFound() {
+        #expect(BackupWords.draws("mode:image:3:4:2:1").map { [$0.from, $0.take, $0.sure ? 1 : 0] } == [4, 2, 1] && BackupWords.draws("mode:image:1:4:-:0").map { [$0.from, $0.take] } == [4, nil])
+        #expect(BackupWords.draws("mode:image:2").map { $0.from == nil && !$0.sure } == true && BackupWords.draws("mode:search") == nil && BackupWords.draws(4, sure: false) == "mode:image:1:4:-:0")
+        let m = BackupWords.made(#"{"how":"edited","from":4,"take":1}"#)
+        #expect(m?.made == Made(how: .edited) && m?.from == 4 && m?.take == 1)
+    }
     @Test func anOpenFileHasNoKeysAndAFileWithoutPicturesSaysSo() async throws {
         let a = try full(), b = try phone("https://one.example")
         b.settings.models = ["chat": "mine"]

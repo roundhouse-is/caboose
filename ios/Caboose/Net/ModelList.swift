@@ -13,6 +13,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var decision = false
     /// False when the first message has to wait until the server has loaded it, nil when the list does not say.
     var loaded: Bool?
+    /// An image model that takes a seed. Nil in a list that was kept before the app asked.
+    var seed: Bool?
     /// The voices of a speech model, when the list names them.
     var voices: [String]?
 }
@@ -167,7 +169,7 @@ nonisolated private struct ModelRow {
             id: id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
             kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, voices: o.texts("supported_voices"))
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"))
     }
 
     private static let chat = Job.chat.kind, decide = "decision", other = "other"
