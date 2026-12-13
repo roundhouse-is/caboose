@@ -22,6 +22,9 @@ object SkillSessions {
 
     private val loadHead = Regex("^\\[skill (\\S+) v(\\d+)(?: \\(was v\\d+\\))? \\S+, (\\d+) tokens\\]")
 
+    /** The skill name and version a load result reports, or null for any other result. */
+    fun parseLoad(result: String): Pair<String, Int>? = loadHead.find(result)?.let { it.groupValues[1] to it.groupValues[2].toInt() }
+
     /**
      * Brings the ledger in line with the chat as stored. After a restart, or a compaction, it is rebuilt from the recorded tool results
      * of the messages still in the context, so what counts as loaded is what the model can still see. A file read is charged at the file cap, its true size not being recorded.

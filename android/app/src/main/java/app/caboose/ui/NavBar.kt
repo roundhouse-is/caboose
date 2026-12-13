@@ -25,7 +25,7 @@ enum class Dest(val route: String, val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) {
+fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = CappedFont {
     Column(Modifier.fillMaxWidth().background(C.bg)) {
         Rule(thick = true)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 72.dp).height(IntrinsicSize.Min)) {

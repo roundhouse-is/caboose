@@ -1,0 +1,150 @@
+package app.caboose.mail
+
+import java.nio.charset.Charset
+import java.util.Base64
+
+data class Attachment(val name: String, val size: Int)
+
+/** A parsed message. [text] is plain text: the text/plain part, or the visible text of the HTML part. */
+data class Parsed(
+    val headers: Map<String, String>,
+    val text: String,
+    val links: List<String>,
+    val attachments: List<Attachment>,
+) {
+    fun header(n: String) = headers[n.lowercase()].orEmpty()
+}
+
+/** A small MIME reader: enough for headers, multipart, base64, quoted-printable and the usual charsets. Lenient with cut or damaged input. */
+object Mime {
+    private val latin1 = Charsets.ISO_8859_1
+
+    private class Entity(val headers: Map<String, String>, val body: ByteArray)
+
+    private fun split(raw: ByteArray): Entity {
+        val s = String(raw, latin1)
+        var i = s.indexOf("\r\n\r\n"); var skip = 4
+        val j = s.indexOf("\n\n")
+        if (i < 0 || (j in 0 until i)) { i = j; skip = 2 }
+        val head = if (i < 0) s else s.substring(0, i)
+        val body = if (i < 0) ByteArray(0) else raw.copyOfRange(i + skip, raw.size)
+        val lines = ArrayList<Pair<String, StringBuilder>>()
+        for (line in head.split("\r\n", "\n")) {
+            if ((line.startsWith(" ") || line.startsWith("\t")) && lines.isNotEmpty()) lines.last().second.append(' ').append(line.trim())
+            else { val c = line.indexOf(':'); if (c > 0) lines += line.substring(0, c).trim().lowercase() to StringBuilder(line.substring(c + 1).trim()) }
+        }
+        val headers = LinkedHashMap<String, String>()
+        lines.forEach { (k, v) -> if (k !in headers) headers[k] = v.toString() }
+        return Entity(headers, body)
+    }
+
+    private fun param(value: String, key: String): String {
+        val m = Regex("(?i)(?:^|;)\\s*$key\\*?\\s*=\\s*(\"([^\"]*)\"|[^;\\s]*)").find(value) ?: return ""
+        return (m.groups[2]?.value ?: m.groupValues[1]).trim('"')
+    }
+
+    private fun charset(name: String): Charset = runCatching { Charset.forName(name.ifBlank { "utf-8" }) }.getOrDefault(Charsets.UTF_8)
+
+    fun decodeBody(body: ByteArray, encoding: String): ByteArray = when (encoding.trim().lowercase()) {
+        "base64" -> runCatching { Base64.getMimeDecoder().decode(body) }.getOrDefault(body)
+        "quoted-printable" -> qp(body)
+        else -> body
+    }
+
+    private fun qp(b: ByteArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < b.size) {
+            val c = b[i].toInt().toChar()
+            if (c == '=' && i + 1 < b.size && (b[i + 1] == '\n'.code.toByte() || b[i + 1] == '\r'.code.toByte())) {
+                i += if (b[i + 1] == '\r'.code.toByte() && i + 2 < b.size && b[i + 2] == '\n'.code.toByte()) 3 else 2
+            } else if (c == '=' && i + 2 < b.size && Character.digit(b[i + 1].toInt().toChar(), 16) >= 0 && Character.digit(b[i + 2].toInt().toChar(), 16) >= 0) {
+                out.write(Character.digit(b[i + 1].toInt().toChar(), 16) * 16 + Character.digit(b[i + 2].toInt().toChar(), 16)); i += 3
+            } else { out.write(b[i].toInt()); i++ }
+        }
+        return out.toByteArray()
+    }
+
+    /** RFC 2047 encoded words in a header value. */
+    fun decodeWords(v: String): String {
+        val re = Regex("=\\?([^?]+)\\?([bBqQ])\\?([^?]*)\\?=")
+        var last = 0
+        val sb = StringBuilder()
+        var prevWord = false
+        for (m in re.findAll(v)) {
+            val gap = v.substring(last, m.range.first)
+            if (!(prevWord && gap.isBlank())) sb.append(gap)
+            val cs = charset(m.groupValues[1].substringBefore('*'))
+            val bytes = if (m.groupValues[2].equals("b", true)) runCatching { Base64.getMimeDecoder().decode(m.groupValues[3]) }.getOrDefault(ByteArray(0))
+                else qp(m.groupValues[3].replace('_', ' ').toByteArray(latin1))
+            sb.append(String(bytes, cs)); last = m.range.last + 1; prevWord = true
+        }
+        sb.append(v.substring(last))
+        return sb.toString()
+    }
+
+    private val href = Regex("(?i)href\\s*=\\s*[\"']([^\"']+)[\"']")
+
+    fun parse(raw: ByteArray): Parsed {
+        val root = split(raw)
+        val plain = StringBuilder(); val html = StringBuilder(); val atts = ArrayList<Attachment>()
+        walk(root, plain, html, atts, 0)
+        val links = href.findAll(html).map { MailText.decodeEntities(it.groupValues[1]) }.filter { it.startsWith("http") }.toList()
+        val text = if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())
+        val hs = root.headers.mapValues { decodeWords(it.value) }
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts)
+    }
+
+    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int) {
+        if (depth > 8) return
+        val ct = e.headers["content-type"].orEmpty().ifBlank { "text/plain" }
+        val type = ct.substringBefore(';').trim().lowercase()
+        val disp = e.headers["content-disposition"].orEmpty()
+        val name = decodeWords(param(disp, "filename").ifBlank { param(ct, "name") })
+        if (type.startsWith("multipart/")) {
+            val b = param(ct, "boundary")
+            if (b.isBlank()) return
+            val s = String(e.body, latin1)
+            val parts = s.split("--$b").drop(1)
+            for (p in parts) {
+                if (p.startsWith("--")) break
+                val trimmed = p.removePrefix("\r\n").removePrefix("\n")
+                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1)
+            }
+            return
+        }
+        val attachment = disp.trim().lowercase().startsWith("attachment") || (name.isNotBlank() && !type.startsWith("text/"))
+        val body = decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty())
+        if (attachment) { atts += Attachment(name.ifBlank { "attachment" }, body.size); return }
+        val str = String(body, charset(param(ct, "charset")))
+        when (type) { "text/plain" -> plain.append(str).append('\n'); "text/html" -> html.append(str).append('\n') }
+    }
+
+    /** `Name <a@b.c>` into its parts. The address is lower case. */
+    fun address(v: String): Pair<String, String> {
+        val d = decodeWords(v)
+        val m = Regex("<([^>]+)>").find(d)
+        val addr = (m?.groupValues?.get(1) ?: d).trim().lowercase()
+        val name = if (m != null) d.substring(0, m.range.first).trim().trim('"') else ""
+        return name to addr
+    }
+
+    fun domain(addr: String) = addr.substringAfterLast('@', "").lowercase()
+
+    /** The first address of a header that may list several. */
+    fun firstAddress(v: String): Pair<String, String> = address(splitList(v).firstOrNull().orEmpty())
+
+    fun splitList(v: String): List<String> {
+        val out = ArrayList<String>(); val sb = StringBuilder(); var q = false; var a = false
+        for (c in v) {
+            when { c == '"' -> q = !q; c == '<' && !q -> a = true; c == '>' && !q -> a = false }
+            if (c == ',' && !q && !a) { out += sb.toString(); sb.clear() } else sb.append(c)
+        }
+        if (sb.isNotBlank()) out += sb.toString()
+        return out.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun dateMs(v: String): Long = runCatching {
+        java.time.ZonedDateTime.parse(v.trim().replace(Regex("\\s*\\([^)]*\\)\\s*$"), ""), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+    }.getOrDefault(0L)
+}

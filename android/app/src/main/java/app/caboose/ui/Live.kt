@@ -99,8 +99,11 @@ private fun hapticFor(phase: LivePhase): Int? = when (phase) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
+/** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
+fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
     val ctx = LocalContext.current
+    val lookUi = rememberLookUi(vm.look)
+    LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
     val phase by vm.phase.collectAsStateWithLifecycle()
     val muted by vm.muted.collectAsStateWithLifecycle()
     val heard by vm.heard.collectAsStateWithLifecycle()
@@ -155,6 +158,8 @@ fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
                 Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1)
             }
         }
+        if (look) lookUi.IndicatorPill()
+        if (look) lookUi.Preview()
         // Scrolls so a large font size never pushes the controls off screen.
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
@@ -178,8 +183,10 @@ fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
                     }
                 }
             }
+            if (look) lookUi.Receipt()
             Spacer(Modifier.height(12.dp))
         }
+        if (look) lookUi.Sheet()
         gate?.let { g ->
             ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = Color(0xFFF6F3EA)) {
                 Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -187,6 +194,7 @@ fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
                 }
             }
         }
+        if (look) lookUi.Bar()
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) Color(0xFFF6F3EA) else Color.Transparent).border(2.dp, Color(0xFFF6F3EA), CircleShape).focusRing(CircleShape)
                 .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {
@@ -195,7 +203,7 @@ fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
             Box(Modifier.size(80.dp).clip(CircleShape).background(Color(0xFFE23A22)).focusRing(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "End live session" }, contentAlignment = Alignment.Center) {
                 Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(Color(0xFFFFFBF2)), modifier = Modifier.size(32.dp))
             }
-            Spacer(Modifier.size(64.dp))
+            if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
         Text("Runs with the screen off. A notification stays up while you are on air.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center)
     }

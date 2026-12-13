@@ -262,18 +262,31 @@ object Browser {
         "Clicked [$index].\n" + blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
     }
 
-    suspend fun type(ctx: Context, index: Int, text: String): String = guarded {
+    suspend fun type(ctx: Context, index: Int, text: String): String = typeInto(index, text, null)
+
+    /**
+     * Types a one-time code held by the mail connection. The value is taken from [resolve] at the moment of typing,
+     * so it is never in the transcript. Password fields stay the user's: only a code field is filled this way.
+     */
+    suspend fun typeCode(index: Int, resolve: () -> String): String = typeInto(index, "", resolve)
+
+    private suspend fun typeInto(index: Int, text: String, resolve: (() -> String)?): String = guarded {
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         val shown = snap?.els?.firstOrNull { it.i == index } ?: throw RhException("Read the page first, then use an element number from it.")
-        if (!BrowserPolicy.mayType(shown)) throw RhException("That field is for the user. Passwords, codes and card details are never typed by Caboose. Ask the user to take over.")
+        val ok = { e: El -> if (resolve == null) BrowserPolicy.mayType(e) else BrowserPolicy.mayTypeCode(e) }
+        if (!ok(shown)) throw RhException("That field is for the user. Passwords, codes and card details are never typed by Caboose. Ask the user to take over.")
         val now = described(w, index)
-        if (now == null || BrowserPolicy.fingerprint(now) != BrowserPolicy.fingerprint(shown) || !BrowserPolicy.mayType(now)) throw RhException("The page changed. Read it again.")
-        step("Type", "\"" + text.take(60) + "\" into " + PageText.line(now).substringAfter(": "))
+        if (now == null || BrowserPolicy.fingerprint(now) != BrowserPolicy.fingerprint(shown) || !ok(now)) throw RhException("The page changed. Read it again.")
+        step("Type", if (resolve == null) "\"" + text.take(60) + "\" into " + PageText.line(now).substringAfter(": ") else "a code from your mail")
         js(w, PageJs.ring(index)); delay(400)
-        if (js(w, PageJs.type(index, text)).contains("missing")) throw RhException("The page changed. Read it again.")
+        val value = resolve?.invoke() ?: text
+        if (js(w, PageJs.type(index, value)).contains("missing")) throw RhException("The page changed. Read it again.")
         done("done")
-        "Typed ${text.length} characters into [$index]."
+        if (resolve == null) "Typed ${value.length} characters into [$index]." else "Typed the code from the mail into [$index]. It was used once."
     }
+
+    /** The host of the page now open, or blank. */
+    fun currentHost(): String = hostOf().substringBefore(':')
 
     private fun hostOf(): String = _ui.value.url.substringAfter("://").substringBefore('/').substringBefore('?')
 }

@@ -29,6 +29,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     fun registry() = registry
 
     private val engine = ContextEngine(ctx, db, temporary)
+    /** The window each chat was last sent with, so a switch to a smaller model compacts first. Not kept across restarts: the 85% rule still guards the send. */
+    private val ctxSeen = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val memo: Sensor.Memo by lazy { if (temporary) TempChat.Memo() else Sensor.PrefsMemo(ctx) }
 
     /** [history] must already include the new user message as its last item (text only). [lastUser] may carry an image. */
@@ -55,13 +57,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val useModel = pick.model
         val toolsState = if (useTools) Router.tools(ctx, s, useModel) else Tri.No
         val prof = Catalog.find(useModel)
-        val budget = Budget.forCtx(prof?.ctx ?: 0, toolsUnknown = toolsState == Tri.Unknown)
+        // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
+        val ctxWindow = ContextWindow.of(ctx, s.url, useModel, prof?.ctx ?: 0)
+        val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown)
         val session = conversationId + if ((conv?.epoch ?: 0) > 0) ".${conv!!.epoch}" else ""
 
         val userTexts = history.filter { it.role == "user" }.map { it.content }
         val capsNow = Caps.of(Catalog.models, s)
         val skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
-        val offered = registry.all().filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || capsNow.research) && (it.name !in Caps.cardTools || (capsNow.tools && action == Action.Main)) && (it.name != SkillTool.NAME || skillsOn) }
+        val offered = registry.all().filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || capsNow.research) && (it.name !in Caps.cardTools || (capsNow.tools && action == Action.Main)) && (it.name != SkillTool.NAME || skillsOn) && app.caboose.mail.MailTools.mayOffer(it.name, capsNow.email, interactive && action != Action.Scheduled && action != Action.Background) }
         val sensed = if (s.sensor && toolsState != Tri.No) Sensor.plan(memo, s, Catalog.models, conversationId, offered, userTexts, budget) else SensorPlan.None
         val defs = if (toolsState != Tri.No) engine.planTools(offered, userTexts, budget, sensed.extra + Modes.extra(history)) else emptyList()
         val toolSpec = if (defs.isNotEmpty()) registry.spec(defs, budget.tier) else null
@@ -72,30 +76,41 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val skillBlock: suspend () -> String = { skillRepo?.let { SkillText.block(SkillText.select(it.pool(), userTexts.firstOrNull().orEmpty(), skillBudget)) }.orEmpty() }
         var sys = engine.system(conversationId, budget, skillBlock)
         // Everything since the last summary, as it was. Nothing slides; the chat is compacted once, late.
-        fun window(c: Conversation?) = history.filter { replayable(it) && (c == null || it.id <= 0 || it.id > c.summaryUpTo) }
+        fun window(c: Conversation?) = liveWindow(history, c?.summaryUpTo)
         var live = window(conv)
         fun est() = estTokens(sys) + (toolSpec?.let { estTokens(it.toString()) } ?: 0) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
-        if (budget.overHardLimit(est()) && action != Action.Background) {
-            runCatching { engine.compact(conversationId, budget) }
-            conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock); live = window(conv)
-        }
+        // Re-reads the summary after a compaction, so the prompt and the skill ledger follow it.
+        suspend fun reload() { conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock); live = window(conv) }
         val skillSes = SkillSessions.of(conversationId)
-        SkillSessions.sync(conversationId, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
+        fun syncSkills() = SkillSessions.sync(conversationId, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } }, skillBudget)
+        // A switch to a smaller window compacts before the send; the same chat on the same window waits for the end of the turn.
+        if (compactFirst(budget, est(), ctxSeen[conversationId]) && action != Action.Background) {
+            runCatching { engine.compact(conversationId, budget) }; reload()
+        }
+        ctxSeen[conversationId] = budget.ctx
+        syncSkills()
         SkillSessions.beginReply(conversationId)
         skillSes.tracker.onUserMessage(userTexts.lastOrNull().orEmpty())
 
-        val msgs = mutableListOf<JsonElement>()
-        msgs += buildJsonObject { put("role", "system"); put("content", sys) }
-        // Reasoning is never replayed and a photo keeps its image part (see Replay.kt), so replays match what was sent.
-        msgs += replayMessages(live, Router.vision(useModel) != Tri.No) { p -> runCatching { java.util.Base64.getEncoder().encodeToString(java.io.File(p).readBytes()) }.getOrNull() }
-        if (lastUser != null && msgs.isNotEmpty()) msgs[msgs.size - 1] = lastUser
-        // Volatile context rides on the newest user message only, so the prefix before it never changes.
-        if (msgs.size > 1) {
-            val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            val tail = engine.tail(userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath))
-            msgs[msgs.size - 1] = engine.withTail(msgs.last().jsonObject, tail)
+        // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
+        suspend fun base(): List<JsonElement> {
+            val out = mutableListOf<JsonElement>()
+            out += buildJsonObject { put("role", "system"); put("content", sys) }
+            // Reasoning is never replayed and a photo keeps its image part (see Replay.kt), so replays match what was sent.
+            out += replayMessages(live, Router.vision(useModel) != Tri.No) { p -> runCatching { java.util.Base64.getEncoder().encodeToString(java.io.File(p).readBytes()) }.getOrNull() }
+            if (lastUser != null && out.isNotEmpty()) out[out.size - 1] = lastUser
+            // Volatile context rides on the newest user message only, so the prefix before it never changes.
+            if (out.size > 1) {
+                val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
+                val tail = engine.tail(userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath))
+                out[out.size - 1] = engine.withTail(out.last().jsonObject, tail)
+            }
+            return out
         }
+        val msgs = base().toMutableList()
+        var baseSize = msgs.size
+        var recovered = false
 
         val steps = mutableListOf<ToolStep>()
         val cards = UiShow.Turn()
@@ -117,6 +132,22 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }
             } catch (e: RhException) {
+                // The prompt did not fit. Compact once and send the turn again; a second refusal is the user's to hear, never a loop.
+                val over = Overflow.parse(e.code, e.message)
+                if (over != null) {
+                    if (!recovered && text.isEmpty() && action != Action.Background) {
+                        recovered = true
+                        ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, est(), prof?.ctx ?: 0))
+                        val before = conv?.summaryUpTo ?: 0
+                        runCatching { engine.compact(conversationId, budget, force = true) }; reload(); syncSkills()
+                        if ((conv?.summaryUpTo ?: 0) != before) {
+                            val inTurn = msgs.drop(baseSize)
+                            msgs.clear(); msgs += base(); baseSize = msgs.size; msgs += inTurn
+                            round--; continue
+                        }
+                    }
+                    throw RhException("This chat no longer fits ${useModel}'s window. Start a new chat or pick a model with a larger one.", e.code)
+                }
                 // A model that cannot take tools: retry the turn once without them.
                 if (e.code == 400 && sendTools != null && text.isEmpty()) { Learned.record(ctx, s.url, useModel, false); sendTools = null; round--; continue }
                 throw e
@@ -157,7 +188,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     } else {
                         var allowed = true
                         var decision = ""
-                        if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode) {
+                        if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode && !app.caboose.mail.MailGate.forced(def.name, args, app.caboose.mail.MailHub.get(ctx).store.value.askMailRecipients)) {
                             decision = "auto"
                         } else if (registry.perm(def) == "ask" && !interactive) {
                             allowed = false; decision = "skipped"
@@ -227,6 +258,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         "timer.set" -> "Start a ${a["seconds_n"]} second timer"
         "message.draft" -> "Draft a text to ${a["to"]?.jsonPrimitive?.contentOrNull}"
         "phone.open" -> "Open ${a["url"]?.jsonPrimitive?.contentOrNull}"
+        "email.send", "email.draft", "email.watch" -> app.caboose.mail.MailGate.summary(label, a, app.caboose.mail.MailHub.address(ctx))
         else -> a.entries.joinToString(", ") { "${it.key}: ${it.value.toString().trim('"').take(60)}" }.ifBlank { label }
     }
 }

@@ -1,0 +1,80 @@
+package app.caboose.widget
+
+import app.caboose.data.Automation
+import app.caboose.surfaces.Plan
+import app.caboose.surfaces.Repeat
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.time.format.TextStyle
+import java.util.Locale
+
+enum class WidgetKind { NEXT, FAULT, EMPTY, PAUSED, SIGNED_OUT }
+
+enum class WidgetLamp { NONE, RED }
+
+/** Everything the home-screen widget draws, as plain text and flags. No Android types, so it can be tested. */
+data class WidgetModel(
+    val kind: WidgetKind,
+    val label: String,
+    val title: String,
+    val time: String,
+    val sub: String,
+    val lamp: WidgetLamp,
+    val showEntry: Boolean,
+    val showVoice: Boolean,
+) {
+    /** Signed out: one button in place of the entry row. */
+    val showOpen get() = !showEntry
+}
+
+/** How much of the widget fits the size the launcher gave it. */
+data class WidgetFit(val showTop: Boolean, val showSub: Boolean)
+
+object WidgetLogic {
+    const val SCHEDULED = "Scheduled run"
+    private const val MIN_TOP_DP = 90
+    private const val BIG_FONT = 1.5f
+
+    fun fit(heightDp: Int, fontScale: Float) = WidgetFit(
+        showTop = heightDp >= MIN_TOP_DP,
+        // At large text the relative-time line goes first.
+        showSub = fontScale < BIG_FONT,
+    )
+
+    /**
+     * [signedIn] is false until setup finished. [live] is whatever the app last wrote from its capabilities.
+     * [locked] is true when the host is the lock screen: run titles are then hidden.
+     */
+    fun build(signedIn: Boolean, live: Boolean, locked: Boolean, automations: List<Automation>, now: ZonedDateTime): WidgetModel {
+        if (!signedIn) return WidgetModel(WidgetKind.SIGNED_OUT, "", "Set up Caboose", "", "", WidgetLamp.NONE, showEntry = false, showVoice = false)
+        fun model(kind: WidgetKind, label: String, title: String, time: String, sub: String, lamp: WidgetLamp = WidgetLamp.NONE) =
+            WidgetModel(kind, label, title, time, sub, lamp, showEntry = true, showVoice = live)
+        fun name(a: Automation) = if (locked || a.name.isBlank()) SCHEDULED else a.name.trim()
+
+        automations.filter { it.enabled && it.lastStatus == "fault" }.maxByOrNull { it.lastRun }?.let {
+            return model(WidgetKind.FAULT, "FAULT", name(it), "", "Open to retry", WidgetLamp.RED)
+        }
+        val nexts = automations.map { Plan.nextRun(it.kind, it.hour, it.minute, it.onceAt, it.enabled, now) }
+        val i = Plan.nextIndex(nexts)
+        if (i >= 0) {
+            val t = nexts[i]!!
+            return model(WidgetKind.NEXT, "NEXT RUN", name(automations[i]), clock(t), relative(Duration.between(now, t).toMinutes()))
+        }
+        val paused = automations.any { !it.enabled && !(it.kind == Repeat.ONCE && it.lastRun > 0) }
+        return if (paused) model(WidgetKind.PAUSED, "TIMETABLE", "Automations are off", "", "")
+        else model(WidgetKind.EMPTY, "TIMETABLE", "No runs scheduled", "", "Add one")
+    }
+
+    fun clock(t: ZonedDateTime): String =
+        t.dayOfWeek.short() + " %02d:%02d".format(t.hour, t.minute)
+
+    private fun DayOfWeek.short() = getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH)
+
+    fun relative(minutes: Long): String = when {
+        minutes < 1 -> "in under 1 min"
+        minutes < 60 -> "in $minutes min"
+        minutes < 48 * 60 -> "in ${minutes / 60} h"
+        else -> "in ${minutes / (24 * 60)} d"
+    }
+}

@@ -191,6 +191,8 @@ class MessageListener : NotificationListenerService() {
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // A mail app posted: wake one mail sync. Only the package name is read here.
+        app.caboose.mail.MailWatch.wake(this, sbn.packageName)
         val st = store.state()
         if (!st.on || !st.consented || sbn.packageName == packageName) return
         val now = System.currentTimeMillis()

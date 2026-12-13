@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.caboose.BuildConfig
 import app.caboose.agent.Caps
+import app.caboose.vision.Look
+import app.caboose.vision.LookSession
 import app.caboose.agent.*
 import app.caboose.audio.AudioStore
 import app.caboose.audio.Recorder
@@ -112,6 +114,9 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val pin: StateFlow<String> = convId.flatMapLatest { id -> if (id == null) flowOf("") else dao.conversationFlow(id).map { it?.model.orEmpty() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val conv: StateFlow<Conversation?> = convId.flatMapLatest { id -> if (id == null) flowOf(null) else dao.conversationFlow(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     /** Move this chat to another model on purpose. The next turn is a cold prefill, so the session id changes with it. */
     fun repin(model: String) {
         prefs.update { it.copy(chatModel = model) }
@@ -495,15 +500,17 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     private var loop: Job? = null
     private var clock: Job? = null
     private var convId: String? = null
+    val look = LookSession(viewModelScope)
 
     fun start() {
         if (loop?.isActive == true) return
+        look.reset()
         error.value = ""; heard.value = ""; said.value = ""; seconds.value = 0
         clock = viewModelScope.launch { while (true) { delay(1000); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
     }
 
-    fun end() { loop?.cancel(); clock?.cancel(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null }
+    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null }
     fun toggleMute() { muted.value = !muted.value }
     fun resolve(allow: Boolean, always: Boolean = false) {
         val g = gate.value
@@ -522,19 +529,24 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 val wav = try { recorder.record(vad = true) } catch (e: Exception) { error.value = e.message ?: "Microphone unavailable."; phase.value = LivePhase.Error; return }
                 if (wav == null) continue
                 phase.value = LivePhase.Thinking
-                val text = try { rh.transcribe(wav, prefs.value.sttModel) } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.message ?: "Could not transcribe."; delay(1500); error.value = ""; continue }
-                if (text.isBlank()) continue
+                // Taken at the end of speech, before transcription, so the frame matches what was said.
+                val frame = look.takeForTurn()
+                val text = try { rh.transcribe(wav, prefs.value.sttModel) } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.message ?: "Could not transcribe."; delay(1500); error.value = ""; continue }
+                if (text.isBlank()) { look.finishSend(false); continue }
                 heard.value = text; said.value = ""; steps.value = emptyList()
-                turn(text)
+                turn(text, frame)
             }
         } finally { phase.value = LivePhase.Idle }
     }
 
-    private suspend fun turn(text: String) = coroutineScope {
+    private suspend fun turn(text: String, frame: ByteArray?) = coroutineScope {
         val now = System.currentTimeMillis()
         val id = convId ?: UUID.randomUUID().toString().also { convId = it; dao.upsert(Conversation(it, "Live " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date()), now, now)) }
-        dao.insert(Message(conversationId = id, role = "user", content = text, createdAt = now))
+        // The frame itself is never stored: the thread keeps a text marker and the frame stays in memory for this request.
+        dao.insert(Message(conversationId = id, role = "user", content = Look.stored(text, frame != null), createdAt = now))
         val history = dao.messagesOnce(id)
+        val lastUser = frame?.let { userImageMessage(text, Base64.encodeToString(it, Base64.NO_WRAP)) }
+        var sentFrame = false
         val full = StringBuilder(); val pending = StringBuilder()
         val queue = Channel<Pair<ByteArray, Int>>(2)
         val tts = launch {
@@ -552,7 +564,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             }
         }
         try {
-            agent.run(id, history, null, useTools = true, action = app.caboose.agent.Action.Live) { ev ->
+            agent.run(id, history, lastUser, useTools = true, action = app.caboose.agent.Action.Live) { ev ->
+                if (!sentFrame) { sentFrame = true; look.finishSend(frame != null) }
                 when (ev) {
                     is AgentEvent.Text -> { full.append(ev.delta); pending.append(ev.delta); said.value = full.toString(); flushSentence(false) }
                     is AgentEvent.Steps -> steps.value = ev.steps
@@ -567,6 +580,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { error.value = e.message ?: "The turn failed."; delay(2000); error.value = "" }
         finally {
+            look.finishSend(false)
             queue.close(); tts.join()
             if (full.isNotBlank()) dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
                 toolJson = steps.value.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }))

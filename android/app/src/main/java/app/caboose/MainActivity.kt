@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import app.caboose.ui.*
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.LiveCmd
+import app.caboose.widget.WidgetSync
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,7 @@ class CabooseApp : Application() {
         super.onCreate()
         Notif.channels(this)
         Scheduler.scheduleBackup(this)
+        WidgetSync.watch(this)
         app.caboose.agent.TempChat.sweep(this)
     }
 }
@@ -68,6 +71,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) WidgetSync.handle(intent)
+        app.caboose.mail.MailIdle.resume(this)
         // Debug builds only: preload a gateway from adb so a test device skips typing.
         if (BuildConfig.DEBUG) intent?.let { i ->
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
@@ -97,8 +102,9 @@ class MainActivity : ComponentActivity() {
                 val route = back?.destination?.route ?: "chat"
                 val imeUp = WindowInsets.isImeVisible
                 // Surfaces (share, tiles, notification links) arrive as new intents on the single top activity.
+                LaunchedEffect(caps.live) { WidgetSync.setLive(this@MainActivity, caps.live) }
                 DisposableEffect(nav) {
-                    val l = androidx.core.util.Consumer<Intent> { nav.handleDeepLink(it) }
+                    val l = androidx.core.util.Consumer<Intent> { WidgetSync.handle(it); nav.handleDeepLink(it) }
                     addOnNewIntentListener(l); onDispose { removeOnNewIntentListener(l) }
                 }
                 LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
@@ -114,19 +120,32 @@ class MainActivity : ComponentActivity() {
                 BrowserPanelHost()
                 if (!settings.onboarded) {
                     SetupScreen(app) { }
-                } else Column(Modifier.fillMaxSize()) {
+                } else Row(Modifier.fillMaxSize().background(C.bg)) {
+                    val win = rememberWin()
+                    val goDest = { d: Dest -> nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true } }
+                    val chrome = route != "live" && route != "settings"
+                    val convId by chat.convId.collectAsStateWithLifecycle()
+                    if (chrome && win.nav == NavKind.Rail) NavRail(route, caps.live, goDest)
+                    if (chrome && win.nav == NavKind.Sidebar) NavSidebar(route, caps.live, convId, goDest,
+                        onNewChat = { chat.newChat(); nav.navigate("chat") { popUpTo("chat") { inclusive = true } } },
+                        onOpen = { id -> chat.open(id); nav.navigate("chat") { popUpTo("chat") { inclusive = true } } })
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { nav.navigate("library") { launchSingleTop = true } } }
-                        composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) { LibraryScreen(chat, onOpenChat = { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }, onSettings = { nav.navigate("settings") }) }
-                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://live" })) { LiveScreen(live) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
-                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://timetable" })) { TimetableScreen(app) }
-                        composable("tools") { ToolsScreen(app, { nav.navigate("settings") }, { nav.navigate("skills") }) }
-                        composable("skills") { SkillsScreen { nav.popBackStack() } }
-                        composable("settings") { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) }
+                        composable("chat") { Constrained(win) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { nav.navigate("library") { launchSingleTop = true } } } }
+                        composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
+                            @Composable fun library(onOpen: () -> Unit) = LibraryScreen(chat, onOpenChat = onOpen, onSettings = { nav.navigate("settings") })
+                            // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
+                            if (win.split) TwoPane(win, "Library", "Thread", { library {} }, { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { } })
+                            else Constrained(win) { library { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
+                        }
+                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://live" })) { LiveScreen(live, look = caps.vision) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
+                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://timetable" })) { Constrained(win) { TimetableScreen(app) } }
+                        composable("tools") { Constrained(win) { ToolsScreen(app, { nav.navigate("settings") }, { nav.navigate("skills") }) } }
+                        composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
+                        composable("settings") { Constrained(win) { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) } }
                     }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
-                    if (route != "live" && route != "settings" && !imeUp) NavBar(route, live = caps.live) { d ->
-                        nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true }
+                    if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }
                     }
                 }
             }

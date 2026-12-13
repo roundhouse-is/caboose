@@ -28,6 +28,13 @@ private val intents = listOf(
     "browser_click" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|click (on|the))\\b", RegexOption.IGNORE_CASE),
     "browser_type" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out))\\b", RegexOption.IGNORE_CASE),
     "skill" to Regex("\\b(skills?|save this as|remember how|procedure|workflow)\\b", RegexOption.IGNORE_CASE),
+    // Mail. Only present in the registry while an account is connected, so these words add nothing otherwise.
+    "email_search" to Regex("\\b(e-?mails?|inbox|mailbox|gmail|unread|newsletters?|mail from)\\b", RegexOption.IGNORE_CASE),
+    "email_read" to Regex("\\b(e-?mails?|inbox|mailbox|gmail|unread|newsletters?|mail from)\\b", RegexOption.IGNORE_CASE),
+    "email_verification_code" to Regex("\\b(verification|one-?time|otp|2fa|passcode|security code|magic link|log ?in to|sign ?in to|log me in|sign me in|e-?mail(ed)? (me )?(a |the )?(code|link))\\b", RegexOption.IGNORE_CASE),
+    "email_draft" to Regex("\\b(e-?mail|write to|reply to|draft (a |an )?(reply|message|mail))\\b", RegexOption.IGNORE_CASE),
+    "email_send" to Regex("\\b(send (an? |the )?(e-?mail|mail|reply)|e-?mail (him|her|them|\\w+) |reply to)\\b", RegexOption.IGNORE_CASE),
+    "email_watch" to Regex("\\b(tell me when|let me know when|notify me when|remind me if|no reply|hasn.t replied|watch (for )?(my )?(e-?mail|mail|inbox)|when .{1,30} (writes|e-?mails|replies))\\b", RegexOption.IGNORE_CASE),
 )
 
 private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map { it.value }.toSet()
@@ -37,10 +44,10 @@ private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
 
 /** Names of the tools one message asks for beyond the core set: intent words first, then remote keyword overlap by score. */
 fun ruleHits(all: List<ToolDef>, text: String): List<String> {
-    val builtin = all.filter { it.group == "Built in" || it.group == "Browser" }.map { it.name }.toSet()
+    val builtin = all.filter { it.group == "Built in" || it.group == "Browser" || it.group == "Email" }.map { it.name }.toSet()
     val tw = words(text)
     val intent = intents.filter { (n, re) -> n in builtin && re.containsMatchIn(text) }.map { it.first }
-    val remote = all.filter { it.group != "Built in" && it.group != "Browser" }.map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
+    val remote = all.filter { it.group != "Built in" && it.group != "Browser" && it.group != "Email" }.map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
         .sortedWith(compareByDescending<Pair<ToolDef, Int>> { it.second }.thenBy { it.first.name }).map { it.first.name }
     return intent + remote
 }

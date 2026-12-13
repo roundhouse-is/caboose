@@ -54,8 +54,7 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
     suspend fun system(convId: String, b: Budget, skillBlock: suspend () -> String = { "" }): String {
         val c = dao.conversation(convId)
         val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(b, skillBlock).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
-        val summary = c?.summary.orEmpty()
-        return if (summary.isBlank()) frozen else "$frozen\n\nEarlier in this chat:\n$summary"
+        return composeSystem(frozen, c?.summary.orEmpty())
     }
 
     // ---- tools ---------------------------------------------------------------------------------
@@ -77,20 +76,31 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
 
     // ---- compaction ----------------------------------------------------------------------------
 
-    /** Summarise everything but the last few messages into the chat's rolling summary. Runs on a small model, in the background lane. */
-    suspend fun compact(convId: String, b: Budget) = lock.withLock {
-        val c = dao.conversation(convId) ?: return
-        val msgs = dao.messagesOnce(convId).filter { it.id > c.summaryUpTo && replayable(it) }
-        if (msgs.size <= b.keepLast + 2) return
-        val cut = msgs.dropLast(b.keepLast)
+    /**
+     * Summarise everything but the last few messages into the chat's rolling summary. Runs on a small model, in the background lane.
+     * [force] keeps only two messages, for a turn the gateway refused as too long. Returns whether the chat was compacted.
+     * A temporary chat's database is in memory, so its summary lives and dies with it.
+     */
+    suspend fun compact(convId: String, b: Budget, force: Boolean = false): Boolean = lock.withLock {
+        val c = dao.conversation(convId) ?: return false
+        val keep = if (force) minOf(2, b.keepLast) else b.keepLast
+        val all = dao.messagesOnce(convId)
+        val msgs = all.filter { it.id > c.summaryUpTo && replayable(it) }
+        if (msgs.size <= keep + (if (force) 0 else 2)) return false
+        val cut = msgs.dropLast(keep)
+        val prior = Survivors.split(c.summary)
         val transcript = cut.joinToString("\n") { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }
-        val ask = "Update the running summary of this conversation in at most ${b.summaryWords} words. Keep facts, decisions, names, numbers, open tasks and the user's preferences. No preamble.\n\n" +
-            (if (c.summary.isNotBlank()) "Summary so far:\n${c.summary}\n\n" else "") + "New messages:\n$transcript"
         val s = prefs.value
         val sb = StringBuilder()
-        Rh(s).chat(Catalog.small(s.chatModel), JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", ask) })), null, "$convId-sum", intent = "background", maxTokens = 700) { if (it is ChatEvent.Delta) sb.append(it.text) }
+        Rh(s).chat(Catalog.small(s.chatModel), JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { if (it is ChatEvent.Delta) sb.append(it.text) }
         val text = sb.toString().trim()
-        if (text.isNotBlank()) dao.conversation(convId)?.let { dao.upsert(it.copy(summary = text, summaryUpTo = cut.last().id)) }
+        if (text.isBlank()) return false
+        val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->
+            m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } })
+        val runs = all.filter { it.kind == ResearchJob.KIND && it.id <= cut.last().id }.mapNotNull { ResearchJob.decode(it.content) }
+        val kept = Survivors.join(text, Survivors.mergeSkills(prior.skills, fresh), Survivors.briefOf(runs))
+        dao.conversation(convId)?.let { dao.upsert(it.copy(summary = kept, summaryUpTo = cut.last().id)) }
+        true
     }
 
     companion object {

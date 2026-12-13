@@ -2,6 +2,8 @@ package app.caboose.ui
 
 import app.caboose.mem.MemHub
 import app.caboose.agent.Router
+import app.caboose.agent.Meter
+import app.caboose.agent.ContextWindow
 import app.caboose.agent.GateRule
 import app.caboose.agent.Catalog
 import androidx.compose.ui.focus.FocusRequester
@@ -391,6 +393,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () 
     val kb = LocalSoftwareKeyboardController.current
     val busy = live != null
     val shownModel = pinned.ifBlank { s.chatModel }
+    val convRow by vm.conv.collectAsStateWithLifecycle()
+    // Estimated from the stored chat; hidden while the window is unknown (nothing loaded, or the model does not say).
+    val meter = remember(convRow, messages, shownModel, caps) {
+        convRow?.let { c -> Meter.of(c.sys, c.summary, messages, c.summaryUpTo, ContextWindow.of(ctx, s.url, shownModel, Catalog.find(shownModel)?.ctx ?: 0)) }
+    }
     val modelLabel = routeLabel(Catalog.find(shownModel)?.alias, shownModel)
 
     fun add(items: List<Attachment>, note: String = "") {
@@ -445,6 +452,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () 
             IconBtnLong(Ic.Plus, "New chat", "New temporary chat", { vm.newTemporaryChat(); input = ""; attach = emptyList(); mode = "Text" }) { vm.newChat(); input = ""; attach = emptyList() }
         }
         if (temporary) TemporaryNote()
+        MailCodeCard()
         if (link == Link.Down || link == Link.Refused) {
             Row(Modifier.fillMaxWidth().background(C.accent.copy(alpha = 0.14f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.accent); Text(linkNote.ifBlank { "Roundhouse is unreachable." }, style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Retry") { app.refresh() }
@@ -471,6 +479,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () 
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(messages, key = { it.id }) { m ->
+                    Column {
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy) { vm.pickCard(m, it) }
@@ -481,6 +490,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () 
                         m.kind == "audio" -> AudioRow(m, m.id in making) { vm.remakeAudio(m) }
                         m.role == "user" -> UserRow(m, vm) { viewImage = it }
                         else -> AssistantRow(m, last = m.id == lastAssistant && !busy, vm = vm, speaking = speaking == m.id, canSpeak = caps.tts, skills = skillsOn, onSkills = onSkills) { viewImage = it }
+                    }
+                    if (m.id == convRow?.summaryUpTo) CompactionMarker()
                     }
                 }
                 live?.let { lt ->
@@ -505,6 +516,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () 
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Rule(color = C.line)
+            meter?.let { UsageMeter(it) }
             if (caps.image || caps.tts || canSearch || canPhone || (caps.research && !temporary)) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Text", mode == "Text") { mode = "Text" }
                 if (caps.image) Chip("Image", mode == "Image") { mode = "Image" }

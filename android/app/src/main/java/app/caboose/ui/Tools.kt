@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Builtins
 import app.caboose.agent.ToolRegistry
 import app.caboose.data.*
+import app.caboose.mail.MailHub
 import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.ServerStatus
@@ -62,6 +63,8 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
     val registry = remember { ToolRegistry(ctx) }
     var add by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Long?>(null) }
+    var mail by remember { mutableIntStateOf(0) }   // 0 list, 1 add, 2 account
+    val caps by app.caps.collectAsStateWithLifecycle()
     val auth = remember { McpAuth.get(ctx) }
     val statuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())
     val model = remember { ConnModel(registry, scope) }
@@ -78,6 +81,8 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
             onRemove = { scope.launch { dao.deleteServer(open.id); registry.forget(open.id); auth.signOut(open); model.tools.remove(open.id); detail = null } })
         return
     }
+    if (mail == 1) { MailAddScreen(onClose = { mail = if (MailHub.get(ctx).state() == null) 0 else 2 }); return }
+    if (mail == 2) { MailDetailScreen(app, onBack = { mail = 0 }, onAdd = { mail = 1 }); return }
     if (add) { AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }); return }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
@@ -98,6 +103,7 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
                 Rule()
             }
             ConnectionsSection(servers, statuses, model, s, onAdd = { add = true }, onOpen = { detail = it.id }, onMem = onSettings)
+            if (caps.email) MailRow(onAdd = { mail = 1 }, onOpen = { mail = 2 })
 
             Stencil("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

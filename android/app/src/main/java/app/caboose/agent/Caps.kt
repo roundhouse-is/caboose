@@ -22,6 +22,8 @@ data class Caps(
     val drafting: Boolean = true,
     /** Skills need a model that can call tools: the skill tool is how the agent finds and loads one. */
     val skills: Boolean = true,
+    /** The mail connection and its tools ride on a model that may call tools. */
+    val email: Boolean = true,
 ) {
     /** Live needs to hear and to speak. */
     val live get() = stt && tts
@@ -45,6 +47,7 @@ data class Caps(
                 decision = models.any { it.decision },
                 drafting = models.any { Router.mayTool(it) },
                 skills = models.any { Router.mayTool(it) },
+                email = models.any { Router.mayTool(it) },
             )
         }
     }

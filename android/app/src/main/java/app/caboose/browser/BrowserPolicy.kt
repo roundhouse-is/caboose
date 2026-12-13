@@ -50,6 +50,9 @@ object BrowserPolicy {
     /** Passwords, codes and card fields are not typed by the agent. */
     fun mayType(e: El): Boolean = !e.secret && e.tag in setOf("input", "textarea", "select", "div", "span") && e.type !in setOf("password", "submit", "button", "checkbox", "radio", "file", "hidden")
 
+    /** A one-time code from the user's mail may go into a field the page marks as a code field, never into a password field. */
+    fun mayTypeCode(e: El): Boolean = e.type != "password" && !Regex("(?i)(password|pwd|card|cvv|cvc)").containsMatchIn(e.name) && e.tag in setOf("input", "textarea") && e.type !in setOf("submit", "button", "checkbox", "radio", "file", "hidden")
+
     /** Values that change between the approval card and the tap cancel the approval. */
     fun fingerprint(e: El): String = listOf(e.tag, e.type, e.text, e.name, e.href, e.form, e.formText).joinToString("\u0001")
 }

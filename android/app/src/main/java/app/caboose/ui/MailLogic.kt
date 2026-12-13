@@ -1,0 +1,51 @@
+package app.caboose.ui
+
+import app.caboose.mail.Fault
+import app.caboose.mail.MailState
+import app.caboose.mail.Provider
+import app.caboose.mail.Providers
+
+/** What the connect screen offers for an address. Nothing is offered that cannot work in this build. */
+sealed interface AddressRoute {
+    data object Invalid : AddressRoute
+    data class Known(val provider: Provider) : AddressRoute
+    /** Outlook.com and Microsoft 365 take only OAuth, so they are offered Microsoft sign-in. */
+    data object Microsoft : AddressRoute
+    data object Other : AddressRoute
+}
+
+/** What one mail row shows: a lamp, a text tag, one line and the one action a fault allows. Colour is never the only signal. */
+data class MailRowView(val tone: LampTone, val tag: String, val line: String, val action: String? = null, val pulse: Boolean = false)
+
+object MailLogic {
+    fun route(address: String): AddressRoute = when {
+        !Providers.valid(address.trim()) -> AddressRoute.Invalid
+        Providers.microsoft(address.trim()) -> AddressRoute.Microsoft
+        else -> Providers.match(address.trim())?.let { AddressRoute.Known(it) } ?: AddressRoute.Other
+    }
+
+    fun ago(now: Long, then: Long): String {
+        if (then <= 0) return "not checked yet"
+        val m = ((now - then) / 60_000).coerceAtLeast(0)
+        return when { m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 1440 -> "${m / 60} h ago"; else -> "${m / 1440} d ago" }
+    }
+
+    fun rowView(state: MailState, provider: String, checkedAt: Long, now: Long): MailRowView = when (state) {
+        MailState.Disabled -> MailRowView(LampTone.Grey, "OFF", "Switched off", "Switch on")
+        MailState.Checking, MailState.Added -> MailRowView(LampTone.Amber, "CHECKING", "Checking the account", pulse = true)
+        MailState.Connected -> MailRowView(LampTone.Green, "CONNECTED", "Checked ${ago(now, checkedAt)}")
+        MailState.NeedsSignIn -> MailRowView(LampTone.Amber, "SIGN IN", "$provider needs you to sign in again", "Sign in")
+        MailState.Offline -> MailRowView(LampTone.Amber, "OFFLINE", "No connection. Rules resume when it returns.", "Retry")
+        MailState.Slow -> MailRowView(LampTone.Amber, "SLOW", "$provider asked Caboose to slow down.")
+        is MailState.Failed -> when (state.fault) {
+            Fault.PasswordRefused -> MailRowView(LampTone.Red, "FAULT", "$provider refused the app password. It may have been revoked.", "Replace password")
+            Fault.AppPasswordsOff -> MailRowView(LampTone.Red, "FAULT", "This account does not allow app passwords. Ask the admin, or use Google sign-in.", "Learn more")
+            Fault.Cert -> MailRowView(LampTone.Red, "FAULT", "The server's certificate did not check out. Caboose will not connect.")
+            else -> MailRowView(LampTone.Red, "FAULT", "The mail connection failed.", "Retry")
+        }
+    }
+
+    const val GMAIL_STEP = "Google needs an app password. It only works for Caboose and you can delete it any time."
+    const val APP_PASSWORDS_URL = "https://myaccount.google.com/apppasswords"
+    const val LEARN_MORE_URL = "https://support.google.com/accounts/answer/185833"
+}

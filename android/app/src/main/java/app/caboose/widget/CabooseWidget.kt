@@ -1,0 +1,121 @@
+package app.caboose.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
+import app.caboose.MainActivity
+import app.caboose.R
+import app.caboose.data.AppDb
+import app.caboose.data.Prefs
+import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.Prefill
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
+
+/** The 4x2 home-screen widget. It reads the local database and draws; it makes no network call. */
+class CabooseWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = async { WidgetSync.render(ctx, ids) }
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: android.os.Bundle) = async { WidgetSync.render(ctx, intArrayOf(id)) }
+
+    private fun async(block: suspend () -> Unit) {
+        val p = goAsync()
+        CoroutineScope(Dispatchers.IO).launch { try { block() } finally { p.finish() } }
+    }
+}
+
+/**
+ * The only state the widget keeps beside the database: whether setup is done is read from Prefs,
+ * and whether Live is offered is written here when the app's capabilities change. No titles, no text.
+ */
+object WidgetSync {
+    private const val FILE = "widget_state"
+    private const val LIVE = "live"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Deep links reuse the routes MainActivity already has; ASK is handled by [handle].
+    const val ASK = "app.caboose://ask"
+    const val LIVE_LINK = "app.caboose://live"
+    const val TIMETABLE = "app.caboose://timetable"
+
+    private fun live(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(LIVE, true)
+
+    /** Called from the UI when capabilities change. Nothing is hidden before the model list has loaded, so the default is true. */
+    fun setLive(ctx: Context, on: Boolean) {
+        val sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (sp.getBoolean(LIVE, true) == on && sp.contains(LIVE)) return
+        sp.edit().putBoolean(LIVE, on).apply()
+        scope.launch { render(ctx.applicationContext) }
+    }
+
+    /** Re-draws when an automation or the setup state changes. Started once from the Application. */
+    fun watch(ctx: Context) {
+        val app = ctx.applicationContext
+        scope.launch {
+            combine(AppDb.get(app).dao().automations(), Prefs.get(app).flow.map { it.onboarded }.distinctUntilChanged()) { a, o -> a to o }
+                .collect { runCatching { render(app) } }
+        }
+    }
+
+    /** Opens the chat with a new draft. Called by MainActivity for the widget's entry link. */
+    fun handle(intent: Intent?) {
+        if (intent?.data?.toString() == ASK && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Handoff.offer(Prefill("", null, true))
+    }
+
+    suspend fun render(ctx: Context, only: IntArray? = null) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val ids = only ?: mgr.getAppWidgetIds(ComponentName(ctx, CabooseWidget::class.java))
+        if (ids.isEmpty()) return
+        val list = AppDb.get(ctx).dao().automationsOnce()
+        val signedIn = Prefs.get(ctx).value.onboarded
+        val live = live(ctx)
+        val fontScale = ctx.resources.configuration.fontScale
+        ids.forEach { id ->
+            val o = mgr.getAppWidgetOptions(id)
+            val locked = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+            val model = WidgetLogic.build(signedIn, live, locked, list, ZonedDateTime.now())
+            val fit = WidgetLogic.fit(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120), fontScale)
+            mgr.updateAppWidget(id, views(ctx, model, fit))
+        }
+    }
+
+    private fun link(ctx: Context, code: Int, uri: String?): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (uri != null) { i.action = Intent.ACTION_VIEW; i.data = Uri.parse(uri) }
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun vis(b: Boolean) = if (b) View.VISIBLE else View.GONE
+
+    internal fun views(ctx: Context, m: WidgetModel, fit: WidgetFit): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_caboose).apply {
+        val top = fit.showTop && m.kind != WidgetKind.SIGNED_OUT
+        setViewVisibility(R.id.w_top, vis(top))
+        setViewVisibility(R.id.w_signed_out, vis(fit.showTop && m.kind == WidgetKind.SIGNED_OUT))
+        setTextViewText(R.id.w_label, m.label)
+        setTextViewText(R.id.w_time, m.time)
+        setTextViewText(R.id.w_title, m.title)
+        setTextViewText(R.id.w_sub, m.sub)
+        setViewVisibility(R.id.w_sub, vis(fit.showSub && m.sub.isNotEmpty()))
+        setViewVisibility(R.id.w_lamp, vis(m.lamp != WidgetLamp.NONE))
+        setViewVisibility(R.id.w_ask, vis(m.showEntry))
+        setViewVisibility(R.id.w_voice, vis(m.showVoice))
+        setViewVisibility(R.id.w_open, vis(m.showOpen))
+        setOnClickPendingIntent(R.id.w_top, link(ctx, 1, if (m.kind == WidgetKind.SIGNED_OUT) null else TIMETABLE))
+        setOnClickPendingIntent(R.id.w_signed_out, link(ctx, 2, null))
+        setOnClickPendingIntent(R.id.w_open, link(ctx, 2, null))
+        setOnClickPendingIntent(R.id.w_ask, link(ctx, 3, ASK))
+        setOnClickPendingIntent(R.id.w_voice, link(ctx, 4, LIVE_LINK))
+    }
+}

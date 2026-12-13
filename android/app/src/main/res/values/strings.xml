@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Next scheduled run, a text entry and a voice entry for Caboose.</string>
+</resources>
