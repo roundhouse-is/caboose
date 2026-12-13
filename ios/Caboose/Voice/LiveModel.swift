@@ -9,6 +9,8 @@ import SwiftUI
     /// The sentence the voice is at.
     private(set) var caption = ""
     private(set) var problem: String?
+    /// Who speaks, where that is not the server.
+    private(set) var note: String?
     private(set) var denied = false
     private(set) var started = Date.now
     private(set) var turns = 0
@@ -16,6 +18,8 @@ import SwiftUI
 
     let chat: ChatModel
     private let microphone = Microphone(), speaker = Speaker()
+    /// That the iPhone took over is said once in a session.
+    private var stepped = false
     private var loop: Task<Void, Never>?
     private var ear: Task<Data?, Error>?
     /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
@@ -26,7 +30,8 @@ import SwiftUI
 
     func start() {
         guard loop == nil else { return }
-        problem = nil; started = .now
+        problem = nil; started = .now; stepped = false
+        note = !chat.app.settings.phoneSpeaksTold && chat.app.speakers.first == .phone ? Who.live : nil
         loop = Task { await run(); loop = nil }
     }
 
@@ -60,7 +65,8 @@ import SwiftUI
             do {
                 let text = try await chat.app.server.transcribe(wav: wav, model: chat.app.model(.hear))
                 guard !text.isEmpty else { continue }
-                said = text; caption = ""; problem = nil
+                if note == Who.live { chat.app.settings.phoneSpeaksTold = true }
+                said = text; caption = ""; problem = nil; note = nil
                 await turn(text)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -72,8 +78,9 @@ import SwiftUI
 
     /// Speaks sentence by sentence while the answer is still coming.
     private func turn(_ text: String) async {
-        let name = chat.app.voice
-        let voice = LiveVoice(SpeechMaker(voice: name) { [app = chat.app] in try await app.speak($0, voice: name) }) { [unowned self] words, sound in
+        let name = chat.app.voice, own = chat.app.phone.own
+        let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
+        let voice = LiveVoice(chat.app.voiceMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }) { [unowned self] words, sound in
             phase = .speaking; caption = words
             try await speaker.play(sound.pcm, rate: sound.rate)
         } failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }

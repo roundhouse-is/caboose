@@ -24,6 +24,16 @@ nonisolated enum Wave {
     }
 }
 
+nonisolated extension Wave {
+    /// The first channel as 16-bit PCM.
+    static func mono(_ b: AVAudioPCMBuffer) -> Data {
+        let n = Int(b.frameLength), step = b.stride
+        let all: [Int16] = if let p = b.int16ChannelData?[0] { (0..<n).map { p[$0 * step] } }
+            else if let p = b.floatChannelData?[0] { (0..<n).map { Int16(max(-1, min(1, p[$0 * step])) * 32_767) } } else { [] }
+        return all.withUnsafeBytes { Data($0) }
+    }
+}
+
 /// Tells speech from the noise of the room, one 50 ms level at a time. The noise is what the quiet moments of the last two seconds
 /// sound like, so somebody who talks from the first moment is not taken for noise.
 nonisolated struct Ear {
@@ -110,6 +120,12 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 @Observable final class Speaker {
     private(set) var level = 0.0
 
+    /// Plays as iOS plays a podcast, also while the iPhone is set to silent.
+    func play(aloud s: Sound) async throws {
+        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try AVAudioSession.sharedInstance().setActive(true)
+        try await play(s.pcm, rate: s.rate)
+    }
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
     func play(_ pcm: Data, rate: Double) async throws {
         let player = try AVAudioPlayer(data: Wave.wav(pcm, rate: rate))
@@ -143,20 +159,22 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
 @Observable final class ReadAloud {
     private(set) var reading: UUID?
     private(set) var fault: String?
+    /// The answer in which the iPhone took over from the server.
+    private(set) var steppedIn: UUID?
     private let speaker = Speaker()
     private var work: Task<Void, Never>?
 
-    func toggle(_ e: Entry, _ app: AppModel) {
+    func toggle(_ e: Entry, _ chat: ChatModel) {
         let same = reading == e.id
         stop()
         guard !same else { return }
-        reading = e.id; fault = nil
-        let text = e.text, voice = app.voice, speaker = speaker
+        reading = e.id; fault = nil; steppedIn = nil
+        let text = e.text, app = chat.app, voice = app.voice, speaker = speaker
+        let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
+        let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
         work = Task {
             do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-                try AVAudioSession.sharedInstance().setActive(true)
-                try await Speech.read(text, voice: voice, ask: { try await app.speak($0, voice: voice) }) { try await speaker.play($0.pcm, rate: $0.rate) }
+                try await Speech.read(text, by: app.voiceMaker({ _ in language }) { self.steppedIn = e.id }) { try await speaker.play(aloud: $0) }
             } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
             reading = nil
         }

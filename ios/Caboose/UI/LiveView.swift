@@ -109,6 +109,7 @@ struct LiveView: View {
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
             Display(String(spoken(live.chat.streaming).suffix(160)), 24)
         } else if live.said.isEmpty, live.problem == nil { Display("Say something", 40) }
+        if let n = live.note { Text(n).voice(.body, Ink.soft) }
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }
         if live.phase == .fault, !live.denied { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
         if !live.said.isEmpty { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }

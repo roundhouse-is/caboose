@@ -285,7 +285,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     /// 16-bit mono PCM and its sample rate. A voice without a name is left to the server.
-    func speech(_ text: String, model: String, voice: String) async throws -> (pcm: Data, rate: Double) {
+    func speech(_ text: String, model: String, voice: String) async throws -> Sound {
         if model.isEmpty { throw Job.speak.unnamed }
         let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
         let (data, http) = try await post(path(.speak), .object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]), timeout: 120)

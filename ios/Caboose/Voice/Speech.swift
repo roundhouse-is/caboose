@@ -143,8 +143,8 @@ nonisolated enum Speech {
         }
     }
     /// Reads a whole answer. It fails when nothing of it could be read; `why` has the words for that.
-    @MainActor static func read<T: Sendable>(_ markdown: String, voice: String, ask: @escaping @MainActor (String) async throws -> T, play: @MainActor (T) async throws -> Void) async throws {
-        let parts = parts(Speakable.of(markdown)), maker = SpeechMaker(voice: voice, ask: ask)
+    @MainActor static func read<T: Sendable>(_ markdown: String, by maker: SpeechMaker<T>, play: @MainActor (T) async throws -> Void) async throws {
+        let parts = parts(Speakable.of(markdown))
         if parts.isEmpty { throw nothing }
         try await run(parts, make: { try await maker.make($0) }) { for sound in $0 { try await play(sound) } }
         try maker.check()
@@ -174,17 +174,24 @@ nonisolated enum Speech {
 }
 
 /// Asks for speech, and when the server refuses a text as invalid or too long, asks again with more places to breathe and then in
-/// smaller pieces. What worked is kept for the next text, so a limit is met once. A text that is still refused is skipped.
+/// smaller pieces. What worked is kept for the next text, so a limit is met once. A text that is still refused goes to the second voice,
+/// and so does all after the first failure of another kind. Without a second voice it is skipped.
 final class SpeechMaker<T: Sendable> {
-    private let voice: String, ask: @MainActor (String) async throws -> T
+    private let voice: String, ask: @MainActor (String) async throws -> T, spare: (@MainActor (String) async throws -> T)?, fell: (Error) -> Void
+    /// The second voice reads now, to the end of the answer.
+    private var moved = false
     private var breath = Speech.Breath(), size = Int.max
     private var last: ServerError?
     private var made = 0, skipped = 0
     private let refusals = 8, giveUp = 3, finest = 3, small = 60
 
-    init(voice: String, ask: @escaping @MainActor (String) async throws -> T) { self.voice = voice; self.ask = ask }
+    /// `fell` hears why the second voice, `spare`, took over.
+    init(voice: String, spare: (@MainActor (String) async throws -> T)? = nil, fell: @escaping (Error) -> Void = { _ in }, ask: @escaping @MainActor (String) async throws -> T) {
+        self.voice = voice; self.ask = ask; self.spare = spare; self.fell = fell
+    }
 
     func make(_ text: String) async throws -> [T] {
+        if moved, let spare { let sound = try await spare(text); made += 1; return [sound] }
         var out: [T] = [], left = refusals, todo = [(text, false)], whole = true
         while !todo.isEmpty {
             let (t, piece) = todo.removeFirst(), cost = Speech.cost(t)
@@ -195,19 +202,28 @@ final class SpeechMaker<T: Sendable> {
             for b in piece ? [breath] : finer() {
                 let words = Speech.breaths(t, b)
                 guard seen.insert(words).inserted else { continue }
-                do { sound = try await ask(words); breath = b; break } catch let e as ServerError {
-                    if !Speech.invalid.contains(e.code) || Speech.aboutVoice(e, voice, in: t) { throw e }
+                do { sound = try await ask(words); breath = b; break } catch {
+                    guard let e = error as? ServerError, Speech.invalid.contains(e.code), !Speech.aboutVoice(e, voice, in: t) else { return out + (try await move([t] + todo.map(\.0), error)) }
                     last = e; left -= 1
                     if left <= 0 { break }
                 }
             }
             if let sound { out.append(sound); made += 1; if piece { size = min(size, max(cost, small)) } }
             else if left > 0, cost > small { split(cost / 2) }
+            else if spare != nil, let last { return out + (try await move([t] + todo.map(\.0), last)) }
             else { whole = false; if left <= 0 { todo = [] } }
         }
         if !whole { skipped += 1 }
         if made == 0, skipped >= giveUp { try check() }
         return out
+    }
+    /// Hands over what could not be said so far. When the second voice fails too, the first fault is told.
+    private func move(_ rest: [String], _ why: Error) async throws -> [T] {
+        guard let spare, !(why is CancellationError), !Task.isCancelled else { throw why }
+        var sounds: [T] = []
+        do { for t in rest { sounds.append(try await spare(t)) } } catch { throw Task.isCancelled ? error : why }
+        moved = true; made += sounds.count; fell(why)
+        return sounds
     }
     /// Throws when all that was asked for was refused.
     func check() throws { if made == 0, skipped > 0, let last { throw last } }

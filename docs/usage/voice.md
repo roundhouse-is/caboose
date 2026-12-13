@@ -8,7 +8,7 @@ tags: [usage, voice, settings]
 
 # Voice
 
-Your server reads answers aloud when it has a voice. When it has none, an Android phone does it with a voice of its own, so **Read aloud** works on every server. Settings has a **Voice** section when one of them can speak.
+Your server reads answers aloud when it has a voice. When it has none, the phone does it with a voice of its own, so **Read aloud** works on every server. Settings has a **Voice** section when one of them can speak.
 
 ## Who speaks
 
@@ -23,7 +23,7 @@ Your server reads answers aloud when it has a voice. When it has none, an Androi
 - An answer is read in its own language. When the phone has no voice for that language, the server reads it, or the app says which voice is missing. You add voices in the settings of Android, under text-to-speech.
 - Clips are made by the server only.
 
-The iPhone app has the server's voice only.
+On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**. There is no speed yet.
 
 ## Voice and speed
 
@@ -33,7 +33,7 @@ The server has one voice for Read aloud, clips and Live. The phone has one for e
 |---|---|
 | Pick a speed | 0.8x, 1x, 1.25x or 1.5x, above the voices. The phone changes the speed and keeps the pitch, so it works with every server. Clips play at normal speed. |
 | Tap a voice | Caboose uses it from now on and plays one sentence in it. Tap it again to stop. Only one plays at a time, and leaving the screen stops it. |
-| Pick a language | Shown when the phone speaks and has several. First come the languages the phone is set to, and a button opens the rest. Android gives its voices codes and no names, so they are counted: German 1, German 2. |
+| Pick a language | Shown when the phone speaks and has several. First come the languages the phone is set to, and a button opens the rest. Android gives its voices codes and no names, so they are counted: German 1, German 2. On iPhone they have names. |
 | Type a name | Shown when the server speaks and does not list its voices. The name is kept only after the server has spoken in it. |
 
 A list of more than 12 voices starts with the voice in use and the ones that speak the language of the phone. A button opens the rest, and a search field finds a voice by its name or language.
@@ -46,4 +46,4 @@ On iPhone, **Read answers aloud** in the **+** menu reads every answer when it i
 
 Servers have different voices. When the speech server changes, a backup is restored or the app starts for the first time, a voice that the server does not list is replaced by the first one it lists in the language of the phone, or by the first of all. When the list could not be read, the voice stays. If the server then refuses it, the app reads the list again and goes on with a voice that is there. If there is still no list, it says that the server does not have this voice.
 
-On iPhone Settings has the voice under **Models**, with the names that the server lists. A server that lists none is sent no name and speaks with its own voice. When it refuses that, the app says that it wants the name of a voice, and **Voice** in Settings takes one.
+On iPhone **Voice** in Settings has the names that the server lists. A server that lists none is sent no name and speaks with its own voice. When it refuses that, the app says that it wants the name of a voice, and **Voice** in Settings takes one.

@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The cases of WhoSpeaksTest and PhoneVoicesTest on Android, and what differs on an iPhone.
+@MainActor @Suite struct WhoSpeaksTests {
+    @Test func theServerKeepsItsVoiceAndThePhoneDoesWhatItCannot() {
+        #expect(Who.order(server: true, phone: true, phoneFirst: false) == [.server, .phone] && Who.order(server: true, phone: true, phoneFirst: true) == [.phone, .server])
+        #expect(Who.order(server: false, phone: true, phoneFirst: false) == [.phone] && Who.order(server: true, phone: false, phoneFirst: true) == [.server], "a choice for the phone means nothing without a voice")
+        #expect(Who.order(server: false, phone: false, phoneFirst: true).isEmpty)
+    }
+
+    // MARK: The rest of an answer
+
+    private final class Heard { var all: [String] = [], told: [Error] = [] }
+    private func read(_ text: String, _ h: Heard = Heard(), server: @escaping @MainActor (String) async throws -> String, phone: @escaping @MainActor (String) async throws -> String) async throws -> [String] {
+        try await Speech.read(text, by: SpeechMaker(voice: "v", spare: phone, fell: { h.told.append($0) }, ask: server)) { h.all.append($0) }
+        return h.all
+    }
+    private let long = (1...30).map { "Sentence number \($0) is here." }.joined(separator: " ")
+    private func core(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber } }
+
+    @Test(arguments: [ServerError.unreachable, .refused(503, "busy"), .refused(400, "no voice v")])
+    func thePhoneReadsTheRestAndNothingIsLostOrSaidTwice(_ e: ServerError) async throws {
+        var asked = 0
+        let h = Heard()
+        _ = try await read(long, h, server: { asked += 1; if asked > 1 { throw e }; return "S\($0)" }, phone: { "P\($0)" })
+        #expect(core(h.all.map { $0.dropFirst() }.joined()) == core(long) && h.all.first?.first == "S" && h.all.dropFirst().allSatisfy { $0.first == "P" })
+        #expect(asked == 2, "the server is not asked again in this answer")
+        #expect(h.told.map { $0 as? ServerError } == [e])
+    }
+    @Test func aTextTheServerRefusesInEveryFormIsReadByThePhone() async throws {
+        let heard = try await read("One is here. \(String(repeating: "x", count: 80)) is refused.", server: { if $0.contains("xx") { throw ServerError.refused(400, "bad") }; return "S\($0)" }, phone: { "P\($0)" })
+        #expect(heard.joined().count { $0 == "x" } == 80 && heard.last?.first == "P")
+    }
+    @Test func whenBothFailTheFirstFaultIsTold() async {
+        await #expect(throws: ServerError.refused(503, "busy")) { try await read("Hi.", server: { _ in throw ServerError.refused(503, "busy") }, phone: { _ in throw PhoneVoices.failed }) }
+    }
+    @Test func aStopIsNoFailureOfTheServer() async {
+        let h = Heard()
+        let w = Task { try await read("Hi.", h, server: { _ in try await Task.sleep(for: .seconds(30)); return "" }, phone: { $0 }) }
+        await Task.yield(); w.cancel(); _ = await w.result
+        #expect(h.all.isEmpty && h.told.isEmpty)
+    }
+
+    // MARK: The voices
+
+    private let own = ["en-US", "de-DE", "en-GB"]
+    private let all = [LocalVoice(id: "fr-a", tag: "fr-FR", name: "Thomas"), .init(id: "de-b", tag: "de-DE", name: "Anna"), .init(id: "de-c", tag: "de-DE", name: "Petra", usual: true), .init(id: "de-a", tag: "de-AT", name: "Lisa"),
+        .init(id: "gb-a", tag: "en-GB", name: "Daniel"), .init(id: "us-b", tag: "en-US", name: "Aaron"), .init(id: "us-c", tag: "en-US", name: "Samantha", usual: true), .init(id: "au-a", tag: "en-AU", name: "Karen")]
+    private func pick(_ l: String?, _ chosen: [String: String] = [:], from: [LocalVoice]? = nil) -> String? { PhoneVoices.pick(from ?? all, l, own: own, chosen: chosen)?.id }
+
+    @Test func aTextIsReadInItsOwnLanguage() {
+        #expect(pick("de") == "de-c" && pick("en") == "us-c" && pick("fr") == "fr-a" && pick("ml") == nil, "never in the voice of another language")
+        #expect(pick(nil) == "us-c" && pick(nil, from: []) == nil && pick(nil, from: [all[0]]) == "fr-a", "the phone's own when nobody knows")
+        #expect(PhoneVoices.missing("ml").errorDescription == "This iPhone has no Malayalam voice.")
+    }
+    @Test func theChosenVoiceOfALanguageCountsWhileItIsThere() {
+        #expect(pick("de", ["de": "de-a", "en": "gb-a"]) == "de-a" && pick("en", ["en": "gb-a"]) == "gb-a" && pick("de", ["de": "gone"]) == "de-c")
+    }
+    @Test func thePhonesLanguagesAndRegionsComeFirst() {
+        #expect(PhoneVoices.languages(all, own: own) == ["en", "de", "fr"] && PhoneVoices.of(all, "en", own: own).map(\.id) == ["us-c", "us-b", "gb-a", "au-a"])
+        let de = PhoneVoices.of(all, "de", own: own)
+        #expect(de.map { PhoneVoices.about($0, among: de) } == ["Germany", "Germany", "Austria"] && PhoneVoices.about(all[0], among: [all[0]]) == nil)
+    }
+
+    // MARK: The language
+
+    @Test func theLanguageComesFromAllThatWasSaid() {
+        var asked: [String] = []
+        let l = LanguageSoFar { asked.append($0); return $0.hasSuffix("sunny. ") ? "en" : nil }
+        #expect(l.of("Ok.") == nil && l.of("It is sunny.") == "en" && l.of("12.") == "en" && asked.last == "Ok. It is sunny. 12. ")
+    }
+    @Test func iOSTellsTheLanguageAndTheQuestionHelps() {
+        #expect(PhoneVoices.language(of: "Der Zug fährt um halb acht vom Gleis drei ab.", question: "", own: own) == "de")
+        #expect(PhoneVoices.language(of: "Le train part du quai numéro trois ce soir.", question: "", own: own) == "fr")
+        #expect(PhoneVoices.language(of: "7:40.", question: "Wann fährt der nächste Zug nach Hamburg?", own: own) == "de" && PhoneVoices.language(of: "7:40.", question: "", own: own) == nil)
+    }
+
+    // MARK: In the app
+
+    /// A voice of the iPhone that says back what it was given.
+    private func voiced(_ s: StandIn) async throws -> (AppModel, ChatModel, Heard) {
+        let (a, c) = try saved(s), h = Heard(), voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        a.phone.installed = { [voice] }; a.phone.make = { t, _ in h.all.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        return (a, c, h)
+    }
+    @Test func aServerWithoutAVoiceIsReadByThePhone() async throws {
+        let s = try StandIn(), (a, _, h) = try await voiced(s)
+        try a.connect(url: s.url, key: "", list: .parse(Data(#"{"data":[{"id":"auto","architecture":{"output_modalities":["text"]}}]}"#.utf8), url: s.url), chatModel: nil)
+        #expect(!a.caps.speak && a.caps.aloud && !a.caps.live && a.speakers == [.phone])
+        #expect(try await a.voiceMaker({ _ in "en" }) {}.make("Hello.").count == 1 && h.all == ["Hello."] && !s.paths.contains("/v1/audio/speech"))
+    }
+    @Test func theChoiceCountsAndAFailureIsToldOnce() async throws {
+        let s = try StandIn(), (a, _, h) = try await voiced(s)
+        #expect(a.speakers == [.server, .phone])
+        s.on("/v1/audio/speech") { _ in .json(503, "{}") }
+        var stepped = 0
+        let m = a.voiceMaker({ _ in "en" }) { stepped += 1 }
+        _ = try await m.make("One."); _ = try await m.make("Two.")
+        #expect(stepped == 1 && h.all == ["One.", "Two."] && s.paths.count { $0 == "/v1/audio/speech" } == 1)
+        a.settings.phoneSpeaks = true
+        #expect(a.speakers == [.phone, .server])
+    }
+
+    /// The engine of iOS itself, in the simulator too.
+    @Test func iOSMakesSound() async throws {
+        let p = PhoneVoice()
+        await p.look()
+        guard let voices = p.voices, !voices.isEmpty else { return }
+        let short = try await p.speak("Hello.", language: "en", chosen: [:]), long = try await p.speak(long, language: "en", chosen: [:])
+        #expect(short.rate >= 8_000 && Wave.loudness(short.pcm) > 0.001 && long.pcm.count > short.pcm.count * 5)
+    }
+}

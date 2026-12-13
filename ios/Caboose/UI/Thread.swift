@@ -243,12 +243,13 @@ struct EntryView: View {
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
                     CopyButton(text: PastChats.plain(entry.text))
-                    if chat.app.caps.speak { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat.app) } }
+                    if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) } }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
                     if !chat.temporary { PinButton(text: entry.text, app: chat.app) }
                     more
                 }
                 .padding(.leading, -10)
+                if aloud.steppedIn == entry.id { Text(Who.steppedIn).voice(.small, Ink.soft) }
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
             }

@@ -165,7 +165,7 @@ struct RootView: View {
         }
         .modifier(NetworkWatch())
         .onChange(of: phase) { _, now in
-            if now == .active { router.receive(); Bell.clear() }
+            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

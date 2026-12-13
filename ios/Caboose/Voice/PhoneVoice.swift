@@ -1,0 +1,132 @@
+import AVFoundation
+import NaturalLanguage
+
+/// Speech as 16-bit mono PCM, from the server or from the iPhone, so that everything behind it is the same for both.
+typealias Sound = (pcm: Data, rate: Double)
+
+/// A voice that is on the iPhone. `tag` is its language and region, `usual` marks the one that iOS takes by itself.
+nonisolated struct LocalVoice: Equatable {
+    let id: String, tag: String, name: String
+    var usual = false
+    var language: String { PhoneVoices.language(tag) }
+}
+
+/// Which voice of the iPhone reads a text. The rules of `PhoneVoices` on Android. `own` are the languages of the iPhone, its first one first.
+nonisolated enum PhoneVoices {
+    static func language(_ tag: String) -> String { Locale.Language(identifier: tag).languageCode?.identifier ?? tag }
+    static func region(_ tag: String) -> String { Locale(identifier: tag).region?.identifier ?? "" }
+    /// What people call a language.
+    static func name(_ language: String) -> String { english.localizedString(forLanguageCode: language) ?? language }
+    private static let english = Locale(identifier: "en")
+
+    /// The languages that have a voice, those of the iPhone first.
+    static func languages(_ all: [LocalVoice], own: [String]) -> [String] {
+        let mine = own.map(language)
+        return Set(all.map(\.language)).sorted { (mine.firstIndex(of: $0) ?? mine.count, name($0)) < (mine.firstIndex(of: $1) ?? mine.count, name($1)) }
+    }
+    /// The voices of one language in the order to show them: the region of the iPhone, then the one that iOS takes.
+    static func of(_ all: [LocalVoice], _ language: String, own: [String]) -> [LocalVoice] {
+        let mine = own.filter { self.language($0) == language }.map(region)
+        func place(_ v: LocalVoice) -> (Int, String, Int, String) { (mine.firstIndex(of: region(v.tag)) ?? mine.count, v.tag, v.usual ? 0 : 1, v.name) }
+        return all.filter { $0.language == language }.sorted { place($0) < place($1) }
+    }
+    /// The voice for a text in `language`, or nil when the iPhone has none for it. `chosen` is by language. Without a known language it is that
+    /// of the iPhone.
+    static func pick(_ all: [LocalVoice], _ language: String?, own: [String], chosen: [String: String]) -> LocalVoice? {
+        guard let language = language ?? languages(all, own: own).first else { return nil }
+        let there = of(all, language, own: own)
+        return there.first { $0.id == chosen[language] } ?? there.first(where: \.usual) ?? there.first
+    }
+    /// The region of a voice, where the voices of its language differ in it.
+    static func about(_ v: LocalVoice, among all: [LocalVoice]) -> String? {
+        Set(all.map { region($0.tag) }).count > 1 ? english.localizedString(forRegionCode: region(v.tag)) : nil
+    }
+
+    static let failed = ToolFault("This iPhone could not read it aloud. Try again.")
+    static func missing(_ language: String?) -> ToolFault { ToolFault("This iPhone has no \(language.map { name($0) + " " } ?? "")voice.") }
+    /// A sentence to try a voice with. The name of the language and the date are words that iOS has in every language.
+    static func sample(_ tag: String) -> String {
+        if language(tag) == "en" { return "Hello. This is how your answers will sound." }
+        let l = Locale(identifier: tag)
+        return "\(l.localizedString(forLanguageCode: language(tag)) ?? ""). \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(l)))."
+    }
+
+    // MARK: The language of a text
+
+    /// The language of `answer`. Few words can be too few to tell, and then the question helps.
+    static func language(of answer: String, question: String, own: [String]) -> String? { tell(answer, own: own) ?? tell("\(question) \(answer)", own: own) }
+    /// Nil when iOS cannot tell it well enough. The languages of the iPhone are only a hint.
+    static func tell(_ text: String, own: [String]) -> String? {
+        let r = NLLanguageRecognizer()
+        r.processString(String(text.prefix(2_000)))
+        guard let (found, sure) = r.languageHypotheses(withMaximum: 1).first, found != .undetermined else { return nil }
+        let language = language(found.rawValue)
+        return sure >= 0.7 || sure >= 0.4 && own.map(Self.language).contains(language) ? language : nil
+    }
+}
+
+/// The language of an answer that comes in pieces. All that was said so far tells it better than one sentence, and it stays as it was when
+/// nobody can tell.
+final class LanguageSoFar {
+    private let tell: (String) -> String?
+    private var heard = "", last: String?
+    init(_ tell: @escaping (String) -> String?) { self.tell = tell }
+    func of(_ piece: String) -> String? {
+        if heard.count < 600 { heard += piece + " "; last = tell(heard) ?? last }
+        return last
+    }
+}
+
+/// The voices of the iPhone. iOS names only those that are on it, so what they read does not leave the phone. A test puts its own here.
+@Observable final class PhoneVoice {
+    /// Nil until iOS was asked.
+    private(set) var voices: [LocalVoice]?
+    /// Until iOS was asked nothing is hidden, as with the list of a server.
+    var ready: Bool { voices?.isEmpty != true }
+    @ObservationIgnored var own = Locale.preferredLanguages
+    @ObservationIgnored var installed: @Sendable () async -> [LocalVoice] = { await Mouth.voices() }
+    @ObservationIgnored var make: (String, LocalVoice) async throws -> Sound = { try await Mouth.say($0, $1) }
+
+    /// The person can add and delete voices in the settings of the iPhone.
+    func look() async {
+        own = Locale.preferredLanguages
+        let now = await installed()
+        if now != voices { voices = now }
+    }
+    func speak(_ text: String, language: String?, chosen: [String: String]) async throws -> Sound {
+        if voices == nil { await look() }
+        guard let v = PhoneVoices.pick(voices ?? [], language, own: own, chosen: chosen) else { throw PhoneVoices.missing(language) }
+        return try await make(text, v)
+    }
+}
+
+/// The speech engine of iOS.
+private nonisolated enum Mouth {
+    private static let patience = Duration.seconds(60)
+
+    /// Reading the list takes a moment the first time.
+    @concurrent static func voices() async -> [LocalVoice] {
+        // The joke voices sing or whisper.
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+        let usual = Set(Set(all.map(\.language)).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
+        return all.map { LocalVoice(id: $0.identifier, tag: $0.language, name: $0.name, usual: usual.contains($0.identifier)) }
+    }
+
+    @concurrent static func say(_ text: String, _ voice: LocalVoice) async throws -> Sound {
+        guard let v = AVSpeechSynthesisVoice(identifier: voice.id) else { throw PhoneVoices.failed }
+        let words = AVSpeechUtterance(string: text), engine = AVSpeechSynthesizer()
+        words.voice = v
+        let (pieces, sink) = AsyncThrowingStream<Sound, any Error>.makeStream()
+        engine.write(words) { b in
+            // An empty one is the end.
+            if let b = b as? AVAudioPCMBuffer, b.frameLength > 0 { sink.yield((Wave.mono(b), b.format.sampleRate)) } else { sink.finish() }
+        }
+        let late = Task { try await Task.sleep(for: patience); sink.finish(throwing: PhoneVoices.failed) }
+        defer { late.cancel(); engine.stopSpeaking(at: .immediate) }
+        var pcm = Data(), rate = 0.0
+        for try await p in pieces { pcm.append(p.pcm); rate = p.rate }
+        try Task.checkCancellation()
+        if pcm.isEmpty { throw PhoneVoices.failed }
+        return (pcm, rate)
+    }
+}

@@ -85,7 +85,15 @@ Only the answers 400, 413 and 422 can change with a shorter text. A wrong key, a
 
 ## iPhone
 
-The iPhone app has the same rules and tests for cutting the text. It does not say numbers as words yet, and it has no samples and no speed. `Speakable.swift` holds the words, `Speech.swift` the rest. Read aloud and Live use them, and it makes no clips. It speaks with the server's voice only.
+The iPhone app has the same rules and tests for cutting the text. It does not say numbers as words yet, and it has no speed. `Speakable.swift` holds the words, `Speech.swift` the rest. Read aloud and Live use them, and it makes no clips.
+
+Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is the voice of the iPhone:
+
+| Part | What it does |
+|---|---|
+| Voices | What `AVSpeechSynthesisVoice` lists. Those are on the iPhone, so nothing that is read leaves it. Novelty voices are left out. The list is read again each time the app opens. Until it was read, nothing is hidden |
+| Language | Told by `NLLanguageRecognizer`, with the same limits and the same help from the question |
+| Sound | `AVSpeechSynthesizer.write` gives pieces of PCM, which are joined and played like those of a server |
 
 ## The three users
 

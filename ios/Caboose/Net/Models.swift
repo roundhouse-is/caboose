@@ -22,7 +22,11 @@ nonisolated struct Caps: Equatable {
     var images = true, hear = true, speak = true, vision = true, tools = true
     /// False while nobody has said whether the chat model reads photos.
     var visionKnown = false
-    var live: Bool { hear && speak }
+    /// The iPhone has a voice of its own.
+    var phone = false
+    /// Somebody can read aloud.
+    var aloud: Bool { speak || phone }
+    var live: Bool { hear && aloud }
 
     static func of(_ list: ModelList?, chatModel: String, service: Service? = nil) -> Caps {
         guard let list, !list.models.isEmpty else {

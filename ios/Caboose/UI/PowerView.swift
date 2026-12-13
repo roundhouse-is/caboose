@@ -357,6 +357,11 @@ private struct ReadyView: View {
     let close: () -> Void
     @Environment(AppModel.self) private var app
     @State private var account: OpenRouter.Account?
+    /// Empty when the server does both.
+    private func speech(_ c: Caps, _ no: String) -> String {
+        if c.hear { return c.speak ? "" : c.phone ? "Your server listens. This iPhone speaks." : "It listens, but cannot speak." }
+        return c.speak ? "It speaks, but cannot listen." : c.phone ? "This iPhone reads answers aloud. Your server cannot listen." : no
+    }
     @ScaledMetric(relativeTo: .body) private var mark = 24
     var body: some View {
         let caps = app.caps, chat = app.model(.chat), no = app.unlisted ? "Name a model for it in Settings, if your server has one." : "Not from this server."
@@ -367,7 +372,7 @@ private struct ReadyView: View {
                 row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(chat)", true)
                 Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
                 Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
-                Rule(); row("Speaking and listening", caps.live ? "" : caps.hear ? "It listens, but cannot speak." : caps.speak ? "It speaks, but cannot listen." : no, caps.live)
+                Rule(); row("Speaking and listening", speech(caps, no), caps.live)
             }
             .card()
             if let limit = account?.limit { Text("OpenRouter stops Caboose at \(Money.dollars(limit)). You can change that in your account there.").voice(.small, Ink.soft) }

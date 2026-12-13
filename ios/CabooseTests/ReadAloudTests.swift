@@ -30,7 +30,7 @@ import Testing
     private func read(_ text: String, _ e: Engine) async throws -> [String] { try await read(text, e.say) }
     private func read(_ text: String, _ ask: @escaping @MainActor (String) async throws -> String) async throws -> [String] {
         var heard: [String] = []
-        try await Speech.read(text, voice: "alba", ask: ask) { heard.append($0) }
+        try await Speech.read(text, by: SpeechMaker(voice: "alba", ask: ask)) { heard.append($0) }
         return heard
     }
 

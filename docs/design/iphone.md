@@ -81,7 +81,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | 7 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
 | 8 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
 | 9 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
-| 10 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
+| 10 | Numbers read as words, a place for the voice with its speed | The iPhone's own voices, a voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
 | 11 | A widget and buttons in Control Center | Not there | No text field in a widget |
 | 12 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 

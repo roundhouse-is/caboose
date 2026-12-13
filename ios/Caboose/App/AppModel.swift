@@ -16,6 +16,12 @@ nonisolated struct Settings: Codable, Equatable {
     /// The search service in use, by `SearchKind`, and the address of each one that has another than the usual.
     var searchBy = ""
     var searchURLs: [String: String] = [:]
+    /// The iPhone reads aloud although the server has a voice too. When only one of them can, nobody is asked.
+    var phoneSpeaks = false
+    /// The voice of the iPhone by language. Another phone has other voices.
+    var phoneVoices: [String: String] = [:]
+    /// Live has said once that the iPhone speaks.
+    var phoneSpeaksTold = false
     /// The server before a sign-out. Coming back to it keeps the chosen models.
     var lastURL = ""
 
@@ -28,6 +34,7 @@ nonisolated struct Settings: Codable, Equatable {
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
+        phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
         lastURL = read(.lastURL, usual.lastURL)
     }
 
@@ -45,6 +52,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private let defaults: UserDefaults
     let store: Store
     let connections: Connections
+    let phone = PhoneVoice()
     var settings: Settings { didSet { if settings != oldValue { save(settings, "settings") } } }
     private(set) var list: ModelList?
     private(set) var voices: [String] = []
@@ -81,6 +89,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         var c = Caps.of(list, chatModel: chat, service: service)
         if let until = blind[sight(chat)], until > .now { c.vision = false }
         if unlisted { c.images = !model(.images).isEmpty; c.hear = !model(.hear).isEmpty; c.speak = !model(.speak).isEmpty }
+        c.phone = phone.ready
         return c
     }
     /// Until when a model counts as one that takes no photos, because it refused one.
@@ -155,7 +164,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private var nameless: Set<String> = [] { didSet { save(nameless, "nameless") } }
     var wantsVoice: Bool { nameless.contains(sight(model(.speak))) }
     /// `voice` as it was when the reading began.
-    func speak(_ text: String, voice: String) async throws -> (pcm: Data, rate: Double) {
+    func speak(_ text: String, voice: String) async throws -> Sound {
         let model = model(.speak), at = sight(model)
         do { return try await server.speech(text, model: model, voice: voice) } catch let e as ServerError where voice.isEmpty && Speech.lacksVoice(e, text) {
             nameless.insert(at)

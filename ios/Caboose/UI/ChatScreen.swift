@@ -58,7 +58,7 @@ struct ChatScreen: View {
                 AccessibilityNotification.Announcement(said).post()
             }
             .onChange(of: chat.finished) {
-                if app.settings.readAnswers, app.caps.speak, live == nil, phase == .active, let e = chat.answer { aloud.toggle(e, app); return }
+                if app.settings.readAnswers, app.caps.aloud, live == nil, phase == .active, let e = chat.answer { aloud.toggle(e, chat); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
@@ -317,7 +317,7 @@ private struct Composer: View {
     }
 
     private var auto: Bool { caps.tools && app.settings.autoMode }
-    private var aloud: Bool { caps.speak && app.settings.readAnswers }
+    private var aloud: Bool { caps.aloud && app.settings.readAnswers }
     private var lit: Bool { auto || aloud || chat.mode != .text }
     /// What to attach first, then what to do. The names and the order are those of Android.
     private var additions: [Choice] {
@@ -328,7 +328,7 @@ private struct Composer: View {
         if searches { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
         if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
-        if caps.speak { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
+        if caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
         return all
     }
 

@@ -27,12 +27,9 @@ struct SettingsView: View {
                         ForEach(Job.allCases.filter(shown)) { job in
                             NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? job == .second ? ModelPicker.notSet : "Not chosen" : app.model(job)) }
                         }
-                        if app.caps.speak, app.allVoices.count > 1 {
-                            ChoiceRow("Voice", app.allVoices.map { ($0, $0) }, app.settings.voice) { app.settings.voice = $0 }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
-                        } else if app.caps.speak, app.allVoices.isEmpty, app.wantsVoice {
-                            HStack(spacing: 12) { Text("Voice").voice(.body); TextField("Name", text: $app.settings.voice, prompt: Text("Name").foregroundStyle(Ink.faint)).voice(.mono).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Voice") }
-                        }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
+
+                    VoiceSection()
 
                     if app.caps.tools {
                         Section {
