@@ -15,7 +15,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 | `site/index.html`, `site/404.html` | The page and the not-found page |
 | `site/assets/css/site.css` | Colours, type, layout and the demos |
 | `site/assets/fonts/` | Archivo and JetBrains Mono subsets with their OFL licences |
-| `site/brand/` | Sources of the social card and the PNG icons |
+| `site/brand/` | The mark, lockups, avatar, icons and social cards, with their sources. Its `README.md` says which file is for what |
 | `site/_headers` | Security headers and cache rules, read by Cloudflare |
 | `site/wrangler.jsonc` | The Worker `caboose`: static assets only, serving `site/dist` |
 
@@ -25,7 +25,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 |---|---|
 | `make site/build` | Assembles `site/dist`. Needs only `sed` and `cp` |
 | `make site/serve` | Builds and serves on `127.0.0.1:8792`, without `_headers` |
-| `make site/brand` | Renders the social card and the PNG icons again, in a container |
+| `make site/brand` | Draws the brand files, the icons and the social cards again. Needs `uv`, and a container for the PNG files |
 | `make site/clean` | Removes `site/dist` |
 
 ## The one action
@@ -36,7 +36,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 | Section | Form |
 |---|---|
-| Asks first, Connect a service, Live with the camera, A picture and its change | A phone with steps |
+| One request and what comes of it, Connect a service, Live with the camera, A picture and its change | A phone with steps |
 | Worth keeping: documents, files, search. Worth doing twice: timetable, mail, skills | One small picture each, no phone. Another one is one more list item |
 | Data | Text |
 | What you need | Four cards that answer "Do you have an AI server?", the download, text |
@@ -58,6 +58,17 @@ The phones are drawn in HTML and CSS, not photographed, so there is no screensho
 | What can be tapped is 48 px high | Links that stand alone, steps and buttons |
 
 Look at 360, 400, 700 and 1280 px, light and dark, and at 360 px with a text size of 200%.
+
+## The message
+
+The headline is "Gets it done. With your AI." The page, the share card, the README and the repository lead with what Caboose does: documents, pictures, mail, calendar, research, voice, timers and your services, with the AI the person chooses.
+
+- The first demo opens on a result people want. A question for permission may be one of its later steps.
+- That Caboose asks before it acts is a fact, not the message. The page says it once as text, beside what leaves the phone, and says there that it can be turned off.
+- The cards show one request and several things that came of it. They are read at 300 px wide in a chat, so they hold few and large words.
+- "A Roundhouse project" stands on the cards, in a band of its own on the page and in the footer. The first screen does not carry it.
+
+The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by its address, so a new card gets a new file name, in the `Makefile` and in the `og:image` and `twitter:image` tags. The social preview, `site/brand/github-social.png`, is uploaded by hand in the settings of the repository.
 
 ## What the page may say
 
@@ -88,4 +99,4 @@ Cloudflare Workers Builds builds and deploys the site from `main` on GitHub.
 | Deploy command | `npx wrangler deploy` |
 | Preview command, other branches | `npx wrangler preview` |
 
-The build needs `make`, `sed` and `cp`, which the build image has. The PNG icons and the social card are committed, so the build does not need a browser. The domain `caboose.roundhouse.is` is attached to the Worker in the Cloudflare dashboard.
+The build needs `make`, `sed` and `cp`, which the build image has. The brand files are committed, so the build needs no browser and no `uv`. It copies only the icons from `site/brand/`. The domain `caboose.roundhouse.is` is attached to the Worker in the Cloudflare dashboard.

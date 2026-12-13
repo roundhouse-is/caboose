@@ -3,22 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caboose: an Android assistant that asks first</title>
-<meta name="description" content="Caboose is an assistant app for Android that uses tools, connects to your services, talks, draws, and asks before it acts. You choose the AI server that runs its models.">
+<title>Caboose: gets it done, with your AI</title>
+<meta name="description" content="An assistant app for Android. It writes documents, draws pictures, works with your mail, calendar and services, searches the web and talks, with the AI you choose. A Roundhouse project.">
 <meta name="theme-color" content="#f6f3ea" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://caboose.roundhouse.is/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Caboose">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Caboose: an Android assistant that asks first">
-<meta property="og:description" content="It works through a task with tools, and asks before it acts on your phone. You choose the AI server that runs its models.">
+<meta property="og:title" content="Caboose: gets it done, with your AI">
+<meta property="og:description" content="An assistant app for Android: documents, pictures, mail, calendar, research, voice and timers, with the AI you choose. A Roundhouse project.">
 <meta property="og:url" content="https://caboose.roundhouse.is/">
-<meta property="og:image" content="https://caboose.roundhouse.is/assets/img/og.png">
+<meta property="og:image" content="https://caboose.roundhouse.is/assets/img/share-card.png">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The words Gets it done, asks first, beside a permission card that reads: Set an alarm for 6:45. Not now, or Allow once.">
+<meta property="og:image:alt" content="The words Gets it done, with your AI, an assistant for your phone, a Roundhouse project. Beside them the request Plan our train trip, and what came of it: a plan, a picture, an alarm at 6:45 and a talk.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://caboose.roundhouse.is/assets/img/share-card.png">
+<meta name="twitter:image:alt" content="The words Gets it done, with your AI, an assistant for your phone, a Roundhouse project. Beside them the request Plan our train trip, and what came of it: a plan, a picture, an alarm at 6:45 and a talk.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -46,6 +49,7 @@
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 7h13v10H3zM16 11l5-3v8l-5-3"/></symbol>
   <symbol id="i-doc" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></symbol>
   <symbol id="i-go" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M9.6 5.6L10.2 2.6L13.8 2.6L14.4 5.6L16.3 6.7L19.3 5.7L21.1 8.8L18.7 10.9L18.7 13.1L21.1 15.2L19.3 18.3L16.3 17.3L14.4 18.4L13.8 21.4L10.2 21.4L9.6 18.4L7.7 17.3L4.7 18.3L2.9 15.2L5.3 13.1L5.3 10.9L2.9 8.8L4.7 5.7L7.7 6.7zM12 9.4a2.6 2.6 0 1 0 .01 0z"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 4h12v2M4 4v12h2"/></symbol>
@@ -59,6 +63,7 @@
     <nav aria-label="Page">
       <a class="wide-only" href="#tools">Tools</a>
       <a class="wide-only" href="#data">Your data</a>
+      <a class="wide-only" href="#roundhouse">Roundhouse</a>
       <a href="#need">What you need</a>
     </nav>
   </div>
@@ -66,11 +71,11 @@
 
 <main id="main">
 
-<!-- 1. One task, from request to result. -->
+<!-- 1. One request, and what comes of it. -->
 <section class="hero wrap demo" aria-labelledby="h-hero">
   <div class="copy">
-    <h1 id="h-hero">Gets&nbsp;it&nbsp;done. Asks&nbsp;first.</h1>
-    <p class="lede">Caboose is an assistant app for Android. Tell it what you need. It does the work, and asks before it acts on your phone, unless you tell it not to.</p>
+    <h1 id="h-hero">Gets&nbsp;it&nbsp;done. With&nbsp;your&nbsp;AI.</h1>
+    <p class="lede">Caboose is an assistant app for Android. Type or talk. It writes the plan, draws the picture, sets the alarm, finds the mail and looks things up.</p>
     <p class="bring"><strong>It needs an AI server,</strong> which runs the models that answer you. Use your own computer, or sign in to a service on the internet. <a href="#need">See your choices</a></p>
     <div class="action">
       <a class="btn" href="@DOWNLOAD_URL@">Get Caboose</a>
@@ -81,67 +86,59 @@
   <fieldset class="steps compact four">
     <legend><span class="stencil">Try it</span> Tap the phone, or pick a step.</legend>
     <ol>
-      <li><input class="r1" type="radio" name="ask" id="ask1" aria-labelledby="ask1t" aria-describedby="ask1d" checked><label for="ask1"><b id="ask1t">Pick</b><span id="ask1d">You ask for tomorrow's markets. The answer arrives as a card you can tap.</span></label></li>
-      <li><input class="r2" type="radio" name="ask" id="ask2" aria-labelledby="ask2t" aria-describedby="ask2d"><label for="ask2"><b id="ask2t">It asks</b><span id="ask2d">Setting an alarm touches the phone, so Caboose stops. You can allow it once, always, or not now.</span></label></li>
-      <li><input class="r3" type="radio" name="ask" id="ask3" aria-labelledby="ask3t" aria-describedby="ask3d"><label for="ask3"><b id="ask3t">Allowed</b><span id="ask3d">The clock app gets the alarm, and a receipt stays in the chat.</span></label></li>
-      <li><input class="r4" type="radio" name="ask" id="ask4" aria-labelledby="ask4t" aria-describedby="ask4d"><label for="ask4"><b id="ask4t">Not now</b><span id="ask4d">Nothing is set. Caboose says so, and you can ask again.</span></label></li>
+      <li><input class="r1" type="radio" name="ask" id="ask1" aria-labelledby="ask1t" aria-describedby="ask1d" checked><label for="ask1"><b id="ask1t">Plan it</b><span id="ask1d">You ask for a weekend by the sea. The plan arrives as a document you can keep.</span></label></li>
+      <li><input class="r2" type="radio" name="ask" id="ask2" aria-labelledby="ask2t" aria-describedby="ask2d"><label for="ask2"><b id="ask2t">Open it</b><span id="ask2d">Read it, tick off what is packed, ask for a change, or share it as a PDF.</span></label></li>
+      <li><input class="r3" type="radio" name="ask" id="ask3" aria-labelledby="ask3t" aria-describedby="ask3d"><label for="ask3"><b id="ask3t">Wake me</b><span id="ask3d">You want to be up for the market. Caboose knows the time from the plan, and checks with you before it sets an alarm.</span></label></li>
+      <li><input class="r4" type="radio" name="ask" id="ask4" aria-labelledby="ask4t" aria-describedby="ask4d"><label for="ask4"><b id="ask4t">Done</b><span id="ask4d">The clock app gets the alarm, and a line in the chat says so.</span></label></li>
     </ol>
   </fieldset>
 
   <div class="stage red" aria-hidden="true">
     <div class="phone">
       <div class="bar"><span>20:14</span></div>
-      <div class="head"><svg><use href="#i-menu"/></svg><h4 class="calm">Saturday</h4><svg><use href="#i-plus"/></svg><svg><use href="#i-gear"/></svg></div>
-      <div class="screen">
-        <p class="me" data-s="1">Which markets near Port Ellery open tomorrow? Wake me in time for the one I pick.</p>
-        <div class="bot" data-s="1">
+      <div class="head" data-s="1 3 4"><svg><use href="#i-menu"/></svg><h4 class="calm">Weekend</h4><svg><use href="#i-plus"/></svg><svg><use href="#i-gear"/></svg></div>
+      <div class="screen" data-s="1 3 4">
+        <p class="me">Plan a weekend in Port Ellery</p>
+        <div class="bot">
           <i class="arch-mark"></i>
-          <div>
-            <p class="tools in d1"><i class="lamp green"></i><b>2 steps</b> show</p>
-            <p class="in d2">Three open tomorrow. Quayside opens first.</p>
-          </div>
+          <p class="in d1">Your plan is ready. Saturday is for the harbour, Sunday for the island.</p>
         </div>
-        <div class="card in d3" data-s="1">
-          <p class="stencil">From the assistant</p>
-          <p class="t">Open tomorrow</p>
-          <label class="row tap" for="ask2"><time>08:00</time><span><b>Quayside Market</b>Fish and bread</span></label>
-          <label class="row" for="ask2"><time>09:00</time><span><b>Mill Lane Growers</b>Vegetables, eggs</span></label>
-          <label class="row" for="ask2"><time>10:00</time><span><b>Station Yard</b>Crafts, hot food</span></label>
-        </div>
-
-        <div class="card" data-s="2 3 4">
-          <p class="stencil">From the assistant</p>
-          <p class="t">Open tomorrow</p>
-          <p class="row"><time>08:00</time><span><b>Quayside Market</b>Fish and bread</span><em class="picked"><svg><use href="#i-check"/></svg>Picked</em></p>
-          <p class="row dim" data-s="3 4"><time>09:00</time><span><b>Mill Lane Growers</b>Vegetables, eggs</span></p>
-        </div>
-        <p class="me in" data-s="2">Picked: Quayside Market</p>
-        <p class="me" data-s="3 4">Picked: Quayside Market</p>
-        <div class="bot" data-s="2">
+        <label class="paper in d2 tap" for="ask2" data-s="1"><svg><use href="#i-doc"/></svg><span><b>Weekend in Port Ellery</b>Two days, with times and a packing list</span><svg class="go"><use href="#i-go"/></svg></label>
+        <p class="paper" data-s="3 4"><svg><use href="#i-doc"/></svg><span><b>Weekend in Port Ellery</b>Two days, with times and a packing list</span><svg class="go"><use href="#i-go"/></svg></p>
+        <p class="me in" data-s="3">Wake me in time for the market</p>
+        <p class="me" data-s="4">Wake me in time for the market</p>
+        <div class="bot" data-s="3">
           <i class="arch-mark"></i>
           <div class="gate in d1">
             <p class="gate-top"><i class="lamp amber"></i><span class="stencil">Phone action · needs your OK</span></p>
             <p class="t">Set an alarm for 6:45</p>
-            <div class="pills"><label class="pill" for="ask4">Not now</label><label class="pill fill tap" for="ask3">Allow once</label><span class="always">Always for this tool</span></div>
-          </div>
-        </div>
-        <div class="bot" data-s="3">
-          <i class="arch-mark"></i>
-          <div>
-            <p class="receipt ok in"><i class="lamp green"></i>Alarm handed to the clock app</p>
-            <p class="in d1">I asked the clock app for an alarm at 06:45. Quayside Market opens at 08:00.</p>
+            <div class="pills"><span class="pill">Not now</span><label class="pill fill tap" for="ask4">Allow once</label><span class="always">Always for this tool</span></div>
           </div>
         </div>
         <div class="bot" data-s="4">
           <i class="arch-mark"></i>
           <div>
-            <p class="receipt in"><i class="lamp"></i>Skipped.<label class="act" for="ask2">Ask again</label></p>
-            <p class="in d1">No alarm is set. Quayside Market opens at 08:00.</p>
+            <p class="receipt ok in"><i class="lamp green"></i>Alarm handed to the clock app</p>
+            <p class="in d1">I asked the clock app for an alarm at 06:45. The market opens at 08:00.</p>
           </div>
         </div>
       </div>
-      <div class="composer"><svg><use href="#i-plus"/></svg><span>Message Caboose</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
-      <div class="tabs"><span class="on"><svg><use href="#i-chat"/></svg>Chat</span><span><svg><use href="#i-lib"/></svg>Library</span><span class="live"><i><svg><use href="#i-mic"/></svg></i>Live</span><span><svg><use href="#i-clock"/></svg>Timetable</span><span><svg><use href="#i-tool"/></svg>Tools</span></div>
+      <div class="composer" data-s="1 3 4"><svg><use href="#i-plus"/></svg><span>Message Caboose</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
+      <div class="tabs" data-s="1 3 4"><span class="on"><svg><use href="#i-chat"/></svg>Chat</span><span><svg><use href="#i-lib"/></svg>Library</span><span class="live"><i><svg><use href="#i-mic"/></svg></i>Live</span><span><svg><use href="#i-clock"/></svg>Timetable</span><span><svg><use href="#i-tool"/></svg>Tools</span></div>
+
+      <div class="head" data-s="2"><label for="ask3"><svg><use href="#i-back"/></svg></label><h4 class="calm">Document</h4><svg><use href="#i-share"/></svg></div>
+      <div class="screen doc" data-s="2">
+        <p class="doc-name">Weekend in Port Ellery</p>
+        <p>Two days on foot, with a boat trip on Sunday.</p>
+        <p class="doc-part">Saturday</p>
+        <div class="times"><p><time>08:00</time>Quayside Market, for breakfast</p><p><time>10:30</time>Walk to the lighthouse, 5 km</p><p><time>13:00</time>Lunch at the old net shed</p></div>
+        <p class="doc-part">Sunday</p>
+        <div class="times"><p><time>09:30</time>Boat to Gull Island</p><p><time>14:00</time>Train home</p></div>
+        <p class="doc-part">To pack</p>
+        <p class="item"><i class="ticked"><svg><use href="#i-check"/></svg></i>Rain coat</p>
+        <p class="item"><i></i>Good shoes</p>
+      </div>
+      <div class="composer" data-s="2"><span>Ask for a change</span></div>
     </div>
   </div>
   <p class="fig">The screens are illustrations: places and results are made up, steps are shortened and some controls are left out. Two pictures further down are real, and say so.</p>
@@ -231,7 +228,7 @@
     <legend class="vh">Steps of a spoken request with the camera</legend>
     <ol>
       <li><input class="r1" type="radio" name="live" id="live1" aria-labelledby="live1t" aria-describedby="live1d" checked><label for="live1"><b id="live1t">You show</b><span id="live1d">Point the camera at your tea and tap Look. One picture goes with your next words. Until then, the preview stays on your phone.</span></label></li>
-      <li><input class="r2" type="radio" name="live" id="live2" aria-labelledby="live2t" aria-describedby="live2d"><label for="live2"><b id="live2t">It asks</b><span id="live2d">You say: time this for me. A timer touches the phone, so it still asks first.</span></label></li>
+      <li><input class="r2" type="radio" name="live" id="live2" aria-labelledby="live2t" aria-describedby="live2d"><label for="live2"><b id="live2t">It asks</b><span id="live2d">You say: time this for me. A timer is set on the phone, so it checks with you.</span></label></li>
       <li><input class="r3" type="radio" name="live" id="live3" aria-labelledby="live3t" aria-describedby="live3d"><label for="live3"><b id="live3t">It answers</b><span id="live3d">Out loud, with captions: the packet says four minutes. The words are saved as a chat. The picture is not.</span></label></li>
     </ol>
   </fieldset>
@@ -426,13 +423,25 @@
     </ul>
     <div class="after">
       <p>There is no Caboose account and no Caboose server in between.</p>
+      <p>Before Caboose sets an alarm, adds an event or sends a message, it asks you. You can allow a tool for good, or turn on Auto mode, which allows everything until you turn it off.</p>
       <p>Once you choose a folder, Caboose makes a backup there every week, locked with your passphrase unless you turn that off. Backup to your own Google Drive is not open to everyone yet: for now, only Google accounts on a test list can sign in.</p>
       <p>To keep a chat out of your history and memory, tap the dashed bubble <svg class="inline" aria-hidden="true"><use href="#i-temp"/></svg> at the top of a new one. It is gone when you close it. Your server still receives its messages.</p>
     </div>
   </div>
 </section>
 
-<!-- 8. Requirements and the one action. The choices have the words of the first page of the app. -->
+<!-- 8. The family. -->
+<section class="family" id="roundhouse" aria-labelledby="h-family">
+  <div class="wrap">
+    <h2 id="h-family">A&nbsp;Roundhouse project.</h2>
+    <div>
+      <p>Roundhouse joins the computers you own into one private AI service. Caboose is made by the same people, to use it from your phone. It works without Roundhouse too.</p>
+      <p><a href="https://roundhouse.is/">Go to Roundhouse</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- 9. Requirements and the one action. The choices have the words of the first page of the app. -->
 <section class="need" id="need" aria-labelledby="h-need">
   <div class="wrap">
     <h2 id="h-need">What you need</h2>

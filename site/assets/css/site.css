@@ -28,6 +28,7 @@
   --on-fill: #fffbf2;
   --accent-text: #c42d17;
   --amber: #f5b21b;
+  --amber-edge: #a66c00;
   --amber-text: #8a5a00;
   --green: #17724a;
   --focus: #8a5a00;
@@ -45,6 +46,7 @@
     --text-2: #b9b7a9;
     --text-3: #98988b;
     --accent-text: #ff5a42;
+    --amber-edge: #f5b21b;
     --amber-text: #f5b21b;
     --green: #3dbe7f;
     --focus: #f5b21b;
@@ -89,7 +91,7 @@ i, em { font-style: normal; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; color: var(--text); text-decoration: none; font: 900 1.75rem/1 var(--display); text-transform: uppercase; }
 .top nav { display: flex; gap: clamp(16px, 3vw, 32px); font-size: 1rem; font-weight: 600; }
 .top nav a { display: inline-flex; align-items: center; min-height: 48px; color: var(--text); text-decoration: none; }
-@media (max-width: 26.9em) { .top nav .wide-only { display: none; } }
+@media (max-width: 35em) { .top nav .wide-only { display: none; } }
 .top nav a:hover { text-decoration: underline; }
 
 .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-weight: 800; text-decoration: none; transition: background 120ms; }
@@ -156,17 +158,9 @@ i, em { font-style: normal; }
 .bot > div { flex: 1; display: grid; gap: 9px; align-content: start; }
 .tools { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 14px; min-height: 28px; }
 .tools b { font-weight: 400; color: var(--text-2); }
-.card { display: grid; gap: 9px; margin-left: 37px; padding: 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .t { font-weight: 700; font-size: 16px; }
-.row { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 6px 0; border-top: 1px solid var(--line); }
-.row > span { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text-2); }
-.row b { display: block; font-size: 15px; }
-.row time { font: 600 13px/1 var(--mono); color: var(--amber-text); }
-.row.dim { opacity: .5; }
-.picked { display: inline-flex; align-items: center; gap: 4px; font: 800 11px/1 var(--body); letter-spacing: .1em; text-transform: uppercase; }
-.picked svg { width: 18px; height: 18px; color: var(--green); }
 
-.gate { border: 2px solid var(--amber); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.gate { border: 2px solid var(--amber-edge); border-radius: 14px; overflow: hidden; background: var(--bg); }
 .gate > * { margin: 0 14px; }
 .gate .gate-top { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .gate .stencil { color: var(--text); }
@@ -181,8 +175,6 @@ i, em { font-style: normal; }
 @media (max-width: 430px) { .gate .pill { padding: 0 11px; font-size: 13.5px; } }
 .receipt { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 7px 14px; border: 2px solid var(--line); border-radius: 14px; }
 .receipt.ok { border-color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
-.act { display: inline-flex; align-items: center; min-height: 48px; padding: 0 8px; border-radius: 10px; color: var(--accent-text); font-weight: 800; font-size: 14px; white-space: nowrap; }
-.receipt .act { margin: -7px 0 -7px auto; }
 
 .composer { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 14px 10px; min-height: 48px; padding: 0 14px; border: 2px solid var(--edge); border-radius: 26px; background: var(--surface); color: var(--text-3); }
 .composer span { flex: 1; }
@@ -190,6 +182,20 @@ i, em { font-style: normal; }
 .draft i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--brand); }
 .draft i svg { color: #fffbf2; }
 .composer svg { color: var(--text); }
+.screen .paper { margin-left: 37px; }
+.paper .go { width: 18px; height: 18px; color: var(--text-3); }
+
+/* A document, as the app shows it. */
+.doc { gap: 8px; padding: 18px 16px; }
+.doc-name { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.doc-part { margin-top: 12px; font-size: 18px; font-weight: 700; }
+.times { border-top: 2px solid var(--text); }
+.times p { display: flex; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.item { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.item i { display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--edge); border-radius: 5px; }
+.item .ticked { background: var(--inv); border-color: var(--inv); color: var(--on-inv); }
+.item svg { width: 14px; height: 14px; }
+.doc + .composer { margin-top: 10px; }
 .tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: 0 4px 9px; border-top: 2px solid var(--text); font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; color: var(--text-3); background: var(--bg); }
 .tabs > span { padding-top: 10px; }
 .tabs svg { margin: 0 auto 4px; }
@@ -236,7 +242,7 @@ i, em { font-style: normal; }
 .call b { font-weight: 600; }
 
 /* Live. The screen is dark in both themes, and so is its band. */
-.air { --bg: #0c0c0a; --surface: #1c1c19; --surface-2: #272723; --line: #36362f; --edge: #7c7c71; --text: #f6f3ea; --text-2: #b9b7a9; --text-3: #98988b; --accent-text: #ff5a42; --focus: #f5b21b; --inv: #f6f3ea; --on-inv: #141412; --green: #3dbe7f; background: var(--bg); color: var(--text-2); border-top-color: var(--text); }
+.air { --bg: #0c0c0a; --surface: #1c1c19; --surface-2: #272723; --line: #36362f; --edge: #7c7c71; --amber-edge: #f5b21b; --text: #f6f3ea; --text-2: #b9b7a9; --text-3: #98988b; --accent-text: #ff5a42; --focus: #f5b21b; --inv: #f6f3ea; --on-inv: #141412; --green: #3dbe7f; background: var(--bg); color: var(--text-2); border-top-color: var(--text); }
 .onair { display: flex; align-items: center; gap: 9px; padding: 8px 20px 0; font: 800 11px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase; }
 .onair .lamp { background: var(--brand); }
 .onair b { margin-left: auto; padding: 9px 13px; border: 2px solid var(--edge); border-radius: 999px; color: var(--text-2); font: 600 12px/1.2 var(--mono); letter-spacing: 0; text-transform: none; }
@@ -296,7 +302,6 @@ i, em { font-style: normal; }
 .paper, .file { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .paper span, .file span { flex: 1; min-width: 0; font-size: 14px; color: var(--text-2); }
 .paper b, .file b { display: block; font-size: 15px; }
-.bit .go { width: 18px; height: 18px; color: var(--text-3); }
 .file i { padding: 5px 6px; border-radius: 4px; background: var(--fill); color: var(--on-fill); font: 800 11px/1.3 var(--body); letter-spacing: .08em; }
 .found { display: grid; gap: 8px; }
 .found .soft { font-size: 14px; }
@@ -329,6 +334,12 @@ i, em { font-style: normal; }
 .after { display: grid; gap: 14px; max-width: 40em; }
 .inline { width: 1.2em; height: 1.2em; vertical-align: -5px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: square; }
 .after p:first-child { color: var(--text); font-weight: 600; }
+
+/* The family: dark in both themes, like the end of a train at night. */
+.family { --text: #f6f3ea; --accent-text: #ff5a42; --focus: #f5b21b; padding: clamp(48px, 6vw, 72px) 0; background: #0c0c0a; color: #b9b7a9; }
+.family .wrap { display: grid; gap: 20px; }
+.family div div { display: grid; gap: 8px; align-content: center; max-width: 34em; }
+.family a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
 
 /* Requirements */
 .need { border-top: 2px solid var(--text); padding: clamp(64px, 8vw, 104px) 0; }
@@ -421,6 +432,7 @@ footer { border-top: 2px solid var(--text); font-size: 1rem; }
   .line li { padding: 44px 40px 36px 0; }
   .line li::before { left: 0; right: 0; top: 6px; bottom: auto; width: auto; height: 8px; border-width: 2px 0; }
   .line li::after { top: 0; }
+  .family .wrap { grid-template-columns: 1fr 1.2fr; gap: 80px; }
   .need-grid { grid-template-columns: 1fr 1.2fr; gap: 80px; }
   .need dl div { grid-template-columns: 9.5rem 1fr; gap: 24px; }
   .need dl div:first-child { border-top: 0; padding-top: 8px; }
