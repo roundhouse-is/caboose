@@ -10,12 +10,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.caboose.R
+import app.caboose.surfaces.Shade
+import app.caboose.surfaces.Pile
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
 import app.caboose.agent.ContextEngine
@@ -82,7 +83,7 @@ object Away {
             override fun onStart(owner: LifecycleOwner) { front.value = true }
             override fun onStop(owner: LifecycleOwner) { front.value = false; left() }
         })
-        ContextEngine.scope.launch { Turns.seen.collect { t -> t?.let { NotificationManagerCompat.from(app).cancel(tag(it), ID_READY) } } }
+        ContextEngine.scope.launch { Turns.seen.collect { t -> t?.let { tag(it).let { tag -> Shade.cancel(app, answer(tag), ID_READY, tag) } } } }
     }
 
     /** Only now is the service needed. Android lets an app that was on the screen a moment ago start one. */
@@ -100,7 +101,8 @@ object Away {
 
     private suspend fun title(chat: String?): String? = chat?.let { AppDb.get(ctx).dao().conversation(it)?.title }
 
-    private fun post(tag: String, id: Int, n: Notification) { try { NotificationManagerCompat.from(ctx).notify(tag, id, n) } catch (_: SecurityException) { /* notification permission was refused */ } }
+    /** Folded together, two answers would lead to neither chat. */
+    private fun answer(tag: String) = Pile.alone("answer:$tag")
 
     suspend fun ended(t: Turn) {
         val end = t.end ?: return
@@ -113,9 +115,8 @@ object Away {
         channels()
         val w = Notes.ended(end, title(chat))
         val b = { title: String -> NotificationCompat.Builder(ctx, CH_READY).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title) }
-        // A group of its own: Android would fold two answers into one row, and a tap on that opens neither chat.
-        post(tag, ID_READY, b(w.title).setGroup("answer:$tag").setContentText(w.text.ifBlank { null }).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b(w.locked).build())
-            .setContentIntent(if (chat != null) Links.chat(ctx, ID_READY, chat) else Links.app(ctx, ID_READY)).setAutoCancel(true).build())
+        Shade.post(ctx, answer(tag), ID_READY, tag = tag, b = b(w.title).setContentText(w.text.ifBlank { null }).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b(w.locked).build())
+            .setContentIntent(if (chat != null) Links.chat(ctx, ID_READY, chat) else Links.app(ctx, ID_READY)).setAutoCancel(true))
     }
 
     /** Says which answers ended with the last process. With the app on the screen their chats say it. */
@@ -152,9 +153,9 @@ object Away {
     /** For a temporary chat: that there is a question, not what it is. It is answered in the chat. */
     private suspend fun quiet(): Answer {
         if (!Notif.canPost(ctx)) return Answer.Unseen
-        post(TEMP, ID_ASK, NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose needs your OK")
-            .setContentText("Open the chat to answer.").setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(Links.app(ctx, ID_ASK)).build())
-        try { delay(ASK_MS); return Answer.Late } finally { NotificationManagerCompat.from(ctx).cancel(TEMP, ID_ASK) }
+        Shade.post(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, tag = TEMP, b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose needs your OK")
+            .setContentText("Open the chat to answer.").setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(Links.app(ctx, ID_ASK)))
+        try { delay(ASK_MS); return Answer.Late } finally { Shade.cancel(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, TEMP) }
     }
 
     // ----- may Caboose tell -----

@@ -41,7 +41,7 @@ object LiveBus {
         val muted = mic == Mic.Muted
         fun act(action: String, code: Int) = PendingIntent.getService(ctx, code, Intent(ctx, LiveService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(ctx, Notif.CH_LIVE).setSmallIcon(R.drawable.ic_stat_caboose)
-            .setContentTitle("On air").setContentText(mic.line)
+            .setContentTitle("On air").setGroup(Notif.CH_LIVE).setContentText(mic.line)
             .setUsesChronometer(true).setShowWhen(true).setWhen(startedAt).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(Links.app(ctx, NOTIF_ID))
             .addAction(0, if (muted) "Unmute" else "Mute", act(ACTION_MUTE, 1)).addAction(0, "End", act(ACTION_END, 2)).build()

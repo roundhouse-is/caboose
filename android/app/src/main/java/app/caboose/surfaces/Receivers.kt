@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationManagerCompat
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +24,7 @@ class ActionReceiver : BroadcastReceiver() {
             app.caboose.browser.BrowserNotice.ACTION_STOP -> app.caboose.browser.Browser.stop()
             Scheduler.ACTION_SNOOZE -> if (auto >= 0) {
                 Scheduler.snooze(ctx, auto)
-                NotificationManagerCompat.from(ctx).cancel(intent.getIntExtra(Scheduler.EXTRA_NOTIF, 0))
+                Shade.cancel(ctx, Pile.Timetable, intent.getIntExtra(Scheduler.EXTRA_NOTIF, 0))
             }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }

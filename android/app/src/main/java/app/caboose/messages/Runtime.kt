@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.agent.Caps
@@ -25,6 +24,8 @@ import app.caboose.BuildConfig
 import app.caboose.net.Json
 import app.caboose.net.Rh
 import app.caboose.net.collect
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Shade
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -143,20 +144,18 @@ object MsgNotif {
         PendingIntent.getBroadcast(ctx, p.id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, p.id).putExtra(X_KEPT, Kept.of(p).encode()),
             FLAGS or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
 
-    private fun openLog(ctx: Context, id: Int) = PendingIntent.getActivity(ctx, id, Intent(ctx, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS or PendingIntent.FLAG_IMMUTABLE)
+    /** The log, where everything that was drafted and sent is listed. */
+    fun log(ctx: Context, id: Int): PendingIntent = PendingIntent.getActivity(ctx, id, Intent(ctx, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS or PendingIntent.FLAG_IMMUTABLE)
 
     private fun base(ctx: Context, ch: String, title: String, text: String, publicText: String, p: Pending): NotificationCompat.Builder {
         val pub = NotificationCompat.Builder(ctx, ch).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose").setContentText(publicText).build()
         return NotificationCompat.Builder(ctx, ch).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub)
             // The body opens the log, never sends.
-            .setContentIntent(openLog(ctx, p.id)).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(log(ctx, p.id)).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
     }
 
-    private fun post(ctx: Context, p: Pending, b: NotificationCompat.Builder) {
-        if (!app.caboose.work.Notif.canPost(ctx)) return
-        try { NotificationManagerCompat.from(ctx).notify(p.id, b.build()) } catch (_: SecurityException) { }
-    }
+    private fun post(ctx: Context, p: Pending, b: NotificationCompat.Builder) = Shade.post(ctx, Pile.Replies, p.id, b, Shade.Spot(p.key))
 
     fun draft(ctx: Context, p: Pending, note: String = "") {
         val name = p.contact.name
@@ -210,18 +209,18 @@ object MsgNotif {
         fun pi(action: String) = PendingIntent.getBroadcast(ctx, id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, id).putExtra(X_CONTACT, c).putExtra(X_KEY, w.key), FLAGS or PendingIntent.FLAG_IMMUTABLE)
         val pub = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose").setContentText("Someone new wrote").build()
         val b = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Add ${w.name} to Reply help?").setContentText("${Say.app(w.app)}${if (w.group) " group. Groups get no drafts." else ". Caboose then drafts replies. You send them."}")
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(openLog(ctx, id)).setTimeoutAfter(EXPIRE_MS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(log(ctx, id)).setTimeoutAfter(EXPIRE_MS)
             // Adding someone lets their messages be read, so a locked phone asks for the owner first.
             .addAction(NotificationCompat.Action.Builder(0, "Add", pi(A_ALLOW)).setAuthenticationRequired(true).build()).addAction(0, "Not now", pi(A_NOT_THEM))
-        try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
+        Shade.post(ctx, Pile.Replies, id, b, Shade.Spot(w.key))
     }
 
     fun added(ctx: Context, id: Int, c: Contact) {
-        val b = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("${c.name} is added").setContentText("Caboose reads their messages from now on.").setContentIntent(openLog(ctx, id)).setOnlyAlertOnce(true).setTimeoutAfter(5_000)
-        if (app.caboose.work.Notif.canPost(ctx)) try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
+        val b = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("${c.name} is added").setContentText("Caboose reads their messages from now on.").setContentIntent(log(ctx, id)).setOnlyAlertOnce(true).setTimeoutAfter(5_000)
+        Shade.post(ctx, Pile.Replies, id, b, Shade.Spot(c.id))
     }
 
-    fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
+    fun cancel(ctx: Context, id: Int) = Shade.cancel(ctx, Pile.Replies, id)
 
     fun alarm(ctx: Context, p: Pending, at: Long): Boolean {
         val am = ctx.getSystemService(AlarmManager::class.java)

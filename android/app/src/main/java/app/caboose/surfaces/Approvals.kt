@@ -53,18 +53,17 @@ object Approvals {
         fun act(action: String) = PendingIntent.getBroadcast(ctx, id * 2 + (if (action == ACTION_ALLOW) 0 else 1),
             Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val (head, rest) = lines(summary)
-        val n = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
+        val b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle(head).setContentText(rest.joinToString(" · ")).setSubText(run)
             .setStyle(NotificationCompat.BigTextStyle().bigText(rest.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(ApprovalActivity.pending(ctx, id, run, summary, yes))
-            // A group of its own: folded together with other notices of the app it would lose its buttons.
-            .setGroup("approval:$id")
             // Later than the wait below: Android reports its own timeout through the delete intent, which would count as "Not now".
             .setTimeoutAfter(waitMs + 30_000).setDeleteIntent(act(ACTION_DENY))
-            .addAction(0, yes, act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY)).build()
-        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) { book.resolve(id, false); return Answer.Unseen }
+            .addAction(0, yes, act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY))
+        val alone = Pile.alone("approval:$id")
+        if (!Shade.post(ctx, alone, id, b)) { book.resolve(id, false); return Answer.Unseen }
         // Also when the asker was stopped: a card that answers nothing must not stay.
-        return try { book.await(id, d, waitMs) } finally { NotificationManagerCompat.from(ctx).cancel(id) }
+        return try { book.await(id, d, waitMs) } finally { Shade.cancel(ctx, alone, id) }
     }
 }

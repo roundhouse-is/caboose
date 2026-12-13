@@ -26,12 +26,12 @@ object BrowserNotice {
             NotificationChannel(CHANNEL, "Browser", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while Caboose uses its browser and the page is not on screen" })
         val stop = PendingIntent.getBroadcast(ctx, ID_RUN, Intent(ctx, ActionReceiver::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(ctx, ID_RUN, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose is browsing")
+        val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose is browsing").setGroup(CHANNEL)
             .setContentText("Stop is here and in the chat.").setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(0, "Stop", stop).build()
         try { NotificationManagerCompat.from(ctx).notify(ID_RUN, n) } catch (_: SecurityException) { /* notification permission was refused; the chat still has Stop */ }
     }
 
     fun clear(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(ID_RUN)
     fun tell(ctx: Context, t: YourTurn) = Notif.post(ctx, ID_TELL, "Caboose needs you", t.copy("page", "tap Continue"), Notif.CH_APPROVAL)
-    fun told(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(ID_TELL)
+    fun told(ctx: Context) = Notif.cancel(ctx, ID_TELL)
 }

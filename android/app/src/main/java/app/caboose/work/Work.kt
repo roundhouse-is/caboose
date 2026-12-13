@@ -10,7 +10,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import androidx.work.*
@@ -21,6 +20,8 @@ import app.caboose.agent.Gates
 import app.caboose.data.*
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Shade
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.RunTools
 import app.caboose.surfaces.ActionReceiver
@@ -58,8 +59,11 @@ object Notif {
                 .putExtra(Scheduler.EXTRA_AUTO, autoId).putExtra(Scheduler.EXTRA_NOTIF, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(0, "Snooze 1h", snooze)
         }
-        try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { /* notification permission was refused */ }
+        if (autoId != null) Shade.post(ctx, Pile.Timetable, id, b, Shade.Spot(chat ?: "timetable")) else Shade.post(ctx, alone(id), id, b)
     }
+    private fun alone(id: Int) = Pile.alone("notice:$id")
+    /** Takes back one that was posted without a scheduled run. */
+    fun cancel(ctx: Context, id: Int) = Shade.cancel(ctx, alone(id), id)
 }
 
 object Scheduler {

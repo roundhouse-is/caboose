@@ -168,7 +168,7 @@ class SignInService : android.app.Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, Notif.CH_SIGN_IN).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Signing in to ${OpenRouter.NAME}").setContentText("Tap to go back to Caboose.").setContentIntent(open).setOngoing(true).build()
+        val n = NotificationCompat.Builder(this, Notif.CH_SIGN_IN).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Signing in to ${OpenRouter.NAME}").setContentText("Tap to go back to Caboose.").setGroup(Notif.CH_SIGN_IN).setContentIntent(open).setOngoing(true).build()
         try { ServiceCompat.startForeground(this, ID, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0) } catch (_: Exception) { stopSelf() }
         return START_NOT_STICKY
     }

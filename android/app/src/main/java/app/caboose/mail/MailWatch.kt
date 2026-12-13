@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.Action
@@ -20,6 +19,8 @@ import app.caboose.net.Decide
 import app.caboose.net.Scored
 import app.caboose.net.Word
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Shade
 import app.caboose.work.Notif
 import app.caboose.work.Reach
 import kotlinx.coroutines.Dispatchers
@@ -60,16 +61,12 @@ object MailNotif {
             NotificationChannel(CH, "Mail alerts", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Mail that matched a rule, reminders and mail faults" })
     }
 
-    private fun post(ctx: Context, id: Int, b: NotificationCompat.Builder) {
-        if (!Notif.canPost(ctx)) return
-        channel(ctx)
-        try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
-    }
+    private fun post(ctx: Context, id: Int, b: NotificationCompat.Builder, about: String, account: String) { channel(ctx); Shade.post(ctx, Pile.Mail, id, b, Shade.Spot("$account/$about", account)) }
 
     private fun faultId(account: String) = "mail-fault-$account".hashCode()
 
     /** Drops the fault notice of an account that is removed. */
-    fun forget(ctx: Context, account: String) = NotificationManagerCompat.from(ctx).cancel(faultId(account))
+    fun forget(ctx: Context, account: String) = Shade.cancel(ctx, Pile.Mail, faultId(account))
 
     /** Sender, subject and 140 characters, and the mailbox when there are several. The lock screen shows only [PUBLIC]. */
     fun match(ctx: Context, h: Header, preview: String, account: String) {
@@ -79,7 +76,7 @@ object MailNotif {
             .setContentTitle(MailText.header(h.fromName.ifBlank { h.from }).take(60)).setContentText(MailText.header(h.subject).take(80))
             .setStyle(NotificationCompat.BigTextStyle().bigText(MailText.header(h.subject) + "\n" + MailText.clean(preview).replace('\n', ' ').take(140)))
             .setSubText(MailHub.accounts(ctx).nameOf(account))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(h.messageId, h.uid, account))).setAutoCancel(true))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(h.messageId, h.uid, account))).setAutoCancel(true), h.messageId.ifBlank { h.uid.toString() }, account)
     }
 
     fun reminderId(account: String, reminder: String) = "$account/$reminder".hashCode()
@@ -91,12 +88,12 @@ object MailNotif {
         val pub = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail reminder").build()
         post(ctx, id, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(r.label.ifBlank { "No reply yet" }).setSubText(MailHub.accounts(ctx).nameOf(account))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(r.threadRef, account = account))).setAutoCancel(true)
-            .addAction(0, "Nudge", nudge).addAction(0, "Snooze 1 day", act(A_SNOOZE, 2)).addAction(0, "Done", act(A_DONE, 3)))
+            .addAction(0, "Nudge", nudge).addAction(0, "Snooze 1 day", act(A_SNOOZE, 2)).addAction(0, "Done", act(A_DONE, 3)), r.threadRef, account)
     }
 
     /** One line, once per cause and account. */
     fun fault(ctx: Context, line: String, account: String) {
-        post(ctx, faultId(account), NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail needs you").setContentText(line).setSubText(MailHub.accounts(ctx).nameOf(account)).setContentIntent(Links.mail(ctx, faultId(account), account)).setAutoCancel(true))
+        post(ctx, faultId(account), NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail needs you").setContentText(line).setSubText(MailHub.accounts(ctx).nameOf(account)).setContentIntent(Links.mail(ctx, faultId(account), account)).setAutoCancel(true), "fault", account)
     }
 }
 
@@ -109,7 +106,7 @@ class MailActionReceiver : BroadcastReceiver() {
             MailNotif.A_DONE -> store?.update { it.copy(reminders = it.reminders.filter { r -> r.id != id }) }
             MailNotif.A_SNOOZE -> store?.update { p -> p.copy(reminders = p.reminders.map { r -> if (r.id == id) r.copy(due = System.currentTimeMillis() + 86_400_000L) else r }) }
         }
-        NotificationManagerCompat.from(ctx).cancel(if (account == null) id.hashCode() else MailNotif.reminderId(account, id))
+        Shade.cancel(ctx, Pile.Mail, if (account == null) id.hashCode() else MailNotif.reminderId(account, id))
     }
 }
 

@@ -59,7 +59,7 @@ object MailIdle {
         channel(ctx)
         val open = PendingIntent.getActivity(ctx, ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val off = PendingIntent.getService(ctx, ID + 1, Intent(ctx, MailIdleService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Watching your mail")
+        return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Watching your mail").setGroup(CH)
             .setContentText(if (accounts > 1) "Caboose keeps a connection open to $accounts mailboxes to see new mail at once." else "Caboose keeps a connection open to see new mail at once.").setOngoing(true).setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open).addAction(0, "Turn off", off).build()

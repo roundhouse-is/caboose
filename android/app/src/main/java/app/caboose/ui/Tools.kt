@@ -77,8 +77,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
     val mails = remember { MailHub.accounts(ctx) }
     fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) == null) 0 else 2 }
-    // A mail notification leads to the account page.
-    LaunchedEffect(Unit) { Links.wanted.collect { if (it is Place.Mail) { detail = null; add = false; openMail(it.account.ifBlank { mails.all.firstOrNull()?.id.orEmpty() }); Links.wanted.value = null } } }
+    // A mail notification leads to the page of its account. One that is about several leads to the list.
+    LaunchedEffect(Unit) { Links.wanted.collect { if (it is Place.Mail) { detail = null; add = false; openMail(it.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() }); Links.wanted.value = null } } }
     val caps by app.caps.collectAsStateWithLifecycle()
     val auth = remember { McpAuth.get(ctx) }
     val statuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())

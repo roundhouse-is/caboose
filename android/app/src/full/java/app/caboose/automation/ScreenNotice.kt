@@ -30,12 +30,12 @@ object ScreenNotice {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Screen control", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while Caboose is using another app" })
         val stop = PendingIntent.getBroadcast(ctx, ID_RUN, Intent(ctx, ScreenStopReceiver::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose is using another app")
+        val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose is using another app").setGroup(CHANNEL)
             .setContentText("Stop is here and on the screen.").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.app(ctx, ID_RUN + 1)).addAction(0, "Stop", stop).build()
         try { NotificationManagerCompat.from(ctx).notify(ID_RUN, n) } catch (_: SecurityException) { /* notification permission was refused; the overlay still has Stop */ }
     }
 
-    fun clear(ctx: Context) { NotificationManagerCompat.from(ctx).apply { cancel(ID_RUN); cancel(ID_TELL) } }
+    fun clear(ctx: Context) { NotificationManagerCompat.from(ctx).cancel(ID_RUN); Notif.cancel(ctx, ID_TELL) }
 
     fun tell(ctx: Context, title: String, text: String) = Notif.post(ctx, ID_TELL, title, text, Notif.CH_APPROVAL)
 }

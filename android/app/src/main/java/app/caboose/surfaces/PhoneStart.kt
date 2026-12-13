@@ -49,9 +49,9 @@ object PhoneStart {
         val id = next.incrementAndGet()
         val tap = PendingIntent.getActivity(ctx, id, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
         val title = "Tap to $what"
-        val n = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
+        val b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle(title).setContentText("It is not done yet.").setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText("It is not done yet."))
-            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(tap).setAutoCancel(true).build()
-        return try { NotificationManagerCompat.from(ctx).notify(id, n); true } catch (_: SecurityException) { false }
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(tap).setAutoCancel(true)
+        return Shade.post(ctx, Pile.alone("start:$id"), id, b)
     }
 }

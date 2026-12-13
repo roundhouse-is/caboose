@@ -121,7 +121,7 @@ class TripService : Service() {
         nm.createNotificationChannel(NotificationChannel(CH_TRIP, "Trip", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while Caboose follows a trip you started" })
         nm.createNotificationChannel(NotificationChannel(CH_NEAR, "Close to the place", NotificationManager.IMPORTANCE_HIGH).apply { description = "Tells you when a followed trip is close to its end" })
         val open = app.caboose.surfaces.Links.app(this, ID)
-        return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text)
+        return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text).setGroup(CH_TRIP)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open)
     }
 

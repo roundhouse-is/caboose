@@ -79,7 +79,18 @@ A chat counts as out of sight one second after it left the screen, so turning or
 | Writing your answer, with "1 of 3 parts done" while [a job in parts](research-and-subagents.md#the-list) runs | Nothing to hold back, it has no name, and the parts are not named | With the service |
 | A question | As for [timed runs](scheduling.md) | When it is answered, or when its card is on the screen |
 
-Each notice is in a group of its own. Android folds several notices of one app into one row, where the buttons are gone and a tap opens neither chat.
+### Folded rows
+
+Android folds several notices of one app into one row, where the buttons are gone and a tap only opens the app. Since Android 16 it also does that to groups without a summary. So `Shade` posts every notice with a row of our own over it (`Pile`), except the ongoing ones of a service.
+
+| Pile | Holds | A tap on the folded row |
+|---|---|---|
+| `Mail` | Mail that matched a rule, reminders, faults | The mail when all are about one. Else the page of the mailbox, or Tools with several mailboxes |
+| `Replies` | Drafts and questions of [message replies](messages.md) | The log of Reply help, where waiting drafts can be sent |
+| `Timetable` | Results of timed runs | The chat when all have the same one, else the Timetable |
+| `alone` | An answer, a question, research, a missed call, anything else | Never folded with others. Android shows the notice itself |
+
+A tap on a row takes the notices away only when it opened what they are about. `Shade.cancel` takes the row back with the last notice, because Android leaves it. A row ends with the longest of its notices.
 
 A question is `Approvals.ask` with a wait of one hour. Without permission to post, the card waits in the chat. An answer that used [screen control](screen-lane.md) posts no "Answer ready", because screen control reports by itself.
 
@@ -99,7 +110,7 @@ A question is `Approvals.ask` with a wait of one hour. Without permission to pos
 
 ## Tests
 
-`TurnsTest` covers two chats at once, which ends are told, the second of grace, and what a locked screen shows. `JournalTest` covers a killed process, unfinished files, steps that were running, and when Go on is offered, and the mark of a second answer. `AskAnotherTest` covers what Try again takes away. `LiveWhereTest` covers the first line in Live. The service, the notices and the time limit need a device and are checked by hand: `adb shell device_config put activity_manager data_sync_fgs_timeout_duration 15000` makes the limit 15 seconds.
+`ShadeTest` covers where a folded row leads and when it ends. `TurnsTest` covers two chats at once, which ends are told, the second of grace, and what a locked screen shows. `JournalTest` covers a killed process, unfinished files, steps that were running, and when Go on is offered, and the mark of a second answer. `AskAnotherTest` covers what Try again takes away. `LiveWhereTest` covers the first line in Live. The service, the notices and the time limit need a device and are checked by hand: `adb shell device_config put activity_manager data_sync_fgs_timeout_duration 15000` makes the limit 15 seconds.
 
 ## On iPhone
 

@@ -10,8 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import app.caboose.R
+import app.caboose.surfaces.Shade
+import app.caboose.surfaces.Pile
 import app.caboose.messages.Gate
 import app.caboose.messages.Quiet
 import app.caboose.work.Notif
@@ -133,6 +134,7 @@ object CallCards {
         .createNotificationChannel(NotificationChannel(CH, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
 
     private fun nid(id: String) = id.hashCode()
+    private fun pile(tag: String, id: String) = Pile.alone("$tag:$id")
 
     /** How many calls the card on screen counts, or 0 when there is none. The notification itself is the record. */
     fun shownCount(ctx: Context, id: String): Int = ctx.getSystemService(NotificationManager::class.java).activeNotifications
@@ -147,8 +149,7 @@ object CallCards {
     }
 
     private fun post(ctx: Context, tag: String, id: String, b: NotificationCompat.Builder) {
-        if (!Notif.canPost(ctx)) return
-        try { NotificationManagerCompat.from(ctx).notify(tag, nid(id), b.build()) } catch (_: SecurityException) { }
+        Shade.post(ctx, pile(tag, id), nid(id), b, tag = tag)
     }
 
     fun missed(ctx: Context, p: CallPerson, app: CallApp, count: Int, at: Long, open: PendingIntent?) {
@@ -176,8 +177,8 @@ object CallCards {
         post(ctx, TAG_REMIND, p.id, b.addAction(0, "1 hour", CallAlarms.broadcast(ctx, CallAlarms.SNOOZE, p.id)).addAction(0, "Done", CallAlarms.broadcast(ctx, CallAlarms.DONE, p.id)))
     }
 
-    fun endMissed(ctx: Context, id: String) = NotificationManagerCompat.from(ctx).cancel(TAG_MISSED, nid(id))
-    fun endReminder(ctx: Context, id: String) = NotificationManagerCompat.from(ctx).cancel(TAG_REMIND, nid(id))
+    fun endMissed(ctx: Context, id: String) = Shade.cancel(ctx, pile(TAG_MISSED, id), nid(id), TAG_MISSED)
+    fun endReminder(ctx: Context, id: String) = Shade.cancel(ctx, pile(TAG_REMIND, id), nid(id), TAG_REMIND)
 }
 
 /** The hold alarm, the reminder alarm, the two reminder buttons that open nothing, and the restart. */
