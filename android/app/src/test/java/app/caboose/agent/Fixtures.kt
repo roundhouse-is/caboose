@@ -12,5 +12,5 @@ object Fixtures {
         ToolDef(name, label, description, JsonObject(emptyMap()), "read", "auto", group) { _, _ -> "" }
 
     val builtins = listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add",
-        "alarm_set", "timer_set", "message_draft", "open_url", "device_info").map { tool(it) }
+        "alarm_set", "timer_set", "message_draft", "open_url", "device_info", "ui_show").map { tool(it) }
 }

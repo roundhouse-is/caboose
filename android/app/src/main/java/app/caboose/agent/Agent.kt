@@ -9,6 +9,7 @@ import kotlinx.serialization.json.*
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.caboose.skills.*
 
 sealed interface AgentEvent {
     data class Text(val delta: String) : AgentEvent
@@ -16,17 +17,19 @@ sealed interface AgentEvent {
     data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "") : AgentEvent
     data class Image(val path: String, val prompt: String) : AgentEvent
     data class Remembered(val text: String) : AgentEvent
+    /** A validated card to store, or [fallback] text to show instead of one. */
+    data class Card(val stored: String?, val fallback: String?) : AgentEvent
     data class Finished(val model: String?) : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
-class Agent(private val ctx: Context) {
+class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, tempDir: java.io.File? = null) {
     private val prefs = Prefs.get(ctx)
-    private val db = AppDb.get(ctx)
-    private val registry = ToolRegistry(ctx)
+    private val registry = ToolRegistry(ctx, db, temporary, tempDir)
     fun registry() = registry
 
-    private val engine = ContextEngine(ctx)
+    private val engine = ContextEngine(ctx, db, temporary)
+    private val memo: Sensor.Memo by lazy { if (temporary) TempChat.Memo() else Sensor.PrefsMemo(ctx) }
 
     /** [history] must already include the new user message as its last item (text only). [lastUser] may carry an image. */
     suspend fun run(
@@ -56,20 +59,31 @@ class Agent(private val ctx: Context) {
         val session = conversationId + if ((conv?.epoch ?: 0) > 0) ".${conv!!.epoch}" else ""
 
         val userTexts = history.filter { it.role == "user" }.map { it.content }
-        val offered = registry.all().filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || Caps.of(Catalog.models, s).research) }
-        val sensed = if (s.sensor && toolsState != Tri.No) Sensor.plan(Sensor.PrefsMemo(ctx), s, Catalog.models, conversationId, offered, userTexts, budget) else SensorPlan.None
-        val defs = if (toolsState != Tri.No) engine.planTools(offered, userTexts, budget, sensed.extra) else emptyList()
+        val capsNow = Caps.of(Catalog.models, s)
+        val skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
+        val offered = registry.all().filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || capsNow.research) && (it.name !in Caps.cardTools || (capsNow.tools && action == Action.Main)) && (it.name != SkillTool.NAME || skillsOn) }
+        val sensed = if (s.sensor && toolsState != Tri.No) Sensor.plan(memo, s, Catalog.models, conversationId, offered, userTexts, budget) else SensorPlan.None
+        val defs = if (toolsState != Tri.No) engine.planTools(offered, userTexts, budget, sensed.extra + Modes.extra(history)) else emptyList()
         val toolSpec = if (defs.isNotEmpty()) registry.spec(defs, budget.tier) else null
 
-        var sys = engine.system(conversationId, budget)
+        val skillBudget = SkillBudget.forCtx(budget.ctx)
+        val skillRepo = if (defs.any { it.name == SkillTool.NAME }) SkillRuntime.repo(ctx) else null
+        // The index is chosen once, from the first message, and frozen with the rest of the system prompt.
+        val skillBlock: suspend () -> String = { skillRepo?.let { SkillText.block(SkillText.select(it.pool(), userTexts.firstOrNull().orEmpty(), skillBudget)) }.orEmpty() }
+        var sys = engine.system(conversationId, budget, skillBlock)
         // Everything since the last summary, as it was. Nothing slides; the chat is compacted once, late.
-        fun window(c: Conversation?) = history.filter { (it.role == "user" || it.role == "assistant") && it.kind != "error" && (c == null || it.id <= 0 || it.id > c.summaryUpTo) }
+        fun window(c: Conversation?) = history.filter { replayable(it) && (c == null || it.id <= 0 || it.id > c.summaryUpTo) }
         var live = window(conv)
         fun est() = estTokens(sys) + (toolSpec?.let { estTokens(it.toString()) } ?: 0) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
         if (budget.overHardLimit(est()) && action != Action.Background) {
             runCatching { engine.compact(conversationId, budget) }
-            conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget); live = window(conv)
+            conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock); live = window(conv)
         }
+        val skillSes = SkillSessions.of(conversationId)
+        SkillSessions.sync(conversationId, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
+            m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } }, skillBudget)
+        SkillSessions.beginReply(conversationId)
+        skillSes.tracker.onUserMessage(userTexts.lastOrNull().orEmpty())
 
         val msgs = mutableListOf<JsonElement>()
         msgs += buildJsonObject { put("role", "system"); put("content", sys) }
@@ -78,11 +92,13 @@ class Agent(private val ctx: Context) {
         if (lastUser != null && msgs.isNotEmpty()) msgs[msgs.size - 1] = lastUser
         // Volatile context rides on the newest user message only, so the prefix before it never changes.
         if (msgs.size > 1) {
-            val tail = engine.tail(userTexts.lastOrNull().orEmpty(), sys)
+            val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
+            val tail = engine.tail(userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath))
             msgs[msgs.size - 1] = engine.withTail(msgs.last().jsonObject, tail)
         }
 
         val steps = mutableListOf<ToolStep>()
+        val cards = UiShow.Turn()
         var served: String? = null
         var sendTools = toolSpec
         var round = 0
@@ -127,6 +143,12 @@ class Agent(private val ctx: Context) {
                 if (def == null || !registry.enabled(def) || registry.perm(def) == "off") {
                     step = step.copy(status = "failed", result = "Tool is not available.")
                     result = "Error: that tool is not available."
+                } else if (def.name == UiShow.NAME) {
+                    // Answered here, not by run(): the card needs this turn's finished steps to decide its lamp.
+                    val o = cards.handle(c.args, steps.dropLast(1))
+                    result = o.result
+                    step = step.copy(status = "done", result = o.result)
+                    if (o.stored != null || o.fallback != null) emit(AgentEvent.Card(o.stored, o.fallback))
                 } else {
                     val args = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
                     if (args == null) {
@@ -153,7 +175,7 @@ class Agent(private val ctx: Context) {
                         } else {
                             step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                             result = try {
-                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }) { p, pr -> emit(AgentEvent.Image(p, pr)) })
+                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, conversationId, offered) { p, pr -> emit(AgentEvent.Image(p, pr)) })
                                 step = step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = r.take(400))
                                 if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                                 r
@@ -170,7 +192,10 @@ class Agent(private val ctx: Context) {
                 msgs += buildJsonObject { put("role", "tool"); put("tool_call_id", c.id); put("content", capResult(result, budget.toolResultChars)) }
             }
         }
-        firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, defs.size, budget.tier, System.currentTimeMillis(), if (sensed.extra.isNotEmpty()) "sensor" else "rules") }
+        if (!temporary) firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, defs.size, budget.tier, System.currentTimeMillis(), if (sensed.extra.isNotEmpty()) "sensor" else "rules") }
+        if (skillRepo != null) skillSes.tracker.onTurnEnd(steps.size, steps.any { it.status == "failed" }).forEach { d ->
+            runCatching { skillRepo.updateUse(d.useId) { it.copy(steps = d.steps, outcome = d.outcome, corrected = if (d.weak && it.corrected == "NONE") "WEAK" else it.corrected) } }
+        }
         emit(AgentEvent.Finished(served))
         // Past the threshold: compact after the answer is out, so nobody waits for it.
         if (action == Action.Main && budget.overCompactPoint(est())) ContextEngine.scope.launch { runCatching { engine.compact(conversationId, budget) } }

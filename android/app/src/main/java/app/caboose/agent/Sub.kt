@@ -125,7 +125,9 @@ object Delegate {
         // A worker must be able to call tools; if the small model cannot, it uses the chat's model.
         val model = if (Catalog.find(pick.model)?.let { Router.mayTool(it) } == false) env.model.ifBlank { s.chatModel } else pick.model
         val b = SubBudget.of(Budget.forCtx(Catalog.find(model)?.ctx ?: 0))
-        val tools = SubAgent.readOnly(Builtins.all, { env.prefs.value.toolPerm[it.name] ?: it.defaultPerm }, { env.prefs.value.toolOn[it.name] ?: true })
+        val tools = SubAgent.readOnly(TempChat.offer(Builtins.all, env.temporary), { env.prefs.value.toolPerm[it.name] ?: it.defaultPerm }, { env.prefs.value.toolOn[it.name] ?: true }) +
+            // Helpers read skills and never draft one. The variant checks each skill's tools again, so one that needs a mutating tool stays closed.
+            listOfNotNull(app.caboose.skills.SkillRuntime.helperDef.takeIf { !env.temporary && app.caboose.skills.SkillPrefs.get(env.ctx).on.value && Caps.of(Catalog.models, s).skills })
         val rh = Rh(s)
         val run = java.lang.Long.toString(System.nanoTime(), 36)
         val done = AtomicInteger(0)

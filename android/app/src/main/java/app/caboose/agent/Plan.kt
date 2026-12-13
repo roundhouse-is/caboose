@@ -6,9 +6,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val core = mapOf(
-    Tier.Minimal to listOf("web_search", "code_run", "memory_save"),
-    Tier.Compact to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search"),
-    Tier.Full to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search"),
+    Tier.Minimal to listOf("web_search", "code_run", "memory_save", UiShow.NAME),
+    Tier.Compact to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", UiShow.NAME, "skill"),
+    Tier.Full to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", UiShow.NAME, "skill"),
 )
 private val intents = listOf(
     "image_generate" to Regex("\\b(draw|drawing|image|picture|illustrat|render|logo|sketch|paint|wallpaper)", RegexOption.IGNORE_CASE),
@@ -27,6 +27,7 @@ private val intents = listOf(
     "browser_read" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in)\\b", RegexOption.IGNORE_CASE),
     "browser_click" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|click (on|the))\\b", RegexOption.IGNORE_CASE),
     "browser_type" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out))\\b", RegexOption.IGNORE_CASE),
+    "skill" to Regex("\\b(skills?|save this as|remember how|procedure|workflow)\\b", RegexOption.IGNORE_CASE),
 )
 
 private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map { it.value }.toSet()
@@ -54,7 +55,10 @@ fun ruleHits(all: List<ToolDef>, text: String): List<String> {
 fun planTools(all: List<ToolDef>, userTexts: List<String>, b: Budget, extra: Set<String> = emptySet()): List<ToolDef> {
     val present = all.map { it.name }.toSet()
     val ranked = linkedSetOf<String>()
-    core.getValue(b.tier).filter { it in present }.forEach { ranked += it }
+    val base = core.getValue(b.tier).filter { it in present }
+    // Where the cap leaves no room for it, skill takes the last core slot, but only for a first message that asks for it, so the choice stays fixed for the chat.
+    val skillFirst = "skill" in present && "skill" !in base && b.maxTools <= base.size && userTexts.firstOrNull()?.let { "skill" in ruleHits(all, it) } == true
+    if (skillFirst) { base.dropLast(1).forEach { ranked += it }; ranked += "skill"; ranked += base.last() } else base.forEach { ranked += it }
     extra.filter { it in present }.forEach { ranked += it }
     userTexts.forEach { t -> ruleHits(all, t).forEach { ranked += it } }
     val keep = ranked.take(b.maxTools).toSet()
@@ -64,7 +68,7 @@ fun planTools(all: List<ToolDef>, userTexts: List<String>, b: Budget, extra: Set
 private val clock = Regex("\\b(today|tonight|tomorrow|yesterday|now|current|currently|time|date|day|week|weekend|morning|evening|remind|alarm|timer|schedule|deadline|later|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d+ ?(am|pm|min|sec|hour))\\b", RegexOption.IGNORE_CASE)
 
 /** The volatile suffix for one user message: the time when the message is time-related, up to three memories it mentions. */
-fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false): String {
+fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = ""): String {
     val parts = mutableListOf<String>()
     if (clock.containsMatchIn(userText)) parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id
     val tw = words(userText)
@@ -73,7 +77,8 @@ fun buildTail(userText: String, system: String, memories: List<String>, now: Zon
         val hits = memories.filter { it !in system && (ranked || words(it).any { w -> w in tw }) }.take(3)
         if (hits.isNotEmpty()) parts += "Also known: " + hits.joinToString("; ") { it.take(160) }
     }
-    return if (parts.isEmpty()) "" else "\n\n[Background, do not mention unless asked. ${parts.joinToString(" ")}]"
+    val bg = if (parts.isEmpty()) "" else "\n\n[Background, do not mention unless asked. ${parts.joinToString(" ")}]"
+    return if (skillHint.isEmpty()) bg else "$bg\n\n$skillHint"
 }
 
 /** Appends [tail] to the first text part (or the plain string) of a user message; everything else is untouched. */

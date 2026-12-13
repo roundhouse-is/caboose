@@ -32,6 +32,14 @@ class CapsTest {
 
     @Test fun theGatedToolsAreResearchAndBrowser() = assertEquals(setOf("web_fetch", "delegate", "research", "browser_open", "browser_read", "browser_click", "browser_type"), Caps.researchTools)
 
+    @Test fun cardsAndModesFollowToolSupport() {
+        assertTrue(Caps.of(emptyList(), s).tools)
+        assertFalse(Caps.of(listOf(m("plain", tools = false), m("tts", modality = "speech")), s).tools)
+        assertTrue(Caps.of(listOf(m("plain", tools = false), m("good", tools = true)), s).tools)
+        assertEquals(setOf("ui_show"), Caps.cardTools)
+    }
+
+
     @After fun reset() { Catalog.models = emptyList() }
 
     @Test fun nothingIsHiddenBeforeTheListLoads() {

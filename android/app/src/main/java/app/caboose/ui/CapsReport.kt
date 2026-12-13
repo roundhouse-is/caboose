@@ -25,6 +25,7 @@ fun capsReport(models: List<RhModel>, caps: Caps): CapsReport {
         if (!caps.stt) add("dictation (no speech to text model)")
         if (!caps.tts) add("read aloud (no text to speech model)")
         if (!caps.live) add("Live voice (needs both speech models)")
+        if (!caps.skills) add("skills (needs a model that can use tools)")
     }
     return CapsReport(true, offers, hidden)
 }

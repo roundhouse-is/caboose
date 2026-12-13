@@ -19,29 +19,25 @@ import java.util.Locale
  *  - history is append-only; nothing slides. The chat is compacted once, late, into a summary
  *  - anything volatile (the time, memories that match this message) rides at the tail of the last user message
  */
-class ContextEngine(private val ctx: Context) {
-    private val dao = AppDb.get(ctx).dao()
+class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false) {
+    private val dao = db.dao()
     private val prefs = Prefs.get(ctx)
+    private val recall: Recall = if (temporary) NoRecall else object : Recall {
+        override suspend fun bundle() = MemHub.bundle(prefs.value)
+        override suspend fun matches(text: String) = MemHub.matches(prefs.value, text)
+        override suspend fun local() = dao.memoriesOnce().map { it.text }
+    }
 
     // ---- system prompt -------------------------------------------------------------------------
 
-    private fun template(tier: Tier): String = when (tier) {
-        Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. Save lasting facts about the user with memory_save."
-        else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their Roundhouse. " +
-            "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n" +
-            "You have tools. Use them when they help; never say an action is done unless a tool result says so. " +
-            "Phone actions (calendar, alarms, messages) open the system app and the user confirms there. " +
-            "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
-    }
-
-    private suspend fun freeze(b: Budget): String {
+    private suspend fun freeze(b: Budget, skillBlock: suspend () -> String): String {
         val s = prefs.value
         val now = ZonedDateTime.now()
         // With Mem on, its Working Memory is written once here and the local list is left out. If Mem is down, local memory is used.
-        val bundle = MemHub.bundle(s)
-        val mem = if (bundle != null) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
+        val bundle = recall.bundle()
+        val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
         return buildString {
-            append(template(b.tier)).append('\n')
+            append(template(b.tier, temporary)).append('\n')
             append("Chat started ").append(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))).append(" (").append(now.zone.id).append(").\n")
             if (s.instructions.isNotBlank()) append("\nUser instructions:\n").append(s.instructions.trim()).append('\n')
             if (bundle != null) append("\nWorking memory from the user's Nowledge Mem:\n").append(bundle.trim()).append('\n')
@@ -49,13 +45,15 @@ class ContextEngine(private val ctx: Context) {
                 append("\nKnown about the user:\n")
                 mem.forEach { append("- ").append(it.text.take(200)).append('\n') }
             }
+            // Last, so chats that differ only here still share the long head of the prompt.
+            skillBlock().takeIf { it.isNotEmpty() }?.let { append('\n').append(it).append('\n') }
         }.trimEnd()
     }
 
     /** The system message: the frozen text, plus the summary once the chat has been compacted. */
-    suspend fun system(convId: String, b: Budget): String {
+    suspend fun system(convId: String, b: Budget, skillBlock: suspend () -> String = { "" }): String {
         val c = dao.conversation(convId)
-        val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(b).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
+        val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(b, skillBlock).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
         val summary = c?.summary.orEmpty()
         return if (summary.isBlank()) frozen else "$frozen\n\nEarlier in this chat:\n$summary"
     }
@@ -69,10 +67,10 @@ class ContextEngine(private val ctx: Context) {
     // ---- tail ----------------------------------------------------------------------------------
 
     /** The volatile bits for this one message. Never written into the system prompt. */
-    suspend fun tail(userText: String, system: String): String {
+    suspend fun tail(userText: String, system: String, skillHint: String = ""): String {
         val s = prefs.value
-        return if (MemHub.active(s)) buildTail(userText, system, MemHub.matches(s, userText), ZonedDateTime.now(), ranked = true)
-        else buildTail(userText, system, dao.memoriesOnce().map { it.text }, ZonedDateTime.now())
+        return if (!temporary && MemHub.active(s)) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint)
+        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint)
     }
 
     fun withTail(msg: JsonObject, tail: String): JsonObject = app.caboose.agent.withTail(msg, tail)
@@ -82,7 +80,7 @@ class ContextEngine(private val ctx: Context) {
     /** Summarise everything but the last few messages into the chat's rolling summary. Runs on a small model, in the background lane. */
     suspend fun compact(convId: String, b: Budget) = lock.withLock {
         val c = dao.conversation(convId) ?: return
-        val msgs = dao.messagesOnce(convId).filter { it.id > c.summaryUpTo && (it.role == "user" || it.role == "assistant") && it.kind != "error" }
+        val msgs = dao.messagesOnce(convId).filter { it.id > c.summaryUpTo && replayable(it) }
         if (msgs.size <= b.keepLast + 2) return
         val cut = msgs.dropLast(b.keepLast)
         val transcript = cut.joinToString("\n") { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }
@@ -96,6 +94,18 @@ class ContextEngine(private val ctx: Context) {
     }
 
     companion object {
+        /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. */
+        fun template(tier: Tier, temporary: Boolean = false): String = when (tier) {
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so." +
+                if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
+            else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their Roundhouse. " +
+                "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n" +
+                "You have tools. Use them when they help; never say an action is done unless a tool result says so. " +
+                "Phone actions (calendar, alarms, messages) open the system app and the user confirms there. " +
+                if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
+                else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
+        }
+
         private val lock = Mutex()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

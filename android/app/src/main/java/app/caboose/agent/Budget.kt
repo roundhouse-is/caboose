@@ -37,11 +37,11 @@ data class Budget(
             val c = if (ctx <= 0) 8_192 else ctx
             val at = (practicalCap(c) * 0.7).toInt()
             val b = when {
-                c <= 8_192 -> Budget(Tier.Minimal, c, 3, at, 4, 1_500, 3, 1_024, 120, 3)
-                c <= 16_384 -> Budget(Tier.Minimal, c, 5, at, 6, 3_000, 8, 2_048, 160, 4)
+                c <= 8_192 -> Budget(Tier.Minimal, c, 4, at, 4, 1_500, 3, 1_024, 120, 3)
+                c <= 16_384 -> Budget(Tier.Minimal, c, 6, at, 6, 3_000, 8, 2_048, 160, 4)
                 c <= 32_768 -> Budget(Tier.Compact, c, 8, at, 8, 6_000, 20, 4_096, 200, 6)
-                c <= 131_072 -> Budget(Tier.Full, c, 10, at, 10, 12_000, 40, 8_192, 300, 6)
-                else -> Budget(Tier.Full, c, 10, at, 12, 16_000, 40, 16_384, 300, 6)
+                c <= 131_072 -> Budget(Tier.Full, c, 12, at, 10, 12_000, 40, 8_192, 300, 6)
+                else -> Budget(Tier.Full, c, 12, at, 12, 16_000, 40, 16_384, 300, 6)
             }
             return if (toolsUnknown) b.copy(maxTools = minOf(b.maxTools, 6)) else b
         }

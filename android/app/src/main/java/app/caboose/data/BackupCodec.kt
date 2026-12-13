@@ -30,6 +30,11 @@ data class BackupDoc(
     val theme: String, val instructions: String,
     val toolOn: Map<String, Boolean>, val toolPerm: Map<String, String>,
     val files: List<StoredFile> = emptyList(),
+    /** Skills travel with a backup; their usage log never does. [skillsIncluded] tells an older backup from one with no skills. */
+    val skillsIncluded: Boolean = false,
+    val skills: List<app.caboose.skills.SkillRow> = emptyList(),
+    val skillVersions: List<app.caboose.skills.SkillVersionRow> = emptyList(),
+    val skillFiles: List<app.caboose.skills.SkillFileRow> = emptyList(),
 )
 
 /**

@@ -38,6 +38,7 @@ class CabooseApp : Application() {
         super.onCreate()
         Notif.channels(this)
         Scheduler.scheduleBackup(this)
+        app.caboose.agent.TempChat.sweep(this)
     }
 }
 
@@ -115,11 +116,12 @@ class MainActivity : ComponentActivity() {
                     SetupScreen(app) { }
                 } else Column(Modifier.fillMaxSize()) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ChatScreen(chat, app) { nav.navigate("library") { launchSingleTop = true } } }
+                        composable("chat") { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { nav.navigate("library") { launchSingleTop = true } } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) { LibraryScreen(chat, onOpenChat = { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }, onSettings = { nav.navigate("settings") }) }
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://live" })) { LiveScreen(live) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://timetable" })) { TimetableScreen(app) }
-                        composable("tools") { ToolsScreen(app) { nav.navigate("settings") } }
+                        composable("tools") { ToolsScreen(app, { nav.navigate("settings") }, { nav.navigate("skills") }) }
+                        composable("skills") { SkillsScreen { nav.popBackStack() } }
                         composable("settings") { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) }
                     }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }

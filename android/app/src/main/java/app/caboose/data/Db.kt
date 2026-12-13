@@ -166,11 +166,14 @@ interface ChatDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class],
-    version = 3, exportSchema = false,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class,
+        app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
+        app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
+    version = 4, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
+    abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
@@ -187,8 +190,11 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         db.execSQL("CREATE TABLE IF NOT EXISTS `files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `path` TEXT NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `size` INTEGER NOT NULL, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)")
                     }
+                }, object : androidx.room.migration.Migration(3, 4) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.skills.SKILL_MIGRATION_3_4.forEach { db.execSQL(it) } }
                 })
-                .fallbackToDestructiveMigration().build().also { inst = it }
+                // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
+                .build().also { inst = it }
         }
     }
 }

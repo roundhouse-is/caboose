@@ -14,10 +14,14 @@ data class Caps(
     val vision: Boolean = true,
     /** web_fetch, delegate and research need a model that can call tools. */
     val research: Boolean = true,
+    /** Cards (ui_show), the Search and Phone modes and Research all ride on a model that may call tools. */
+    val tools: Boolean = true,
     /** A decision model exists, so the optional sensor can be offered. */
     val decision: Boolean = true,
     /** Message drafts need a text model that can follow a JSON reply format; a tool-capable text model qualifies. */
     val drafting: Boolean = true,
+    /** Skills need a model that can call tools: the skill tool is how the agent finds and loads one. */
+    val skills: Boolean = true,
 ) {
     /** Live needs to hear and to speak. */
     val live get() = stt && tts
@@ -25,6 +29,8 @@ data class Caps(
     companion object {
         /** Tools that exist only when [research] is true. */
         val researchTools = setOf("web_fetch", "delegate", "research") + app.caboose.browser.BrowserTools.names
+        /** Tools that exist only when [tools] is true. */
+        val cardTools = setOf(UiShow.NAME)
 
         fun of(models: List<RhModel>, s: Settings): Caps {
             if (models.isEmpty()) return Caps()
@@ -34,9 +40,11 @@ data class Caps(
                 stt = models.any { it.modality == "audio" },
                 tts = models.any { it.modality == "speech" },
                 research = models.any { Router.mayTool(it) },
+                tools = models.any { Router.mayTool(it) },
                 vision = Router.vision(main) != Tri.No || models.any { it.id == "vision" && it.modality == "text" },
                 decision = models.any { it.decision },
                 drafting = models.any { Router.mayTool(it) },
+                skills = models.any { Router.mayTool(it) },
             )
         }
     }

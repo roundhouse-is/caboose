@@ -38,3 +38,9 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, imageBase64: (Strin
             put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
         }
     }
+
+/**
+ * Which stored messages reach the model. Cards, memory chips and research jobs are role `system` and so never do:
+ * the reply text carries the meaning, and a card must not change the prompt. Audio-mode clips are not chat turns.
+ */
+fun replayable(m: Message) = (m.role == "user" || m.role == "assistant") && m.kind != "error" && m.kind != "audio"

@@ -53,7 +53,7 @@ internal fun PermTag(perm: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun ToolsScreen(app: AppVm, onSettings: () -> Unit) {
+fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
@@ -83,8 +83,11 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a server") { add = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            val caps by app.caps.collectAsStateWithLifecycle()
+            SkillsRow(caps, onSkills)
             Stencil("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-            Builtins.all.forEach { t ->
+            // The skill tool has its own row above.
+            Builtins.all.filter { it.name != "skill" }.forEach { t ->
                 val on = s.toolOn[t.name] ?: true
                 val perm = s.toolPerm[t.name] ?: t.defaultPerm
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

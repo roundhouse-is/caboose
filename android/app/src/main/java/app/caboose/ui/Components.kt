@@ -158,6 +158,13 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
         Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(24.dp))
     }
 
+/** An [IconBtn] with a second action on long press, also offered to screen readers under [longLabel]. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun IconBtnLong(icon: ImageVector, label: String, longLabel: String, onLongClick: () -> Unit, onClick: () -> Unit) =
+    Box(Modifier.size(48.dp).clip(CircleShape).focusRing(CircleShape).combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onLongClick, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(24.dp))
+    }
+
 @Composable fun Panel(modifier: Modifier = Modifier, border: Color = C.line, fill: Color = C.surface, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().clip(CardShape).background(fill).border(2.dp, border, CardShape), content = content)
 

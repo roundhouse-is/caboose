@@ -36,7 +36,13 @@ data class ToolStep(
 class ToolEnv(
     val ctx: Context, val db: AppDb, val prefs: Prefs, val onImage: suspend (String, String) -> Unit,
     val model: String = "", val progress: suspend (String) -> Unit = {},
-)
+    /** Set for a temporary chat: the folder its files go to, and that it keeps nothing. */
+    val temporary: Boolean = false, val tempDir: File? = null,
+    /** The conversation this call belongs to, and every tool the registry offers. Skills need both. */
+    val chat: String = "", val tools: List<ToolDef> = emptyList(),
+) {
+    fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
+}
 
 /** risk: read | local | phone | remote. perm: auto | ask | off. */
 class ToolDef(
@@ -164,7 +170,7 @@ object Builtins {
             obj("prompt" to "A detailed description of the image"), "remote", "auto", "Built in") { a, env ->
             val p = a.str("prompt")
             val bytes = Rh(env.prefs.value).image(env.prefs.value.imageModel, p)
-            val f = File(env.ctx.filesDir, "media").apply { mkdirs() }.resolve("img_${System.currentTimeMillis()}.png")
+            val f = env.mediaDir().resolve("img_${System.currentTimeMillis()}.png")
             f.writeBytes(bytes)
             env.onImage(f.absolutePath, p)
             "Image created and shown to the user."
@@ -226,7 +232,8 @@ object Builtins {
             withContext(Dispatchers.Main) { launch(env.ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
             "Opened $u"
         },
-        // Last on purpose: the tool block order must not change for chats that already carry the tools above.
+        // Before delegate and research, which stay last: the order of what a chat already carries must not move.
+        app.caboose.skills.SkillRuntime.def,
         ToolDef("delegate", "delegate", "Run 1 to 3 read-only helpers in parallel on separate tasks. Returns each short answer.",
             buildJsonObject {
                 put("type", "object")
@@ -241,19 +248,20 @@ object Builtins {
             }, "local", "auto", "Built in") { a, env -> Delegate.run(a, env) },
         ToolDef("research", "research", "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.",
             obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
+        // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
+        UiShow.def,
     ) + app.caboose.browser.BrowserTools.all
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
-class ToolRegistry(private val ctx: Context) {
-    private val db = AppDb.get(ctx)
+class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: File? = null) {
     private val prefs = Prefs.get(ctx)
     private val auth = McpAuth.get(ctx)
     private val clients = ConcurrentHashMap<Long, McpClient>()
     private val cache = ConcurrentHashMap<Long, List<McpTool>>()
-    val env get() = ToolEnv(ctx, db, prefs, { _, _ -> })
+    val env get() = ToolEnv(ctx, db, prefs, { _, _ -> }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", progress: suspend (String) -> Unit = {}, onImage: suspend (String, String) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress)
+    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), onImage: suspend (String, String) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools)
 
     fun client(s: McpServer) = clients.getOrPut(s.id) { McpClient(s.url, s.token, auth.bearer(s.url)) }
     fun forget(id: Long) { clients.remove(id); cache.remove(id) }
@@ -276,8 +284,8 @@ class ToolRegistry(private val ctx: Context) {
                 }
             }
         }
-        if (app.caboose.mem.MemHub.active(prefs.value)) list += MemTools.defs()
-        return list
+        if (TempChat.memActive(prefs.value, temporary)) list += MemTools.defs()
+        return TempChat.offer(list, temporary)
     }
 
     fun perm(t: ToolDef): String = prefs.value.toolPerm[t.name] ?: t.defaultPerm

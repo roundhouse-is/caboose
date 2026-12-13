@@ -79,6 +79,8 @@ object Research {
     suspend fun execute(
         s: Settings, question: String, chatModel: String, b: ResearchBudget = ResearchBudget(),
         progress: suspend (String) -> Unit = {},
+        /** The approved plan's queries. When given, the planning call is skipped. */
+        planned: List<String>? = null,
         search: suspend (String) -> List<Builtins.Hit> = Builtins::hits,
         fetch: suspend (String) -> Web.Page = Web::page,
     ): Report = coroutineScope {
@@ -95,7 +97,7 @@ object Research {
         var timedOut = false
 
         progress("Planning the search")
-        val queries = try {
+        val queries = if (!planned.isNullOrEmpty()) planned.map { it.trim().take(200) }.filter { it.length >= 3 }.distinct().take(b.maxQueries).ifEmpty { listOf(q) } else try {
             ResearchPlan.parse(rh.ask(small, PLAN, q, session, pick.intent, 300, tally), q)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { listOf(q) }
 
@@ -148,9 +150,9 @@ object Research {
     }
 
     /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. */
-    suspend fun run(ctx: Context, convId: String, question: String, model: String = "", progress: suspend (String) -> Unit = {}): Report {
+    suspend fun run(ctx: Context, convId: String, question: String, model: String = "", queries: List<String>? = null, progress: suspend (String) -> Unit = {}): Report {
         val s = Prefs.get(ctx).value
-        val r = execute(s, question, model, ResearchBudget(), progress)
+        val r = execute(s, question, model, ResearchBudget(), progress, queries)
         AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
         return r
     }

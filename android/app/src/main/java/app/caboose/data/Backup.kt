@@ -53,6 +53,7 @@ object Backup {
         _progress.value = 0
         try {
             val db = AppDb.get(ctx).dao()
+            val lib = app.caboose.skills.SkillRuntime.repo(ctx).snapshot()
             val doc = BackupDoc(
                 createdAt = System.currentTimeMillis(),
                 conversations = db.allConversations(), messages = db.allMessages(), memories = db.memoriesOnce(),
@@ -62,6 +63,7 @@ object Backup {
                 chatModel = s.chatModel, imageModel = s.imageModel, sttModel = s.sttModel, ttsModel = s.ttsModel, ttsVoice = s.ttsVoice,
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
+                skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
             )
             val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
@@ -88,6 +90,7 @@ object Backup {
         onStage(RestoreStage.Memories)
         dao.clearMemories()
         d.memories.forEach { dao.insert(it) }
+        if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
         d.automations.forEach { dao.insert(it) }

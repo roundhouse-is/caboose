@@ -18,8 +18,8 @@ class PlanTest {
         assertEquals(names(t), names(t))
     }
     @Test fun noIntentGivesOnlyTheCoreSet() {
-        assertEquals(listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search"), names(listOf("hello there")))
-        assertEquals(listOf("web_search", "code_run", "memory_save"), names(listOf("hello there"), tiny))
+        assertEquals(listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "ui_show"), names(listOf("hello there")))
+        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), names(listOf("hello there"), tiny))
     }
     @Test fun intentWordsAddTheirTool() {
         assertTrue("timer_set" in names(listOf("set a timer for 5 minutes")))
@@ -47,13 +47,13 @@ class PlanTest {
     }
     @Test fun tierCapsTheCount() {
         val all7 = listOf("draw a logo set an alarm a timer a meeting text mom open the website battery")
-        assertEquals(3, names(all7, tiny).size); assertEquals(8, names(all7, Budget.forCtx(32_768)).size)
-        assertEquals(10, names(all7, full).size)
+        assertEquals(4, names(all7, tiny).size); assertEquals(8, names(all7, Budget.forCtx(32_768)).size)
+        assertEquals(12, names(all7, full).size)
         assertEquals(6, names(all7, Budget.forCtx(131_072, toolsUnknown = true)).size)
     }
     @Test fun coreSurvivesTheCap() {
         val n = names(listOf("draw a logo set an alarm a timer"), tiny)
-        assertEquals(listOf("web_search", "code_run", "memory_save"), n)
+        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), n)
     }
     @Test fun remoteToolsJoinByKeywordOverlapAfterBuiltins() {
         val remote = tool("issue_list", group = "Forge", label = "List issues", description = "List open issues in a repository")
@@ -68,13 +68,13 @@ class PlanTest {
     @Test fun theHigherScoringRemoteToolWinsTheLastSlot() {
         val a = tool("a_one", "Srv", "alpha", "alpha")
         val b = tool("b_two", "Srv", "alpha", "alpha beta gamma")
-        val n = names(listOf("alpha beta gamma"), full.copy(maxTools = 6), tools = all + a + b)
+        val n = names(listOf("alpha beta gamma"), full.copy(maxTools = 7), tools = all + a + b)
         assertTrue("b_two" in n); assertFalse("a_one" in n)
     }
     @Test fun aLaterRemoteHitNeverDisplacesAnEarlierOne() {
         val a = tool("first_tool", "Srv", "zebra", "zebra")
         val b = tool("second_tool", "Srv", "giraffe", "giraffe giraffe giraffe giraffe")
-        val cap = tiny.copy(maxTools = 4)
+        val cap = tiny.copy(maxTools = 5)
         val one = names(listOf("zebra"), cap, all + a + b)
         val two = names(listOf("zebra", "giraffe giraffe giraffe giraffe"), cap, all + a + b)
         assertTrue("first_tool" in one); assertTrue(two.containsAll(one))

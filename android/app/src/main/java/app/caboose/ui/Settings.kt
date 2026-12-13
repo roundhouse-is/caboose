@@ -165,6 +165,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
                 BrowserSettings()
                 ScreenLane.SettingsRow()
             }
+            SkillsSettings(caps)
 
             Section("Look") { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
 

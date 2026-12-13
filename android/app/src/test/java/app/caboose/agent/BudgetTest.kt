@@ -11,7 +11,7 @@ class BudgetTest {
     }
     @Test fun capNeverExceedsTheWindow() = assertEquals(4_000, Budget.practicalCap(4_000))
     @Test fun maxToolsByWindow() {
-        assertEquals(listOf(3, 5, 8, 10, 10), listOf(8_192, 16_384, 32_768, 131_072, 500_000).map { Budget.forCtx(it).maxTools })
+        assertEquals(listOf(4, 6, 8, 12, 12), listOf(8_192, 16_384, 32_768, 131_072, 500_000).map { Budget.forCtx(it).maxTools })
     }
     @Test fun tierByWindow() {
         assertEquals(Tier.Minimal, Budget.forCtx(16_384).tier); assertEquals(Tier.Compact, Budget.forCtx(32_768).tier)
@@ -20,7 +20,7 @@ class BudgetTest {
     @Test fun unknownWindowIsTreatedAsSmall() = assertEquals(Budget.forCtx(8_192), Budget.forCtx(0).copy(ctx = 8_192))
     @Test fun unknownToolSupportCapsAtSix() {
         assertEquals(6, Budget.forCtx(131_072, toolsUnknown = true).maxTools)
-        assertEquals(3, Budget.forCtx(8_192, toolsUnknown = true).maxTools)
+        assertEquals(4, Budget.forCtx(8_192, toolsUnknown = true).maxTools)
     }
     @Test fun compactPointIsSeventyPercentOfPracticalCap() {
         assertEquals(44_800, Budget.forCtx(131_072).compactAt); assertEquals(4_200, Budget.forCtx(8_192).compactAt)

@@ -11,6 +11,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.draw.alpha
 import app.caboose.agent.Tri
+import app.caboose.agent.Modes
+import app.caboose.agent.UiShow
+import app.caboose.audio.AudioStore
 import app.caboose.agent.Telemetry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
@@ -73,7 +76,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.ToolStep
+import app.caboose.skills.SkillPrefs
 import app.caboose.data.Message
+import app.caboose.agent.ResearchJob
 import app.caboose.net.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -174,10 +179,12 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
 }
 
 @Composable
-private fun MessageActions(m: Message, vm: ChatVm, canSpeak: Boolean, speaking: Boolean, assistant: Boolean) {
+private fun MessageActions(m: Message, vm: ChatVm, canSpeak: Boolean, speaking: Boolean, assistant: Boolean, skills: Boolean = false) {
     val clip = LocalClipboardManager.current
     val text = splitDocs(m.content).first
     val mem by vm.prefs.flow.collectAsStateWithLifecycle()
+    // Pinning and saving a decision both write to memory, so a temporary chat does not offer them.
+    val temporary by vm.temporary.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -186,15 +193,16 @@ private fun MessageActions(m: Message, vm: ChatVm, canSpeak: Boolean, speaking: 
         IconBtn(Ic.Copy, "Copy", C.text3) { clip.setText(AnnotatedString(text)) }
         if (assistant && m.kind == "text" && canSpeak) IconBtn(Ic.Speaker, if (speaking) "Stop reading" else "Read aloud", if (speaking) C.accentText else C.text3) { vm.speak(m) }
         if (assistant) IconBtn(Ic.Refresh, "Regenerate from here", C.text3) { vm.regenerateFrom(m) }
-        if (m.kind != "error") IconBtn(Ic.Pin, "Pin to memory", C.text3) { vm.saveToMemory(m) }
-        if (assistant && m.kind == "text" && MemHub.active(mem)) TextAction("Save as decision", C.text3) { sheet = true }
+        if (m.kind != "error" && !temporary) IconBtn(Ic.Pin, "Pin to memory", C.text3) { vm.saveToMemory(m) }
+        if (assistant && m.kind == "text" && !temporary && MemHub.active(mem)) TextAction("Save as decision", C.text3) { sheet = true }
+        if (assistant && skills && !temporary && m.kind == "text") TextAction("Save as skill", C.text3) { vm.send("Save this as a skill.", emptyList(), "Text") }
     }
     if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = false }, { failed = true })
     if (receipt != null || failed) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = false }
 }
 
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, vm: ChatVm, speaking: Boolean, canSpeak: Boolean, onImage: (String) -> Unit) {
+private fun AssistantRow(m: Message, last: Boolean, vm: ChatVm, speaking: Boolean, canSpeak: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, onImage: (String) -> Unit) {
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ArchMark(30.dp)
@@ -212,10 +220,12 @@ private fun AssistantRow(m: Message, last: Boolean, vm: ChatVm, speaking: Boolea
                 else -> {
                     StepsView(steps)
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied") ({ vm.askAgain(m, st) }) else null) }
+                    if (skills) SkillChat(steps, onSkills)
                     if (m.content.isNotBlank()) Markdown(m.content)
+                    if (skills && last) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") }
                 }
             }
-            MessageActions(m, vm, canSpeak, speaking, assistant = true)
+            MessageActions(m, vm, canSpeak, speaking, assistant = true, skills = skills)
         }
     }
 }
@@ -252,7 +262,7 @@ private fun MemoryChip(m: Message, onUndo: () -> Unit) {
 }
 
 @Composable
-fun ImageDialog(path: String, onClose: () -> Unit) {
+fun ImageDialog(path: String, canSave: Boolean = true, onClose: () -> Unit) {
     val ctx = LocalContext.current
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding()) {
@@ -260,7 +270,7 @@ fun ImageDialog(path: String, onClose: () -> Unit) {
                 IconBtn(Ic.Close, "Close", Color.White, onClose)
                 Row {
                     TextAction("Share", Color.White) { shareImage(ctx, path) }
-                    TextAction("Save", Color.White) { saveImage(ctx, path) }
+                    if (canSave) TextAction("Save", Color.White) { saveImage(ctx, path) }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { FileImage(path, Modifier.fillMaxWidth(), 2048) }
@@ -340,7 +350,7 @@ private val suggestions = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
+fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onLibrary: () -> Unit) {
     val ctx = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -351,11 +361,24 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
     val recording by vm.recording.collectAsStateWithLifecycle()
     val transcribing by vm.transcribing.collectAsStateWithLifecycle()
     val convId by vm.convId.collectAsStateWithLifecycle()
+    val temporary by vm.temporary.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf("Text") }
     val caps by app.caps.collectAsStateWithLifecycle()
+    val skillsOn = caps.skills && SkillPrefs.get(ctx).on.collectAsStateWithLifecycle().value
     val linkNote by app.linkNote.collectAsStateWithLifecycle()
-    LaunchedEffect(caps.image) { if (!caps.image && mode == "Image") mode = "Text" }
+    // A mode whose backing model has gone away is dropped, so nothing is left selected that can only fail.
+    val toolOn = { n: String -> s.toolOn[n] != false && s.toolPerm[n] != "off" }
+    val canSearch = caps.tools && toolOn("web_search")
+    val canPhone = caps.tools && Modes.phoneTools.any(toolOn)
+    LaunchedEffect(caps.image, caps.tts, canSearch, canPhone, caps.research) {
+        if ((!caps.image && mode == "Image") || (!caps.tts && mode == "Audio") || (!canSearch && mode == "Search") || (!canPhone && mode == "Phone") || (!caps.research && mode == "Research")) mode = "Text"
+    }
+    // Research runs as a background job with its own notifications and saved report, which a temporary chat cannot have.
+    LaunchedEffect(temporary) { if (temporary && mode == "Research") mode = "Text" }
+    val making by vm.making.collectAsStateWithLifecycle()
+    val picks = remember(messages) { messages.filter { it.role == "user" }.mapNotNull { UiShow.picksOf(it.mediaPath) }.toMap() }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var attach by remember { mutableStateOf<List<Attachment>>(emptyList()) }
     var showAttach by remember { mutableStateOf(false) }
     var camUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -412,14 +435,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(C.bg)) {
     Column(Modifier.fillMaxSize().imePadding()) {
-        ScreenBar(title, leading = { IconBtn(Ic.Menu, "Conversations", onClick = onLibrary) }) {
+        ScreenBar(if (temporary) "Temporary" else title, leading = { IconBtn(Ic.Menu, "Conversations", onClick = onLibrary) }) {
             Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, C.line, PillShape).focusRing().clickable { showModels = true }.padding(horizontal = 12.dp).semantics { contentDescription = "Model $modelLabel" + (if (modelLabel != shownModel) ", $shownModel" else "") + ". Change." },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Lamp(when (link) { Link.Ok -> C.green; Link.Checking, Link.Unknown -> C.amber; else -> C.accent })
                 Text(modelLabel, style = T.monoB.copy(fontSize = 12.sp), maxLines = 1, color = C.text, modifier = Modifier.widthIn(max = 96.dp))
             }
-            IconBtn(Ic.Plus, "New chat") { vm.newChat(); input = ""; attach = emptyList() }
+            if (skillsOn && !temporary && messages.size >= 2) IconBtn(Ic.Tool, "Save chat as skill") { vm.send("Save the steps of this chat as a skill.", emptyList(), "Text") }
+            IconBtnLong(Ic.Plus, "New chat", "New temporary chat", { vm.newTemporaryChat(); input = ""; attach = emptyList(); mode = "Text" }) { vm.newChat(); input = ""; attach = emptyList() }
         }
+        if (temporary) TemporaryNote()
         if (link == Link.Down || link == Link.Refused) {
             Row(Modifier.fillMaxWidth().background(C.accent.copy(alpha = 0.14f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.accent); Text(linkNote.ifBlank { "Roundhouse is unreachable." }, style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Retry") { app.refresh() }
@@ -432,9 +457,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
                 Spacer(Modifier.height(18.dp))
                 Display("What are we working on?", 40)
                 Spacer(Modifier.height(20.dp))
-                WorkingMemoryCard(app.prefs, s) { line -> input = "> $line\n" }
+                // The card reads Nowledge Mem, which a temporary chat never does.
+                if (!temporary) WorkingMemoryCard(app.prefs, s) { line -> input = "> $line\n" }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    suggestions.filter { caps.image || !it.startsWith("Draw") }.forEach { sg -> Chip(sg, false) { if (sg.startsWith("Draw")) mode = "Image"; vm.send(sg, emptyList(), if (sg.startsWith("Draw")) "Image" else "Text") } }
+                    suggestions.filter { (caps.image || !it.startsWith("Draw")) && !(temporary && it.startsWith("Remind me")) }.forEach { sg -> Chip(sg, false) { if (sg.startsWith("Draw")) mode = "Image"; vm.send(sg, emptyList(), if (sg.startsWith("Draw")) "Image" else "Text") } }
+                }
+                if (!temporary) {
+                    Spacer(Modifier.height(16.dp))
+                    TextAction("Start a temporary chat") { vm.newTemporaryChat(); input = ""; attach = emptyList(); mode = "Text" }
                 }
             }
         } else {
@@ -443,8 +473,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
                 items(messages, key = { it.id }) { m ->
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
+                        m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy) { vm.pickCard(m, it) }
+                        m.kind == ResearchJob.KIND -> ResearchCard(m, onAnswer = { vm.answerResearch(m, it) }, onEdit = { vm.editResearch(m, it) }, onStart = {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            vm.startResearch(m)
+                        }, onCancel = { vm.cancelResearch(m) })
+                        m.kind == "audio" -> AudioRow(m, m.id in making) { vm.remakeAudio(m) }
                         m.role == "user" -> UserRow(m, vm) { viewImage = it }
-                        else -> AssistantRow(m, last = m.id == lastAssistant && !busy, vm = vm, speaking = speaking == m.id, canSpeak = caps.tts) { viewImage = it }
+                        else -> AssistantRow(m, last = m.id == lastAssistant && !busy, vm = vm, speaking = speaking == m.id, canSpeak = caps.tts, skills = skillsOn, onSkills = onSkills) { viewImage = it }
                     }
                 }
                 live?.let { lt ->
@@ -469,10 +505,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Rule(color = C.line)
-            if (caps.image || caps.tts) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (caps.image || caps.tts || canSearch || canPhone || (caps.research && !temporary)) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Text", mode == "Text") { mode = "Text" }
                 if (caps.image) Chip("Image", mode == "Image") { mode = "Image" }
                 Chip(if (s.autoMode) "Auto on" else "Auto off", s.autoMode) { app.prefs.update { it.copy(autoMode = !it.autoMode) } }
+                if (caps.tts) Chip("Audio", mode == "Audio") { mode = "Audio" }
+                if (canSearch) Chip("Search", mode == "Search") { mode = "Search" }
+                if (canPhone) Chip("Phone", mode == "Phone") { mode = "Phone" }
+                if (caps.research && !temporary) Chip("Research", mode == "Research") { mode = "Research" }
                 if (caps.tts) Chip(if (s.speakReplies) "Voice on" else "Voice off", s.speakReplies) { app.prefs.update { it.copy(speakReplies = !it.speakReplies) } }
             }
             if (attach.isNotEmpty()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -484,11 +524,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
                     IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                 }
             }
+            if (mode == "Audio" && input.length > AudioStore.MAX_CHARS) Text("Too long for one clip. Split it.", style = T.small, color = C.accentText, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.line, RoundedCornerShape(28.dp)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 if (attach.size < MAX_ATTACH) IconBtn(Ic.Plus, "Attach") { showAttach = true } else Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    if (input.isEmpty()) Text(when { recording -> "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" -> "Describe an image"; else -> "Message Caboose" }, style = T.body, color = C.text3)
+                    if (input.isEmpty()) Text(when { recording -> "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; else -> "Message Caboose" }, style = T.body, color = C.text3)
                     BasicTextField(input, { input = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default), modifier = Modifier.fillMaxWidth().focusRequester(typeHere).semantics { contentDescription = "Message" })
                 }
@@ -501,9 +542,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
                         else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (recording) Ic.Stop else Ic.Mic), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (recording) C.onAccent else C.text), modifier = Modifier.size(24.dp))
                     }
                 } else {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(C.accent).focusRing(CircleShape).clickable(role = Role.Button) {
-                        if (busy) vm.cancel() else { vm.send(input, attach, mode); input = ""; attach = emptyList(); kb?.hide() }
-                    }.semantics { contentDescription = if (busy) "Stop" else "Send" }, contentAlignment = Alignment.Center) {
+                    val tooLong = mode == "Audio" && input.length > AudioStore.MAX_CHARS
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(if (tooLong) C.line else C.accent).focusRing(CircleShape).clickable(enabled = busy || !tooLong, role = Role.Button) {
+                        if (busy) vm.cancel() else {
+                            // Research and Audio never call the chat model; every mode is one-shot.
+                            when (mode) { "Research" -> vm.planResearch(input); "Audio" -> vm.makeAudio(input); else -> vm.send(input, attach, mode) }
+                            input = ""; attach = emptyList(); mode = "Text"; kb?.hide()
+                        }
+                    }.semantics { contentDescription = if (busy) "Stop" else if (mode == "Research") "Plan research" else "Send" }, contentAlignment = Alignment.Center) {
                         Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy) Ic.Stop else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.onAccent), modifier = Modifier.size(22.dp))
                     }
                 }
@@ -520,7 +566,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
                 AttachRow(Ic.Image, "Photo") { showAttach = false; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 AttachRow(Ic.Cam, "Camera") {
                     showAttach = false
-                    val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("cam_${System.nanoTime()}.jpg")
+                    val f = vm.cameraFile()
                     val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
                     camUri = u.toString(); takePhoto.launch(u)
                 }
@@ -529,7 +575,17 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onLibrary: () -> Unit) {
         }
     }
     if (showModels) ModelSheet(app, vm) { showModels = false }
-    viewImage?.let { ImageDialog(it) { viewImage = null } }
+    viewImage?.let { ImageDialog(it, canSave = !temporary) { viewImage = null } }
+}
+
+/** Shown for as long as a temporary chat is open. It says what is and is not kept, in one place the user cannot miss. */
+@Composable
+private fun TemporaryNote() {
+    Row(Modifier.fillMaxWidth().background(C.surface2).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(C.amber)
+        Text("Temporary chat. Nothing is saved or synced, and it is gone when you close the app or start another chat.", style = T.small, color = C.text, modifier = Modifier.weight(1f))
+    }
 }
 
 @Composable private fun AttachRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
