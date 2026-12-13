@@ -125,9 +125,10 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 }
 
 /// How much of a text the voice can take now, or 0 to wait for more. While an answer is still coming in, a full stop at its end says
-/// nothing yet: the next piece may make "1." into "1.6 million".
+/// nothing yet: the next piece may make "1." into "1.6 million". "1." at the start of a line is a list item, and a Chinese or Japanese
+/// stop has no space after it.
 nonisolated func breath(_ text: String, done: Bool) -> Int {
-    if let r = text.range(of: #"[.!?…]+["')\]*_]*\s|\n"#, options: .regularExpression) { return text.distance(from: text.startIndex, to: r.upperBound) }
+    if let r = text.range(of: #"(?<!^\s{0,8}\d{1,3})[.!?…]+["')\]*_]*\s|[。！？]["')\]*_」』]*|\n"#, options: .regularExpression) { return text.distance(from: text.startIndex, to: r.upperBound) }
     if text.count > 220 {
         let at = text.prefix(220).lastIndex(of: " ").map { text.distance(from: text.startIndex, to: $0) } ?? 0
         return at > 40 ? at : 220
@@ -135,14 +136,10 @@ nonisolated func breath(_ text: String, done: Bool) -> Int {
     return done && !text.allSatisfy(\.isWhitespace) ? text.count : 0
 }
 
-/// The words of an answer without the marks and addresses that are only for the eye.
-nonisolated func spoken(_ text: String) -> String {
-    text.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-        .replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
-        .replacingOccurrences(of: "[*`#>_|]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
-}
+/// The words of an answer without the marks that are only for the eye, for the caption while it comes in.
+nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of: "[*`#>_]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines) }
 
-/// Reads an answer aloud, a sentence at a time, so the first words do not wait for the last.
+/// Reads an answer aloud, a part at a time, so the first words do not wait for the last.
 @Observable final class ReadAloud {
     private(set) var reading: UUID?
     private(set) var fault: String?
@@ -154,22 +151,13 @@ nonisolated func spoken(_ text: String) -> String {
         stop()
         guard !same else { return }
         reading = e.id; fault = nil
-        let text = e.text
+        let text = e.text, voice = app.voice, speaker = speaker
         work = Task {
             do {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
-                var rest = text
-                while !rest.isEmpty {
-                    let n = breath(rest, done: true)
-                    guard n > 0 else { break }
-                    let words = spoken(String(rest.prefix(n)))
-                    rest = String(rest.dropFirst(n))
-                    guard words.count > 1 else { continue }
-                    let sound = try await app.server.speech(words, model: app.model(.speak), voice: app.voice)
-                    try await speaker.play(sound.pcm, rate: sound.rate)
-                }
-            } catch is CancellationError { return } catch { fault = "Could not read this aloud. \(error.localizedDescription)" }
+                try await Speech.read(text, voice: voice, ask: { try await app.server.speech($0, model: app.model(.speak), voice: voice) }) { try await speaker.play($0.pcm, rate: $0.rate) }
+            } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
             reading = nil
         }
     }

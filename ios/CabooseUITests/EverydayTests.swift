@@ -17,15 +17,27 @@ final class EverydayTests: ScreenTest {
     }
 
     func testAnAnswerIsReadAloud() {
-        server.add(.words("One sentence. Another one. A third to read."))
+        server.add(.words("""
+        ## Before you leave
+        - **Passport and tickets** go in the small pocket at the front of the bag where you can reach them without taking everything else out
+        - **Charger and cable** belong next to them because the train has a socket under every seat and the station has none at all
+        - **Water**
+
+        Find the platform on the big board above the stairs and remember that it can change until ten minutes before the train leaves and that the train then stands at the far end of the station where nobody hears the loudspeaker.
+        """))
         open()
         say("Talk")
-        seen("Another one")
+        seen("loudspeaker")
+        // The sound of the stand-in is over before a test can look, so it waits until the button was seen.
+        server.hold("/v1/audio/speech")
         app.buttons["Read aloud"].tap()
         XCTAssert(app.buttons["Stop reading"].waitForExistence(timeout: 5))
+        server.release("/v1/audio/speech")
         XCTAssert(app.buttons["Read aloud"].waitForExistence(timeout: 20))
-        XCTAssertEqual(server.paths.count { $0 == "/v1/audio/speech" }, 3)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Could not read'")).firstMatch.exists)
+        let said = server.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input)
+        XCTAssert(said.count > 1 && said[0].hasPrefix("Before you leave.\nPassport and tickets go") && said.last!.hasSuffix("hears the loudspeaker."), "\(said)")
+        XCTAssert(said.joined(separator: " ").contains("Water.\nFind") || said.joined(separator: " ").contains("Water. Find"), "\(said)")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'could not read'")).firstMatch.exists)
     }
 
     /// iOS asks when an answer needs the calendar and not before, and one calendar can be left out.

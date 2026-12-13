@@ -82,9 +82,10 @@ struct PromptTests {
         #expect(list.roundhouse && list.kinds)
         #expect(list.models(for: .images).map(\.id) == ["paint"] && list.models(for: .hear).map(\.id) == ["hear"] && list.models(for: .speak).map(\.id) == ["speak"])
         let auto = try #require(list.models.first { $0.id == "auto" })
-        #expect(auto.window == 60_000 && auto.vision && auto.tools == nil && auto.alias)
+        #expect(auto.window == 60_000 && auto.vision == true && auto.tools == nil && auto.alias)
         #expect(list.models.first { $0.id == "plain-notools" }?.tools == false)
-        #expect(Caps.of(list, chatModel: "plain-notools") == Caps(images: true, hear: true, speak: true, vision: false, tools: false))
+        #expect(list.models.first { $0.id == "mystery" }?.vision == nil && Caps.of(list, chatModel: "mystery").vision && Caps.of(ModelList(models: [ServerModel(id: "a")]), chatModel: "a").vision, "not known is not a no")
+        #expect(Caps.of(list, chatModel: "plain-notools") == Caps(images: true, hear: true, speak: true, vision: false, tools: false, visionKnown: true))
         #expect(Caps.of(nil, chatModel: "auto") == Caps(), "a list that has not loaded hides nothing")
         #expect(ModelList.parse(Data("<html>".utf8)) == nil)
     }
@@ -160,7 +161,7 @@ struct SpeechTests {
         #expect(breath("It is 1.", done: false) == 0)
         #expect(breath("It is 1.", done: true) == 8)
         #expect(breath(String(repeating: "word ", count: 60), done: false) == 219)
-        #expect(spoken("See **[the page](https://a.example)** at https://b.example now") == "See the page at  now")
+        #expect(breath("1. Go on", done: false) == 0 && breath("今天很好。明天", done: false) == 5)
     }
     /// The microphone hands its sound over on a thread of its own.
     @Test func theMicrophoneIsConvertedOffTheMainThread() async throws {

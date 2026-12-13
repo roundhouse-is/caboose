@@ -57,7 +57,7 @@ struct LookTests {
         let page = try StandIn(models: "<html>"), bare = try StandIn(models: #"{"data":[]}"#)
         #expect(await Server(url: page.url, key: "").look() == .notAServer)
         #expect(await Server(url: bare.url, key: "").look() == .empty)
-        #expect(await Server(url: "http://127.0.0.1:1", key: "").look() == .noAnswer)
+        #expect(await Server(url: "http://127.0.0.1:1", key: "").look() == .shut)
     }
 }
 
@@ -66,6 +66,33 @@ struct LookTests {
     private func until(_ what: () -> Bool) async throws {
         for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
         Issue.record("waited too long")
+    }
+
+    /// The words of PhotoRefusalTest on Android and of the recorded answers in `servers/*/error-photo.json`.
+    @Test func aRefusalOfAPhotoIsToldFromOtherFaults() {
+        for (code, said) in [(500, "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"), (400, "this model does not support image input"), (404, "No endpoints found that support image input")] {
+            #expect(PhotoRefusal.told(.refused(code, said)))
+        }
+        for said in ["Unsupported image format: webp is not supported", "The image is too large and not supported", "invalid image input", "tools are not supported by this model", "Server error 500"] { #expect(!PhotoRefusal.told(.refused(400, said))) }
+        #expect(!PhotoRefusal.told(.refused(429, "image input is not supported")), "a limit is not about the model")
+    }
+    @Test func aModelThatTakesNoPhotosIsRememberedAndTheChatGoesOn() async throws {
+        let no = StandIn.Reply.json(400, #"{"error":{"message":"this model does not support image input"}}"#)
+        let s = try StandIn(no, .words("Without it."), no, .words("Again without.")), defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: defaults)
+        try a.connect(url: s.url, key: "", list: ModelList(models: [ServerModel(id: "m"), ServerModel(id: "other")], url: s.url), chatModel: "m")
+        #expect(a.caps.vision, "the list does not say")
+        let c = ChatModel(a)
+        c.photo = Data([1, 2, 3]); c.send(); await c.wait()
+        #expect(s.chats.count == 1 && s.chats[0].body.contains("image_url") && c.entries.last?.kind == .fault && c.entries.last?.text.hasPrefix("This model could not read the photo.") == true)
+        #expect(!a.caps.vision && AppModel(store: a.store, defaults: defaults).caps.vision == false, "also after a restart")
+        c.submit("Then without it."); await c.wait()
+        #expect(s.chats.count == 2 && !s.chats[1].body.contains("image_url") && c.entries.last?.text == "Without it.")
+        // Another model is asked anew. The photo is an older one now, so the turn goes on without it.
+        a.settings.models[Job.chat.rawValue] = "other"
+        #expect(a.caps.vision)
+        c.submit("And you?"); await c.wait()
+        #expect(s.chats.count == 4 && s.chats[2].body.contains("image_url") && !s.chats[3].body.contains("image_url") && c.entries.last?.text == "Again without." && !a.caps.vision)
     }
 
     @Test func theFrontOfThePromptStaysTheSameFromTurnToTurn() async throws {

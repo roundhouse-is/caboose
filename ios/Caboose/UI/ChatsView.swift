@@ -47,6 +47,7 @@ struct ChatsView: View {
         }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
+        .onChange(of: router.granted) { settings = false }
         .safeAreaInset(edge: .bottom) {
             if router.deleted != nil {
                 HStack { Text("Chat deleted.").voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo") { router.undoDelete() }.buttonStyle(WordButton(color: Ink.ground)) }

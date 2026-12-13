@@ -18,6 +18,8 @@ import SwiftUI
     private let microphone = Microphone(), speaker = Speaker()
     private var loop: Task<Void, Never>?
     private var ear: Task<Data?, Error>?
+    /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
+    private var thinksAloud = false
     var level: Double { max(microphone.level, speaker.level) }
 
     init(_ chat: ChatModel) { self.chat = chat }
@@ -30,7 +32,7 @@ import SwiftUI
 
     func end() {
         loop?.cancel(); ear?.cancel()
-        chat.heard = nil
+        chat.heard = nil; chat.unheard = nil
         chat.resolve(.stopped); chat.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -70,37 +72,24 @@ import SwiftUI
 
     /// Speaks sentence by sentence while the answer is still coming.
     private func turn(_ text: String) async {
-        let (sentences, queue) = AsyncStream<String>.makeStream()
-        var rest = ""
-        func cutSentences(done: Bool) {
-            while case let n = breath(rest, done: done), n > 0 {
-                let words = spoken(String(rest.prefix(n)))
-                rest = String(rest.dropFirst(n))
-                if words.count > 1 { queue.yield(words) }
-            }
-        }
-        chat.heard = { rest += $0; cutSentences(done: false) }
-        let voice = Task {
-            for await words in sentences {
-                do {
-                    let sound = try await chat.app.server.speech(words, model: chat.app.model(.speak), voice: chat.app.voice)
-                    phase = .speaking; caption = words
-                    try await speaker.play(sound.pcm, rate: sound.rate)
-                } catch {
-                    // One failure is told and ends the speech of this turn. The answer is on the screen.
-                    if !Task.isCancelled { caption = ""; problem = "Could not speak the answer. \(error.localizedDescription)" }
-                    return
-                }
-            }
+        let name = chat.app.voice
+        let voice = LiveVoice(SpeechMaker(voice: name) { [app = chat.app] in try await app.server.speech($0, model: app.model(.speak), voice: name) }) { [unowned self] words, sound in
+            phase = .speaking; caption = words
+            try await speaker.play(sound.pcm, rate: sound.rate)
+        } failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }
+        voice.patient = thinksAloud
+        chat.heard = { voice.add($0) }
+        chat.unheard = { [unowned self] in
+            thinksAloud = true; voice.patient = true
+            voice.unsay(); caption = ""; phase = .thinking
         }
         chat.submit(text)
         turns += 1
         await withTaskCancellationHandler {
             await chat.wait()
-            chat.heard = nil
-            cutSentences(done: true); queue.finish()
+            chat.heard = nil; chat.unheard = nil
             if let last = chat.entries.last, last.kind == .fault { problem = last.text }
-            await voice.value
-        } onCancel: { voice.cancel() }
+            await voice.end()
+        } onCancel: { Task { @MainActor in voice.stop() } }
     }
 }

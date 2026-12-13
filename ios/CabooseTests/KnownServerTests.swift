@@ -1,0 +1,57 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class Here {}
+/// A file under `servers/`, the recorded answers that both apps are held to.
+nonisolated func served(_ name: String) throws -> String { try String(contentsOf: servers().appending(path: name), encoding: .utf8) }
+nonisolated func servers() throws -> URL { try #require(Bundle(for: Here.self).url(forResource: "servers", withExtension: nil)) }
+
+/// One folder per server: what it sends, and in `expect.json` what Caboose must conclude. A new quirk is one new folder.
+struct KnownServerTests {
+    private func list(_ name: String) throws -> ModelList { try #require(ModelList.parse(Data(served("\(name)/models.json").utf8), url: "http://x")) }
+
+    @Test func everyListIsReadAsItsServerMeansIt() throws {
+        let folders = try FileManager.default.contentsOfDirectory(atPath: servers().path).sorted()
+        #expect(folders.count >= 15)
+        for d in folders {
+            let want = try #require(JSON.parse(served("\(d)/expect.json"))), got = try list(d)
+            #expect(got.kinds == (want["state"]?.text == "Full") && !got.roundhouse, "\(d)")
+            let rows = (want["models"]?.items ?? []).map { o in
+                ServerModel(id: o["id"]?.text ?? "", kind: o["kind"]?.text ?? "", window: o["ctx"]?.count ?? -1, tools: o["tools"]?.flag, vision: o["photos"]?.flag, loaded: o["loaded"]?.flag)
+            }
+            #expect(rows.count == got.models.count, "\(d)")
+            for (w, g) in zip(rows, got.models) {
+                var g = g
+                g.decision = false; g.voices = nil
+                #expect(g == w, "\(d)")
+            }
+        }
+    }
+    @Test func onlyAJobWhosePathIsThereIsOffered() throws {
+        let l = try list("openrouter")
+        #expect(l.models(for: .chat).map(\.id) == ["google/gemini-nano-banana-3", "openai/gpt-6.3-astra", "ricursiveai/ripple-65b-preview"])
+        #expect(l.models(for: .images).map(\.id) == ["recraft/recraft-v2"], "its own path for pictures counts")
+        #expect(l.models(for: .hear).count == 1 && l.models(for: .speak).count == 1)
+        #expect(try list("lemonade").models(for: .chat).map(\.id) == ["K2-Horizon-0.9B-GGUF", "Qwen3-0.6B-GGUF", "Qwen3.5-4B-GGUF"])
+        #expect(try list("mistral").models(for: .chat).map(\.id) == ["example-chat", "open-mistral-7b"])
+    }
+    /// The list of Mammouth gives names and prices only, and its first name draws.
+    @Test func aNameDecidesOnlyWhereTheListSaysNothing() throws {
+        let l = try list("mammouth"), chat = l.models(for: .chat).map(\.id)
+        #expect(chat.count == 111 && !chat.contains { $0.hasPrefix("gpt-image") || $0.contains("embedding") } && l.models(for: .images).isEmpty)
+        func kind(_ row: String) -> String? { ModelList.parse(Data(#"{"data":[\#(row)]}"#.utf8))?.models.first?.kind }
+        #expect(kind(#"{"id":"gpt-image-9","type":"chat"}"#) == "text")
+        let want = [
+            "gpt-image-9": "image_generation", "nomic-embed-text:latest": "embedding", "openai/whisper-1": "audio", "gpt-4o-mini-tts": "speech", "gpt-4o-transcribe": "audio", "qwen3-reranker-8b": "rerank",
+            "gemini-3-pro-image-preview": "text", "gemini-nano-banana-2.1": "text", "embedded-coder": "text", "ttsm-7b": "text", "nasr-7b": "text",
+        ]
+        for (id, k) in want { #expect(kind(#"{"id":"\#(id)"}"#) == k, "\(id)") }
+    }
+    /// Written before a model said whether it is loaded.
+    @Test func aListThatAnOlderVersionSavedStillLoads() throws {
+        let old = #"{"models":[{"id":"auto","kind":"text","alias":true,"window":60000,"vision":true,"decision":false}],"kinds":true,"roundhouse":true,"url":"http://x"}"#
+        let l = try JSONDecoder().decode(ModelList.self, from: Data(old.utf8))
+        #expect(l.models.first?.window == 60_000 && l.models.first?.loaded == nil)
+    }
+}

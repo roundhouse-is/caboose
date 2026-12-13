@@ -2,11 +2,17 @@ import Foundation
 
 nonisolated struct ToolCall: Equatable, Sendable { var id: String, name: String, arguments: String }
 
-nonisolated struct Usage: Equatable, Codable, Sendable { var prompt = 0, cached = 0, completion = 0 }
+nonisolated struct Usage: Equatable, Codable, Sendable {
+    var prompt = 0, cached = 0, completion = 0
+    /// In dollars, when the service says it.
+    var cost: Double?
+}
 
 nonisolated enum ChatEvent: Equatable, Sendable {
     case text(String)
-    case reasoning
+    case reasoning(String)
+    /// All text of this answer so far was thinking. See `Thinking`.
+    case unsaid
     case calls([ToolCall])
     case usage(Usage)
     case done(finish: String?, model: String?)
@@ -16,26 +22,63 @@ nonisolated enum ChatEvent: Equatable, Sendable {
 nonisolated struct ServerError: LocalizedError, Equatable {
     enum Kind { case unreachable, refused, cutOff }
     var kind: Kind, code = 0, message: String
+    /// What the server wrote, also when `message` puts it in plainer words.
+    var said = ""
+    /// Which limit OpenRouter says was reached, and where it is set.
+    var limit: Limit?
+    /// Set when a known service said no for a reason of its own.
+    var service: ServiceFault?
+    struct Limit: Equatable { var source: String, dollars: Double? }
     var errorDescription: String? { message }
+
+    /// The chat did not fit the model's window. LM Studio says it in a stream, where it gives no code.
+    var tooLong: Bool {
+        let m = said.lowercased()
+        return kind == .refused && [0, 400, 413, 422].contains(code) && ["context length", "context_length", "context window", "context size", "maximum context", "prompt is too long", "too many tokens", "reduce the length", "exceeds the model"].contains { m.contains($0) }
+    }
 
     static let unreachable = ServerError(kind: .unreachable, message: "Cannot reach the server.")
     static let lost = ServerError(kind: .cutOff, message: "The connection to the server was lost.")
     static func refused(_ code: Int, _ message: String) -> ServerError {
         let words = switch code {
         case 401, 403: "The server refused this key. Check it in Settings."
+        case 402: "You are out of credit on this server." + (message.isEmpty ? "" : " It said: \(message)")
         case 404: "That model or path is not on this server."
         case 429: "Rate limit or budget reached for this key."
         default: message.isEmpty ? (code > 0 ? "Server error \(code)" : "The server reported an error.") : message
         }
-        return ServerError(kind: .refused, code: code, message: words)
+        return ServerError(kind: .refused, code: code, message: words, said: message)
     }
-    /// The words in an error body, else the start of the body.
-    static func words(_ body: Data) -> String {
-        if let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any], let e = o["error"] { return text(e) }
-        return String(String(decoding: body, as: UTF8.self).prefix(200))
+    /// The error in an answer, or in a part of one.
+    static func refused(_ code: Int, error: JSON) -> ServerError {
+        var e = refused(code, words(error))
+        if let m = error["metadata"], let source = m["limit_source"]?.text { e.limit = Limit(source: source, dollars: m["limit_usd"]?.amount) }
+        return e
     }
-    static func text(_ error: Any) -> String {
-        ((error as? [String: Any])?["message"] as? String) ?? (error as? String) ?? ""
+    static func refused(_ code: Int, body: Data) -> ServerError {
+        let text = String(decoding: body, as: UTF8.self)
+        guard let root = JSON.parse(text), let e = root["error"] ?? root.items?.first?["error"] ?? root["detail"], e != .null else { return refused(code, String(text.prefix(200))) }
+        return refused(code, error: e)
+    }
+    /// A text, an object with a message, or the list of them that FastAPI servers send.
+    private static func words(_ e: JSON) -> String {
+        if let all = e.items { return all.map(words).joined(separator: " ") }
+        return (e["message"] ?? e["msg"] ?? e).text.map(inner) ?? (e == .null ? "" : e.encoded)
+    }
+    /// LM Studio wraps the whole answer of its engine in a sentence. What the engine said is the reason.
+    private static func inner(_ said: String) -> String {
+        guard let at = said.range(of: #"{"error""#), at.lowerBound > said.startIndex, let e = JSON.parse(String(said[at.lowerBound...]))?["error"] else { return said }
+        return words(e)
+    }
+}
+
+/// An error that says the model takes no photos. One about the size or format of a picture says nothing about the model.
+nonisolated enum PhotoRefusal {
+    static func told(_ e: ServerError) -> Bool {
+        func has(_ words: String) -> Bool { e.said.range(of: words, options: [.regularExpression, .caseInsensitive]) != nil }
+        return e.kind == .refused && ![401, 402, 403, 408, 429].contains(e.code) && has("image|vision|multi-?modal")
+            && has(#"(not|n.t) support(ed)?\b|no endpoints found that support|not enabled|not a multi-?modal|at most 0 image|unknown variant"#)
+            && !has("format|too large|size|resolution|mime|media type|webp|corrupt")
     }
 }
 
@@ -46,6 +89,7 @@ nonisolated struct ChatStream {
     private var finish: String?
     private var served: String?
     private var calls: [Int: ToolCall] = [:]
+    private var thinking = Thinking()
 
     init(served: String? = nil) { self.served = served }
 
@@ -55,20 +99,20 @@ nonisolated struct ChatStream {
         if data == "[DONE]" { ended = true; return [] }
         guard let o = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any] else { return [] }
         // Once the answer has begun, a fault can only come as a part of it.
-        if let e = o["error"], !(e is NSNull) { throw ServerError.refused((e as? [String: Any])?["code"] as? Int ?? 0, ServerError.text(e)) }
+        if let e = o["error"], !(e is NSNull) { let e = JSON.parse(data)?["error"] ?? .null; throw ServerError.refused(e["code"]?.count ?? 0, error: e) }
         if let m = o["model"] as? String { served = m }
         var out: [ChatEvent] = []
         if let u = o["usage"] as? [String: Any] {
             let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? 0
-            out.append(.usage(Usage(prompt: u["prompt_tokens"] as? Int ?? 0, cached: cached, completion: u["completion_tokens"] as? Int ?? 0)))
+            out.append(.usage(Usage(prompt: u["prompt_tokens"] as? Int ?? 0, cached: cached, completion: u["completion_tokens"] as? Int ?? 0, cost: (u["cost"] as? NSNumber)?.doubleValue)))
         } else if let t = o["timings"] as? [String: Any], let cached = t["cache_n"] as? Int {
             out.append(.usage(Usage(prompt: (t["prompt_n"] as? Int ?? 0) + cached, cached: cached, completion: t["predicted_n"] as? Int ?? 0)))
         }
         guard let choice = (o["choices"] as? [[String: Any]])?.first else { return out }
         if let f = choice["finish_reason"] as? String { finish = f }
         guard let delta = choice["delta"] as? [String: Any] else { return out }
-        if let r = delta["reasoning_content"] as? String, !r.isEmpty { out.append(.reasoning) }
-        if let t = delta["content"] as? String, !t.isEmpty { out.append(.text(t)) }
+        if let r = ["reasoning_content", "reasoning"].lazy.compactMap({ delta[$0] as? String }).first(where: { !$0.isEmpty }) { out.append(.reasoning(r)) }
+        if let t = delta["content"] as? String, !t.isEmpty { out += thinking.take(t) }
         for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
             let i = c["index"] as? Int ?? 0
             var call = calls[i] ?? ToolCall(id: "", name: "", arguments: "")
@@ -81,7 +125,10 @@ nonisolated struct ChatStream {
         return out
     }
 
-    /// Call it once, when the lines are over.
+    /// The words that were still held back. Call it when no more lines come, also after a fault.
+    mutating func rest(lost: Bool = false) -> [ChatEvent] { thinking.end(whole: !lost && calls.isEmpty && finish != "length" && (ended || finish != nil)) }
+
+    /// Call it once, after `rest`.
     func close() throws -> [ChatEvent] {
         guard ended || finish != nil else { throw ServerError.lost }
         let whole = calls.sorted { $0.key < $1.key }.map { i, c in

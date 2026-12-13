@@ -15,7 +15,38 @@ extension ChatModel: Hashable {
     private(set) var deleted: Chat?
     private var removal: Task<Void, Never>?
 
+    /// How often a Shortcut has changed what is open, so that a sheet over the chats gets out of the way.
+    private(set) var granted = 0
+    /// The router of the running app, for what starts outside its windows.
+    private static weak var current: Router?
+
     init(_ app: AppModel) { self.app = app }
+    func takeWishes() { Router.current = self }
+    static func grant(_ w: Wish) throws {
+        guard let r = current, r.app.ready else { throw IntentFault.notSetUp }
+        try r.grant(w)
+    }
+    func grant(_ w: Wish) throws {
+        if w == .live, !app.caps.live { throw IntentFault.noLive }
+        let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
+        c.startsLive = w == .live
+        path = [c]; granted += 1
+        if case .ask(let q) = w { c.draft = q; c.send() }
+    }
+
+    /// Puts what was shared into the message box of a new chat, or of the one that has not started. It is not sent.
+    func receive(_ inbox: Inbox? = .shared()) {
+        guard app.ready, let parcel = inbox?.take() else { return }
+        var c = ChatModel(app)
+        if let now = path.last, now.empty, !now.temporary { c = now }
+        c.draft = Inbox.join(c.draft, parcel.text)
+        if let p = parcel.picture {
+            if app.caps.vision { c.photo = p } else { c.hint = "Your chat model cannot read pictures, so the picture was left out." }
+        }
+        c.mode = .text
+        if path != [c] { path = [c] }
+        granted += 1
+    }
 
     private func left(_ c: ChatModel) {
         running.removeAll { !$0.busy }
@@ -60,7 +91,9 @@ extension ChatModel: Hashable {
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
         let app = AppModel(store: store)
         _app = State(initialValue: app)
-        _router = State(initialValue: Router(app))
+        let router = Router(app)
+        router.takeWishes()
+        _router = State(initialValue: router)
     }
 
     var body: some Scene {
@@ -79,11 +112,11 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
         Group {
-            if app.ready {
+            if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
                     ChatsView().navigationDestination(for: ChatModel.self) { ChatScreen(chat: $0).id($0.id) }
                 }
-                .onAppear { if router.path.isEmpty { router.new() } }
+                .onAppear { if router.path.isEmpty { router.new() }; router.receive() }
             } else { SetupView() }
         }
         .task {
@@ -93,6 +126,7 @@ struct RootView: View {
             await app.refresh()
         }
         .onChange(of: phase) { _, now in
+            if now == .active { router.receive() }
             if now == .active, app.link != .unknown { Task { await app.refresh() } }
             if now == .background { router.finishDelete() }
         }

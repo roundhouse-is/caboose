@@ -9,6 +9,7 @@ enum Debug {
     /// Starts as after an install.
     static func reset() {
         Keychain.clear()
+        Inbox.shared()?.clear()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }
@@ -18,7 +19,8 @@ enum Debug {
         guard let raw = env["CABOOSE_SERVER_URL"], let at = Address.clean(raw) else { return }
         let key = env["CABOOSE_SERVER_KEY"] ?? ""
         guard case .listed(let list) = await Server(url: at.url, key: key).look() else { return }
-        try? app.connect(url: at.url, key: key, list: list, chatModel: env["CABOOSE_CHAT_MODEL"] ?? Job.chat.usual)
+        try? app.connect(url: at.url, key: key, list: list, chatModel: env["CABOOSE_CHAT_MODEL"])
+        app.greeting = false
     }
 
     /// Uses a search service whose key must not be typed by a test.

@@ -14,6 +14,8 @@ nonisolated struct Settings: Codable, Equatable {
     /// The search service in use, by `SearchKind`, and the address of each one that has another than the usual.
     var searchBy = ""
     var searchURLs: [String: String] = [:]
+    /// The server before a sign-out. Coming back to it keeps the chosen models.
+    var lastURL = ""
 
     init() {}
     /// A field that an older version did not write has its usual value. Without this one new field would lose the whole setup.
@@ -23,6 +25,7 @@ nonisolated struct Settings: Codable, Equatable {
         url = read(.url, usual.url); models = read(.models, usual.models); voice = read(.voice, usual.voice); instructions = read(.instructions, usual.instructions)
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
+        lastURL = read(.lastURL, usual.lastURL)
     }
 
     var search: SearchKind { SearchKind(rawValue: searchBy) ?? .builtIn }
@@ -54,41 +57,74 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")
         list = saved?.url == settings.url ? saved : nil
+        blind = load("blind") ?? [:]
         if ready { key = Keychain.read(settings.url) ?? "" }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
 
     var ready: Bool { !settings.url.isEmpty }
+    /// Setup has found a server and still shows what works now.
+    var greeting = false
+    var service: Service? { Service.at(settings.url) }
+    /// What a sentence calls the server.
+    var serverName: String { service?.name ?? list?.program.map { "\($0.label) on \(Address.host(settings.url))" } ?? "your server at \(Address.host(settings.url))" }
     var memories: MemoryStore { MemoryStore(context: store.context) }
     var server: Server { Server(url: settings.url, key: key, roundhouse: list?.roundhouse ?? true) }
-    var caps: Caps { Caps.of(list, chatModel: model(.chat)) }
+    var caps: Caps {
+        var c = Caps.of(list, chatModel: model(.chat), service: service)
+        if let until = blind[sight(model(.chat))], until > .now { c.vision = false }
+        return c
+    }
+    /// Until when a model counts as one that takes no photos, because it refused one.
+    private var blind: [String: Date] = [:] { didSet { save(blind, "blind") } }
+    private func sight(_ model: String) -> String { "\(settings.url) \(model)" }
+    func refusedPhoto(_ model: String) {
+        // One model behind an alias says nothing about the next.
+        if list?.models.first(where: { $0.id == model })?.alias != true { blind[sight(model)] = .now + 86_400 }
+    }
     var budget: Budget { .of(window: list?.models.first { $0.id == model(.chat) }?.window ?? 0) }
 
     /// The model that does a job: the chosen one, else the usual one, else the first of its kind. Chats are never moved without a word.
     func model(_ job: Job) -> String {
         let chosen = settings.models[job.rawValue] ?? ""
-        let there = list?.models(for: job).map(\.id) ?? []
+        let there = list?.models(for: job).map(\.id) ?? [], usual = usual(job)
         if !chosen.isEmpty, job == .chat || there.isEmpty || there.contains(chosen) { return chosen }
-        return there.contains(job.usual) || there.isEmpty ? job.usual : there[0]
+        return there.contains(usual) || there.isEmpty ? usual : there[0]
     }
+    /// The chat model a server at this address gets when nobody is asked: the one chosen there before, else the usual one.
+    func usualChat(_ url: String) -> String {
+        let before = (ready ? settings.url : settings.lastURL) == url ? settings.models[Job.chat.rawValue] : nil
+        return before ?? Service.at(url)?.usualChat ?? Job.chat.usual
+    }
+    private func usual(_ job: Job) -> String { job == .chat ? service?.usualChat ?? job.usual : job.usual }
     /// Said over a chat when the server no longer lists its model.
     var chatModelGone: String? {
         guard let list, !list.models.isEmpty, !list.models(for: .chat).contains(where: { $0.id == model(.chat) }) else { return nil }
-        return "Your server does not list \(model(.chat))."
+        return "\(service?.name ?? "Your server") does not list \(model(.chat))."
     }
-    var voice: String { voices.contains(settings.voice) ? settings.voice : voices.first ?? (settings.voice.isEmpty ? "alloy" : settings.voice) }
+    /// The voices to pick from: what the server lists, else what the list of models says about this one.
+    var allVoices: [String] { voices.isEmpty ? list?.models.first { $0.id == model(.speak) }?.voices ?? [] : voices }
+    var voice: String {
+        let there = allVoices
+        if there.contains(settings.voice) { return settings.voice }
+        if let first = there.first { return first }
+        // A service with many makers of voices has no name that all of them know.
+        if service != nil { return "" }
+        return settings.voice.isEmpty ? "alloy" : settings.voice
+    }
 
-    func connect(url: String, key: String, list: ModelList?, chatModel: String) throws {
+    /// `chatModel` is nil when the usual one, or the one chosen here before, will do.
+    func connect(url: String, key: String, list: ModelList?, chatModel: String?) throws {
         try Keychain.save(key, for: url)
         if settings.url != url, ready { Keychain.remove(settings.url) }
         self.key = key
         var s = settings
-        if s.url != url { s.models = [:] }
-        s.url = url
-        s.models[Job.chat.rawValue] = chatModel == Job.chat.usual ? nil : chatModel
+        if (s.url.isEmpty ? s.lastURL : s.url) != url { s.models = [:] }
+        s.url = url; s.lastURL = ""
+        if let chatModel { s.models[Job.chat.rawValue] = chatModel == Service.at(url)?.usualChat ?? Job.chat.usual ? nil : chatModel }
         settings = s
         self.list = list; save(list, "models")
-        link = .ok
+        link = .ok; voices = []
         Task { voices = await server.voices() }
     }
 
@@ -97,7 +133,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         Keychain.remove(settings.url)
         key = ""; list = nil; voices = []; link = .unknown
         defaults.removeObject(forKey: "models")
-        settings.url = ""; settings.models = [:]
+        settings.lastURL = settings.url; settings.url = ""
     }
 
     // MARK: Search
@@ -123,6 +159,40 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search)
     }
 
+    // MARK: My own computer
+
+    /// The chat model has so little room on the computer that Caboose leaves things out.
+    var tight: HomeWords.Tight? { HomeWords.tight(list, model(.chat)) }
+    private var tightKey: String { tight.map { "\(settings.url) \($0.model) \($0.window)" } ?? "" }
+    private(set) var tightSeen = ""
+    /// Said over the chat until it is closed, once for each model and window. Settings keeps saying it.
+    var showsTight: Bool { tight != nil && tightKey != tightSeen && tightKey != defaults.string(forKey: "tight") }
+    func closeTight() { tightSeen = tightKey; defaults.set(tightKey, forKey: "tight") }
+
+    /// A program on one's own computer loads a model when it is needed, and only then decides how long a chat may be. So the model a message
+    /// is about to use is loaded first, and the turn is planned with the window it got. `say` hears what is being waited for. A server of any
+    /// other kind is not asked anything.
+    func startModel(_ say: (String?) -> Void) async throws {
+        guard let p = list?.program, list?.url == settings.url else { return }
+        let at = settings.url, model = model(.chat), server = server
+        // It did not say. The message itself will find out what is wrong.
+        guard var now = await server.running(p) else { return }
+        if now[model] == nil {
+            say(HomeWords.starting)
+            defer { say(nil) }
+            try await server.start(p, model)
+            guard let then = await server.running(p) else { return }
+            now = then
+        }
+        guard at == settings.url, let new = list?.running(now), new != list else { return }
+        list = new; save(new, "models")
+    }
+    /// What answers a chat: the server, with a question before it where a long chat would be cut in silence.
+    var chatBackend: ChatBackend {
+        guard list?.program == .ollama, let m = list?.models.first(where: { $0.id == model(.chat) }), m.window > 0, m.vision != true else { return server }
+        return OllamaChat(server: server, window: m.window)
+    }
+
     func refresh() async {
         guard ready, link != .checking else { return }
         let at = settings.url
@@ -134,7 +204,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         // An empty list never replaces one with models: the server may only be starting.
         case .noList, .empty, .trouble, .notAServer: link = .ok
         case .refused, .needsKey: link = .refused
-        case .noAnswer, .noName: link = .down
+        case .noAnswer, .noName, .shut: link = .down
         }
         if link == .ok, caps.speak { let v = await server.voices(); if !v.isEmpty { voices = v } }
     }

@@ -1,26 +1,32 @@
 import SwiftUI
 
 struct SetupView: View {
+    @Environment(AppModel.self) private var app
+    @State private var path: [PowerPage] = []
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(alignment: .leading, spacing: 18) {
                 Spacer(minLength: 0)
                 ArchMark(width: 110)
                 Text("CABOOSE").voice(.display(112)).lineLimit(1).minimumScaleFactor(0.3).accessibilityLabel("Caboose").accessibilityAddTraits(.isHeader)
-                Text("Your assistant, on your iPhone. Chats and memory stay here. Your own server does the thinking.").voice(.lead, Ink.soft)
+                Text("Your assistant, on your iPhone. Chats and memory stay here. You choose who does the thinking.").voice(.lead, Ink.soft)
                 Spacer(minLength: 0)
-                NavigationLink("Get started") { ConnectView() }.buttonStyle(MainButton())
+                Button("Get started") { path = [.choose] }.buttonStyle(MainButton())
             }
             .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).background(Ink.ground)
+            .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path) { app.greeting = false } }
         }
+        // The server that is found here would otherwise open the chats at once, over the page that says what works.
+        .onAppear { app.greeting = true }
     }
 }
 
-/// Address and key, checked before anything is kept. Setup uses it, and Settings to change the server.
+/// Address and key, checked before anything is kept.
 struct ConnectView: View {
+    let kind: PowerPage
+    let change: Bool
+    let done: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    var change = false
     @State private var address = ""
     @State private var key = ""
     @State private var chatModel = ""
@@ -30,59 +36,69 @@ struct ConnectView: View {
     @State private var guessed = false
     @State private var busy = false
     @State private var problem: String?
+    @State private var nothing = false
     @FocusState private var field: Int?
+    @Environment(\.scenePhase) private var phase
+    private var roundhouse: Bool { kind == .roundhouse }
 
     private var list: ModelList? { if case .listed(let l) = found { l } else { nil } }
     private var answers: Bool { list != nil || found == .noList }
-    /// A server without `auto` would fail the first chat, so the model is asked for.
-    private var asksModel: Bool { answers && list?.models(for: .chat).contains { $0.id == Job.chat.usual } != true }
+    /// A server without `auto` would fail the first chat, so the model is asked for. One that is known from before has it.
+    private var asksModel: Bool { answers && list?.models(for: .chat).contains { $0.id == app.usualChat(at) } != true }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Display(change ? "Change the server" : "Connect your server", 48)
-                Text("Caboose works with a Roundhouse or any other server with OpenAI-compatible paths.").voice(.body, Ink.soft)
-                VStack(alignment: .leading, spacing: 6) {
-                    Stencil("Server", Ink.soft)
-                    TextField("", text: $address, prompt: Text("https://roundhouse.example.net").foregroundStyle(Ink.faint)).keyboardType(.URL).textContentType(.URL).submitLabel(.next).onSubmit { field = 1 }.focused($field, equals: 0).entry(field == 0).accessibilityLabel("Server address")
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Stencil("Key, if it needs one", Ink.soft)
-                    SecureField("", text: $key, prompt: Text("rh_…").foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(check).focused($field, equals: 1).entry(field == 1).accessibilityLabel("Key")
-                }
-                if let found { CheckCard(found: found, guessed: guessed) }
-                if found == .noAnswer, guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
-                if asksModel { model }
-                if let problem { Text(problem).voice(.small, Ink.redText) }
-                if found == nil { Text("The key stays in the Keychain of this iPhone. It is in no backup and goes only to your server.").voice(.small, Ink.soft) }
+        SetupPage(title: roundhouse ? "Connect Roundhouse" : "Type an address") {
+            Text(roundhouse ? "Roundhouse runs on your own computers. Caboose needs its address and your key." : "For any server that speaks the OpenAI format. Its maker calls this the base URL.").voice(.body, Ink.soft)
+            if roundhouse { paste }
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Address", Ink.soft)
+                TextField("", text: $address, prompt: Text(roundhouse ? "https://roundhouse.example.net" : "https://server.example.net").foregroundStyle(Ink.faint)).keyboardType(.URL).textContentType(.URL).submitLabel(.next).onSubmit { field = 1 }.focused($field, equals: 0).entry(field == 0).accessibilityLabel("Server address")
             }
-            .padding(.horizontal, 24).padding(.vertical, 8)
-        }
-        .scrollDismissesKeyboard(.interactively).background(Ink.ground)
-        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil(roundhouse ? "Your key" : "Key, if it needs one", Ink.soft)
+                SecureField("", text: $key, prompt: Text(roundhouse ? "rh_…" : "No key").foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(check).focused($field, equals: 1).entry(field == 1).accessibilityLabel("Key")
+            }
+            if let found { CheckCard(found: found, guessed: guessed) }
+            if let found, [.noAnswer, .shut].contains(found), guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
+            if asksModel { model }
+            if let problem { Text(problem).voice(.small, Ink.redText) }
+            if found == nil {
+                if roundhouse { Text("The address is the one you open Roundhouse with from another device. To make a key, run `rh keys mint` on a computer that runs it.").voice(.small, Ink.soft) }
+                Text("The key stays in the Keychain of this iPhone. It is in no backup and goes only to your server.").voice(.small, Ink.soft)
+            }
+        } foot: {
             Group {
-                if answers { Button(busy ? "Testing" : change ? "Save" : "Continue", action: keep).disabled(busy || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
+                if answers { Button(busy ? "Testing" : "Continue", action: keep).disabled(busy || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
                 else { Button(busy ? "Checking" : "Connect", action: check).disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-            .buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 10).background(Ink.ground)
+            .buttonStyle(MainButton())
         }
-        .toolbarTitleDisplayMode(.inline)
-        .onChange(of: address) { found = nil; problem = nil }
+        .onChange(of: address) { found = nil; problem = nil; nothing = false }
         .onChange(of: key) { found = nil; problem = nil }
-        .onAppear { if change, address.isEmpty { address = app.settings.url } }
+        // See HomeView: the question of iOS about the local network may come too late for the first try.
+        .onChange(of: phase) { if phase == .active, found == .noAnswer { check() } }
+        .onAppear {
+            let was = app.ready ? app.settings.url : app.settings.lastURL
+            if !roundhouse, address.isEmpty, Service.at(was) == nil { address = was }
+        }
+    }
+
+    @ViewBuilder private var paste: some View {
+        PasteWords { t in
+            let p = Pasted.of(t)
+            nothing = p == Pasted()
+            if !p.url.isEmpty { address = p.url }
+            if !p.key.isEmpty { key = p.key }
+            if !nothing, !address.isEmpty, !key.isEmpty { check() }
+        }
+        .accessibilityHint("Pastes an address, a key or both")
+        if nothing { NoteCard(color: Ink.amber, title: "Nothing to paste", line: "Copy the address of your Roundhouse, or a key that starts with rh_. Both at once work too.") }
     }
 
     @ViewBuilder private var model: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Stencil("Chat model", Ink.soft)
-            if let list {
-                Menu {
-                    Picker("Chat model", selection: $chatModel) { ForEach(list.models(for: .chat)) { Text($0.id).tag($0.id) } }
-                } label: {
-                    HStack { Text(chatModel.isEmpty ? "Pick a model" : chatModel).voice(.mono, chatModel.isEmpty ? Ink.faint : Ink.text); Spacer(); Image(systemName: "chevron.up.chevron.down").foregroundStyle(Ink.faint) }
-                        .padding(.horizontal, 16).frame(minHeight: 50).card()
-                }
-            } else {
+        if let list { ModelMenu(list: list, picked: $chatModel) } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Chat model", Ink.soft)
                 TextField("", text: $chatModel, prompt: Text("Model name").foregroundStyle(Ink.faint)).focused($field, equals: 2).entry(field == 2).accessibilityLabel("Model name")
                 Text("Continue sends it one short message to see if it answers.").voice(.small, Ink.soft)
             }
@@ -106,43 +122,41 @@ struct ConnectView: View {
     @State private var checkedKey = ""
 
     private func keep() {
-        let name = asksModel ? chatModel.trimmingCharacters(in: .whitespaces) : Job.chat.usual
+        let name = asksModel ? chatModel.trimmingCharacters(in: .whitespaces) : nil
         busy = true
         Task {
             defer { busy = false }
-            if list == nil, let why = await Server(url: at, key: checkedKey, roundhouse: false).test(name) { problem = why; return }
-            let keep = change && at == app.settings.url && !asksModel ? app.model(.chat) : name
-            do { try app.connect(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chatModel: keep) } catch { problem = error.localizedDescription; return }
-            if change { dismiss() }
+            if list == nil, let name, let why = await Server(url: at, key: checkedKey, roundhouse: false).test(name) { problem = why; return }
+            do { try app.connect(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chatModel: name) } catch { problem = error.localizedDescription; return }
+            done()
         }
     }
 }
 
-private extension View {
+extension View {
     func entry(_ focused: Bool) -> some View {
         voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled().padding(.horizontal, 16).frame(minHeight: 50).card(focused ? Ink.text : Ink.line)
+    }
+}
+
+nonisolated enum CheckWords {
+    /// What the server says it has. It is not proof that a model works, so the word is "lists".
+    static func offers(_ l: ModelList) -> String {
+        let yes = Job.allCases.filter { !l.models(for: $0).isEmpty }, no = Job.allCases.filter { l.models(for: $0).isEmpty }
+        return [yes.isEmpty ? "" : "Lists: \(yes.map(\.noun).joined(separator: ", ")).", no.isEmpty ? "" : "Does not list: \(no.map(\.noun).joined(separator: ", "))."].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
 /// What one look at the server found, in words.
 struct CheckCard: View {
     let found: Checked, guessed: Bool
-    var body: some View {
-        let (lamp, title, detail) = words
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Lamp(color: lamp)
-            VStack(alignment: .leading, spacing: 4) { Text(title).voice(.strong); if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) } }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(lamp, fill: .clear).accessibilityElement(children: .combine)
-        .onAppear { AccessibilityNotification.Announcement("\(title). \(detail)").post() }
-    }
+    var body: some View { let (lamp, title, detail) = words; NoteCard(color: lamp, title: title, line: detail) }
     private var words: (Color, String, String) {
         switch found {
         case .listed(let l):
             let n = "Connected, \(l.models.count == 1 ? "1 model" : "\(l.models.count) models")"
             guard l.kinds else { return (Ink.amber, n, "This server gives names but not what each model does. Only chat is offered.") }
-            let (yes, no) = (Job.allCases.filter { !l.models(for: $0).isEmpty }, Job.allCases.filter { l.models(for: $0).isEmpty })
-            return (Ink.green, n, [yes.isEmpty ? "" : "Lists: \(yes.map(\.noun).joined(separator: ", ")).", no.isEmpty ? "" : "Does not list: \(no.map(\.noun).joined(separator: ", "))."].filter { !$0.isEmpty }.joined(separator: "\n"))
+            return (Ink.green, n, CheckWords.offers(l))
         case .noList: return (Ink.amber, "It answers, but has no model list", "Type the name of the chat model yourself.")
         case .empty: return (Ink.amber, "Connected, no models", "Add a model on the server, then check again.")
         case .refused: return (Ink.red, "The server refused this key", "")
@@ -150,6 +164,7 @@ struct CheckCard: View {
         case .notAServer: return (Ink.red, "No model server at this address", "Something answered, but not with a model list.")
         case .trouble(let code): return (Ink.red, "The server has a fault", "It answered with error \(code). Check again in a moment.")
         case .noAnswer: return (Ink.red, "Cannot reach this address", guessed ? "Only https was tried. A server at home often uses http." : "")
+        case .shut: return (Ink.red, "The computer is there, but lets nobody in", guessed ? "Only https was tried. A server at home often uses http." : "No model server is open to other devices at this address. The program may only answer its own computer.")
         case .noName: return (Ink.red, "Cannot reach this address", "No server has this name. Is this phone on the right network?")
         }
     }
