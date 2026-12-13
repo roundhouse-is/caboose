@@ -21,6 +21,8 @@ object MailSignIn {
         data object Working : Status
         data class Done(val account: String) : Status
         data class Failed(val line: String) : Status
+        /** Microsoft wants an administrator to approve the app first. */
+        data object NeedsAdmin : Status
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -29,15 +31,22 @@ object MailSignIn {
 
     private fun client(p: OAuthProvider, c: MailClients) = OAuthClient(p, MailOAuth.clientId(p, c.of(p)), c.tenant)
 
+    /** The client a sign-in uses: that of the account, or for a new one what is typed, else ours. */
+    fun client(ctx: Context, p: OAuthProvider, account: String): OAuthClient {
+        val accounts = MailHub.accounts(ctx)
+        return accounts.get(account)?.let { MailTokens(it).clientFor(p) } ?: client(p, accounts.clients.value)
+    }
+
     fun reset() { _status.value = Status.Idle }
 
     /** Opens the browser. [account] is the one to sign in again, blank for a new one. Returns a line to show when it cannot, or null when the browser is open. */
     fun begin(ctx: Context, p: OAuthProvider, address: String, send: Boolean, account: String = ""): String? {
         val accounts = MailHub.accounts(ctx)
         val typed = accounts.clients.value
-        val client = accounts.get(account)?.let { MailTokens(it).clientFor(p) } ?: client(p, typed)
+        val client = client(ctx, p, account)
         if (!Providers.valid(address)) return "Type your address first."
         if (p == OAuthProvider.Microsoft && !MailOAuth.validTenant(client.tenant)) return "The tenant can hold only letters, digits, dots and hyphens."
+        if (!MailOAuth.mayAsk(client, connected = accounts.get(account)?.auth?.who()?.oauth == p.id)) return "Type the id of your own Google client first."
         val verifier = Pkce.verifier(); val state = Pkce.state()
         accounts.pending().put(PendingSignIn(state, verifier, p.id, address.trim(), send, System.currentTimeMillis(), account, typed))
         val url = MailOAuth.authUrl(client, Pkce.challenge(verifier), state, send, address)
@@ -59,7 +68,7 @@ object MailSignIn {
         if (now - p.at > MailOAuth.PENDING_MS) { _status.value = Status.Failed("The sign-in took too long. Start again."); return true }
         val provider = OAuthProvider.of(p.provider) ?: return true
         if (r.error.isNotBlank() || r.code.isBlank()) {
-            _status.value = Status.Failed(if (r.error == "access_denied") "Sign-in was cancelled." else "The sign-in did not finish. Start again.")
+            _status.value = if (AdminApproval.needed(provider, r.error, r.detail)) Status.NeedsAdmin else Status.Failed(if (r.error == "access_denied") "Sign-in was cancelled." else "The sign-in did not finish. Start again.")
             return true
         }
         _status.value = Status.Working
@@ -75,11 +84,12 @@ object MailSignIn {
         val ok = when (val o = MailOAuth.exchange(Http.client, client, code, pend.verifier, pend.send, now)) {
             is TokenOutcome.Ok -> o
             TokenOutcome.SignInAgain -> { _status.value = Status.Failed("The sign-in was refused. Start again."); return }
+            TokenOutcome.NeedsAdmin -> { _status.value = Status.NeedsAdmin; return }
             is TokenOutcome.Config -> { _status.value = Status.Failed(o.line); return }
             is TokenOutcome.Transient -> { _status.value = Status.Failed(o.line); return }
         }
         if (ok.refresh.isBlank()) { _status.value = Status.Failed("The sign-in gave no way to renew itself. Remove Caboose from your account's apps and try again."); return }
-        val srv = if (p == OAuthProvider.Google) Providers.table.first { it.name == "Gmail" } else Providers.outlook
+        val srv = if (p == OAuthProvider.Google) Providers.gmail else Providers.outlook
         val acct = MailAccount(
             kind = AccountKind.imap_oauth, address = pend.address, imapHost = srv.imap, smtpHost = srv.smtp, smtpPort = srv.smtpPort, smtpStarttls = srv.starttls,
             secret = ok.access, provider = srv.name, oauth = p.id, refresh = ok.refresh, expiresAt = ok.expiresAt, scope = ok.scope,

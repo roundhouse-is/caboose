@@ -50,13 +50,18 @@ object MailLogic {
         MailState.Slow -> MailRowView(LampTone.Amber, "SLOW", "$provider asked Caboose to slow down.")
         is MailState.Failed -> when (state.fault) {
             Fault.PasswordRefused -> MailRowView(LampTone.Red, "FAULT", "$provider refused the app password. It may have been revoked.", "Replace password")
-            Fault.AppPasswordsOff -> MailRowView(LampTone.Red, "FAULT", "This account does not allow app passwords. Ask the admin, or use Google sign-in.", "Learn more")
+            Fault.AppPasswordsOff -> MailRowView(LampTone.Red, "FAULT", "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", "Learn more")
+            Fault.NeedsAppPassword -> MailRowView(LampTone.Red, "FAULT", "$provider wants an app password, not your normal one.", "Replace password")
             Fault.Cert -> MailRowView(LampTone.Red, "FAULT", "The server's certificate did not check out. Caboose will not connect.")
             else -> MailRowView(LampTone.Red, "FAULT", "The mail connection failed.", "Retry")
         }
     }
 
+    /** The password was the problem, so what to do about app passwords helps. */
+    val refusals = setOf(Fault.PasswordRefused, Fault.AppPasswordsOff, Fault.NeedsAppPassword)
+
     const val GMAIL_STEP = "Google needs an app password. It only works for Caboose and you can delete it any time."
+    const val TWO_STEP_URL = "https://myaccount.google.com/signinoptions/two-step-verification"
     const val APP_PASSWORDS_URL = "https://myaccount.google.com/apppasswords"
     const val LEARN_MORE_URL = "https://support.google.com/accounts/answer/185833"
 }

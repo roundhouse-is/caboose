@@ -115,14 +115,14 @@ private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
 
 @Composable
 private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState) {
-    if (turns.isEmpty()) { Note("No tools used in this chat yet. Each call shows here with what was sent and what came back."); return }
+    if (turns.isEmpty()) { Note("No tools used in this chat yet. Each one shows here, with what was sent and what came back."); return }
     val at = PanelLogic.turnOf(turns, state.step)
     val turn = turns[at]
     if (turns.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Turn ${at + 1} of ${turns.size}", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+        Text("Answer ${at + 1} of ${turns.size}", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
         fun go(i: Int) { state.step = turns.getOrNull(i)?.steps?.firstOrNull()?.let { PanelLogic.key(it) } ?: state.step }
-        IconBtn(Ic.Back, "Earlier turn", if (at > 0) C.text else C.line) { go(at - 1) }
-        IconBtn(Ic.Chevron, "Later turn", if (at < turns.lastIndex) C.text else C.line) { go(at + 1) }
+        IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.line) { go(at - 1) }
+        IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.line) { go(at + 1) }
     }
     Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step) } } }
 }
@@ -135,11 +135,11 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
     LaunchedEffect(picked) { if (picked) { open = true; view.bringIntoView() } }
     val (color, word) = when (s.status) {
         "done" -> C.green to "done"; "failed" -> C.accent to "failed"; "denied" -> C.text3 to "declined"
-        "waiting" -> C.amber to "needs approval"; else -> C.amber to "running"
+        "waiting" -> C.amber to "needs your OK"; else -> C.amber to "running"
     }
     TrackStop(color, pulse = s.status == "running" || s.status == "waiting") {
         Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(8.dp)).background(if (picked) C.surface2 else C.bg).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (open) "Hide the call" else "Show the call") { open = !open }
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (open) "Hide details" else "Show details") { open = !open }
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }) {
                 Text(ToolNames.plain(s.name), style = T.bold, color = C.text)
                 if (ToolNames.plain(s.name) != s.name) Text(s.name, style = T.mono, color = C.text3)
@@ -149,8 +149,8 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
             }
             if (open) SelectionContainer {
                 Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Stencil("Call"); Text(s.args.ifBlank { "{}" }, style = T.mono.copy(fontSize = 12.sp), color = C.text)
-                    if (s.result.isNotBlank()) { Stencil("Result", modifier = Modifier.padding(top = 4.dp)); Text(s.result, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+                    Stencil("Sent"); Text(s.args.ifBlank { "{}" }, style = T.mono.copy(fontSize = 12.sp), color = C.text)
+                    if (s.result.isNotBlank()) { Stencil("Came back", modifier = Modifier.padding(top = 4.dp)); Text(s.result, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
                 }
             }
         }

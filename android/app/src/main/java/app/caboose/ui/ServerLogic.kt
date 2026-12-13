@@ -11,6 +11,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
+import app.caboose.net.HomeProgram
 import app.caboose.net.Service
 
 /** The words and rules of the server screens, apart from how they are drawn. */
@@ -33,6 +34,7 @@ object ServerLogic {
         Checked.NotAServer -> Card(LampTone.Red, "No model server at this address", "Something answered, but not with a model list.")
         is Checked.Trouble -> Card(LampTone.Red, "The server has a fault", "It answered with error ${c.code}. Check again in a moment.")
         Checked.NoAnswer -> Card(LampTone.Red, "Cannot reach this address", if (guessed) "Only https was tried. A server at home often uses http." else "")
+        Checked.Shut -> Card(LampTone.Red, "The computer is there, but lets nobody in", "No model server is open to other devices at this address. The program may only answer its own computer.")
         Checked.NoName -> Card(LampTone.Red, "Cannot reach this address", "No server has this name. Is this phone on the right network?")
         Checked.BadAddress -> Card(LampTone.Red, "This is not a valid address")
     }
@@ -80,10 +82,18 @@ object ServerLogic {
             ?: ((if (all.all { it.first == Link.Ok } && all.isNotEmpty()) "Connected" else "Checking") to false)
     }
 
-    /** The models a server offers for a job: from its list, or every name when the list does not say what they do. Typed ones come last. */
+    /**
+     * The models a server offers for a job, typed ones last. When the list does not say what its models do, chat gets every name that does not
+     * speak against it, and another job gets every name, those that speak for it first.
+     */
     fun options(sv: ModelServer, list: SavedList?, job: ModelJob): List<String> {
         if (!sv.does(job)) return sv.typedFor(job)
-        val listed = when { list == null -> emptyList(); list.state == ListState.Names && job != ModelJob.Decisions -> list.models.map { it.id }; else -> list.forJob(job).map { it.id } }
+        val listed = when {
+            list == null -> emptyList()
+            list.state != ListState.Names || job == ModelJob.Decisions -> list.forJob(job)
+            job == ModelJob.Chat -> list.models.filter { it.modality == job.kind }
+            else -> list.models.sortedBy { it.modality != job.kind }
+        }.map { it.id }
         return (listed + sv.typedFor(job)).distinct()
     }
     /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out. */
@@ -163,6 +173,6 @@ object ServerLogic {
         s.servers.any { it.id != id && it.name.equals(name.trim(), true) } -> "Another server has this name."
         else -> null
     }
-    /** The host, with its port when another server has that host too. */
-    fun nameFor(url: String, s: Settings): String = Address.host(url).let { h -> if (s.servers.none { it.name.equals(h, true) }) h else url.substringAfter("://").substringBefore('/') }
+    /** The program at home, or the host, with its port when another server has that host too. */
+    fun nameFor(url: String, s: Settings, program: HomeProgram? = null): String = program?.label?.takeIf { p -> s.servers.none { it.name.equals(p, true) } } ?: Address.host(url).let { h -> if (s.servers.none { it.name.equals(h, true) }) h else url.substringAfter("://").substringBefore('/') }
 }

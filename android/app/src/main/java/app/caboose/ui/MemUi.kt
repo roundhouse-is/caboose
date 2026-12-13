@@ -1,6 +1,5 @@
 package app.caboose.ui
 
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
@@ -8,8 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,7 +17,6 @@ import app.caboose.data.Settings
 import app.caboose.mem.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /** Settings, Nowledge Mem. The global switch is the only thing that picks the memory source. */
 @Composable
@@ -29,6 +25,10 @@ fun MemSection(prefs: Prefs, s: Settings) {
     var url by remember(s.memUrl) { mutableStateOf(s.memUrl) }
     var key by remember { mutableStateOf("") }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val spaces by MemHub.spaces.collectAsStateWithLifecycle()
+    val choice = MemSpaces.choice(spaces, s)
+    var space by remember(s.memSpace) { mutableStateOf(s.memSpace) }
+    LaunchedEffect(s.memOn, s.memUrl) { MemHub.settled(prefs.value) }
     val status by MemHub.status.collectAsStateWithLifecycle()
     val (tone, line) = ConnectionsLogic.memLine(if (s.memOn || status != MemStatus.NotChecked) status else MemStatus.NotChecked)
     Panel {
@@ -37,14 +37,16 @@ fun MemSection(prefs: Prefs, s: Settings) {
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true) { url = it }
             Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true) { key = it }
+            if (s.memOn && choice == MemSpaces.Choice.Type) { Stencil("Space"); Field(space, MemSpaces.DEFAULT) { space = it } }
             ButtonWithStatus("Save and check", line, tone(tone), pulse = status == MemStatus.Checking) {
-                prefs.update { it.copy(memUrl = url, memKey = key.ifBlank { it.memKey }) }; key = ""
+                prefs.update { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = key.ifBlank { it.memKey }) } }; key = ""
                 scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
             }
             Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem. Nothing goes to Roundhouse for this.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
             if (s.memOn) {
                 Rule()
                 Column {
+                MemSpaceRow(prefs, s, choice)
                 MemSyncRows(prefs, s)
                 SwitchRow("Show Working Memory in new chats", s.memCard) { on -> prefs.update { it.copy(memCard = on) } }
                 MemTools.names.forEach { n ->
@@ -61,31 +63,6 @@ fun MemSection(prefs: Prefs, s: Settings) {
 }
 
 @Composable private fun tone(t: LampTone) = when (t) { LampTone.Green -> C.green; LampTone.Amber -> C.amber; LampTone.Red -> C.accent; LampTone.Grey -> C.text3 }
-
-/** The card on an empty chat. It reads Mem once and draws nothing unless Mem is on, reachable and has content. */
-@Composable
-fun WorkingMemoryCard(prefs: Prefs, s: Settings, onUse: (String) -> Unit) {
-    val today = remember { LocalDate.now().toString() }
-    var lines by remember { mutableStateOf<List<String>>(emptyList()) }
-    var full by remember { mutableStateOf<String?>(null) }
-    var expanded by remember { mutableStateOf(false) }
-    val on = MemHub.active(s) && s.memCard && s.memHideDay != today
-    LaunchedEffect(on, s.memUrl) {
-        lines = if (on) MemHub.card(prefs.value) else emptyList()
-        full = if (on && lines.isNotEmpty()) runCatching { MemHub.client(prefs.value).workingMemory() }.getOrNull()?.take(1_500) else null
-    }
-    if (!on || lines.isEmpty()) return
-    Panel(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) { contentDescription = "Working Memory, ${lines.size} items" }) {
-        Column(Modifier.clickable { expanded = !expanded }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row { Stencil("Working memory", modifier = Modifier.weight(1f)); Stencil("Nowledge Mem") }
-            if (expanded && full != null) Markdown(MemParse.untitled(full!!)) else lines.forEach { Text(it, style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Row {
-                TextAction("Use as context") { onUse(lines.first()) }
-                TextAction("Hide today", C.text2) { prefs.update { it.copy(memHideDay = today) } }
-            }
-        }
-    }
-}
 
 /** Save as decision: prefilled, editable, and nothing leaves the phone until "Save to Mem". */
 @Composable
@@ -104,7 +81,7 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
             if (busy || body.isBlank()) return@TextAction
             busy = true
             scope.launch {
-                runCatching { MemHub.client(s).saveDecision(title.trim().ifBlank { MemParse.decisionTitle(body) }, body.trim()) }.onSuccess(onSaved).onFailure { onFailed() }
+                runCatching { MemHub.call(s) { it.saveDecision(title.trim().ifBlank { MemParse.decisionTitle(body) }, body.trim()) } }.onSuccess(onSaved).onFailure { onFailed() }
                 onClose()
             }
         } },

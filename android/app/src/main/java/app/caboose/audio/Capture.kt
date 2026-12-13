@@ -2,7 +2,7 @@ package app.caboose.audio
 
 import java.io.ByteArrayOutputStream
 
-class MicException(message: String) : IllegalStateException(message)
+class MicException(message: String) : IllegalStateException(message), app.caboose.net.Told
 
 /**
  * The recording rule, apart from the microphone. [read] fills the buffer with the next 50 ms and returns the bytes it read, or a

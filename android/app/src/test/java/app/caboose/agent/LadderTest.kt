@@ -55,8 +55,8 @@ class LadderTest {
         assertEquals("opus", AnswerTag.model(AnswerTag.by("opus"))); assertNull(AnswerTag.model("/p/a.jpg")); assertNull(AnswerTag.model(null))
     }
     @Test fun theHintIsRelativeAndHedged() {
-        assertEquals("opus is a bigger model than auto. It usually costs more and takes longer. Re-reads about 12k tokens.", Ladder.hint("auto", "opus", 12_000))
-        assertTrue(Ladder.hint("auto", "opus", 300).contains("under 1k"))
+        assertEquals("opus is a bigger model than auto. It usually costs more and takes longer. It reads this chat again, about 24 pages.", Ladder.hint("auto", "opus", 12_000))
+        assertEquals("a short chat is not worth a word", "opus is a bigger model than auto. It usually costs more and takes longer.", Ladder.hint("auto", "opus", 300))
     }
 
     @Test fun capsListOnlyTheRungsTheServerHas() {
@@ -94,6 +94,6 @@ class LadderTest {
     }
 
     @Test fun anAnswerNamesItsModel() {
-        assertEquals("qwen, asked for auto", AnswerTag.line("by:auto", "qwen")); assertEquals("qwen", AnswerTag.line("by:qwen", "qwen")); assertEquals("qwen", AnswerTag.line(null, "qwen"))
+        assertEquals("Written by qwen. Caboose asked your server for auto, and the server chose this model.", AnswerTag.about("by:auto", "qwen")); assertNull(AnswerTag.about("by:qwen", "qwen")); assertNull(AnswerTag.about("by:org/qwen", "qwen")); assertNull(AnswerTag.about(null, "qwen"))
     }
 }

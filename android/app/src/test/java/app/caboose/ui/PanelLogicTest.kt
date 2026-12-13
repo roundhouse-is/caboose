@@ -4,6 +4,7 @@ import app.caboose.agent.Tile
 import app.caboose.agent.Tiles
 import app.caboose.agent.ToolStep
 import app.caboose.data.Memory
+import app.caboose.docs.DocText
 import app.caboose.data.Message
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -49,12 +50,13 @@ class PanelLogicTest {
     }
 
     @Test fun attachedTextComesBackAsItWasSent() {
-        val docs = listOf(Attachment.Doc("a.md", "one\n```\ncode\n```\ntwo", false), Attachment.Doc("b.txt", "three", true))
-        assertEquals(listOf("a.md" to docs[0].text, "b.txt" to "three"), PanelLogic.docs(withDocs("See these", docs)))
+        val docs = listOf(Attachment.Doc("a.md", DocText.ofLines("one <b>\ntwo")), Attachment.Doc("b.txt", DocText.ofLines("three")))
+        assertEquals(listOf("a.md" to "[part 1]\none <b>\ntwo", "b.txt" to "[part 1]\nthree"), PanelLogic.docs(withDocs("See these", docs, 131_072)))
+        assertEquals("as older versions wrote them", listOf("a.md" to "one\n```\ncode\n```\ntwo", "b.txt" to "three"), PanelLogic.docs("See these\n\n[attached: a.md]\n```\none\n```\ncode\n```\ntwo\n```\n\n[attached: b.txt, cut]\n```\nthree\n```"))
     }
 
     @Test fun filesAreNewestFirstAndLeaveOutWhatHasNoFile() {
-        val f = PanelLogic.files(listOf(msg(1, "user", withDocs("", listOf(Attachment.Doc("n.txt", "t", false)))), msg(2, content = "A train", kind = "image", media = "/x/i.png"), msg(3, "user", "say", "audio", "making"), msg(4, "user", "hi", media = "mode:search")))
+        val f = PanelLogic.files(listOf(msg(1, "user", withDocs("", listOf(Attachment.Doc("n.txt", DocText.ofLines("tea"))), 0)), msg(2, content = "A train", kind = "image", media = "/x/i.png"), msg(3, "user", "say", "audio", "making"), msg(4, "user", "hi", media = "mode:search")))
         assertEquals(listOf("A train", "n.txt"), f.map { it.name })
         assertEquals(listOf("Caboose", "You"), f.map { it.from })
     }

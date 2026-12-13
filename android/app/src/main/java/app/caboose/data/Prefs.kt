@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import app.caboose.agent.Catalog
+import app.caboose.net.Service
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.security.KeyStore
@@ -95,6 +96,10 @@ data class Settings(
     val memUrl: String = "",
     val memKey: String = "",
     val memCard: Boolean = true,
+    /** Id of the space in Mem, blank for the default one, its name, and the name of one that was chosen and is gone until the user has read so. */
+    val memSpace: String = "",
+    val memSpaceName: String = "",
+    val memSpaceGone: String = "",
     /** Send finished chats to Mem as threads. Off until the user turns it on. */
     val memSync: Boolean = false,
     /** Day (yyyy-MM-dd) on which the Working Memory card was hidden. */
@@ -135,6 +140,19 @@ data class Settings(
         val was = server(id) ?: return put(ModelServer(id.ifEmpty { ModelServer.FIRST }, url, key = key))
         val same = was.url == url
         return put(was.copy(url = url, key = key, needsKey = false, sealed = "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap()))
+    }
+    /**
+     * Keeps [key] for the service at [url]. A server that is there already only gets its new key, and a new one gets no job: the person gives it some.
+     * During setup it is the server for everything, with [model] for chats, and one that was signed out stays in the list without a job.
+     */
+    fun signedIn(url: String, key: String, name: String, newId: String, model: String = Service.at(url)?.auto.orEmpty()): Settings {
+        val was = servers.firstOrNull { Address.same(it.url, url) }
+        val id = was?.id ?: if (servers.isEmpty()) ModelServer.FIRST else newId
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { n -> servers.none { it.id != id && it.name.equals(n, true) } }
+        val sv = was?.copy(key = key, needsKey = false, sealed = "") ?: ModelServer(id, url, free, key)
+        if (onboarded) return put(sv)
+        val mine = was != null && main.id == id
+        return copy(servers = listOf(sv) + servers.filter { it.id != id }, jobs = (if (mine) jobs else emptyMap()) + (ModelJob.Chat to JobPick("", model.ifEmpty { if (mine) jobs[ModelJob.Chat]?.model.orEmpty() else "" })))
     }
     /** Deletes the key of the only server and goes back to setup. Its address stays, to be offered there again. */
     fun signedOut() = copy(servers = servers.map { it.copy(key = "", sealed = "", needsKey = true) }, onboarded = false)
@@ -193,6 +211,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         memUrl = sp.getString("memUrl", "") ?: "",
         memKey = open("memKey"),
         memCard = sp.getBoolean("memCard", true),
+        memSpace = sp.getString("memSpace", "") ?: "",
+        memSpaceName = sp.getString("memSpaceName", "") ?: "",
+        memSpaceGone = sp.getString("memSpaceGone", "") ?: "",
         memSync = sp.getBoolean("memSync", false),
         memHideDay = sp.getString("memHideDay", "") ?: "",
         searchBy = sp.getString("searchBy", "") ?: "",
@@ -219,6 +240,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
             .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)
+            .putString("memSpace", n.memSpace).putString("memSpaceName", n.memSpaceName).putString("memSpaceGone", n.memSpaceGone)
             .putString("searchBy", n.searchBy).putString("searchLogins", box.seal(SearchLogin.write(n.searchLogins)))
             .apply()
         follow(n)
@@ -230,6 +252,6 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
 
     companion object {
         @Volatile private var inst: Prefs? = null
-        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it; app.caboose.net.Decide.memory = app.caboose.net.Decide.PrefsMemory(ctx) } }
+        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it; app.caboose.net.Decide.memory = app.caboose.net.Decide.PrefsMemory(ctx); app.caboose.mem.MemHub.keep = it::update } }
     }
 }

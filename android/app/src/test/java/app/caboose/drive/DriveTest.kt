@@ -163,6 +163,11 @@ class DriveTest {
         assertTrue(DriveAuth.allows("openid ${DriveAuth.SCOPE}")); assertFalse(DriveAuth.allows("https://mail.google.com/"))
     }
 
+    @Test fun aNewSignInUsesOurClientAndAnAccountKeepsTheOneThatSeesItsBackups() {
+        assertEquals(app.caboose.mail.MailOAuth.GOOGLE_CLIENT, DriveAuth.client(null))
+        assertEquals("client-1", DriveAuth.client(store.account()))
+    }
+
     @Test fun anEndedTokenIsRenewedOnceForMany() {
         now += 3_599_000
         runBlocking { api.email(); api.email() }
@@ -228,7 +233,7 @@ class DriveTest {
 
     @Test fun eachFailureHasItsOwnWords() {
         val off = of(403, "accessNotConfigured")
-        assertEquals(DriveFault.ApiOff, off.fault); assertTrue(off.message!!.contains("Google Cloud project")); assertTrue(off.message!!.contains("Nothing is wrong with your phone"))
+        assertEquals(DriveFault.ApiOff, off.fault); assertTrue(off.message!!.contains("not switched on for this build")); assertTrue(off.message!!.contains("Nothing is wrong with your phone"))
         assertEquals(DriveFault.ApiOff, DriveErrors.of(403, """{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"@type":"x","reason":"SERVICE_DISABLED"}]}}""").fault)
         val full = of(403, "storageQuotaExceeded")
         assertEquals(DriveFault.Full, full.fault); assertTrue(full.message!!.contains("untouched"))

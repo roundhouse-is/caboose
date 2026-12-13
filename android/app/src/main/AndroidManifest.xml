@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -94,6 +96,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/rtf" />
+                <data android:mimeType="text/rtf" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="text/markdown" />
             </intent-filter>
         </activity>
         <activity-alias android:name=".surfaces.AskAlias" android:targetActivity=".surfaces.ShareActivity" android:label="Ask Caboose" android:exported="true">
@@ -145,10 +157,14 @@
         </receiver>
         <service android:name=".place.TripService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="microphone" />
+        <!-- Finishes the answers the user sent for and then left. Runs only while the app is off the screen and an answer is being written. -->
+        <service android:name=".turns.AnswerService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Optional "Watch continuously" for mail: an IMAP IDLE connection that lasts as long as the user leaves it on. dataSync is for finite transfers and times out after 6 hours on Android 15. -->
         <service android:name=".mail.MailIdleService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="mail_idle" />
         </service>
+        <!-- Keeps the local address for a sign-in open while the browser is in front: Android freezes an app soon after it leaves the screen. -->
+        <service android:name=".net.SignInService" android:exported="false" android:foregroundServiceType="shortService" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>

@@ -93,6 +93,9 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
     }
 }
 
+/** The line that says which chat the words go to. */
+internal fun liveWhere(open: Boolean, temporary: Boolean = false, title: String = ""): String = when { !open -> "New chat"; temporary -> "In your temporary chat"; title.isBlank() -> "In this chat"; else -> "In the chat: $title" }
+
 private const val BACKGROUND_NOTE = "Runs with the screen off. A notification stays up while you are on air."
 
 private fun hapticFor(phase: LivePhase): Int? = when (phase) {
@@ -105,7 +108,7 @@ private fun hapticFor(phase: LivePhase): Int? = when (phase) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
-fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
+fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val lookUi = rememberLookUi(vm.look)
     LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
@@ -119,6 +122,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
     val level by vm.level.collectAsStateWithLifecycle(0f)
+    val into by vm.into.collectAsStateWithLifecycle()
+    // Kept while the screen closes, when the session has already let go of its chat.
+    val where = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
@@ -151,10 +157,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun finish() {
-        val saved = vm.savedTurns > 0
-        vm.end(); ctx.stopService(Intent(ctx, LiveService::class.java))
+        // In an open chat the words are there to see.
+        val here = vm.into.value != null; val saved = vm.savedTurns > 0 && !here
+        vm.end()
         if (saved) android.widget.Toast.makeText(ctx, "Transcript saved", android.widget.Toast.LENGTH_SHORT).show()
-        onEnd()
+        onEnd(here)
     }
     androidx.activity.compose.BackHandler { finish() }
 
@@ -169,10 +176,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
                 Lamp(if (muted) DarkC.amber else Color(0xFFE23A22), pulse = !muted && !failed)
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else Color(0xFFF6F3EA))
             }
-            Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Route $route" }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
                 Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        Text(where, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         if (look) lookUi.IndicatorPill()
         if (look) lookUi.Preview()
         Row(Modifier.weight(1f).fillMaxWidth()) {

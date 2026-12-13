@@ -64,6 +64,12 @@ object SkillRuntime {
 
     fun engine(env: ToolEnv) = SkillEngine(repo(env.ctx), toolState(env), readOnly(env), mem = { SkillMem.read(env.prefs.value, it) })
 
+    /** The first turn of a chat that starts with a skill has reached the server: the use is logged and the mark for it goes. */
+    suspend fun started(ctx: Context, chat: String, s: SkillStart, ses: SkillSession, b: SkillBudget) {
+        SkillStart.done(ctx, chat)
+        runCatching { repo(ctx).logUse(s.id, s.version, chat, "CHAT", b.tier, s.tokens, System.currentTimeMillis()) }.getOrNull()?.let { ses.useIds[s.name] = it; ses.tracker.onLoad(it) }
+    }
+
     private fun window(env: ToolEnv) = Catalog.find(env.model)?.ctx ?: 0
 
     val def = ToolDef(SkillTool.NAME, "skill", SkillTool.DESCRIPTION, SkillTool.schema(false), "local", "auto", "Built in") { a, env ->

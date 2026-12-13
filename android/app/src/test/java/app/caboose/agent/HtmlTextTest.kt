@@ -17,6 +17,11 @@ class HtmlTextTest {
         assertEquals("Visible", d.text)
     }
 
+    @Test fun dataInsideATagIsNotText() {
+        val d = HtmlText.convert("<body><p data-mw='{\"a\":\"<b>x</b> | beam = 5\"}' data-n=\"1 > 0\">Visible data-x=kept</p></body>")
+        assertEquals("Visible data-x=kept", d.text)
+    }
+
     @Test fun listsAndEntities() {
         val d = HtmlText.convert("<body><ul><li>one &lt;1&gt;</li><li>two&nbsp;&#8217;s &#x41;</li></ul></body>")
         assertEquals("- one <1>\n- two ’s A", d.text)
@@ -51,6 +56,5 @@ class HtmlTextTest {
     @Test fun renderShowsTitleUrlTextAndLinks() {
         val p = Web.Page("https://example.com/", "T", "Body", listOf(HtmlText.Link("L", "https://example.com/x")), false)
         assertEquals("Title: T\nURL: https://example.com/\n\nBody\n\nLinks:\n- L: https://example.com/x", Web.render(p))
-        assertTrue(Web.render(p.copy(text = "x".repeat(50)), 10).contains("[page cut short]"))
     }
 }

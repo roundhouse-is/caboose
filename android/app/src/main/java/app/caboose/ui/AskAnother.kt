@@ -1,6 +1,8 @@
 package app.caboose.ui
 
+import app.caboose.net.told
 import app.caboose.agent.AnswerTag
+import app.caboose.agent.Fault
 import app.caboose.agent.Ladder
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.Router
@@ -12,6 +14,7 @@ import app.caboose.data.JobPick
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
+import app.caboose.net.ServiceFault
 
 /** The same question to one other model, once. The rules, apart from how they are drawn. */
 object AskAnother {
@@ -70,7 +73,44 @@ object AskAnother {
         return "Your next message goes to $chatModel, as always." + when { n < 2 -> ""; n == 2 -> " It reads both answers."; else -> " It reads all $n answers." }
     }
 
+    /** Said when the service behind [model] gave a reason. It is said whole, because it names what to do. */
+    fun refused(model: String, why: String, first: Boolean): String = "Asked $model. " + why.removeSuffix(ServiceFault.KEPT).trim() + if (first) " Your first answer stands." else ServiceFault.KEPT
+
     /** Said when [model] gave nothing. */
-    fun failed(model: String, why: String?, first: Boolean): String =
-        listOfNotNull("$model did not answer.", why?.trim()?.ifBlank { null }?.take(160)?.let { if (it.last() in ".!?…") it else "$it." }, "Your first answer stands.".takeIf { first }).joinToString(" ")
+    fun failed(model: String, why: String?, first: Boolean): String = said("$model did not answer.", why, first)
+    private fun said(what: String?, why: String?, first: Boolean) =
+        listOfNotNull(what, why?.trim()?.ifBlank { null }?.take(160)?.let { if (it.last() in ".!?…") it else "$it." }, "Your first answer stands.".takeIf { first }).joinToString(" ")
+
+    /** The row under an added answer that is not whole, or in its place when nothing came. [tag] is what that answer carries, or would have carried. */
+    fun card(chat: String, tag: String, why: String?, partial: Boolean, first: Boolean, now: Long = System.currentTimeMillis(), service: ServiceFault? = null) =
+        Message(conversationId = chat, role = "assistant", content = if (service != null) refused(AnswerTag.added(tag).orEmpty(), why.orEmpty(), first) else if (partial) said(null, why, first) else failed(AnswerTag.added(tag).orEmpty(), why, first), createdAt = now, kind = "error", mediaPath = Fault.mark(tag, partial, service))
+
+    /**
+     * The one card that an added answer leaves when it is not whole, null when there is none. [some]: part of it came. [failed]: nothing at all came.
+     * Somebody who is looking is told of that by a line, and the chat stays as it was. Anybody else finds it in the chat, and so does everybody
+     * when the service gave a reason, because that one needs its buttons.
+     */
+    suspend fun end(chat: String, tag: String, fault: Throwable?, cut: String?, some: Boolean, failed: Boolean, first: Boolean, away: suspend () -> Boolean): Message? {
+        val why = fault?.told("The connection was lost.") ?: cut; val service = fault as? ServiceFault
+        return when {
+            some -> if (fault != null || cut != null) card(chat, tag, why, partial = true, first = first, service = service) else null
+            failed && (service != null || away()) -> card(chat, tag, why, partial = false, first = first, service = service)
+            else -> null
+        }
+    }
+
+    /** Whether the last message of the user in [all] has a whole answer that another one can stand beside. */
+    fun answered(all: List<Message>): Boolean {
+        val turn = all.subList(all.indexOfLast { it.role == "user" } + 1, all.size).filter { it.role == "assistant" }
+        return turn.any { it.kind != "error" && it.content.isNotBlank() } && turn.none { it.kind == "error" && Fault.asked(it) == null }
+    }
+
+    /** What an answer with [tag] takes the place of when it is asked for at [card]: that card, and the part that came when it is the same model again. */
+    fun stale(all: List<Message>, card: Message, tag: String): List<Message> {
+        val at = all.indexOfFirst { it.id == card.id }; val was = Fault.asked(card)
+        // Words of one model do not go because another is asked.
+        if (at < 0 || was == null || (Fault.isCut(card) && was != tag)) return emptyList()
+        val part = if (Fault.isCut(card)) all.subList(0, at).indexOfLast { it.role == "user" || it.mediaPath == tag } else -1
+        return if (part >= 0 && all[part].mediaPath == tag) all.subList(part, at + 1) else listOf(all[at])
+    }
 }

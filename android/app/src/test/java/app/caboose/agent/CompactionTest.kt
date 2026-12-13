@@ -30,6 +30,10 @@ class CompactionTest {
         assertEquals(0, ContextWindow.read(raw, 1_000 + ContextWindow.TTL_MS + 1))
         assertEquals(0, ContextWindow.read(null, 0))
     }
+    @Test fun moreRoomOnTheComputerCountsAtOnce() {
+        val m = app.caboose.net.RhModel("m", "text", "m", false, ctx = 32_768, loaded = true)
+        assertEquals(32_768, ContextWindow.resolve(m, 4_096)); assertEquals(4_096, ContextWindow.resolve(m.copy(loaded = null), 4_096)); assertEquals(4_096, ContextWindow.resolve(m.copy(ctx = 0), 4_096)); assertEquals(0, ContextWindow.resolve(null, 0))
+    }
     @Test fun unknownWindowSizesTheBudgetSmall() = assertEquals(8_192, Budget.forCtx(ContextWindow.resolve(0, 0)).ctx)
 
     // ---- overflow ----------------------------------------------------------------------------
@@ -133,16 +137,10 @@ class CompactionTest {
         assertTrue(compactFirst(small, (16_384 * 0.85).toInt() + 1, null))
     }
 
-    // ---- meter -------------------------------------------------------------------------------
+    // ---- what a turn reads again ---------------------------------------------------------------
 
-    @Test fun meterIsHiddenWhenTheWindowIsUnknown() = assertNull(Meter.of("s", "", emptyList(), 0, 0))
-    @Test fun meterCountsOnlyWhatTheModelStillSees() {
+    @Test fun onlyWhatTheModelStillSeesIsCounted() {
         val chat = listOf(msg(1, "user", "a".repeat(3_600)), msg(2, "assistant", "b"), msg(3, "user", "c"))
-        val all = Meter.of("sys", "", chat, 0, 131_072)!!
-        val cut = Meter.of("sys", "", chat, 2, 131_072)!!
-        assertTrue(all.used > cut.used + 900)
-        assertEquals(64_000, all.size)
-        assertEquals("1k / 64k", Meter.of("", "", listOf(msg(1, "user", "a".repeat(4_000))), 0, 131_072)!!.label)
-        assertTrue(all.spoken.contains("64 thousand"))
+        assertTrue(Meter.used("sys", "", chat, 0) > Meter.used("sys", "", chat, 2) + 900)
     }
 }

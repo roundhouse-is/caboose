@@ -1,0 +1,65 @@
+package app.caboose.agent
+
+import app.caboose.data.TurnLog
+import app.caboose.data.TurnLogDao
+import app.caboose.net.ToolCall
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * What tools said in the turns of [chat], during one turn. [rows] are those that are replayed, and the turn that runs now adds its own.
+ * [asked] is the id of the message it answers, 0 when that is not in the thread. Its older row is left out, so an answer that is asked
+ * for again does not start from the results of the one before. Without [keeps], for an added answer, the stored rows stay as they are.
+ */
+class KeptLog(private val dao: TurnLogDao, private val chat: String, private val asked: Long, private val b: Budget, private val keeps: Boolean) {
+    var rows: List<TurnLog> = emptyList(); private set
+    private var tail = ""
+    private var rounds = emptyList<KeptRound>()
+    private var saved = false
+    private val own: TurnLog? get() = if (!keeps || saved || asked <= 0 || (tail.isEmpty() && rounds.isEmpty())) null else TurnLog(asked, chat, tail, KeptTurn(rounds = rounds, apart = true).encode())
+
+    val byId: Map<Long, TurnLog> get() = rows.associateBy { it.messageId }
+    val size: Int get() = (rows + listOfNotNull(own)).sumOf(KeptTurn::size)
+    /** The ids of the calls whose results the model still sees. */
+    val calls: Set<String> get() = rows.mapNotNull { KeptTurn.decode(it.rounds) }.flatMap { t -> t.rounds.flatMap { r -> r.calls.map { it.id } } }.toSet()
+
+    /** Reads what is there after the summary, and cuts it to its share. True when something was cut. */
+    suspend fun load(upTo: Long): Boolean { rows = dao.of(chat).filter { it.messageId > upTo && it.messageId != asked }; return cut() }
+
+    /** [all]: the chat is full, so only the newest turn keeps its results. True when something was cut. */
+    suspend fun cut(all: Boolean = false): Boolean {
+        val c = KeptSize.cut(rows, b, all)
+        if (c.none) return false
+        rows = KeptSize.apply(rows, c)
+        if (keeps) { if (c.drop.isNotEmpty()) dao.drop(c.drop); c.trim?.let { dao.put(it) } }
+        return true
+    }
+    /** For a request that was refused as too long. */
+    suspend fun clear(): Boolean {
+        if (rows.isEmpty()) return false
+        if (keeps) dao.drop(rows.map { it.messageId })
+        rows = emptyList(); return true
+    }
+
+    fun tail(sent: String) { tail = sent }
+    /** The newest round of this turn, with the [results] so far. Called after each, so that an answer that is cut off keeps what it had. */
+    fun round(text: String, calls: List<ToolCall>, results: List<String>): TurnLog? {
+        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) })
+        rounds = (if (results.size > 1) rounds.dropLast(1) else rounds) + r
+        return own
+    }
+    /** Writes the row of this turn. Its message may be gone by now, with its chat, and then there is nothing to keep. */
+    suspend fun save() { own?.let { if (runCatching { dao.put(it) }.isSuccess) rows = rows + it }; saved = true }
+
+    companion object { const val NOT_RUN = "[Not run. The answer was stopped before this.]" }
+}
+
+/** Servers and models that refused the calls of earlier turns. They get the words only, until the app starts again. */
+object PlainHistory {
+    private val refused = ConcurrentHashMap<String, Int>()
+    private fun k(url: String, model: String) = "$url $model"
+    fun of(url: String, model: String) = (refused[k(url, model)] ?: 0) >= 2
+    /** The turn went through without the calls after [code]. A 500 can be a bad moment of the server, so it takes two of them. */
+    fun mark(url: String, model: String, code: Int) { refused.merge(k(url, model), if (code == 500) 1 else 2, Int::plus) }
+    /** Codes that a server answers with when it cannot use the history. Some give 500 when the chat template of a model fails. */
+    fun told(code: Int) = code == 400 || code == 422 || code == 500
+}

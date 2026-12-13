@@ -70,9 +70,12 @@ data class BackupHeader(
 }
 
 fun countsLine(chats: Int, memories: Int, automations: Int) =
-    "${plural(chats, "chat")}, ${plural(memories, "memory", "memories")}, ${plural(automations, "automation")}"
+    "${plural(chats, "chat")}, ${plural(memories, "memory", "memories")}, ${plural(automations, "scheduled run")}"
 
 fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
+
+/** Why a backup was not made or not opened, in words for the person who wants it. */
+class BackupFault(message: String) : IllegalArgumentException(message), app.caboose.net.Told
 
 fun humanSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
@@ -205,8 +208,8 @@ object BackupCodec {
      */
     fun open(file: File, pass: String?, mediaTo: File): Opened {
         val input: InputStream = if (!isSealed(file)) file.inputStream().buffered() else {
-            if (pass.isNullOrEmpty()) throw IllegalArgumentException("This backup is locked. Enter its passphrase.")
-            unlocked(file, pass) ?: throw IllegalArgumentException(WRONG_PASS)
+            if (pass.isNullOrEmpty()) throw BackupFault("This backup is locked. Enter its passphrase.")
+            unlocked(file, pass) ?: throw BackupFault(WRONG_PASS)
         }
         mediaTo.deleteRecursively(); mediaTo.mkdirs()
         var doc: BackupDoc? = null
@@ -224,7 +227,7 @@ object BackupCodec {
                     e = z.nextEntry
                 }
             } catch (e: Exception) {
-                if (noSpace(e)) throw IllegalArgumentException("This phone has too little free space to open the backup.")
+                if (noSpace(e)) throw BackupFault("This phone has too little free space to open the backup.")
                 throw notOurs()
             }
         }

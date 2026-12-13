@@ -82,14 +82,14 @@ class CapsReportTest {
         val ms = listOf(m("t", "text"))
         val r = capsReport(ms, Caps.of(ms, s))
         assertTrue(r.loaded)
-        assertTrue(r.hidden.any { it.startsWith("images") && it.contains("no image model") })
+        assertTrue(r.hidden.any { it.startsWith("making images") && it.contains("no model for it") })
         assertTrue(r.hidden.any { it.startsWith("Live voice") })
-        assertTrue(r.offers.contains("chat")); assertFalse(r.offers.contains("images"))
+        assertTrue(r.offers.contains("chat")); assertFalse(r.offers.contains("making images"))
     }
 
     @Test fun nothingIsHiddenBeforeTheListLoads() {
         val r = capsReport(emptyList(), Caps.of(emptyList(), s))
         assertFalse(r.loaded); assertTrue(r.hidden.isEmpty())
-        assertTrue(r.lines().single().contains("Not loaded"))
+        assertTrue(r.lines().single().contains("not answered yet"))
     }
 }

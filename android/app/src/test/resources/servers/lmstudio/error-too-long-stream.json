@@ -1,0 +1,17 @@
+{
+ "source": "https://lmstudio.ai/docs/developer/rest",
+ "recorded_from": "LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "stream: true. The status is 200, the event is called error, and no code is given.",
+ "status": 200,
+ "in_stream": true,
+ "limit": 8192,
+ "message": "request (60009 tokens) exceeds the available context size (8192 tokens), try increasing it",
+ "body": {
+  "error": {
+   "message": "Engine protocol predict request returned 400: {\"error\":{\"code\":400,\"message\":\"request (60009 tokens) exceeds the available context size (8192 tokens), try increasing it\",\"type\":\"exceed_context_size_error\",\"n_prompt_tokens\":60009,\"n_ctx\":8192}}"
+  },
+  "message": "Engine protocol predict request returned 400: {\"error\":{\"code\":400,\"message\":\"request (60009 tokens) exceeds the available context size (8192 tokens), try increasing it\",\"type\":\"exceed_context_size_error\",\"n_prompt_tokens\":60009,\"n_ctx\":8192}}"
+ }
+}

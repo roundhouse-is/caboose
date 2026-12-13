@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import android.content.Context
 import app.caboose.data.Message
+import app.caboose.net.RhModel
 import app.caboose.skills.SkillSessions
 
 /**
@@ -38,7 +39,10 @@ object ContextWindow {
     fun learned(ctx: Context, url: String, model: String) = read(sp(ctx).getString(k(url, model), null), System.currentTimeMillis())
     fun record(ctx: Context, url: String, model: String, v: Int) { sp(ctx).edit().putString(k(url, model), write(v, System.currentTimeMillis())).apply() }
 
-    fun of(ctx: Context, url: String, model: String, server: Int) = resolve(server, learned(ctx, url, model))
+    /** The window of a loaded model is what it got, so an older refusal says nothing: somebody may have given it more room since. */
+    fun resolve(m: RhModel?, learned: Int): Int = if (m?.loaded == true && m.ctx > 0) m.ctx else resolve(m?.ctx ?: 0, learned)
+
+    fun of(ctx: Context, url: String, model: String, m: RhModel?) = resolve(m, learned(ctx, url, model))
 }
 
 /** A gateway error that says the prompt did not fit. [limit] is the window the error names, when it names one. */
@@ -48,7 +52,8 @@ data class Overflow(val limit: Int?) {
         private val named = Regex("(?:maximum|max|limit|window|context size)[^0-9]{0,40}(\\d{3,7})", RegexOption.IGNORE_CASE)
 
         fun parse(code: Int, message: String?): Overflow? {
-            if (code != 400 && code != 413 && code != 422) return null
+            // LM Studio sends it in a stream, where it gives no code.
+            if (code !in setOf(0, 400, 413, 422)) return null
             val m = message?.lowercase() ?: return null
             if (phrases.none { it in m }) return null
             return Overflow(named.find(message)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it >= ContextWindow.MIN })
@@ -71,6 +76,7 @@ object PhotoRefusal {
 object Survivors {
     const val LINE = "\n\nKept as it was:\n"
     private const val SKILLS = "Skills loaded earlier (load again with the skill tool if needed): "
+    private const val FILES = "Files attached to this chat (read them with ${app.caboose.docs.DocTool.NAME}): "
     private const val BRIEF = "Research brief in progress: "
     const val MAX_SKILLS = 12
     const val BRIEF_CHARS = 800
@@ -90,11 +96,12 @@ object Survivors {
     }
 
     /** Summary text from a model, a carry-over from before and this round's finds, as one stored summary. */
-    fun join(text: String, skills: List<Pair<String, Int>>, brief: String): String {
+    fun join(text: String, skills: List<Pair<String, Int>>, brief: String, files: List<String> = emptyList()): String {
         val body = text.replace(LINE.trim(), "").trim()
         val sk = skills.distinctBy { it.first }.takeLast(MAX_SKILLS)
         val kept = buildList {
             if (sk.isNotEmpty()) add(SKILLS + sk.joinToString(", ") { "${it.first} v${it.second}" })
+            if (files.isNotEmpty()) add(FILES + files.distinct().takeLast(MAX_SKILLS).joinToString(", "))
             if (brief.isNotBlank()) add(BRIEF + brief.replace('\n', ' ').take(BRIEF_CHARS))
         }
         return if (kept.isEmpty()) body else body + LINE + kept.joinToString("\n")
@@ -143,25 +150,10 @@ fun liveWindow(history: List<Message>, summaryUpTo: Long?): List<Message> =
 fun compactFirst(b: Budget, est: Int, lastCtx: Int?): Boolean =
     b.overHardLimit(est) || (lastCtx != null && lastCtx > b.ctx && b.overCompactPoint(est))
 
-/** Estimated prompt tokens against the working size, for the usage meter. Null when the window is unknown. */
-data class Meter(val used: Int, val size: Int) {
-    val label get() = "${short(used)} / ${short(size)}"
-    val spoken get() = "Context in use: about ${spokenNum(used)} of ${spokenNum(size)} tokens"
-    /** Below half of the working size there is nothing to know. */
-    val worthShowing get() = used > size / 2
-    val over get() = used > size * 7 / 10
-
-    companion object {
-        fun of(frozen: String, summary: String, history: List<Message>, summaryUpTo: Long, window: Int): Meter? {
-            if (window <= 0) return null
-            return Meter(used(frozen, summary, history, summaryUpTo), Budget.practicalCap(window))
-        }
-        /** Estimated tokens a turn re-reads. */
-        fun used(frozen: String, summary: String, history: List<Message>, summaryUpTo: Long): Int {
-            val live = liveWindow(history, summaryUpTo)
-            return estTokens(composeSystem(frozen, summary)) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
-        }
-        private fun short(n: Int) = if (n >= 1_000_000) "${n / 1_000_000}m" else if (n >= 1_000) "${n / 1_000}k" else "$n"
-        private fun spokenNum(n: Int) = if (n >= 1_000) "${n / 1_000} thousand" else "$n"
+object Meter {
+    /** Estimated tokens a turn re-reads. [kept] is what tools said in the turns that are replayed. */
+    fun used(frozen: String, summary: String, history: List<Message>, summaryUpTo: Long, kept: Int = 0): Int {
+        val live = liveWindow(history, summaryUpTo)
+        return estTokens(composeSystem(frozen, summary)) + kept + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
     }
 }

@@ -12,7 +12,7 @@ import java.time.Instant
 data class ThreadLine(val role: String, val content: String, val at: Long, val externalId: String)
 
 /** Part of a thread. With [expected] set it is a suffix for a thread that holds that many messages; without, Mem compares and adds what is missing. */
-data class ThreadPush(val threadId: String, val title: String, val lines: List<ThreadLine>, val expected: Long? = null) {
+data class ThreadPush(val threadId: String, val title: String, val lines: List<ThreadLine>, val expected: Long? = null, val space: String = "") {
     /** The same for a retry of the same suffix, so a lost answer does not add it twice. */
     val retryKey get() = MemSyncPlan.sha("$threadId|$expected|" + lines.joinToString("|") { it.externalId })
 }
@@ -43,7 +43,7 @@ object MemSyncPlan {
     /** What was said, as text. Tool steps, cards, errors, file bodies and images stay on the phone. */
     fun lines(msgs: List<Message>): List<ThreadLine> = msgs.filter(::replayable).mapNotNull { m ->
         val (typed, files) = splitDocs(m.content)
-        val words = typed.trim() + files.joinToString("") { "\n[attached: $it]" }
+        val words = typed.trim() + files.joinToString("") { "\n[attached: ${it.first}]" }
         val text = when {
             m.kind != "image" -> words
             m.role == "assistant" -> "[image] $words"
@@ -78,6 +78,10 @@ interface ChatSource {
 class MemSyncPass(
     private val chats: ChatSource, private val store: MemSyncStore, private val server: String,
     private val send: suspend (ThreadPush) -> Long, private val allowed: () -> Boolean, private val now: () -> Long = System::currentTimeMillis,
+    /** The space for a chat that is not in Mem yet. */
+    private val space: () -> String = { "" },
+    /** Whether Mem says that a space is no longer there. */
+    private val gone: suspend (String) -> Boolean = { false },
 ) {
     /** Returns false when Mem could not be used at all, so nothing more can be sent for now. */
     suspend fun run(): Boolean {
@@ -103,25 +107,37 @@ class MemSyncPass(
         val title = chats.title(chat) ?: return false
         val msgs = chats.messages(chat)
         val last = msgs.lastOrNull()?.id ?: return false
-        val had = store.value.cursors[chat]
+        // A chat stays in the space it first went to, whatever is chosen later, so that no thread is spread over two. Only if that space is gone does it start again.
+        val had = store.value.cursors[chat]?.takeUnless { c -> c.home.orEmpty().let { it.isNotEmpty() && gone(it) } }
         val fresh = msgs.filter { it.id > (had?.upTo ?: 0) }
-        if (MemSyncPlan.lines(fresh).isEmpty()) { mark(chat, SyncCursor(last, had?.count ?: 0, had?.at ?: 0)); return false }
+        if (MemSyncPlan.lines(fresh).isEmpty()) { mark(chat, SyncCursor(last, had?.count ?: 0, had?.at ?: 0, had?.space)); return false }
         val id = MemSyncPlan.threadId(chat)
+        val home = had?.home ?: space()
         if (had != null && had.at > 0) {
             try {
                 var count = had.count
                 val parts = MemSyncPlan.chunks(MemSyncPlan.lines(fresh))
-                for (p in parts) { if (!may(chat)) return false; count = send(ThreadPush(id, title, p, expected = count)) }
-                mark(chat, SyncCursor(last, count, now()))
+                for (p in parts) { if (!may(chat)) return false; count = send(ThreadPush(id, title, p, expected = count, space = home)) }
+                mark(chat, SyncCursor(last, count, now(), home))
                 return true
             } catch (e: MemException) {
                 // The thread was deleted or changed in Mem. The full import below repairs it and adds nothing twice.
                 if (e.kind != MemException.Kind.Failed) throw e
             }
         }
-        var count = 0L
-        for (p in MemSyncPlan.chunks(MemSyncPlan.lines(msgs))) { if (!may(chat)) return false; count = send(ThreadPush(id, title, p)) }
-        mark(chat, SyncCursor(last, count, now()))
+        var count = 0L; var taken = false
+        for (p in MemSyncPlan.chunks(MemSyncPlan.lines(msgs))) {
+            if (!may(chat)) return false
+            // Noted before the first part goes out: a run that stops half way, or whose answer is lost, goes on in the same space.
+            if (had?.home == null && !taken) store.update { it.copy(cursors = it.cursors + (chat to SyncCursor(had?.upTo ?: 0, 0, 0, home))) }
+            try { count = send(ThreadPush(id, title, p, space = home)) } catch (e: MemException) {
+                // Nothing of this chat is there, so it may still go to another space.
+                if (!taken && had?.home == null && !e.lost) store.update { it.copy(cursors = if (had == null) it.cursors - chat else it.cursors + (chat to had)) }
+                throw e
+            }
+            taken = true
+        }
+        mark(chat, SyncCursor(last, count, now(), home))
         return true
     }
 }

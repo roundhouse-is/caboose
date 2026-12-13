@@ -56,11 +56,11 @@ fun ReportDialog(m: Message, to: String = BuildConfig.REPORT_TO, onClose: () -> 
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(Report.LABEL, style = T.bold, color = C.text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("A model on your own server wrote this answer. The makers of Caboose do not run that server and cannot see the answer. " +
+                Text("A model on the server you chose wrote this answer. The makers of Caboose do not run that server and cannot see your chats. " +
                     "To have the model changed, share the report with whoever runs the server.", style = T.small, color = C.text)
                 Text("Nothing is sent by itself. This opens in an app you pick, and you can change it there first:", style = T.small, color = C.text2)
                 Panel { SelectionContainer(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(12.dp)) { Text(text, style = T.small, color = C.text) } }
-                if (to.isNotBlank()) Text("A mail goes to $to, the people who made this build.", style = T.small, color = C.text2)
+                if (to.isNotBlank()) Text("A mail goes to $to, the people who made this build. They get this report and your mail address, and nothing else of the chat.", style = T.small, color = C.text2)
             }
         },
         confirmButton = { Row { if (to.isNotBlank()) TextAction("Write a mail") { go(true) }; TextAction("Share") { go(false) } } },

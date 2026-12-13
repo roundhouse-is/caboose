@@ -152,7 +152,7 @@ private fun Auto(c: Contact, set: ((AutoSend) -> AutoSend) -> Unit) = Group("Sen
         Note("Time to undo")
         Segmented(listOf("10 s", "30 s", "2 min", "10 min"), when (a.undoSecs) { 10 -> "10 s"; 120 -> "2 min"; 600 -> "10 min"; else -> "30 s" }) { o -> set { it.copy(undoSecs = when (o) { "10 s" -> 10; "2 min" -> 120; "10 min" -> 600; else -> 30 }) } }
         SwitchRow("Quiet at night", a.quiet != null, "From 22:00 to 07:00 a reply waits for you.") { v -> set { it.copy(quiet = if (v) Quiet() else null) } }
-        Note("It needs a server with a decision model. Without one every draft waits for you. A message that looks private is never answered by itself.")
+        Note("It needs a model for quick decisions, see Settings, then Models. Without one every draft waits for you. A message that looks private is never answered by itself.")
     }
     if (gate) AlertDialog(onDismissRequest = { gate = false }, containerColor = C.surface, title = { Text("Let Caboose answer ${c.name}?", style = T.bold, color = C.text) },
         text = { Text("For the first 24 hours you still get drafts. After that it sends by itself when the message fits what you wrote. ${Say.limits(a)} You can turn it off at any time.", style = T.small, color = C.text2) },

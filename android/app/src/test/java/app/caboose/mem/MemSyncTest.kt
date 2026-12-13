@@ -34,8 +34,9 @@ class MemSyncTest {
         val pushes = mutableListOf<ThreadPush>()
         var fail: MemException.Kind? = null
         var failFor = ""
+        var lost = false
         suspend fun take(p: ThreadPush): Long {
-            fail?.let { if (failFor.isEmpty() || p.threadId.endsWith(failFor)) throw MemException(it, "Mem said no.") }
+            fail?.let { if (failFor.isEmpty() || p.threadId.endsWith(failFor)) throw MemException(it, "Mem said no.", lost = lost) }
             pushes += p
             if (p.expected != null && threads[p.threadId]?.size?.toLong() != p.expected) throw MemException(MemException.Kind.Failed, "conflict")
             val t = threads.getOrPut(p.threadId) { LinkedHashMap() }
@@ -45,7 +46,9 @@ class MemSyncTest {
     }
     private val mem = FakeMem()
     private var allowed = true
-    private fun pass(server: String = "http://mem.invalid") = runBlocking { MemSyncPass(source, store, server, mem::take, { allowed }, { clock }).run() }
+    private var space = ""
+    private val gone = mutableSetOf<String>()
+    private fun pass(server: String = "http://mem.invalid") = runBlocking { MemSyncPass(source, store, server, mem::take, { allowed }, { clock }, { space }, { it in gone }).run() }
 
     @Test fun aQuietChatIsSentOnceAndThenOnlyWhatIsNew() {
         say("a", "user", "hello"); say("a", "assistant", "hi")
@@ -108,6 +111,38 @@ class MemSyncTest {
         assertEquals(2, mem.threads["caboose-a"]!!.size)
     }
 
+    @Test fun aChatStaysInTheSpaceItWentToFirst() {
+        say("a", "user", "one"); pass()
+        space = "work"
+        say("a", "assistant", "two"); say("b", "user", "new"); pass()
+        assertEquals(listOf("caboose-a" to "", "caboose-a" to "", "caboose-b" to "work"), mem.pushes.map { it.threadId to it.space })
+        // A repair of the whole chat goes there too.
+        mem.threads.clear(); space = "home"
+        say("b", "assistant", "more"); pass()
+        assertTrue(mem.pushes.drop(3).all { it.space == "work" })
+    }
+
+    @Test fun stateFromBeforeSpacesIsTheDefaultSpace() {
+        val old = Json.decodeFromString<SyncCursor>("""{"upTo":1,"count":1,"at":5}""")
+        assertEquals("", old.home); assertNull(Json.decodeFromString<SyncCursor>("""{"upTo":1,"count":0,"at":0}""").home)
+    }
+
+    @Test fun aLostAnswerDoesNotMoveAChatButAServerThatWasDownDoes() {
+        say("a", "user", "x"); say("b", "user", "y")
+        mem.fail = MemException.Kind.Unreachable; mem.lost = true; pass()
+        mem.lost = false; store.update { it.copy(skip = setOf("a")) }; pass()
+        mem.fail = null; store.update { it.copy(skip = emptySet()) }; space = "work"; pass()
+        assertEquals(mapOf("caboose-a" to "", "caboose-b" to "work"), mem.pushes.associate { it.threadId to it.space })
+    }
+
+    @Test fun aChatWhoseSpaceIsGoneStartsAgainInFull() {
+        space = "work"; say("a", "user", "one"); pass()
+        mem.threads.clear(); gone += "work"; space = ""
+        say("a", "assistant", "two"); pass()
+        assertEquals("", mem.pushes.last().space); assertNull(mem.pushes.last().expected)
+        assertEquals(listOf("one", "two"), mem.threads["caboose-a"]!!.values.toList()); assertEquals("", store.value.cursors["a"]!!.home)
+    }
+
     @Test fun switchingOffStopsARun() {
         say("a", "user", "x"); allowed = false
         pass()
@@ -129,6 +164,9 @@ class MemSyncTest {
         assertEquals(3, l.size)
         assertTrue(l[0].contains("notes.txt")); assertFalse(l[0].contains("private body"))
         assertEquals("[image] a red train", l[2])
+        val paged = app.caboose.ui.withDocs("Read this", listOf(app.caboose.ui.Attachment.Doc("Lease.pdf", app.caboose.docs.DocText.ofPages(listOf("private body")))), 131_072)
+        say("b", "user", paged)
+        assertEquals("Read this\n[attached: Lease.pdf]", MemSyncPlan.lines(chats["b"]!!).single().content)
     }
 
     @Test fun importSendsStableIdsAndReadsTheCount() = runBlocking {

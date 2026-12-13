@@ -12,11 +12,11 @@ import app.caboose.BuildConfig
 import app.caboose.agent.Telemetry
 import app.caboose.agent.TurnStats
 
-/** The last answer in figures, for someone looking into speed or cost. */
+/** The last answer in figures, for someone looking into speed or cost. The only place that counts in tokens. */
 internal fun diagnostics(t: TurnStats): List<Pair<String, String>> = listOf(
     "Model" to t.model,
-    "Prompt" to "${t.prompt} tokens",
-    "From cache" to "${if (t.prompt > 0) t.cached * 100 / t.prompt else 0}%",
+    "Read" to "${t.prompt} tokens" + if (t.room > 0) ", ${t.prompt * 100L / t.room}% of what fits" else "",
+    "Read before" to "${if (t.prompt > 0) t.cached * 100 / t.prompt else 0}%",
     "Tools offered" to "${t.tools}, ${t.tier.name.lowercase()} set, picked by ${t.plan}",
 )
 
@@ -28,7 +28,7 @@ fun AboutSection(caps: CapsReport) {
     Stencil("Your server", modifier = Modifier.padding(top = 14.dp))
     caps.lines().forEach { Text(it, style = T.small, color = C.text2) }
     val last by Telemetry.last.collectAsStateWithLifecycle()
-    Stencil("Diagnostics, last answer", modifier = Modifier.padding(top = 14.dp))
+    Stencil("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -6,8 +6,10 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
+import app.caboose.net.HomeProgram
 import app.caboose.net.Rh
 import app.caboose.net.RhModel
+import app.caboose.net.running
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +32,8 @@ data class SavedList(
     val roundhouse: Boolean = true, val at: Long = 0, val url: String = "",
     /** Models that refused a photo, and until when that counts. */
     val noPhotos: Map<String, Long> = emptyMap(),
+    /** The program on somebody's own computer that sent this list, when it is one Caboose knows. */
+    val program: HomeProgram? = null,
 ) {
     /** The list may leave out what can do [job]: it has names only, or it is not from a Roundhouse and has nothing for it. So a name can be typed. */
     fun open(job: ModelJob) = state != ListState.Full || !roundhouse && forJob(job).isEmpty()
@@ -85,10 +89,14 @@ object Catalog {
     }
 
     /** A photo sent to [model] on the server [id] was [refused], or is worth another try. */
-    @Synchronized fun photo(id: String, model: String, refused: Boolean) {
+    fun photo(id: String, model: String, refused: Boolean) =
+        revise(id) { l -> l.copy(noPhotos = if (refused) l.noPhotos + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS) else l.noPhotos - model) }
+    /** What the server [id] has loaded now, see [running]. */
+    fun running(id: String, now: Map<String, Int>) = revise(id) { it.running(now) }
+
+    @Synchronized private fun revise(id: String, f: (SavedList) -> SavedList) {
         val l = _lists.value[id] ?: return
-        val next = l.copy(noPhotos = if (refused) l.noPhotos + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS) else l.noPhotos - model)
-        if (next == l) return
+        val next = f(l); if (next == l) return
         _lists.update { it + (id to next) }
         disk?.takeIf { it.contains(id) }?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), next))?.apply()
     }

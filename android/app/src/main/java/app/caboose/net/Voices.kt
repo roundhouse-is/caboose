@@ -34,15 +34,17 @@ object Voices {
         }.filter { it.id.isNotBlank() }.distinctBy { it.id }
     }
 
-    /** A voice the server does not list would fail every time. With no list there is nothing better than [now]. */
-    fun fit(now: String, listed: List<Voice>): String = if (listed.isEmpty() || listed.any { it.id == now }) now else listed.first().id
+    /** A voice the server does not list would fail every time, so the first one that speaks [language] takes its place, or else the first. With no list there is nothing better than [now]. */
+    fun fit(now: String, listed: List<Voice>, language: String = ""): String = if (listed.isEmpty() || listed.any { it.id == now }) now else VoiceNames.order(VoiceNames.of(listed), language, "").first().id
+    /** What a person calls the voice [id]. */
+    fun name(s: Settings, id: String): String = (VoiceNames.of(known(s.of(ModelJob.Tts), model(s))).firstOrNull { it.id == id } ?: VoiceNames.of(listOf(Voice(id))).first()).name
 
     /** Keeps the chosen voice one that the speech server has. True when it was changed. */
     suspend fun settle(prefs: Prefs, listed: List<Voice>? = null): Boolean {
         val sv = prefs.value.of(ModelJob.Tts); val model = model(prefs.value)
         val list = listed ?: load(sv, model)
         var changed = false
-        prefs.update { s -> if (!sv.sameLogin(s.of(ModelJob.Tts)) || model(s) != model) s else fit(s.ttsVoice, list).let { v -> changed = v != s.ttsVoice; s.copy(ttsVoice = v) } }
+        prefs.update { s -> if (!sv.sameLogin(s.of(ModelJob.Tts)) || model(s) != model) s else fit(s.ttsVoice, list, java.util.Locale.getDefault().language).let { v -> changed = v != s.ttsVoice; s.copy(ttsVoice = v) } }
         return changed
     }
 

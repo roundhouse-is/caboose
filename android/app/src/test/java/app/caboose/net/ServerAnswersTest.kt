@@ -38,13 +38,16 @@ class ServerAnswersTest {
         assertTrue(l.isNotEmpty())
         l.forEach { f ->
             val (got, e) = ask(200, f.readText(), "text/event-stream"); assertNull(e)
-            assertEquals("Two plus two.", got.filterIsInstance<ChatEvent.Reasoning>().joinToString("") { it.text }); assertEquals("Four.", got.filterIsInstance<ChatEvent.Delta>().joinToString("") { it.text })
+            assertEquals("Thinking Process:", got.filterIsInstance<ChatEvent.Reasoning>().joinToString("") { it.text }); assertEquals("four", got.filterIsInstance<ChatEvent.Delta>().joinToString("") { it.text })
         }
     }
     @Test fun aDetailThatIsAText() = assertEquals("Not this field", ask(400, """{"detail":"Not this field"}""").second?.message)
+    @Test fun aPageOrAnObjectIsNotShown() = listOf("<html><h1>502 Bad Gateway</h1></html>", """{"error":{"type":"internal","trace":[1,2]}}""", """[{"loc":1}]""").forEach {
+        val e = ask(502, it).second as RhException; assertEquals("Server error 502", e.message); assertTrue(e.said.isNotBlank())
+    }
     /** Otherwise the 400 is taken for a model that cannot use tools. */
     @Test fun aChatThatIsTooLongIsKnownAlsoInAStream() = folders.flatMap { it.listFiles()!!.filter { f -> f.name.startsWith("error-too-long") } }.let { l ->
-        assertEquals(2, l.size); l.forEach { f -> val e = refused(f); assertEquals(f.name, Overflow(4096), Overflow.parse(e.code, e.message)) }
+        assertEquals(6, l.size); l.forEach { f -> val e = refused(f); assertEquals(f.path, Overflow(json(f)["limit"]?.jsonPrimitive?.int), Overflow.parse(e.code, e.said)) }
     }
     @Test fun aFileOnTheServerIsNotTheNameOfTheModel() = listOf("/opt/models/some-4b.gguf" to "m", "C:\\\\models\\\\some.gguf" to "m", "org/some-4b" to "org/some-4b").forEach { (said, shown) ->
         val (got, e) = ask(200, """data: {"model":"$said","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n", "text/event-stream"); assertNull(e)

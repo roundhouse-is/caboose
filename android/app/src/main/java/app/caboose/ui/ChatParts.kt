@@ -1,99 +1,58 @@
 package app.caboose.ui
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
+import app.caboose.docs.DocMessage
+import app.caboose.docs.DocText
 
 const val MAX_ATTACH = 4
-/** Characters of a text file that go to the model. */
-const val TEXT_CAP = 24_000
+/** Pages of a PDF without words that go as pictures. */
 internal const val PDF_PAGES = 3
 
 sealed interface Attachment {
     val name: String
     data class Image(val uri: Uri, override val name: String) : Attachment
-    data class Doc(override val name: String, val text: String, val truncated: Boolean) : Attachment
+    /** [id] names its text on the phone once the message is sent. */
+    class Doc(override val name: String, val text: DocText, val id: String = DocMessage.id()) : Attachment
 }
 
-enum class FileKind { Text, Image, Pdf, Unsupported }
+enum class FileKind { Text, Image, Pdf, Word, OpenText, Sheet, Rich, Html, Unsupported }
 
-private val textExt = setOf("txt", "md", "csv", "tsv", "json", "xml", "yaml", "yml", "log", "kt", "java", "py", "js", "ts", "html", "css", "sh", "toml", "ini", "sql", "c", "h", "cpp", "rs", "go")
+private val textExt = setOf("txt", "md", "csv", "tsv", "json", "xml", "yaml", "yml", "log", "kt", "java", "py", "js", "ts", "css", "sh", "toml", "ini", "sql", "c", "h", "cpp", "rs", "go")
 private val textMime = setOf("application/json", "application/xml", "application/x-yaml", "application/javascript", "application/x-sh", "application/sql", "application/toml")
+private val kinds = mapOf("pdf" to FileKind.Pdf, "docx" to FileKind.Word, "dotx" to FileKind.Word, "docm" to FileKind.Word, "odt" to FileKind.OpenText, "xlsx" to FileKind.Sheet, "xlsm" to FileKind.Sheet, "rtf" to FileKind.Rich, "html" to FileKind.Html, "htm" to FileKind.Html)
+/** What the file picker and the share sheet name these files. */
+val docMime = mapOf("application/pdf" to FileKind.Pdf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to FileKind.Word, "application/vnd.oasis.opendocument.text" to FileKind.OpenText,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to FileKind.Sheet, "application/rtf" to FileKind.Rich, "text/rtf" to FileKind.Rich, "text/html" to FileKind.Html)
 
 fun classify(mime: String?, name: String): FileKind {
     val m = mime.orEmpty().lowercase()
     val ext = name.substringAfterLast('.', "").lowercase()
     return when {
         m.startsWith("image/") -> FileKind.Image
-        m == "application/pdf" || ext == "pdf" -> FileKind.Pdf
-        m.startsWith("text/") || m in textMime || ((m.isEmpty() || m == "application/octet-stream") && ext in textExt) -> FileKind.Text
+        // The ending first: some apps call every file of Word the same.
+        kinds[ext] != null -> kinds.getValue(ext)
+        docMime[m] != null -> docMime.getValue(m)
+        m.startsWith("text/") || m in textMime || ext == "csv" || ((m.isEmpty() || m == "application/octet-stream") && ext in textExt) -> FileKind.Text
         else -> FileKind.Unsupported
     }
 }
 
-private const val MARK = "\n\n[attached: "
+/** The typed text with its files, for a chat model whose window is [ctx]. It rides in the stored message so every later turn replays the same bytes. */
+fun withDocs(text: String, docs: List<Attachment.Doc>, ctx: Int): String = text + DocMessage.compose(docs.map { Triple(it.name, it.id, it.text) }, ctx)
 
-/** A file's text rides in the stored message so every later turn replays the same bytes. */
-fun withDocs(text: String, docs: List<Attachment.Doc>): String =
-    text + docs.joinToString("") { d -> MARK + d.name + (if (d.truncated) ", cut" else "") + "]\n```\n" + d.text + "\n```" }
+/** Messages from before files were read in pages hold "[attached: name]" and a code block. */
+private val older = Regex("""\[attached: ([^\]\n]*)]\n```""")
 
-/** The typed text and the names of attached files, for showing a bubble without the file bodies. */
-fun splitDocs(content: String): Pair<String, List<String>> {
-    val i = content.indexOf(MARK)
+/** The typed text, and name and state of the attached files, for showing a bubble without the file bodies. */
+fun splitDocs(content: String): Pair<String, List<Pair<String, String>>> {
+    val i = content.indexOf(DocMessage.MARK)
     if (i < 0) return content to emptyList()
-    val names = Regex("""\[attached: ([^\]\n]*)]\n```""").findAll(content, i).map { it.groupValues[1].substringBefore(", cut") }.toList()
-    return content.substring(0, i) to names
+    val now = DocMessage.refs(content).map { it.name to it.status }
+    return content.substring(0, i) to now.ifEmpty { older.findAll(content, i).map { m -> m.groupValues[1].let { it.substringBefore(", cut") to if (it.endsWith(", cut")) "The start was read" else "" } }.toList() }
 }
 
 /** The chip in Live names the route when the model is an alias, the concrete id otherwise. */
 fun routeLabel(alias: Boolean?, id: String): String = if (alias == true) "auto" else id
-
-sealed interface Loaded {
-    data class Ok(val items: List<Attachment>, val note: String = "") : Loaded
-    data class No(val why: String) : Loaded
-}
-
-private fun displayName(ctx: Context, uri: Uri): String =
-    runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-        ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
-
-/** Reads a picked file. [room] is how many more attachments fit, [vision] whether the chat model can see. [page] names the file for each PDF page. */
-suspend fun loadFile(ctx: Context, uri: Uri, room: Int, vision: Boolean, page: () -> File): Loaded = withContext(Dispatchers.IO) {
-    val name = displayName(ctx, uri)
-    when (classify(ctx.contentResolver.getType(uri), name)) {
-        FileKind.Image -> if (vision) Loaded.Ok(listOf(Attachment.Image(uri, name))) else Loaded.No("This model cannot read images.")
-        FileKind.Text -> runCatching {
-            val buf = CharArray(TEXT_CAP + 1)
-            val n = ctx.contentResolver.openInputStream(uri)!!.reader().use { it.read(buf, 0, buf.size) }
-            if (n <= 0) Loaded.No("$name is empty.") else Loaded.Ok(listOf(Attachment.Doc(name, String(buf, 0, minOf(n, TEXT_CAP)), n > TEXT_CAP)))
-        }.getOrElse { Loaded.No("Could not read $name.") }
-        FileKind.Pdf -> if (!vision) Loaded.No("PDFs are read as page images, and this model cannot read images.") else runCatching {
-            val out = mutableListOf<Attachment>()
-            ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd: ParcelFileDescriptor ->
-                PdfRenderer(pfd).use { r ->
-                    for (p in 0 until minOf(r.pageCount, PDF_PAGES, room)) r.openPage(p).use { sheet ->
-                        val s = 1400f / maxOf(sheet.width, sheet.height)
-                        val bmp = Bitmap.createBitmap((sheet.width * s).toInt().coerceAtLeast(1), (sheet.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(android.graphics.Color.WHITE)
-                        sheet.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        val f = page()
-                        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                        out += Attachment.Image(Uri.fromFile(f), "$name p${p + 1}")
-                    }
-                }
-            }
-            Loaded.Ok(out, if (out.isNotEmpty()) "Attached the first ${out.size} page${if (out.size > 1) "s" else ""} of $name." else "")
-        }.getOrElse { Loaded.No("Could not open $name.") }
-        FileKind.Unsupported -> Loaded.No("Caboose can attach text, PDF and image files. $name is none of those.")
-    }
-}
-
 
 /** "Always for this tool": only for classes [GateRule] allows. The caller has already checked the user's choice. */
 fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {

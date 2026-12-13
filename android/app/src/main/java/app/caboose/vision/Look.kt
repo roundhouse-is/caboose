@@ -64,13 +64,16 @@ object Look {
 
     /** Said when the camera turned itself off. It names the frames that went out since the camera came on and never claims that none did. */
     fun autoOffLine(s: LookState) = "Camera off after ${AUTO_OFF_MS / 60_000} minutes without a look." +
-        when (s.sent) { 0 -> ""; 1 -> " 1 frame was sent before that."; else -> " ${s.sent} frames were sent before that." }
+        when (s.sent) { 0 -> ""; 1 -> " 1 picture was sent before that."; else -> " ${s.sent} pictures were sent before that." }
 
     /** The line under the frame chip, or null when no frame waits. */
-    fun chip(s: LookState) = if (s.camera && s.frameAt != null) "Frame ready. Sent with your next words." else null
+    fun chip(s: LookState) = if (s.camera && s.frameAt != null) "Picture ready. It goes with your next words." else null
 
     /** The marker stored with the user turn instead of the image, so later requests stay small and the prefix stays stable. */
     const val MARKER = "[Looked at 1 frame]"
+
+    /** A stored turn as a person reads it. [MARKER] itself is part of old chats and goes to the model, so it stays as it is. */
+    fun shown(text: String) = if (text.endsWith(MARKER)) text.removeSuffix(MARKER) + "With a picture from the camera." else text
 
     fun stored(text: String, sentFrame: Boolean) = if (sentFrame) "$text\n$MARKER" else text
 }

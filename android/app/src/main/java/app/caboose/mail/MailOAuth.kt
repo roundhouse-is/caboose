@@ -31,6 +31,8 @@ sealed interface TokenOutcome {
     }
     /** The grant is gone: revoked, expired or needing the user. Rules and reminders stay and the lamp shows SIGN IN. */
     data object SignInAgain : TokenOutcome
+    /** A first sign-in that the organisation has to approve, see [AdminApproval]. */
+    data object NeedsAdmin : TokenOutcome
     /** The client itself is wrong, for example a mistyped id or a client of a kind that wants a secret. */
     data class Config(val line: String) : TokenOutcome
     data class Transient(val line: String) : TokenOutcome
@@ -54,16 +56,21 @@ object MailOAuth {
     const val REDIRECT_MS = "is.roundhouse.caboose://oauth"
     /**
      * Caboose's own public clients. An installed app cannot keep a secret, so these are identifiers and not credentials. The Google one
-     * works only with this package name and signing certificate. An id typed under "Use my own OAuth client" wins over these.
+     * works only with this package name and signing certificate. An id the user typed wins over these.
      */
     const val GOOGLE_CLIENT = ""
     const val MS_CLIENT = "ee3b6c4f-d821-41f8-8e34-1bc81ae32870"
     fun clientId(p: OAuthProvider, own: String): String = own.ifBlank { if (p == OAuthProvider.Google) GOOGLE_CLIENT else MS_CLIENT }
     fun clientId(p: OAuthProvider, s: MailPrefs): String = clientId(p, if (p == OAuthProvider.Google) s.googleClientId else s.microsoftClientId)
+    /**
+     * Google restricts the mail scope, and an app that asks for it with one client for everybody needs a paid security assessment. So ours
+     * asks only for an account that already has it ([connected]); a new one brings its own client or an app password. See ADR 0006.
+     */
+    fun mayAsk(c: OAuthClient, connected: Boolean): Boolean = c.provider != OAuthProvider.Google || connected || c.clientId.trim() != GOOGLE_CLIENT
     fun redirect(p: OAuthProvider) = if (p == OAuthProvider.Microsoft) REDIRECT_MS else REDIRECT
     const val GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     const val GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
-    /** Google has one scope for IMAP and SMTP. It is restricted, so only an unverified client of the owner's own works. */
+    /** Google has one scope for IMAP and SMTP. It is restricted, see [mayAsk]. */
     const val GOOGLE_MAIL = "https://mail.google.com/"
     const val MS_IMAP = "https://outlook.office.com/IMAP.AccessAsUser.All"
     const val MS_SMTP = "https://outlook.office.com/SMTP.Send"
@@ -110,20 +117,20 @@ object MailOAuth {
         return b.build().toString()
     }
 
-    data class Redirect(val code: String, val state: String, val error: String)
+    data class Redirect(val code: String, val state: String, val error: String, val detail: String = "")
 
     /** Reads `is.roundhouse.caboose:/oauth?code=..&state=..`. Missing parts come back blank. */
     fun parseRedirect(uri: String): Redirect {
         val q = runCatching { java.net.URI(uri).rawQuery }.getOrNull().orEmpty()
         val m = q.split('&').filter { it.contains('=') }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-        return Redirect(m["code"].orEmpty(), m["state"].orEmpty(), m["error"].orEmpty())
+        return Redirect(m["code"].orEmpty(), m["state"].orEmpty(), m["error"].orEmpty(), m["error_description"].orEmpty())
     }
 
     private val reSignIn = setOf("invalid_grant", "interaction_required", "consent_required", "login_required")
     private val reConfig = setOf("invalid_client", "unauthorized_client", "invalid_request", "redirect_uri_mismatch", "invalid_scope", "unsupported_grant_type")
 
-    /** Turns a token endpoint reply into one outcome. [prevRefresh] is kept when the reply carries no new one. */
-    fun parseToken(code: Int, body: String, now: Long, prevRefresh: String = "", prevScope: String = ""): TokenOutcome {
+    /** Turns a token endpoint reply into one outcome. [prevRefresh] is kept when the reply carries no new one. [first]: the service of a sign-in, null for a renewal. */
+    fun parseToken(code: Int, body: String, now: Long, prevRefresh: String = "", prevScope: String = "", first: OAuthProvider? = null): TokenOutcome {
         val o = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
         if (code in 200..299) {
             val access = o.str("access_token") ?: return TokenOutcome.Config("The sign-in service sent no access token.")
@@ -132,6 +139,7 @@ object MailOAuth {
         }
         val err = o.str("error").orEmpty()
         return when {
+            first != null && AdminApproval.needed(first, err, o.str("error_description").orEmpty()) -> TokenOutcome.NeedsAdmin
             err in reSignIn -> TokenOutcome.SignInAgain
             code == 429 || code >= 500 -> TokenOutcome.Transient("The sign-in service is unavailable ($code).")
             err in reConfig -> TokenOutcome.Config(configLine(err, o.str("error_description").orEmpty()))
@@ -169,12 +177,12 @@ object MailOAuth {
         val f = FormBody.Builder().add("grant_type", "authorization_code").add("code", code).add("redirect_uri", redirect(c.provider))
             .add("client_id", c.clientId.trim()).add("code_verifier", verifier)
         if (c.provider == OAuthProvider.Microsoft) f.add("scope", scopes(c.provider, send).joinToString(" "))
-        return post(http, tokenEndpoint(c.provider, c.tenant), f.build(), now, "", scopes(c.provider, send).joinToString(" "))
+        return post(http, tokenEndpoint(c.provider, c.tenant), f.build(), now, "", scopes(c.provider, send).joinToString(" "), c.provider)
     }
 
-    private fun post(http: OkHttpClient, url: String, form: FormBody, now: Long, prevRefresh: String, prevScope: String): TokenOutcome = try {
+    private fun post(http: OkHttpClient, url: String, form: FormBody, now: Long, prevRefresh: String, prevScope: String, first: OAuthProvider? = null): TokenOutcome = try {
         http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(Request.Builder().url(url).header("Accept", "application/json").post(form).build()).execute().use { r ->
-            parseToken(r.code, r.body?.string().orEmpty(), now, prevRefresh, prevScope)
+            parseToken(r.code, r.body?.string().orEmpty(), now, prevRefresh, prevScope, first)
         }
     } catch (e: IOException) { TokenOutcome.Transient("Could not reach the sign-in service.") }
 }
@@ -199,7 +207,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
         val client = clientFor(p)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
             is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.PasswordRefused, "Mail is not connected.") }
-            TokenOutcome.SignInAgain -> throw signInAgain(p, MailOAuth.explain(p))
+            TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(p, MailOAuth.explain(p))
             is TokenOutcome.Config -> throw signInAgain(p, o.line)
             is TokenOutcome.Transient -> throw MailException(Fault.Offline, o.line)
         }

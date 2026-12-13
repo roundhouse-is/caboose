@@ -27,16 +27,24 @@ class ShareActivity : Activity() {
         }
         val text = (i?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) ?: i?.getCharSequenceExtra(Intent.EXTRA_TEXT))?.toString().orEmpty()
         val stream: Uri? = if (Build.VERSION.SDK_INT >= 33) i?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i?.getParcelableExtra(Intent.EXTRA_STREAM)
-        val isImage = i?.type?.startsWith("image/") == true && stream != null
-        if (!isImage) { finishWith(Prefill(Handoff.compose(mode, text), null, true)); return }
-        // The grant on a shared image ends with this activity, so keep a private copy for the chat.
+        val isImage = i?.type?.startsWith("image/") == true
+        if (stream == null) { finishWith(Prefill(Handoff.compose(mode, text), null, true)); return }
+        // The grant on a shared picture or file ends with this activity, so keep a private copy for the chat.
         thread {
+            // Only what an app hands over, never a path, which could name a file of Caboose itself.
             val copy = runCatching {
+                require(stream.scheme == "content")
                 val f = File(cacheDir, "${app.caboose.agent.TempChat.SHARED}${System.nanoTime()}")
-                contentResolver.openInputStream(stream!!)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                contentResolver.openInputStream(stream)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
                 Uri.fromFile(f)
             }.getOrNull()
-            runOnUiThread { finishWith(Prefill(Handoff.compose(mode, text), copy, true)) }
+            val file = if (isImage || copy == null) null else SharedFile(copy, runCatching {
+                contentResolver.query(stream, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: stream.lastPathSegment?.substringAfterLast('/') ?: "file", contentResolver.getType(stream) ?: i?.type)
+            runOnUiThread {
+                if (copy == null) android.widget.Toast.makeText(this, "The shared file could not be opened.", android.widget.Toast.LENGTH_LONG).show()
+                finishWith(Prefill(Handoff.compose(mode, text), copy.takeIf { isImage }, true, file = file))
+            }
         }
     }
 

@@ -10,10 +10,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
-/** [kind] decides the line the user reads. A message never carries the key, a header or a response body. */
-class MemException(val kind: Kind, message: String) : Exception(message) {
+/** [kind] decides the line the user reads. [lost] means that the request went out and only its answer is missing. A message never carries the key, a header or a response body. */
+class MemException(val kind: Kind, message: String, val code: Int = 0, val lost: Boolean = false) : Exception(message) {
     enum class Kind { Unreachable, KeyRefused, Failed }
 }
 
@@ -21,11 +24,12 @@ data class MemHit(val id: String, val title: String, val content: String)
 
 /**
  * Client for the Nowledge Mem REST API at the address the user set. The key goes out both as a bearer token and as
- * X-NMEM-API-Key, the two forms the server accepts, and nowhere else. Default space only: no space id is sent.
+ * X-NMEM-API-Key, the two forms the server accepts, and nowhere else. A blank [space] is not sent, so the default one applies.
  */
 class MemClient(
     baseUrl: String,
     private val key: String,
+    private val space: String = "",
     http: OkHttpClient = Http.client,
 ) {
     private val base = baseUrl.trim().trimEnd('/')
@@ -46,25 +50,35 @@ class MemClient(
             http.newCall(r).await().use { res ->
                 when {
                     res.code == 401 || res.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
-                    !res.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${res.code}.")
+                    !res.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${res.code}.", res.code)
                     else -> res.body?.string().orEmpty()
                 }
             }
         } catch (e: MemException) { throw e
-        } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.")
+        } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.", lost = !(e is ConnectException || e is UnknownHostException || e is NoRouteToHostException || e.message.orEmpty().startsWith("failed to connect", true)))
         } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.Unreachable, "Not a valid address.") }
     }
 
     /** Health answers without a key on some setups, so Working Memory, which needs one, is read too. */
     suspend fun check() {
         run(req("/health").get().build())
-        run(req("/agent/working-memory").get().build())
+        readWorkingMemory()
     }
 
-    suspend fun workingMemory(): String? = MemParse.workingMemory(run(req("/agent/working-memory").get().build()))
+    private suspend fun readWorkingMemory() = run(req("/agent/working-memory" + if (space.isEmpty()) "" else "?space_id=" + enc(space)).get().build())
+
+    suspend fun workingMemory(): String? = MemParse.workingMemory(readWorkingMemory())
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun JsonObjectBuilder.space(id: String = space) { if (id.isNotEmpty()) put("space_id", id) }
+
+    /** The spaces of this Mem. A server without the call, or with another answer, has no list. */
+    suspend fun spaces(): SpaceList = try { MemParse.spaces(run(req("/spaces").get().build()))?.let { SpaceList.Known(it) } ?: SpaceList.None } catch (e: MemException) {
+        if (e.code in setOf(404, 405, 501)) SpaceList.None else SpaceList.Unknown
+    }
 
     suspend fun search(query: String, limit: Int = 5): List<MemHit> {
-        val body = buildJsonObject { put("query", query); put("limit", limit) }
+        val body = buildJsonObject { put("query", query); put("limit", limit); space() }
         return MemParse.hits(run(req("/memories/search").post(body.toString().toRequestBody(json)).build()))
     }
 
@@ -72,21 +86,21 @@ class MemClient(
     suspend fun saveDecision(title: String, content: String): String {
         val body = buildJsonObject {
             put("title", title); put("content", content); put("unit_type", "decision"); put("source", "caboose")
-            put("labels", JsonArray(listOf(JsonPrimitive("caboose"))))
+            put("labels", JsonArray(listOf(JsonPrimitive("caboose")))); space()
         }
         val out = run(req("/memories").post(body.toString().toRequestBody(json)).build())
         return MemParse.createdId(out) ?: ""
     }
 
     suspend fun save(content: String): String {
-        val body = buildJsonObject { put("content", content); put("source", "caboose"); put("labels", JsonArray(listOf(JsonPrimitive("caboose")))) }
+        val body = buildJsonObject { put("content", content); put("source", "caboose"); put("labels", JsonArray(listOf(JsonPrimitive("caboose")))); space() }
         return MemParse.createdId(run(req("/memories").post(body.toString().toRequestBody(json)).build())) ?: ""
     }
 
     /** Imports a thread or a part of one and returns how many messages Mem now holds. Mem skips messages it already has. */
     suspend fun importThread(p: ThreadPush): Long {
         val body = buildJsonObject {
-            put("thread_id", p.threadId); put("title", p.title); put("source", "caboose")
+            put("thread_id", p.threadId); put("title", p.title); put("source", "caboose"); space(p.space)
             put("metadata", buildJsonObject { put("source_app", "caboose") })
             if (p.expected != null) { put("expected_message_count", p.expected); put("idempotency_key", p.retryKey) }
             put("messages", JsonArray(p.lines.map { l -> buildJsonObject {
@@ -98,7 +112,12 @@ class MemClient(
         return MemParse.importCount(run(r, bulk)) ?: throw MemException(MemException.Kind.Failed, "Mem did not take the chat.")
     }
 
-    suspend fun delete(id: String) { run(req("/memories/" + java.net.URLEncoder.encode(id, "UTF-8")).delete().build()) }
+    // An id is enough for these two. Naming a space would only make Mem refuse a memory that is in another one.
+
+    /** One memory by its id, for a link in the text of Mem. */
+    suspend fun memory(id: String): MemHit? = MemParse.memory(run(req("/memories/" + enc(id)).get().build()))
+
+    suspend fun delete(id: String) { run(req("/memories/" + enc(id)).delete().build()) }
 }
 
 /** Reads Mem answers. Lenient on purpose: an unknown shape yields nothing rather than an error. */
@@ -118,12 +137,25 @@ object MemParse {
 
     fun hits(body: String): List<MemHit> {
         val arr = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { e -> ((e as? JsonObject)?.get("memory") as? JsonObject)?.let(::hit) }
+    }
+
+    /** Null when the answer is no list of spaces. An entry without an id or a name cannot be chosen. */
+    fun spaces(body: String): List<MemSpace>? {
+        val arr = (runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("spaces") as? JsonArray ?: return null
         return arr.mapNotNull { e ->
-            val m = (e as? JsonObject)?.get("memory") as? JsonObject ?: return@mapNotNull null
-            val content = (m["content"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            if (content.isBlank()) return@mapNotNull null
-            MemHit((m["id"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (m["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(), content)
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun text(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+            val others = (o["aliases"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } + text("key")
+            MemSpace(text("id"), text("name"), others.filter { it.isNotBlank() }).takeIf { it.id.isNotEmpty() && it.name.isNotEmpty() }
         }
+    }
+
+    fun memory(body: String): MemHit? = (runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.let(::hit)
+
+    private fun hit(m: JsonObject): MemHit? {
+        fun text(k: String) = (m[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return if (text("content").isBlank()) null else MemHit(text("id"), text("title"), text("content"))
     }
 
     fun createdId(body: String): String? =
@@ -137,15 +169,6 @@ object MemParse {
         return if (ok(o) && ok(row)) (row["message_count"] as? JsonPrimitive)?.longOrNull else null
     }
 
-    private val LINK = Regex("""\[([^\]]+)]\([^)\s]*\)""")
-    private val REFERENCE = Regex("""^[\s\-*>]*(See|Refs?|Sources?):""", RegexOption.IGNORE_CASE)
-
-    /** Up to [max] short lines for the card: markdown marks and blank lines are dropped, and so are headings while there is more to show. */
-    fun cardLines(text: String, max: Int = 3): List<String> {
-        val all = untitled(text).lines().filter { it.isNotBlank() }.map { it.replace(LINK, "$1") }
-        // A line that only points at a memory says nothing here, where it cannot be opened.
-        return all.filterNot { it.trim().startsWith("#") || REFERENCE.containsMatchIn(it) }.ifEmpty { all }.map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace("`", "").trim() }.filter { it.length > 2 }.take(max).map { it.take(160) }
-    }
     /** [text] without its first line when that is the title of the document and more follows. */
     fun untitled(text: String): String = text.trim().let { t ->
         val first = t.substringBefore('\n').trim()

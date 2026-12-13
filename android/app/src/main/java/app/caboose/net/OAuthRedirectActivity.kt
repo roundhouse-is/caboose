@@ -9,7 +9,8 @@ import app.caboose.MainActivity
 class OAuthRedirectActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent?.dataString?.let { if (!app.caboose.drive.DriveSignIn.handle(this, it) && !app.caboose.mail.MailSignIn.handle(this, it)) McpAuth.get(this).completeInBackground(it) }
+        // The page that ends a sign-in with a local address links here with nothing in it, only to bring the app back.
+        intent?.dataString?.takeIf { '?' in it }?.let { if (!app.caboose.drive.DriveSignIn.handle(this, it) && !app.caboose.mail.MailSignIn.handle(this, it)) McpAuth.get(this).completeInBackground(it) }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
     }

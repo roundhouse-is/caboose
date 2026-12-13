@@ -1,5 +1,95 @@
-{"models": [
-  {"type": "llm", "publisher": "google", "key": "google/gemma-4-26b-a4b", "display_name": "Gemma 4 26B A4B", "architecture": "gemma4", "loaded_instances": [{"id": "google/gemma-4-26b-a4b", "config": {"context_length": 4096, "parallel": 4}}], "max_context_length": 262144, "format": "gguf", "capabilities": {"vision": true, "trained_for_tool_use": true, "reasoning": {"allowed_options": ["off", "on"], "default": "on"}}},
-  {"type": "llm", "publisher": "deepseek", "key": "deepseek-r1", "display_name": "DeepSeek R1", "architecture": "deepseek", "loaded_instances": [], "max_context_length": 131072, "format": "gguf", "capabilities": {"vision": false, "trained_for_tool_use": true, "reasoning": {"allowed_options": ["on"], "default": "on"}}},
-  {"type": "embedding", "publisher": "gaianet", "key": "text-embedding-nomic-embed-text-v1.5-embedding", "display_name": "Nomic Embed Text v1.5", "loaded_instances": [], "max_context_length": 2048, "format": "gguf"}
-]}
+{
+ "models": [
+  {
+   "type": "llm",
+   "publisher": "unsloth",
+   "key": "qwen3-0.6b",
+   "display_name": "Qwen3 0.6B",
+   "architecture": "qwen3",
+   "quantization": {
+    "name": "Q4_0",
+    "bits_per_weight": 4
+   },
+   "size_bytes": 382156480,
+   "params_string": "0.6B",
+   "loaded_instances": [],
+   "max_context_length": 40960,
+   "format": "gguf",
+   "capabilities": {
+    "vision": false,
+    "trained_for_tool_use": true,
+    "reasoning": {
+     "allowed_options": [
+      "off",
+      "on"
+     ],
+     "default": "on"
+    }
+   },
+   "description": null
+  },
+  {
+   "type": "llm",
+   "publisher": "unsloth",
+   "key": "qwen3.5-4b",
+   "display_name": "Qwen3.5 4B UD",
+   "architecture": "qwen35",
+   "quantization": {
+    "name": "Q4_K_XL",
+    "bits_per_weight": 4
+   },
+   "size_bytes": 3584533344,
+   "params_string": "4B",
+   "loaded_instances": [
+    {
+     "id": "qwen3.5-4b",
+     "config": {
+      "context_length": 8192,
+      "eval_batch_size": 2048,
+      "physical_batch_size": 512,
+      "parallel": 4,
+      "flash_attention": false,
+      "context_checkpoints": 32,
+      "reasoning_budget_message": "",
+      "speculative_draft_mtp": false,
+      "speculative_draft_simple": false,
+      "speculative_draft_model": "",
+      "speculative_draft_max_tokens": 3,
+      "speculative_draft_min_tokens": 0,
+      "speculative_draft_min_continue_probability": 0,
+      "offload_kv_cache_to_gpu": true
+     }
+    }
+   ],
+   "max_context_length": 262144,
+   "format": "gguf",
+   "capabilities": {
+    "vision": true,
+    "trained_for_tool_use": true,
+    "reasoning": {
+     "allowed_options": [
+      "off",
+      "on"
+     ],
+     "default": "on"
+    }
+   },
+   "description": null
+  },
+  {
+   "type": "embedding",
+   "publisher": "nomic-ai",
+   "key": "text-embedding-nomic-embed-text-v1.5",
+   "display_name": "Nomic Embed Text v1.5",
+   "quantization": {
+    "name": "Q4_K_M",
+    "bits_per_weight": 4
+   },
+   "size_bytes": 84106624,
+   "params_string": null,
+   "loaded_instances": [],
+   "max_context_length": 2048,
+   "format": "gguf"
+  }
+ ]
+}

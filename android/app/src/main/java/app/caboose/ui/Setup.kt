@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.net.told
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -11,9 +13,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -22,10 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.agent.Caps
+import app.caboose.agent.Catalog
 import app.caboose.net.Checked
+import app.caboose.net.HomeServer
+import app.caboose.net.ModelSignIn
+import app.caboose.net.OpenRouter
+import app.caboose.net.Service
+import app.caboose.net.ServicePages
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -45,7 +56,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
     val sealed = remember(file) { BackupCodec.isSealed(file) }
     val size = remember(file) { file.length() }
     var pass by remember { mutableStateOf("") }
-    var err by remember { mutableStateOf(parsed.exceptionOrNull()?.message.orEmpty()) }
+    var err by remember { mutableStateOf(parsed.exceptionOrNull()?.told("This file could not be read.").orEmpty()) }
     var refused by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf<RestoreStage?>(null) }
     var report by remember { mutableStateOf<RestoreReport?>(null) }
@@ -89,7 +100,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
                     if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse, Caboose nor the place it was kept in can recover it for you.", style = T.small, color = C.text3)
                 }
             }
-            Text("This replaces the chats, memory and automations on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
+            Text("This replaces the chats, memory and timetable on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
             if (sealed) Field(pass, "Passphrase or 64-character key", secret = true, mono = true) { pass = it; err = "" }
             if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
             if (sealed && refused) Text("Forgotten it? Then this file stays shut for good: there is no reset and no copy of the passphrase. If the phone it came from still works, set a new passphrase there and back up again. Otherwise start fresh.", style = T.small, color = C.text2)
@@ -99,7 +110,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
                     try {
                         val rep = withContext(Dispatchers.IO) { Backup.restore(ctx, file, pass.ifBlank { null }) { stage = it } }
                         Scheduler.rescheduleAll(ctx); report = rep; file.delete()
-                    } catch (e: Exception) { err = e.message ?: "Could not restore."; refused = err == BackupCodec.WRONG_PASS; stage = null }
+                    } catch (e: Exception) { err = e.told("Could not restore this backup."); refused = err == BackupCodec.WRONG_PASS; stage = null }
                 }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction(cancelLabel, C.text2, onCancel) }
@@ -109,84 +120,185 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
 
 private const val SETUP = "setup"
 
-@OptIn(ExperimentalFoundationApi::class)
+/** The frame of a setup page. The content scrolls by itself, so [foot] stays above the keyboard. */
+@Composable
+private fun ColumnScope.SetupPage(title: String, onBack: (() -> Unit)?, foot: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    if (onBack != null) Box(Modifier.offset(x = (-12).dp)) { IconBtn(Ic.Back, "Back", onClick = onBack) }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Display(title, 40, modifier = Modifier.semantics { heading() })
+        content()
+        Spacer(Modifier.height(4.dp))
+    }
+    foot()
+}
+
+/**
+ * The first run: one question, the page behind the answer, and what works now. Every way ends on "ready", and nothing but the server has to
+ * be set up. [step] is the page, where `plan-` is followed by the id of a service.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf("welcome") }
-    val f = app.forms.of(SETUP, app.prefs.value.main)
     val s by app.settings.collectAsStateWithLifecycle()
-    var found by remember { mutableStateOf<File?>(null) }
-    var pickErr by remember { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    val signIn by ModelSignIn.status.collectAsStateWithLifecycle()
 
-    fun connect() { focus.clearFocus(); scope.launch { f.check(s, s.main.id) } }
     fun finish() { app.prefs.update { it.copy(onboarded = true) }; app.refresh(); onDone() }
+    fun back() { focus.clearFocus(); step = when { step == "choose" -> "welcome"; step.startsWith("plan-") -> PLANS; step == "restore" -> "ready"; else -> "choose" } }
+    BackHandler(step != "welcome") { back() }
+    // Android may have closed the app behind the browser. The sign-in goes on where it was.
+    LaunchedEffect(Unit) { ModelSignIn.resume(ctx) }
+    LaunchedEffect(signIn) { if ((signIn as? ModelSignIn.Status.Waiting)?.again == true) step = Service.OpenRouter.id }
 
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { found = it; pickErr = "" }.onFailure { pickErr = "Could not read that file." } }
-    }
-
-    Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
-        when (step) {
-            "welcome" -> {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp).wrapContentWidth().widthIn(max = 560.dp)) {
+        when {
+            step == "welcome" -> {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
                     ArchMark(110.dp)
                     Spacer(Modifier.height(24.dp))
                     // As large as the width allows, on one line.
                     BoxWithConstraints {
-                        val at100 = rememberTextMeasurer().measure("CABOOSE", T.display(100), maxLines = 1, softWrap = false).size.width
-                        Display("Caboose", (99 * constraints.maxWidth / at100).coerceAtMost(104), maxLines = 1)
+                        // Measured size by size, because Android enlarges big text less than small text.
+                        val ruler = rememberTextMeasurer()
+                        val size = remember(constraints.maxWidth, LocalDensity.current) { (104 downTo 24 step 2).firstOrNull { ruler.measure("CABOOSE", T.display(it), maxLines = 1, softWrap = false).size.width <= constraints.maxWidth } ?: 24 }
+                        Display("Caboose", size, maxLines = 1)
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text("Your assistant, on your phone. Chats and memory stay here. Roundhouse does the thinking.", style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text2)
+                    Text("Your assistant, on your phone. Chats and memory stay here. You choose who does the thinking.", style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text2)
                 }
-                PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "connect" }
+                PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "choose" }
             }
-            "connect" -> {
-                // Scrolls by itself, so the button stays above the keyboard.
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Stencil("Step 1 of 2 · Connect")
-                Spacer(Modifier.height(10.dp))
-                Display("Connect Roundhouse", 52)
-                Text("Caboose sends each turn to your Roundhouse for models, images, speech and Live voice.", style = T.body, color = C.text2, modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(24.dp))
-                Stencil("Server"); Spacer(Modifier.height(6.dp))
-                Field(f.url, "https://roundhouse.example.net", mono = true, label = "Server address") { f.url = it; f.edited() }
-                Spacer(Modifier.height(16.dp))
-                Stencil("Key, if it needs one"); Spacer(Modifier.height(6.dp))
-                Field(f.key, "rh_…", secret = true, mono = true, label = "Key") { f.key = it; f.edited() }
-                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    f.found?.let { CheckCard(ServerLogic.card(it, f.guessed)) }
-                    if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
+            step == "choose" -> SetupPage("How do you want to power Caboose?", ::back) {
+                Text("The models that answer you run somewhere else. You can add more ways later.", style = T.body, color = C.text2)
+                // After a sign-out the server is still known and only needs its key.
+                s.main.takeIf { it.url.isNotBlank() }?.let { was -> ChoiceCard("Go on with ${was.name}", "Enter its key again.") { step = was.service?.let { if (it.plan == null) it.id else "plan-" + it.id } ?: "address" } }
+                ChoiceCard("Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
+                ChoiceCard("My own computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
+                ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
+                ChoiceCard("Use another AI plan", "Mammouth, Mistral, Gemini and others.") { step = PLANS }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextAction("See an example", C.text2) { step = "example" }
+                    TextAction("Type an address", C.text2) { step = "address" }
+                }
+            }
+            step == "example" -> SetupPage("An example", ::back, foot = {
+                Spacer(Modifier.height(8.dp)); PrimaryButton("Connect Caboose", Modifier.fillMaxWidth()) { step = "choose" }
+            }) { ExampleChat() }
+            step == "roundhouse" || step == "address" -> Connect(app, roundhouse = step == "roundhouse", ::back) { step = "ready" }
+            step == HOME -> {
+                val f = app.forms.of(HOME, null)
+                var others by remember { mutableStateOf(emptyList<String>()) }
+                fun find() { focus.clearFocus(); scope.launch { others = f.findHome() } }
+                SetupPage("My own computer", ::back, foot = {
+                    Spacer(Modifier.height(8.dp))
+                    if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Looking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { find() }
+                    else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(HOME); step = "ready" }
+                }) {
+                    HomeComputer(f, others) { f.url = it; find() }
                     if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
-                    if (f.list == null) Text(buildAnnotatedString { append("Make a key on your server with "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(". It stays on this phone, sealed by Android's keystore.") }, style = T.small.copy(fontSize = 13.sp), color = C.text2)
-                }
-                }
-                Spacer(Modifier.height(12.dp))
-                if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
-                else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); step = "restore" }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Back", C.text2) { step = "welcome" } }
-            }
-            else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Stencil("Step 2 of 2 · Restore")
-                Spacer(Modifier.height(10.dp))
-                val b = found
-                if (b == null) {
-                    Display("Restore a backup?", 52)
-                    Text("Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder. Your chats, memory and automations come back. Otherwise start fresh.", style = T.body, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
-                    DriveRestore { found = it; pickErr = "" }
-                    Spacer(Modifier.height(12.dp))
-                    OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
-                    if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText, modifier = Modifier.padding(top = 8.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text) { finish() } }
-                } else {
-                    Display("Restore a backup?", 40)
-                    Spacer(Modifier.height(16.dp))
-                    RestorePanel(b, finishLabel = "Open Caboose", cancelLabel = "Start fresh instead", onCancel = { b.delete(); found = null; finish() }, onFinish = { finish() })
                 }
             }
+            step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { step = "ready" } }
+            step == PLANS -> SetupPage("Your AI plan", ::back) { PlanList { step = "plan-" + it.id } }
+            step.startsWith("plan-") -> Service.of(step.removePrefix("plan-"))?.let { sv -> SetupPage(sv.name, ::back) { PlanKey(app, sv) { step = "ready" } } }
+            step == "ready" -> Ready(app, onRestore = { step = "restore" }) { finish() }
+            else -> Restore(::back, ::finish)
         }
+    }
+}
+
+/** An address and a key, for a Roundhouse or for anything else that was typed. */
+@Composable
+private fun ColumnScope.Connect(app: AppVm, roundhouse: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val s by app.settings.collectAsStateWithLifecycle()
+    val f = app.forms.of(SETUP, s.main)
+    var nothing by remember { mutableStateOf(false) }
+    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, s.main.id) } }
+    SetupPage(if (roundhouse) "Connect Roundhouse" else "Type an address", onBack, foot = {
+        Spacer(Modifier.height(8.dp))
+        if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
+        else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); onDone() }
+    }) {
+        Text(if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else "For any server that speaks the OpenAI format. Its maker calls this the base URL.", style = T.body, color = C.text2)
+        if (roundhouse) {
+            OutlineButton("Paste address or key", Modifier.fillMaxWidth()) {
+                val p = Pasted.of(clipboard(ctx))
+                nothing = p.url.isEmpty() && p.key.isEmpty()
+                if (!nothing) { f.edited(); if (p.url.isNotEmpty()) f.url = p.url; if (p.key.isNotEmpty()) f.key = p.key; if (f.url.isNotBlank() && f.key.isNotBlank()) connect() }
+            }
+            if (nothing) CheckCard(ServerLogic.Card(LampTone.Amber, "Nothing to paste", "Copy the address of your Roundhouse, or a key that starts with rh_. Both at once work too."))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", mono = true, label = "Server address") { f.url = it; f.edited() } }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (roundhouse) "Your key" else "Key, if it needs one", C.text2); Field(f.key, if (roundhouse) "rh_…" else "No key", secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
+        f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
+        if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
+        if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+        if (f.list == null) {
+            if (roundhouse) Text(buildAnnotatedString { append("The address is the one you open Roundhouse with from another device. To make a key, run "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(" on a computer that runs it.") }, style = T.small, color = C.text2)
+            Text("The key stays on this phone, locked by Android.", style = T.small, color = C.text2)
+        }
+    }
+}
+
+/** What works now, in the words of the jobs. It claims no more than the server's list does. */
+@Composable
+private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> Unit) {
+    val ctx = LocalContext.current
+    val s by app.settings.collectAsStateWithLifecycle()
+    val lists by Catalog.lists.collectAsStateWithLifecycle()
+    val account by ModelSignIn.account.collectAsStateWithLifecycle()
+    val caps = remember(s, lists) { Caps.of(s, lists) }
+    val sv = s.main
+    SetupPage("Ready", null, foot = {
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton("Send a first message", Modifier.fillMaxWidth(), onClick = onStart)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Restore a backup", C.text2, onRestore) }
+    }) {
+        Text("Caboose uses ${if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" } ?: "your server at ${Address.host(sv.url)}"}.", style = T.body, color = C.text2)
+        val acc = account.takeIf { sv.service == Service.OpenRouter }
+        if (acc?.free == true) CheckCard(ServerLogic.Card(LampTone.Amber, "No credit on this account yet", "Free models work for a few messages a day. For the others, add credit on the OpenRouter website."))
+        if (acc?.free == true) ServicePages.credit(sv.service)?.let { OutlineButton("Add credit", Modifier.fillMaxWidth()) { browse(ctx, it) } }
+        Panel {
+            Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else s.chatModel, true)
+            Rule(); Works("Photos you send", if (!caps.vision) "This model cannot see photos." else if (caps.visionKnown) "" else "${sv.name} does not say. Try one.", caps.vision, sure = caps.visionKnown)
+            Rule(); Works("Making pictures", if (caps.image) "" else "Not from this server.", caps.image)
+            Rule(); Works("Speaking and listening", if (caps.stt && caps.tts) "" else if (caps.stt) "It listens, but cannot speak." else if (caps.tts) "It speaks, but cannot listen." else "Not from this server.", caps.stt && caps.tts)
+        }
+        acc?.limit?.let { Text("OpenRouter stops Caboose at ${OpenRouter.dollars(it)}. You can change that on its website.", style = T.small, color = C.text2) }
+        Text("You can add another server or change models in Settings.", style = T.small, color = C.text2)
+    }
+}
+
+@Composable
+private fun Works(title: String, note: String, yes: Boolean, sure: Boolean = true) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (yes && sure) Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Check), "Yes", colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.green), modifier = Modifier.size(20.dp))
+    else Box(Modifier.size(20.dp).semantics { contentDescription = if (yes) "Maybe" else "No" }, contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp, 2.dp).background(C.text3)) }
+    Column(Modifier.weight(1f)) { Text(title, style = T.bold, color = if (yes) C.text else C.text2); if (note.isNotBlank()) Text(note, style = T.small, color = C.text2) }
+}
+
+@Composable
+private fun ColumnScope.Restore(onBack: () -> Unit, onFinish: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var found by remember { mutableStateOf<File?>(null) }
+    var pickErr by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { found = it; pickErr = "" }.onFailure { pickErr = "Could not read that file." } }
+    }
+    SetupPage("Restore a backup", onBack) {
+        val b = found
+        if (b == null) {
+            Text("Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder. Your chats, memory and timetable come back.", style = T.body, color = C.text2)
+            DriveRestore { found = it; pickErr = "" }
+            OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
+            if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text, onFinish) }
+        } else RestorePanel(b, finishLabel = "Open Caboose", cancelLabel = "Start fresh instead", onCancel = { b.delete(); found = null; onFinish() }, onFinish = onFinish)
     }
 }

@@ -14,6 +14,7 @@ import app.caboose.agent.Jobs
 import app.caboose.audio.ReadAloud
 import app.caboose.audio.Speaker
 import app.caboose.data.ModelJob
+import app.caboose.net.VoiceNames
 import app.caboose.net.Rh
 import app.caboose.net.Unreachable
 import app.caboose.net.Voice
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** More voices than this get a search field, and the rest stands behind a button. */
+private const val FEW = 12
 private const val SAMPLE = "Hello. This is how your answers will sound."
 
 /** The one voice of Read aloud, Audio mode and Live. A tap picks a voice and plays it, so it is heard before it is needed. */
@@ -41,6 +44,8 @@ fun VoiceSettings(app: AppVm) {
     var fault by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var typed by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf("") }
+    var whole by remember(sv.id, model) { mutableStateOf(false) }
 
     LaunchedEffect(sv.url, sv.key, model, away.isEmpty()) {
         Voices.load(sv, model).let { if (it.isNotEmpty()) { voices = it; Voices.settle(app.prefs, it) } }
@@ -62,13 +67,23 @@ fun VoiceSettings(app: AppVm) {
                 playing = true
                 speaker.play(pcm, rate, now.ttsSpeed)
             } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e) else fault = ReadAloud.why(e, v).let { if (it == ReadAloud.UNREADABLE) "The server could not speak in the voice $v. Check its name." else it } }
+            } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e) else fault = ReadAloud.why(e, v).let { if (it == ReadAloud.UNREADABLE) "The server could not speak in the voice ${Voices.name(s, v)}.${if (keep) " Check its name." else ""}" else it } }
             if (trying == v) { trying = ""; playing = false }
         }
     }
 
+    Stencil("Speed", modifier = Modifier.padding(bottom = 2.dp).semantics { heading() })
+    Segmented(SpeechSpeed.all.map { it.first }, SpeechSpeed.name(s.ttsSpeed)) { n -> app.prefs.update { it.copy(ttsSpeed = SpeechSpeed.of(n)) } }
+    Text("Read aloud and Live. Clips from Audio mode keep their normal speed.", style = T.small, color = C.text2)
+    Stencil("Voice", modifier = Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() })
     Text("For Read aloud, Audio mode and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)
-    val shown = voices.ifEmpty { listOf(Voice(s.ttsVoice)) }
+    val language = java.util.Locale.getDefault().language
+    // The order is made once, so that a tap does not move the rows.
+    val all = remember(voices, language) { VoiceNames.order(VoiceNames.of(voices.ifEmpty { listOf(Voice(s.ttsVoice)) }), language, s.ttsVoice) }
+    val long = all.size > FEW
+    if (long) SearchField(words, "Find a voice", Modifier.padding(vertical = 4.dp)) { words = it }
+    val found = if (long && words.isNotBlank()) VoiceNames.find(all, words) else all
+    val shown = if (long && !whole && words.isBlank()) all.take(FEW) else found
     Column(Modifier.selectableGroup()) {
         shown.forEachIndexed { i, v ->
             if (i > 0) Rule()
@@ -80,13 +95,16 @@ fun VoiceSettings(app: AppVm) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RadioMark(on)
                 Column(Modifier.weight(1f)) {
-                    Text(v.id, style = T.body, color = C.text)
+                    // The line below says what tells two of the same name apart.
+                    Text(if (v.about.isNotEmpty() && v.name.endsWith(", ${v.about}", true)) v.name.dropLast(v.about.length + 2) else v.name, style = T.body, color = C.text)
                     if (v.about.isNotEmpty()) Text(v.about, style = T.small, color = C.text2)
                 }
                 if (state.isNotEmpty()) Text(state, style = T.small, color = C.text2)
             }
         }
     }
+    if (shown.isEmpty()) Text("No voice has that name.", style = T.small, color = C.text)
+    if (long && !whole && words.isBlank()) TextAction("All ${all.size} voices") { whole = true }
     if (away.isNotEmpty()) Text(away, style = T.small, color = C.text2)
     else if (voices.isEmpty() && !loading) {
         Text("This server does not list its voices. Type the name of one it has.", style = T.small, color = C.text2)
@@ -94,10 +112,6 @@ fun VoiceSettings(app: AppVm) {
         PrimaryButton(if (trying.isNotEmpty() && trying == typed.trim()) "Stop" else "Try it and use it", Modifier.fillMaxWidth(), enabled = typed.isNotBlank()) { hear(typed.trim(), keep = true) }
     }
     Spoken(fault)
-
-    Stencil("Speed", modifier = Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() })
-    Segmented(SpeechSpeed.all.map { it.first }, SpeechSpeed.name(s.ttsSpeed)) { n -> app.prefs.update { it.copy(ttsSpeed = SpeechSpeed.of(n)) } }
-    Text("Read aloud and Live. Clips from Audio mode keep their normal speed.", style = T.small, color = C.text2)
 }
 
 /** The player changes the speed and keeps the pitch, because speech servers differ in what they accept. */

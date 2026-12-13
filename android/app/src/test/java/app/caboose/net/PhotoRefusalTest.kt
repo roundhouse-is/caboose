@@ -39,7 +39,7 @@ class PhotoRefusalTest {
 
     // ---- a refused photo ----
     @Test fun aRefusalIsRememberedForThatServerAndModel() {
-        Catalog.put("first", list("ollama")); Catalog.put("b", list("ollama").copy(url = "http://b")); val m = "llama3.2:latest"; val s = one("http://x", chatModel = m)
+        Catalog.put("first", list("ollama")); Catalog.put("b", list("ollama").copy(url = "http://b")); val m = "qwen3:0.6b"; val s = one("http://x", chatModel = m)
         Catalog.photo("first", m, refused = true)
         assertEquals(Tri.No, Router.vision(m)); assertFalse(Caps.of(s).vision); assertEquals(Tri.Unknown, Router.vision("deepseek-r1:latest")); assertEquals(Tri.Unknown, Router.vision(m, Catalog.lists.value["b"]))
         Catalog.put("first", list("ollama")); assertEquals("a new look at the same list changes nothing", Tri.No, Router.vision(m))
@@ -54,8 +54,8 @@ class PhotoRefusalTest {
 
     @Test fun aRefusalIsKeptOverARestart() {
         val sp = FakePrefs(); val sv = listOf(ModelServer("first", "http://x")); Catalog.attach(sp, sv); Catalog.put("first", list("ollama"))
-        Catalog.photo("first", "llama3.2:latest", refused = true); Catalog.forget("first")
-        val disk = FakePrefs(sp.states.last { "first" in it }); Catalog.attach(disk, sv); assertEquals(Tri.No, Router.vision("llama3.2:latest"))
+        Catalog.photo("first", "qwen3:0.6b", refused = true); Catalog.forget("first")
+        val disk = FakePrefs(sp.states.last { "first" in it }); Catalog.attach(disk, sv); assertEquals(Tri.No, Router.vision("qwen3:0.6b"))
     }
     @Test fun theCardKnowsWhichModelItWas() {
         assertEquals("m", Fault.blind(Fault.row("c", PhotoRefused("m", 400), partial = false))); assertNull(Fault.blind(Fault.row("c", RhException("No."), partial = true)))

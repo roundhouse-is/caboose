@@ -23,6 +23,8 @@ object Ic {
     val ChatTemp = ic("chattemp", "M3 6V4h2.5M11 4h2M18.5 4H21v2M21 10.5v0.01M21 15v2h-2.5M14 17h0.01M10 17H9l-5 4v-4H3v-2M3 10.5v0.01")
     val Library = ic("lib", "M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z")
     val Mic = ic("mic", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3")
+    /** Talking with Caboose. [Mic] alone writes down what is said. */
+    val Wave = ic("wave", "M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4")
     val MicOff = ic("micoff", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18")
     val Clock = ic("clock", "M12 3a9 9 0 1 0 0.01 0zM12 7v5l3 2")
     val Tool = ic("tool", "M14 6l4 4-9 9-5 1 1-5zM13 7l-2-2 3-2 5 5-2 3")

@@ -7,8 +7,8 @@ object SkillOffer {
     const val MIN_STEPS = 3
     const val MUTE_DAYS = 7L
 
-    /** [steps] are (tool label, status) of one finished answer. */
-    fun count(steps: List<Pair<String, String>>) = steps.count { it.second == "done" && it.first != SkillTool.NAME }
+    /** [steps] are (tool label, status) of one finished answer. Looking through one file is not a way of working, however many pages it took. */
+    fun count(steps: List<Pair<String, String>>) = steps.count { it.second == "done" && it.first != SkillTool.NAME && it.first != app.caboose.docs.DocTool.LABEL }
 
     fun show(steps: List<Pair<String, String>>, errored: Boolean, offerOn: Boolean, mutedUntil: Long, now: Long, alreadyOffered: Boolean): Boolean =
         offerOn && !errored && !alreadyOffered && now >= mutedUntil && count(steps) >= MIN_STEPS && steps.none { it.first == SkillTool.NAME }

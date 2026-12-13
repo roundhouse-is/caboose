@@ -13,14 +13,14 @@ import java.io.IOException
 enum class DriveFault(val passing: Boolean = false) { Offline(true), Busy(true), SignIn, ApiOff, Full, Gone, Damaged, Refused }
 
 /** The message is shown to the user, and holds no token, file name or response body. */
-class DriveException(val fault: DriveFault, line: String = DriveErrors.line(fault)) : IOException(line)
+class DriveException(val fault: DriveFault, line: String = DriveErrors.line(fault)) : IOException(line), app.caboose.net.Told
 
 object DriveErrors {
     fun line(f: DriveFault): String = when (f) {
         DriveFault.Offline -> "Google Drive cannot be reached. Check the network, then try again."
         DriveFault.Busy -> "Google Drive is busy. Try again in a few minutes."
         DriveFault.SignIn -> "Google no longer accepts this sign-in. Sign in again. The backups in your Drive are still there."
-        DriveFault.ApiOff -> "The Google Drive API is switched off in the Google Cloud project behind this sign-in. Whoever runs that project has to switch it on. Nothing is wrong with your phone or your account."
+        DriveFault.ApiOff -> "Google Drive is not switched on for this build of Caboose. Whoever made the build has to do that. Nothing is wrong with your phone or your account."
         DriveFault.Full -> "Your Google storage is full, so this backup was not saved. Backups already in your Drive are untouched. Free up space in your Google account, or back up without images and files."
         DriveFault.Gone -> "That backup is no longer in your Drive."
         DriveFault.Damaged -> "The file did not arrive whole. Try again."

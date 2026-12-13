@@ -77,7 +77,7 @@ class MemClientTest {
 
     @Test fun switchOffMeansNoCallsOfAnyKind() = runBlocking {
         val s = cfg(on = false)
-        assertNull(MemHub.bundle(s)); assertTrue(MemHub.matches(s, "tokens please").isEmpty()); assertTrue(MemHub.card(s).isEmpty())
+        assertNull(MemHub.bundle(s)); assertTrue(MemHub.matches(s, "tokens please").isEmpty()); assertNull(MemHub.card(s)); assertNull(MemHub.memory(s, "m1"))
         assertEquals(0, srv.requestCount)
     }
 
@@ -111,17 +111,33 @@ class MemClientTest {
         assertNull(got)
     }
 
+    @Test fun theModelGetsNamesAndNoIds() = runBlocking {
+        val id = "4bf92e1a-0c11-4d22-8e33-5f6677889900"
+        srv.enqueue(MockResponse().setBody("""{"content":"${"Oil the gate ([4bf92e1a](nowledgemem://memory/$id)). ".repeat(60)}See [Harbour plan](nowledgemem://memory/$id)."}"""))
+        val t = MemHub.bundle(cfg())!!
+        assertEquals("Oil the gate. ".repeat(60) + "See Harbour plan.", t)
+    }
+
+    @Test fun aNamedMemoryIsReadByItsId() = runBlocking {
+        srv.enqueue(MockResponse().setBody("""{"id":"m1","title":"Harbour plan","content":"Paint the crane.","source":"caboose","time":"today","importance":0.5,"rating":3}"""))
+        assertEquals(MemHit("m1", "Harbour plan", "Paint the crane."), MemHub.memory(cfg(), "m1"))
+        assertEquals("GET /memories/m1 HTTP/1.1", srv.takeRequest().requestLine)
+        srv.enqueue(MockResponse().setResponseCode(404))
+        assertNull(MemHub.memory(cfg(), "gone"))
+    }
+
+    @Test fun theCardHasAFewLinesAndTheWholeText() = runBlocking {
+        srv.enqueue(MockResponse().setBody("""{"content":"# Working Memory\n\n## Focus Areas\n1. **Crane**: paint\n2. **Gate**: oil\n3. **Roof**: tar\n4. **Boat**: sand"}"""))
+        val c = MemHub.card(cfg())!!
+        assertEquals(listOf("Crane", "Gate", "Roof"), c.lines)
+        assertTrue(c.text.startsWith("## Focus Areas")); assertTrue(c.text.endsWith("4. **Boat**: sand"))
+        assertEquals(1, srv.requestCount)
+    }
+
     @Test fun parsing() {
         assertEquals("Focus", MemParse.workingMemory("""{"content":"Focus"}"""))
         assertEquals("Deep", MemParse.workingMemory("""{"data":{"briefing":"Deep"}}"""))
         assertNull(MemParse.workingMemory("""{"n":1}""")); assertNull(MemParse.workingMemory("not json"))
-        assertEquals(listOf("Fix the hang: root cause"), MemParse.cardLines("**Fix the hang**: root cause"))
-        // The card has its own title, and a heading alone says nothing.
-        assertEquals(listOf("Focus: x", "Open: y"), MemParse.cardLines("# Today\n\n- Focus: x\n- Open: y\n"))
-        assertEquals(listOf("Book the train"), MemParse.cardLines("Working Memory -- 2026-12-12\n\n## Focus Areas\n- Book the train"))
-        assertEquals(listOf("1. Check the pilot", "2. Book"), MemParse.cardLines("1. **Check** the [pilot](nowledgemem://memory/1)\n   See: [Pilot](nowledgemem://memory/1)\n2. Book"))
-        assertEquals(listOf("See: Pilot"), MemParse.cardLines("See: [Pilot](nowledgemem://memory/1)"))
-        assertEquals(listOf("Only a heading"), MemParse.cardLines("## Only a heading"))
         assertEquals("Keep tokens on the phone.", MemParse.decisionTitle("Keep tokens on the phone. Because of risk."))
         assertEquals(80, MemParse.decisionTitle("a".repeat(200)).length)
     }

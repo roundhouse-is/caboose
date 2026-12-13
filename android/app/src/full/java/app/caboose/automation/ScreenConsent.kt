@@ -77,7 +77,7 @@ private class Step(val title: String, val body: String)
 
 private val steps = listOf(
     Step("Let Caboose use other apps", "It looks at the screen, taps and types for you. It is slow and can make mistakes."),
-    Step("What it can see", "Text and buttons in the apps you allow, only while it works. That text goes to your gateway. It does not read password fields."),
+    Step("What it can see", "Text and buttons in the apps you allow, only while it works. That text goes to your server. It does not read password fields."),
     Step("When it asks", "Before it submits, buys, posts, sends or deletes, unless you choose Always for an app or turn on auto mode. A model judges what a button does, and it can be wrong.\n\nIt never opens Settings, password or banking apps. While it works, Stop stays on the screen."),
     Step("Turn it on in Android", if (Build.VERSION.SDK_INT >= 33) "1. App info, menu, Allow restricted settings.\n2. Accessibility, Caboose screen control, switch it on." else "Accessibility, Caboose screen control, switch it on."),
 )

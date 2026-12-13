@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.StrokeCap
@@ -121,12 +122,27 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     }
 }
 
-/** The answers on an approval card: no and yes side by side at the same size, the lasting yes below and quieter. */
+/**
+ * Buttons side by side at the same size, or one above the other as soon as one label does not fit on a line. So no word is ever broken.
+ * Without [even] each gets what its label needs and the last one the rest, so a long label can stand beside a short one.
+ */
+@Composable fun ButtonPair(modifier: Modifier = Modifier, gap: Dp = 8.dp, even: Boolean = true, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth()) { all, c ->
+    val space = gap.roundToPx(); val w = c.maxWidth; val half = (w - space * (all.size - 1)) / all.size.coerceAtLeast(1)
+    val needs = all.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }; val spare = w - needs.sum() - space * (all.size - 1)
+    val aside = if (even) needs.all { it <= half } else spare >= 0
+    val wide = needs.mapIndexed { i, n -> if (!aside) w else if (even) half else if (i == all.lastIndex) n + spare else n }
+    val tall = if (aside) all.zip(wide).maxOfOrNull { (b, x) -> b.minIntrinsicHeight(x) } ?: 0 else 0
+    val put = all.zip(wide) { b, x -> b.measure(androidx.compose.ui.unit.Constraints(x, x, tall)) }
+    val h = if (aside) put.maxOfOrNull { it.height } ?: 0 else put.sumOf { it.height } + space * (put.size - 1).coerceAtLeast(0)
+    layout(w, c.constrainHeight(h)) { var at = 0; put.forEach { p -> if (aside) { p.placeRelative(at, 0); at += p.width + space } else { p.placeRelative(0, at); at += p.height + space } } }
+}
+
+/** The answers on an approval card: no and yes at the same size, the lasting yes below and quieter. */
 @Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
     Column(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (always == null) 14.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlineButton("Not now", Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), onClick = onNo)
-            PrimaryButton("Allow once", Modifier.weight(1f).fillMaxHeight(), onClick = onYes)
+        ButtonPair {
+            OutlineButton("Not now", Modifier.heightIn(min = 52.dp), onClick = onNo)
+            PrimaryButton("Allow once", onClick = onYes)
         }
         if (always != null) TextAction(always, C.text, onClick = onAlways)
     }
@@ -260,11 +276,14 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
 
 // ---------- Markdown (small, safe subset) ----------
 
-@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text) {
+/** Addresses of one kind that the app opens itself, for a text that comes from the place they lead to. */
+class OwnLinks(val start: String, val open: (String) -> Unit)
+
+@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = null) {
     val blocks = remember(text) { parseBlocks(text) }
     var opening by remember { mutableStateOf<String?>(null) }
     val link = C.accentText
-    @Composable fun line(t: String) = remember(t, link) { inline(t, link) { opening = it } }
+    @Composable fun line(t: String) = remember(t, link, own) { inline(t, link, own?.start) { if (own != null && it.startsWith(own.start)) own.open(it) else opening = it } }
     opening?.let { OpenLink(it) { opening = null } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { b ->
@@ -275,7 +294,7 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
                 is Block.Heading -> Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
                 is Block.Bullet -> Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
                     // The mark is put back by what copies a selection, see AnswerParts.kt.
-                    androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, modifier = Modifier.width(22.dp)) }
+                    androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = (22 * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)) }
                     Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {
@@ -309,8 +328,8 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
 }
 
 /** [link] styles a tappable address; [onLink] gets the whole of it. */
-private fun inline(s: String, link: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
-    parseInline(s).forEach { r ->
+private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    parseInline(s, own = own).forEach { r ->
         val style = SpanStyle(fontWeight = if (r.bold) FontWeight.Bold else null, fontStyle = if (r.italic) FontStyle.Italic else null,
             fontFamily = if (r.code) Mono else null, fontSize = if (r.code) 14.sp else TextUnit.Unspecified, background = if (r.code) Color(0x22888880) else Color.Unspecified)
         val url = r.url

@@ -8,9 +8,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** How far one chat has been sent: the last message id, how many messages Mem holds, and when. [at] is 0 when nothing was sent. */
+/**
+ * How far one chat has been sent: the last message id, how many messages Mem holds, and when. [at] is 0 when nothing was sent.
+ * [space] is where the chat lives in Mem, blank for the default space. It is null while nothing has gone out, and in state from
+ * before spaces, when everything went to the default one.
+ */
 @Serializable
-data class SyncCursor(val upTo: Long, val count: Long, val at: Long)
+data class SyncCursor(val upTo: Long, val count: Long, val at: Long, val space: String? = null) {
+    val home get() = space ?: if (at > 0) "" else null
+}
 
 /** Ids and times only, never a title or message text. */
 @Serializable

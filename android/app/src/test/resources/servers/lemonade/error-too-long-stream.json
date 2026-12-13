@@ -6,6 +6,7 @@
  "note": "stream: true. The status is 200 and the error is the first and only data line. No [DONE] follows.",
  "status": 200,
  "in_stream": true,
+ "limit": 4096,
  "message": "request (8110 tokens) exceeds the available context size (4096 tokens), try increasing it",
  "body": {
   "error": {

@@ -1,0 +1,18 @@
+{
+ "source": "https://lmstudio.ai/docs/developer/rest",
+ "recorded_from": "LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "A photo to a model without vision. The same with stream: true.",
+ "status": 400,
+ "in_stream": false,
+ "message": "This model could not read the photo.",
+ "body": {
+  "error": {
+   "message": "The provided messages contain images, but qwen3-0.6b does not support image inputs.",
+   "type": "invalid_request_error",
+   "param": "messages",
+   "code": "invalid_value"
+  }
+ }
+}

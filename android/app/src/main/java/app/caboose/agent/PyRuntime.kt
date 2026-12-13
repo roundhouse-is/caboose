@@ -119,16 +119,16 @@ class PyRuntime(private val appCtx: Context) {
                         while (true) {
                             val r = ins.read(buf); if (r < 0) break
                             n += r
-                            if (n > it.size) throw RhException("Python download did not match its checksum.")
+                            if (n > it.size) throw RhException("Python was not downloaded in one piece. Try again.")
                             md.update(buf, 0, r); o.write(buf, 0, r)
                         }
                     } }
                 } finally { c.disconnect() }
-                if (!PyPins.matches(it, n, PyPins.hex(md.digest()))) throw RhException("Python download did not match its checksum.")
+                if (!PyPins.matches(it, n, PyPins.hex(md.digest()))) throw RhException("Python was not downloaded in one piece. Try again.")
                 if (!part.renameTo(f)) throw RhException("Python could not be saved.")
             } catch (e: java.io.IOException) {
                 if (e is RhException) throw e
-                throw RhException("Python download failed: ${e.javaClass.simpleName}.")
+                throw RhException("Python could not be downloaded. Check the connection and try again.")
             } finally { part.delete() }
         }
     }

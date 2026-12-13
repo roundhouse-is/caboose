@@ -48,6 +48,9 @@ class ToolNamesTest {
     @Test fun aCallReadsWithoutItsJson() {
         assertEquals("title: Dinner, start: Sat 19 Dec, 19:30", ToolNames.args("""{"title":"Dinner","start":"2026-12-19T19:30"}"""))
         assertEquals("repo name: square/okhttp", ToolNames.args("""{"repoName":"square/okhttp"}"""))
+        assertEquals("length: 20 minutes", ToolNames.args("""{"seconds_n":1200}""")); assertEquals("length: 1 hour, label: Tea", ToolNames.args("""{"seconds_n":3600,"label":"Tea"}"""))
+        assertEquals("length: 90 seconds", ToolNames.args("""{"seconds_n":90}""")); assertEquals("length: 1 minute", ToolNames.args("""{"seconds_n":"60"}"""))
+        assertEquals("hour: 7, minute: 5", ToolNames.args("""{"hour_n":7,"minute_n":5}""")); assertEquals("number: 3", ToolNames.args("""{"index_n":3}""")); assertEquals("top n: 5", ToolNames.args("""{"top_n":5}"""))
         assertEquals("", ToolNames.args("{}")); assertEquals("cut off", ToolNames.args("cut off"))
     }
 

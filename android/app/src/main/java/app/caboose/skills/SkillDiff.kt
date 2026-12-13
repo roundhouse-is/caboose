@@ -43,7 +43,7 @@ object SkillDiff {
         if ((newUrls - oldUrls).isNotEmpty()) add("Adds link")
         if (next.files.any { it.kind == "SCRIPT" && base.files.none { b -> b.path == it.path } }) add("Adds script")
         val bt = SkillText.tokensOf(base.body); val nt = SkillText.tokensOf(next.body)
-        if (nt > bt * 3 / 2 && nt - bt > 0) add("Longer by ${nt - bt} tokens")
+        if (nt > bt * 3 / 2 && nt - bt > 0) add("Much longer than before")
         val d = lines(base.body, next.body)
         val denom = maxOf(base.body.split("\n").size, next.body.split("\n").size, 1)
         if (maxOf(d.count { it.op == Op.Removed }, d.count { it.op == Op.Added }) * 10 > denom * 6) add("Rewrite")

@@ -93,12 +93,12 @@ object Plan {
     /** Delay for the one-off snooze work, never negative. */
     fun snoozeDelayMs(nowMs: Long, at: Long) = (at - nowMs).coerceAtLeast(0)
 
-    /** Design status for a row. QUEUED marks the single next run on the board. */
+    /** Design status for a row. NEXT marks the single next run on the board. */
     fun status(enabled: Boolean, fault: Boolean, done: Boolean, isNext: Boolean): String = when {
-        fault -> "FAULT"
+        fault -> "FAILED"
         !enabled -> if (done) "DONE" else "PAUSED"
-        isNext -> "QUEUED"
-        else -> "READY"
+        isNext -> "NEXT"
+        else -> "ON"
     }
 
     /** Index of the automation that fires first among the enabled ones, or -1. */

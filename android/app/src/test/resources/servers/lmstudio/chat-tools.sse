@@ -1,0 +1,19 @@
+: recorded 2026-12-12 from LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container. Most of the thinking is cut.
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"The"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"reasoning_content":" user"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"reasoning_content":" is"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"mytDzCklNaMv3BtPYlKe4aGaFjsrR1lk","type":"function","function":{"name":"battery","arguments":""}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"arguments":"{"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"arguments":"}"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl-gs36kibx8betwvn72erot","object":"chat.completion.chunk","created":1797082353,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[],"usage":{"prompt_tokens":261,"completion_tokens":103,"total_tokens":364,"completion_tokens_details":{"reasoning_tokens":87}}}
+
+data: [DONE]

@@ -4,6 +4,7 @@ import app.caboose.agent.AnswerTag
 import app.caboose.agent.Tile
 import app.caboose.agent.Tiles
 import app.caboose.data.Message
+import app.caboose.docs.DocText
 import app.caboose.ui.Attachment
 import app.caboose.ui.Quote
 import app.caboose.ui.withDocs
@@ -26,11 +27,17 @@ class ChatTextTest {
         assertFalse(ChatText.markdown("T", all).contains("step"))
     }
     @Test fun attachmentsAreCountedAndNeverCopied() {
-        val docs = listOf(Attachment.Doc("salary.txt", "SECRET", false))
-        val all = ChatText.of(listOf(m("user", "", "image", "/p/a.jpg"), m("user", withDocs("Read it", docs), "image", "/p/b.jpg"), m("user", withDocs("", docs)), m("user", "bye")))
+        val docs = listOf(Attachment.Doc("salary.txt", DocText.ofPages(listOf("SECRET"))))
+        val all = ChatText.of(listOf(m("user", "", "image", "/p/a.jpg"), m("user", withDocs("Read it", docs, 0), "image", "/p/b.jpg"), m("user", withDocs("", docs, 0)), m("user", "bye")))
         assertEquals(listOf("Sent with 2 photos and 1 file.", "Sent with 1 file.", ""), all.map { it.note })
         val out = ChatText.markdown("T", all) + ChatText.plain("T", all)
         assertFalse(out.contains("SECRET") || out.contains("salary") || out.contains("/p/"))
+    }
+    @Test fun aLongFileWithAQuoteLeavesOnlyTheWords() {
+        val long = Attachment.Doc("lease.pdf", DocText.ofPages((1..200).map { "SECRET clause $it " + "words ".repeat(300) }))
+        val all = ChatText.of(listOf(m("user", withDocs(Quote.join("two months", "Is that right?"), listOf(long), 32_768))))
+        assertEquals("T\n\nYou:\n> two months\nIs that right?\nSent with 1 file.\n", ChatText.plain("T", all))
+        assertFalse(ChatText.markdown("T", all).let { "SECRET" in it || "attached" in it })
     }
     @Test fun twoAnswersAreNamed() {
         val all = ChatText.of(listOf(m("user", "q"), m("assistant", "a", ref = AnswerTag.by("auto"), model = "qwen"), m("assistant", "b", ref = AnswerTag.think("opus"))))

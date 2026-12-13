@@ -44,6 +44,7 @@ object Providers {
         Provider("Yahoo", "imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465, false, setOf("yahoo.com", "ymail.com", "rocketmail.com")),
     )
 
+    val gmail = table.first()
     val outlook = Provider("Outlook", "outlook.office365.com", "smtp.office365.com", 587, true, emptySet())
 
     /** Outlook.com and Microsoft 365 take only OAuth for IMAP, so these addresses are offered Microsoft sign-in. */
@@ -79,7 +80,7 @@ sealed interface MailState {
     data object Disabled : MailState
 
     /** The tool block keeps these tools while the account is merely offline or slow, so a flaky network never rewrites it. */
-    val hasCredentials get() = when (this) { NeedsSignIn, Disabled -> false; is Failed -> fault != Fault.PasswordRefused && fault != Fault.AppPasswordsOff; else -> true }
+    val hasCredentials get() = when (this) { NeedsSignIn, Disabled -> false; is Failed -> fault != Fault.PasswordRefused && fault != Fault.AppPasswordsOff && fault != Fault.NeedsAppPassword; else -> true }
 
     companion object {
         fun of(f: Fault): MailState = when (f) { Fault.Offline -> Offline; Fault.Slow -> Slow; Fault.SignInAgain -> NeedsSignIn; else -> Failed(f) }

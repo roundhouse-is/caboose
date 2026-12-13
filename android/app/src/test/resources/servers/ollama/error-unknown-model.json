@@ -1,0 +1,18 @@
+{
+ "source": "https://github.com/ollama/ollama",
+ "recorded_from": "Ollama 0.40.22 in its container, on the CPU",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "Chat with a name it does not know.",
+ "status": 404,
+ "in_stream": false,
+ "message": "That model or path is not on this server.",
+ "body": {
+  "error": {
+   "message": "model 'nope' not found",
+   "type": "not_found_error",
+   "param": null,
+   "code": null
+  }
+ }
+}

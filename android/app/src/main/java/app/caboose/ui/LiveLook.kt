@@ -103,7 +103,7 @@ fun rememberLookUi(session: LookSession): LookUi {
     LaunchedEffect(notice) {
         when (notice) {
             LookNotice.AutoOff -> android.widget.Toast.makeText(ctx, Look.autoOffLine(session.state.value), android.widget.Toast.LENGTH_SHORT).show()
-            LookNotice.FrameDropped -> ui.note = "Frame dropped, not sent"
+            LookNotice.FrameDropped -> ui.note = "That picture got lost. It was not sent."
             LookNotice.Unavailable -> ui.note = "Camera unavailable"
             null -> {}
         }
@@ -177,8 +177,8 @@ fun LookUi.Bar() {
         Look.chip(s)?.let { Text(it, style = T.small, color = Paper, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.everyTurn, role = Role.Switch) { session.everyTurn(it) }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Send a frame with every turn", style = T.small, color = Paper)
-                Text("Each time you finish speaking, one frame goes with it.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F))
+                Text("Send a picture each time I speak", style = T.small, color = Paper)
+                Text("When you finish speaking, one picture goes with your words.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F))
             }
             SwitchMark(s.everyTurn)
         }
@@ -186,7 +186,7 @@ fun LookUi.Bar() {
         val enabled = Look.canLook(s)
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(PillShape).background(Paper).focusRing(PillShape)
             .clickable(enabled = enabled, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); session.look() }
-            .semantics { contentDescription = "Look. Send a frame with your next words" }, contentAlignment = Alignment.Center) {
+            .semantics { contentDescription = "Look. Send a picture with your next words" }, contentAlignment = Alignment.Center) {
             Text(if (ready) "REPLACE" else "LOOK", style = T.label.copy(letterSpacing = 1.6.sp), color = Coal950)
         }
     }
@@ -199,7 +199,7 @@ fun LookUi.Receipt() {
     if (s.sent == 0) return
     CompositionLocalProvider(LocalC provides DarkC) {
         Track(Modifier.padding(top = 10.dp, start = 8.dp).fillMaxWidth()) {
-            TrackStop(DarkC.green) { Text("Looked at ${s.sent} ${if (s.sent == 1) "frame" else "frames"}", style = T.mono, color = Dim, maxLines = 1) }
+            TrackStop(DarkC.green) { Text("Looked at ${s.sent} ${if (s.sent == 1) "picture" else "pictures"}", style = T.mono, color = Dim, maxLines = 1) }
         }
     }
 }
@@ -211,7 +211,7 @@ fun LookUi.Sheet() {
     ModalBottomSheet(onDismissRequest = { decline() }, containerColor = Coal950, contentColor = Paper) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("SHOW CABOOSE WHAT YOU SEE", style = T.display(26), color = Paper)
-            Text("The camera shows a preview on this phone. A frame is sent to your server only when you tap Look, or with each turn if you turn that on. Frames are not sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)
+            Text("The camera shows a preview on this phone. A picture goes to your server only when you tap Look, or each time you speak if you turn that on. Nothing is sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(Paper).clickable(role = Role.Button) { accept() }, contentAlignment = Alignment.Center) {
                 Text("Turn on camera", style = T.label, color = Coal950)
             }

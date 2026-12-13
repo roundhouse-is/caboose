@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.data.Message
+import app.caboose.net.Service
 
 /**
  * Which model was asked for an answer, kept in the otherwise unused `mediaPath` of a text answer. `think:` marks one that Think harder
@@ -16,8 +17,11 @@ object AnswerTag {
     /** The id of the server it was asked on, when that was chosen with it. */
     fun server(ref: String?): String? = other(ref)?.substringBefore('|')?.ifBlank { null }
     fun model(ref: String?): String? = added(ref) ?: ref?.takeIf { it.startsWith("by:") }?.removePrefix("by:")?.ifBlank { null }
-    /** Said under an answer: the model the server named, and what it was asked for when that is another name. */
-    fun line(ref: String?, served: String) = model(ref).let { if (it == null || it == served) served else "$served, asked for $it" }
+    /** Said on request: who wrote an answer, and how that came when the app had asked for another name. Null when the line under it says it all. */
+    fun about(ref: String?, served: String): String? = model(ref).let {
+        if (it == null || it == served || it.endsWith("/$served") || Service.all.any { s -> s.auto == it }) null
+        else "Written by $served. Caboose asked your server for $it, and the server chose this model."
+    }
 }
 
 /**
@@ -55,6 +59,8 @@ object Ladder {
 
     /** Says only what is known: the gateway gives no price or speed, so there are no figures for them. */
     fun hint(from: String, to: String, tokens: Int): String =
-        "$to is a bigger model than $from. It usually costs more and takes longer. " +
-            if (tokens < 1_000) "Re-reads under 1k tokens." else "Re-reads about ${tokens / 1_000}k tokens."
+        "$to is a bigger model than $from. It usually costs more and takes longer." + reread(tokens).let { if (it.isEmpty()) "" else " $it" }
+
+    /** What a second answer reads again, in pages of about 500 tokens. Nothing for a short chat, where it does not matter. */
+    fun reread(tokens: Int): String = if (tokens < 2_000) "" else "It reads this chat again, about ${tokens / 500} pages."
 }

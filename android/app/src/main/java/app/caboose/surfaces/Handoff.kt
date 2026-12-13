@@ -4,7 +4,10 @@ import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** What a share, a text selection or a tile asks the chat to start with. The user reads it and sends it; nothing is sent here. */
-data class Prefill(val text: String, val image: Uri?, val focus: Boolean, val id: Long = System.nanoTime())
+data class Prefill(val text: String, val image: Uri?, val focus: Boolean, val id: Long = System.nanoTime(), val file: SharedFile? = null)
+
+/** The private copy of a file that another app shared, with the name and type it had there. */
+data class SharedFile(val uri: Uri, val name: String, val mime: String?)
 
 object Handoff {
     const val ASK = "ask"

@@ -1,0 +1,82 @@
+{
+ "status": "ok",
+ "version": "2026.50.10",
+ "model_loaded": "SD-Turbo-GGUF",
+ "all_models_loaded": [
+  {
+   "model_name": "nomic-embed-text-v1-GGUF",
+   "type": "embedding",
+   "status": "ready",
+   "device": "gpu",
+   "recipe": "llamacpp",
+   "recipe_options": {
+    "ctx_size": 8192
+   },
+   "max_context_window": 2048,
+   "loaded": true
+  },
+  {
+   "model_name": "kokoro-v1",
+   "type": "tts",
+   "status": "ready",
+   "device": "cpu",
+   "recipe": "kokoro",
+   "recipe_options": {},
+   "max_context_window": null,
+   "loaded": true
+  },
+  {
+   "model_name": "Whisper-Base",
+   "type": "transcription",
+   "status": "ready",
+   "device": "gpu",
+   "recipe": "whispercpp",
+   "recipe_options": {
+    "whispercpp_args": ""
+   },
+   "max_context_window": null,
+   "loaded": true
+  },
+  {
+   "model_name": "Qwen3-0.6B-GGUF",
+   "type": "llm",
+   "status": "ready",
+   "device": "gpu",
+   "recipe": "llamacpp",
+   "recipe_options": {
+    "ctx_size": 40960
+   },
+   "max_context_window": 40960,
+   "loaded": true
+  },
+  {
+   "model_name": "Julia-1-GGUF",
+   "type": "classification",
+   "status": "ready",
+   "device": "gpu",
+   "recipe": "llamacpp",
+   "recipe_options": {
+    "ctx_size": 8192
+   },
+   "max_context_window": 8192,
+   "loaded": true
+  },
+  {
+   "model_name": "SD-Turbo-GGUF",
+   "type": "image",
+   "status": "ready",
+   "device": "gpu",
+   "recipe": "sd-cpp",
+   "recipe_options": {
+    "cfg_scale": 1.0,
+    "height": 512,
+    "sdcpp_args": "",
+    "soft_pixel_cap": 525625,
+    "steps": 4,
+    "width": 512
+   },
+   "max_context_window": null,
+   "loaded": true
+  }
+ ]
+}

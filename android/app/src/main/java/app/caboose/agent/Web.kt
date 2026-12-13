@@ -29,6 +29,9 @@ object HtmlText {
 
     private val drop = Regex("(?is)<(script|style|noscript|svg|template|iframe|canvas)\\b[^>]*>.*?</\\1\\s*>")
     private val comments = Regex("(?s)<!--.*?-->")
+    /** A site puts whole texts in there, markup included, and the first > of those would end the tag. */
+    private val data = Regex("(?i)\\sdata-[\\w-]+=(\"[^\"]*\"|'[^']*')")
+    private fun bare(html: String) = data.replace(comments.replace(drop.replace(html, " "), " "), "")
     private val chrome = Regex("(?is)<(nav|header|footer|aside|form)\\b[^>]*>.*?</\\1\\s*>")
     private val title = Regex("(?is)<title\\b[^>]*>(.*?)</title\\s*>")
     private val anchor = Regex("(?is)<a\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))[^>]*>(.*?)</a\\s*>")
@@ -73,9 +76,16 @@ object HtmlText {
         return out.toString()
     }
 
+    /** A whole file as text: title first, nothing taken for the decoration of a web page. */
+    fun file(html: String): String {
+        val t = title.find(html)?.let { decode(tag.replace(it.groupValues[1], "")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
+        val cleaned = bare(html)
+        return (if (t.isEmpty()) "" else "# $t\n\n") + plain(inner(cleaned, "body") ?: title.replace(cleaned, " "))
+    }
+
     fun convert(html: String, base: String = "", maxLinks: Int = 8): Doc {
         val titleText = title.find(html)?.let { decode(tag.replace(it.groupValues[1], "")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
-        val cleaned = comments.replace(drop.replace(html, " "), " ")
+        val cleaned = bare(html)
         val body = inner(cleaned, "body") ?: cleaned
         // Prefer the page's own main region; drop navigation chrome unless that leaves almost nothing.
         val region = (inner(body, "main") ?: inner(body, "article"))?.takeIf { plain(it).length >= 200 }
@@ -97,9 +107,10 @@ object HtmlText {
     }
 }
 
-/** web_fetch: one page, as text. Redirects are followed by hand, up to a small cap. */
+/** One page, as text. Redirects are followed by hand, up to a small cap. See [WebPages] for the tool. */
 object Web {
-    const val MAX_BYTES = 1_000_000L
+    /** The markup of a long article is many times its text. */
+    const val MAX_BYTES = 3_000_000L
     const val MAX_REDIRECTS = 5
     private const val UA = "Mozilla/5.0 (Android 15; Mobile) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
 
@@ -143,13 +154,7 @@ object Web {
         return buf.readByteArray() to !src.exhausted()
     }
 
-    fun render(p: Page, maxChars: Int = 12_000): String = buildString {
-        if (p.title.isNotBlank()) append("Title: ").append(p.title).append('\n')
-        append("URL: ").append(p.url).append("\n\n")
-        append(p.text.take(maxChars))
-        if (p.text.length > maxChars || p.cut) append("\n[page cut short]")
-        if (p.links.isNotEmpty()) { append("\n\nLinks:\n"); p.links.forEach { append("- ").append(it.label).append(": ").append(it.url).append('\n') } }
-    }.trimEnd()
-
-    suspend fun fetch(url: String): String = render(page(url))
+    /** The whole page. */
+    fun render(p: Page): String = ((if (p.title.isNotBlank()) "Title: ${p.title}\n" else "") + "URL: ${p.url}\n\n" + p.text + links(p)).trimEnd()
+    fun links(p: Page): String = if (p.links.isEmpty()) "" else "\n\nLinks:" + p.links.joinToString("") { "\n- ${it.label}: ${it.url}" }
 }

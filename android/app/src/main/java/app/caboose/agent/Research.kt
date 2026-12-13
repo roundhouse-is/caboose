@@ -116,7 +116,7 @@ object Research {
         val gathered = ConcurrentHashMap<Int, Triple<String, String, String>>()
         val gate = Semaphore(b.concurrency)
         val finished = withTimeoutOrNull(b.timeMs - b.writeReserveMs) {
-            progress("Searching: ${queries.size} queries")
+            progress("Searching the web, ${queries.size} questions")
             val planned = queries.mapIndexed { i, query ->
                 async { gate.withPermit { try { search(query) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is SearchRefused) refused.set(e.message); problems[i] = "Search failed for \"${query.take(60)}\"."; emptyList() } } }
             }.awaitAll()
@@ -132,13 +132,13 @@ object Research {
                     gate.withPermit {
                         try {
                             val page = fetch(hit.url)
-                            if (tally.exceeded) { problems[100 + i] = "Skipped ${host(hit.url)}: the token limit was reached."; return@withPermit }
+                            if (tally.exceeded) { problems[100 + i] = "Skipped ${host(hit.url)}: enough was read."; return@withPermit }
                             val body = "Question: $q\nPage: ${page.title}\n\n${page.text.take(b.pageChars)}"
                             val note = rh.ask(small, NOTE, body, session, pick.intent, b.noteWords * 3, tally).trim()
                             if (note.isNotEmpty() && !note.equals("none", true)) gathered[i] = Triple(page.url, page.title.ifBlank { hit.title }, note)
                             else empty += host(hit.url)
                         } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                            problems[100 + i] = "Could not read ${host(hit.url)}: ${(e.message ?: "failed").take(80)}"
+                            problems[100 + i] = "Could not read ${host(hit.url)}: ${e.told("it did not answer").take(80)}"
                         }
                         progress("${read.incrementAndGet()} of ${picked.size} sources read")
                     }
@@ -152,8 +152,8 @@ object Research {
         val notes = problems.entries.sortedBy { it.key }.map { it.value }.distinct().toMutableList()
         notes.addAll(0, told())
         empty.groupingBy { it }.eachCount().forEach { (h, n) -> notes += if (n == 1) "A page from $h had nothing relevant." else "$n pages from $h had nothing relevant." }
-        if (timedOut) notes += "Stopped at the time limit; sources read so far are used."
-        if (tally.exceeded) notes += "Stopped at the token limit."
+        if (timedOut) notes += "Stopped when the time was up. The sources read by then are used."
+        if (tally.exceeded) notes += "Stopped because enough was read."
         if (queries.size == 1 && queries[0] == q) notes += "Searched with your question as written."
 
         val body = if (sources.isEmpty()) "No usable sources were found, so there is nothing to report." else {
@@ -163,9 +163,9 @@ object Research {
             val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
             var why = "ran out of time"
             val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { why = "failed (${(e.message ?: "no reason given").take(80)})"; null }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { why = "did not work"; null }
             written?.takeIf { it.isNotBlank() }
-                ?: run { notes += "The writing step $why; these are the raw notes."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
+                ?: run { notes += "The writing step $why, so these are the notes it would have used."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
         }
         Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty(), refused = refused.get().orEmpty())
     }

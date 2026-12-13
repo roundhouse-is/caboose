@@ -26,10 +26,10 @@ data class ServerKey(val header: String, val value: String) {
         fun problem(header: String, key: String): String? {
             val h = header.trim().removeSuffix(":")
             return when {
-                h.isNotEmpty() && !name.matches(h) -> "A header name has letters, digits and hyphens, and no spaces."
+                h.isNotEmpty() && !name.matches(h) -> "The name of the header has letters, digits and hyphens, and no spaces."
                 h.lowercase() in reserved -> "Caboose sets that header itself. Use another name."
                 h.isNotEmpty() && key.isBlank() -> "Enter the key for this header."
-                key.trim().any { it.code !in 32..126 } -> "The key has a character that cannot be sent in a header."
+                key.trim().any { it.code !in 32..126 } -> "The key has a character that does not belong there. Copy it again."
                 else -> null
             }
         }

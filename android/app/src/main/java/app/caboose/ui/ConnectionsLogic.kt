@@ -16,7 +16,7 @@ object ConnectionsLogic {
     fun signInLine(r: BeginResult?): String? = when (r) {
         null, BeginResult.NoAuthRequired -> null
         BeginResult.Launched -> "Finish signing in in the browser."
-        is BeginResult.NeedsClientId -> "This server needs a client id from its provider. ${r.reason}".trim()
+        is BeginResult.NeedsClientId -> "This service wants to know each app beforehand, and it does not know Caboose. Ask whoever runs it for a client id for Caboose, and type it in here. ${r.reason}".trim()
         is BeginResult.Failed -> "Sign-in did not start. ${r.reason}".trim()
     }
 
@@ -27,20 +27,17 @@ object ConnectionsLogic {
     )
 
     fun rowView(st: ServerStatus, toolCount: Int?, checking: Boolean = false): RowView = when {
-        st.state == McpState.Disabled -> RowView(LampTone.Grey, "OFF", "Off. Tools are not offered.")
+        st.state == McpState.Disabled -> RowView(LampTone.Grey, "OFF", "Off. Caboose does not use it.")
         checking || st.state == McpState.Discovering -> RowView(LampTone.Amber, "CHECKING", "Checking the address", pulse = true)
         st.state == McpState.Added -> if (toolCount == null) RowView(LampTone.Amber, "CHECKING", "Checking the address", pulse = true) else connected(toolCount)
         st.state == McpState.NeedsSignIn -> RowView(LampTone.Amber, "SIGN IN", signInLine(st.detail))
         st.state == McpState.Connected -> connected(toolCount)
-        st.state == McpState.Degraded -> RowView(LampTone.Amber, "PARTIAL", st.detail.ifBlank { "Reachable, slow or some tools failed" })
-        else -> RowView(LampTone.Red, "FAULT", "Cannot connect. " + why(st.detail))
+        st.state == McpState.Degraded -> RowView(LampTone.Amber, "NOT WELL", st.detail.ifBlank { "It answers, but slowly or not always" })
+        else -> RowView(LampTone.Red, "FAILED", "Cannot connect. " + why(st.detail))
     }
 
-    /** The network library's message in words. Anything else is shown as it came. */
     fun why(detail: String): String = when {
         detail.isBlank() -> "No reason given."
-        detail.startsWith("Failed to connect to") -> "Nothing answers at this address. Check that the server is on."
-        detail.startsWith("Unable to resolve host") -> "This address was not found. Check it, and check your connection."
         else -> detail
     }
 

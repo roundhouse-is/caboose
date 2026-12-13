@@ -33,7 +33,7 @@ class KnownServersTest {
     // ---- what the app offers ----
     private fun caps(l: SavedList, chat: String) = Caps.of(one("http://x", chatModel = chat), mapOf("first" to l))
     @Test fun photosAreOfferedWhenNotKnownAndNotClaimed() {
-        val l = list("ollama"); val c = caps(l, "llama3.2:latest")
+        val l = list("ollama"); val c = caps(l, "qwen3:0.6b")
         assertTrue(c.vision); assertFalse(c.visionKnown); assertTrue(app.caboose.ui.capsReport(l.models, c).lines().first().contains("try one"))
         val o = list("openrouter"); assertTrue(caps(o, o.models[0].id).let { it.vision && it.visionKnown }); assertFalse(caps(o, o.models[1].id).vision)
     }
@@ -41,6 +41,20 @@ class KnownServersTest {
         assertEquals(listOf("google/gemini-nano-banana-3", "openai/gpt-6.3-astra", "ricursiveai/ripple-65b-preview"), list("openrouter").forJob(ModelJob.Chat).map { it.id })
         assertEquals(listOf("K2-Horizon-0.9B-GGUF", "Qwen3-0.6B-GGUF", "Qwen3.5-4B-GGUF"), list("lemonade").forJob(ModelJob.Chat).map { it.id })
         assertEquals(listOf("example-chat", "open-mistral-7b"), list("mistral").forJob(ModelJob.Chat).map { it.id })
+    }
+    /** Mammouth's list gives names and prices only, and its first name draws. */
+    @Test fun aNameDecidesOnlyWhereTheListSaysNothing() {
+        val l = list("mammouth"); val all = l.models.map { it.id }; val no = setOf("gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "text-embedding-3-large", "text-embedding-3-small")
+        val plan = ModelServer("m", Service.of("mammouth")!!.api, key = "k"); val other = ModelServer("o", "http://o")
+        fun offers(sv: ModelServer, job: ModelJob) = app.caboose.ui.ServerLogic.options(sv, l, job)
+        assertEquals(118, all.size); assertEquals("no chat model is lost, and the order stays", all.filter { it !in no }, offers(plan, ModelJob.Chat)); assertEquals(all - no, offers(other, ModelJob.Chat))
+        assertEquals("it documents no path for pictures", emptyList<String>(), offers(plan, ModelJob.Images))
+        offers(other, ModelJob.Images).let { i -> assertEquals(all.toSet(), i.toSet()); assertEquals(all.filter { it.startsWith("gpt-image") }, i.take(5)) }
+        assertEquals("a name chosen before stays chosen", "gpt-image-2", Jobs.use(one("http://x", chatModel = "gpt-image-2"), ModelJob.Chat, mapOf("first" to l))!!.let { it.model + it.gone })
+        fun kind(row: String) = parseList("""{"data":[$row]}""")!!.models.single().modality
+        assertEquals("text", kind("""{"id":"gpt-image-9","type":"chat"}""")); assertEquals("image_generation", kind("""{"id":"gpt-image-9"}"""))
+        mapOf("nomic-embed-text:latest" to "embedding", "openai/whisper-1" to "audio", "gpt-4o-mini-tts" to "speech", "gpt-4o-transcribe" to "audio", "qwen3-reranker-8b" to "rerank",
+            "gemini-3-pro-image-preview" to "text", "gemini-nano-banana-2.1" to "text", "embedded-coder" to "text", "ttsm-7b" to "text", "nasr-7b" to "text").forEach { (id, want) -> assertEquals(id, want, kind("""{"id":"$id"}""")) }
     }
     @Test fun aListOnlyOffersAJobWhosePathItHas() {
         val l = list("openrouter"); assertEquals("its own path for pictures counts", listOf("recraft/recraft-v2"), l.forJob(ModelJob.Images).map { it.id }); assertEquals(1, l.forJob(ModelJob.Stt).size); assertEquals(1, l.forJob(ModelJob.Tts).size)

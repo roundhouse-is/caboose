@@ -11,7 +11,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
-enum class RestoreStage(val label: String) { Unlock("Unlock backup"), Chats("Chats"), Memories("Memories"), Automations("Automations and settings") }
+enum class RestoreStage(val label: String) { Unlock("Unlock backup"), Chats("Chats"), Memories("Memories"), Automations("Timetable and settings") }
 
 /** What a restore brought back and what a backup never carries. Shown on the "Welcome back" card. */
 data class RestoreReport(val chats: Int, val memories: Int, val automations: Int, val files: Int, val notRestored: List<String>) {
@@ -26,8 +26,8 @@ fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKe
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
     add(if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
     if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
-    if (servers > 0) add("MCP server sign-ins, and keys when the backup was not encrypted. Servers without a key: $servers. If one shows SIGN IN, sign in again or enter its key.")
-    if (!mediaIncluded && hasImages) add("Generated images and files. This backup was made without them.")
+    if (servers > 0) add("The sign-in to ${plural(servers, "server")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
+    if (!mediaIncluded && hasImages) add("Pictures and files. This backup was made without them.")
 }
 
 /** Seconds-free schedule: how many days between automatic backups. */
@@ -49,13 +49,13 @@ object Backup {
     fun mediaSize(ctx: Context): Long = mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0
 
     fun requireKey(encrypt: Boolean, pass: String?) {
-        if (encrypt && pass.isNullOrEmpty()) throw IllegalStateException("Set a passphrase or a key first, or turn encryption off.")
+        if (encrypt && pass.isNullOrEmpty()) throw BackupFault("Set a passphrase or a key first, or turn the lock off.")
     }
 
     /** What a backup carries: the messages of chats that exist, and the files that those and Library name. */
     internal fun carried(chats: List<Conversation>, messages: List<Message>, kept: List<StoredFile>): Pair<List<Message>, Set<String>> {
         val ids = chats.map { it.id }.toSet()
-        val msgs = messages.filter { it.conversationId in ids }
+        val msgs = messages.filter { it.conversationId in ids }.map(SavedSteps::tidy)
         return msgs to ChatFiles.used(msgs, emptyList(), kept)
     }
 
@@ -109,7 +109,8 @@ object Backup {
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
         d.conversations.forEach { dao.upsert(it) }
-        dao.insertAll(d.messages)
+        // A backup of an earlier version may hold more than is kept now.
+        dao.insertAll(d.messages.map(SavedSteps::tidy))
         val dir = mediaDir(ctx).apply { mkdirs() }
         opened.media.forEach { n -> File(staged, n).let { f -> if (!f.renameTo(File(dir, n))) f.copyTo(File(dir, n), overwrite = true) } }
         staged.deleteRecursively()
@@ -152,10 +153,10 @@ object Backup {
     fun name(at: Long) = "caboose-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(at)) + ".cbk"
 
     private fun writeToFolder(ctx: Context, treeUri: Uri, file: File): String {
-        val dir = DocumentFile.fromTreeUri(ctx, treeUri) ?: throw IllegalStateException("The backup folder is not available.")
-        if (!dir.canWrite()) throw IllegalStateException("Caboose can no longer write to that folder. Choose it again.")
+        val dir = DocumentFile.fromTreeUri(ctx, treeUri) ?: throw BackupFault("The backup folder is not available.")
+        if (!dir.canWrite()) throw BackupFault("Caboose can no longer write to that folder. Choose it again.")
         val name = name(System.currentTimeMillis())
-        val f = dir.createFile("application/octet-stream", name) ?: throw IllegalStateException("Could not create the backup file.")
+        val f = dir.createFile("application/octet-stream", name) ?: throw BackupFault("Could not create the backup file.")
         ctx.contentResolver.openOutputStream(f.uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         dir.listFiles().filter { it.name?.startsWith("caboose-") == true && it.name?.endsWith(".cbk") == true }
             .sortedByDescending { it.name }.drop(KEEP).forEach { it.delete() }

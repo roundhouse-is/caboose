@@ -1,0 +1,27 @@
+: recorded 2026-12-12 from LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container. Most of the thinking is cut.
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"The"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"reasoning_content":" user"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"reasoning_content":" wants"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":"This"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":" is"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":" a"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":" solid"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":" red"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":" circle"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{"content":"."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}]}
+
+data: {"id":"chatcmpl-jx1dcmzvfllee4z0ykzbrk","object":"chat.completion.chunk","created":1797082367,"model":"qwen3.5-4b","system_fingerprint":"qwen3.5-4b","choices":[],"usage":{"prompt_tokens":59,"completion_tokens":134,"total_tokens":193,"completion_tokens_details":{"reasoning_tokens":124}}}
+
+data: [DONE]

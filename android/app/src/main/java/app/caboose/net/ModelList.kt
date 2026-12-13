@@ -41,12 +41,12 @@ fun parseList(body: String): SavedList? {
     val models = rows.mapNotNull { it.model() }
     if (models.isEmpty() && data.isNotEmpty()) return null
     return SavedList(models, if (models.isNotEmpty() && rows.none { it.kind != null }) ListState.Names else ListState.Full,
-        roundhouse = rows.isEmpty() || rows.any { it.roundhouse })
+        roundhouse = rows.isEmpty() || rows.any { it.roundhouse }, program = HomeProgram.Lemonade.takeIf { rows.any { it.lemonade } })
 }
 
 /**
  * One entry of a model list. Every server describes its models in fields of its own, and this is the only place that knows them:
- * where a fact can stand, in order of trust. What no field says stays null. Names are never read for a fact.
+ * where a fact can stand, in order of trust. What no field says stays null. Only a kind that no field states is read from the name, see [NAMED].
  */
 private class ModelRow(private val o: JsonObject) {
     private val rhx = o.obj("roundhouse")
@@ -64,6 +64,8 @@ private class ModelRow(private val o: JsonObject) {
     private val hosts = (o["providers"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
 
     val roundhouse get() = rhx != null || o.text("owned_by").orEmpty().startsWith("roundhouse")
+
+    val lemonade get() = o.text("owned_by") == "lemonade"
 
     /** What the row says the model is for. */
     val kind: String? by lazy {
@@ -92,7 +94,7 @@ private class ModelRow(private val o: JsonObject) {
         flags?.bool("function_calling") != null -> flags.bool("function_calling")
         // LM Studio hands tools to the other models as well, so only the yes counts.
         flags?.bool("trained_for_tool_use") == true -> true
-        words != null && ("tools" in words || "tool-calling" in words) -> true
+        words != null && ("tools" in words || "tool-calling" in words || "tool_use" in words) -> true
         // Lemonade calls its tool label informational, so one that is missing is no answer.
         complete && o["labels"] == null -> false
         else -> null
@@ -114,7 +116,7 @@ private class ModelRow(private val o: JsonObject) {
     /** The window in use comes before the largest the model could have. A server that loads models on demand may pick a smaller one, so there the largest says nothing. */
     private val ctx: Int get() = sequenceOf(
         // A pool alias reports its largest member; what every member can take is context_min.
-        rhx?.int("context_min"), instances?.firstOrNull()?.obj("config")?.int("context_length"),
+        rhx?.int("context_min"), instances?.firstOrNull()?.obj("config")?.int("context_length"), o.int("loaded_context_length"),
         // Lemonade repeats the largest here until the model is loaded.
         o.int("context_length").takeIf { it != o.int("max_context_window") }, o.int("context_window"), o.int("max_model_len"), o.int("context_size"), o.obj("meta")?.int("n_ctx"),
         hosts.mapNotNull { it.int("context_length") }.minOrNull(), o.int("max_context_length").takeIf { loaded == null },
@@ -125,7 +127,7 @@ private class ModelRow(private val o: JsonObject) {
         return RhModel(
             id = id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
-            modality = o.text("modality") ?: if (decision) DECIDE else kind ?: CHAT,
+            modality = o.text("modality") ?: if (decision) DECIDE else kind ?: named(id) ?: CHAT,
             name = o.text("name") ?: o.text("display_name") ?: id,
             alias = o.text("owned_by") == "roundhouse-alias",
             ctx = ctx, tools = tools, vision = vision, loaded = loaded, decision = decision,
@@ -141,6 +143,18 @@ private class ModelRow(private val o: JsonObject) {
         val CHAT = ModelJob.Chat.kind
         val DECIDE = ModelJob.Decisions.kind
         const val OTHER = "other"
+        /**
+         * The last resort for a list that says nothing about kinds: words that stand only in names of models that cannot chat, checked with
+         * the names at OpenRouter, whose list does say it. "image" alone is not one, because some models draw and also answer.
+         */
+        val NAMED = mapOf(
+            Regex("(^|[^a-z])(gpt-image|dall-e)") to ModelJob.Images.kind,
+            Regex("(^|[^a-z])embed(ding|dings)?([^a-z]|$)") to "embedding",
+            Regex("(^|[^a-z])rerank(er)?([^a-z]|$)") to "rerank",
+            Regex("(^|[^a-z])tts([^a-z]|$)") to ModelJob.Tts.kind,
+            Regex("(^|[^a-z])(whisper|transcribe|asr)([^a-z]|$)") to ModelJob.Stt.kind,
+        )
+        fun named(id: String) = id.lowercase().let { n -> NAMED.entries.firstOrNull { it.key.containsMatchIn(n) }?.value }
         val IDS = listOf("id", "key", "slug", "model")
         val LOADED = mapOf("loaded" to true, "unloaded" to false, "not-loaded" to false)
         /** The words servers have for a kind of model. One with several is for chat when chat is among them. */

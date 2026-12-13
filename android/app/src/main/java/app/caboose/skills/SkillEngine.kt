@@ -36,10 +36,11 @@ object SkillSessions {
     /**
      * Brings the ledger in line with the chat as stored. After a restart, or a compaction, it is rebuilt from the recorded tool results
      * of the messages still in the context, so what counts as loaded is what the model can still see. A file read is charged at the file cap, its true size not being recorded.
+     * [again]: results were cut, so it is rebuilt although no summary was written.
      */
-    fun sync(chat: String, upTo: Long, steps: List<Pair<String, String>>, b: SkillBudget) {
+    fun sync(chat: String, upTo: Long, steps: List<Pair<String, String>>, b: SkillBudget, again: Boolean = false) {
         val s = of(chat)
-        if (s.upTo == upTo) return
+        if (s.upTo == upTo && !again) return
         s.loaded.clear(); s.spent = 0; s.upTo = upTo
         for ((label, result) in steps) {
             if (label != "skill") continue

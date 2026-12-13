@@ -58,10 +58,10 @@ fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) ->
         ScreenBar(name, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segmented(levels.map(::levelWord), levelWord(level)) { w -> onLevel(levels.first { levelWord(it) == w }) }
-            Text(when (level) { "auto" -> "The agent uses it without asking."; "ask" -> "The agent asks in the chat each time."; else -> "The agent does not know about it." }, style = T.small, color = C.text2)
+            Text(when (level) { "auto" -> "Caboose uses it without asking."; "ask" -> "Caboose asks in the chat each time."; else -> "Caboose does not use it." }, style = T.small, color = C.text2)
             Text(when (t.risk) { "read" -> "It only reads."; "local" -> "It saves to this phone."; "phone" -> "It opens something on this phone."; else -> "It talks to another service." }, style = T.small, color = C.text2)
             more()
-            Stencil("What the agent is told", modifier = Modifier.padding(top = 14.dp))
+            Stencil("What the model is told about it", modifier = Modifier.padding(top = 14.dp))
             Text(t.label, style = T.mono, color = C.text3)
             Text(t.description, style = T.small, color = C.text2)
         }

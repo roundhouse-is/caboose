@@ -57,7 +57,15 @@ class MemSyncWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWo
             override suspend fun messages(chat: String) = dao.messagesOnce(chat)
         }
         val client = MemHub.client(s)
-        val usable = MemSyncPass(source, MemSyncStore.get(ctx), s.memUrl, client::importThread, { prefs.value.let { MemSync.on(it) && it.memUrl == s.memUrl } }).run()
+        // Asked once for each run, and only if a chat is in a space or goes to one.
+        var list: SpaceList? = null
+        suspend fun gone(space: String): Boolean {
+            val l = list ?: run { MemHub.settled(s); MemHub.spaces.value }.also { list = it }
+            return l is SpaceList.Known && l.find(space) == null
+        }
+        if (s.memSpace.isNotEmpty()) gone(s.memSpace)
+        val usable = MemSyncPass(source, MemSyncStore.get(ctx), s.memUrl, client::importThread, { prefs.value.let { MemSync.on(it) && it.memUrl == s.memUrl } },
+            space = { prefs.value.memSpace }, gone = ::gone).run()
         if (!usable) return Result.retry()
         MemSync.schedule(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()

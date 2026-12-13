@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-class SkillSaveError(val findings: List<Finding>) : Exception(findings.firstOrNull()?.message ?: "Cannot save.")
+class SkillSaveError(val findings: List<Finding>) : Exception(findings.firstOrNull()?.message ?: "Cannot save."), app.caboose.net.Told
 
 /** A skill with the content of one version. */
 data class SkillFull(val row: SkillRow, val version: SkillVersionRow, val content: SkillContent)

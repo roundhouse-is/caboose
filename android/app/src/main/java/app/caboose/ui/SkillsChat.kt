@@ -81,6 +81,16 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
     }
 }
 
+/** What a chat opened from the icon of a skill shows before its first message. */
+@Composable
+fun SkillStartNote(f: SkillFull) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Stencil("Skill")
+        Display(SkillStart.title(f.row.name), 40)
+        Text(f.content.description, style = T.body, color = C.text2)
+    }
+}
+
 /** The line under a finished multi-step answer. Drawn by the client with no model tokens. */
 @Composable
 fun SkillOfferLine(m: app.caboose.data.Message, steps: List<ToolStep>, onSave: () -> Unit) {
@@ -112,7 +122,7 @@ fun SkillsRow(caps: Caps, onClick: () -> Unit) {
         Lamp(if (!on) C.text3 else if (sugg.isNotEmpty()) C.amber else C.green, 10.dp)
         Column(Modifier.weight(1f)) {
             Text(if (on) "Skills" else "Skills, off", style = T.body, color = C.text)
-            Text(when { !on -> "Not offered to the agent"; rows.isEmpty() && mem.isEmpty() -> "None saved yet"; else -> "${rows.size} saved" + (if (mem.isNotEmpty()) ", ${mem.size} in Mem" else "") + if (sugg.isNotEmpty()) ", ${plural(sugg.size, "suggestion")} ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
+            Text(when { !on -> "Caboose does not use them"; rows.isEmpty() && mem.isEmpty() -> "None saved yet"; else -> "${rows.size} saved" + (if (mem.isNotEmpty()) ", ${mem.size} in Mem" else "") + if (sugg.isNotEmpty()) ", ${plural(sugg.size, "suggestion")} ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
         }
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
     }
@@ -136,9 +146,9 @@ fun SkillsSettings(caps: Caps) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SuggestRule.CHOICES.forEach { n -> Chip(if (n == 0) "Off" else "After $n uses", every == n) { prefs.setSuggestEvery(n); if (n == 0) SkillCheckWorker.cancel(ctx) } }
         }
-        Text("Caboose checks a skill after that many uses. If it went wrong often, it prepares a suggestion. It never changes a skill by itself. A check uses a small model.", style = T.small, color = C.text3)
+        Text("Caboose checks a skill after that many uses. If it went wrong often, it prepares a suggestion. It never changes a skill by itself.", style = T.small, color = C.text3)
         val s by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
-        if (every > 0 && app.caboose.agent.Catalog.models.isNotEmpty() && SkillImprove.autoPick(s) == null) Text("This server has no small or local model, so no check runs.", style = T.small, color = C.amberText)
-        TextAction("Clear usage log", C.accentText) { vm.clearUsage() }
+        if (every > 0 && app.caboose.agent.Catalog.models.isNotEmpty() && SkillImprove.autoPick(s) == null) Text("This server has no small model, so nothing is checked.", style = T.small, color = C.amberText)
+        TextAction("Forget the record of uses", C.accentText) { vm.clearUsage() }
     }
 }

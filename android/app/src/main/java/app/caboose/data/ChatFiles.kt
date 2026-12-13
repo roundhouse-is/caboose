@@ -23,13 +23,15 @@ object ChatFiles {
     val lock = Mutex()
 
     /** Media of a message. `mediaPath` also holds tags and states, which are not paths. */
-    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles)
+    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles) + texts(m.content)
+    /** The words of attached files, which the message names but does not hold. */
+    private fun texts(content: String) = app.caboose.docs.DocMessage.refs(content).map { it.id }
 
     /** Compared by name: after a restore on another phone or profile the same file has another folder in front. */
     fun names(paths: List<String>): Set<String> = paths.map { it.substringAfterLast('/') }.toSet()
 
     fun used(messages: List<Message>, queued: List<QueuedMessage>, kept: List<StoredFile>): Set<String> =
-        names(messages.flatMap(::of) + queued.flatMap { it.photoPaths } + kept.map { it.path })
+        names(messages.flatMap(::of) + queued.flatMap { it.photoPaths + texts(it.content) } + kept.map { it.path })
 
     /** Deletes the files of [paths] that are in one of [dirs] and that nothing in [used] names. */
     fun release(paths: List<String>, dirs: List<File>, used: Set<String>): Int =
@@ -49,7 +51,7 @@ object ChatFiles {
             val dao = db.dao()
             val msgs = dao.messagesOnce(id)
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
-            val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths }
+            val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
             db.withTransaction { dao.deleteMessages(id); dao.deleteConversation(id) }
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
             release(paths, dirs(ctx), used(db))

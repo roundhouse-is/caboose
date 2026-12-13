@@ -41,6 +41,8 @@ data class Message(
     val tiles: String? = null,
     /** An image the assistant drew: serialized [app.caboose.agent.Made]. */
     val made: String? = null,
+    /** What the server said the answer cost, in dollars. */
+    val cost: Double? = null,
 )
 
 @Entity(tableName = "memories")
@@ -113,6 +115,9 @@ interface ChatDao {
     fun conversationFlow(id: String): Flow<Conversation?>
     @Upsert suspend fun upsert(c: Conversation)
     @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id") suspend fun setPinned(id: String, pinned: Boolean)
+    @Query("SELECT id, toolJson FROM messages WHERE toolJson IS NOT NULL") suspend fun stepRows(): List<StepRow>
+    /** Only when the row still says [was]. */
+    @Query("UPDATE messages SET toolJson = :now WHERE id = :id AND toolJson = :was") suspend fun setSteps(id: Long, was: String, now: String)
     @Query("SELECT conversationId, kind, toolJson, tiles FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
     fun facts(): Flow<List<MsgFacts>>
     @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: String)
@@ -137,7 +142,7 @@ interface ChatDao {
     @Query("SELECT * FROM messages WHERE kind = 'image' ORDER BY id DESC")
     fun images(): Flow<List<Message>>
     /** Every message that may name a file, see [ChatFiles]. */
-    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR tiles IS NOT NULL") suspend fun mediaMessages(): List<Message>
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
     /** Messages a turn wrote after its chat was deleted. */
     @Query("DELETE FROM messages WHERE conversationId NOT IN (SELECT id FROM conversations)") suspend fun deleteStrayMessages()
 
@@ -181,16 +186,19 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(m: List<Message>)
 }
 
+internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
+
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 7, exportSchema = false,
+    version = 9, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
     abstract fun queue(): QueueDao
     abstract fun runs(): RunDao
+    abstract fun turns(): TurnLogDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -216,6 +224,10 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_5_6.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(6, 7) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.agent.MIGRATION_6_7.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(7, 8) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_7_8.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(8, 9) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_8_9.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

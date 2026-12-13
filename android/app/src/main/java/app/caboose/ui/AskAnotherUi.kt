@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Catalog
+import app.caboose.agent.Ladder
 
 /** Says what it costs, then lists who can be asked. A tap on a name asks. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,7 +44,7 @@ fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, tokens: Int, onClose: () ->
                 Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Display("Ask another model", 28)
                     Text("The same question goes to one other model, once." + if (o.failed) "" else " Your first answer stays.", style = T.body, color = C.text)
-                    Text((if (tokens < 1_000) "It reads under 1k tokens again." else "It reads about ${tokens / 1_000}k tokens again.") + " A model that is not loaded can take a minute to start." + if (o.photo) " Models that cannot read photos are left out." else "", style = T.small, color = C.text2)
+                    Text(listOf(Ladder.reread(tokens), "The first answer of a model can take a minute.", if (o.photo) "Models that cannot read photos are left out." else "").filter { it.isNotEmpty() }.joinToString(" "), style = T.small, color = C.text2)
                     if (whole && all.size > 12) SearchField(words, "Find a model") { words = it }
                 }
             }

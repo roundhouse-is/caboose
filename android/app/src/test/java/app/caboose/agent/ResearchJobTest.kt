@@ -12,13 +12,13 @@ class ResearchJobTest {
         assertNull(ResearchJob.decode("garbage"))
     }
     @Test fun statesMapToLabels() {
-        assertEquals("READY", ResearchJob.label(base))
+        assertEquals("PLAN READY", ResearchJob.label(base))
         assertEquals("WORKING", ResearchJob.label(base.copy(status = ResearchRun.WORKING)))
         assertEquals("WRITING", ResearchJob.label(base.copy(status = ResearchRun.WRITING)))
         assertEquals("DONE", ResearchJob.label(base.copy(status = ResearchRun.DONE)))
         assertEquals("DONE, GAPS", ResearchJob.label(base.copy(status = ResearchRun.DONE, gaps = true)))
         assertEquals("STOPPED", ResearchJob.label(base.copy(status = ResearchRun.STOPPED)))
-        assertEquals("FAULT", ResearchJob.label(base.copy(status = ResearchRun.FAILED)))
+        assertEquals("FAILED", ResearchJob.label(base.copy(status = ResearchRun.FAILED)))
     }
     @Test fun onlyQueuedAndRunningAreActive() {
         for (s in listOf(ResearchRun.QUEUED, ResearchRun.WORKING, ResearchRun.WRITING)) assertTrue(s, base.copy(status = s).active)

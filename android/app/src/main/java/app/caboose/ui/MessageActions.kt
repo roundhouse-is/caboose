@@ -4,6 +4,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.AnswerTag
+import app.caboose.agent.Fault
 import app.caboose.agent.ImageChange
 import app.caboose.data.Message
 import app.caboose.mem.MemHub
@@ -55,17 +57,18 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     var sharing by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var wrote by remember { mutableStateOf<String?>(null) }
     if (text.isBlank()) return
     val all = buildList {
         add(MsgAction("Copy", Ic.Copy) { clip.setText(AnnotatedString(text)) })
         if (words && canSpeak) add(MsgAction(if (speaking) "Stop reading" else "Read aloud", if (speaking) Ic.Stop else Ic.Speaker, speaking) { vm.speak(m) })
         // Regenerating an added answer would drop the first one, which stays by promise. A failed turn has Try again.
-        if (assistant && m.kind != "image" && AnswerTag.added(m.mediaPath) == null && !(last && m.kind == "error")) add(MsgAction("Regenerate from here", Ic.Refresh) { vm.regenerateFrom(m) })
+        if (assistant && m.kind != "image" && AnswerTag.added(m.mediaPath) == null && Fault.asked(m) == null && !(last && m.kind == "error")) add(MsgAction("Regenerate from here", Ic.Refresh) { vm.regenerateFrom(m) })
         // An image is drawn again below and the first one stays.
         if (assistant && m.kind == "image" && canDraw) {
             add(MsgAction("Regenerate", Ic.Refresh) { vm.drawAgain(m) })
             ImageChange.first(m)?.let { src -> add(MsgAction("Change this image", Ic.Edit) { vm.change(src.path) }) }
-            add(MsgAction("Edit prompt") { vm.editPrompt(m) })
+            add(MsgAction("Edit the description") { vm.editPrompt(m) })
         }
         another?.let { add(MsgAction("Ask another model", run = it)) }
         if (words) add(MsgAction("Share or save") { sharing = true })
@@ -77,6 +80,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
                 if (last) add(MsgAction("Save the whole chat as a skill") { vm.send("Save the steps of this chat as a skill.", emptyList(), "Text") })
             }
         }))
+        if (words) AnswerTag.about(m.mediaPath, m.model.orEmpty())?.takeIf { !m.model.isNullOrBlank() }?.let { add(MsgAction("Who wrote this") { wrote = it }) }
         if (Report.offered(m)) add(MsgAction(Report.LABEL) { report = true })
     }
     if (last && m.kind != "error") BoxWithConstraints {
@@ -93,6 +97,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
         MoreMenu(all, C.text3, if (assistant) "More actions" else "More for your message")
     }
     if (sharing) ShareSheet(m, vm) { sharing = false }
+    wrote?.let { AlertDialog(onDismissRequest = { wrote = null }, containerColor = C.surface, text = { Text(it, style = T.body, color = C.text) }, confirmButton = { TextAction("Close") { wrote = null } }) }
     if (report) ReportDialog(m) { report = false }
     if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = false }, { failed = true })
     if (receipt != null || failed) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = false }

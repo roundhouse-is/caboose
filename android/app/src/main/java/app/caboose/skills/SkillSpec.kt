@@ -196,12 +196,12 @@ object SkillRules {
      */
     fun check(c: SkillContent, toolState: (String) -> ToolState = { ToolState.Ok }): Pair<List<Finding>, List<Finding>> {
         val err = mutableListOf<Finding>(); val warn = mutableListOf<Finding>()
-        if (!nameOk(c.name)) err += Finding("fm.name", "name", "name: ${nameError()}")
-        if (!descOk(c.description)) err += Finding("fm.description", "description", "description: 1 to ${SkillLimits.DESC_HARD} chars, no angle brackets.")
-        if (c.body.length > SkillLimits.BODY_HARD) err += Finding("body.limit", "body", "body: over 20,000 characters. Move detail to a file.")
-        if (c.files.size > SkillLimits.FILES) err += Finding("file.count", "files", "files: at most ${SkillLimits.FILES}.")
+        if (!nameOk(c.name)) err += Finding("fm.name", "name", "The name: ${nameError()}")
+        if (!descOk(c.description)) err += Finding("fm.description", "description", "When to use it: at least 1 and at most ${SkillLimits.DESC_HARD} letters, without < and >.")
+        if (c.body.length > SkillLimits.BODY_HARD) err += Finding("body.limit", "body", "The steps are longer than 20,000 letters. Move detail to a file.")
+        if (c.files.size > SkillLimits.FILES) err += Finding("file.count", "files", "A skill has at most ${SkillLimits.FILES} files.")
         c.files.forEach { f -> if (f.bytes > SkillLimits.FILE_BYTES) err += Finding("file.size", f.path, "${f.path}: over 32 KB.") }
-        if (c.body.toByteArray().size + c.files.sumOf { it.bytes } > SkillLimits.TOTAL_BYTES) err += Finding("file.size", "files", "files: over 256 KB in total.")
+        if (c.body.toByteArray().size + c.files.sumOf { it.bytes } > SkillLimits.TOTAL_BYTES) err += Finding("file.size", "files", "The files are larger than 256 KB together.")
         val all = listOf("name" to c.name, "description" to c.description, "body" to c.body) + c.files.map { it.path to it.text } +
             c.extra.map { it.first to it.second } + listOf("allowed-tools" to c.allowedTools.joinToString(" "))
         if (all.any { looksSecret(it.second) }) err += Finding("save.secret", all.first { looksSecret(it.second) }.first, "Looks like a secret. Remove it.")

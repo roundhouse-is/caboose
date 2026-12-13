@@ -1,5 +1,6 @@
 package app.caboose.skills
 
+import app.caboose.net.told
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -201,11 +202,11 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun show(r: ImportResult) {
-        r.rejected?.let { say("Rejected: ${it.message}"); return }
+        r.rejected?.let { say("Not imported. ${it.message}"); return }
         val ok = r.skills.filter { it.content != null }
         val bad = r.skills.filter { it.content == null }
-        if (ok.isEmpty()) { say(bad.firstOrNull()?.errors?.firstOrNull()?.let { "${it.code}: ${it.message}" } ?: "No skills found."); return }
-        if (bad.isNotEmpty()) say("${bad.size} skipped: " + bad.joinToString("; ") { "${it.folder.ifEmpty { "file" }} ${it.errors.first().code}" })
+        if (ok.isEmpty()) { say(bad.firstOrNull()?.errors?.firstOrNull()?.let { "Not imported. ${it.message}" } ?: "No skills found in that file."); return }
+        if (bad.isNotEmpty()) say("${bad.size} skipped: " + bad.joinToString("; ") { "${it.folder.ifEmpty { "file" }} (${it.errors.first().message.trimEnd('.')})" })
         next(SkillForm("IMPORT", null, ok.first().content!!, queue = ok))
     }
 
@@ -221,7 +222,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
 
     fun setEnabled(id: String, on: Boolean) = viewModelScope.launch { repo.setEnabled(id, on) }
     fun setPinned(id: String, on: Boolean) = viewModelScope.launch { repo.setPinned(id, on) }
-    fun delete(id: String) = viewModelScope.launch { repo.delete(id); home() }
+    fun delete(id: String) = viewModelScope.launch { repo.delete(id); app.caboose.surfaces.SkillIcon.deleted(ctx, id); home() }
     fun restore(id: String, v: Int) = viewModelScope.launch {
         try { val r = repo.rollback(id, v, now(), ::toolState); say("Restored v$v as v${r.row.head}.") } catch (e: SkillSaveError) { say(e.message ?: "Cannot restore.") }
     }
@@ -235,11 +236,10 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
 
     // ---- improve -------------------------------------------------------------------------------
 
-    fun improveCost(f: SkillFull): String {
+    fun improveBy(): String {
         val s = settings.value
         val model = Router.pick(Action.Background, s, "").model
-        val tokens = estTokens(SkillDigest.SYSTEM) + estTokens(f.content.skillMd()) + 700 + 800
-        return "Uses about ${(tokens + 999) / 1000}k tokens on $model."
+        return "$model writes a suggestion. You see it before anything changes."
     }
 
     fun improve(id: String, ask: String) = viewModelScope.launch {
@@ -250,7 +250,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
             val p = SkillImprove.ask(s, Router.pick(Action.Background, s, ""), f, repo.uses(id, 5), ask)
             if (p == null) say("No change suggested.") else { repo.propose(id, f.row.head, p, now()); go(SkillScreen.Diff(id)) }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { say("No suggestion. " + (e.message ?: "No reason given.")) }
+        } catch (e: Exception) { say("No suggestion. " + e.told("Something went wrong. Try again.")) }
         finally { busy.value = "" }
     }
 

@@ -40,7 +40,7 @@ class WidgetLogicTest {
     @Test fun faultWinsOverNextAndNamesTheRun() {
         val m = build(listOf(auto("Ok", 18, 0), auto("Broken", 9, 0, status = "fault", lastRun = 5)))
         assertEquals(WidgetKind.FAULT, m.kind)
-        assertEquals("Broken", m.title); assertEquals("FAULT", m.label); assertEquals("Open to retry", m.sub)
+        assertEquals("Broken", m.title); assertEquals("FAILED", m.label); assertEquals("Open to retry", m.sub)
         assertEquals(WidgetLamp.RED, m.lamp)
     }
 
@@ -52,7 +52,7 @@ class WidgetLogicTest {
     @Test fun emptyAndPaused() {
         assertEquals("No runs scheduled", build(emptyList()).title)
         assertEquals("Add one", build(emptyList()).sub)
-        assertEquals("Automations are off", build(listOf(auto("A", 8, 0, enabled = false))).title)
+        assertEquals("The timetable is paused", build(listOf(auto("A", 8, 0, enabled = false))).title)
     }
 
     @Test fun aFinishedOneOffIsNotPausedAutomations() {

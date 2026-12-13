@@ -10,6 +10,7 @@ class SkillOfferTest {
     @Test fun needsThreeSuccessfulCallsAndNoSkillUse() {
         assertTrue(show()); assertFalse(show(ok.take(2))); assertFalse(show(ok + ("skill" to "done"))); assertFalse(show(ok.take(2) + ("x" to "failed")))
         assertEquals(3, SkillOffer.count(ok + ("skill" to "done") + ("y" to "denied")))
+        assertFalse("pages of one file are no way of working", show(List(5) { "document.read" to "done" }))
     }
     @Test fun neverAfterAnErrorOnceOrWhileOffOrMuted() {
         assertFalse(show(err = true)); assertFalse(show(offered = true)); assertFalse(show(on = false)); assertFalse(show(muted = 20)); assertTrue(show(muted = 5))
