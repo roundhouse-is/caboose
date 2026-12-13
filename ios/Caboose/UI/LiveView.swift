@@ -64,6 +64,7 @@ struct LiveView: View {
                         Stencil(phase).opacity(phase.isEmpty ? 0 : 1)
                         words.multilineTextAlignment(.center)
                         if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
+                        if type.isAccessibilitySize { note }
                     }
                     .frame(maxWidth: .infinity, minHeight: g.size.height)
                 }
@@ -76,10 +77,9 @@ struct LiveView: View {
                 }
                 .accessibilityLabel("Mute microphone").accessibilityAddTraits(live.muted ? [.isToggle, .isSelected] : .isToggle)
                 Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live")
-                Color.clear.frame(width: 64, height: 64)
             }
             .buttonStyle(.plain)
-            Text("The microphone is off while Caboose is not on the screen.").voice(.small, Ink.faint).multilineTextAlignment(.center)
+            if !type.isAccessibilitySize { note }
         }
         .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
         .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
@@ -91,6 +91,8 @@ struct LiveView: View {
         .onChange(of: scene) { if scene == .background { live.muted = true } }
     }
 
+    /// At the largest text sizes it scrolls with the words, so that it does not push them off the screen.
+    private var note: some View { Text("The microphone is off while Caboose is not on the screen.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
     private func end() { live.end(); dismiss() }
     private var phase: String {
         if live.muted { return "" }

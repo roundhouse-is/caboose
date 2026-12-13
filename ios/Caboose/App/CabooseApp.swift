@@ -52,6 +52,7 @@ extension ChatModel: Hashable {
 
     init() {
         Store.sweep()
+        if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
         #if DEBUG
         if Debug.fresh { Debug.reset() }
         #endif
@@ -87,7 +88,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if !app.ready { await Debug.connect(app) }
+            if !app.ready { await Debug.connect(app); Debug.search(app) }
             #endif
             await app.refresh()
         }

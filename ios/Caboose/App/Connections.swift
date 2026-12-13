@@ -1,0 +1,248 @@
+import Foundation
+
+/// One MCP server the user added. Its key or sign-in is in the Keychain under `id`.
+nonisolated struct Connection: Codable, Identifiable, Equatable, Hashable {
+    var id = UUID()
+    var name: String, url: String, on = true
+
+    /// The front of its tools' names.
+    var prefix: String {
+        let s = name.lowercased().replacing(/[^a-z0-9]+/, with: "_").trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        return s.isEmpty ? "server" : String(s.prefix(32))
+    }
+    /// The names its tools go by in the prompt: 64 characters at most, without any that a model server refuses, and no two the same.
+    func names(_ tools: [MCPTool]) -> [(name: String, tool: MCPTool)] {
+        var used = Set<String>()
+        return tools.map { t in
+            let whole = String("\(prefix)__\(t.name.replacing(/[^A-Za-z0-9_-]/, with: "_"))".prefix(64))
+            var n = whole, i = 2
+            while !used.insert(n).inserted { n = whole.prefix(61) + "_\(i)"; i += 1 }
+            return (n, t)
+        }
+    }
+}
+
+/// What is kept secret for one server: a fixed key, or a sign-in.
+nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? }
+
+/// Where the secrets are. Reading the Keychain takes time and fails while the phone is locked, so what was read is remembered.
+final class Secrets {
+    private var known: [UUID: Secret] = [:]
+    private let saved: Bool
+    init(saved: Bool = true) { self.saved = saved }
+
+    subscript(_ id: UUID) -> Secret {
+        if let s = known[id] { return s }
+        guard saved, let raw = Keychain.read(id.uuidString, in: .connection), let s = try? JSONDecoder().decode(Secret.self, from: Data(raw.utf8)) else { return Secret() }
+        known[id] = s
+        return s
+    }
+    func put(_ id: UUID, _ s: Secret) throws {
+        known[id] = s
+        if saved { try Keychain.save(String(decoding: JSONEncoder().encode(s), as: UTF8.self), for: id.uuidString, in: .connection) }
+    }
+    func remove(_ id: UUID) { known[id] = nil; if saved { Keychain.remove(id.uuidString, in: .connection) } }
+}
+
+/// Sign-in at MCP servers: finding the service, registering, the browser, and renewing what it gave.
+@Observable final class SignIns {
+    enum State { case added, checking, signIn, ready, partial, fault }
+    /// `detail` is a short line for the screen and never holds a token.
+    struct Status: Equatable { var state: State, detail = "" }
+    enum Outcome: Equatable { case done, open, needsClient(String), failed(String) }
+
+    private(set) var states: [UUID: Status] = [:]
+    /// Servers whose sign-in ended by itself. A chat says so until it is back or the user closes the line. Signing out is not in here.
+    private(set) var lost: Set<UUID> = []
+    private let secrets: Secrets, oauth: OAuth, now: () -> Date
+    /// One renewal at a time for each server: many end the sign-in when an old refresh token comes twice.
+    @ObservationIgnored private var renewing: [UUID: Task<Void, Error>] = [:]
+
+    init(_ secrets: Secrets, _ ids: [UUID], oauth: OAuth = OAuth(), now: @escaping () -> Date = { .now }) {
+        self.secrets = secrets; self.oauth = oauth; self.now = now
+        for id in ids {
+            guard let s = secrets[id].signIn else { continue }
+            if !s.valid { states[id] = Status(state: .signIn, detail: s.quiet ? "" : Self.ended); if !s.quiet { lost.insert(id) } }
+        }
+    }
+    static let ended = "Sign-in expired. Sign in again."
+
+    func status(_ id: UUID) -> Status { states[id] ?? Status(state: .added) }
+    func needsSignIn(_ id: UUID) -> Bool { states[id]?.state == .signIn }
+    /// There is a sign-in to give up. A server that is open or has a key has none.
+    func signedIn(_ id: UUID) -> Bool { secrets[id].signIn?.valid == true }
+    func dismiss(_ id: UUID) { change(id) { $0?.quiet = true }; lost.remove(id) }
+
+    private func change(_ id: UUID, _ f: (inout SignIn?) -> Void) {
+        var s = secrets[id]
+        f(&s.signIn)
+        // A phone that cannot write the Keychain still has the sign-in until the app ends.
+        try? secrets.put(id, s)
+    }
+
+    /// Told after each list of tools and each call that failed.
+    func report(_ id: UUID, _ e: Error?) {
+        guard let e else { if states[id]?.state != .partial { states[id] = Status(state: .ready) }; return }
+        if (e as? MCPFault)?.code == 401 {
+            // The reason a lost sign-in gave is worth more than the 401 that follows it.
+            if !lost.contains(id) { states[id] = Status(state: .signIn) }
+        } else { states[id] = Status(state: .fault, detail: String(e.localizedDescription.prefix(160))) }
+    }
+
+    /// One whole sign-in. `browser` shows the page and gives back the address it ended on.
+    func signIn(_ c: Connection, client: String = "", clientSecret: String = "", browser: (URL) async throws -> URL) async -> Outcome {
+        let was = states[c.id]
+        states[c.id] = Status(state: .checking)
+        do {
+            guard case .protected(var s, let register) = try await oauth.probe(c.url) else { states[c.id] = Status(state: .added); return .open }
+            let old = secrets[c.id].signIn, typed = client.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty { s.client = typed; s.clientSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines) }
+            else if let old, old.issuer == s.issuer, !old.client.isEmpty { s.client = old.client; s.clientSecret = old.clientSecret }
+            else if let register {
+                do { (s.client, s.clientSecret) = try await oauth.register(at: register) } catch let e as OAuthFault where e.kind != .network { return needsClient(c.id, e.message) }
+            } else { return needsClient(c.id, "This server has no automatic registration.") }
+
+            let verifier = PKCE.word(), state = PKCE.word(24)
+            guard let page = oauth.page(s, challenge: PKCE.challenge(verifier), state: state) else { throw OAuthFault("The sign-in service gave an invalid address.") }
+            states[c.id] = Status(state: .signIn, detail: "Waiting for the browser")
+            let back: URL
+            do { back = try await browser(page) } catch { return stopped(c.id, "Sign-in was cancelled.") }
+            let said = Dictionary((URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+            guard said["state"] == state else { return stopped(c.id, "This sign-in reply does not match a request from Caboose.") }
+            if let from = said["iss"], !OAuth.same(from, s.issuer) { return stopped(c.id, "The sign-in reply came from a different service.") }
+            if let e = said["error"] { return stopped(c.id, e == "access_denied" ? "Sign-in was cancelled." : "The server refused the sign-in.") }
+            guard let code = said["code"], !code.isEmpty else { return stopped(c.id, "The sign-in reply had no code.") }
+            states[c.id] = Status(state: .checking)
+            let g = try await oauth.exchange(s, code: code, verifier: verifier)
+            s.access = g.access; s.refresh = g.refresh; s.expires = expiry(g)
+            if !g.scope.isEmpty { s.scope = g.scope }
+            change(c.id) { $0 = s }
+            states[c.id] = Status(state: .ready); lost.remove(c.id)
+            return .done
+        } catch {
+            let why = error is CancellationError ? "Sign-in was cancelled." : error.localizedDescription
+            if (error as? OAuthFault)?.kind == .client { change(c.id) { $0?.client = ""; $0?.clientSecret = "" } }
+            states[c.id] = was?.state == .signIn ? Status(state: .signIn, detail: why) : Status(state: .fault, detail: why)
+            return .failed(why)
+        }
+    }
+    private func needsClient(_ id: UUID, _ why: String) -> Outcome { states[id] = Status(state: .signIn, detail: "Needs a client id"); return .needsClient(why) }
+    private func stopped(_ id: UUID, _ why: String) -> Outcome { states[id] = Status(state: .signIn, detail: why); return .failed(why) }
+    private func expiry(_ g: Grant) -> Date? { g.seconds > 0 ? now().addingTimeInterval(Double(g.seconds)) : nil }
+
+    /// The tokens are only forgotten here. The server is not told.
+    func signOut(_ id: UUID) { change(id) { $0 = nil }; states[id] = Status(state: .signIn); lost.remove(id) }
+    func forget(_ id: UUID) { states[id] = nil; lost.remove(id) }
+
+    func bearer(_ id: UUID) -> Bearer {
+        Bearer(token: { [weak self] in try await self?.token(id, rejected: $0) }, refused: { [weak self] in self?.lose(id, "The server did not accept the new sign-in.") })
+    }
+
+    private func lose(_ id: UUID, _ why: String, client: Bool = false) {
+        change(id) { s in
+            s?.access = ""; s?.refresh = ""; s?.expires = nil; s?.quiet = false
+            // The service no longer knows the app, so the next sign-in registers it again.
+            if client { s?.client = ""; s?.clientSecret = "" }
+        }
+        lost.insert(id)
+        states[id] = Status(state: .signIn, detail: why)
+    }
+
+    private func token(_ id: UUID, rejected: String?) async throws -> String? {
+        if let t = renewing[id] { _ = try? await t.value }
+        guard let s = secrets[id].signIn else { return nil }
+        guard s.valid else { throw MCPFault.signIn }
+        func holds(_ early: Double) -> Bool { !s.access.isEmpty && s.access != rejected && (s.expires.map { $0.addingTimeInterval(-early) > now() } ?? true) }
+        if holds(60) { return s.access }
+        guard !s.refresh.isEmpty else { lose(id, Self.ended); throw MCPFault.signIn }
+        // A task of its own: a stop must not lose the new token of a service that has already dropped the old one.
+        let t = renewing[id] ?? Task { defer { renewing[id] = nil }; try await renew(id, s) }
+        renewing[id] = t
+        do { try await t.value } catch let e as OAuthFault {
+            switch e.kind {
+            case .grant, .client: throw MCPFault.signIn
+            case .network where holds(0): states[id] = Status(state: .partial, detail: "Could not renew the sign-in"); return s.access
+            default: states[id] = Status(state: .fault, detail: e.message); throw MCPFault(e.message)
+            }
+        }
+        return secrets[id].signIn?.access
+    }
+
+    private func renew(_ id: UUID, _ s: SignIn) async throws {
+        do {
+            let g = try await oauth.refresh(s)
+            // Signed out, or in again, while this was under way.
+            guard secrets[id].signIn?.refresh == s.refresh else { throw OAuthFault("The sign-in is no longer valid.", .grant) }
+            change(id) { $0?.access = g.access; if !g.refresh.isEmpty { $0?.refresh = g.refresh }; $0?.expires = expiry(g) }
+            if states[id]?.state == .partial { states[id] = Status(state: .ready) }
+        } catch let e as OAuthFault where e.kind == .grant || e.kind == .client {
+            if secrets[id].signIn?.refresh == s.refresh { lose(id, Self.ended, client: e.kind == .client) }
+            throw e
+        }
+    }
+}
+
+/// The connected servers, their tools and their sign-ins.
+@Observable final class Connections {
+    private(set) var all: [Connection]
+    let signIns: SignIns, tools: ServerTools
+    private let file: URL, secrets: Secrets
+
+    /// Public addresses only. Nothing here has a key.
+    static let suggested = [("alphaXiv", "https://api.alphaxiv.org/mcp/v1", "Search and read research papers. Sign in with your alphaXiv account."),
+                            ("Readwise", "https://mcp2.readwise.io/mcp", "Your highlights and Reader library. Sign in with your Readwise account.")]
+
+    init(folder: URL, secrets: Secrets = Secrets()) {
+        file = folder.appending(path: "connections.json"); self.secrets = secrets
+        let list = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Connection].self, from: $0) } ?? []
+        all = list
+        let signIns = SignIns(secrets, list.map(\.id))
+        self.signIns = signIns
+        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id)) }, report: { signIns.report($0.id, $1) })
+    }
+    private func save() { try? JSONEncoder().encode(all).write(to: file, options: .atomic) }
+
+    /// Two servers never share a name, because the names of their tools start with it.
+    func add(name: String, url: String, key: String) throws -> Connection {
+        let at = url.trimmingCharacters(in: .whitespacesAndNewlines), given = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = given.isEmpty ? Address.host(at) : String(given.prefix(40))
+        var c = Connection(name: first, url: at), n = 2
+        while all.contains(where: { $0.prefix == c.prefix || $0.name.caseInsensitiveCompare(c.name) == .orderedSame }) { c.name = "\(first) \(n)"; n += 1 }
+        if !key.isEmpty { try secrets.put(c.id, Secret(key: key)) }
+        all.append(c); save()
+        return c
+    }
+    func turn(_ c: Connection, on: Bool) {
+        guard let i = all.firstIndex(where: { $0.id == c.id }) else { return }
+        all[i].on = on; save(); tools.forget(c.id)
+    }
+    func remove(_ c: Connection) { all.removeAll { $0.id == c.id }; save(); tools.forget(c.id); signIns.forget(c.id); secrets.remove(c.id) }
+    func hasKey(_ c: Connection) -> Bool { !secrets[c.id].key.isEmpty }
+
+    func signIn(_ c: Connection, client: String = "", clientSecret: String = "", browser: (URL) async throws -> URL) async -> SignIns.Outcome {
+        let r = await signIns.signIn(c, client: client, clientSecret: clientSecret, browser: browser)
+        if r == .done || r == .open { _ = try? await tools.list(c, refresh: true) }
+        return r
+    }
+    func signOut(_ c: Connection) { signIns.signOut(c.id); tools.forget(c.id) }
+
+    /// The first server in use whose sign-in ended by itself.
+    var ended: Connection? { all.first { $0.on && signIns.lost.contains($0.id) } }
+
+    /// The tools of every server that is on, for one message of `chat`.
+    func offered(_ chat: String) async throws -> [Tool] {
+        try await tools.tools(for: chat, all.filter(\.on)) { [signIns] in signIns.needsSignIn($0.id) }.flatMap { c, list in
+            c.names(list).map { name, t in
+                let title = ToolWords.title(t)
+                return Tool(name: name, label: "\(title) on \(c.name)", icon: "point.3.connected.trianglepath.dotted", description: String(t.description.prefix(500)), usual: .ask, parameters: [],
+                            ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name) { [weak self] a, _ in
+                    guard let self else { throw CancellationError() }
+                    do { return try await tools.client(c).call(t.name, a.json) } catch {
+                        if (error as? MCPFault)?.code == 401 { signIns.report(c.id, error) }
+                        throw error
+                    }
+                }
+            }
+        }
+    }
+}

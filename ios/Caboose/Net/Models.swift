@@ -87,14 +87,17 @@ nonisolated struct Caps: Equatable {
 nonisolated struct Budget: Equatable {
     enum Tier { case minimal, compact, full }
     let tier: Tier, resultChars: Int, memories: Int, maxOut: Int, rounds: Int
+    /// How many tools of servers a chat may carry, and the tokens the whole tool block may take: an eighth of the window, because a server's tools can be long.
+    let serverTools: Int, toolTokens: Int
 
     static func of(window: Int) -> Budget {
-        switch window <= 0 ? 8_192 : window {
-        case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3)
-        case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4)
-        case ...32_768: Budget(tier: .compact, resultChars: 6_000, memories: 20, maxOut: 4_096, rounds: 6)
-        case ...131_072: Budget(tier: .full, resultChars: 12_000, memories: 40, maxOut: 8_192, rounds: 6)
-        default: Budget(tier: .full, resultChars: 16_000, memories: 40, maxOut: 16_384, rounds: 6)
+        let size = window <= 0 ? 8_192 : window, tokens = max(2_048, min(size / 8, 16_000))
+        return switch size {
+        case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens)
+        case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens)
+        case ...32_768: Budget(tier: .compact, resultChars: 6_000, memories: 20, maxOut: 4_096, rounds: 6, serverTools: 10, toolTokens: tokens)
+        case ...131_072: Budget(tier: .full, resultChars: 12_000, memories: 40, maxOut: 8_192, rounds: 6, serverTools: 30, toolTokens: tokens)
+        default: Budget(tier: .full, resultChars: 16_000, memories: 40, maxOut: 16_384, rounds: 6, serverTools: 30, toolTokens: tokens)
         }
     }
 }

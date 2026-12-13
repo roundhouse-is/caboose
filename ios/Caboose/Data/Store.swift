@@ -9,6 +9,8 @@ import SwiftData
     var pinned = false
     /// The system prompt, written once. See `Prompt.system`.
     var system = ""
+    /// The tools of servers this chat carries, in the order they came, with a comma between two.
+    var carries = ""
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
 
     init(title: String, system: String) { self.title = title; self.system = system }
@@ -31,6 +33,8 @@ import SwiftData
     var asked: String?
     /// A file in the media folder of the store.
     var file: String?
+    /// On a question: it was asked in Search mode.
+    var search = false
     /// On a fault: part of an answer stands above it.
     var cut = false
     var chat: Chat?
@@ -65,6 +69,8 @@ final class Store {
     static let schema = Schema([Chat.self, Entry.self, Memory.self])
     let container: ModelContainer
     let media: URL
+    /// Where the rest of what the app keeps is, next to the chats.
+    var home: URL { temporary ? media : media.deletingLastPathComponent() }
     let temporary: Bool
     var context: ModelContext { container.mainContext }
 

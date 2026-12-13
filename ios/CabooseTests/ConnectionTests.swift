@@ -1,0 +1,242 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The cases of ServerToolsTest on Android.
+@MainActor struct ServerToolsTests {
+    final class Seen { var reports: [(UUID, Error?)] = [], now = Date(timeIntervalSince1970: 0), out: Set<UUID> = [] }
+    private let servers: [ToolServer], rows: [Connection], seen = Seen(), t: ServerTools
+    private var a: ToolServer { servers[0] }
+    private var b: ToolServer { servers[1] }
+    private var c: ToolServer { servers[2] }
+    init() throws {
+        servers = try [ToolServer("a1"), ToolServer("b1"), ToolServer("c1")]
+        rows = servers.enumerated().map { Connection(name: "s\($0)", url: $1.url) }
+        t = ServerTools(wait: 1.5, rest: 1, now: { [seen] in seen.now }, connect: { MCPClient(url: $0.url) }, report: { [seen] in seen.reports.append(($0.id, $1)) })
+    }
+    private func names(_ chat: String) async throws -> [String] { try await t.tools(for: chat, rows) { seen.out.contains($0.id) }.flatMap { $0.1.map(\.name) } }
+    private func listed(_ s: ToolServer) -> Int { s.methods.count { $0 == "tools/list" } }
+
+    @Test func oneSlowServerDelaysNobodyForLongAndAllAreAskedTogether() async throws {
+        a.delay = 0.8; b.delay = 0.8; c.delay = 5
+        let t0 = Date.now
+        let got = try await names("chat")
+        #expect(got == ["a1", "b1"], "\(seen.reports.compactMap(\.1))")
+        #expect(Date.now.timeIntervalSince(t0) < 2.4)
+        #expect(seen.reports.first { $0.0 == rows[2].id }?.1 as? MCPFault == .slow)
+    }
+    @Test func aFailureIsRememberedForAWhile() async throws {
+        b.code = 500
+        _ = try await names("one"); _ = try await names("two"); #expect(listed(b) == 1)
+        seen.now += 2; b.code = 200
+        #expect(try await names("three") == ["a1", "b1", "c1"])
+    }
+    @Test func aStopEndsTheWaitAndIsNoFault() async throws {
+        a.delay = 0.5
+        let w = Task { try await names("chat") }
+        while listed(a) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        let t0 = Date.now
+        w.cancel()
+        await #expect(throws: CancellationError.self) { try await w.value }
+        #expect(Date.now.timeIntervalSince(t0) < 0.3 && !seen.reports.contains { $0.1 != nil })
+        a.delay = 0
+        let after = try await names("chat")
+        #expect(after == ["a1", "b1", "c1"], "\(seen.reports.compactMap(\.1))")
+    }
+    @Test func anOpenChatKeepsItsToolsUntilTheUserActs() async throws {
+        b.code = 500
+        #expect(try await names("open") == ["a1", "c1"]); t.sent("open")
+        // The server is back and another has changed, but the prompt of this chat is already in the cache of the model server.
+        seen.now += 5; b.code = 200; a.tools.append(#"{"name":"a2"}"#)
+        #expect(try await names("open") == ["a1", "c1"])
+        #expect(try await names("new") == ["a1", "b1", "c1"])
+        try await t.list(rows[0], refresh: true); try await t.list(rows[1], refresh: true)
+        #expect(try await names("open") == ["a1", "a2", "b1", "c1"])
+    }
+    @Test func aChatThatWasNeverSentGetsAServerThatIsBack() async throws {
+        b.code = 500; _ = try await names("open"); b.code = 200; t.offline()
+        #expect(try await names("open") == ["a1", "b1", "c1"])
+    }
+    @Test func signingOutTakesTheToolsAndSigningInBringsThemBack() async throws {
+        _ = try await names("open"); t.sent("open")
+        seen.out = [rows[1].id]
+        #expect(try await names("open") == ["a1", "b1", "c1"], "a sign-in that ended leaves the block alone")
+        t.forget(rows[1].id); #expect(try await names("open") == ["a1", "c1"])
+        seen.out = []; #expect(try await names("open") == ["a1", "b1", "c1"])
+    }
+}
+
+/// The cases of MoreToolsTest and ToolNamesTest on Android. All tools of the app are in every chat on iPhone.
+@MainActor struct ToolKitTests {
+    private static func tool(_ name: String, _ server: String, _ words: String, schema: JSON = .obj(("type", .string("object")))) -> Tool { Tool(name: name, label: name, icon: "", description: words, usual: .ask, parameters: [], schema: schema, server: server) { _, _ in "" } }
+    private let home = ["lights_set", "heating_set", "devices"].map { tool("home__\($0)", "Home", "Does \($0).") }
+    private var all: [Tool] { Tools.all + home }
+    private let full = Budget.of(window: 131_072), small = Budget.of(window: 8_192)
+    private func names(_ spec: [JSON]) -> [String] { spec.compactMap { $0["function"]?["name"]?.text } }
+    private func text(_ spec: [JSON]) -> String { spec.last?["function"]?["description"]?.text ?? "" }
+    private func ask(_ n: String...) -> String { JSON.obj(("names", .array(n.map(JSON.string)))).encoded }
+
+    @Test func withoutServersThereIsNothingToAskFor() {
+        let k = ToolKit(Tools.all, full)
+        #expect(names(k.next()) == Tools.all.map(\.name) && !k.takes(MoreTools.name))
+        #expect(ToolKit([], full).next().isEmpty)
+    }
+    @Test func itNamesWhatIsMissing() {
+        let s = ToolKit(all, full).next()
+        #expect(names(s) == Tools.all.map(\.name) + [MoreTools.name] && text(s).contains("Home: home__lights_set, home__heating_set, home__devices"))
+    }
+    @Test func anAddedToolComesWithTheNextRoundAndTheRestStays() {
+        let k = ToolKit(all, small), before = k.next()
+        #expect(k.takes(MoreTools.name) && k.answer(MoreTools.name, ask("home__heating_set")).hasPrefix("Ready: home__heating_set."))
+        #expect(k.find("home__heating_set") == nil, "not before the model has seen its parameters")
+        let after = k.next()
+        #expect(k.find("home__heating_set") != nil && k.added == ["home__heating_set"])
+        #expect(Array(after.prefix(before.count - 1)) == Array(before.dropLast()) && after.last == before.last)
+        #expect(ToolKit(all, small, extra: k.added).next() == after, "the next turn starts with the same bytes")
+    }
+    @Test func aToolCalledByNameAloneIsAddedFirst() {
+        let k = ToolKit(all, full); _ = k.next()
+        #expect(k.takes("home__devices") && k.answer("home__devices", "{}").contains("Call it again"))
+        _ = k.next()
+        #expect(!k.takes("home__devices") && k.find("home__devices") != nil && !k.takes("email_send"))
+    }
+    @Test func namesMayBeSloppy() {
+        #expect(MoreTools.asked(#"{"names":"a, b"}"#) == ["a", "b"] && MoreTools.asked(#"{"name":["a"]}"#) == ["a"] && MoreTools.asked("not json").isEmpty)
+        let k = ToolKit(all, full)
+        _ = k.answer(MoreTools.name, ask("Home__Devices", "lights_set"))
+        #expect(Set(k.added) == ["home__devices", "home__lights_set"])
+    }
+    @Test func aSmallServerIsAddedWholeAndALargeOneIsListed() {
+        let k = ToolKit(all, full); _ = k.answer(MoreTools.name, ask("home"))
+        #expect(k.added == home.map(\.name))
+        let l = ToolKit(Tools.all + (1...60).map { Self.tool("big__tool_with_a_long_name_number_\($0)", "Big", "Job \($0).") }, full)
+        #expect(text(l.next()).contains("Big: 60 tools, ask for \"Big\""))
+        let r = l.answer(MoreTools.name, ask("Big"))
+        #expect(l.added.isEmpty && r.contains("big__tool_with_a_long_name_number_7: Job 7."))
+    }
+    @Test func anUnknownNameSaysSo() {
+        let k = ToolKit(all, full), r = k.answer(MoreTools.name, ask("teleport"))
+        #expect(r.contains("There is no tool \"teleport\"") && r.contains("If none fits") && k.added.isEmpty)
+    }
+    @Test func aFullChatSaysSo() {
+        let more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(Tools.all + more, small)
+        let r = k.answer(MoreTools.name, ask("x"))
+        #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"))
+        #expect(ToolKit(Tools.all + more, small, extra: k.added).next() == k.next())
+    }
+    @Test func aLongServerCannotFillASmallWindow() {
+        let long = JSON.obj(("type", .string("object")), ("properties", .object((0..<60).map { .init("field_number_\($0)", .obj(("type", .string("string")))) })))
+        let heavy = (1...10).map { Self.tool("x__\($0)", "X", "d", schema: long) }
+        for w in [8_192, 16_384, 32_768] {
+            let b = Budget.of(window: w), k = ToolKit(Tools.all + heavy, b)
+            _ = k.answer(MoreTools.name, JSON.obj(("names", .array(heavy.map { .string($0.name) }))).encoded)
+            #expect(k.tools.reduce(0) { $0 + $1.spec(b.tier).encoded.count * 10 / 36 } <= b.toolTokens, "\(w)")
+        }
+    }
+    @Test func aSmallModelGetsTheParametersWithoutTheWords() {
+        let t = Self.tool("x__t", "X", "Find it. And more.", schema: JSON.parse(#"{"type":"object","description":"long","properties":{"description":{"type":"string","description":"long"}},"required":["description"]}"#)!)
+        #expect(t.spec(.minimal).encoded == #"{"type":"function","function":{"name":"x__t","description":"Find it","parameters":{"type":"object","properties":{"description":{"type":"string"}},"required":["description"]}}}"#)
+    }
+
+    @Test func aFewToolsAreThereFromTheStart() {
+        #expect(ToolKit.fits(all, full) && ToolKit.fits(Tools.all, full))
+        let k = ToolKit(all, full, whole: true)
+        #expect(names(k.next()) == all.map(\.name) && k.added == home.map(\.name) && !k.takes(MoreTools.name))
+        let long = JSON.obj(("type", .string("object")), ("title", .string(String(repeating: "x", count: 10_000))))
+        #expect(!ToolKit.fits(Tools.all + (1...5).map { Self.tool("x__\($0)", "X", "d", schema: long) }, full) && !ToolKit.fits(Tools.all + (1...5).map { Self.tool("x__\($0)", "X", "d") }, small))
+    }
+
+    // MARK: Words
+
+    @Test func aServersToolReadsAsWords() {
+        #expect(ToolWords.plain("read_wiki_structure") == "Read wiki structure" && ToolWords.plain("getOpenIssues") == "Get open issues" && ToolWords.plain("list-pull-requests") == "List pull requests")
+        #expect(ToolWords.title(MCPTool(name: "find", title: "Search  your\nnotes")) == "Search your notes" && ToolWords.title(MCPTool(name: "find", title: String(repeating: "x", count: 90))).count == 60 && ToolWords.title(MCPTool(name: "find", title: " ")) == "Find")
+        #expect(Step(id: "1", tool: "notes__search_pages", arguments: "{}").label == "Search pages", "also after the server is gone")
+        #expect(Step(id: "1", tool: "notes__find", arguments: "{}", title: "Find notes on Notes").label == "Find notes on Notes")
+    }
+    @Test func anApprovalNamesEveryValueOnOneLine() {
+        #expect(ToolWords.values(JSON.parse(#"{"repoName":"square/okhttp","note":"a\nb","max_pages":3,"start":"2026-12-19T19:30"}"#)!) == "Repo name: square/okhttp\nNote: a b\nMax pages: 3\nStart: \(When.words("2026-12-19T19:30"))")
+    }
+    @Test func namesFitThePromptAndAreNeverTheSame() {
+        let c = Connection(name: "alphaXiv", url: "")
+        #expect(c.names([MCPTool(name: "get"), MCPTool(name: "a.b"), MCPTool(name: "a/b")]).map(\.name) == ["alphaxiv__get", "alphaxiv__a_b", "alphaxiv__a_b_2"])
+        let long = c.names([MCPTool(name: String(repeating: "t", count: 100) + "1"), MCPTool(name: String(repeating: "t", count: 100) + "2")]).map(\.name)
+        #expect(Set(long).count == 2 && long.allSatisfy { $0.count <= 64 })
+        #expect(Connection(name: "日本", url: "").prefix == "server")
+    }
+}
+
+/// Servers in a chat, from the first question to a sign-in that ends.
+@MainActor struct ConnectionTests {
+    private func model(_ replies: StandIn.Reply...) throws -> (StandIn, AppModel) {
+        let s = try StandIn()
+        for r in replies { s.add(r) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        return (s, a)
+    }
+    private func until(_ ok: () -> Bool) async throws { for _ in 0..<300 where !ok() { try await Task.sleep(for: .milliseconds(10)) }; #expect(ok()) }
+
+    @Test func aToolIsFetchedAskedForAndRunAndTheFrontStays() async throws {
+        let (s, a) = try model(.call(MoreTools.name, #"{"names":["home__lights_set"]}"#), .call("home__lights_set", #"{"room":"Hall"}"#), .words("The light is on."), .words("You are welcome."))
+        let home = try ToolServer(on: StandIn())
+        home.tools = [#"{"name":"lights_set","title":"Set the lights","description":"Turns lights on.","inputSchema":{"type":"object","properties":{"room":{"type":"string"},"on":{"type":"boolean"}}}}"#]
+        // Enough of them that a chat does not start with all.
+        home.tools += (0..<40).map { #"{"name":"scene_\#($0)"}"# }
+        _ = try a.connections.add(name: "Home", url: home.url, key: "")
+        let c = ChatModel(a)
+        c.submit("Light in the hall")
+        try await until { c.approval != nil }
+        #expect(c.approval?.summary == "Set the lights on Home\nRoom: Hall")
+        c.resolve(.always); await c.wait()
+        #expect(c.entries.last?.text == "The light is on." && c.entries.last?.steps.map(\.label) == ["Set the lights on Home"] && a.settings.levels == ["home__lights_set": .auto])
+        #expect(home.web.requests.last?.body.contains(#""params":{"name":"lights_set","arguments":{"room":"Hall"}}"#) == true)
+        c.submit("Thanks"); await c.wait()
+
+        // Four requests: the block grows once, when the model asks for it, and is the same bytes from then on.
+        let blocks = s.chats.map { String($0.body[$0.body.range(of: #""tools":["#)!.lowerBound...]) }.map { b in String(b.prefix(upTo: b.range(of: #""tool_choice""#)?.lowerBound ?? b.range(of: #","stream""#)?.lowerBound ?? b.endIndex)) }
+        #expect(blocks[0] != blocks[1] && blocks[1] == blocks[2] && blocks[2] == blocks[3])
+        #expect(blocks[1].contains(#"{"name":"home__lights_set","description":"Turns lights on.","parameters":{"type":"object","properties":{"room":{"type":"string"},"on":{"type":"boolean"}}}}"#))
+        #expect(ChatModel(a, chat: c.chat).chat?.carries == "home__lights_set")
+    }
+    @Test func aToolThatIsOffAndAServerThatIsOffAreNotOffered() async throws {
+        let (s, a) = try model(.words("a"), .words("b"))
+        let home = try ToolServer("lights_set", "devices")
+        let c = try a.connections.add(name: "Home", url: home.url, key: "")
+        a.settings.levels["home__devices"] = .off
+        let one = ChatModel(a); one.submit("Hi"); await one.wait()
+        #expect(s.chats[0].body.contains("home__lights_set") && !s.chats[0].body.contains("home__devices"))
+        a.connections.turn(c, on: false)
+        let two = ChatModel(a); two.submit("Hi"); await two.wait()
+        #expect(!s.chats[1].body.contains("home__"))
+    }
+    @Test func aSignInThatEndsIsSaidInTheChatAndTheModelIsTold() async throws {
+        let (s, a) = try model(.call("home__lights_set", "{}"), .words("Sign in again, please."))
+        let home = try ToolServer("lights_set"); home.takes = []
+        let c = try a.connections.add(name: "Home", url: home.url, key: "")
+        let done = await a.connections.signIn(c) { u in
+            let state = URLComponents(url: u, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!
+            return URL(string: "\(OAuth.redirect)?code=abc&state=\(state)")!
+        }
+        #expect(done == .done && a.connections.tools.lists[c.id]?.count == 1 && a.connections.ended == nil)
+        a.settings.levels["home__lights_set"] = .auto
+        home.takes = []; home.grants = [.json(400, #"{"error":"invalid_grant"}"#)]
+        let chat = ChatModel(a); chat.submit("Light"); await chat.wait()
+        #expect(a.connections.ended == c && s.chats.last?.body.contains("Error: Sign in again to use this server.") == true)
+        a.connections.signIns.dismiss(c.id)
+        #expect(a.connections.ended == nil)
+    }
+    @Test func serversAreKeptWithoutTheirSecretsAndNamesAreNotShared() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let k = Connections(folder: folder)
+        let one = try k.add(name: "", url: "https://mcp.example.com/mcp ", key: "X-Api-Key: secret-1"), two = try k.add(name: "MCP example com", url: "https://b.example", key: "")
+        defer { k.remove(one); k.remove(two) }
+        #expect(one.name == "mcp.example.com" && one.url == "https://mcp.example.com/mcp" && two.name == "MCP example com 2" && two.prefix == "mcp_example_com_2")
+        #expect(try !String(contentsOf: folder.appending(path: "connections.json"), encoding: .utf8).contains("secret-1"))
+        let again = Connections(folder: folder)
+        #expect(again.all == [one, two] && again.hasKey(one) && !again.hasKey(two))
+        k.remove(one)
+        #expect(Connections(folder: folder).all == [two] && Keychain.read(one.id.uuidString, in: .connection) == nil)
+    }
+}

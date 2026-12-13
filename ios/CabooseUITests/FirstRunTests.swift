@@ -1,27 +1,7 @@
 import XCTest
 
 /// The way of a new user, on the real screens, with a stand-in for the server.
-@MainActor final class FirstRunTests: XCTestCase {
-    private var app: XCUIApplication!
-    private var server: StandIn!
-
-    override func setUp() async throws {
-        continueAfterFailure = false
-        server = try StandIn()
-        app = XCUIApplication()
-        app.launchEnvironment["CABOOSE_FRESH"] = "1"
-    }
-
-    private func seen(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
-        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssert(found.waitForExistence(timeout: 10), "\(text) is not on the screen", file: file, line: line)
-    }
-    private func say(_ text: String) {
-        let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
-        XCTAssert(box.waitForExistence(timeout: 10))
-        box.tap(); box.typeText(text)
-        app.buttons["Send"].tap()
-    }
+final class FirstRunTests: ScreenTest {
     private func connect() {
         app.launch()
         app.buttons["Get started"].tap()

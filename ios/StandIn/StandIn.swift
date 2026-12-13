@@ -3,10 +3,11 @@ import Network
 
 /// A small model server for tests. It answers each chat request with the next of its replies and keeps what it was sent.
 nonisolated final class StandIn: @unchecked Sendable {
-    struct Request: Sendable { var path: String, headers: [String: String], body: String }
+    struct Request: Sendable { var method: String, path: String, headers: [String: String], body: String }
     struct Reply: Sendable {
         var code = 200
         var type = "text/event-stream"
+        var headers: [String: String] = [:]
         var pieces: [Data]
         /// Seconds between two pieces.
         var gap = 0.0
@@ -37,8 +38,10 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var replies: [Reply] = []
     private var kept: [Request] = []
     private var list = StandIn.models
+    private var own: [String: @Sendable (Request) -> Reply] = [:]
     var url: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
+    var requests: [Request] { lock.withLock { kept } }
     var paths: [String] { lock.withLock { kept.map(\.path) } }
 
     init(_ replies: Reply..., models: String = StandIn.models) throws {
@@ -52,6 +55,8 @@ nonisolated final class StandIn: @unchecked Sendable {
     }
     deinit { listener.cancel() }
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
+    /// Answers a path, without its query, in a way of the test's own.
+    func on(_ path: String, _ answer: @escaping @Sendable (Request) -> Reply) { lock.withLock { own[path] = answer } }
 
     private func read(_ c: NWConnection, _ had: Data) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, _ in
@@ -63,14 +68,15 @@ nonisolated final class StandIn: @unchecked Sendable {
             let headers = Dictionary(lines.dropFirst().compactMap { l in l.firstIndex(of: ":").map { (l[..<$0].lowercased(), l[l.index(after: $0)...].trimmingCharacters(in: .whitespaces)) } }, uniquingKeysWith: { a, _ in a })
             let body = all[head.upperBound...]
             guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if !end { read(c, all) }; return }
-            let path = lines[0].split(separator: " ").dropFirst().first.map(String.init) ?? ""
-            send(answer(Request(path: path, headers: headers, body: String(decoding: body, as: UTF8.self))), c)
+            let first = lines[0].split(separator: " ").map(String.init)
+            send(answer(Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self))), c)
         }
     }
 
     private func answer(_ r: Request) -> Reply {
         lock.withLock {
             kept.append(r)
+            if let f = own[String(r.path.prefix { $0 != "?" })] { return f(r) }
             switch r.path {
             case "/v1/models": return .json(200, list)
             case "/v1/audio/voices": return .json(200, #"{"voices":["anna","ben"]}"#)
@@ -85,7 +91,7 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     private func send(_ r: Reply, _ c: NWConnection) {
         let length = r.drops ? r.pieces.reduce(0) { $0 + $1.count } + 5_000 : r.pieces.reduce(0) { $0 + $1.count }
-        c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\nContent-Length: \(length)\r\nConnection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\nContent-Length: \(length)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
         for (i, p) in r.pieces.enumerated() { queue.asyncAfter(deadline: .now() + r.gap * Double(i)) { c.send(content: p, completion: .contentProcessed { _ in }) } }
         queue.asyncAfter(deadline: .now() + r.gap * Double(r.pieces.count) + 0.05) { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }) }
     }

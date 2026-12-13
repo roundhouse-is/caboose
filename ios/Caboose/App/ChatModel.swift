@@ -50,8 +50,10 @@ import SwiftData
 
     func submit(_ text: String, file: String? = nil, mode: Mode = .text) {
         guard !busy else { return }
-        begin(text)
-        add(Entry(order: 0, role: .user, text: text, file: file))
+        begin(text.isEmpty && file != nil ? "Photo" : text)
+        let e = Entry(order: 0, role: .user, text: text, file: file)
+        e.search = mode == .search
+        add(e)
         start(mode)
     }
 
@@ -63,7 +65,7 @@ import SwiftData
         entries.removeSubrange((at + 1)...)
         store.delete(old)
         try? store.context.save()
-        start(drew ? .image : .text)
+        start(drew ? .image : entries[at].search ? .search : .text)
     }
 
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
@@ -110,26 +112,37 @@ import SwiftData
         do {
             let question = entries.last { $0.role == .user }?.text ?? ""
             var front = [Prompt.message(.system, chat.system)] + Prompt.replay(entries.compactMap(\.turn)) { [store] file in caps.vision ? store.data(file)?.base64EncodedString() : nil }
-            let tools = Tools.offered(caps, app.settings.level, temporary: temporary)
+            let id = chat.id.uuidString.lowercased()
+            let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
+            let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
             let searches = search && tools.contains { $0.name == "web_search" }
             let tail = Prompt.tail(question, system: chat.system, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
             front[front.count - 1] = Prompt.adding(tail + (searches ? Prompt.searchHint : ""), to: front[front.count - 1])
+            let searching = app.searching()
             let agent = Agent(
-                backend: app.server, model: model, session: chat.id.uuidString.lowercased(), budget: app.budget, tools: tools,
-                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: app.search) },
+                backend: app.server, model: model, session: id, budget: app.budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init),
+                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, calendarsOff: app.settings.calendarsOff) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
-            try await agent.run(front, mustSearch: searches ? question : nil) { e in
+            try await agent.run(front, mustSearch: searches ? { [unowned self] in await query(model) } : nil) { e in
+                // Everything but this comes after the server has read the prompt.
+                if case .added = e {} else { app.connections.tools.sent(id) }
                 switch e {
                 case .text(let t): say(t)
                 case .steps(let s): steps = s
                 case .remembered(let t): remembered.append(t)
+                case .added(let names):
+                    let had = chat.carries.split(separator: ",").map(String.init)
+                    chat.carries = (had + names.filter { !had.contains($0) }).joined(separator: ",")
                 case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                 case .finished(let m, let cut): served = m; why = cut
                 }
             }
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
-        } catch { why = error.localizedDescription }
+        } catch {
+            if (error as? ServerError)?.kind == .unreachable { app.connections.tools.offline() }
+            why = error.localizedDescription
+        }
         let words = full.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty || !steps.isEmpty {
             let e = Entry(order: 0, role: .assistant, text: words)
@@ -141,6 +154,21 @@ import SwiftData
         if let why { fault(why, cut: !words.isEmpty) }
     }
     @ObservationIgnored private var remembered: [String] = []
+
+    /// What to search for when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
+    private func query(_ model: String) async -> String {
+        let texts = entries.filter { $0.role == .user }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
+        guard texts.count > 1, let chat else { return last }
+        let said = await app.server.ask(model, SearchCheck.write, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
+        let tidy = SearchCheck.tidy(said ?? "")
+        return tidy.isEmpty ? last : tidy
+    }
+    /// A text answer to a Search message that no finished search stands behind.
+    func unsearched(_ e: Entry) -> Bool {
+        guard e.role == .assistant, e.kind == .text, !e.text.isEmpty, let at = entries.firstIndex(of: e),
+              entries[..<at].last(where: { $0.role == .user })?.search == true else { return false }
+        return !SearchCheck.searched(e.steps)
+    }
 
     private func fault(_ why: String, cut: Bool) {
         let e = Entry(order: 0, role: .system, kind: .fault, text: why)

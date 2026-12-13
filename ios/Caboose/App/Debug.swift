@@ -8,6 +8,7 @@ enum Debug {
 
     /// Starts as after an install.
     static func reset() {
+        Keychain.clear()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }
@@ -18,6 +19,12 @@ enum Debug {
         let key = env["CABOOSE_SERVER_KEY"] ?? ""
         guard case .listed(let list) = await Server(url: at.url, key: key).look() else { return }
         try? app.connect(url: at.url, key: key, list: list, chatModel: env["CABOOSE_CHAT_MODEL"] ?? Job.chat.usual)
+    }
+
+    /// Uses a search service whose key must not be typed by a test.
+    static func search(_ app: AppModel) {
+        guard let k = env["CABOOSE_SEARCH"].flatMap(SearchKind.init(rawValue:)), k != .builtIn else { return }
+        try? app.useSearch(SearchProvider(k, url: env["CABOOSE_SEARCH_URL"] ?? "", key: env["CABOOSE_SEARCH_KEY"] ?? ""))
     }
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }

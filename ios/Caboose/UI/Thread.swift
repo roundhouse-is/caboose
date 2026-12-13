@@ -1,7 +1,10 @@
 import SwiftUI
 
 extension Step {
-    var label: String { Tools.named(tool)?.label ?? tool }
+    /// The tool in words. A server's tool also says where it is.
+    var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
+    /// What the call was for.
+    var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
     var word: String {
         switch state {
@@ -38,7 +41,7 @@ struct TrackView: View {
                                 Text(s.label).voice(.smallStrong)
                                 Text(s.word).voice(.small, Ink.faint)
                             }
-                            if let a = Arguments(s.arguments), let t = Tools.named(s.tool) { Text(t.ask(a)).voice(.small, Ink.faint).lineLimit(3) }
+                            if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(3) }
                             if !s.result.isEmpty { Text(s.result).voice(.small, Ink.soft).lineLimit(4) }
                         }
                         .accessibilityElement(children: .combine)
@@ -165,6 +168,7 @@ struct EntryView: View {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
             ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
             if !entry.text.isEmpty { MarkdownView(text: entry.text) }
+            if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if let m = entry.model, !entry.text.isEmpty { Text(m == entry.asked ? m : "\(m), asked for \(entry.asked ?? "")").voice(.monoSmall, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
