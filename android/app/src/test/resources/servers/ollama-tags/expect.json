@@ -1,0 +1,7 @@
+{"source": "https://github.com/ollama/ollama/blob/main/docs/api.md (GET /api/tags), api/types.go (ListModelResponse) and types/model/capability.go", "origin": "from documentation", "read": "2026-12-12", "note": "The capabilities of each row are an example. Caboose does not ask for this list yet.", "state": "Full", "models": [
+  {"id": "deepseek-r1:latest", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": null},
+  {"id": "llama3.2:latest", "kind": "text", "photos": false, "tools": false, "ctx": 0, "loaded": null},
+  {"id": "example-vision:latest", "kind": "text", "photos": true, "tools": false, "ctx": 0, "loaded": null},
+  {"id": "example-embed:latest", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "example-draw:latest", "kind": "image_generation", "photos": null, "tools": null, "ctx": 0, "loaded": null}
+]}

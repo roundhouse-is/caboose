@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -36,14 +37,16 @@ import java.util.*
  * the passphrase, a progress track, and the "Welcome back" summary. [onFinish] runs from the summary or from "Start fresh".
  */
 @Composable
-fun RestorePanel(bytes: ByteArray, finishLabel: String, cancelLabel: String, onCancel: () -> Unit, onFinish: () -> Unit) {
+fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel: () -> Unit, onFinish: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val parsed = remember(bytes) { runCatching { Backup.header(bytes) } }
+    val parsed = remember(file) { runCatching { BackupCodec.parseHeader(file) } }
     val header = parsed.getOrNull()
-    val sealed = remember(bytes) { Backup.isSealed(bytes) }
+    val sealed = remember(file) { BackupCodec.isSealed(file) }
+    val size = remember(file) { file.length() }
     var pass by remember { mutableStateOf("") }
     var err by remember { mutableStateOf(parsed.exceptionOrNull()?.message.orEmpty()) }
+    var refused by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf<RestoreStage?>(null) }
     var report by remember { mutableStateOf<RestoreReport?>(null) }
 
@@ -76,26 +79,27 @@ fun RestorePanel(bytes: ByteArray, finishLabel: String, cancelLabel: String, onC
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(if (header != null || sealed) C.green else C.accent); Stencil("Backup found") }
                     if (header != null) {
-                        Text("Saved " + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(header.createdAt)) + " · " + humanSize(bytes.size.toLong()), style = T.mono.copy(fontSize = 12.5.sp), color = C.text2)
+                        Text("Saved " + SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(header.createdAt)) + " · " + humanSize(size), style = T.mono.copy(fontSize = 12.5.sp), color = C.text2)
                         Text("Holds " + header.counts(), style = T.bold, color = C.text)
                         Text(if (header.mediaIncluded && header.mediaFiles > 0) "With ${header.mediaFiles} generated files · ${humanSize(header.mediaBytes)}" else if (header.mediaIncluded) "No generated files to include" else "Without generated files", style = T.small, color = C.text2)
                         if (header.device.isNotBlank()) Text("From ${header.device}", style = T.small, color = C.text3)
                     } else if (parsed.isSuccess) {
-                        Text("Saved " + humanSize(bytes.size.toLong()) + ". An older backup: what it holds shows after you unlock it.", style = T.small, color = C.text2)
+                        Text("Saved " + humanSize(size) + ". An older backup: what it holds shows after you unlock it.", style = T.small, color = C.text2)
                     }
-                    if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse nor Caboose can recover it for you.", style = T.small, color = C.text3)
+                    if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse, Caboose nor the place it was kept in can recover it for you.", style = T.small, color = C.text3)
                 }
             }
             Text("This replaces the chats, memory and automations on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
             if (sealed) Field(pass, "Passphrase or 64-character key", secret = true, mono = true) { pass = it; err = "" }
             if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
+            if (sealed && refused) Text("Forgotten it? Then this file stays shut for good: there is no reset and no copy of the passphrase. If the phone it came from still works, set a new passphrase there and back up again. Otherwise start fresh.", style = T.small, color = C.text2)
             PrimaryButton("Restore", Modifier.fillMaxWidth(), enabled = parsed.isSuccess && (!sealed || pass.isNotBlank())) {
                 err = ""; stage = RestoreStage.Unlock
                 scope.launch {
                     try {
-                        val rep = withContext(Dispatchers.IO) { Backup.restore(ctx, bytes, pass.ifBlank { null }) { stage = it } }
-                        Scheduler.rescheduleAll(ctx); report = rep
-                    } catch (e: Exception) { err = e.message ?: "Could not restore."; stage = null }
+                        val rep = withContext(Dispatchers.IO) { Backup.restore(ctx, file, pass.ifBlank { null }) { stage = it } }
+                        Scheduler.rescheduleAll(ctx); report = rep; file.delete()
+                    } catch (e: Exception) { err = e.message ?: "Could not restore."; refused = err == BackupCodec.WRONG_PASS; stage = null }
                 }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction(cancelLabel, C.text2, onCancel) }
@@ -113,7 +117,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     var step by rememberSaveable { mutableStateOf("welcome") }
     val f = app.forms.of(SETUP, app.prefs.value.main)
     val s by app.settings.collectAsStateWithLifecycle()
-    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var found by remember { mutableStateOf<File?>(null) }
     var pickErr by remember { mutableStateOf("") }
     val focus = LocalFocusManager.current
 
@@ -121,7 +125,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     fun finish() { app.prefs.update { it.copy(onboarded = true) }; app.refresh(); onDone() }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { bytes = it; pickErr = "" }.onFailure { pickErr = "Could not read that file." } }
+        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { found = it; pickErr = "" }.onFailure { pickErr = "Could not read that file." } }
     }
 
     Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
@@ -168,17 +172,19 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
             else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Stencil("Step 2 of 2 · Restore")
                 Spacer(Modifier.height(10.dp))
-                val b = bytes
+                val b = found
                 if (b == null) {
                     Display("Restore a backup?", 52)
-                    Text("If you saved a backup to a folder, pick the file and your chats, memory and automations come back. Otherwise start fresh.", style = T.body, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
-                    PrimaryButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
+                    Text("Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder. Your chats, memory and automations come back. Otherwise start fresh.", style = T.body, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
+                    DriveRestore { found = it; pickErr = "" }
+                    Spacer(Modifier.height(12.dp))
+                    OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
                     if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText, modifier = Modifier.padding(top = 8.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text) { finish() } }
                 } else {
                     Display("Restore a backup?", 40)
                     Spacer(Modifier.height(16.dp))
-                    RestorePanel(b, finishLabel = "Open Caboose", cancelLabel = "Start fresh instead", onCancel = { bytes = null; finish() }, onFinish = { finish() })
+                    RestorePanel(b, finishLabel = "Open Caboose", cancelLabel = "Start fresh instead", onCancel = { b.delete(); found = null; finish() }, onFinish = { finish() })
                 }
             }
         }

@@ -25,7 +25,7 @@ object Closing {
         val all = JsonArray(msgs + buildJsonObject { put("role", "user"); put("content", ASK) })
         var said = false
         suspend fun ask(t: JsonArray?) = rh.chat(model, all, t, session, intent, maxOut, toolChoice = "none") { ev ->
-            if (ev is ChatEvent.Delta && ev.text.isNotBlank()) said = true
+            if (ev is ChatEvent.Delta && ev.text.isNotBlank()) said = true else if (ev is ChatEvent.Unsaid) said = false
             if (ev !is ChatEvent.Calls) on(ev)
         }
         var why = ""

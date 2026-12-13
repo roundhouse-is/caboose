@@ -1,0 +1,13 @@
+{
+  "source": "https://openrouter.ai/docs/api/reference/errors-and-debugging.md",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 402,
+  "body": {
+    "error": {
+      "code": 402,
+      "message": "Your account or API key has insufficient credits. Add more credits and retry the request."
+    }
+  },
+  "message": "You are out of credit on this server. It said: Your account or API key has insufficient credits. Add more credits and retry the request."
+}

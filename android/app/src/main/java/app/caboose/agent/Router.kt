@@ -2,10 +2,11 @@ package app.caboose.agent
 
 import android.content.Context
 import app.caboose.data.Conversation
+import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
 
-/** Harder is one answer from a stronger model: it never pins a model, compacts the chat or shares its session. */
+/** Harder is one more answer from a model that was asked for by name, the next step up or any other: it never pins a model, compacts the chat or shares its session. */
 enum class Action { Main, Harder, Vision, Live, Background, Scheduled }
 enum class Tri { Yes, No, Unknown }
 
@@ -49,12 +50,12 @@ object Router {
     private val agentPools = setOf("auto", "chat", "fast", "haiku", "sonnet", "opus", "coder", "long", "1m", "research", "task", "background", "bonsai", "inkling", "ainow")
     internal val noTools = setOf("embed", "extract", "vision", "ocr", "savant")
 
-    fun tools(ctx: Context, s: Settings, id: String): Tri = toolSupport(Learned.tools(ctx, s.url, id), id)
+    fun tools(ctx: Context, s: Settings, id: String): Tri = toolSupport(Learned.tools(ctx, s.url, id), id, Catalog.lists.value[s.of(ModelJob.Chat).id]?.models.orEmpty())
 
     /** A learned answer wins; then what the model list says; then the pool-alias allowlists. */
-    fun toolSupport(learned: Tri, id: String): Tri {
+    fun toolSupport(learned: Tri, id: String, models: List<RhModel> = Catalog.models): Tri {
         if (learned != Tri.Unknown) return learned
-        val m = Catalog.find(id) ?: return Tri.Unknown
+        val m = models.firstOrNull { it.id == id } ?: return Tri.Unknown
         m.tools?.let { return if (it) Tri.Yes else Tri.No }
         if (m.alias && m.pool) return if (id in noTools) Tri.No else if (id in agentPools) Tri.Yes else Tri.Unknown
         return Tri.Unknown
@@ -68,10 +69,11 @@ object Router {
         else -> true
     }
 
-    fun vision(id: String): Tri {
-        val m = Catalog.find(id) ?: return Tri.Unknown
-        if (m.alias && m.pool) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
-        return if (m.vision) Tri.Yes else Tri.No
+    /** Not known is not a no: the photo is sent, and a refusal is remembered. */
+    fun vision(id: String, list: SavedList? = Catalog.lists.value[Catalog.chat.value]): Tri {
+        val m = list?.models?.firstOrNull { it.id == id }
+        if (m != null && m.alias && m.pool) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
+        return list?.photos(id) ?: Tri.Unknown
     }
 
     private fun has(id: String) = Catalog.models.any { it.id == id && it.modality == "text" }

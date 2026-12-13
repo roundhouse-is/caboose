@@ -1,0 +1,15 @@
+{
+  "source": "https://github.com/ollama/ollama/blob/main/mlxrunner/model/gemma4/media.go and openai/openai.go",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 400,
+  "body": {
+    "error": {
+      "message": "this model does not support image input",
+      "type": "invalid_request_error",
+      "param": null,
+      "code": null
+    }
+  },
+  "message": "This model could not read the photo."
+}

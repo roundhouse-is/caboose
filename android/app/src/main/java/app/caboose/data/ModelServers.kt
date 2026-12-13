@@ -1,6 +1,7 @@
 package app.caboose.data
 
 import android.content.SharedPreferences
+import app.caboose.net.Service
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -41,11 +42,19 @@ data class ModelServer(
     val ready get() = url.isNotBlank() && !needsKey
     fun typedFor(job: ModelJob) = typed.filter { it.job == job.key }.map { it.model }
     fun type(model: String, job: ModelJob) = if (model in typedFor(job)) this else copy(typed = typed + TypedModel(model, job.key))
-    fun path(job: ModelJob) = paths[job.key] ?: job.path
-    fun at(job: ModelJob, path: String) = copy(paths = if (path == job.path) paths - job.key else paths + (job.key to path))
+    /** The known service behind this address, if it is one. */
+    val service: Service? by lazy { Service.at(url) }
+    /** Where this kind of server has the endpoint of [job]. */
+    fun standard(job: ModelJob) = service?.paths?.get(job.key) ?: job.path
+    val standardEdits get() = service?.paths?.get(EDITS) ?: EDITS_PATH
+    fun path(job: ModelJob) = paths[job.key] ?: standard(job)
+    fun at(job: ModelJob, path: String) = copy(paths = if (path == standard(job)) paths - job.key else paths + (job.key to path))
     /** Where a picture is changed. It belongs to the Images job, which has two endpoints. */
-    val edits get() = paths[EDITS] ?: EDITS_PATH
-    fun editsAt(path: String) = copy(paths = if (path == EDITS_PATH) paths - EDITS else paths + (EDITS to path))
+    val edits get() = paths[EDITS] ?: standardEdits
+    fun editsAt(path: String) = copy(paths = if (path == standardEdits) paths - EDITS else paths + (EDITS to path))
+    val listPath get() = service?.list ?: "/v1/models"
+    /** False for a job of which a known service does not say where it is. */
+    fun does(job: ModelJob) = service?.does(job) != false || job.key in paths
     /** Another address or key for the same server. */
     fun sameLogin(o: ModelServer?) = o != null && url == o.url && key == o.key && needsKey == o.needsKey
 

@@ -31,19 +31,35 @@ fun userImageMessage(text: String, base64: String): JsonObject = buildJsonObject
  * images ([keepImages]). A model that cannot gets [IMAGE_PLACEHOLDER] or the caption on every turn alike.
  * A file that is gone falls back to the same text, which is the only case where the bytes change.
  *
+ * Two answers to one message are both replayed, in their order, as one assistant message that names the model of the second. Nobody has
+ * to say which one the chat goes on from, and the next message can be about either. An answer is only ever added at the end of the
+ * chat, before its first replay, so no bytes that were sent change.
+ *
  * A picture the assistant drew is replayed as the tool call that draws one. As text of the assistant it taught the chat
  * model to answer "make the hat red" with that text in place of a call. It depends on the prompt and the order of the
  * messages only, so a take that arrives or is tried again later never changes the bytes.
  */
-fun replayMessages(live: List<Message>, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> =
-    live.flatMapIndexed { i, m ->
-        if (m.role == "assistant" && m.kind == "image") return@flatMapIndexed drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
-        val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
-        listOf(b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
-            put("role", m.role)
-            put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
-        })
+fun replayMessages(live: List<Message>, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
+    val out = mutableListOf<JsonObject>()
+    live.forEachIndexed { i, m ->
+        val by = if (m.role == "assistant" && m.kind == "text") AnswerTag.added(m.mediaPath) else null
+        // An added answer joins the one before it: some chat templates refuse two assistant messages in a row.
+        val first = out.lastOrNull()?.takeIf { by != null && m.content.isNotBlank() && it["role"] == JsonPrimitive("assistant") && "tool_calls" !in it }
+        if (first == null) { out += wire(live, i, m, keepImages, imageBase64); return@forEachIndexed }
+        val had = first["content"]?.jsonPrimitive?.content.orEmpty()
+        out[out.lastIndex] = buildJsonObject { put("role", "assistant"); put("content", if (had.isBlank()) m.content else "$had\n\n[The same message was also answered by another model, $by:]\n\n${m.content}") }
     }
+    return out
+}
+
+private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
+    if (m.role == "assistant" && m.kind == "image") return drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
+    val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
+    return listOf(b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
+        put("role", m.role)
+        put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
+    })
+}
 
 /** [last] adds the short answer that some chat templates need between a tool result and the next user message. */
 private fun drawnMessages(i: Int, prompt: String, last: Boolean): List<JsonObject> = listOfNotNull(

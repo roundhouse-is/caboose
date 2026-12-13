@@ -10,6 +10,9 @@ import app.caboose.net.RhException
 import app.caboose.surfaces.Approvals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 object MailParse {
     /** One fetched message as the model-facing record. The text is cut short by the fetch, not here. */
@@ -66,25 +69,32 @@ class ImapBackend(address: String, private val account: () -> MailAccount) : Mai
     companion object { const val PARTIAL = 30_000; const val FULL = 400_000 }
 }
 
-/** The mail connection for the app: one core, the backend for the connected account, and the checks the UI and the worker share. */
+/** The mail connection for the app: the accounts, the backend for each, and the checks the UI and the worker share. */
 object MailHub {
-    @Volatile private var core: MailCore? = null
+    @Volatile private var accounts: MailAccounts? = null
 
-    fun get(ctx: Context): MailCore = core ?: synchronized(this) {
-        core ?: MailCore(MailAuthStore(ctx.applicationContext), MailStore(ctx.applicationContext)).also { core = it }
+    fun accounts(ctx: Context): MailAccounts = accounts ?: synchronized(this) {
+        accounts ?: MailAccounts(ctx.applicationContext).also { accounts = it }
     }
 
-    fun backend(ctx: Context): MailBackend {
-        val core = get(ctx)
-        val a = core.account() ?: throw MailException(Fault.PasswordRefused, "Mail is not connected.")
-        val tokens = tokens(ctx)
-        return ImapBackend(a.address) { tokens.fresh() }
+    fun backend(core: MailCore): MailBackend {
+        if (!core.ready()) throw MailException(Fault.PasswordRefused, "Mail is not connected.")
+        return ImapBackend(core.address) { MailTokens(core).fresh() }
     }
 
-    fun tokens(ctx: Context) = MailTokens(get(ctx))
+    fun linked(core: MailCore) = Linked(core.id, core.address, core.store, when {
+        core.ready() -> null
+        core.state() == MailState.Disabled -> MailRoute.SWITCHED_OFF
+        else -> MailRoute.NEEDS_SIGN_IN
+    }) { backend(core) }
 
-    /** The tools join the tool block only while an account can work and the models allow it. Offline never removes them. */
-    fun offered(ctx: Context): Boolean = get(ctx).account() != null && Caps.of(Catalog.models, Prefs.get(ctx).value).email
+    private fun allLinked(ctx: Context) = accounts(ctx).all.map { linked(it) }
+
+    /** What the accounts that work allow. Offline never removes a tool, and an account that fails takes none from the others. */
+    fun tools(ctx: Context) = if (offered(ctx)) MailTools.offered(accounts(ctx).ready().map { it.store.value }) else emptyList()
+
+    /** The tools join the tool block only while an account can work and the models allow it. */
+    fun offered(ctx: Context): Boolean = accounts(ctx).ready().isNotEmpty() && Caps.of(Catalog.models, Prefs.get(ctx).value).email
 
     /** Logs in and counts the inbox. Throws a classified [MailException] and writes no state. */
     suspend fun verify(acct: MailAccount): Int = withContext(Dispatchers.IO) {
@@ -92,24 +102,36 @@ object MailHub {
         catch (e: Exception) { throw Faults.classify(e) }
     }
 
-    /** Checks the stored account and records the state. */
-    suspend fun check(ctx: Context): Int {
-        val core = get(ctx)
-        core.auth.get() ?: throw MailException(Fault.PasswordRefused, "Mail is not connected.")
+    /** Checks a stored account and records the state. */
+    suspend fun check(core: MailCore): Int {
+        if (core.auth.who() == null) throw MailException(Fault.PasswordRefused, "Mail is not connected.")
         core.setState(MailState.Checking, System.currentTimeMillis())
         return try {
-            verify(withContext(Dispatchers.IO) { tokens(ctx).fresh() }).also { n -> core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = System.currentTimeMillis(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") } }
+            verify(withContext(Dispatchers.IO) { MailTokens(core).fresh() }).also { n -> core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = System.currentTimeMillis(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") } }
         } catch (e: MailException) { core.setState(MailState.of(e.fault), System.currentTimeMillis()); throw e }
     }
 
-    fun ops(ctx: Context): MailOps {
-        val c = get(ctx)
-        return MailOps({ backend(ctx) }, c.store, openMailApp = { uri, done ->
-            app.caboose.surfaces.PhoneStart.open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse(uri)), "open the email draft", done)
-        }, judge = { GatewayJudge(ctx) }, onCode = { CodeCards.shared.show(it) })
+    /** Brings the job and the open connections in line with the accounts and their switches. Call after any change to either. */
+    fun sync(ctx: Context) {
+        if (accounts(ctx).ready().any { it.store.value.watch }) MailWatch.schedule(ctx) else MailWatch.cancel(ctx)
+        MailIdle.apply(ctx)
     }
 
-    fun address(ctx: Context): String = get(ctx).auth.get()?.address.orEmpty()
+    fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailNotif.forget(ctx, id); sync(ctx) }
+
+    fun ops(ctx: Context): MailOps =
+        MailOps({ allLinked(ctx) }, openMailApp = { uri, done ->
+            app.caboose.surfaces.PhoneStart.open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse(uri)), "open the email draft", done)
+        }, judge = { GatewayJudge(ctx) }, onCode = { CodeCards.shared.show(it) })
+
+    /** See [MailGate.pin]. */
+    fun pin(ctx: Context, tool: String, a: JsonObject): JsonObject = MailGate.pin(tool, a) { allLinked(ctx) }
+
+    /** True when auto mode may not grant this pinned call. */
+    fun mustAsk(ctx: Context, tool: String, a: JsonObject): Boolean =
+        MailGate.forced(tool, a, accounts(ctx).find(a["account"]?.jsonPrimitive?.contentOrNull.orEmpty())?.store?.value?.askMailRecipients ?: true)
+
+    fun summary(ctx: Context, label: String, a: JsonObject) = MailGate.summary(label, a, others = accounts(ctx).all.size > 1)
 }
 
 /** Where a magic link from the mail may open: in the browser lane, over https, on the site it is already on. Any other host asks. */

@@ -1,0 +1,4 @@
+{"source": "https://lmstudio.ai/docs/developer/openai-compat/models, names from docs/developer/rest/endpoints", "origin": "from documentation", "read": "2026-12-12", "note": "Only the field every list has. The page shows no answer.", "state": "Names", "models": [
+  {"id": "qwen2-vl-7b-instruct", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "text-embedding-nomic-embed-text-v1.5", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null}
+]}

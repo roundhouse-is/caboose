@@ -60,7 +60,11 @@ data class Settings(
     val servers: List<ModelServer> = emptyList(),
     /** Who does what. Read it through [pick] and [of]: a job nobody chose for has no entry. */
     val jobs: Map<ModelJob, JobPick> = emptyMap(),
+    /** The model that Ask another model asked last. Only a help to find it again, so it is not in a backup. */
+    val lastAsked: JobPick = JobPick(),
     val ttsVoice: String = "af_heart",
+    /** How fast speech plays. The player does it, so it works with any server. */
+    val ttsSpeed: Float = 1f,
     val theme: String = "system",           // system | dark | light
     val instructions: String = "",
     val speakReplies: Boolean = false,
@@ -82,6 +86,10 @@ data class Settings(
     val lastBackupSize: Long = 0,
     /** "N chats, M memories, K automations" of the last backup, written when the file is saved. */
     val lastBackupCounts: String = "",
+    /** Where the last backup went: blank for the folder, else the name of the place. */
+    val lastBackupTo: String = "",
+    /** Backups go to Google Drive and not to the folder. The sign-in is in [app.caboose.drive.DriveStore]. */
+    val backupDrive: Boolean = false,
     /** Nowledge Mem: the one global switch, the address, the sealed key, and whether new chats show the Working Memory card. */
     val memOn: Boolean = false,
     val memUrl: String = "",
@@ -98,6 +106,8 @@ data class Settings(
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
+    /** There is a place backups go to. */
+    val backupPlace: Boolean get() = backupDrive || backupUri.isNotBlank()
     fun server(id: String): ModelServer? = servers.firstOrNull { it.id == id }
     /** The server that does every job that was not given its own. The others are there for single jobs. */
     val main: ModelServer get() = servers.firstOrNull() ?: ModelServer.None
@@ -157,7 +167,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     private fun load() = Settings(
         servers = store.servers(),
         jobs = store.jobs(),
+        lastAsked = JobPick(sp.getString("askedServer", "").orEmpty(), sp.getString("askedModel", "").orEmpty()),
         ttsVoice = sp.getString("ttsVoice", "af_heart") ?: "af_heart",
+        ttsSpeed = sp.getFloat("ttsSpeed", 1f),
         theme = sp.getString("theme", "system") ?: "system",
         instructions = sp.getString("instructions", "") ?: "",
         speakReplies = sp.getBoolean("speakReplies", false),
@@ -175,6 +187,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         backupMedia = sp.getBoolean("backupMedia", true),
         lastBackupSize = sp.getLong("lastBackupSize", 0),
         lastBackupCounts = sp.getString("lastBackupCounts", "") ?: "",
+        lastBackupTo = sp.getString("lastBackupTo", "") ?: "",
+        backupDrive = sp.getBoolean("backupDrive", false),
         memOn = sp.getBoolean("memOn", false),
         memUrl = sp.getString("memUrl", "") ?: "",
         memKey = open("memKey"),
@@ -189,7 +203,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     @Synchronized fun update(f: (Settings) -> Settings) {
         val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
         sp.edit().also { store.write(it, n.servers, n.jobs) }
-            .putString("ttsVoice", n.ttsVoice).putString("theme", n.theme)
+            .putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
+            .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
@@ -200,7 +215,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putLong("lastBackup", n.lastBackup)
             .putBoolean("backupWifiOnly", n.backupWifiOnly).putBoolean("backupEncrypt", n.backupEncrypt)
             .putBoolean("backupMedia", n.backupMedia).putLong("lastBackupSize", n.lastBackupSize)
-            .putString("lastBackupCounts", n.lastBackupCounts)
+            .putString("lastBackupCounts", n.lastBackupCounts).putString("lastBackupTo", n.lastBackupTo).putBoolean("backupDrive", n.backupDrive)
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
             .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)

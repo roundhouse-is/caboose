@@ -8,7 +8,6 @@ import android.content.Context
 import kotlin.coroutines.cancellation.CancellationException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -137,7 +136,7 @@ object Scheduler {
     fun scheduleBackup(ctx: Context) {
         val s = Prefs.get(ctx).value
         val wm = WorkManager.getInstance(ctx)
-        if (s.backupFreq == "off" || s.backupUri.isBlank()) { wm.cancelUniqueWork("backup"); return }
+        if (s.backupFreq == "off" || !s.backupPlace) { wm.cancelUniqueWork("backup"); return }
         val days = backupPeriodDays(s.backupFreq)
         val c = Constraints(requiredNetworkType = if (s.backupWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED, requiresCharging = true)
         wm.enqueueUniquePeriodicWork("backup", ExistingPeriodicWorkPolicy.UPDATE,
@@ -181,6 +180,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt)) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> out.append(ev.delta)
+                    is AgentEvent.Unsay -> ev.from(out)
                     is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
                     is AgentEvent.Gate -> Gates.outside(ev) { Approvals.ask(ctx, a.name, ev.summary) }
                     is AgentEvent.Steps -> steps = ev.steps
@@ -211,12 +211,12 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
 
 class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
-        val prefs = Prefs.get(ctx); val s = prefs.value
+        val s = Prefs.get(ctx).value
+        val byHand = inputData.getBoolean("now", false)
+        if (byHand || s.backupDrive) return drive(byHand)
         if (s.backupUri.isBlank()) return Result.success()
         return try {
-            val bytes = Backup.build(ctx, if (s.backupEncrypt) s.backupPass else null)
-            Backup.writeToFolder(ctx, Uri.parse(s.backupUri), bytes)
-            prefs.update { it.copy(lastBackup = System.currentTimeMillis()) }
+            Backup.toFolder(ctx)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -224,5 +224,19 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
             if (runAttemptCount < 2) Result.retry()
             else { Notif.post(ctx, 9001, "Backup did not run", e.message ?: "Unknown error"); Result.failure() }
         }
+    }
+
+    private suspend fun drive(byHand: Boolean): Result = try {
+        app.caboose.drive.DriveBackup.run(ctx, byHand)
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // By hand the screen says what went wrong. Trying again helps only against a fault that passes by itself. Each try goes on where
+        // the last one stopped, and Android ends a job after ten minutes, so a large backup may need several.
+        val passing = (e as? app.caboose.drive.DriveException)?.fault?.passing == true
+        if (byHand) Result.failure()
+        else if (passing && runAttemptCount < 8) Result.retry()
+        else { Notif.post(ctx, 9001, "Backup did not run", e.message ?: "Unknown error"); Result.failure() }
     }
 }

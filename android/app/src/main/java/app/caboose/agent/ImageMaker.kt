@@ -4,6 +4,7 @@ import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.net.*
+import app.caboose.vision.Look
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -18,7 +19,8 @@ class Drawn(val bytes: ByteArray, val prompt: String, val model: String, val mad
  * Turns a request into what is drawn, and draws it. A change is a real edit where the server has one. Where it has none the old
  * prompt is rewritten and drawn with the old seed, which keeps the picture as close as a new drawing can be.
  */
-class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private val models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) }) {
+class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private val models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) },
+    /** Told as soon as it is clear that a photo cannot be edited, before anything is drawn. */ private val note: suspend (String) -> Unit = {}) {
     private val images = models.filter { it.modality == "image_generation" }
     private fun find(id: String) = models.firstOrNull { it.id == id }
     private val current get() = Jobs.use(s, ModelJob.Images)?.model ?: throw RhException("No image model is chosen. Pick one in Settings.")
@@ -28,15 +30,21 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** The model that would change a picture drawn by [drew], or null when this server cannot. One that lists image input comes first. */
     suspend fun editor(drew: String?): RhModel? {
         val own = find(listed(drew))
-        return listOfNotNull(own?.takeIf { it.vision } ?: images.firstOrNull { it.vision }, own).distinct().firstOrNull { edits.can(it) }
+        return listOfNotNull(own?.takeIf { it.vision == true } ?: images.firstOrNull { it.vision == true }, own).distinct().firstOrNull { edits.can(it) }
     }
 
     /** [chatModel] looks at a photo when the server cannot edit one. [step] names what is going on. */
     suspend fun plan(a: ImageAsk, chatModel: String, step: (String) -> Unit = {}): Redraw {
         val plain = Redraw(a.words, current, a.n)
+        if (a.frame) return plain.copy(made = Made(how = Made.DESCRIBED, words = a.said)).also { note(ImageChange.NO_PHOTO_EDITS) }
         val src = a.source ?: return plain
         if (src.photo) {
-            val by = editor(null) ?: return if (sees(chatModel)) { step("Looking at the photo"); described(src, a.words, a.n, chatModel) } else plain
+            val by = editor(null)
+            if (by == null) {
+                if (!sees(chatModel)) return plain.copy(made = Made(from = src.message, words = a.words, photo = true)).also { note(ImageChange.WORDS_ONLY) }
+                note(ImageChange.NO_PHOTO_EDITS); step("Looking at the photo")
+                return described(src, a.words, a.n, chatModel)
+            }
             return Redraw(a.words, by.id, a.n, Made(how = Made.EDITED, from = src.message, words = a.words, photo = true), src)
         }
         step("Reading your change")
@@ -52,12 +60,15 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         val said = messages.lastOrNull { it.role == "user" }
         val photo = said?.mediaPath?.takeIf { said.kind == "image" }
         if (photo != null && judge(ImageChange.PHOTO_QUESTION, "message" to said.content) != Word.No) return ImageAsk(said.content.ifBlank { prompt }, source = Source(said.id, null, photo), sure = true)
+        // A frame of Live is never kept, so nothing is left to edit. The chat model saw it and [prompt] is its description.
+        if (said != null && said.content.endsWith(Look.MARKER) && judge(ImageChange.PHOTO_QUESTION, "message" to said.content.removeSuffix(Look.MARKER).trim()) == Word.Yes && editor(null) == null) return ImageAsk(prompt, frame = true)
         return ImageAsk(prompt, source = ImageChange.latest(messages), said = said?.content?.ifBlank { null } ?: prompt)
     }
 
     /** The same request without an edit, after the server turned one down. */
     suspend fun without(r: Redraw, chatModel: String): Redraw {
         val src = r.source ?: return r
+        if (src.photo) note(ImageChange.NO_PHOTO_EDITS)
         return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, listed(src.model), r.n, r.made.copy(how = Made.REDRAWN))
     }
 

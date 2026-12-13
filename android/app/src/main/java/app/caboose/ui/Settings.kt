@@ -39,6 +39,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.drive.DriveBackup
+import app.caboose.drive.DriveSignIn
+import app.caboose.drive.DriveStore
 import app.caboose.messages.MessagesEntry
 import app.caboose.messages.canListen
 import app.caboose.messages.messagesState
@@ -73,7 +76,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     val models by app.models.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
-    var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var restoreFile by remember { mutableStateOf<java.io.File?>(null) }
+    var driveRestore by remember { mutableStateOf(false) }
     var passDialog by remember { mutableStateOf(false) }
     val progress by Backup.progress.collectAsStateWithLifecycle()
     val caps by app.caps.collectAsStateWithLifecycle()
@@ -84,21 +88,19 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            app.prefs.update { it.copy(backupUri = uri.toString()) }; Scheduler.scheduleBackup(ctx)
+            app.prefs.update { it.copy(backupUri = uri.toString(), backupDrive = false) }; Scheduler.scheduleBackup(ctx)
         }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { restoreBytes = it }.onFailure { msg = "Could not read that file." } }
+        if (uri != null) scope.launch { runCatching { withContext(Dispatchers.IO) { Backup.readFile(ctx, uri) } }.onSuccess { restoreFile = it }.onFailure { msg = "Could not read that file." } }
     }
     fun backupNow() {
         busy = "Backing up"; msg = ""
         if (s.backupUri.isBlank()) { busy = ""; return }
         scope.launch {
             try {
-                val bytes = withContext(Dispatchers.IO) { Backup.build(ctx, if (s.backupEncrypt) s.backupPass else null) }
-                val name = withContext(Dispatchers.IO) { Backup.writeToFolder(ctx, Uri.parse(s.backupUri), bytes) }
-                app.prefs.update { it.copy(lastBackup = System.currentTimeMillis()) }
-                msg = "Saved $name · ${humanSize(bytes.size.toLong())}" + (runCatching { Backup.header(bytes)?.counts() }.getOrNull()?.let { "\n$it" } ?: "")
+                val b = withContext(Dispatchers.IO) { Backup.toFolder(ctx) }
+                msg = "Saved ${b.name} · ${humanSize(b.size)}\n${b.counts}"
             } catch (e: Exception) { msg = e.message ?: "Backup failed." }
             busy = ""
         }
@@ -116,6 +118,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val links by GatewayLink.all.collectAsStateWithLifecycle()
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
+
+            if (caps.tts) Section("Voice", s.ttsVoice) { VoiceSettings(app) }
 
             Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
                 Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)
@@ -143,25 +147,44 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
 
             Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
 
-            Section("Backup", if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up") {
+            val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
+            val driveEnded = s.backupDrive && drive?.ended != ""
+            Section("Backup", if (driveEnded) "Sign in again" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up", alert = driveEnded) {
+                val sending by DriveBackup.status.collectAsStateWithLifecycle()
+                var toDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
+                val ready = if (toDrive) drive?.ended == "" else s.backupUri.isNotBlank()
+                val doing = busy.ifBlank { DriveLogic.doing(sending) }
                 Panel {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Lamp(if (busy.isNotBlank()) C.amber else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
-                            Display(if (busy.isNotBlank()) "Backing up" + (progress?.let { " $it%" } ?: "") else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
+                            Lamp(if (doing.isNotBlank()) C.amber else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
+                            Display(if (doing.isNotBlank()) doing + (progress?.let { " $it%" } ?: "") else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
                         }
-                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") else "Chats, memory, automations and settings live only on this phone.", style = T.small, color = C.text2)
+                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, automations and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
+                        if (toDrive && drive?.ended == "") (sending as? DriveBackup.Status.Failed)?.let { Text(it.line, style = T.small, color = C.accentText) }
                     }
                     Rule()
-                    Row(Modifier.fillMaxWidth().clickable(enabled = busy.isBlank()) { if (s.backupUri.isBlank()) folder.launch(null) else backupNow() }.padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
-                        Text(if (s.backupUri.isBlank()) "Choose a backup folder" else if (busy.isNotBlank()) "Backing up" else "Back up now", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
+                    Row(Modifier.fillMaxWidth().clickable(enabled = doing.isBlank()) {
+                        if (toDrive) { if (ready) { msg = ""; DriveBackup.now(ctx) } else DriveSignIn.begin(ctx, drive?.email.orEmpty()) }
+                        else if (ready) backupNow() else folder.launch(null)
+                    }.padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
+                        Text(if (doing.isNotBlank()) "Backing up" else if (ready) "Back up now" else if (!toDrive) "Choose a backup folder" else if (drive == null) "Sign in with Google" else "Sign in again", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                     }
                 }
-                // Nothing below means anything until there is a folder to write to.
-                if (s.backupUri.isBlank()) Text("Any folder on this phone, or one a cloud drive app shows. Caboose never signs in to anything.", style = T.small, color = C.text3)
-                else BackupOptions(ctx, app.prefs, s, folderName, mediaBytes, onFolder = { folder.launch(null) }, onPassphrase = { passDialog = true })
+                Stencil("Save to", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                Segmented(listOf("Folder", "Google Drive"), if (toDrive) "Google Drive" else "Folder") { v ->
+                    toDrive = v == "Google Drive"
+                    // A place that is not set up yet takes over only once it is.
+                    if (if (toDrive) drive != null else s.backupUri.isNotBlank()) { app.prefs.update { it.copy(backupDrive = toDrive) }; Scheduler.scheduleBackup(ctx) }
+                }
+                if (toDrive) DrivePlace(drive, waiting = s.backupUri.isNotBlank() && !s.backupDrive)
+                else if (s.backupUri.isBlank()) Text("Any folder on this phone, or one a cloud drive app shows. A folder needs no sign-in." + (if (s.backupDrive) " Backups go to Google Drive until you choose one." else ""), style = T.small, color = C.text3)
+                else ActionRow("Folder", folderName, "Change") { folder.launch(null) }
+                // Nothing below means anything until there is a place to write to.
+                if (if (toDrive) drive != null else s.backupUri.isNotBlank()) BackupOptions(ctx, app.prefs, s, toDrive, mediaBytes, onPassphrase = { passDialog = true })
+                if (drive != null) OutlineButton("Restore from Google Drive", Modifier.fillMaxWidth()) { driveRestore = true }
                 OutlineButton("Restore from a backup file", Modifier.fillMaxWidth()) { pickFile.launch(arrayOf("*/*")) }
             }
 
@@ -169,16 +192,18 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
         }
     }
 
-    restoreBytes?.let { bytes ->
-        AlertDialog(onDismissRequest = { restoreBytes = null }, containerColor = C.surface, title = {}, confirmButton = {},
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { RestorePanel(bytes, finishLabel = "Done", cancelLabel = "Cancel", onCancel = { restoreBytes = null }, onFinish = { restoreBytes = null }) } })
+    restoreFile?.let { file ->
+        AlertDialog(onDismissRequest = { file.delete(); restoreFile = null }, containerColor = C.surface, title = {}, confirmButton = {},
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { RestorePanel(file, finishLabel = "Done", cancelLabel = "Cancel", onCancel = { file.delete(); restoreFile = null }, onFinish = { restoreFile = null }) } })
     }
-    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; passDialog = false }, onClose = { passDialog = false })
+    if (driveRestore) AlertDialog(onDismissRequest = { driveRestore = false }, containerColor = C.surface, title = { Text("Restore from Google Drive", style = T.bold, color = C.text) }, confirmButton = {},
+        dismissButton = { TextAction("Cancel", C.text2) { driveRestore = false } },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { DriveRestore { driveRestore = false; restoreFile = it } } })
+    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
 }
 
 @Composable
-private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.Prefs, s: app.caboose.data.Settings, folderName: String, mediaBytes: Long, onFolder: () -> Unit, onPassphrase: () -> Unit) {
-    ActionRow("Folder", folderName, "Change", onClick = onFolder)
+private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.Prefs, s: app.caboose.data.Settings, toDrive: Boolean, mediaBytes: Long, onPassphrase: () -> Unit) {
     Stencil("Automatically", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
     Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), s.backupFreq.replaceFirstChar { it.uppercase() }) { v -> prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
     if (s.backupFreq != "off") {
@@ -191,11 +216,11 @@ private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()
         ActionRow("Passphrase", if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
-    } else Panel(border = C.amber) { Text("Without encryption, anyone who can open this folder can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
+    } else Panel(border = C.amber) { Text("Without encryption, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
 }
 
 @Composable
-private fun ActionRow(title: String, detail: String, action: String, alert: Boolean = false, onClick: () -> Unit) =
+internal fun ActionRow(title: String, detail: String, action: String, alert: Boolean = false, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         TitleAndDetail(title, detail, Modifier.weight(1f), alert = alert)
         Text(action, style = T.bold, color = C.accentText)

@@ -19,7 +19,7 @@ object MailSignIn {
         data object Idle : Status
         data object Waiting : Status
         data object Working : Status
-        data object Done : Status
+        data class Done(val account: String) : Status
         data class Failed(val line: String) : Status
     }
 
@@ -27,16 +27,19 @@ object MailSignIn {
     private val _status = MutableStateFlow<Status>(Status.Idle)
     val status: StateFlow<Status> get() = _status
 
+    private fun client(p: OAuthProvider, c: MailClients) = OAuthClient(p, MailOAuth.clientId(p, c.of(p)), c.tenant)
+
     fun reset() { _status.value = Status.Idle }
 
-    /** Opens the browser. Returns a line to show when it cannot, or null when the browser is open. */
-    fun begin(ctx: Context, p: OAuthProvider, address: String, send: Boolean): String? {
-        val core = MailHub.get(ctx)
-        val client = MailTokens(core).clientFor(p)
+    /** Opens the browser. [account] is the one to sign in again, blank for a new one. Returns a line to show when it cannot, or null when the browser is open. */
+    fun begin(ctx: Context, p: OAuthProvider, address: String, send: Boolean, account: String = ""): String? {
+        val accounts = MailHub.accounts(ctx)
+        val typed = accounts.clients.value
+        val client = accounts.get(account)?.let { MailTokens(it).clientFor(p) } ?: client(p, typed)
         if (!Providers.valid(address)) return "Type your address first."
         if (p == OAuthProvider.Microsoft && !MailOAuth.validTenant(client.tenant)) return "The tenant can hold only letters, digits, dots and hyphens."
         val verifier = Pkce.verifier(); val state = Pkce.state()
-        core.auth.putPending(PendingSignIn(state, verifier, p.id, address.trim(), send, System.currentTimeMillis()))
+        accounts.pending().put(PendingSignIn(state, verifier, p.id, address.trim(), send, System.currentTimeMillis(), account, typed))
         val url = MailOAuth.authUrl(client, Pkce.challenge(verifier), state, send, address)
         _status.value = Status.Waiting
         return try {
@@ -51,8 +54,8 @@ object MailSignIn {
         val r = MailOAuth.parseRedirect(redirect)
         if (r.state.isBlank()) return false
         val app = ctx.applicationContext
-        val core = MailHub.get(app)
-        val p = core.auth.takePending(r.state) ?: return false
+        val accounts = MailHub.accounts(app)
+        val p = accounts.pending().take(r.state) ?: return false
         if (now - p.at > MailOAuth.PENDING_MS) { _status.value = Status.Failed("The sign-in took too long. Start again."); return true }
         val provider = OAuthProvider.of(p.provider) ?: return true
         if (r.error.isNotBlank() || r.code.isBlank()) {
@@ -60,12 +63,14 @@ object MailSignIn {
             return true
         }
         _status.value = Status.Working
-        scope.launch { finish(app, core, provider, p, r.code) }
+        scope.launch { finish(app, accounts, provider, p, r.code) }
         return true
     }
 
-    private suspend fun finish(ctx: Context, core: MailCore, p: OAuthProvider, pend: PendingSignIn, code: String) {
-        val client = MailTokens(core).clientFor(p)
+    private suspend fun finish(ctx: Context, accounts: MailAccounts, p: OAuthProvider, pend: PendingSignIn, code: String) {
+        // A sign-in that began before an update names no account, but may be for one that is there.
+        val known = accounts.get(pend.account) ?: accounts.find(pend.address).takeIf { pend.account.isBlank() }
+        val client = known?.let { MailTokens(it).clientFor(p) } ?: client(p, pend.clients)
         val now = System.currentTimeMillis()
         val ok = when (val o = MailOAuth.exchange(Http.client, client, code, pend.verifier, pend.send, now)) {
             is TokenOutcome.Ok -> o
@@ -81,10 +86,13 @@ object MailSignIn {
         )
         try {
             val n = MailHub.verify(acct)
-            if (core.state() == null) core.connect(acct) else core.reauth(acct, now)
+            val core = accounts.save(acct, pend.account, now, pend.clients)
             core.store.update { it.copy(inbox = n, checkedAt = now, send = it.send || pend.send) }
-            MailWatch.schedule(ctx)
-            _status.value = Status.Done
-        } catch (e: MailException) { _status.value = Status.Failed(e.message.orEmpty()) }
+            MailHub.sync(ctx)
+            _status.value = Status.Done(core.id)
+        } catch (e: MailException) {
+            // The token is a minute old, so a refusal means it belongs to somebody else than the address that was typed.
+            _status.value = Status.Failed(if (e.fault == Fault.SignInAgain) "${p.label} did not accept this sign-in for ${pend.address}. Choose that account in the browser." else e.message.orEmpty())
+        }
     }
 }

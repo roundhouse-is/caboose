@@ -9,6 +9,7 @@ import app.caboose.data.one
 import app.caboose.net.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import app.caboose.MockWebServer
 import okhttp3.mockwebserver.*
 import org.junit.After
 import org.junit.Assert.*
@@ -50,7 +51,9 @@ class ImageMakerTest {
     }
     @After fun stop() { srv.shutdown(); Decide.memory = Decide.InMemory(); Catalog.models = emptyList() }
 
-    private fun maker(m: List<RhModel> = models) = ImageMaker(one(url = srv.url("/").toString(), key = "k", chatModel = "fast").choose(ModelJob.Images, "flux"), m, random = { 555 })
+    private fun maker(m: List<RhModel> = models) = ImageMaker(one(url = srv.url("/").toString(), key = "k", chatModel = "fast").choose(ModelJob.Images, "flux"), m, random = { 555 }, note = { notes += it to seen.count { r -> r.first.endsWith("/chat/completions") || r.first.endsWith("/generations") } })
+    /** What was said, and how many answers and pictures had been asked for by then. */
+    private val notes = mutableListOf<Pair<String, Int>>()
     private fun file() = tmp.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }.path
     private fun cat() = Source(4, null, file(), "a cat with a blue hat", 42, "flux")
     private fun run(a: ImageAsk, m: List<RhModel> = models) = runBlocking { maker(m).let { it.one(it.plan(a, "fast"), "fast") } }
@@ -118,10 +121,27 @@ class ImageMakerTest {
         reply = "a watercolour of a man"; val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true))
         assertTrue(sent("/v1/chat/completions").single().contains("data:image/jpeg;base64,AQID")); assertEquals("a watercolour of a man", drawn()["prompt"]!!.jsonPrimitive.content)
         assertEquals(Made(555, Made.DESCRIBED, 3, null, "as a watercolour", photo = true), d.made)
+        assertEquals("said before anything is made", listOf(ImageChange.NO_PHOTO_EDITS to 0), notes)
         assertFalse("the probe holds no picture", sent("/v1/images/edits").single().contains("filename"))
     }
     @Test fun aPhotoNobodyCouldDescribeIsAFaultAndNotADrawing() { reply = " "; assertThrows(RhException::class.java) { run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true)) }; assertTrue(sent("/v1/images/generations").isEmpty()) }
-    @Test fun aPhotoIsEditedWhereTheServerCan() { edits = 200; val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true), listOf(flux.copy(vision = true)) + models.drop(1)); assertEquals(Made.EDITED, d.made.how); assertTrue(d.made.photo) }
+    @Test fun aPhotoIsEditedWhereTheServerCan() { edits = 200; val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true), listOf(flux.copy(vision = true)) + models.drop(1)); assertEquals(Made.EDITED, d.made.how); assertTrue(d.made.photo); assertTrue(notes.isEmpty()) }
+    @Test fun aPhotoWhoseEditIsTurnedDownSaysSoBeforeItIsDescribed() {
+        val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true), listOf(flux.copy(vision = true)) + models.drop(1))
+        assertEquals(Made.DESCRIBED, d.made.how); assertEquals(listOf(ImageChange.NO_PHOTO_EDITS to 0), notes)
+    }
+    @Test fun aPhotoNoModelCanSeeIsDrawnFromTheWordsAndSaysSo() {
+        val blind = models.map { if (it.id == "fast") it.copy(vision = false) else it }; Catalog.models = blind
+        val d = run(ImageAsk("a watercolour", source = Source(3, null, file()), sure = true), blind)
+        assertEquals("a watercolour", drawn()["prompt"]!!.jsonPrimitive.content); assertEquals(listOf(ImageChange.WORDS_ONLY to 0), notes); assertEquals(ImageChange.WORDS_ONLY, ImageChange.note(d.made))
+    }
+    @Test fun aFrameOfLiveIsDrawnFromTheWordsOfTheChatModelAndSaysSo() {
+        val all = listOf(said(5, app.caboose.vision.Look.stored("draw me as a cartoon", true)))
+        val d = run(meant(all, "a cartoon of a man")); assertEquals("a cartoon of a man", drawn()["prompt"]!!.jsonPrimitive.content)
+        assertEquals(Made.DESCRIBED, d.made.how); assertFalse(d.made.photo); assertEquals(listOf(ImageChange.NO_PHOTO_EDITS to 0), notes)
+        assertFalse("the marker is not the user's", sent("/v1/systemone").single().contains("Looked at"))
+        change = 0.4; assertFalse("only a clear answer counts", meant(all, "a cat").frame)
+    }
 
     private fun said(id: Long, text: String, photo: String? = null) = Message(id, "c", "user", text, id, if (photo != null) "image" else "text", photo)
     private val chat = listOf(Message(4, "c", "assistant", "a cat", 4, "image", "/cat.png", model = "flux", made = ImageChange.encode(Made(42))))

@@ -1,0 +1,13 @@
+{
+  "source": "https://openrouter.ai/blog/tutorials/image-generation-models/",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 404,
+  "body": {
+    "error": {
+      "message": "No endpoints found that support image input",
+      "code": 404
+    }
+  },
+  "message": "This model could not read the photo."
+}

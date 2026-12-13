@@ -33,8 +33,8 @@ data class Source(val message: Long, val take: Int?, val path: String, val promp
     val photo get() = prompt.isEmpty()
 }
 
-/** One request for pictures. [sure]: the user picked [source] for a change, so nothing has to be guessed. [said] is what the user typed, when [words] are the chat model's. */
-data class ImageAsk(val words: String, val n: Int = 1, val source: Source? = null, val sure: Boolean = false, val said: String = words)
+/** One request for pictures. [sure]: the user picked [source] for a change, so nothing has to be guessed. [said] is what the user typed, when [words] are the chat model's. [frame]: [words] describe what the camera in Live saw. */
+data class ImageAsk(val words: String, val n: Int = 1, val source: Source? = null, val sure: Boolean = false, val said: String = words, val frame: Boolean = false)
 
 /** What a follow-up refers to and what is said about the result. The calls are in [ImageMaker]. */
 object ImageChange {
@@ -111,12 +111,22 @@ object ImageChange {
         return (if (t.length > 1 && t.first() == '"' && t.last() == '"' && t.count { it == '"' } == 2) t.substring(1, t.length - 1) else t).trim()
     }
 
-    /** One line under a picture that was made from another, or null. It never calls a redrawn picture an edit. */
+    /** Said before, while and after a picture is drawn from a photo on a server that cannot edit one. The same words everywhere. */
+    const val NO_PHOTO_EDITS = "This server cannot edit photos. A new picture is drawn from a description, so people in it will look different."
+    /** The same when no model can look at the photo either. */
+    const val WORDS_ONLY = "This server cannot edit photos. A new picture is drawn from your words alone, not from the photo."
+    fun note(made: Made?): String? = when {
+        made?.how == Made.DESCRIBED -> NO_PHOTO_EDITS
+        made?.how == Made.DRAWN && made.photo -> WORDS_ONLY
+        else -> null
+    }
+
+    /** The link under a picture that was made from another, or null. It never calls a redrawn picture an edit. */
     fun label(made: Made?): String? = when (made?.how) {
         Made.REDRAWN -> "Drawn again from the new description"
         Made.EDITED -> "Edited from " + (if (made.photo) "your photo" else made.take?.let { "image ${it + 1}" } ?: "the earlier image")
-        Made.DESCRIBED -> "Drawn from a description of your photo"
-        else -> null
+        // [note] says the rest.
+        else -> if (made?.photo == true) "Show your photo" else null
     }
 
     /** Said before a photo is sent in Image mode. [edits] is null while it is not known yet. */
@@ -125,8 +135,8 @@ object ImageChange {
         val which = if (photos > 1) " Only the first photo is used." else ""
         return when {
             edits -> "Your photo is changed as you ask.$which"
-            sees -> "This server cannot edit a photo. Send, and it is put into words and a new image is drawn from them.$which"
-            else -> "This server cannot use a photo for an image. Only your words are drawn."
+            sees -> NO_PHOTO_EDITS + which
+            else -> WORDS_ONLY
         }
     }
 
@@ -134,6 +144,7 @@ object ImageChange {
     fun said(made: Made): String = when (made.how) {
         Made.REDRAWN -> "The image was drawn again from a changed description and shown to the user. It is a new picture, so small details may differ."
         Made.EDITED -> "The image was edited and shown to the user."
-        else -> "Image created and shown to the user."
+        Made.DESCRIBED -> "The photo was not edited, because this server cannot edit photos. A new picture was drawn from a description of it and shown to the user. People in it look different from the photo. Never say that the photo was edited or that a likeness was kept."
+        else -> if (made.photo) "The photo was not used, because this server cannot edit photos. A new picture was drawn from words alone and shown to the user. Never say that the photo was edited." else "Image created and shown to the user."
     }
 }

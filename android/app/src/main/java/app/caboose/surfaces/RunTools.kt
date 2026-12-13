@@ -38,7 +38,7 @@ class RunTools(private val sp: SharedPreferences) {
         /** What a scheduled run can be offered at all, by the same rules as the agent. */
         fun available(all: List<ToolDef>, caps: Caps, level: (ToolDef) -> String): List<ToolDef> = all.filter {
             level(it) != "off" && (it.name != "image_generate" || caps.image) && (it.name !in Caps.researchTools || caps.research) &&
-                it.name !in Caps.cardTools && (it.name != "skill" || caps.skills) && MailTools.mayOffer(it.name, caps.email, attended = false)
+                it.name !in Caps.cardTools && it.name !in app.caboose.place.PlaceTools.needScreen && (it.name != "skill" || caps.skills) && MailTools.mayOffer(it.name, caps.email, attended = false)
         }
 
         /** The tools a draft starts with: those the model named and the run may have. Search gives titles and snippets only, so it brings the reading of a page along. */

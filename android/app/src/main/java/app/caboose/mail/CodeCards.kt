@@ -6,8 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * A code found for the user to read. [code] is the one place the digits leave [MailSecrets], and only for the screen:
  * the card is never written to the database, a log or the history sent to the model. [ref] is what the model holds.
+ * [account] is the mailbox it came to.
  */
-class CodeCard(val ref: String, val code: String, val fromDomain: String, val ageS: Long, val shownAt: Long) {
+class CodeCard(val ref: String, val code: String, val fromDomain: String, val ageS: Long, val shownAt: Long, val account: String = MailKeys.FIRST) {
     override fun toString() = "CodeCard(redacted)"
 }
 
@@ -32,6 +33,9 @@ class CodeCards(private val clock: () -> Long = System::currentTimeMillis) {
 
     /** Drops the card, or only the card with [ref] when given, so a late clear never removes a newer code. */
     fun clear(ref: String? = null) { _card.value = _card.value?.takeUnless { ref == null || it.ref == ref } }
+
+    /** Drops the card when its mail is in the account [id]. */
+    fun clearOf(id: String) { _card.value = _card.value?.takeUnless { it.account == id } }
 
     /** The card if it is still within its life, else gone. */
     fun current(): CodeCard? {

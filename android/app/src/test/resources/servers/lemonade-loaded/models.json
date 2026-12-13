@@ -1,0 +1,10 @@
+{"object": "list", "data": [
+  {"id": "Julia-1-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "llamacpp", "downloaded": true, "labels": ["classification", "systemone"], "context_length": 8192, "max_context_window": 8192, "size": 0.157, "recipe_options": {}},
+  {"id": "K2-Horizon-0.9B-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "llamacpp", "downloaded": true, "labels": ["chat", "reasoning", "tool-calling", "hot"], "context_length": 131072, "max_context_window": 131072, "size": 0.62, "recipe_options": {}},
+  {"id": "Qwen3-0.6B-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "llamacpp", "downloaded": true, "labels": ["chat", "reasoning", "tool-calling"], "context_length": 40960, "max_context_window": 40960, "size": 0.356, "recipe_options": {}},
+  {"id": "Qwen3.5-4B-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "llamacpp", "downloaded": true, "labels": ["chat", "vision", "tool-calling", "hot"], "context_length": 4096, "max_context_window": 262144, "size": 3.34, "recipe_options": {}},
+  {"id": "SD-Turbo-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "sd-cpp", "downloaded": true, "labels": ["image"], "size": 1.88, "recipe_options": {"cfg_scale": 1.0, "height": 512, "soft_pixel_cap": 525625, "steps": 4, "width": 512}},
+  {"id": "Whisper-Base", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "whispercpp", "downloaded": true, "labels": ["transcription", "realtime-transcription"], "size": 0.138, "recipe_options": {}},
+  {"id": "kokoro-v1", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "kokoro", "downloaded": true, "labels": ["tts"], "recipe_options": {}},
+  {"id": "nomic-embed-text-v1-GGUF", "created": 1234567890, "object": "model", "owned_by": "lemonade", "recipe": "llamacpp", "downloaded": true, "labels": ["embeddings"], "context_length": 8192, "max_context_window": 2048, "size": 0.073, "recipe_options": {}}
+]}

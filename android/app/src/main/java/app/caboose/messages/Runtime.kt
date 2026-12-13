@@ -22,9 +22,9 @@ import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.data.Prefs
 import app.caboose.BuildConfig
-import app.caboose.net.ChatEvent
 import app.caboose.net.Json
 import app.caboose.net.Rh
+import app.caboose.net.collect
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -101,7 +101,7 @@ object Drafter {
     suspend fun ask(s: app.caboose.data.Settings, p: Pending): Verdict = try {
         val sb = StringBuilder()
         withTimeout(45_000) {
-            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming, p.contact.style), null, "messages", intent = "background", maxTokens = 400) { if (it is ChatEvent.Delta) sb.append(it.text) }
+            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming, p.contact.style), null, "messages", intent = "background", maxTokens = 400) { sb.collect(it) }
         }
         if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft in=${Redact.tag(p.incoming)} out=${Redact.tag(sb.toString())}")
         Prompt.parse(sb.toString()).let { if (Echo.of(p.incoming, it.draft)) it.copy(sensitive = true, draft = "") else it }

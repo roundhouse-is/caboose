@@ -74,9 +74,12 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     var add by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
     var tool by rememberSaveable { mutableStateOf("") }   // a built-in picked in two panes
-    var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add, 2 account
+    var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
+    var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
+    val mails = remember { MailHub.accounts(ctx) }
+    fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) == null) 0 else 2 }
     // A mail notification leads to the account page.
-    LaunchedEffect(Unit) { Links.wanted.collect { if (it == Place.Mail) { detail = null; add = false; mail = if (MailHub.get(ctx).state() == null) 0 else 2; Links.wanted.value = null } } }
+    LaunchedEffect(Unit) { Links.wanted.collect { if (it is Place.Mail) { detail = null; add = false; openMail(it.account.ifBlank { mails.all.firstOrNull()?.id.orEmpty() }); Links.wanted.value = null } } }
     val caps by app.caps.collectAsStateWithLifecycle()
     val auth = remember { McpAuth.get(ctx) }
     val statuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())
@@ -97,8 +100,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
             onSettings = { f -> app.prefs.update(f) },
             onRemove = { scope.launch { dao.deleteServer(open.id); registry.forget(open.id); auth.signOut(open); model.tools.remove(open.id); detail = null } })
         } })
-        mail == 1 -> ({ MailAddScreen(onClose = { mail = if (MailHub.get(ctx).state() == null) 0 else 2 }) })
-        mail == 2 -> ({ MailDetailScreen(app, onBack = { mail = 0 }, onAdd = { mail = 1 }) })
+        mail == 1 -> ({ key(mailbox) { MailAddScreen(mailbox, onClose = { openMail(it) }) } })
+        mail == 2 -> ({ key(mailbox) { MailDetailScreen(app, mailbox, onBack = { mail = 0 }, onSignIn = { mail = 1 }) } })
         add -> ({ AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }) })
         else -> null
     }
@@ -135,7 +138,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
                 Rule()
             }
             ConnectionsSection(servers, statuses, model, s, onAdd = { show(adding = true) }, onOpen = { show(server = it.id) }, onMem = { onSettings("Nowledge Mem") })
-            if (caps.email) MailRow(onAdd = { show(mailStep = 1) }, onOpen = { show(mailStep = 2) })
+            if (caps.email) MailRows(onAdd = { mailbox = ""; show(mailStep = 1) }, onOpen = { mailbox = it; show(mailStep = 2) })
 
             Stencil("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -146,6 +149,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(if (notif) C.green else C.text3, 10.dp); Column(Modifier.weight(1f)) { Text("Notifications", style = T.bold, color = C.text); Text(if (notif) "Allowed, for timetable results" else "Asked when you add a run", style = T.small, color = C.text3) } }
                 Rule()
                 CalendarAccessRow()
+                Rule()
+                LocationAccessRow()
                 Rule()
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("New events, alarms, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }

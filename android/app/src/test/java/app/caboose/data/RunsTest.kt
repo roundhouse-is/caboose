@@ -13,7 +13,7 @@ class RunsTest {
         chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "",
         toolOn = emptyMap(), toolPerm = emptyMap(), runs = runs,
     )
-    private fun trip(d: BackupDoc) = BackupCodec.open(BackupCodec.pack(d, BackupCodec.headerOf(d, 0, 0, true, false), emptyList(), null), null).doc
+    private fun trip(d: BackupDoc) = BackupFiles.open(BackupFiles.pack(d, BackupCodec.headerOf(d, 0, 0, true, false), emptyList(), null), null).doc
 
     @Test fun runsTravelInABackup() {
         val r = listOf(AutomationRun(4, 1, 100, "ok", "done", "auto-1-100"), AutomationRun(5, 1, 200, "fault", "No connection"))

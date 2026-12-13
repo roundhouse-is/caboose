@@ -55,6 +55,13 @@ object Providers {
 
     fun valid(address: String) = MailBuilder.validAddress(address)
 
+    /** The same for every way to write one mailbox: case, and at Gmail also dots, a `+` part and `googlemail.com`. Only for comparing. */
+    fun key(address: String): String {
+        val a = address.trim().lowercase()
+        val domain = a.substringAfterLast('@', "")
+        return if (domain != "gmail.com" && domain != "googlemail.com") a else a.substringBeforeLast('@').substringBefore('+').replace(".", "") + "@gmail.com"
+    }
+
     fun account(address: String, secret: String, p: Provider) = MailAccount(
         address = address.trim(), imapHost = p.imap, smtpHost = p.smtp, smtpPort = p.smtpPort, smtpStarttls = p.starttls, secret = secret.filter { !it.isWhitespace() }.ifBlank { secret }, provider = p.name,
     )
@@ -85,9 +92,9 @@ sealed interface MailState {
     }
 }
 
-/** A sign-in waiting for the browser to come back. [send] asks for the sending scope too. */
+/** A sign-in waiting for the browser to come back. [send] asks for the sending scope too. [account] is the one signing in again, blank for a new one, which gets [clients]. */
 @Serializable
-data class PendingSignIn(val state: String, val verifier: String, val provider: String, val address: String, val send: Boolean, val at: Long) {
+data class PendingSignIn(val state: String, val verifier: String, val provider: String, val address: String, val send: Boolean, val at: Long, val account: String = "", val clients: MailClients = MailClients()) {
     override fun toString() = "PendingSignIn(redacted)"
 }
 
@@ -96,7 +103,7 @@ interface Kv {
     fun get(k: String): String?
     fun put(k: String, v: String)
     fun remove(k: String)
-    fun clear()
+    fun keys(): Set<String>
     fun has(k: String): Boolean = get(k) != null
 }
 
@@ -105,36 +112,36 @@ class PrefsKv(ctx: Context, file: String) : Kv {
     override fun get(k: String) = sp.getString(k, null)
     override fun put(k: String, v: String) { sp.edit().putString(k, v).apply() }
     override fun remove(k: String) { sp.edit().remove(k).apply() }
-    override fun clear() { sp.edit().clear().apply() }
+    override fun keys(): Set<String> = sp.all.keys.toSet()
 }
 
 /**
- * The account, sealed with the Keystore key behind Vault in its own preferences file so the backup rules can exclude it by name.
+ * One account, sealed with the Keystore key behind Vault in a preferences file of its own so the backup rules can exclude it by name.
  * A record that cannot be opened (key lost, restored on another phone) reads as signed out.
  */
-class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
-    constructor(ctx: Context) : this(PrefsKv(ctx, FILE))
+class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, id: String = MailKeys.FIRST) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val key = MailKeys.auth(id)
+    @Volatile private var known: Pair<String, MailAccount>? = null
 
     /** True when a record exists, even one this phone cannot open. */
-    fun present() = kv.has(KEY)
-    fun get(): MailAccount? = kv.get(KEY)?.let { runCatching { json.decodeFromString<MailAccount>(box.open(it)) }.getOrNull() }
-    fun put(a: MailAccount) { kv.put(KEY, box.seal(json.encodeToString(a))) }
-    fun remove() { kv.clear() }
-
-    /** The sign-in in the browser right now. Sealed too: it holds the PKCE verifier. */
-    fun putPending(p: PendingSignIn) { kv.put(PENDING, box.seal(json.encodeToString(p))) }
-    fun takePending(state: String): PendingSignIn? {
-        val p = kv.get(PENDING)?.let { runCatching { json.decodeFromString<PendingSignIn>(box.open(it)) }.getOrNull() } ?: return null
-        if (!java.security.MessageDigest.isEqual(p.state.toByteArray(), state.toByteArray())) return null
-        kv.remove(PENDING)
-        return p
+    fun present() = kv.has(key)
+    fun get(): MailAccount? = kv.get(key)?.let { sealed -> open(sealed)?.also { known = sealed to it.bare() } }
+    /** The account without its secrets. Remembered, so that lists and tool offers do not ask the Keystore every time. */
+    fun who(): MailAccount? {
+        val sealed = kv.get(key) ?: return null
+        return known?.takeIf { it.first == sealed }?.second ?: get()?.bare()
     }
+    @Synchronized fun put(a: MailAccount) { kv.put(key, box.seal(json.encodeToString(a))) }
+    /** [put] for a renewed token. False when the account was removed meanwhile: it must not come back. */
+    @Synchronized fun replace(a: MailAccount): Boolean { if (!present()) return false; put(a); return true }
+    @Synchronized fun remove() { kv.remove(key); known = null }
+
+    private fun open(sealed: String) = runCatching { json.decodeFromString<MailAccount>(box.open(sealed)) }.getOrNull()
+    private fun MailAccount.bare() = copy(secret = "", refresh = "")
 
     companion object {
         /** Named in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val FILE = "mail_auth"
-        private const val KEY = "account"
-        private const val PENDING = "pending"
     }
 }

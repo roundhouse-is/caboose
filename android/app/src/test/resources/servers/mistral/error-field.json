@@ -1,0 +1,19 @@
+{
+  "source": "https://docs.mistral.ai/openapi.yaml (HTTPValidationError, ValidationError)",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 422,
+  "body": {
+    "detail": [
+      {
+        "loc": [
+          "body",
+          "temperature"
+        ],
+        "msg": "Input should be a valid number",
+        "type": "float_parsing"
+      }
+    ]
+  },
+  "message": "Input should be a valid number"
+}

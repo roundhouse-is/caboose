@@ -42,7 +42,7 @@ class CodeCardTest {
     @Test fun theCodeToolReportsACodeToTheScreenButNotToTheModel() {
         val b = FakeBackend(listOf(hdr(header(1, from = "no-reply@bank.example", subject = "Your verification code is 482913", dateMs = 100_000))))
         var shown: CodeCard? = null
-        val o = MailOps({ b }, MailStore(MapKv()), MailSecrets(), { 130_000 }, { _, d -> d }, { MailOps.NoJudge }, {}, { shown = it })
+        val o = MailOps({ listOf(linked(b)) }, MailSecrets(), { 130_000 }, { _, d -> d }, { MailOps.NoJudge }, {}, { shown = it })
         val out = kotlinx.coroutines.runBlocking { o.code(kotlinx.serialization.json.buildJsonObject { }) }
         assertEquals("482913", shown!!.code); assertEquals("bank.example", shown!!.fromDomain); assertEquals(30, shown!!.ageS)
         assertFalse("the model never sees the code", out.contains("482913"))

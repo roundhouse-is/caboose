@@ -1,0 +1,18 @@
+{
+ "source": "https://github.com/lemonade-sdk/lemonade",
+ "recorded_from": "Lemonade Server 2026.50.10 in its container, llama.cpp b12973 on Vulkan",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "A photo to a chat model without the vision label, stream: true. The code inside says 500, so it looks like a server fault.",
+ "status": 200,
+ "in_stream": true,
+ "message": "This model could not read the photo.",
+ "body": {
+  "error": {
+   "code": 500,
+   "message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj",
+   "status_code": 500,
+   "type": "server_error"
+  }
+ }
+}

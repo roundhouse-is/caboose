@@ -1,0 +1,3 @@
+{"source": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp (get_res_models) and README.md (GET /v1/models)", "origin": "from documentation", "read": "2026-12-12", "state": "Full", "models": [
+  {"id": "example", "kind": "text", "photos": true, "tools": null, "ctx": 8192, "loaded": null}
+]}

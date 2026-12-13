@@ -1,0 +1,4 @@
+{"object": "list", "data": [
+  {"id": "deepseek-r1:latest", "object": "model", "created": 1746889608, "owned_by": "library"},
+  {"id": "llama3.2:latest", "object": "model", "created": 1746889608, "owned_by": "library"}
+]}

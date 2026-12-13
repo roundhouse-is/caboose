@@ -1,0 +1,4 @@
+{"object": "list", "data": [
+  {"id": "ggml-org/gemma-3-4b-it-GGUF:Q4_K_M", "status": {"value": "loaded", "args": ["llama-server", "-ctx", "4096"]}, "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]}},
+  {"id": "my-decision-model", "object": "model", "tags": ["local"], "architecture": {"input_modalities": ["text"], "output_modalities": ["decisions"]}, "status": {"value": "unloaded"}}
+]}

@@ -2,7 +2,7 @@ package app.caboose.agent
 
 import kotlinx.coroutines.*
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.TimeUnit
@@ -21,7 +21,7 @@ class StopTest {
     /** The page trickles in, so the stop comes in the middle of a read. */
     @Test(timeout = 20_000) fun aStopEndsAPageThatIsStillComing() = MockWebServer().use { s ->
         s.enqueue(MockResponse().setHeader("Content-Type", "text/plain").setBody("slow words").throttleBody(1, 1, TimeUnit.SECONDS))
-        val ms = stopMs(800) { Web.page(s.url("/").toString()) }
+        val ms = stopMs(800) { Web.page(s.url("/page").toString()) }
         assertTrue("took $ms ms", ms < 1_500)
     }
 

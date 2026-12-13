@@ -28,7 +28,19 @@ data class SavedList(
     val models: List<RhModel> = emptyList(), val state: ListState = ListState.Full,
     /** False once a list shows that the server is not a Roundhouse. */
     val roundhouse: Boolean = true, val at: Long = 0, val url: String = "",
+    /** Models that refused a photo, and until when that counts. */
+    val noPhotos: Map<String, Long> = emptyMap(),
 ) {
+    /** The list may leave out what can do [job]: it has names only, or it is not from a Roundhouse and has nothing for it. So a name can be typed. */
+    fun open(job: ModelJob) = state != ListState.Full || !roundhouse && forJob(job).isEmpty()
+
+    /** Whether [id] can read photos. A refusal beats what the list says. */
+    fun photos(id: String, now: Long = System.currentTimeMillis()): Tri = if (now < (noPhotos[id] ?: 0)) Tri.No else when (claim(id)) { true -> Tri.Yes; false -> Tri.No; null -> Tri.Unknown }
+    private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
+
+    /** This list in place of [was]. A refusal is kept for as long as the server says the same about the model. */
+    fun after(was: SavedList?) = if (was == null || was.url != url) this else copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) })
+
     /** The models listed for [job]. A list of names says nothing about kinds, so it answers only for chat. */
     fun forJob(job: ModelJob): List<RhModel> = when {
         job == ModelJob.Decisions -> models.filter { it.decision }
@@ -67,8 +79,18 @@ object Catalog {
     @Synchronized fun put(id: String, list: SavedList, keep: Boolean = true) {
         val was = _lists.value[id]
         if (list.models.isEmpty() && was != null && was.url == list.url && was.models.isNotEmpty()) return
-        _lists.update { it + (id to list) }
-        if (keep) disk?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), list))?.apply()
+        val next = list.after(was)
+        _lists.update { it + (id to next) }
+        if (keep) disk?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), next))?.apply()
+    }
+
+    /** A photo sent to [model] on the server [id] was [refused], or is worth another try. */
+    @Synchronized fun photo(id: String, model: String, refused: Boolean) {
+        val l = _lists.value[id] ?: return
+        val next = l.copy(noPhotos = if (refused) l.noPhotos + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS) else l.noPhotos - model)
+        if (next == l) return
+        _lists.update { it + (id to next) }
+        disk?.takeIf { it.contains(id) }?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), next))?.apply()
     }
     @Synchronized fun forget(id: String) { _lists.update { it - id }; disk?.edit()?.remove(id)?.apply() }
 
@@ -117,9 +139,10 @@ object Jobs {
         fun of(model: String, gone: String = "") = Use(server, model, gone, usual = pick.model.isBlank())
         // A chat says that its model is gone. It is never moved to another one.
         if (job == ModelJob.Chat) return of(s.chatModel, if (lists(server, list, s.chatModel)) "" else s.chatModel)
+        if (!server.does(job)) return null
         if (list == null || list.state == ListState.Full && list.models.isEmpty()) return of(pick.model.ifBlank { job.usual })
         if (pick.model in server.typedFor(job)) return of(pick.model)
-        if (list.state != ListState.Full && job != ModelJob.Decisions) return if (list.models.any { it.id == pick.model }) of(pick.model) else null
+        if (list.open(job) && job != ModelJob.Decisions) return if (list.models.any { it.id == pick.model }) of(pick.model) else null
         val ids = list.forJob(job).map { it.id }
         return when {
             pick.model in ids -> of(pick.model)

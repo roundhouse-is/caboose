@@ -2,17 +2,29 @@ package app.caboose.agent
 
 import app.caboose.data.Message
 
-/** Which model was asked for an answer, kept in the otherwise unused `mediaPath` of a text answer. `think:` marks one that Think harder added. */
+/**
+ * Which model was asked for an answer, kept in the otherwise unused `mediaPath` of a text answer. `think:` marks one that Think harder
+ * added, and `also:server|model` one that Ask another model added.
+ */
 object AnswerTag {
     fun by(model: String) = "by:$model"
     fun think(model: String) = "think:$model"
-    fun thought(ref: String?): String? = ref?.takeIf { it.startsWith("think:") }?.removePrefix("think:")?.ifBlank { null }
-    fun model(ref: String?): String? = thought(ref) ?: ref?.takeIf { it.startsWith("by:") }?.removePrefix("by:")?.ifBlank { null }
+    fun also(model: String, server: String) = "also:$server|$model"
+    private fun other(ref: String?) = ref?.takeIf { it.startsWith("also:") && '|' in it }?.removePrefix("also:")
+    /** The model of an answer that came after a first one, null for an ordinary answer. */
+    fun added(ref: String?): String? = (ref?.takeIf { it.startsWith("think:") }?.removePrefix("think:") ?: other(ref)?.substringAfter('|'))?.ifBlank { null }
+    /** The id of the server it was asked on, when that was chosen with it. */
+    fun server(ref: String?): String? = other(ref)?.substringBefore('|')?.ifBlank { null }
+    fun model(ref: String?): String? = added(ref) ?: ref?.takeIf { it.startsWith("by:") }?.removePrefix("by:")?.ifBlank { null }
     /** Said under an answer: the model the server named, and what it was asked for when that is another name. */
     fun line(ref: String?, served: String) = model(ref).let { if (it == null || it == served) served else "$served, asked for $it" }
 }
 
-/** Think harder: one step up from the model that gave the last answer. */
+/**
+ * Think harder: one step up from the model that gave the last answer. Only a server that lists these names says which model is above
+ * which. No list has a field for it, and size, price and context do not tell, so elsewhere there is no step and the person picks with
+ * Ask another model.
+ */
 object Ladder {
     val RUNGS = listOf("fast", "auto", "sonnet", "opus")
 
@@ -34,6 +46,8 @@ object Ladder {
         if (u < 0 || !replayable(messages[u])) return null
         // A research report is the work of many calls; one stronger answer is not the next step up from it.
         if (messages.subList(u, at).any { it.kind == ResearchJob.KIND }) return null
+        // The steps are those of the server chats run on.
+        if (AnswerTag.server(m.mediaPath).let { it != null && it != Catalog.chat.value }) return null
         val from = AnswerTag.model(m.mediaPath) ?: chatModel
         val to = next(from, listed, photo = messages[u].kind == "image") ?: return null
         return Offer(m, from, to)

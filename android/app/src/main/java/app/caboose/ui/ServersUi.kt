@@ -157,7 +157,7 @@ fun AskChatModel(f: ServerForm, key: String) {
         // After the check result, which comes into view first: with large text this question would stay below the screen.
         LaunchedEffect(f.found) { if (ids.size > 1 && f.chat.isEmpty()) { delay(1_200); here.bringIntoView() } }
         ValueRow("Chat model", f.chat.ifEmpty { "Choose" }, Modifier.bringIntoViewRequester(here)) { open = true }
-        if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids)), JobPick("", f.chat), onClose = { open = false }) { f.chat = it.model }
+        if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids, list.state == ListState.Names, idle(list))), JobPick("", f.chat), onClose = { open = false }) { f.chat = it.model }
     } else {
         Field(f.chat, "Name of the model", mono = true, label = "Name of the model") { f.chat = it; f.test = null }
         OutlineButton(if (f.busy) "Testing" else "Test with a short message", Modifier.fillMaxWidth(), enabled = !f.busy && f.chat.isNotBlank()) {
@@ -245,8 +245,8 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             if (jobs.isNotEmpty()) Panel {
                 jobs.forEachIndexed { i, job ->
                     if (i > 0) Rule()
-                    if (l.state == ListState.Full && only == null) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
-                    else NameRow(job, f.picks[job], ServerLogic.options(temp, l, job), f.trying[job].orEmpty(), typed = l.state != ListState.Full) { m, path ->
+                    if (!l.open(job) && only == null) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
+                    else NameRow(job, f.picks[job], ServerLogic.options(temp, l, job), f.trying[job].orEmpty(), typed = l.open(job)) { m, path ->
                         f.trying.remove(job)
                         val p = Address.path(path, f.at)
                         if (p != null) f.paths[job] = p

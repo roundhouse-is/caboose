@@ -41,12 +41,20 @@ class ImageChangeTest {
     @Test fun aRedrawnPictureIsNeverCalledAnEdit() {
         assertEquals("Drawn again from the new description", ImageChange.label(Made(how = Made.REDRAWN, take = 1))); assertEquals("Edited from image 2", ImageChange.label(Made(how = Made.EDITED, take = 1)))
         assertEquals("Edited from the earlier image", ImageChange.label(Made(how = Made.EDITED))); assertEquals("Edited from your photo", ImageChange.label(Made(how = Made.EDITED, photo = true)))
-        assertEquals("Drawn from a description of your photo", ImageChange.label(Made(how = Made.DESCRIBED))); assertNull(ImageChange.label(Made())); assertNull(ImageChange.label(null))
+        assertEquals("Show your photo", ImageChange.label(Made(how = Made.DESCRIBED, photo = true))); assertNull("a frame of Live is not kept", ImageChange.label(Made(how = Made.DESCRIBED))); assertNull(ImageChange.label(Made())); assertNull(ImageChange.label(null))
         assertFalse("edit" in ImageChange.said(Made(how = Made.REDRAWN)))
     }
     @Test fun aPhotoIsNeverIgnoredInSilence() {
         assertNull(ImageChange.photoNote(0, false, true)); assertNull(ImageChange.photoNote(1, null, true)); assertEquals("Your photo is changed as you ask.", ImageChange.photoNote(1, true, true))
-        assertTrue("put into words" in ImageChange.photoNote(1, false, true)!!); assertTrue("Only the first photo" in ImageChange.photoNote(2, false, true)!!); assertTrue("Only your words" in ImageChange.photoNote(1, false, false)!!)
+        assertEquals(ImageChange.NO_PHOTO_EDITS, ImageChange.photoNote(1, false, true)); assertTrue("Only the first photo" in ImageChange.photoNote(2, false, true)!!); assertEquals(ImageChange.WORDS_ONLY, ImageChange.photoNote(1, false, false))
+    }
+    @Test fun aPictureDrawnFromWordsSaysSoAndAnEditDoesNot() {
+        assertEquals(ImageChange.NO_PHOTO_EDITS, ImageChange.note(Made(how = Made.DESCRIBED, photo = true))); assertEquals(ImageChange.WORDS_ONLY, ImageChange.note(Made(photo = true)))
+        for (m in listOf(null, Made(), Made(how = Made.REDRAWN), Made(how = Made.EDITED, photo = true))) assertNull(ImageChange.note(m))
+    }
+    @Test fun theChatModelIsToldThatThePhotoWasNotEdited() {
+        for (m in listOf(Made(how = Made.DESCRIBED, photo = true), Made(photo = true))) assertTrue("cannot edit photos" in ImageChange.said(m) && "Never say that the photo was edited" in ImageChange.said(m))
+        assertEquals("Image created and shown to the user.", ImageChange.said(Made()))
     }
     @Test fun theSourceIsFoundAgain() {
         assertEquals("/4c.png", ImageChange.source(chat, Made(how = Made.EDITED, from = 4, take = 2))!!.path); assertNull(ImageChange.source(chat, Made(from = 99))); assertNull(ImageChange.source(chat, Made()))

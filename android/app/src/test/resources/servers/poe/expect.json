@@ -1,0 +1,6 @@
+{"source": "https://api.poe.com/v1/models", "origin": "recorded", "read": "2026-12-12", "note": "Trimmed.", "state": "Full", "models": [
+  {"id": "assistant", "kind": "text", "photos": true, "tools": true, "ctx": 400000, "loaded": null},
+  {"id": "mistral-small-4", "kind": "text", "photos": false, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "nano-banana-2-lite", "kind": "other", "photos": false, "tools": null, "ctx": 65536, "loaded": null},
+  {"id": "gpt-audio-mini", "kind": "other", "photos": false, "tools": null, "ctx": 0, "loaded": null}
+]}

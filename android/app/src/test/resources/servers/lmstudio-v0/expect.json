@@ -1,0 +1,5 @@
+{"source": "https://lmstudio.ai/docs/developer/rest/endpoints", "origin": "from documentation", "read": "2026-12-12", "note": "Trimmed. Caboose does not ask for this list yet.", "state": "Full", "models": [
+  {"id": "qwen2-vl-7b-instruct", "kind": "text", "photos": true, "tools": null, "ctx": 0, "loaded": false},
+  {"id": "meta-llama-3.1-8b-instruct", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": false},
+  {"id": "text-embedding-nomic-embed-text-v1.5", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": false}
+]}

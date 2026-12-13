@@ -1,0 +1,20 @@
+{
+ "source": "https://github.com/lemonade-sdk/lemonade",
+ "recorded_from": "Lemonade Server 2026.50.10 in its container, llama.cpp b12973 on Vulkan",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "stream: true. The status is 200 and the error is the first and only data line. No [DONE] follows.",
+ "status": 200,
+ "in_stream": true,
+ "message": "request (8110 tokens) exceeds the available context size (4096 tokens), try increasing it",
+ "body": {
+  "error": {
+   "code": 400,
+   "message": "request (8110 tokens) exceeds the available context size (4096 tokens), try increasing it",
+   "n_ctx": 4096,
+   "n_prompt_tokens": 8110,
+   "status_code": 400,
+   "type": "exceed_context_size_error"
+  }
+ }
+}

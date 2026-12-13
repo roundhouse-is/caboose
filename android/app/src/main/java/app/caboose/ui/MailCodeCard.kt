@@ -34,6 +34,7 @@ fun MailCodeCard() {
     val offered = MailHub.offered(ctx)
     LaunchedEffect(offered) { if (!offered) cards.clear() }
     val c = card?.takeIf { offered } ?: return
+    val box = remember(c.ref) { MailHub.accounts(ctx).nameOf(c.account) }
     var now by remember(c.ref) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(c.ref) {
         while (true) {
@@ -49,7 +50,7 @@ fun MailCodeCard() {
             Column(Modifier.weight(1f)) {
                 Text("CODE FROM ${c.fromDomain.ifBlank { "your mail" }}", style = T.label, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.code, style = T.monoB.copy(fontSize = 24.sp, letterSpacing = 3.sp), color = C.text)
-                Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)), style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)) + box?.let { ", in $it" }.orEmpty(), style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
             }
             TextAction("Copy") { copy(ctx, c.code) }
             TextAction("Dismiss", C.text3) { cards.clear(c.ref) }

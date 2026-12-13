@@ -6,7 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import okio.buffer
 import org.junit.After
 import org.junit.Assert.*
@@ -37,7 +37,7 @@ class NetThreadTest {
         runBlocking(ui.asCoroutineDispatcher()) { block() }
         assertTrue("the answer was never touched", touched.isNotEmpty()); assertFalse(touched.toString(), "ui" in touched)
     }
-    private fun call() = http.newCall(Request.Builder().url(srv.url("/")).build())
+    private fun call() = http.newCall(Request.Builder().url(srv.url("/page")).build())
 
     @Test fun anAnswerNobodyReadsIsClosedElsewhere() {
         srv.enqueue(MockResponse().setResponseCode(401).setBody("x".repeat(50_000)))

@@ -274,7 +274,8 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
                 }
                 is Block.Heading -> Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
                 is Block.Bullet -> Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
-                    Text(b.marker, style = T.body, color = C.text3, modifier = Modifier.width(22.dp))
+                    // The mark is put back by what copies a selection, see AnswerParts.kt.
+                    androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, modifier = Modifier.width(22.dp)) }
                     Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {

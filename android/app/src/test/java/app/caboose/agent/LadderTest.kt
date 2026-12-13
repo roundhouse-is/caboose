@@ -4,6 +4,7 @@ import app.caboose.data.Message
 import app.caboose.data.Settings
 import app.caboose.data.one
 import app.caboose.net.RhModel
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -49,7 +50,8 @@ class LadderTest {
     }
 
     @Test fun tagsTellAnAddedAnswerFromAnOrdinaryOne() {
-        assertEquals("opus", AnswerTag.thought(AnswerTag.think("opus"))); assertNull(AnswerTag.thought(AnswerTag.by("opus")))
+        assertEquals("opus", AnswerTag.added(AnswerTag.think("opus"))); assertNull(AnswerTag.added(AnswerTag.by("opus"))); assertNull(AnswerTag.server(AnswerTag.think("opus")))
+        val ref = AnswerTag.also("a|b:c", "s1"); assertEquals("a|b:c" to "s1", AnswerTag.added(ref) to AnswerTag.server(ref)); assertEquals("a|b:c", AnswerTag.model(ref))
         assertEquals("opus", AnswerTag.model(AnswerTag.by("opus"))); assertNull(AnswerTag.model("/p/a.jpg")); assertNull(AnswerTag.model(null))
     }
     @Test fun theHintIsRelativeAndHedged() {
@@ -64,10 +66,31 @@ class LadderTest {
     @Test fun theStrongerModelIsUsedAsAsked() = assertEquals("opus", Router.pick(Action.Harder, one(chatModel = "auto"), "opus").model)
 
     @Test fun theNextTurnStillExtendsThePrefixTheChatHadBefore() {
-        val before = listOf(m("user", "q"), m("assistant", "a"))
-        val after = before + m("assistant", "better", ref = AnswerTag.think("opus")) + m("user", "next")
-        val a = replayMessages(before, true) { null }; val b = replayMessages(after, true) { null }
-        assertEquals(a, b.take(a.size)); assertEquals(setOf("role", "content"), b[2].keys)
+        // What was sent for the first answer and for the second is the same, and the next turn extends it.
+        val sent = listOf(m("user", "q0"), m("assistant", "a0"), m("user", "q"))
+        val after = sent + m("assistant", "a") + m("assistant", "better", ref = AnswerTag.think("opus")) + m("user", "next")
+        val a = replayMessages(sent, true) { null }; val b = replayMessages(after, true) { null }
+        assertEquals(a, b.take(a.size)); assertEquals(setOf("role", "content"), b[3].keys)
+        assertTrue(b[3]["content"]!!.jsonPrimitive.content.startsWith("a\n\n["))
+        val later = replayMessages(after + m("assistant", "n") + m("user", "z"), true) { null }
+        assertEquals(b, later.take(b.size))
+    }
+    @Test fun twoAnswersAreOneMessageBecauseSomeTemplatesRefuseTwoInARow() {
+        fun roles(vararg l: Message) = replayMessages(l.toList(), true) { null }.map { it["role"]!!.jsonPrimitive.content }
+        val also = AnswerTag.also("gemma", "s")
+        assertEquals(listOf("user", "assistant", "user"), roles(m("user"), m("assistant"), m("assistant", ref = also), m("assistant", ref = AnswerTag.think("opus")), m("user")))
+        // The first one failed, so the other is simply the answer.
+        val only = replayMessages(listOf(m("user", "q"), m("assistant", "b", ref = also)), true) { null }
+        assertEquals("b", only[1]["content"]!!.jsonPrimitive.content)
+        // After a picture that the other model drew, the words follow the result of the draw call.
+        assertEquals(listOf("user", "assistant", "assistant", "tool", "assistant"), roles(m("user"), m("assistant"), m("assistant", kind = "image"), m("assistant", ref = also)))
+    }
+    @Test fun anAnswerFromAnotherServerIsNoStepOfThisOne() {
+        Catalog.chat.value = "here"
+        try {
+            assertNull(Ladder.offer(listOf(m("user"), m("assistant", ref = AnswerTag.also("auto", "home"))), "auto", Ladder.RUNGS))
+            assertEquals("sonnet", Ladder.offer(listOf(m("user"), m("assistant", ref = AnswerTag.also("auto", "here"))), "fast", Ladder.RUNGS)?.to)
+        } finally { Catalog.chat.value = app.caboose.data.ModelServer.FIRST }
     }
 
     @Test fun anAnswerNamesItsModel() {

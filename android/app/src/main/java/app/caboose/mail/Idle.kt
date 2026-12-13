@@ -43,6 +43,12 @@ object IdleMachine {
     const val BACKOFF_BASE_MS = 5_000L
     const val BACKOFF_MAX_MS = 300_000L
 
+    /**
+     * How long to idle before the next renewal. Renewals fall on shared 25 minute marks, so that several connections wake the phone
+     * together. One that would come within a minute is left to the mark after it, which is still inside the server's 29 minutes.
+     */
+    fun renewIn(now: Long): Int = (RENEW_MS - Math.floorMod(now, RENEW_MS.toLong())).toInt().let { if (it < 60_000) it + RENEW_MS else it }
+
     /** 5 s, 10 s, 20 s ... and no more than 5 minutes. */
     fun backoffMs(attempt: Int): Long = minOf(BACKOFF_MAX_MS, BACKOFF_BASE_MS shl attempt.coerceIn(0, 10))
 

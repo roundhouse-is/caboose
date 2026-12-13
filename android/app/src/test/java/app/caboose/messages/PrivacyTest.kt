@@ -6,6 +6,7 @@ import app.caboose.net.Word
 import app.caboose.net.scored
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import app.caboose.MockWebServer
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test

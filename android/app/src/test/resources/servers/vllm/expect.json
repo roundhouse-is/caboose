@@ -1,0 +1,3 @@
+{"source": "https://github.com/vllm-project/vllm/blob/main/vllm/entrypoints/serve/engine/protocol.py (ModelCard)", "origin": "from documentation", "read": "2026-12-12", "state": "Names", "models": [
+  {"id": "example", "kind": "text", "photos": null, "tools": null, "ctx": 32768, "loaded": null}
+]}

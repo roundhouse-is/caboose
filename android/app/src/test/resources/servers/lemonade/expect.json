@@ -1,0 +1,10 @@
+{"source": "https://github.com/lemonade-sdk/lemonade (GET /v1/models of Lemonade Server 2026.50.10 in its container)", "origin": "recorded", "read": "2026-12-12", "note": "Nothing is loaded, so context_length is the largest the model could have and not what it will get.", "state": "Full", "models": [
+  {"id": "Julia-1-GGUF", "kind": "decision", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "K2-Horizon-0.9B-GGUF", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": null},
+  {"id": "Qwen3-0.6B-GGUF", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": null},
+  {"id": "Qwen3.5-4B-GGUF", "kind": "text", "photos": true, "tools": true, "ctx": 0, "loaded": null},
+  {"id": "SD-Turbo-GGUF", "kind": "image_generation", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "Whisper-Base", "kind": "audio", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "kokoro-v1", "kind": "speech", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "nomic-embed-text-v1-GGUF", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": null}
+]}

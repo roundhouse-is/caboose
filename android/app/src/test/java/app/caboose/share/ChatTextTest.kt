@@ -1,0 +1,76 @@
+package app.caboose.share
+
+import app.caboose.agent.AnswerTag
+import app.caboose.agent.Tile
+import app.caboose.agent.Tiles
+import app.caboose.data.Message
+import app.caboose.ui.Attachment
+import app.caboose.ui.Quote
+import app.caboose.ui.withDocs
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ChatTextTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private fun m(role: String, text: String, kind: String = "text", ref: String? = null, model: String? = null, steps: String? = null, tiles: String? = null) =
+        Message(conversationId = "c", role = role, content = text, createdAt = 0, kind = kind, mediaPath = ref, model = model, toolJson = steps, tiles = tiles)
+
+    @Test fun onlyWhatWasSaidLeavesTheApp() {
+        val all = ChatText.of(listOf(
+            m("user", "Hi"), m("assistant", "Hello", model = "qwen", steps = "[secret step]"), m("assistant", "", steps = "[only steps]"), m("system", "A card", kind = "ui"),
+            m("system", "A fact", kind = "memory"), m("system", "{}", kind = "research"), m("assistant", "It broke", kind = "error"),
+        ))
+        assertEquals(listOf("Hi", "Hello"), all.map { it.text })
+        assertFalse(ChatText.markdown("T", all).contains("step"))
+    }
+    @Test fun attachmentsAreCountedAndNeverCopied() {
+        val docs = listOf(Attachment.Doc("salary.txt", "SECRET", false))
+        val all = ChatText.of(listOf(m("user", "", "image", "/p/a.jpg"), m("user", withDocs("Read it", docs), "image", "/p/b.jpg"), m("user", withDocs("", docs)), m("user", "bye")))
+        assertEquals(listOf("Sent with 2 photos and 1 file.", "Sent with 1 file.", ""), all.map { it.note })
+        val out = ChatText.markdown("T", all) + ChatText.plain("T", all)
+        assertFalse(out.contains("SECRET") || out.contains("salary") || out.contains("/p/"))
+    }
+    @Test fun twoAnswersAreNamed() {
+        val all = ChatText.of(listOf(m("user", "q"), m("assistant", "a", ref = AnswerTag.by("auto"), model = "qwen"), m("assistant", "b", ref = AnswerTag.think("opus"))))
+        assertEquals(listOf("You", "Caboose (qwen)", "Another answer (opus)"), all.map(ChatText::who))
+    }
+    @Test fun aQuoteStaysAQuote() {
+        val all = ChatText.of(listOf(m("user", Quote.join("one\ntwo", "why?"))))
+        assertEquals("# T\n\n**You**\n\n> one\n> two\n\nwhy?\n", ChatText.markdown("T", all))
+        assertEquals("T\n\nYou:\n> one\n> two\nwhy?\n", ChatText.plain("T", all))
+    }
+    @Test fun finishedPicturesAreNamedByTheirWords() {
+        val t = Tiles.encode(listOf(Tile(Tile.READY, "/p/1.png"), Tile(Tile.FAILED), Tile(Tile.READY, "/p/2.png")))
+        val all = ChatText.of(listOf(m("assistant", "a red train", "image", tiles = t), m("assistant", "a hat", "image", "/p/3.png"), m("assistant", "none", "image", tiles = Tiles.encode(listOf(Tile(Tile.FAILED))))))
+        assertEquals(listOf("2 pictures: a red train", "Picture: a hat"), all.map { it.note }); assertEquals(listOf("/p/1.png", "/p/2.png"), all[0].pictures)
+    }
+
+    @Test fun plainTextHasNoMarks() = assertEquals(
+        "Plan\n\nBuy milk and x = 1:\n\n• one (https://a.example/x)\n  1. two\n\nhttps://b.example/long\n\nDay | Rain\nMon | 4 mm\n\n  keep(this)\n\n> said",
+        ChatText.plain("## Plan\n\nBuy **milk** and `x = 1`:\n\n- [one](https://a.example/x)\n  1. *two*\n\nhttps://b.example/long\n\n| Day | Rain |\n|--|--|\n| Mon | **4** mm |\n\n```\n  keep(this)\n```\n\n> said"))
+    @Test fun aLinkWithABoldWordShowsItsAddressOnce() = assertEquals("the big page (https://a.example)", ChatText.plain("[the **big** page](https://a.example)"))
+    @Test fun whatAPersonTypedIsNotReadAsMarkdown() = assertEquals("T\n\nYou:\n2 * 3 * 4 and # not a heading\n", ChatText.plain("T", ChatText.of(listOf(m("user", "2 * 3 * 4 and # not a heading")))))
+    @Test fun hiddenAddressesAreListedOnce() = assertEquals(listOf("A" to "https://a.example"), ChatText.links("[A](https://a.example) and https://b.example\n\n| [A](https://a.example) |\n|--|\n| x |\n\n```\n[C](https://c.example)\n```"))
+
+    @Test fun fileNames() {
+        assertEquals("Rent rise 12 %", ChatText.fileName("Chat", "# Rent/rise: **12 %**?\n\nText"))
+        assertEquals("Reply to the landlord", ChatText.fileName("Reply to the landlord…", "No heading"))
+        assertEquals("Caboose answer", ChatText.fileName("New chat", "...")); assertEquals("Caboose answer", ChatText.fileName("../"))
+        assertEquals("رسالة", ChatText.fileName("رسالة"))
+        assertEquals(60, ChatText.fileName("😀".repeat(90)).let { it.codePointCount(0, it.length) })
+    }
+
+    @Test fun columnsFitOrSayThatTheyCannot() {
+        assertEquals(listOf(10f, 20f), fitColumns(listOf(10f, 20f), listOf(5f, 5f), 100f))
+        val w = fitColumns(listOf(40f, 400f), listOf(30f, 60f), 200f)!!
+        assertEquals(200f, w.sum(), 0.01f); assertTrue(w[0] in 30f..40f && w[1] > 150f)
+        assertNull(fitColumns(listOf(90f, 90f, 90f), listOf(80f, 80f, 80f), 200f))
+    }
+    @Test fun oldFilesAreSweptAndNewOnesStay() {
+        val dir = tmp.newFolder("out"); val old = dir.resolve("a.pdf").apply { writeText("x"); setLastModified(1_000) }; val new = dir.resolve("b.pdf").apply { writeText("x"); setLastModified(5_000_000) }
+        ShareFiles.sweep(tmp.root, 5_000_100)
+        assertFalse(old.exists()); assertTrue(new.exists())
+    }
+}

@@ -1,0 +1,3 @@
+{"source": "https://github.com/LostRuins/koboldcpp/blob/concedo/koboldcpp.py (/v1/models)", "origin": "from documentation", "read": "2026-12-12", "state": "Names", "models": [
+  {"id": "koboldcpp/example", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": true}
+]}

@@ -32,6 +32,9 @@ object MailLogic {
         else -> Providers.match(address.trim())?.let { AddressRoute.Known(it) } ?: AddressRoute.Other
     }
 
+    /** How a mailbox is called in the list: "Mail" while there is one, its address once there are several. */
+    fun name(address: String, several: Boolean) = if (several) address.ifBlank { "Mail account" } else "Mail"
+
     fun ago(now: Long, then: Long): String {
         if (then <= 0) return "not checked yet"
         val m = ((now - then) / 60_000).coerceAtLeast(0)

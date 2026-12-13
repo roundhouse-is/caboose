@@ -1,0 +1,119 @@
+package app.caboose.place
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolEnv
+import app.caboose.agent.obj
+import app.caboose.net.RhException
+import app.caboose.surfaces.PhoneStart
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.time.ZonedDateTime
+
+/** The tools about places. Their text is fixed: a position is only ever a result. */
+object PlaceTools {
+    const val READ = "location_read"
+    const val MAPS = "maps_open"
+    const val FOLLOW = "trip_follow"
+    /** Android gives no position to an app that is not on the screen, so a scheduled run is not offered these. */
+    val needScreen = setOf(READ, FOLLOW)
+
+    val all: List<ToolDef> = listOf(
+        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
+            "In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.",
+            obj("to" to "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is",
+                "from" to "Measure from this place instead of from the user", required = emptyList()),
+            "read", "auto", "Phone") { a, env -> read(a.text("to"), a.text("from"), env) },
+        ToolDef(MAPS, "maps.open", "Open the maps app with the way to a place, or with a search near the user such as pharmacies. It shows the route, travel time and turns, which you cannot see.",
+            obj("to" to "Place, address or coordinates to go to", "by" to "walk, bike, transit or drive (optional)", "search" to "Instead of to: what to look for near the user, such as pharmacy", required = emptyList()),
+            "phone", "ask", "Phone") { a, env -> maps(a.text("to"), a.text("by"), a.text("search"), env) },
+        ToolDef(FOLLOW, "trip.follow", "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns.",
+            obj("to" to "Place, address or coordinates they are going to, or stop to end it", "metres_n" to "How close is close, in metres. 300 when left out", required = listOf("to")),
+            "read", "auto", "Phone") { a, env -> follow(a.text("to"), a.text("metres_n").toDoubleOrNull(), env) },
+    )
+
+    private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
+    private suspend fun target(ctx: Context, words: String, near: Spot?): Target = when (val f = Position.find(ctx, words, near)) {
+        is Found.At -> f.to
+        Found.Unknown -> throw RhException("The address lookup of this phone does not know \"${PlaceText.flat(words, 80)}\". It knows addresses and towns better than shops. Find the address first, or call this again with coordinates.")
+        Found.NoLookup -> throw RhException("This phone could not look up \"${PlaceText.flat(words, 80)}\": it is offline or has no address lookup. Call this again with the coordinates of the place, like 47.3769, 8.5417.")
+    }
+
+    private suspend fun read(to: String, from: String, env: ToolEnv): String {
+        val ctx = env.ctx
+        if (from.isNotEmpty()) {
+            if (to.isEmpty()) throw RhException("Give to as well: the place to measure to.")
+            val a = target(ctx, from, null)
+            return PlaceText.way(if (a.name == PlaceText.POINT) "there" else a.name, a.spot, target(ctx, to, a.spot))
+        }
+        val (f, precise, late) = fix(env)
+        env.progress("Looking up the address")
+        val here = PlaceText.here(f, Position.place(ctx, f.spot), precise, late, ZonedDateTime.now())
+        if (to.isEmpty()) return here
+        // The position is already there, so a place that is not found must not lose it.
+        return (try { PlaceText.way("", f.spot, target(ctx, to, f.spot), f.within) } catch (e: RhException) { "No distance. ${e.message}" }) + "\n" + here
+    }
+
+    internal data class Got(val at: Fix, val precise: Boolean, val late: Boolean)
+
+    internal suspend fun fix(env: ToolEnv): Got {
+        LocationAccess.ready(env.ctx, env.attended)
+        val precise = LocationAccess.precise(env.ctx)
+        if (!precise) Position.last(env.ctx, false)?.takeIf { it.ageMs <= Position.ROUGH_FRESH_MS }?.let { return Got(it, false, false) }
+        env.progress("Finding your position")
+        Position.now(env.ctx, precise)?.let { return Got(it, precise, false) }
+        return Position.last(env.ctx, precise)?.let { Got(it, precise, true) }
+            ?: throw RhException("No position after ${Position.LIMIT_MS / 1000} seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")
+    }
+
+    private suspend fun follow(to: String, metres: Double?, env: ToolEnv): String {
+        val ctx = env.ctx
+        if (to.lowercase() in setOf("stop", "end", "cancel")) return if (TripFollow.stop(ctx)) "Stopped following the trip." else "No trip was being followed."
+        if (to.isEmpty()) throw RhException("Give to: the place the user is going to.")
+        LocationAccess.ready(ctx, env.attended)
+        if (!LocationAccess.ensure(ctx, Need.Precise, env.attended)) throw RhException(LocationAccess.APPROXIMATE)
+        if (!LocationAccess.ensure(ctx, Need.Notices, env.attended)) throw RhException(LocationAccess.NO_NOTICES)
+        env.progress("Finding your position")
+        // A trip can start indoors: then the distance comes with the first position on the way.
+        val at = Position.now(ctx, precise = true)
+        return TripFollow.start(target(ctx, to, (at ?: Position.last(ctx, precise = true))?.spot), metres ?: TripFollow.NEAR_M, at, env)
+    }
+
+    private suspend fun maps(to: String, by: String, search: String, env: ToolEnv): String {
+        if (to.isEmpty() && search.isEmpty()) throw RhException("Give to, or search.")
+        if (to.isEmpty()) return PhoneStart.open(env.ctx, pick(env.ctx, listOf(geo(search))), "look for $search on the map", "Opened the maps app with a search for $search near the user. You do not see what it shows.")
+        val way = MapLinks.directions(to, by)
+        val ways = listOf(Intent(Intent.ACTION_VIEW, Uri.parse(way)).setPackage(MapLinks.GOOGLE), Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.navigation(to, by))))
+        val i = pick(env.ctx, ways + geo(to))
+        return PhoneStart.open(env.ctx, i, "open the way to $to", if (i.data?.scheme == "geo") "Opened the maps app at $to. The user still has to tap Directions there." else "Opened the maps app with the way to $to. You do not see the route.")
+    }
+
+    private fun geo(q: String) = Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.geo(q)))
+
+    /** The first one an app on this phone can open. */
+    private fun pick(ctx: Context, l: List<Intent>): Intent = l.firstOrNull { it.resolveActivity(ctx.packageManager) != null }
+        ?: throw RhException("There is no maps app on this phone. Give the address and, if it helps, offer to open a map page in the browser with open_url.")
+}
+
+/** Addresses other apps understand. None holds where the user is: the maps app knows that itself. */
+object MapLinks {
+    const val GOOGLE = "com.google.android.apps.maps"
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+    private fun mode(by: String): Pair<String, String>? = when (by.lowercase()) {
+        "walk", "walking", "foot", "on foot" -> "walking" to "w"
+        "bike", "bicycle", "bicycling", "cycling" -> "bicycling" to "b"
+        "transit", "bus", "train", "public transport" -> "transit" to ""
+        "drive", "driving", "car" -> "driving" to "d"
+        else -> null
+    }
+
+    /** Google Maps: the route first, not yet the navigation. */
+    fun directions(to: String, by: String) = "https://www.google.com/maps/dir/?api=1&destination=${enc(to)}" + mode(by)?.let { "&travelmode=${it.first}" }.orEmpty()
+    /** Other maps apps know this one, without public transport. */
+    fun navigation(to: String, by: String) = "google.navigation:q=${enc(to)}" + mode(by)?.second?.takeIf { it.isNotEmpty() }?.let { "&mode=$it" }.orEmpty()
+    fun geo(q: String) = "geo:0,0?q=${enc(q)}"
+}

@@ -13,6 +13,8 @@ data class Caps(
     val stt: Boolean = true,
     val tts: Boolean = true,
     val vision: Boolean = true,
+    /** False when no list and no photo has told yet whether the chat model reads images. [vision] is true then, and nothing claims that it can. */
+    val visionKnown: Boolean = true,
     /** web_fetch, delegate and research need a model that can call tools. */
     val research: Boolean = true,
     /** Cards (ui_show), the Search and Phone modes and Research all ride on a model that may call tools. */
@@ -43,13 +45,15 @@ data class Caps(
         fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value): Caps {
             val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = Jobs.use(s, ModelJob.Stt, lists) != null,
                 tts = Jobs.use(s, ModelJob.Tts, lists) != null, decision = Jobs.use(s, ModelJob.Decisions, lists) != null)
-            val models = lists[s.pick(ModelJob.Chat).server]?.models.orEmpty()
-            if (models.isEmpty()) return jobs
-            val main = s.chatModel
+            val list = lists[s.pick(ModelJob.Chat).server]
+            val models = list?.models.orEmpty()
+            val sees = Router.vision(s.chatModel, list)
+            if (models.isEmpty()) return jobs.copy(vision = sees != Tri.No)
             return jobs.copy(
                 research = models.any { Router.mayTool(it) },
                 tools = models.any { Router.mayTool(it) },
-                vision = Router.vision(main) != Tri.No || models.any { it.id == "vision" && it.modality == "text" },
+                vision = sees != Tri.No || models.any { it.id == "vision" && it.modality == "text" },
+                visionKnown = sees != Tri.Unknown || list?.roundhouse != false,
                 drafting = models.any { Router.mayTool(it) },
                 skills = models.any { Router.mayTool(it) },
                 email = models.any { Router.mayTool(it) },

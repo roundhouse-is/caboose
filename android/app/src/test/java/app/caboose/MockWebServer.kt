@@ -1,0 +1,43 @@
+package app.caboose
+
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.QueueDispatcher
+import okhttp3.mockwebserver.RecordedRequest
+import java.io.Closeable
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * OkHttp's mock server for a machine where another program sends `GET /` to every new port. Such a request gets a 404: it
+ * takes no queued answer and is not counted or recorded. So a test that asks for a page gives it a path of its own.
+ * A request with no answer left gets a 500 at once, because the chat client waits for an answer without a limit.
+ */
+class MockWebServer : Closeable {
+    private val server = okhttp3.mockwebserver.MockWebServer()
+    private val asked = LinkedBlockingQueue<RecordedRequest>()
+    private val count = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile var dispatcher: Dispatcher = QueueDispatcher().apply { setFailFast(MockResponse().setResponseCode(500).setBody("The test has no answer left.")) }
+    val requestCount get() = count.get()
+
+    init {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method == "GET" && request.path == "/") return MockResponse().setResponseCode(404)
+                count.incrementAndGet(); asked += request
+                return dispatcher.dispatch(request)
+            }
+            override fun peek() = dispatcher.peek()
+            override fun shutdown() = dispatcher.shutdown()
+        }
+    }
+
+    fun start() = server.start()
+    fun url(path: String) = server.url(path)
+    fun enqueue(response: MockResponse) = (dispatcher as QueueDispatcher).enqueueResponse(response.clone())
+    fun takeRequest(): RecordedRequest = takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("The app sent no request.")
+    fun takeRequest(timeout: Long, unit: TimeUnit): RecordedRequest? = asked.poll(timeout, unit)
+    fun shutdown() = server.shutdown()
+    override fun close() = shutdown()
+}

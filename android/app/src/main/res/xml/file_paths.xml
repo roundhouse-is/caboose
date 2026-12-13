@@ -3,5 +3,6 @@
     <files-path name="media" path="media/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="temp" path="temp/" />
+    <cache-path name="out" path="out/" />
     <cache-path name="skills" path="skills/" />
 </paths>

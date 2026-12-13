@@ -29,32 +29,41 @@ import kotlinx.coroutines.launch
 @Composable
 private fun tone(t: LampTone): Color = when (t) { LampTone.Green -> C.green; LampTone.Amber -> C.amber; LampTone.Red -> C.accent; LampTone.Grey -> C.text3 }
 
-/** The mail row in Connections. [onOpen] opens the account, [onAdd] the connect flow. Callers show it only when Caps.email is true. */
+/** The mail rows in Connections: an offer to add one, one row named "Mail", or a row for each address. Callers show it only when Caps.email is true. */
 @Composable
-fun MailRow(onAdd: () -> Unit, onOpen: () -> Unit) {
+fun MailRows(onAdd: () -> Unit, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
-    val core = remember { MailHub.get(ctx) }
-    val prefs by core.store.flow.collectAsStateWithLifecycle()
-    val state = core.state()
-    if (state == null) {
+    val all by remember { MailHub.accounts(ctx) }.flow.collectAsStateWithLifecycle()
+    if (all.isEmpty()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onAdd).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.text3, 10.dp)
             Column(Modifier.weight(1f)) { Text("Mail", style = T.monoB, color = C.text); Text("Codes, reminders and alerts from your mailbox. It asks before it sends.", style = T.small.copy(fontSize = 13.sp), color = C.text2) }
             TextAction("Add mail", onClick = onAdd)
         }
-    } else {
-        val a = core.auth.get()
-        val v = MailLogic.rowView(state, a?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "Mail, ${v.tag.lowercase()}, ${v.line}" },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
-            Column(Modifier.weight(1f)) {
-                Text("Mail", style = T.monoB, color = C.text)
-                Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
-            }
-            Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
+        Rule()
+        return
+    }
+    all.forEach { c -> key(c.id) { MailRow(c, several = all.size > 1) { onOpen(c.id) } } }
+    TextAction("Add another mail account", onClick = onAdd)
+}
+
+@Composable
+private fun MailRow(core: MailCore, several: Boolean, onOpen: () -> Unit) {
+    val prefs by core.store.flow.collectAsStateWithLifecycle()
+    val state = core.state() ?: return
+    val a = core.auth.who()
+    val v = MailLogic.rowView(state, a?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
+    val name = MailLogic.name(a?.address.orEmpty(), several)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$name, ${v.tag.lowercase()}, ${v.line}" },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = T.monoB, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // "Other" says nothing beside an address.
+            if (!several || a != null && a.provider != "Other") Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
         }
+        Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
     }
     Rule()
 }
@@ -66,17 +75,23 @@ private sealed interface Step {
     data class OAuth(val provider: OAuthProvider) : Step
     data object Working : Step
     data class Fault(val line: String) : Step
-    data object Perms : Step
+    data class Perms(val account: String) : Step
 }
 
-/** Add mail in four steps: address, sign-in, check, three switches. Send is off until the user turns it on. */
+/**
+ * Add mail in four steps: address, sign-in, check, three switches. Send is off until the user turns it on.
+ * With [account] it signs in again for that one, and the address is fixed, because its rules belong to that mailbox.
+ * [onClose] gets the account to show next, blank for none.
+ */
 @Composable
-fun MailAddScreen(onClose: () -> Unit) {
+fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     val ctx = LocalContext.current
-    val core = remember { MailHub.get(ctx) }
+    val accounts = remember { MailHub.accounts(ctx) }
+    val again = remember { accounts.get(account) }
+    val old = remember { again?.auth?.who() }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
-    var address by remember { mutableStateOf(core.auth.get()?.address.orEmpty()) }
+    var address by remember { mutableStateOf(old?.address.orEmpty()) }
     var secret by remember { mutableStateOf("") }
     var step by remember { mutableStateOf<Step>(Step.Address) }
     var imapHost by remember { mutableStateOf("") }
@@ -84,30 +99,37 @@ fun MailAddScreen(onClose: () -> Unit) {
     var smtpHost by remember { mutableStateOf("") }
     var smtpPort by remember { mutableStateOf("465") }
     var user by remember { mutableStateOf("") }
-    BackHandler(onBack = onClose)
+    // Once saved, leaving shows the new account instead of nothing.
+    val leave = { onClose((step as? Step.Perms)?.account ?: account) }
+    BackHandler(onBack = leave)
     val route = MailLogic.route(address)
+    val there = if (route == AddressRoute.Invalid) null else accounts.find(address)?.takeIf { it.id != account }
 
     fun connect(a: MailAccount) {
         step = Step.Working
         scope.launch {
             try {
                 val n = MailHub.verify(a)
-                if (core.state() == null) core.connect(a) else core.reauth(a, System.currentTimeMillis())
-                core.store.update { it.copy(inbox = n, checkedAt = System.currentTimeMillis()) }
-                MailWatch.schedule(ctx)
-                step = Step.Perms
+                val now = System.currentTimeMillis()
+                val core = accounts.save(a, account, now)
+                core.store.update { it.copy(inbox = n, checkedAt = now) }
+                MailHub.sync(ctx)
+                step = Step.Perms(core.id)
             } catch (e: MailException) { step = Step.Fault(e.message.orEmpty()) }
         }
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Add mail", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
+        ScreenBar(if (again == null) "Add mail" else "Sign in to mail", leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = step) {
                 Step.Address -> {
-                    Text("Let Caboose read your mail for codes, reminders and alerts. It asks before it sends.", style = T.body, color = C.text)
-                    Field(address, "you@example.com", mono = true) { address = it.trim() }
-                    when (val r = route) {
+                    Text("Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
+                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true) { address = it.trim() }
+                    if (there != null) {
+                        Text("${there.address} is already added.", style = T.body, color = C.text)
+                        PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
+                    } else when (val r = route) {
                         is AddressRoute.Known -> {
                             if (r.provider.name == "Gmail") PrimaryButton("Sign in with Google", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }
                             if (r.provider.name == "Gmail") OutlineButton("Use an app password instead", Modifier.fillMaxWidth()) { step = Step.Password(r.provider) }
@@ -117,10 +139,15 @@ fun MailAddScreen(onClose: () -> Unit) {
                         AddressRoute.Other -> OutlineButton("Sign in with Microsoft (work or school)", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
                         else -> {}
                     }
-                    if (route != AddressRoute.Invalid) OutlineButton("Other mail server", Modifier.fillMaxWidth()) { user = address; imapHost = "imap." + address.substringAfter('@'); smtpHost = "smtp." + address.substringAfter('@'); step = Step.Other }
-                    Text("Mail text goes only to your own server.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                    if (route != AddressRoute.Invalid && there == null) OutlineButton("Other mail server", Modifier.fillMaxWidth()) {
+                        val known = old?.takeIf { it.kind == AccountKind.imap_password }
+                        user = known?.username ?: address
+                        imapHost = known?.imapHost ?: ("imap." + address.substringAfter('@')); smtpHost = known?.smtpHost ?: ("smtp." + address.substringAfter('@'))
+                        if (known != null) { imapPort = known.imapPort.toString(); smtpPort = known.smtpPort.toString() }
+                        step = Step.Other
+                    }
                 }
-                is Step.OAuth -> MailOAuthStep(st.provider, address, onBack = { step = Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms })
+                is Step.OAuth -> MailOAuthStep(st.provider, address, again, onBack = { step = Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms(it) })
                 is Step.Password -> {
                     val gmail = st.provider.name == "Gmail"
                     Display(st.provider.name, 24)
@@ -159,7 +186,10 @@ fun MailAddScreen(onClose: () -> Unit) {
                     Text(st.line, style = T.body, color = C.text)
                     PrimaryButton("Try again", Modifier.fillMaxWidth()) { step = Step.Address }
                 }
-                Step.Perms -> { MailPermissions(core, ctx); PrimaryButton("Done", Modifier.fillMaxWidth(), onClick = onClose) }
+                is Step.Perms -> accounts.get(st.account)?.let { core ->
+                    accounts.nameOf(core.id)?.let { Text(it, style = T.mono, color = C.text3) }
+                    MailPermissions(core, ctx); PrimaryButton("Done", Modifier.fillMaxWidth(), onClick = leave)
+                }
             }
         }
     }
@@ -172,7 +202,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
     val p by core.store.flow.collectAsStateWithLifecycle()
     var note by remember { mutableStateOf("") }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) MailIdle.apply(ctx) else { core.store.update { it.copy(watchContinuously = false) }; note = "Caboose cannot show the notification, so it will not watch continuously. Allow notifications to use it." }
+        if (granted) MailHub.sync(ctx) else { core.store.update { it.copy(watchContinuously = false) }; note = "Caboose cannot show the notification, so it will not watch continuously. Allow notifications to use it." }
     }
     Display("What Caboose may do", 24)
     @Composable fun row(title: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) {
@@ -182,48 +212,46 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
     row("Read and search", "Codes, rules, digests", p.read) { v -> core.store.update { it.copy(read = v) } }
     row("Watch for new mail", "About every 15 minutes", p.watch) { v ->
         core.store.update { it.copy(watch = v, watchContinuously = it.watchContinuously && v) }
-        if (v) MailWatch.schedule(ctx) else { MailWatch.cancel(ctx); MailIdle.stop(ctx) }
+        MailHub.sync(ctx)
     }
     row("Send", MailLogic.sendLine(send.toolPerm["email_send"] ?: "ask", send.autoMode, p.askMailRecipients), p.send) { v ->
-        val a = core.auth.get()
+        val a = core.auth.who()
         val op = a?.takeIf { it.kind == AccountKind.imap_oauth }?.let { OAuthProvider.of(it.oauth) }
         // Microsoft grants sending as its own scope, so turning it on later means one more sign-in.
-        if (v && a != null && op != null && !MailOAuth.covers(op, a.scope, true)) note = MailSignIn.begin(ctx, op, a.address, true) ?: "Finish the sign-in in the browser to allow sending."
+        if (v && a != null && op != null && !MailOAuth.covers(op, a.scope, true)) note = MailSignIn.begin(ctx, op, a.address, true, core.id) ?: "Finish the sign-in in the browser to allow sending."
         else core.store.update { it.copy(send = v) }
     }
     if (detail) {
         row("Watch continuously", "Keeps a connection open to see new mail at once. A notification stays while it runs, and it uses more battery.", p.watchContinuously && p.watch) { v ->
             core.store.update { it.copy(watchContinuously = v && it.watch) }
             note = ""
-            when (if (v) MailIdle.plan(ctx) else IdleMachine.Plan.Stop) {
-                IdleMachine.Plan.Run -> MailIdle.apply(ctx)
-                IdleMachine.Plan.NeedsPermission -> ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                else -> MailIdle.stop(ctx)
-            }
+            if (v && MailIdle.plan(ctx, core) == IdleMachine.Plan.NeedsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else MailHub.sync(ctx)
         }
     }
     if (note.isNotBlank()) Text(note, style = T.small.copy(fontSize = 12.5.sp), color = C.accentText)
 }
 
 @Composable
-fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
+fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: () -> Unit) {
     val ctx = LocalContext.current
-    val core = remember { MailHub.get(ctx) }
+    val accounts = remember { MailHub.accounts(ctx) }
+    val several = accounts.flow.collectAsStateWithLifecycle().value.size > 1
+    val core = remember { accounts.get(account) } ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val scope = rememberCoroutineScope()
     val p by core.store.flow.collectAsStateWithLifecycle()
     val s by app.settings.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
     val state = core.state() ?: run { LaunchedEffect(Unit) { onBack() }; return }
-    val a = core.auth.get()
+    val a = core.auth.who()
     val v = MailLogic.rowView(state, a?.label ?: "Mail", p.checkedAt, System.currentTimeMillis())
     BackHandler(onBack = onBack)
-    LaunchedEffect(Unit) { if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(ctx) } }
+    LaunchedEffect(Unit) { if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core) } }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Mail", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             CabooseSwitch(state != MailState.Disabled, "Mail on") { on ->
-                if (on) { core.setState(MailState.Connected, System.currentTimeMillis()); MailWatch.schedule(ctx); scope.launch { runCatching { MailHub.check(ctx) } } }
-                else { core.setState(MailState.Disabled, System.currentTimeMillis()); MailWatch.cancel(ctx); MailIdle.stop(ctx) }
+                if (on) { core.setState(MailState.Connected, System.currentTimeMillis()); MailHub.sync(ctx); scope.launch { runCatching { MailHub.check(core) } } }
+                else { core.setState(MailState.Disabled, System.currentTimeMillis()); MailHub.sync(ctx) }
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -233,8 +261,8 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
             }
             Text(a?.address.orEmpty(), style = T.mono, color = C.text3)
             when (v.action) {
-                "Replace password", "Sign in" -> TextAction(v.action) { MailSignIn.reset(); onAdd() }
-                "Retry" -> TextAction("Retry") { scope.launch { runCatching { MailHub.check(ctx) } } }
+                "Replace password", "Sign in" -> TextAction(v.action) { MailSignIn.reset(); onSignIn() }
+                "Retry" -> TextAction("Retry") { scope.launch { runCatching { MailHub.check(core) } } }
                 "Learn more" -> TextAction("Learn more") { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 else -> {}
             }
@@ -245,12 +273,12 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
             if (oauthProvider != null) {
                 if (state == MailState.NeedsSignIn && p.signInNote.isNotBlank()) Text(p.signInNote, style = T.small, color = C.amberText)
                 Stencil("Sign-in client", modifier = Modifier.padding(top = 12.dp))
-                OAuthClientFields(oauthProvider, core)
+                AccountClientFields(oauthProvider, core)
             }
 
-            val tools = MailTools.offered(p)
+            val tools = MailTools.offered(listOf(p))
             if (tools.isNotEmpty()) {
-                Stencil("Approvals", modifier = Modifier.padding(top = 12.dp))
+                Stencil(if (several) "Approvals, all mail accounts" else "Approvals", modifier = Modifier.padding(top = 12.dp))
                 tools.forEach { t ->
                     val perm = s.toolPerm[t.name] ?: t.defaultPerm
                     val on = s.toolOn[t.name] ?: true
@@ -296,7 +324,7 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
         }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = C.surface,
-        title = { Text("Remove this mail account, its rules and reminders from this phone? Nothing in the mailbox is touched.", style = T.bold, color = C.text) },
-        confirmButton = { TextAction("Remove", C.accentText) { confirm = false; MailWatch.cancel(ctx); MailIdle.stop(ctx); core.remove(); onBack() } },
+        title = { Text("Remove ${if (several) core.address.ifBlank { "this mail account" } else "this mail account"}, its rules and reminders from this phone? Nothing in the mailbox is touched.", style = T.bold, color = C.text) },
+        confirmButton = { TextAction("Remove", C.accentText) { confirm = false; MailHub.remove(ctx, core.id); onBack() } },
         dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
 }

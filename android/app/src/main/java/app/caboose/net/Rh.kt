@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -32,7 +31,11 @@ import kotlin.coroutines.resumeWithException
 
 val Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true }
 
-class RhException(message: String, val code: Int = 0) : IOException(message)
+/** [said] is what the server wrote, also when [message] puts it in plainer words. */
+open class RhException(message: String, val code: Int = 0, val said: String = message) : IOException(message)
+
+/** [model] was sent a photo and the server said that it takes none. */
+class PhotoRefused(val model: String, code: Int) : RhException("This model could not read the photo.", code)
 
 /** The gateway could not be reached and nothing of an answer came back, so it is safe to send the request again later. [server] is its id. */
 class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause)
@@ -42,24 +45,6 @@ class CutOff(message: String, cause: Throwable? = null) : IOException(message, c
 
 /** Set on a request once it has a connection. */
 private class Connected { @Volatile var yes = false }
-
-@Serializable
-data class RhModel(
-    val id: String, val modality: String, val name: String, val alias: Boolean,
-    /** Usable prompt window in tokens, 0 when the gateway does not say. */
-    val ctx: Int = 0,
-    /** true / false when the model lists its parameters, null for aliases that do not. */
-    val tools: Boolean? = null,
-    val vision: Boolean = false,
-    val local: Boolean? = null,
-    val reasoning: Boolean = false,
-    /** An alias that fans out to a pool of models; its caps are the gateway's promise, not a fact about one model. */
-    val pool: Boolean = false,
-    /** The gateway flags it as a decision model (System One wire), not a chat model. */
-    val decision: Boolean = false,
-    /** An image model that takes a seed, so several takes of one prompt are sure to differ. */
-    val seed: Boolean = false,
-)
 
 /** What one look at an address found. */
 sealed interface Checked {
@@ -80,53 +65,14 @@ sealed interface Checked {
 sealed interface ChatEvent {
     data class Delta(val text: String) : ChatEvent
     data class Reasoning(val text: String) : ChatEvent
+    /** All text of this answer so far was thinking. See [Thinking]. */
+    data object Unsaid : ChatEvent
     data class Calls(val calls: List<ToolCall>) : ChatEvent
     data class Done(val finish: String?, val model: String?) : ChatEvent
     /** Prompt size, how much of it the engine served from its prefix cache, and tokens generated. */
     data class Usage(val prompt: Int, val cached: Int, val completion: Int) : ChatEvent
 }
 data class ToolCall(val id: String, val name: String, val args: String)
-
-/** Parses a gateway `/v1/models` body. Pure, so the payload shape can be pinned by a fixture. */
-fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw RhException("That is not a model list.")
-
-/** The same, with how much the list says. Null when the body is no model list, as when a web page answers. */
-fun parseList(body: String): SavedList? {
-    val data = (runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
-    val rows = data.mapNotNull { it as? JsonObject }
-    val models = rows.mapNotNull(::parseModel)
-    if (models.isEmpty() && data.isNotEmpty()) return null
-    return SavedList(models, if (models.isNotEmpty() && rows.none { it.text("modality") != null }) ListState.Names else ListState.Full,
-        roundhouse = rows.isEmpty() || rows.any { it["roundhouse"] is JsonObject || it.text("owned_by").orEmpty().startsWith("roundhouse") })
-}
-
-private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
-private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
-private fun JsonObject.texts(k: String) = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-
-private fun parseModel(o: JsonObject): RhModel? {
-    val id = o.text("id") ?: return null
-    val params = o.texts("supported_parameters")
-    val rhx = o["roundhouse"] as? JsonObject
-    val decision = ((rhx?.get("caps") as? JsonObject)?.get("decision") as? JsonPrimitive)?.booleanOrNull == true
-    return RhModel(
-        id = id,
-        // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
-        modality = o.text("modality") ?: if (decision) ModelJob.Decisions.kind else "text",
-        name = o.text("name") ?: id,
-        alias = o.text("owned_by") == "roundhouse-alias",
-        // A pool alias reports its largest member; what every member can take is context_min.
-        ctx = rhx?.int("context_min") ?: o.int("context_length") ?: o.int("context_window") ?: 0,
-        pool = (rhx?.get("target") as? JsonObject)?.text("kind") == "pool",
-        // An alias that lists only encoding_format says nothing about tools: unknown, not no.
-        tools = when { params == null || params.all { it == "encoding_format" } -> null; else -> "tools" in params },
-        vision = "image" in (o["architecture"] as? JsonObject)?.texts("input_modalities").orEmpty(),
-        local = rhx?.text("runs")?.let { it == "local" },
-        reasoning = o["reasoning"] != null,
-        decision = decision,
-        seed = params?.contains("seed") == true,
-    )
-}
 
 object Http {
     val client: OkHttpClient = OkHttpClient.Builder()
@@ -183,7 +129,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private fun req(job: ModelJob) = req(sv.path(job))
     private fun req(path: String) = Request.Builder().also { b ->
-        if (sv.needsKey) throw RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
+        if (sv.needsKey) throw sv.service?.let { ServiceFault(ServiceFault.Why.SignedOut, sv.id, if (it == Service.OpenRouter) "Sign in to ${it.name} again. Your chats are safe, and your message is kept." else "${it.name} needs its key again. Your message is kept.", 401, "") } ?: RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         if (sv.key.isNotBlank()) b.header("Authorization", "Bearer ${sv.key}")
     }.own("intent", "interactive")
@@ -200,21 +146,31 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private suspend fun fail(r: Response): Nothing {
         val body = withContext(Dispatchers.IO) { r.body?.string().orEmpty() }
-        val msg = runCatching { Json.parseToJsonElement(body).jsonObject["error"]?.let(::errorText) }.getOrNull() ?: body.take(200)
-        throw refusal(r.code, msg)
+        val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
+        throw refused(r.code, error, error?.let(::errorText) ?: body.take(200))
     }
 
-    private fun errorText(e: JsonElement): String = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: (e as? JsonPrimitive)?.contentOrNull ?: e.toString()
+    /** A known service has reasons of its own. */
+    private suspend fun refused(code: Int, error: JsonElement?, msg: String): RhException =
+        sv.service?.let { ServiceFault.of(it, sv.id, code, error, msg) { OpenRouter.account(Http.fresh, sv.url, sv.key) } } ?: refusal(code, msg)
+
+    /** A text, an object with a message, or the list of them that FastAPI servers send. */
+    private fun errorText(e: JsonElement): String = when (e) {
+        is JsonArray -> e.joinToString(" ", transform = ::errorText)
+        is JsonObject -> ((e["message"] ?: e["msg"]) as? JsonPrimitive)?.contentOrNull ?: e.toString()
+        is JsonPrimitive -> e.contentOrNull ?: e.toString()
+    }
 
     private fun refusal(code: Int, msg: String) = RhException(when (code) {
         401, 403 -> "$The refused this key. Check it in Settings."
+        402 -> "You are out of credit on ${if (named) the else "this server"}." + if (msg.isBlank()) "" else " It said: $msg"
         404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
         429 -> "Rate limit or budget reached for this key."
         else -> msg.ifBlank { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
-    }, code)
+    }, code, msg)
 
     suspend fun models(): List<RhModel> {
-        val r = Http.fresh.newCall(req("/v1/models").get().build()).await()
+        val r = Http.fresh.newCall(req(sv.listPath).get().build()).await()
         r.reading {
             if (!it.isSuccessful) fail(it)
             return parseModels(withContext(Dispatchers.IO) { it.body!!.string() })
@@ -223,18 +179,24 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. */
     suspend fun look(): Checked = try {
-        Http.fresh.newCall(req("/v1/models").get().build()).await().reading { r ->
+        Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
                 r.code == 401 || r.code == 403 -> if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused
                 r.code == 404 || r.code == 405 -> Checked.NoList
+                // Google says this about a key it does not know.
+                r.code == 400 && withContext(Dispatchers.IO) { r.body!!.string() }.contains("API key not valid", true) -> Checked.Refused
                 !r.isSuccessful -> Checked.Trouble(r.code)
                 else -> parseList(withContext(Dispatchers.IO) { r.body!!.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(it) } ?: Checked.NotAServer
             }
-        }
+        }.let { if (it is Checked.Listed && sv.service?.openList == true && !keyGood()) (if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused) else it }
     } catch (e: CancellationException) { throw e
     } catch (e: java.net.UnknownHostException) { Checked.NoName
     } catch (e: RhException) { Checked.BadAddress
     } catch (e: Exception) { currentCoroutineContext().ensureActive(); Checked.NoAnswer }
+
+    /** For a service whose list says nothing about the key. It asks for what costs nothing: the account at OpenRouter, elsewhere an answer from no model at all. Only a clear no counts. */
+    private suspend fun keyGood(): Boolean = sv.key.isNotBlank() && if (sv.service == Service.OpenRouter) !OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut
+        else Http.fresh.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code != 401 }
 
     /**
      * The smallest real request of [job], sent only when a person asks for it. Null when it worked, else why not. An image costs one picture.
@@ -293,9 +255,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         toolChoice: String,
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
+        val marks = CacheMarks.wanted(sv.service, model)
         val body = buildJsonObject {
             put("model", model)
-            put("messages", messages)
+            put("messages", if (marks) CacheMarks.mark(messages) else messages)
+            if (marks && CacheMarks.rounds(messages)) put("cache_control", CacheMarks.EPHEMERAL)
             put("stream", true)
             put("stream_options", buildJsonObject { put("include_usage", true) })
             if (maxTokens != null) put("max_tokens", maxTokens)
@@ -322,10 +286,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             val acc = linkedMapOf<Int, Triple<String, StringBuilder, StringBuilder>>()
             var finish: String? = null
             var whole = false
+            // llama.cpp may say which file on the server it is, and not what it is called.
+            val file = Regex("^(/|~|[A-Za-z]:\\\\)")
+            val think = Thinking()
             var served: String? = r.header("x-roundhouse-served-model")
             while (true) {
                 val line = try { withContext(Dispatchers.IO) { src.readUtf8Line() } }
-                    catch (e: IOException) { throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
+                    catch (e: IOException) { think.end(false).forEach { onEvent(it) }; throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
                 heard()
                 if (line == null) break
                 if (!line.startsWith("data:")) continue
@@ -333,9 +300,10 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 if (data == "[DONE]") { whole = true; break }
                 val o = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
                 // Once the answer has begun, a fault can only come as a chunk of it.
-                o["error"]?.takeIf { it !is JsonNull }?.let { e -> throw refusal((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, errorText(e)) }
-                o["model"]?.jsonPrimitive?.contentOrNull?.let { served = it }
+                o["error"]?.takeIf { it !is JsonNull }?.let { e -> throw refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e)) }
+                o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
                 (o["usage"] as? JsonObject)?.let { u ->
+                    currentCoroutineContext()[CostMeter]?.add(u)
                     val pt = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
                     val ct = (u["prompt_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull ?: 0
                     onEvent(ChatEvent.Usage(pt, ct, u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0))
@@ -347,8 +315,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 val ch = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
                 ch["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finish = it }
                 val d = ch["delta"]?.jsonObject ?: continue
-                d["reasoning_content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { onEvent(ChatEvent.Reasoning(it)) }
-                d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { onEvent(ChatEvent.Delta(it)) }
+                sequenceOf("reasoning_content", "reasoning").mapNotNull { (d[it] as? JsonPrimitive)?.contentOrNull }.firstOrNull { it.isNotEmpty() }?.let { onEvent(ChatEvent.Reasoning(it)) }
+                d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
                 d["tool_calls"]?.jsonArray?.forEach { tc ->
                     val t = tc.jsonObject
                     val idx = t["index"]?.jsonPrimitive?.intOrNull ?: 0
@@ -360,6 +328,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                     acc[idx] = Triple(id, cur.second, cur.third)
                 }
             }
+            think.end(acc.isEmpty() && finish != "length" && (whole || finish != null)).forEach { onEvent(it) }
             if (!whole && finish == null) throw CutOff("The connection to $the was lost.")
             if (acc.isNotEmpty()) {
                 onEvent(ChatEvent.Calls(acc.entries.sortedBy { it.key }.map { (i, v) ->
@@ -402,11 +371,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */
     suspend fun reachable(): Boolean {
         val conn = Connected()
-        return try { Http.fresh.newCall(req("/v1/models").tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
+        return try { Http.fresh.newCall(req(sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
     }
 
     suspend fun image(model: String, prompt: String, size: String = "1024x1024", seed: Long? = null): ByteArray {
-        val body = buildJsonObject { put("model", model); put("prompt", prompt); put("size", size); put("n", 1); put("response_format", "b64_json"); if (seed != null) put("seed", seed) }
+        val body = buildJsonObject { put("model", model); put("prompt", prompt); /* Which sizes OpenRouter takes depends on the model, and it answers with the picture itself. */ if (sv.service != Service.OpenRouter) { put("size", size); put("n", 1); put("response_format", "b64_json") }; if (seed != null) put("seed", seed) }
         val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Images).post(body.toString().toRequestBody("application/json".toMediaType()))) { picture(it) }
     }
@@ -414,6 +383,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun picture(r: Response): ByteArray {
         if (!r.isSuccessful) fail(r)
         val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(r.body!!.string()).jsonObject }
+        currentCoroutineContext()[CostMeter]?.add(j["usage"] as? JsonObject)
         val b64 = j["data"]!!.jsonArray[0].jsonObject["b64_json"]!!.jsonPrimitive.content
         return java.util.Base64.getMimeDecoder().decode(b64)
     }
@@ -423,10 +393,17 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** Changes [image] as [words] say. The size is left out, so the server keeps the shape of the picture. */
     suspend fun edit(model: String, image: ByteArray, words: String, seed: Long? = null): ByteArray {
         val (name, mime) = if (image.size > 1 && image[0] == 0xFF.toByte() && image[1] == 0xD8.toByte()) "image.jpg" to "image/jpeg" else "image.png" to "image/png"
+        val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
+        if (sv.service == Service.OpenRouter) {
+            val body = buildJsonObject {
+                put("model", model); put("prompt", words); if (seed != null) put("seed", seed)
+                putJsonArray("input_references") { addJsonObject { put("type", "image_url"); putJsonObject("image_url") { put("url", "data:$mime;base64," + java.util.Base64.getEncoder().encodeToString(image)) } } }
+            }
+            return send(c, req(sv.edits).post(body.toString().toRequestBody("application/json".toMediaType()))) { picture(it) }
+        }
         val form = editForm(model).addFormDataPart("prompt", words).addFormDataPart("n", "1").addFormDataPart("response_format", "b64_json")
             .apply { if (seed != null) addFormDataPart("seed", "$seed") }
             .addFormDataPart("image", name, image.toRequestBody(mime.toMediaType())).build()
-        val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         return send(c, req(sv.edits).post(form)) { picture(it) }
     }
 
@@ -450,25 +427,22 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** Returns 16-bit mono PCM and its sample rate. */
     suspend fun speech(text: String, model: String, voice: String): Pair<ByteArray, Int> {
-        val body = buildJsonObject { put("model", model); put("input", text); put("voice", voice); put("response_format", "pcm") }
+        // At OpenRouter every model has voices of its own, and not every model says which.
+        val by = if (sv.service == Service.OpenRouter) voicesOf(model).let { if (voice in it) voice else it.firstOrNull() } else voice
+        val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm") }
         val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))) {
             if (!it.isSuccessful) fail(it)
-            val rate = it.header("x-roundhouse-sample-rate")?.toIntOrNull() ?: 24000
+            val rate = it.header("x-roundhouse-sample-rate")?.toIntOrNull() ?: Regex("rate=(\\d+)").find(it.header("Content-Type").orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 24000
             val bytes = withContext(Dispatchers.IO) { it.body!!.bytes() }
             bytes to rate
         }
     }
 
-    suspend fun voices(): List<String> = runCatching {
-        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading {
-            if (!it.isSuccessful) return emptyList()
-            val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body!!.string()) }
-            val arr = (j as? JsonObject)?.get("voices") ?: (j as? JsonObject)?.get("data") ?: j
-            (arr as? JsonArray)?.mapNotNull { e ->
-                (e as? JsonPrimitive)?.contentOrNull ?: (e as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
-                    ?: (e as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
-            } ?: emptyList()
-        }
-    }.getOrDefault(emptyList())
+    private fun voicesOf(model: String) = Catalog.lists.value[sv.id]?.models?.firstOrNull { it.id == model }?.voices.orEmpty()
+
+    /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
+    suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null) voicesOf(model).map { Voice(it) } else try {
+        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body!!.string() }) else emptyList() }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 }
