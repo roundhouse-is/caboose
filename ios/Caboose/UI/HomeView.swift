@@ -98,6 +98,7 @@ struct HomeView: View {
             NumberedStep(number: 2, title: "Type its address") {
                 TextField("", text: $address, prompt: Text("192.168.1.20").foregroundStyle(Ink.faint)).keyboardType(.URL).submitLabel(.go).onSubmit(find).focused($typing).entry(typing).accessibilityLabel("Address of the computer")
                 Text("It is in the network settings of that computer. The iPhone must be on the same Wi-Fi. Caboose tries the usual ports.").voice(.small, Ink.soft)
+                GoesToServer()
                 if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", go: find) }
             }
             if let r = result {

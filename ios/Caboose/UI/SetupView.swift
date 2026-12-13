@@ -23,6 +23,11 @@ struct SetupView: View {
     }
 }
 
+/// Said where an address is typed. There is no page of a company that says it.
+struct GoesToServer: View {
+    var body: some View { Text("What you ask goes to this server, with your photos and what Caboose looks up for you.").voice(.small, Ink.soft) }
+}
+
 /// Address and key, checked before anything is kept.
 struct ConnectView: View {
     let kind: PowerPage
@@ -56,6 +61,7 @@ struct ConnectView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Address", Ink.soft)
                 TextField("", text: $address, prompt: prompt(roundhouse ? "https://roundhouse.example.net" : "https://server.example.net", "https://", type)).keyboardType(.URL).textContentType(.URL).submitLabel(.next).onSubmit { field = 1 }.focused($field, equals: 0).entry(field == 0).accessibilityLabel("Server address")
+                GoesToServer()
             }
             VStack(alignment: .leading, spacing: 6) {
                 Stencil(roundhouse ? "Your key" : "Key, if it needs one", Ink.soft)

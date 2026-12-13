@@ -63,7 +63,7 @@ The `full` flavor is not on Google Play. There, text of allowed notifications an
 
 The safe choice is the second row. Declaring more than needed does no harm, and a wrong "not collected" can end in a rejection.
 
-The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The pages for OpenRouter and for the known plans say what leaves the iPhone and to whom, and their button begins with "Agree". The page for an address or a computer at home does not say it.
+The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The pages for OpenRouter and for the known plans say what leaves the iPhone and to whom, and their button begins with "Agree". The pages for an address and for a computer at home say under the address what goes to that server. They have no button to agree, because the person types the address.
 
 The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to the privacy policy in Settings, which rule 5.1.1 wants [4]. The manifest says that nothing is collected. If the second row above is declared, the manifest has to say the same.
 
