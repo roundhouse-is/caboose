@@ -9,7 +9,7 @@ final class ReportUITests: ScreenTest {
         app.buttons["More"].tap()
         app.buttons["Who wrote this"].tap()
         seen("Written by stand-in-9b.")
-        app.buttons["OK"].tap()
+        app.buttons["Close"].tap()
         app.buttons["More"].tap()
         app.buttons["Report this answer"].tap()
         seen("Nothing is sent by itself.")

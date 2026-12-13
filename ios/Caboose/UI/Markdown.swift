@@ -158,10 +158,13 @@ nonisolated enum Markdown {
 
 struct MarkdownView: View {
     let text: String
+    /// A table of names with numbers can be seen as a chart. Not while the answer is still being written.
+    var charts = false
     @ScaledMetric(relativeTo: .body) private var size = 17
     @ScaledMetric(relativeTo: .body) private var indent = 22
     @State private var opening: URL?
     @State private var gone = false
+    @State private var asks = false
     @Environment(\.openURL) private var open
     @Environment(Router.self) private var router: Router?
 
@@ -173,14 +176,11 @@ struct MarkdownView: View {
         .foregroundStyle(Ink.text).textSelection(.enabled)
         // A link is never followed on sight: the whole address comes first.
         .environment(\.openURL, OpenURLAction { u in
-            if u.absoluteString.hasPrefix(PastChats.scheme) { gone = router?.open(ref: String(u.absoluteString.dropFirst(PastChats.scheme.count))) != true } else { opening = u }
+            if u.absoluteString.hasPrefix(PastChats.scheme) { gone = router?.open(ref: String(u.absoluteString.dropFirst(PastChats.scheme.count))) != true } else { opening = u; asks = true }
             return .handled
         })
-        .alert("That chat is not on this iPhone any more.", isPresented: $gone) { Button("OK") {} }
-        .alert("Open \(opening?.host() ?? "this address") in your browser?", isPresented: Binding { opening != nil } set: { if !$0 { opening = nil } }, presenting: opening) { u in
-            Button("Open") { open(u) }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text($0.absoluteString) }
+        .choices($gone, "That chat is not on this iPhone any more.")
+        .background { Color.clear.choices($asks, "Open this in your browser?", note: opening?.absoluteString) { opening.map { u in [Choice(label: "Open", icon: "safari") { open(u) }] } ?? [] } }
     }
 
     @ViewBuilder private func row(_ b: Block) -> some View {
@@ -207,6 +207,7 @@ struct MarkdownView: View {
                 }
             }
             .padding(.bottom, 6)
+            if charts, let c = CardNet.chart(cols, rows) { AsChart(chart: c) }
         }
     }
 

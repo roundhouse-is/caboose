@@ -2,6 +2,8 @@
 /// one answer. So a paragraph break goes between them. Only what is shown and stored has it: a `KeptRound` stays as it came. The cases are
 /// those of the Android app.
 nonisolated struct Said {
+    /// All that is shown so far.
+    private(set) var text = ""
     /// Whether there are words yet.
     private(set) var any = false
     /// Line ends that the words so far end with.
@@ -22,12 +24,13 @@ nonisolated struct Said {
         }
         if !t.allSatisfy(\.isWhitespace) { any = true; begun = true; ends = 0 }
         ends += t.reversed().prefix(while: \.isWhitespace).count(where: \.isNewline)
-        out += t.utf8.count
+        out += t.utf8.count; text += t
         return t
     }
 
     /// The words of this round were thinking. Returns how many bytes to take back.
     mutating func unsay() -> Int {
+        text.takeBack(out)
         defer { any = anyBefore; ends = endsBefore; out = 0; begun = false }
         return out
     }

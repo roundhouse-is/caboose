@@ -1,4 +1,5 @@
 import PhotosUI
+import SwiftData
 import SwiftUI
 
 struct ChatScreen: View {
@@ -15,10 +16,13 @@ struct ChatScreen: View {
     @FocusState private var typing: Bool
     @Environment(\.webAuthenticationSession) private var web
     @State private var signingIn = false
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
+    @Query(sort: \Waiting.typed) private var waiting: [Waiting]
 
     var body: some View {
         Group { if chat.empty { start } else { thread } }
-            .background(Ink.ground)
+            .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
             .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follows = true; withAnimation { position.scrollTo(edge: .bottom) } }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
@@ -40,10 +44,20 @@ struct ChatScreen: View {
             .sheet(isPresented: $settings) { SettingsView() }
             .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
             .onDisappear { aloud.stop() }
+            .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
+            .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
+            .modifier(WaitingRunner(chat: chat))
             .onChange(of: chat.finished) {
+                if app.settings.readAnswers, app.caps.speak, live == nil, phase == .active, let e = chat.answer { aloud.toggle(e, app); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
+    }
+
+    /// Another saved chat with messages that wait, and how many. They go out only while that one is open.
+    private var elsewhere: (Chat, Int)? {
+        let there = waiting.filter { $0.chat != nil && $0.chat != chat.chat && $0.chat != router.deleted }
+        return there.first?.chat.map { ($0, there.count) }
     }
 
     // MARK: Over the thread
@@ -52,20 +66,25 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
             if app.link == .refused { notice(Ink.red, "The server refused this key.", settings: true) }
-            else if app.link == .down { notice(Ink.red, "Cannot reach the server.", retry: true) }
+            else if app.link == .down { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
             else if let gone = app.chatModelGone { notice(Ink.amber, gone, settings: true) }
+            else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
             else if app.showsTight { room }
             else if let c = app.connections.ended, app.caps.tools { ended(c) }
+            // Without it a line that scrolls away looks cut.
+            if !chat.empty { Rule() }
         }
     }
-    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, retry: Bool = false) -> some View {
-        HStack(spacing: 10) {
-            Lamp(color: lamp)
-            Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, retry: Bool = false, open: Chat? = nil) -> some View {
+        // In large text the words need the whole line.
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+        return l {
+            HStack(spacing: 10) { Lamp(color: lamp); Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
             if settings { Button("Settings") { self.settings = true }.buttonStyle(WordButton()) }
+            if let open { Button("Open") { router.open(open) }.buttonStyle(WordButton()) }
             if retry { Button("Try again") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
         }
-        .padding(.horizontal, 16).padding(.vertical, settings || retry ? 2 : 10).background(Ink.raised)
+        .padding(.horizontal, 16).padding(.vertical, settings || retry || open != nil ? 2 : 10).background(Ink.raised)
     }
 
     private var room: some View {
@@ -118,16 +137,22 @@ struct ChatScreen: View {
     private var ideas: [String] {
         let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary).map(\.name)
         return [tools.contains("web_search") ? "What is happening in the news today?" : nil, app.caps.images ? "Draw a small red train at dusk" : nil,
-                tools.contains("timer_set") ? "Set a 20 minute timer" : nil, "Explain how a roundhouse turntable works"].compactMap(\.self)
+                tools.contains("timer_set") ? "Set a 20 minute timer" : nil, tools.contains(CalendarRead.name) ? "What is on my calendar today?" : nil].compactMap(\.self)
     }
 
     // MARK: Thread
 
     private var thread: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                ForEach(chat.entries) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { $0.kind != .memory }?.id) { picture = $0 } }
-                if chat.busy { running.id("live") }
+            VStack(alignment: .leading, spacing: 20) {
+                if !chat.entries.isEmpty {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        ForEach(chat.entries) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 } }
+                    }
+                }
+                // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
+                if chat.busy { running }
+                ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
@@ -154,6 +179,7 @@ struct ChatScreen: View {
             if !chat.steps.isEmpty { TrackView(steps: chat.steps, live: true) }
             ForEach(chat.steps.filter { $0.decision != nil && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
+            ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
             if chat.drawing {
                 working("Drawing")
@@ -164,16 +190,24 @@ struct ChatScreen: View {
     private func working(_ word: String) -> some View { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
 }
 
-/// The text box with its one round button, and the chips that say how the next message is answered.
+extension ChatModel.Mode {
+    var name: String { switch self { case .text: "Text"; case .search: "Search the web"; case .image: "Make a picture" } }
+    var icon: String { switch self { case .text: "text.bubble"; case .search: "magnifyingglass"; case .image: "photo" } }
+}
+
+/// The text box with its one round button, and over it what was turned on for the next messages.
 private struct Composer: View {
     @Bindable var chat: ChatModel
     var typing: FocusState<Bool>.Binding
-    /// Set while the end of the chat is out of sight. The button stands beside the chips, so it never covers a word, a link or a table.
+    /// Set while the end of the chat is out of sight. The button stands over the box, so it never covers a word, a link or a table.
     let toEnd: (() -> Void)?
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
     @State private var pick: PhotosPickerItem?
     @State private var note: String?
+    @State private var adds = false
+    @State private var picking = false
+    @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
     /// The buttons grow with the text, up to where they would take the line from it.
@@ -185,20 +219,21 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if caps.tools || caps.images || toEnd != nil {
+            if lit || toEnd != nil {
                 HStack(spacing: 0) {
-                    ScrollView(.horizontal) { chips.padding(.horizontal, 16) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
                     if let toEnd {
                         Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                            .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: .circle).padding(.leading, 8).padding(.trailing, 14)
+                            .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
                     }
                 }
             }
             if chat.mode == .image, chat.photo != nil { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             HStack(alignment: .bottom, spacing: 0) {
-                if caps.vision, chat.mode != .image {
-                    PhotosPicker(selection: $pick, matching: .images) { [side] in Self.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.tint(Ink.text).accessibilityLabel("Attach a photo")
+                if !additions.isEmpty {
+                    Button { adds = true } label: { Self.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
+                        .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $pick, matching: .images)
                 } else { Color.clear.frame(width: 12, height: 44) }
                 VStack(alignment: .leading, spacing: 8) {
                     if let data = chat.photo, let image = UIImage(data: data) {
@@ -208,13 +243,13 @@ private struct Composer: View {
                             }
                             .padding(.top, 8)
                     }
-                    TextField(hint, text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(1...6).focused(typing).frame(minHeight: line).padding(.vertical, 10)
+                    TextField(hint, text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(1...(type.isAccessibilitySize ? 3 : 6)).focused(typing).frame(minHeight: line).padding(.vertical, 10)
                         .accessibilityLabel("Message")
                 }
                 .contentShape(.rect).onTapGesture { typing.wrappedValue = true }
                 action.padding(.leading, 6)
             }
-            .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.soft : Ink.line, lineWidth: 2) }
+            .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.text : Ink.edge, lineWidth: 2) }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .padding(.top, 4).background(Ink.ground)
@@ -229,18 +264,34 @@ private struct Composer: View {
         }
     }
 
-    private var chips: some View {
-        HStack(spacing: 8) {
-            if caps.tools {
-                Chip(text: app.settings.autoMode ? "Auto on" : "Auto mode", lamp: app.settings.autoMode ? Ink.amber : Ink.faint, on: false) { app.settings.autoMode.toggle() }
-                    .accessibilityLabel("Auto mode").accessibilityValue(app.settings.autoMode ? "On. Nothing asks first." : "Off").accessibilityAddTraits(.isToggle)
-            }
-            if searches { Chip(text: "Search", icon: "magnifyingglass", on: chat.mode == .search) { chat.mode = chat.mode == .search ? .text : .search } }
-            if caps.images { Chip(text: "Image", icon: "photo", on: chat.mode == .image) { chat.mode = chat.mode == .image ? .text : .image } }
-        }
+    private var auto: Bool { caps.tools && app.settings.autoMode }
+    private var aloud: Bool { caps.speak && app.settings.readAnswers }
+    private var lit: Bool { auto || aloud || chat.mode != .text }
+    /// What to attach first, then what to do. The names and the order are those of Android.
+    private var additions: [Choice] {
+        var all: [Choice] = []
+        func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
+        if caps.vision, chat.mode != .image { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if searches { mode(.search, "Looks on the web for this message") }
+        if caps.images { mode(.image, "Draws what you describe") }
+        if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
+        if caps.speak { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
+        return all
     }
 
-    private var hint: String { switch chat.mode { case .text: "Message Caboose"; case .search: "Ask the web"; case .image: "Describe an image" } }
+    /// What was turned on behind the plus stands here, and a tap turns it off.
+    @ViewBuilder private var chips: some View {
+        if auto {
+            Chip(text: "Auto on", on: false, lit: .amber) { app.settings.autoMode = false }.accessibilityLabel("Auto mode").accessibilityValue("On. Nothing asks first.").accessibilityAddTraits(.isToggle)
+        }
+        if aloud {
+            Chip(text: "Aloud on", on: false, lit: .green) { app.settings.readAnswers = false }.accessibilityLabel("Read answers aloud").accessibilityValue("On").accessibilityAddTraits(.isToggle)
+        }
+        if chat.mode != .text { Chip(text: chat.mode.name, icon: "xmark", on: true) { chat.mode = .text } }
+    }
+
+    /// In large text only one word fits into the line.
+    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .image: type.isAccessibilitySize ? "Image" : "Describe an image" } }
 
     @ViewBuilder private var action: some View {
         if chat.busy {
@@ -257,7 +308,7 @@ private struct Composer: View {
     /// Fitted into a share of its button, so that no text size makes it outgrow it.
     private nonisolated static func glyph(_ name: String, _ size: CGFloat) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: size, height: size) }
     private func round(_ label: String, _ icon: String, _ shape: some Shape, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Self.glyph(icon, side * 0.36).foregroundStyle(Ink.onRed).frame(width: side, height: side).background(chat.busy || chat.canSend ? Ink.red : Ink.line, in: shape) }
+        Button(action: act) { Self.glyph(icon, side * 0.36).foregroundStyle(chat.busy || chat.canSend ? Ink.onRed : Ink.soft).frame(width: side, height: side).background(chat.busy || chat.canSend ? Ink.button : Ink.line, in: shape) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
@@ -278,7 +329,7 @@ struct PictureSheet: View {
             .gesture(MagnifyGesture().updating($pinch) { v, s, _ in s = v.magnification }.onEnded { zoom = min(5, max(1, zoom * $0.magnification)) })
             .onTapGesture(count: 2) { withAnimation { zoom = zoom > 1 ? 1 : 2.5 } }
             .accessibilityZoomAction { zoom = $0.direction == .zoomIn ? min(5, zoom + 1) : max(1, zoom - 1) }
-            .background(Ink.ground)
+            .grounded()
             .safeAreaInset(edge: .bottom) { if !entry.text.isEmpty, entry.role == .assistant { Text(entry.text).voice(.small, Ink.soft).lineLimit(4).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground) } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }

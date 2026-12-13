@@ -222,7 +222,7 @@ import Testing
         a.settings.levels["home__lights_set"] = .auto
         home.takes = []; home.grants = [.json(400, #"{"error":"invalid_grant"}"#)]
         let chat = ChatModel(a); chat.submit("Light"); await chat.wait()
-        #expect(a.connections.ended == c && s.chats.last?.body.contains("Error: Sign in again to use this server.") == true)
+        #expect(a.connections.ended == c && s.chats.last?.body.contains("Error: Sign in again to use this service.") == true)
         a.connections.signIns.dismiss(c.id)
         #expect(a.connections.ended == nil)
     }

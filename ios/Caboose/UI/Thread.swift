@@ -86,7 +86,7 @@ struct ChatLinks: View {
                     .buttonStyle(.plain).accessibilityHint("Opens the chat")
                 }
             }
-            .alert("That chat is not on this iPhone any more.", isPresented: $gone) { Button("OK") {} }
+            .choices($gone, "That chat is not on this iPhone any more.")
         }
     }
 }
@@ -100,7 +100,7 @@ struct ApprovalCard: View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
-                .padding(.horizontal, 14).padding(.vertical, 10).background(Ink.amber.opacity(0.16))
+                .padding(.horizontal, 14).padding(.vertical, 10).background(Ink.amberFill)
             VStack(alignment: .leading, spacing: 4) {
                 Text(lines.first ?? approval.step.label).voice(.strong)
                 if lines.count > 1 { Text(lines[1]).voice(.small, Ink.soft) }
@@ -153,8 +153,9 @@ struct EntryView: View {
     let show: (Entry) -> Void
     @State private var power: PowerSheet?
     @State private var reports = false
-    @State private var wrote: String?
+    @State private var wrote = false
     @State private var picks = false
+    @State private var asks = false
     var body: some View {
         if let by = chat.heads(entry) { VStack(alignment: .leading, spacing: 12) { AnotherAnswer(model: by); item } } else { item }
     }
@@ -195,6 +196,7 @@ struct EntryView: View {
                 }
                 .padding(.leading, -10)
             }
+        case .card: CardView(kept: entry.text, picks: entry.picks, pick: chat.busy ? nil : { chat.pick(entry, $0) })
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
     }
@@ -205,7 +207,8 @@ struct EntryView: View {
             if !entry.text.isEmpty {
                 Text(entry.text).voice(.body, Ink.ground).padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
-                    .contextMenu { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text } }
+                    .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { UIPasteboard.general.string = entry.text }
+                    .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { UIPasteboard.general.string = entry.text }] }
             }
         }
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
@@ -215,7 +218,7 @@ struct EntryView: View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
             ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
-            if !entry.text.isEmpty { MarkdownView(text: entry.text) }
+            if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.monoSmall, Ink.faint) }
@@ -236,16 +239,17 @@ struct EntryView: View {
 
     /// What is seldom needed.
     private var more: some View {
-        Menu {
+        icon("More", "ellipsis") { asks = true }.choices($asks, "This answer") {
+            var all: [Choice] = []
             if let o = offer {
                 let to = chat.second(o).ask
-                Button { ask(o) } label: { Text("Ask another model"); if let to { Text(to) }; Image(systemName: "person.2") }
-                if to != nil, chat.choices(o).count > 1 { Button("Pick another model", systemImage: "list.bullet") { picks = true } }
+                all.append(Choice(label: "Ask another model", detail: to, icon: "person.2") { ask(o) })
+                if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
-            if let who = entry.about { Button("Who wrote this", systemImage: "person.text.rectangle") { wrote = who } }
-            Button(Report.label, systemImage: "flag") { reports = true }
-        } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Ink.soft).target() }
-        .alert("Who wrote this", isPresented: Binding { wrote != nil } set: { if !$0 { wrote = nil } }) { Button("OK") {} } message: { Text(wrote ?? "") }
+            if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
+            return all + [Choice(label: Report.label, icon: "flag") { reports = true }]
+        }
+        .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }
         .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
         .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
     }

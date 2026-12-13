@@ -28,6 +28,11 @@ nonisolated indirect enum JSON: Sendable, Equatable {
         default: nil
         }
     }
+    var double: Double? { switch self { case .int(let n): Double(n); case .number(let s): Double(s); default: nil } }
+    var nested: Bool { switch self { case .array, .object: true; default: false } }
+    /// A single value as it was written, without its quotes. Nil for nothing and for a list or an object.
+    var word: String? { switch self { case .null, .array, .object: nil; case .string(let s): s; default: encoded } }
+    static func of(_ d: Double) -> JSON { .number("\(d)") }
     static func parse(_ text: String) -> JSON? { Reader.read(text) }
 
     /// The same bytes the Android app writes for the same value.

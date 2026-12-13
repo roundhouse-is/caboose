@@ -3,6 +3,7 @@ import SwiftUI
 /// Who answers web searches. The built-in search takes effect at once, a service once one search through it has worked.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     @State private var kind = SearchKind.builtIn
     @State private var key = ""
     @State private var url = ""
@@ -32,9 +33,9 @@ struct SearchView: View {
 
                 if kind != .builtIn {
                     Section {
-                        SecureField(kind.needsKey ? "Key" : "Key, if it needs one", text: $key, prompt: Text(saved.key.isEmpty ? (kind.needsKey ? "Key" : "Key, if it needs one") : "Key saved. Paste a new one to replace.").foregroundStyle(Ink.faint))
+                        SecureField(kind.needsKey ? "Key" : "Key, if it needs one", text: $key, prompt: prompt(saved.key.isEmpty ? (kind.needsKey ? "Key" : "Key, if it needs one") : "Key saved. Paste a new one to replace.", saved.key.isEmpty ? "Key" : "Key saved", type))
                             .voice(.body).focused($typing).accessibilityLabel("Key")
-                        TextField("Address", text: $url, prompt: Text(kind.base.isEmpty ? "https://search.example.org" : kind.base).foregroundStyle(Ink.faint))
+                        TextField("Address", text: $url, prompt: prompt(kind.base.isEmpty ? "https://search.example.org" : kind.base, "Address", type))
                             .voice(.mono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing).accessibilityLabel("Address")
                         Button(busy ? "Checking" : "Save and check", action: check).voice(.strong, ready ? Ink.redText : Ink.faint).disabled(!ready)
                         HStack(spacing: 10) { Lamp(color: lamp, pulse: busy); Text(line).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)

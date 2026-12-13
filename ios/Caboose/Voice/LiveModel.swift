@@ -73,7 +73,7 @@ import SwiftUI
     /// Speaks sentence by sentence while the answer is still coming.
     private func turn(_ text: String) async {
         let name = chat.app.voice
-        let voice = LiveVoice(SpeechMaker(voice: name) { [app = chat.app] in try await app.server.speech($0, model: app.model(.speak), voice: name) }) { [unowned self] words, sound in
+        let voice = LiveVoice(SpeechMaker(voice: name) { [app = chat.app] in try await app.speak($0, voice: name) }) { [unowned self] words, sound in
             phase = .speaking; caption = words
             try await speaker.play(sound.pcm, rate: sound.rate)
         } failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }
@@ -83,7 +83,7 @@ import SwiftUI
             thinksAloud = true; voice.patient = true
             voice.unsay(); caption = ""; phase = .thinking
         }
-        chat.submit(text)
+        chat.submit(text, waits: false)
         turns += 1
         await withTaskCancellationHandler {
             await chat.wait()

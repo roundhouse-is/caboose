@@ -34,6 +34,8 @@ struct ToolContext {
 struct Tool: Identifiable {
     let name: String, label: String, icon: String, description: String
     let usual: Permission
+    /// What a person can choose for it.
+    var levels = Permission.allCases
     /// Name, what it is, and whether it is needed. A name that ends in `_n` is a number.
     let parameters: [(String, String, Bool)]
     /// What an approval says will happen.
@@ -134,6 +136,8 @@ enum Tools {
                 let days = [a.text("from"), a.text("to")].filter { !$0.isEmpty }.map(When.words).joined(separator: " to ")
                 return "Look in your past chats" + [days, a.text("words").isEmpty ? "" : "\"\(a.text("words"))\""].filter { !$0.isEmpty }.map { "\n\($0)" }.joined()
              }) { a, c in try await c.chats(a.text("words"), a.text("from"), a.text("to")) },
+        // `Agent` answers it, because a card needs the steps of its turn. It draws and does nothing else, so there is nothing to ask.
+        Tool(name: Cards.name, label: "Show a card", icon: "chart.bar", description: Cards.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("title") }, schema: Cards.schema) { _, _ in "" },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }

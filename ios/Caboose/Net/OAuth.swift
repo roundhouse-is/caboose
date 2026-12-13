@@ -76,7 +76,7 @@ nonisolated struct OAuth: Sendable {
 
     /// Asks without a token. An answer means that the server needs no sign-in. A 401 says where its metadata is, and without that the known places are tried.
     @concurrent func probe(_ address: String) async throws -> Probe {
-        guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("The address of this server is not valid.") }
+        guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("The address of this service is not valid.") }
         var r = URLRequest(url: server)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
@@ -96,14 +96,14 @@ nonisolated struct OAuth: Sendable {
         var meta: JSON?
         for u in Self.places(service) where meta == nil { meta = try await Self.document(u, for: server) }
         guard let meta else {
-            guard about == nil else { throw OAuthFault("The server does not say how to sign in.") }
+            guard about == nil else { throw OAuthFault("The service does not say how to sign in.") }
             return .protected(SignIn(resource: resource, issuer: here, authorize: here + "/authorize", token: here + "/token", scope: said.scope ?? ""), register: here + "/register")
         }
-        guard let named = meta["issuer"]?.text, Self.same(named, issuer) else { throw OAuthFault("The sign-in page does not belong to this server, so Caboose stopped.") }
+        guard let named = meta["issuer"]?.text, Self.same(named, issuer) else { throw OAuthFault("The sign-in page does not belong to this service, so Caboose stopped.") }
         func texts(_ j: JSON?, _ k: String) -> [String] { j?[k]?.items?.compactMap(\.text) ?? [] }
-        guard texts(meta, "code_challenge_methods_supported").contains("S256") else { throw OAuthFault("This sign-in is not protected well enough, so Caboose does not use it. Whoever runs the server has to add PKCE.") }
-        guard let authorize = meta["authorization_endpoint"]?.text else { throw OAuthFault("The server does not say where to sign in.") }
-        guard let token = meta["token_endpoint"]?.text else { throw OAuthFault("The server does not say how to finish the sign-in.") }
+        guard texts(meta, "code_challenge_methods_supported").contains("S256") else { throw OAuthFault("This sign-in is not protected well enough, so Caboose does not use it. Whoever runs the service has to add PKCE.") }
+        guard let authorize = meta["authorization_endpoint"]?.text else { throw OAuthFault("The service does not say where to sign in.") }
+        guard let token = meta["token_endpoint"]?.text else { throw OAuthFault("The service does not say how to finish the sign-in.") }
         let register = meta["registration_endpoint"]?.text
         for u in [authorize, token] + (register.map { [$0] } ?? []) { try Self.secure(u, for: server) }
         var scope = said.scope.map { $0.split(separator: " ").map(String.init) } ?? texts(about, "scopes_supported")
@@ -126,8 +126,8 @@ nonisolated struct OAuth: Sendable {
         let body = JSON.obj(("client_name", .string("Caboose")), ("redirect_uris", .array([.string(Self.redirect)])), ("grant_types", .array([.string("authorization_code"), .string("refresh_token")])),
                             ("response_types", .array([.string("code")])), ("token_endpoint_auth_method", .string("none")), ("application_type", .string("native")))
         let (code, o) = try await Self.post(endpoint, body.encoded, "application/json")
-        guard (200..<300).contains(code) else { throw OAuthFault("The server did not accept Caboose (\(code)).") }
-        guard let id = o?["client_id"]?.text else { throw OAuthFault("The server did not finish adding Caboose.") }
+        guard (200..<300).contains(code) else { throw OAuthFault("The service did not accept Caboose (\(code)).") }
+        guard let id = o?["client_id"]?.text else { throw OAuthFault("The service did not finish adding Caboose.") }
         return (id, o?["client_secret"]?.text ?? "")
     }
 
@@ -170,7 +170,7 @@ nonisolated struct OAuth: Sendable {
             bytes.task.cancel()
             if let h = resp as? HTTPURLResponse { return h }
         } catch { try Task.checkCancellation() }
-        throw OAuthFault("Could not reach the server.", .network)
+        throw OAuthFault("Could not reach the service.", .network)
     }
     private static func document(_ url: String, for server: URL) async throws -> JSON? {
         let u = try secure(url, for: server)

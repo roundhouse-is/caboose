@@ -3,17 +3,19 @@ import SwiftUI
 struct SetupView: View {
     @Environment(AppModel.self) private var app
     @State private var path: [PowerPage] = []
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(alignment: .leading, spacing: 18) {
+            GeometryReader { g in ScrollView { VStack(alignment: .leading, spacing: 18) {
                 Spacer(minLength: 0)
-                ArchMark(width: 110)
+                ArchMark(width: type.isAccessibilitySize ? 60 : 110)
                 Text("CABOOSE").voice(.display(112)).lineLimit(1).minimumScaleFactor(0.3).accessibilityLabel("Caboose").accessibilityAddTraits(.isHeader)
                 Text("Your assistant, on your iPhone. Chats and memory stay here. You choose who does the thinking.").voice(.lead, Ink.soft)
                 Spacer(minLength: 0)
-                Button("Get started") { path = [.choose] }.buttonStyle(MainButton())
             }
-            .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).background(Ink.ground)
+            .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .leading) }.scrollBounceBehavior(.basedOnSize) }
+            .safeAreaInset(edge: .bottom) { Button("Get started") { path = [.choose] }.buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 16).background(Ink.ground) }
+            .background(Ink.ground)
             .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path) { app.greeting = false } }
         }
         // The server that is found here would otherwise open the chats at once, over the page that says what works.
@@ -27,6 +29,7 @@ struct ConnectView: View {
     let change: Bool
     let done: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     @State private var address = ""
     @State private var key = ""
     @State private var chatModel = ""
@@ -52,7 +55,7 @@ struct ConnectView: View {
             if roundhouse { paste }
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Address", Ink.soft)
-                TextField("", text: $address, prompt: Text(roundhouse ? "https://roundhouse.example.net" : "https://server.example.net").foregroundStyle(Ink.faint)).keyboardType(.URL).textContentType(.URL).submitLabel(.next).onSubmit { field = 1 }.focused($field, equals: 0).entry(field == 0).accessibilityLabel("Server address")
+                TextField("", text: $address, prompt: prompt(roundhouse ? "https://roundhouse.example.net" : "https://server.example.net", "https://", type)).keyboardType(.URL).textContentType(.URL).submitLabel(.next).onSubmit { field = 1 }.focused($field, equals: 0).entry(field == 0).accessibilityLabel("Server address")
             }
             VStack(alignment: .leading, spacing: 6) {
                 Stencil(roundhouse ? "Your key" : "Key, if it needs one", Ink.soft)
@@ -135,7 +138,7 @@ struct ConnectView: View {
 
 extension View {
     func entry(_ focused: Bool) -> some View {
-        voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled().padding(.horizontal, 16).frame(minHeight: 50).card(focused ? Ink.text : Ink.line)
+        voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled().padding(.horizontal, 16).frame(minHeight: 50).card(focused ? Ink.text : Ink.edge)
     }
 }
 

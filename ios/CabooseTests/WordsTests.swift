@@ -10,7 +10,7 @@ import Testing
     }
     @Test func wordsForADeveloperDoNotReachTheScreen() {
         #expect(URLError(.badServerResponse).told("It did not work.") == "It did not work." && NSError(domain: "EKErrorDomain", code: 1).told("No.") == "No.")
-        #expect(ToolFault("Nothing to remember.").told("No.") == "Nothing to remember." && MCPFault.slow.told("No.") == "The server did not answer in time.")
+        #expect(ToolFault("Nothing to remember.").told("No.") == "Nothing to remember." && MCPFault.slow.told("No.") == "The service did not answer in time.")
     }
     /// The screen says that it did not work. The model gets the reason and answers with it.
     @Test func whatAToolServerSaysIsForTheModelOnly() async throws {

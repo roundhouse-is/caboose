@@ -159,6 +159,11 @@ nonisolated enum Speech {
         // These say what to do. The reason of every other answer is for a developer.
         return switch s.code { case 401, 402, 403, 404, 429: s.message; default: unreadable }
     }
+    static let unnamed = ToolFault("This server wants the name of a voice. Give it one in Settings, Voice.")
+    /// A request without a voice was refused for that. A server may say the text again, which can be about a voice.
+    static func lacksVoice(_ e: ServerError, _ text: String) -> Bool {
+        invalid.contains(e.code) && (e.field == "voice" || e.said.replacingOccurrences(of: text, with: "").range(of: #"\bvoice\b"#, options: [.regularExpression, .caseInsensitive]) != nil)
+    }
     static func aboutVoice(_ e: ServerError, _ voice: String, in text: String = "") -> Bool {
         guard !voice.allSatisfy(\.isWhitespace), invalid.contains(e.code) else { return false }
         let name = #"(?<![\p{L}\p{N}_])"# + NSRegularExpression.escapedPattern(for: voice) + #"(?![\p{L}\p{N}_])"#

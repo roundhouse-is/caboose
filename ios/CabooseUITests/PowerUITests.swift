@@ -8,7 +8,7 @@ final class PowerUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SERVICES"] = server.url
         app.launch()
         app.buttons["Get started"].tap()
-        seen("How do you want to power Caboose?".uppercased(), or: "How do you want to power Caboose?")
+        seen("Do you have an AI server?".uppercased(), or: "Do you have an AI server?")
     }
     private func seen(_ a: String, or b: String) { XCTAssert(app.staticTexts[a].exists || app.staticTexts[b].waitForExistence(timeout: 5)) }
     private func openRouter() {
@@ -30,7 +30,7 @@ final class PowerUITests: ScreenTest {
                 : .json(402, #"{"error":{"code":402,"message":"x","metadata":{"limit_source":"openrouter_key_limit","limit_usd":10}}}"#)
         }
         start()
-        tap("Sign in with OpenRouter")
+        tap("No, or I am not sure")
         tap("Agree and go to OpenRouter")
         allowTheBrowser()
         seen("Caboose uses OpenRouter.")
@@ -51,7 +51,7 @@ final class PowerUITests: ScreenTest {
         openRouter()
         server.on("/auth") { _ in StandIn.Reply(type: "text/html", pieces: [Data("<h1>Agree?</h1>".utf8)]) }
         start()
-        tap("Sign in with OpenRouter")
+        tap("No, or I am not sure")
         tap("Agree and go to OpenRouter")
         allowTheBrowser()
         let close = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
@@ -63,7 +63,7 @@ final class PowerUITests: ScreenTest {
     func testAPlanIsAddedWithItsKey() {
         server.on("/mammouth/v1/models") { r in r.headers["authorization"] == "Bearer good-key-0123456789" ? .json(200, #"{"data":[{"id":"mammouth-recommended"},{"id":"other"}]}"#) : .json(401, "{}") }
         start()
-        tap("Use another AI plan")
+        tap("I have an AI plan already")
         tap("Mammouth")
         tap("Agree and go on")
         seen("In your browser, open mammouth.ai")
@@ -84,6 +84,6 @@ final class PowerUITests: ScreenTest {
         seen("I did not set the timer, because you said no.")
         XCTAssertEqual(server.paths, [])
         tap("Connect Caboose")
-        XCTAssert(app.buttons["Use another AI plan, Mammouth, Mistral, Gemini and others."].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["I have an AI plan already, Mammouth, Mistral, Gemini and others."].waitForExistence(timeout: 5))
     }
 }

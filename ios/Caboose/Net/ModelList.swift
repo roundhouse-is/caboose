@@ -35,6 +35,12 @@ nonisolated struct ModelList: Codable, Equatable {
         return models.filter { $0.kind == job.kind }.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
 
+    /// The decision model to ask, the same one every time.
+    var decider: String? {
+        let all = models.filter(\.decision).map(\.id)
+        return ["decision", "decision-small"].first(where: all.contains) ?? all.min()
+    }
+
     /// Nil when the body is no model list, as when a web page answers.
     static func parse(_ body: Data, url: String = "") -> ModelList? {
         guard let o = JSON.parse(String(decoding: body, as: UTF8.self)) else { return nil }

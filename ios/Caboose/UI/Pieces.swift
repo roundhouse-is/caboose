@@ -50,7 +50,7 @@ struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var on
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.voice(.strong, on ? Ink.onRed : Ink.faint).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.red : Ink.raised, in: .rect(cornerRadius: 25, style: .circular)).opacity(configuration.isPressed ? 0.8 : 1)
+            .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: 25, style: .circular)).opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 struct OutlineButton: ButtonStyle {
@@ -68,12 +68,33 @@ struct WordButton: ButtonStyle {
     }
 }
 
+/// Search at the thumb. The field of the system has light grey words that stay small in large text.
+struct SearchBox: View {
+    let label: String
+    @Binding var words: String
+    @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.body).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            TextField(label, text: $words, prompt: prompt(label, "Search", type)).voice(.body).focused($typing).submitLabel(.search).autocorrectionDisabled().accessibilityLabel(label).accessibilityAddTraits(.isSearchField)
+            if !words.isEmpty { Button("Clear", systemImage: "xmark") { words = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.text).target() }
+        }
+        .padding(.leading, 16).padding(.trailing, words.isEmpty ? 16 : 4).padding(.vertical, 2).frame(minHeight: 48)
+        .background(Ink.surface, in: .rect(cornerRadius: 24, style: .circular)).overlay { RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
+        .contentShape(.rect).onTapGesture { typing = true }
+    }
+}
+
 struct Chip: View {
     let text: String
     var icon: String?
-    var lamp: Color?
     let on: Bool
+    /// For what stays on until somebody turns it off: filled in the colour of its lamp.
+    enum Lit { case amber, green }
+    var lit: Lit?
     let action: () -> Void
+    private var lamp: Color? { switch lit { case .amber: Ink.amber; case .green: Ink.green; case nil: nil } }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -81,12 +102,91 @@ struct Chip: View {
                 if let icon { Image(systemName: icon).imageScale(.small) }
                 Text(text).multilineTextAlignment(.leading)
             }
-            .voice(.smallStrong, on ? Ink.ground : Ink.text).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 36)
-            .background(on ? Ink.text : .clear, in: .rect(cornerRadius: 18, style: .circular)).overlay { RoundedRectangle(cornerRadius: 18, style: .circular).strokeBorder(on ? Ink.text : Ink.line, lineWidth: 2) }
+            .voice(.smallStrong, on ? Ink.ground : Ink.text).padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 36)
+            .background(on ? Ink.text : lit == .amber ? Ink.amberFill : lit == .green ? Ink.greenFill : .clear, in: .rect(cornerRadius: 18, style: .circular)).overlay { RoundedRectangle(cornerRadius: 18, style: .circular).strokeBorder(on ? Ink.text : lamp ?? Ink.edge, lineWidth: 2) }
             .padding(.vertical, 4).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+
+/// One thing to choose on a sheet.
+struct Choice: Identifiable {
+    let label: String
+    var detail: String?, icon: String?
+    var red = false, on = false
+    var act: () -> Void = {}
+    var id: String { label }
+}
+
+extension View {
+    /// A question or a few things to do, on a sheet of the app. The menus and alerts of the system let the page show through, so they are
+    /// hard to read. Without `choices` it only says something.
+    func choices(_ shown: Binding<Bool>, _ title: String, note: String? = nil, _ choices: @escaping () -> [Choice] = { [] }) -> some View {
+        modifier(Choosing(shown: shown, title: title, note: note, choices: choices))
+    }
+}
+private struct Choosing: ViewModifier {
+    @Binding var shown: Bool
+    let title: String, note: String?, choices: () -> [Choice]
+    @State private var next: (() -> Void)?
+    @State private var high: CGFloat = 300
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View {
+        // What was chosen starts when this sheet is gone, because it may show one of its own.
+        content.sheet(isPresented: $shown) { let act = next; next = nil; act?() } content: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 8) {
+                        // Larger than this a long word no longer fits into the line and would be broken.
+                        Text(title).voice(.title).dynamicTypeSize(...DynamicTypeSize.accessibility2).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        Button("Close", systemImage: "xmark") { shown = false }.labelStyle(.iconOnly).font(.system(size: 20, weight: .bold)).foregroundStyle(Ink.text).target()
+                    }
+                    if let note { Text(note).voice(.body).textSelection(.enabled) }
+                    let all = choices()
+                    if !all.isEmpty { VStack(spacing: 0) { ForEach(all) { c in if c.id != all[0].id { Rule() }; row(c) } }.card(Ink.edge) }
+                }
+                .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize).presentationDetents([.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
+        }
+    }
+    private func row(_ c: Choice) -> some View {
+        Button { next = c.act; shown = false } label: {
+            HStack(spacing: 14) {
+                // In large text the words need the line.
+                if !type.isAccessibilitySize, let i = c.icon { Image(systemName: i).foregroundStyle(c.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
+                VStack(alignment: .leading, spacing: 2) { Text(c.label).voice(.body, c.red ? Ink.redText : Ink.text); if let d = c.detail { Text(d).voice(.small, Ink.soft) } }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if c.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(c.on ? .isSelected : [])
+    }
+}
+
+/// A row that says what is chosen and opens the list of the others.
+struct ChoiceRow<V: Hashable, Name: View>: View {
+    let title: String, all: [(V, String)], value: V
+    let pick: (V) -> Void
+    @ViewBuilder let name: Name
+    @State private var open = false
+    var body: some View {
+        Button { open = true } label: {
+            let now = HStack(spacing: 6) { Text(all.first { $0.0 == value }?.1 ?? "").voice(.small, Ink.soft); Image(systemName: "chevron.up.chevron.down").font(.caption.bold()).foregroundStyle(Ink.soft).accessibilityHidden(true) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { name.fixedSize(); Spacer(minLength: 0); now.fixedSize() }
+                VStack(alignment: .leading, spacing: 4) { name; now }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).choices($open, title) { all.map { v, word in Choice(label: word, on: v == value) { pick(v) } } }
+    }
+}
+extension ChoiceRow where Name == AnyView {
+    init(_ title: String, _ all: [(V, String)], _ value: V, _ pick: @escaping (V) -> Void) { self.init(title: title, all: all, value: value, pick: pick) { AnyView(Text(title).voice(.body)) } }
 }
 
 /// Rows of chips that wrap, for any text size.

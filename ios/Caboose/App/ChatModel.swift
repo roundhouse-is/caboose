@@ -21,6 +21,8 @@ import SwiftData
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
     private(set) var steps: [Step] = []
+    /// The cards of the answer that is being written, as they are kept.
+    private(set) var cards: [String] = []
     private(set) var approval: Approval?
     private(set) var drawing = false
     /// The model whose answer is on its way, when it was asked as another one.
@@ -29,6 +31,9 @@ import SwiftData
     private(set) var waitsFor: String?
     /// Read out once by VoiceOver when an answer is whole.
     private(set) var finished = 0
+    @ObservationIgnored private var stopped = false
+    /// The words of the turn that has just ended, unless somebody stopped it or it failed.
+    var answer: Entry? { stopped ? nil : entries.last { !$0.beside }.flatMap { $0.role == .assistant && $0.kind == .text && !$0.text.isEmpty ? $0 : nil } }
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
     @ObservationIgnored private var full = ""
     @ObservationIgnored private var rounds: [KeptRound] = []
@@ -43,31 +48,39 @@ import SwiftData
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
         self.app = app; self.store = store ?? app.store; self.chat = chat
         entries = chat?.ordered ?? []
+        queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
     }
 
     var temporary: Bool { store.temporary }
     var busy: Bool { work != nil }
     var title: String { temporary ? "Temporary" : chat?.title ?? "New chat" }
-    var empty: Bool { entries.isEmpty && !busy }
+    var empty: Bool { entries.isEmpty && queue.isEmpty && !busy }
     var canSend: Bool { !busy && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (photo != nil && mode != .image)) }
 
     // MARK: Sending
 
     func send() {
         guard canSend else { return }
+        if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let file = mode == .image ? nil : photo.flatMap { try? store.keep($0, as: "jpg") }
         draft = ""; photo = nil; hint = nil; self.mode = .text
         submit(text, file: file, mode: mode)
     }
 
-    func submit(_ text: String, file: String? = nil, mode: Mode = .text) {
+    /// `waits` is false for what somebody is waiting for aloud.
+    func submit(_ text: String, file: String? = nil, mode: Mode = .text, waits: Bool = true) {
         guard !busy else { return }
+        let later = waits && self.waits(mode)
+        if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(text.isEmpty && file != nil ? "Photo" : text)
+        if later { return hold(Waiting(text: text, file: file, search: mode == .search)) }
+        typed = waits && mode != .image ? (.now, false) : nil
         let e = Entry(order: 0, role: .user, text: text, file: file)
         e.search = mode == .search
         add(e)
-        start(mode)
+        // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
+        start(mode, wishes: waits)
     }
 
     /// Drops everything after the newest question and answers it again.
@@ -92,7 +105,7 @@ import SwiftData
         entries.removeLast(old.count)
         store.delete(old)
         try? store.context.save()
-        start(question.search ? .search : .text, another: model)
+        start(question.search ? .search : .text, another: model, wishes: false)
     }
 
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
@@ -119,26 +132,29 @@ import SwiftData
         try? store.context.save()
     }
 
-    private func start(_ mode: Mode, another: String? = nil) {
-        streaming = ""; full = ""; steps = []; rounds = []; hint = nil; asking = another
+    /// `wishes` is false where the app does not look for what the question needs.
+    private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true) {
+        streaming = ""; full = ""; steps = []; cards = []; rounds = []; hint = nil; asking = another
         let meter = CostMeter()
         self.meter = meter
         work = Task {
             // Leaving the app ends an answer unless iOS is asked for a little more time.
             let grace = UIApplication.shared.beginBackgroundTask { self.stop() }
-            await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search) }
+            await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes) }
             UIApplication.shared.endBackgroundTask(grace)
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; drawing = false; asking = nil
+            streaming = ""; full = ""; steps = []; cards = []; drawing = false; asking = nil
             work = nil
-            finished += 1
+            stopped = Task.isCancelled
+            if !held { finished += 1 }
+            typed = nil; held = false
         }
     }
 
     func stop() { work?.cancel() }
     func wait() async { await work?.value }
 
-    private func answer(search: Bool) async {
+    private func answer(search: Bool, wishes: Bool) async {
         guard let chat else { return }
         var served: String?, why: String?, service: ServiceFault?
         let another = asking, model = another ?? app.model(.chat), caps = app.caps(of: model)
@@ -155,7 +171,8 @@ import SwiftData
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
             let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
-            let searches = search && tools.contains { $0.name == "web_search" }
+            let searches = search && tools.contains { $0.name == Need.search.tool }
+            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let tail = Prompt.tail(question, system: chat.system, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
@@ -169,16 +186,18 @@ import SwiftData
             }
             let searching = app.searching()
             let agent = Agent(
-                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init), once: another != nil,
+                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init), once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) },
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [store] in try await PastChats.run($0, $1, $2, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000)) }, calendarsOff: app.settings.calendarsOff) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
-            func run(photos: Bool) async throws { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, mustSearch: searches ? { [unowned self] in await query(model) } : nil) { e in
+            func run(photos: Bool) async throws { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
                 // Everything but this comes after the server has read the prompt.
                 if case .added = e {} else { app.connections.tools.sent(id) }
                 switch e {
                 case .text(let t): say(t)
                 case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
+                case .card(let c): show(c)
+                case .reworded(let t): full = t; streaming = t
                 case .steps(let s): steps = s
                 case .rounds(let r): if another == nil { rounds = r }
                 case .plain(let e): if e.tooLong { if another == nil { entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code) }
@@ -200,12 +219,18 @@ import SwiftData
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
         } catch {
-            if (error as? ServerError)?.kind == .unreachable { app.connections.tools.offline() }
-            why = error.told(Self.unknown); service = (error as? ServerError)?.service
+            if (error as? ServerError)?.kind == .unreachable {
+                app.connections.tools.offline()
+                // The connection can also have been lost while the server is there. Then it may have seen the question, and only a person asks twice.
+                if app.link != .down { await app.refresh(quiet: true) }
+                if let typed, app.link == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
+            }
+            why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
         }
         // However the turn ended: what it found is there for the next question.
         if !rounds.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds) }
-        let words = full.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A card that was stopped on its way is no word of the answer.
+        let words = (Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines)
         if let another, let reason = why {
             let stands = above.isEmpty ? "" : " Your first answer stands."
             why = reason + stands
@@ -217,11 +242,14 @@ import SwiftData
             e.steps = steps; e.model = served; e.asked = model; e.cost = meter.total
             add(e)
         }
+        cards.forEach { add(Entry(order: 0, role: .system, kind: .card, text: $0)) }
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
     }
     @ObservationIgnored private var remembered: [String] = []
+    /// The question of this turn waits now, so there is nothing to read out.
+    @ObservationIgnored private var held = false
 
     /// The chat up to the question at `at`, for another model. What tools said earlier is cut to the window of that model, for this one time,
     /// and it finds out for itself what the first one had found for this question.
@@ -242,6 +270,19 @@ import SwiftData
         for (e, now) in zip(with, zip(turns, KeptTurn.fitted(turns, budget, full: size > budget.full))) where now.0 != now.1 { e.kept = now.1 }
     }
 
+    /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
+    private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String) -> FirstTool? {
+        let photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture }, text = asked?.text ?? ""
+        let able = Need.able(tools, photo: asked?.file != nil, pictures: photos || drawn), picked = picked && tools.contains { $0.name == Need.search.tool }
+        guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
+        let heard = picked ? nil : Task { [app] in Need.of(text, able, await app.decide(able.map(\.question), Need.state(text, photos: photos, drawn: drawn), seconds: Need.seconds)) }
+        return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [unowned self] wish in
+            switch wish {
+            case .picture: .obj(("prompt", .string(text)))
+            case .search: .obj(("query", .string(await query(model))))
+            }
+        }
+    }
     /// What to search for when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
     private func query(_ model: String) async -> String {
         let texts = entries.filter { $0.role == .user }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
@@ -253,7 +294,7 @@ import SwiftData
     /// A text answer to a Search message that no finished search stands behind.
     func unsearched(_ e: Entry) -> Bool {
         guard e.role == .assistant, e.kind == .text, !e.text.isEmpty, let at = entries.firstIndex(of: e),
-              entries[..<at].last(where: { $0.role == .user })?.search == true else { return false }
+              entries[..<at].last(where: { $0.role == .user }).map({ $0.search || $0.found }) == true else { return false }
         return !SearchCheck.searched(e.steps)
     }
 
@@ -272,8 +313,85 @@ import SwiftData
         flush = Task {
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
-            streaming = full; flush = nil
+            streaming = seen; flush = nil
         }
+    }
+
+    // MARK: Cards
+
+    /// The words so far, without a card that the model is writing into them.
+    private var seen: String { CardNet.wantsJSON(entries.last { $0.role == .user }?.text ?? "") ? full : CardText.soFar(full) }
+    /// A model that corrects itself sends the card again, and then only the newest stands.
+    private func show(_ card: String) {
+        func key(_ kept: String) -> String? { if case .shown(let c) = Cards.load(kept), !c.head.title.isEmpty { "\(c.type) \(c.head.title)" } else { nil } }
+        if let k = key(card) { cards.removeAll { key($0) == k } }
+        cards.append(card)
+    }
+    /// Sends what was picked on a card, once. It does not wait for the server: the card would be used up and nothing said.
+    func pick(_ e: Entry, _ picks: [Int]) {
+        guard !busy, e.picks == nil, case .shown(let card) = Cards.load(e.text), let words = Cards.picked(card, picks) else { return }
+        e.picks = picks
+        submit(words, waits: false)
+    }
+
+    // MARK: Waiting for the server
+
+    /// Messages that the server has not seen, the oldest first.
+    private(set) var queue: [Waiting] = []
+    /// The one that is being changed. It keeps its place, and nothing behind it goes out.
+    var editing: Waiting?
+    /// How the question of this turn was typed. With it the question can wait, should the server never see it.
+    @ObservationIgnored private var typed: (at: Date, agreed: Bool)?
+    static let mostWaiting = 5, full = "5 messages are waiting. Send or cancel one first."
+
+    /// A new message waits while the server is away, and behind others that are still to go out.
+    private func waits(_ mode: Mode) -> Bool { mode != .image && (app.link == .down || queue.contains { !$0.old }) }
+    private func hold(_ w: Waiting) {
+        store.context.insert(w)
+        w.chat = chat
+        chat?.updated = .now
+        queue.append(w)
+        queue.sort { $0.typed < $1.typed }
+        try? store.context.save()
+    }
+
+    /// Sends the first one that may go by itself. The screen of the chat calls it, because an answer may need an approval.
+    func sendNext() {
+        guard !busy, app.link == .ok, let w = queue.first(where: { !$0.old }), w !== editing else { return }
+        let e = Entry(order: 0, role: .user, text: w.text, file: w.file)
+        e.search = w.search
+        typed = (w.typed, w.agreed)
+        // What the prompt says of the memory and the date is of the day on which the chat starts.
+        if entries.isEmpty { chat?.system = system() }
+        queue.removeAll { $0 === w }
+        store.context.delete(w)
+        add(e)
+        start(e.search ? .search : .text)
+    }
+    func change(_ w: Waiting, to text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty || w.file != nil { w.text = t }
+        editing = nil
+        try? store.context.save()
+    }
+    /// Sends one that is older than a day.
+    func sendAnyway(_ w: Waiting) { w.agreed = true; try? store.context.save() }
+    func cancel(_ w: Waiting) {
+        if editing === w { editing = nil }
+        queue.removeAll { $0 === w }
+        store.delete(w)
+        // A chat that never held anything else goes with it.
+        if queue.isEmpty, entries.isEmpty, let c = chat { chat = nil; store.delete(c) }
+        try? store.context.save()
+    }
+    /// Takes the question of this turn out of the thread again, when the server never saw it.
+    private func takeBack(_ typed: (at: Date, agreed: Bool)) -> Bool {
+        guard let q = entries.last, q.role == .user else { return false }
+        entries.removeLast()
+        hold(Waiting(text: q.text, file: q.file, search: q.search, typed: typed.at, agreed: typed.agreed))
+        store.context.delete(q)
+        try? store.context.save()
+        return true
     }
 
     // MARK: Pictures
@@ -299,7 +417,7 @@ import SwiftData
         do {
             _ = try await draw(entries.last { $0.role == .user }?.text ?? "")
             if let e = entries.last(where: { $0.kind == .picture }) { e.cost = meter.total; try? store.context.save() }
-        } catch is CancellationError {} catch { fault(error.told(Self.unknown), cut: false, (error as? ServerError)?.service) }
+        } catch is CancellationError {} catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
     }
 
     // MARK: Approvals

@@ -38,9 +38,14 @@ final class LiveVoice<T: Sendable> {
 
     func add(_ text: String) { rest += text; if !patient { cut(done: false) } }
     private func cut(done: Bool) {
-        while case let n = breath(rest, done: done), n > 0 {
-            let words = clean.of(String(rest.prefix(n)))
-            rest = String(rest.dropFirst(n))
+        // A card is seen and not heard.
+        let (text, free) = CardText.sayable(rest, done: done)
+        var open = (text as NSString).substring(to: free)
+        rest = (text as NSString).substring(from: free)
+        defer { rest = open + rest }
+        while case let n = breath(open, done: done), n > 0 {
+            let words = clean.of(String(open.prefix(n)))
+            open = String(open.dropFirst(n))
             if !words.isEmpty { queue?.yield(words) }
         }
     }

@@ -52,10 +52,16 @@ struct PromptTests {
         #expect(!a.contains("10:00"))
     }
 
-    @Test func theTailComesOnlyWhenItIsNeeded() {
-        #expect(Prompt.tail("Explain turntables", system: "", memories: [], now: friday, zone: gmt) == "")
-        #expect(Prompt.tail("My platform length", system: "", memories: ["The platform is 420 m", "Likes tea"], now: friday, zone: gmt) == "\n\n[Background, do not mention unless asked. Also known: The platform is 420 m]")
-        #expect(Prompt.tail("My platform length", system: "Known: The platform is 420 m", memories: ["The platform is 420 m"], now: friday, zone: gmt) == "")
+    @Test(arguments: ["hi", "When is the next train to Bern", "Wann geht der n\u{e4}chste Zug nach Bern", "\u{6b21}\u{306e}\u{96fb}\u{8eca}\u{306f}"])
+    func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
+        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt) == "\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan.]")
+    }
+    @Test func theTimeSaysHowFarItIsFromOthers() {
+        #expect(Prompt.tail("hi", system: "", memories: [], now: friday, zone: TimeZone(identifier: "Europe/Vienna")!).contains("11:00 Europe/Vienna (GMT+01:00). Next"))
+    }
+    @Test func theTailAddsAMemoryThatTheChatDoesNotHave() {
+        #expect(Prompt.tail("My platform length", system: "", memories: ["The platform is 420 m", "Likes tea"], now: friday, zone: gmt).hasSuffix(". Also known: The platform is 420 m]"))
+        #expect(!Prompt.tail("My platform length", system: "Known: The platform is 420 m", memories: ["The platform is 420 m"], now: friday, zone: gmt).contains("Also known"))
     }
 
     @Test func aPictureReplaysAsTheCallThatDrewIt() {

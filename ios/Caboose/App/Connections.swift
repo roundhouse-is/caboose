@@ -110,7 +110,7 @@ final class Secrets {
             let said = Dictionary((URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
             guard said["state"] == state else { return stopped(c.id, "This answer does not belong to the sign-in that Caboose started. Try again.") }
             if let from = said["iss"], !OAuth.same(from, s.issuer) { return stopped(c.id, "The answer came from another service, so Caboose stopped.") }
-            if let e = said["error"] { return stopped(c.id, e == "access_denied" ? "Sign-in was cancelled." : "The server refused the sign-in.") }
+            if let e = said["error"] { return stopped(c.id, e == "access_denied" ? "Sign-in was cancelled." : "The service refused the sign-in.") }
             guard let code = said["code"], !code.isEmpty else { return stopped(c.id, "The sign-in did not finish. Try again.") }
             states[c.id] = Status(state: .checking)
             let g = try await oauth.exchange(s, code: code, verifier: verifier)
@@ -135,7 +135,7 @@ final class Secrets {
     func forget(_ id: UUID) { states[id] = nil; lost.remove(id) }
 
     func bearer(_ id: UUID) -> Bearer {
-        Bearer(token: { [weak self] in try await self?.token(id, rejected: $0) }, refused: { [weak self] in self?.lose(id, "The server did not accept the new sign-in.") })
+        Bearer(token: { [weak self] in try await self?.token(id, rejected: $0) }, refused: { [weak self] in self?.lose(id, "The service did not accept the new sign-in.") })
     }
 
     private func lose(_ id: UUID, _ why: String, client: Bool = false) {

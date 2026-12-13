@@ -1,0 +1,116 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// What a message needs a tool for, with the sentences that Android is measured with.
+struct NeedTests {
+    private struct Line { let lang: String, text: String, want: String }
+    private func lines() throws -> [Line] {
+        try #require(try vectors("mode-sentences").items).map { Line(lang: $0["lang"]?.text ?? "", text: $0["text"]?.text ?? "", want: $0["want"]?.text ?? "") }
+    }
+    private func wish(_ want: String) -> Need? { switch want { case "web", "fact": .search; case "picture": .picture; default: nil } }
+    private func said(_ p: [Need: Double]) -> Scored { .of(.object(p.map { .init($0.key.rawValue, .obj(("noul", .of($0.value)))) })) }
+
+    @Test func theDecisionModelDecidesInAnyLanguage() throws {
+        for l in try lines() {
+            #expect(Need.of(l.text, Need.allCases, said(wish(l.want).map { [$0: 0.9] } ?? [:])) == wish(l.want))
+            #expect(Need.of(l.text, Need.allCases, said([.picture: 0.3, .search: 0.3])) == nil, "its no counts, whatever the words are: \(l.text)")
+        }
+        #expect(Need.of("Can you make pictures?", Need.allCases, said([.picture: 0.55])) == nil)
+        #expect(Need.of("x", [.search], said([.picture: 0.9, .search: 0.9])) == .search)
+    }
+    /// The same sentences are missed as on Android.
+    @Test func withoutItOnlyAPlainWishCounts() throws {
+        let all = try lines()
+        for none in [Scored.missing, .silent] {
+            func of(_ l: Line) -> Need? { Need.of(l.text, Need.allCases, none) }
+            #expect(all.filter { of($0) != nil && of($0) != wish($0.want) }.map(\.text) == [], "nothing is taken for another wish")
+            func missed(_ want: String) -> [String] { all.filter { $0.want == want && of($0) == nil }.map(\.lang) }
+            #expect(missed("web") == ["el", "vi"])
+            #expect(missed("picture") == ["en", "en", "el", "en", "en", "de", "fr", "ja", "en", "de", "es", "en"])
+        }
+    }
+    @Test func onlyWhatTheChatCanDoIsAsked() {
+        let tools = Tools.all
+        #expect(Need.able(tools, photo: false, pictures: false) == [.picture, .search])
+        #expect(Need.able(tools, photo: false, pictures: true) == [.search], "it cannot change a picture")
+        #expect(Need.able(tools, photo: true, pictures: true).isEmpty && Need.able([], photo: false, pictures: false).isEmpty)
+    }
+
+    // MARK: One turn
+
+    private static let listed = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+    /// A server whose decision model says this of every question it knows.
+    private func server(_ search: Double, _ picture: Double = 0, _ replies: StandIn.Reply...) throws -> StandIn {
+        let s = try StandIn(models: Self.listed)
+        replies.forEach { s.add($0) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"search":{"noul":\#(search)},"picture":{"noul":\#(picture)}}}"#) }
+        return s
+    }
+    private func chat(_ s: StandIn) async throws -> (AppModel, ChatModel) {
+        let (a, c) = try saved(s)
+        a.search = { "Found for \($0)" }
+        await a.refresh()
+        return (a, c)
+    }
+    private func asked(_ s: StandIn) -> Int { s.paths.filter { $0 == "/v1/systemone" }.count }
+
+    @Test func anAnswerFromMemoryWaitsForTheSearchItNeeds() async throws {
+        let s = try server(0.9, 0, .words("From memory."), .words("From the web."), .words("You are welcome."))
+        let (_, c) = try await chat(s)
+        c.submit("Who won the race?"); await c.wait()
+        #expect(c.entries.map(\.text) == ["Who won the race?", "From the web."] && c.entries[1].steps.map(\.result) == ["Found for Who won the race?"])
+        #expect(c.entries[0].found && !c.entries[0].search && !c.entries[0].tail.contains(Prompt.searchHint), "the prompt says nothing of it")
+        let sent = try #require(s.requests.first { $0.path == "/v1/systemone" })
+        #expect(sent.body.contains(#""state":{"message":"Who won the race?"}"#) && sent.body.contains(#""type":"noul""#))
+    }
+    @Test func aSearchOfTheModelIsNotDoneTwice() async throws {
+        let s = try server(0.9, 0, .call("web_search", #"{"query":"race"}"#), .words("From the web."))
+        let (_, c) = try await chat(s)
+        c.submit("Who won the race?"); await c.wait()
+        #expect(c.entries.last?.text == "From the web." && c.entries.last?.steps.count == 1)
+    }
+    @Test func aPictureIsDrawnWithTheWordsOfTheMessage() async throws {
+        let s = try server(0.1, 0.8, .words("I cannot draw."), .words("Here it is."), .words("Darker."))
+        let (_, c) = try await chat(s)
+        c.submit("A fox in the snow, please"); await c.wait()
+        #expect(c.entries.map(\.kind) == [.text, .picture, .text] && c.entries[1].text == "A fox in the snow, please" && c.entries[2].text == "Here it is.")
+        c.submit("Make the sky darker"); await c.wait()
+        #expect(c.entries.last?.text == "Darker." && c.entries.filter { $0.kind == .picture }.count == 1)
+    }
+    @Test func anyOtherAnswerIsShownAsItComes() async throws {
+        let s = try server(0.2, 0.2, .words("Because."), .words("Aloud."))
+        let (_, c) = try await chat(s)
+        c.submit("Why is the sky blue?"); await c.wait()
+        #expect(c.entries.last?.text == "Because." && c.entries.last?.steps.isEmpty == true && asked(s) == 1)
+        c.submit("What is the weather?", waits: false); await c.wait()
+        #expect(c.entries.last?.text == "Aloud." && asked(s) == 1, "what is said aloud is not asked about")
+    }
+    @Test func aServerWithoutTheAPIIsAskedOnceAndTheWordsDecide() async throws {
+        let s = try StandIn(.words("From memory."), .words("From the web."), .words("Plain."), models: Self.listed)
+        let (_, c) = try await chat(s)
+        c.submit("Search the web for tea"); await c.wait()
+        #expect(c.entries.last?.text == "From the web.")
+        c.submit("Who won the race?"); await c.wait()
+        #expect(c.entries.last?.text == "Plain." && asked(s) == 1)
+    }
+    @Test func aDecisionThatIsLateHoldsNothing() async throws {
+        let s = try server(0.9, 0, .words("From memory."))
+        let (_, c) = try await chat(s)
+        s.hold("/v1/systemone")
+        let start = ContinuousClock.now
+        c.submit("Who won the race?"); await c.wait()
+        #expect(c.entries.last?.text == "From memory." && ContinuousClock.now - start < .seconds(4))
+        s.release("/v1/systemone")
+    }
+    @Test func decisionsWaitForEachOther() async throws {
+        let s = try StandIn(models: Self.listed)
+        s.on("/v1/systemone") { _ in StandIn.Reply(type: "application/json", pieces: [Data(#"{"answers":{"search""#.utf8), Data(#":{"noul":0.9}}}"#.utf8)], gap: 0.4) }
+        let server = Server(url: s.url, key: "")
+        func ask(_ seconds: Double) async -> Scored { await server.decide([Need.search.question], Need.state("a", photos: false, drawn: false), model: "decision", seconds: seconds) }
+        async let first = ask(5)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await ask(0.1) == .silent && asked(s) == 1, "its time was over before its turn came")
+        #expect(await first.chance("search") == 0.9)
+    }
+}
