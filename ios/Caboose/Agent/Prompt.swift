@@ -1,0 +1,137 @@
+import Foundation
+
+/// One message as the prompt needs it. `photo` is a file name.
+nonisolated struct Turn: Equatable {
+    enum Role: String, Codable { case user, assistant, system }
+    var role: Role, text: String, photo: String? = nil
+    /// A picture the assistant drew. `text` is then its description.
+    var drawn = false
+}
+
+/// Builds what is sent. The front of a prompt stays the same bytes from turn to turn: the system prompt is written once per chat and
+/// stored, history is replayed as it was, and whatever changes rides at the end of the newest message.
+nonisolated enum Prompt {
+    static let photoQuestion = "What is in this image?"
+    static let photoPlaceholder = "[an image was shown]"
+
+    private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
+
+    /// Written when a chat starts and kept with it. The date is the only clock in it.
+    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
+        var s: String
+        if tier == .minimal {
+            s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + act
+                + (temporary ? " This chat is temporary: nothing from it is kept." : " Save lasting facts about the user with memory_save.")
+        } else {
+            s = "You are Caboose, a personal assistant on the user's iPhone, connected to their \(roundhouse ? "Roundhouse" : "model server"). "
+                + "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n"
+                + "You have tools. Use them when they help; never say an action is done unless a tool result says so. " + act + " "
+                + "The app asks the user before a tool changes something on the phone, so do not ask for permission yourself. "
+                + (temporary ? "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
+                    : "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details.")
+        }
+        s += "\nChat started \(stamp(now, "EEEE d MMMM yyyy", zone)) (\(zone.identifier))."
+        let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty { s += "\n\nUser instructions:\n\(own)" }
+        if !memories.isEmpty { s += "\n\nKnown about the user:\n" + memories.map { "- \($0.prefix(200))" }.joined(separator: "\n") }
+        return s
+    }
+
+    /// The history as every later turn sends it. `photo` gives the base64 of a file, or nil when the model cannot see or the file is gone.
+    static func replay(_ turns: [Turn], photo: (String) -> String?) -> [JSON] {
+        turns.enumerated().flatMap { i, t -> [JSON] in
+            if t.drawn { return drawn(i, t.text, last: i + 1 >= turns.count || turns[i + 1].role != .assistant) }
+            if t.role == .user, let file = t.photo {
+                return [photo(file).map { userPhoto(t.text, base64: $0) } ?? message(t.role, t.text.isEmpty ? photoPlaceholder : t.text)]
+            }
+            return [message(t.role, t.text)]
+        }
+    }
+
+    static func message(_ role: Turn.Role, _ text: String) -> JSON { .obj(("role", .string(role.rawValue)), ("content", .string(text))) }
+
+    private static func userPhoto(_ text: String, base64: String) -> JSON {
+        .obj(("role", .string("user")), ("content", .array([
+            .obj(("type", .string("text")), ("text", .string(text.isEmpty ? photoQuestion : text))),
+            .obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:image/\(base64.hasPrefix("iVBOR") ? "png" : "jpeg");base64,\(base64)"))))),
+        ])))
+    }
+
+    /// A picture replays as the call that drew it. As plain text the model learns to answer with that text and not to call the tool.
+    private static func drawn(_ i: Int, _ prompt: String, last: Bool) -> [JSON] {
+        let args = JSON.obj(("prompt", .string(String(prompt.prefix(600))))).encoded
+        let call = call(ToolCall(id: "drawn_\(i)", name: "image_generate", arguments: args))
+        let out: [JSON] = [
+            .obj(("role", .string("assistant")), ("content", .string("")), ("tool_calls", .array([call]))),
+            result("drawn_\(i)", "The image was created and shown to the user."),
+        ]
+        return last ? out + [message(.assistant, "Here is the image.")] : out
+    }
+
+    static func call(_ c: ToolCall) -> JSON {
+        .obj(("id", .string(c.id)), ("type", .string("function")), ("function", .obj(("name", .string(c.name)), ("arguments", .string(c.arguments)))))
+    }
+    static func result(_ id: String, _ text: String) -> JSON {
+        .obj(("role", .string("tool")), ("tool_call_id", .string(id)), ("content", .string(text)))
+    }
+
+    private static let clock = try! NSRegularExpression(
+        pattern: #"\b(today|tonight|tomorrow|yesterday|now|current|currently|time|date|day|week|weekend|morning|evening|remind|alarm|timer|schedule|deadline|later|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+ ?(am|pm|min|sec|hour))\b"#,
+        options: .caseInsensitive)
+
+    /// The volatile part of one message: the time when the message is about time, and up to three memories it mentions.
+    static func tail(_ text: String, system: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
+        var parts: [String] = []
+        if clock.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
+            parts.append("Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(zone.identifier == "GMT" ? "Z" : zone.identifier)")
+        }
+        let said = words(text)
+        let hits = memories.filter { !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(3)
+        if !hits.isEmpty { parts.append("Also known: " + hits.map { String($0.prefix(160)) }.joined(separator: "; ")) }
+        return parts.isEmpty ? "" : "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
+    }
+
+    /// Adds `tail` to the text of a user message and leaves the rest of it alone.
+    static func adding(_ tail: String, to message: JSON) -> JSON {
+        guard !tail.isEmpty, case .object(let fields) = message else { return message }
+        return .object(fields.map { f in
+            guard f.key == "content" else { return f }
+            switch f.value {
+            case .string(let s): return .init("content", .string(s + tail))
+            case .array(var parts):
+                if let i = parts.firstIndex(where: { $0["type"]?.text == "text" }), let t = parts[i]["text"]?.text {
+                    parts[i] = .obj(("type", .string("text")), ("text", .string(t + tail)))
+                }
+                return .init("content", .array(parts))
+            default: return f
+            }
+        })
+    }
+
+    /// Start and end are kept around a fixed mark, so a result that was cut is the same bytes every time.
+    static func cap(_ r: String, _ most: Int) -> String {
+        r.count <= most ? r : "\(r.prefix(most * 2 / 3))\n…[\(r.count - most) characters left out]…\n\(r.suffix(most / 3))"
+    }
+
+    /// The last request of a turn that has no answer yet.
+    static let closing = "[No more tool calls in this reply. Answer the user now from what you have. Say what was done and what was not done. Do not claim anything a tool result does not confirm.]"
+    static let searchHint = "\n\n[Mode: search. Look it up with the search tool before answering and name your sources.]"
+
+    private static func words(_ s: String) -> Set<String> {
+        Set(s.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.filter { $0.count >= 4 }.map(String.init))
+    }
+    private static func stamp(_ d: Date, _ format: String, _ zone: TimeZone) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = format
+        return f.string(from: d)
+    }
+}
+
+/// The first line of the first message, cut between two words when it is long.
+nonisolated func chatTitle(_ first: String) -> String {
+    let line = first.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first?.trimmingCharacters(in: .whitespaces) ?? ""
+    guard line.count > 48 else { return line.isEmpty ? "New chat" : line }
+    let cut = String(line.prefix(48))
+    let whole = line[line.index(line.startIndex, offsetBy: 48)].isWhitespace ? cut : cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? cut
+    return whole.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:.-")) + "…"
+}

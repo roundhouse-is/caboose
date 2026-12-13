@@ -1,0 +1,33 @@
+#if DEBUG
+import Foundation
+
+/// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
+enum Debug {
+    private static let env = ProcessInfo.processInfo.environment
+    static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
+
+    /// Starts as after an install.
+    static func reset() {
+        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
+    }
+
+    /// Skips setup on a simulator.
+    static func connect(_ app: AppModel) async {
+        guard let raw = env["CABOOSE_SERVER_URL"], let at = Address.clean(raw) else { return }
+        let key = env["CABOOSE_SERVER_KEY"] ?? ""
+        guard case .listed(let list) = await Server(url: at.url, key: key).look() else { return }
+        try? app.connect(url: at.url, key: key, list: list, chatModel: env["CABOOSE_CHAT_MODEL"] ?? Job.chat.usual)
+    }
+
+    private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
+    static var speaksForMicrophone: Bool { voices != nil }
+    /// A simulator without a microphone hears these WAV files, one for each turn, and then silence.
+    static func hear() async throws -> Data? {
+        guard let next = voices?.first else { try await Task.sleep(for: .seconds(3600)); return nil }
+        voices?.removeFirst()
+        try await Task.sleep(for: .seconds(2))
+        return try Data(contentsOf: next)
+    }
+}
+#endif
