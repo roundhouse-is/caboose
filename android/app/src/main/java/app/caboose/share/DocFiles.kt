@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.pdf.PdfRenderer
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -17,26 +18,42 @@ import android.util.Base64
 import app.caboose.documents.DocExport
 import app.caboose.documents.DocForm
 import app.caboose.documents.DocHtml
+import app.caboose.documents.DocKind
 import app.caboose.documents.DocPictures
+import app.caboose.page.PagePicture
+import app.caboose.page.PageSource
+import app.caboose.page.pagePdf
 import app.caboose.ui.DocPage
+import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import kotlin.concurrent.thread
 
 /** Writes a document in one of its forms. [dir] holds the pictures of its chat. */
-internal class DocFiles(private val p: DocPage, private val dir: File) {
+internal class DocFiles(private val ctx: Context, private val p: DocPage, private val dir: File) {
     private fun find(name: String) = File(dir, name).takeIf { it.isFile }
 
     fun write(form: DocForm, out: OutputStream, alive: () -> Unit = {}, paper: Paper = Paper.here()): Int {
         when (form) {
-            DocForm.Pdf -> return ChatPdf(alive, paper, ::find).document(p.name, p.kind, p.text, out)
-            DocForm.Web -> out.write(DocHtml.page(p.name, p.kind, p.text, ::wide, { inside(DocPictures.name(it)) }).toByteArray())
+            DocForm.Pdf -> return if (p.kind == DocKind.WEB) paged(out, paper) else ChatPdf(alive, paper, ::find).document(p.name, p.kind, p.text, out)
+            DocForm.Web -> out.write((if (p.kind == DocKind.WEB) PageSource(p.text, p.name).alone { inside(it) } else DocHtml.page(p.name, p.kind, p.text, ::wide, { inside(DocPictures.name(it)) })).toByteArray())
             DocForm.Table -> out.write(DocExport.csv(p.text).toByteArray())
             DocForm.Markdown -> out.write(DocExport.markdown(p.name, p.text).toByteArray())
             DocForm.Text -> out.write(DocExport.text(p.name, p.kind, p.text).toByteArray())
         }
         return 1
+    }
+
+    /** A web page is laid out by the engine that shows it. */
+    private fun paged(out: OutputStream, paper: Paper): Int {
+        val f = File.createTempFile("page", ".pdf", ctx.cacheDir)
+        try {
+            val size = PrintAttributes.MediaSize("page", "page", paper.w * 1000 / 72, paper.h * 1000 / 72)
+            runBlocking { pagePdf(ctx, source(p, dir), f, size) }
+            out.write(f.readBytes())
+            return PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { it.pageCount }
+        } finally { f.delete() }
     }
 
     private val pen = Paint()
@@ -52,6 +69,12 @@ internal class DocFiles(private val p: DocPage, private val dir: File) {
     }
 
     companion object {
+        /** A web page with the pictures of the chat that it names. One that was deleted leaves a gap. */
+        fun source(p: DocPage, dir: File) = PageSource(p.text, p.name, DocPictures.used(p.text).distinct().associateWith { n ->
+            val f = File(dir, n)
+            if (f.isFile) PagePicture("image/*", f.readBytes()) else PagePicture("image/svg+xml", Base64.decode(PageSource.NOTHING.substringAfter(','), Base64.DEFAULT))
+        })
+
         fun read(path: String, most: Int): Bitmap? {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(path, o)
             var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > most) s *= 2
@@ -60,7 +83,7 @@ internal class DocFiles(private val p: DocPage, private val dir: File) {
 
         /** Hands the pages to the print service of Android, drawn for the paper that is picked there. [ctx] is the screen. */
         fun print(ctx: Context, p: DocPage, dir: File) {
-            (ctx.getSystemService(Context.PRINT_SERVICE) as PrintManager).print(ChatText.fileName(p.name), Pages(DocFiles(p, dir), ChatText.fileName(p.name)), null)
+            (ctx.getSystemService(Context.PRINT_SERVICE) as PrintManager).print(ChatText.fileName(p.name), Pages(DocFiles(ctx.applicationContext, p, dir), ChatText.fileName(p.name)), null)
         }
     }
 

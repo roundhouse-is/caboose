@@ -18,14 +18,17 @@ import java.io.File
  */
 object ChatFiles {
     private const val DAY_MS = 86_400_000L
+    /** In `Message.mediaPath` once a person deleted the picture or the clip. */
+    const val DELETED = "deleted"
 
     /** Held while rows and files change together, so that a backup or a restore never meets one without the other. */
     val lock = Mutex()
 
     /** Media of a message. `mediaPath` also holds tags and states, which are not paths. */
     fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles) + texts(m.content)
-    /** The words of attached files, which the message names but does not hold. */
-    private fun texts(content: String) = app.caboose.docs.DocMessage.refs(content).map { it.id }
+    /** The words of attached files, which the message names but does not hold, and the PDF that stays beside them while pages are unread. */
+    fun texts(content: String): List<String> = app.caboose.docs.DocMessage.refs(content).flatMap { withScan(it.id) }
+    private fun withScan(path: String) = listOf(path, app.caboose.docs.DocScan.pdf(path))
 
     /** Compared by name: after a restore on another phone or profile the same file has another folder in front. */
     fun names(paths: List<String>): Set<String> = paths.map { it.substringAfterLast('/') }.toSet()
@@ -58,11 +61,47 @@ object ChatFiles {
         }
     }
 
+    /** [m] without the file at [path]. The message stays, and the thread has a line in the place of the file. */
+    fun without(m: Message, path: String): Message {
+        val name = path.substringAfterLast('/')
+        fun same(p: String?) = p?.startsWith("/") == true && p.substringAfterLast('/') == name
+        return m.copy(mediaPath = if (same(m.mediaPath)) DELETED else m.mediaPath, content = app.caboose.docs.DocMessage.without(m.content, name),
+            tiles = if (Tiles.paths(m.tiles).any(::same)) Tiles.encode(Tiles.decode(m.tiles).map { if (same(it.path)) app.caboose.agent.Tile(app.caboose.agent.Tile.DELETED) else it }) else m.tiles)
+    }
+
+    /** Deletes pictures, clips and files out of their messages. What a person deletes goes even when a document still shows it. */
+    suspend fun delete(ctx: Context, db: AppDb, items: List<MediaItem>) = withContext(Dispatchers.IO + NonCancellable) {
+        lock.withLock {
+            val dao = db.dao()
+            db.withTransaction {
+                for (i in items) {
+                    if (i.message == 0L) { dao.deleteFile(i.key.drop(1).toLong()); continue }
+                    dao.message(i.message)?.let { dao.update(without(it, i.path)) }
+                    if (i.isText) forget(db, i.chat, i.name)
+                }
+            }
+            release(items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }, dirs(ctx), used(dao.mediaMessages(), db.queue().allOnce(), dao.filesOnce()))
+        }
+    }
+
+    /** Deletes a document and what the chat would send of it again. A report from before there were documents is cut to its first paragraph. */
+    suspend fun deleteDocument(db: AppDb, id: Long) = withContext(Dispatchers.IO + NonCancellable) {
+        lock.withLock { db.withTransaction {
+            val d = db.documents().one(id) ?: return@withTransaction
+            db.dao().messagesOnce(d.conversationId).firstOrNull { app.caboose.documents.Reports.of(it, listOf(d)) != null }?.let { db.dao().update(it.copy(content = app.caboose.documents.Reports.lead(it.content))) }
+            db.documents().delete(id)
+            forget(db, d.conversationId, d.name)
+        } }
+    }
+    private suspend fun forget(db: AppDb, chat: String, name: String) = db.turns().of(chat).forEach { l -> app.caboose.agent.KeptTurn.without(l, name)?.let { db.turns().put(it) } }
+
     /** Deletes one message, the job it stands for and the files only it used. */
     suspend fun deleteMessage(ctx: Context, db: AppDb, m: Message) = withContext(Dispatchers.IO) {
         lock.withLock {
             if (m.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, m.id)
             db.dao().deleteMessage(m.id)
+            // The numbers of a question cover its answers too. They are made again without this one.
+            db.meanings().dropOf(m.conversationId)
             release(of(m), dirs(ctx), used(db))
         }
     }

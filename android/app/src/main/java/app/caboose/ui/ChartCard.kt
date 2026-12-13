@@ -121,16 +121,17 @@ private fun ChartBody(c: UiShow.Chart, st: ChartState, whole: Boolean) {
     if (c.series.size > 1 && c.kind != "range") FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         c.series.indices.forEach { i -> SeriesName(c, i, i !in st.hidden) { on -> val h = if (on) st.hidden - i else st.hidden + i; if (h.size < c.series.size) st.hidden = h } }
     }
-    if (down(c)) SideBars(c, st, whole) else Plot(c, st, whole)
+    // Large text leaves no room for names under the bars, so they stand above them.
+    if (down(c) || c.kind == "bar" && bigText()) SideBars(c, st, whole) else Plot(c, st, whole)
 }
 
 /** Its mark looks like its bars or its line, so the names can be told apart without colour. A tap hides it. */
 @Composable
 private fun SeriesName(c: UiShow.Chart, i: Int, on: Boolean, onChange: (Boolean) -> Unit) {
-    val ink = inks()[i]
-    Row(Modifier.heightIn(min = 48.dp).focusRing().toggleable(on, role = Role.Switch, onValueChange = onChange).alpha(if (on) 1f else 0.45f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val ink = if (on) inks()[i] else C.edge
+    Row(Modifier.heightIn(min = 48.dp).focusRing().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.size(22.dp, 12.dp)) { if (c.kind == "line") drawLine(ink, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3.dp.toPx(), pathEffect = dash(i)) else if (c.kind == "point") mark(i, ink, center) else bar(i, ink, Offset.Zero, size) }
-        Text(ChartData.name(c, i), style = T.small.copy(textDecoration = if (on) null else androidx.compose.ui.text.style.TextDecoration.LineThrough), color = C.text)
+        Text(ChartData.name(c, i), style = T.small.copy(textDecoration = if (on) null else androidx.compose.ui.text.style.TextDecoration.LineThrough), color = if (on) C.text else C.text3)
     }
 }
 
@@ -168,7 +169,7 @@ private fun SideBars(c: UiShow.Chart, st: ChartState, whole: Boolean) {
             val more = if (on) shown.map { s -> ChartData.against(c, i, s).let { a -> if (a.isEmpty() || shown.size == 1) a else ChartData.name(c, s) + ": " + a } }.filter { it.isNotEmpty() } else emptyList()
             val said = if (c.kind == "range" || c.kind == "pie") ChartData.value(c, i, 0) else shown.joinToString(", ") { s -> (if (c.series.size > 1) ChartData.name(c, s) + " " else "") + ChartData.value(c, i, s) }
             Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).clickable(onClickLabel = if (c.kind == "bar") "Compare" else null) { st.sel = if (on) -1 else i }
-                .clearAndSetSemantics { contentDescription = "${c.x[i]}, $said" + more.joinToString("") { ". $it" }; role = Role.Button; selected = on; onClick { st.sel = if (on) -1 else i; true } }
+                .clearAndSetSemantics { contentDescription = "${c.x[i]}, $said" + more.joinToString("") { ". $it" }; role = Role.Button; if (on) selected = true; onClick { st.sel = if (on) -1 else i; true } }
                 .padding(vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 val one = c.series.size == 1 || c.kind == "range"
                 // Only the bars step back, the numbers stay readable.
@@ -195,7 +196,7 @@ private fun SideBars(c: UiShow.Chart, st: ChartState, whole: Boolean) {
         }
     }
     // A bar from 10 to 20 says nothing without the ends of what it lies on.
-    if (c.kind == "range") Row { listOf(scale.lo, scale.hi).forEachIndexed { k, v -> Text(ChartNumbers.with(ChartNumbers.text(v, decimals.coerceAtMost(if (v % 1.0 == 0.0) 0 else 2)), c.unit), style = T.mono.copy(fontSize = 11.sp), color = C.text3, modifier = if (k == 0) Modifier.weight(1f) else Modifier) } }
+    if (c.kind == "range") Row { listOf(scale.lo, scale.hi).forEachIndexed { k, v -> Text(ChartNumbers.with(ChartNumbers.text(v, decimals.coerceAtMost(if (v % 1.0 == 0.0) 0 else 2)), c.unit), style = T.mono.copy(fontSize = 12.sp), color = C.text3, modifier = if (k == 0) Modifier.weight(1f) else Modifier) } }
     if (!whole && !all && order.size > ROWS) TextAction("Show all ${order.size}") { all = true }
 }
 
@@ -235,7 +236,7 @@ private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
     Text(read ?: "Tap or drag to read a value.", style = if (read == null) T.small else T.monoB, color = if (read == null) C.text3 else C.text, minLines = if (c.series.size > 1) 2 else 1, modifier = Modifier.semantics { if (read != null) liveRegion = LiveRegionMode.Polite })
     val inks = inks(); val line = C.line; val strong = C.text3; val tint = C.surface2
     val m = rememberTextMeasurer()
-    val small = T.mono.copy(fontSize = 11.sp, lineHeight = 14.sp, color = C.text2)
+    val small = T.mono.copy(fontSize = 12.sp, lineHeight = 14.sp, color = C.text2)
     val sp = LocalDensity.current
     val side = with(sp) { remember(scale, sp.fontScale) { scale.steps.maxOf { m.measure(ChartNumbers.text(it, d), small).size.width }.toFloat() + 8.dp.toPx() } }
     val foot = with(sp) { m.measure("0", small).size.height + 8.dp.toPx() }

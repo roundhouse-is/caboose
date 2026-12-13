@@ -17,7 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.caboose.ui.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -96,7 +95,7 @@ class MessagesActivity : ComponentActivity() {
 
 @Composable
 internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) { Stencil(title, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() }); content() }
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) { Section(title, Modifier.padding(bottom = 4.dp)); content() }
 
 @Composable
 internal fun Note(text: String, modifier: Modifier = Modifier) = Text(text, style = T.small, color = C.text2, modifier = modifier.padding(vertical = 6.dp))
@@ -244,7 +243,7 @@ private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: (
     Spacer(Modifier.height(24.dp))
     Stencil("Step ${step + 1} of 3")
     Spacer(Modifier.height(8.dp))
-    Display(when (step) { 0 -> "You send, not Caboose"; 1 -> "Only people you add"; else -> "Turn on access" }, 34, modifier = Modifier.semantics { heading() })
+    Display(when (step) { 0 -> "You send, not Caboose"; 1 -> "Only people you add"; else -> "Turn on access" }, 34)
     Spacer(Modifier.height(12.dp))
     when (step) {
         0 -> {
@@ -311,7 +310,7 @@ private fun HistoryPage(st: MsgState, log: List<LogEntry>, store: MsgStore, edit
         Group(d) {
             rows.forEach { e ->
                 HistoryRow("${e.contact}, ${Say.app(e.app)}", Say.event(e), time.format(Date(e.at)),
-                    when (e.event) { Event.Read -> C.line; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou, Event.SentByCaboose -> C.green; else -> C.accent })
+                    when (e.event) { Event.Read -> C.edge; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou, Event.SentByCaboose -> C.green; else -> C.accent })
             }
         }
     }

@@ -56,7 +56,7 @@ internal fun PermTag(perm: String, onClick: () -> Unit) {
     val col = when (perm) { "auto" -> C.green; "ask" -> C.amberText; else -> C.text3 }
     Box(Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.border(2.dp, col, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-            Text(levelWord(perm).uppercase(), style = T.label.copy(fontSize = 10.sp, letterSpacing = 1.sp), color = col)
+            Text(levelWord(perm).uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = col)
         }
     }
 }
@@ -129,7 +129,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     }) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a server") { show(adding = true) }; IconBtn(Ic.Gear, "Settings") { onSettings("") } }
+        ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a service") { show(adding = true) }; IconBtn(Ic.Gear, "Settings") { onSettings("") } }
         Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val caps by app.caps.collectAsStateWithLifecycle()
             SkillsRow(caps, onSkills)

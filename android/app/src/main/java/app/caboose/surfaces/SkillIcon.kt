@@ -1,21 +1,15 @@
 package app.caboose.surfaces
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
-import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.skills.SkillStart
 
@@ -30,8 +24,7 @@ object SkillIcon {
         val title = SkillStart.title(name)
         return ShortcutInfoCompat.Builder(ctx, key(id)).setShortLabel(title).setLongLabel(title).setIcon(IconCompat.createWithAdaptiveBitmap(draw(ctx, SkillStart.letters(name))))
             .setDisabledMessage("That skill was deleted.")
-            // As for notifications: a file picker left open on top would otherwise get a second Caboose above it, and the first one takes the skill.
-            .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(Links.of(Place.Skill(id, name))), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            .setIntent(Links.open(ctx, Links.of(Place.Skill(id, name))))
             .build()
     }
 
@@ -48,18 +41,10 @@ object SkillIcon {
     /** The name under the icon follows the skill. A restored backup can bring the same skill with another name. */
     fun refresh(ctx: Context, id: String, name: String) { runCatching { ShortcutManagerCompat.updateShortcuts(ctx, listOf(info(ctx, id, name))) } }
 
-    /** The arch of the app icon with the skill's letters in it. */
-    private fun draw(ctx: Context, letters: String): Bitmap {
-        val px = (108 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(108)
-        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp).apply { scale(px / 108f, px / 108f) }
-        c.drawColor(Color.rgb(0x14, 0x14, 0x12))
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xE2, 0x3A, 0x22) }
-        c.drawPath(Path().apply { moveTo(30f, 82f); lineTo(30f, 50f); arcTo(30f, 26f, 78f, 74f, 180f, 180f, false); lineTo(78f, 82f); close() }, p)
-        p.color = Color.rgb(0xFF, 0xFB, 0xF2); p.textAlign = Paint.Align.CENTER; p.typeface = face(ctx); p.textSize = 34f
+    private fun draw(ctx: Context, letters: String): Bitmap = IconMenu.arch(ctx) { c, p ->
+        p.textAlign = Paint.Align.CENTER; p.typeface = face(ctx); p.textSize = 34f
         val box = Rect().also { p.getTextBounds(letters, 0, letters.length, it) }
         c.drawText(letters, 54f, 58f + box.height() / 2f, p)
-        return bmp
     }
 
     private fun face(ctx: Context): Typeface = runCatching {

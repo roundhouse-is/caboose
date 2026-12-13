@@ -50,7 +50,7 @@ class EscapeTest {
         val links = mutableListOf<String>()
         val done = CountDownLatch(1); var end: PageEnd? = null
         var w: WebView? = null
-        inst.runOnMainSync { w = lockedWeb(inst.targetContext, PageSource(page("real", i), "Test"), PageLook.PAPER, { end = it; done.countDown() }) { links += it }.also { it.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW; size(it) } }
+        inst.runOnMainSync { w = lockedWeb(inst.targetContext, PageSource(page("real", i), "Test"), PageLook.PAPER, onEnd = { end = it; done.countDown() }) { links += it }.also { it.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW; size(it) } }
         done.await(15, TimeUnit.SECONDS); tap(w!!); Thread.sleep(SEE_MS)
         println("LOCK real end=$end links=$links")
         inst.runOnMainSync { w!!.destroy() }

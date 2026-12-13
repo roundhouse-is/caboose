@@ -91,11 +91,11 @@ class PlanTest {
 
     // ---- tail ----
     private val at = ZonedDateTime.of(2030, 1, 2, 9, 5, 0, 0, ZoneId.of("UTC"))
-    @Test fun tailIsEmptyWhenNothingIsVolatile() = assertEquals("", buildTail("hello there", "sys", emptyList(), at))
-    @Test fun tailCarriesTheTimeOnlyForTimeWords() {
-        assertTrue(buildTail("remind me tomorrow", "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
-        assertFalse(buildTail("tell me a joke", "sys", emptyList(), at).contains("Now:"))
+    @Test fun tailCarriesTheTimeInEveryLanguage() = listOf("remind me tomorrow", "When is the next train to Bern", "Wann geht der nächste Zug nach Bern", "次の電車は").forEach {
+        assertTrue(it, buildTail(it, "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
     }
+    @Test fun theNextDaysHaveTheirWeekday() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
+    @Test fun theTimeSaysHowFarItIsFromOthers() = assertTrue(buildTail("hi", "sys", emptyList(), at.withZoneSameInstant(ZoneId.of("Europe/Vienna"))).contains("10:05 Europe/Vienna (GMT+01:00)"))
     @Test fun tailAddsAtMostThreeMatchingMemoriesNotAlreadyInTheSystemPrompt() {
         val mem = listOf("likes porridge milk", "porridge flour allergy", "porridge bran daily", "porridge cakes on friday", "unrelated fact")
         val t = buildTail("what about porridge things", "known: porridge flour allergy", mem, at)
@@ -128,7 +128,7 @@ class MemTailTest {
     @org.junit.Test fun rankedMemoriesRideTheTailWithoutWordOverlap() {
         val now = java.time.ZonedDateTime.parse("2026-12-11T10:00:00+01:00")
         val hits = listOf("Decision: tokens stay on the phone")
-        assertEquals("", buildTail("hello there", "sys", hits, now))
+        assertFalse(buildTail("hello there", "sys", hits, now).contains("tokens"))
         val t = buildTail("hello there", "sys", hits, now, ranked = true)
         assertTrue(t.contains("tokens stay on the phone")); assertTrue(t.startsWith("\n\n[Background"))
     }

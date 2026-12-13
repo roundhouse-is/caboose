@@ -41,7 +41,7 @@ class AnswerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) {
             // Android killed the process and has started it again. The answers are gone, and somebody waits for a word about them.
-            ContextEngine.scope.launch { runCatching { Away.lost.await().forEach { Away.say(End.Cut, it) } }; stopSelf() }
+            ContextEngine.scope.launch { runCatching { Away.sayLost() }; stopSelf() }
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_STOP) { Turns.stopAway(::UserStop); if (watch == null) stopSelf(); return START_NOT_STICKY }
@@ -53,12 +53,12 @@ class AnswerService : Service() {
         return START_STICKY
     }
 
-    private data class Now(val turns: List<Turn>, val asking: Int, val front: Boolean)
+    private data class Now(val turns: List<Turn>, val asking: Int, val parts: String?, val front: Boolean)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun follow() {
-        val asking = Turns.running.flatMapLatest { l -> if (l.isEmpty()) flowOf(0) else combine(l.map { it.live }) { a -> a.count { it?.gate != null } } }
-        combine(Turns.running, asking, Away.front) { r, a, f -> Now(r, a, f) }.distinctUntilChanged().first { now ->
+        val asking = Turns.running.flatMapLatest { l -> if (l.isEmpty()) flowOf(0 to null) else combine(l.map { it.live }) { a -> a.count { it?.gate != null } to Notes.parts(a.toList()) } }
+        combine(Turns.running, asking, Away.front) { r, (a, p), f -> Now(r, a, p, f) }.distinctUntilChanged().first { now ->
             if (now.turns.isEmpty() || now.front) return@first true
             // While every answer waits for a person there is nothing to compute.
             stayAwake(now.asking < now.turns.size)

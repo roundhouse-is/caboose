@@ -53,7 +53,7 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
         if (busy) return
         busy = true; say = "Making the file"; fault = false
         scope.launch {
-            try { say = withContext(Dispatchers.IO) { val c = coroutineContext; make(DocFiles(p, vm.filesDir())) { c.ensureActive() } } }
+            try { say = withContext(Dispatchers.IO) { val c = coroutineContext; make(DocFiles(ctx.applicationContext, p, vm.filesDir())) { c.ensureActive() } } }
             catch (e: CancellationException) { throw e } catch (_: Exception) { say = why; fault = true } finally { busy = false }
         }
     }

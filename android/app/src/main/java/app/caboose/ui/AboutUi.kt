@@ -25,10 +25,10 @@ internal fun diagnostics(t: TurnStats): List<Pair<String, String>> = listOf(
 fun AboutSection(caps: CapsReport) {
     Text("Caboose ${BuildConfig.VERSION_NAME}", style = T.bold, color = C.text)
     Text("Chats, memory and files are stored on this phone only.", style = T.small, color = C.text2)
-    Stencil("Your server", modifier = Modifier.padding(top = 14.dp))
+    Section("Your server", modifier = Modifier.padding(top = 14.dp))
     caps.lines().forEach { Text(it, style = T.small, color = C.text2) }
     val last by Telemetry.last.collectAsStateWithLifecycle()
-    Stencil("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
+    Section("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

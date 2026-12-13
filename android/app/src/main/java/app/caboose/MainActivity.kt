@@ -38,6 +38,7 @@ import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.IconMenu
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.LiveCmd
@@ -62,9 +63,10 @@ class CabooseApp : Application() {
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
         app.caboose.mem.MemSync.watch(this)
+        app.caboose.agent.Meaning.watch(this)
         app.caboose.agent.TempChat.sweep(this)
         app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
-        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) } }
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; app.caboose.data.AppDb.get(this@CabooseApp).dao().let { d -> Drafts.sweep(Drafts.dir(noBackupFilesDir)) { d.conversation(it) != null } }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) }; runCatching { app.caboose.documents.Reports.adoptOnce(this@CabooseApp) } }
     }
 }
 
@@ -147,6 +149,8 @@ class MainActivity : ComponentActivity() {
                 val imeUp = WindowInsets.isImeVisible
                 // Surfaces (share, tiles, notification links) arrive as new intents on the single top activity.
                 LaunchedEffect(caps.live) { WidgetSync.setLive(this@MainActivity, caps.live) }
+                // Before the setup is done there is nowhere to go.
+                LaunchedEffect(settings.onboarded, caps.live) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { if (settings.onboarded) IconMenu.show(this@MainActivity, caps.live) else IconMenu.hide(this@MainActivity) } }
                 DisposableEffect(nav) {
                     // During setup there are no screens to go to yet, and the controller would throw.
                     val l = androidx.core.util.Consumer<Intent> { if (it.data?.host == "live") live.about(null); if (nav.currentDestination != null) nav.handleDeepLink(it) }
@@ -183,15 +187,19 @@ class MainActivity : ComponentActivity() {
                     val canAsk = caps.tools && settings.toolOn[DocWrite.NAME] != false && settings.toolPerm[DocWrite.NAME] != "off"
                     val sidebar = win.nav == NavKind.Sidebar
                     val chrome = route != "live" && ((route != "settings" && route != SERVER_ROUTE) || sidebar)
-                    val newChat = { chat.clearDraft(); chat.newChat(); goChat() }
+                    val newChat = { chat.newChat(); goChat() }
+                    val palette = rememberSaveable { mutableStateOf(false) }
+                    val listed by rememberUpdatedState(sidebar)
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
                             when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
-                                is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } } }
+                                is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
+                                Place.Temporary -> { Links.wanted.value = null; goDest(Dest.Chat); chat.newTemporaryChat(); ComposerFocus.wanted.value = true }
+                                // Beside the list of chats Library has none, and the palette finds them.
+                                Place.Search -> if (listed) { Links.wanted.value = null; goChat(); palette.value = true } else goDest(Dest.Library) }
                         }
                     }
                     val panel = rememberSaveable(saver = PanelState.Saver) { PanelState() }
-                    val palette = rememberSaveable { mutableStateOf(false) }
                     var settingsAt by rememberSaveable { mutableStateOf("") }
                     val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
                     val convId by chat.convId.collectAsStateWithLifecycle()
@@ -208,15 +216,16 @@ class MainActivity : ComponentActivity() {
                         composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) })) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
-                            var image by rememberSaveable(stateSaver = MediaSaver) { mutableStateOf(null) }
+                            val shown = remember { mutableStateOf<LibraryOpen?>(null) }; val image = shown.value
                             var full by rememberSaveable { mutableStateOf(false) }
-                            ListDetail(win, win.split, "Library", if (image == null) "Thread" else "Image", detail = {
-                                image?.let { m -> MediaPane(m, onFull = { full = true }) { image = null } } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null)
+                            ListDetail(win, win.split, "Library", if (image == null) "Thread" else "File", detail = {
+                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null)
                             }) {
-                                LibraryScreen(chat, history = !sidebar, onImage = if (win.split) ({ image = it }) else null,
-                                    onOpenChat = { if (win.split) image = null else goChat() }, onSettings = goSettings)
+                                LibraryScreen(chat, history = !sidebar, beside = shown.takeIf { win.split },
+                                    onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); if (DocRules.beside(win)) goChat() },
+                                    onOpenChat = { if (win.split) shown.value = null else goChat() }, onSettings = goSettings)
                             }
-                            image?.let { if (full) ImageViewer(Viewing(listOf(it.path))) { full = false } }
+                            image?.let { if (full) LibraryViewer(it.entry, it.act) { full = false } }
                         }
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
@@ -237,7 +246,7 @@ class MainActivity : ComponentActivity() {
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }
                     }
                     }
-                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { DocumentReader(chat, p, beside = false, canAsk) } }
+                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { DocumentReader(chat, p, beside = false, canAsk) { if (route != "chat") goChat() } } }
                 }
             }
         }

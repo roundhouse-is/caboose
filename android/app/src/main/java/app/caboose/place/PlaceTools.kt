@@ -6,11 +6,17 @@ import android.net.Uri
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.obj
+import app.caboose.net.Decide
 import app.caboose.net.RhException
+import app.caboose.net.Scored
 import app.caboose.surfaces.PhoneStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import java.time.ZonedDateTime
 
 /** The tools about places. Their text is fixed: a position is only ever a result. */
@@ -22,7 +28,7 @@ object PlaceTools {
     val needScreen = setOf(READ, FOLLOW)
 
     val all: List<ToolDef> = listOf(
-        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
+        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
             "In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.",
             obj("to" to "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is",
                 "from" to "Measure from this place instead of from the user", required = emptyList()),
@@ -50,6 +56,7 @@ object PlaceTools {
             val a = target(ctx, from, null)
             return PlaceText.way(if (a.name == PlaceText.POINT) "there" else a.name, a.spot, target(ctx, to, a.spot))
         }
+        if (elsewhere(env)) return NAMED
         val (f, precise, late) = fix(env)
         env.progress("Looking up the address")
         val here = PlaceText.here(f, Position.place(ctx, f.spot), precise, late, ZonedDateTime.now())
@@ -57,6 +64,25 @@ object PlaceTools {
         // The position is already there, so a place that is not found must not lose it.
         return (try { PlaceText.way("", f.spot, target(ctx, to, f.spot), f.within) } catch (e: RhException) { "No distance. ${e.message}" }) + "\n" + here
     }
+
+    /**
+     * Whether the message is about a place that it names. Models read the position for "the weather tomorrow in Vienna" as well, and then
+     * Android asks the person for it. Asked only before that question, and only a clear no counts: without a decision model it is as before.
+     */
+    private suspend fun elsewhere(env: ToolEnv): Boolean {
+        if (Need.Position.met(env.ctx) || env.chat.isEmpty()) return false
+        val l = withContext(Dispatchers.IO) { env.db.dao().messagesOnce(env.chat) }
+        // An answer after it means that this call is about something said since, as in Live.
+        val m = l.indexOfLast { it.role == "user" }.takeIf { i -> i >= 0 && l.drop(i).none { it.role == "assistant" } } ?: return false
+        val said = Decide.of(env.prefs.value).score(NEEDED, buildJsonObject {
+            l.take(m).lastOrNull { it.role == "assistant" && it.content.isNotBlank() }?.let { put("what the assistant said before", it.content.takeLast(500)) }
+            put("message", l[m].content.take(1_500))
+        }, 1_500, "interactive")
+        return said is Scored.Of && (said.p() ?: 1.0) < CLEAR_NO
+    }
+    private const val CLEAR_NO = 0.2
+    private const val NEEDED = "Does the answer to the message depend on where the person is at this moment? It does when they ask about here or near them, or how far something is from them, or agree to have their position read, or ask about weather, shops or departures without naming a place. It does not when the message names the town, area or address that it is about."
+    private const val NAMED = "Position not read: the message names the place that it is about. Answer for that place, and do not ask where the user is."
 
     internal data class Got(val at: Fix, val precise: Boolean, val late: Boolean)
 

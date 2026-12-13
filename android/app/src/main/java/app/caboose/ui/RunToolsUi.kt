@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -42,12 +43,17 @@ fun RunAccess(names: Set<String>?, choices: List<ToolDef>, stacked: Boolean = fa
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val tools = names?.let { n -> choices.filter { it.name in n } }
     val gone = names.orEmpty() - choices.map { it.name }.toSet()
-    @Composable fun row(head: String, text: String) = if (stacked) RunFact(head, text) else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(head, modifier = Modifier.width(70.dp)); Text(text, style = T.small, color = C.text) }
+    @Composable fun row(head: String, text: String) = if (stacked) RunFact(head, text) else HeadedRow(head, text)
     row("Does", when { tools == null -> "No tools were chosen for this run."; tools.isEmpty() && gone.isEmpty() -> "It answers from what the model knows, without tools."; else -> (tools.map { ToolNames.full(it.label) } + gone.map { "${ToolNames.plain(it)} (not available)" }).joinToString(", ") })
     row("Access", RunTools.access(tools, { app.caboose.agent.ToolLevels.of(s, it) }, s.autoMode))
 }
 
 /** One fact of a saved run: its heading, and the words under it. */
+/** A head and what it says side by side, or one above the other when the head would break in its column. */
+@Composable
+fun HeadedRow(head: String, text: String, color: Color = C.text) = if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Stencil(head); Text(text, style = T.small, color = color) } else
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(head, modifier = Modifier.width(70.dp)); Text(text, style = T.small, color = color) }
+
 @Composable
 fun RunFact(head: String, vararg lines: String) = Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Stencil(head); lines.forEach { Text(it, style = T.small, color = C.text) }

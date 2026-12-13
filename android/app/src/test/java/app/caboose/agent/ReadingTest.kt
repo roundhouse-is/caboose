@@ -7,9 +7,9 @@ import org.junit.Test
 
 class ReadingTest {
     private fun chat(vararg m: Pair<String, Int>) = m.map { (who, n) -> buildJsonObject { put("role", who); put("content", "a".repeat(n)) } }
-    private fun said(home: Boolean = true, messages: List<JsonObject> = chat("system" to 9_000, "user" to 9, "assistant" to 9, "user" to 9), silence: Long = 200, fault: Boolean = false): List<String> = runBlocking {
+    private fun said(home: Boolean = true, messages: List<JsonObject> = chat("system" to 9_000, "user" to 9, "assistant" to 9, "user" to 9), silence: Long = 200, fault: Boolean = false, line: suspend () -> String? = { null }): List<String> = runBlocking {
         val said = mutableListOf<String>()
-        runCatching { HomeStart.reading(home, messages, { said += it }, 50) { heard -> delay(silence); if (fault) error("gone"); heard(); heard() } }.let { assertEquals(fault, it.isFailure) }
+        runCatching { HomeStart.reading(home, messages, { said += it }, 50, line) { heard -> delay(silence); if (fault) error("gone"); heard(); heard() } }.let { assertEquals(fault, it.isFailure) }
         said
     }
     @Test fun aLongSilenceIsExplainedUntilTheFirstWord() = assertEquals(listOf(HomeStart.READING, "Thinking"), said())
@@ -17,5 +17,8 @@ class ReadingTest {
     @Test fun aFirstShortMessageIsNotCalledAChat() = assertTrue(said(messages = chat("system" to 9_000, "user" to 100)).isEmpty())
     @Test fun aFileInTheFirstMessageTakesTime() = assertEquals(2, said(messages = chat("system" to 9, "user" to 9_000)).size)
     @Test fun aServerElsewhereSaysNothing() = assertTrue(said(home = false).isEmpty())
+    @Test fun whatIsKnownAboutTheMessageIsSaidOnAnyServer() = assertEquals(listOf(Heard.WAITING), said(home = false) { Heard.WAITING })
+    @Test fun itComesBackWhenTheChatWasRead() = assertEquals(listOf(Heard.WAITING, HomeStart.READING, Heard.WAITING), said { Heard.WAITING })
+    @Test fun whatIsKnownTooLateIsNotSaid() = assertTrue(said(home = false) { delay(5_000); Heard.WAITING }.isEmpty())
     @Test fun aFaultEndsTheWait() = assertEquals(listOf(HomeStart.READING), said(fault = true))
 }

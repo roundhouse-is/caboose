@@ -138,6 +138,7 @@ interface ChatDao {
     @Insert suspend fun insert(m: Message): Long
     @Update suspend fun update(m: Message)
     @Query("UPDATE messages SET tiles = :tiles WHERE id = :id") suspend fun setTiles(id: Long, tiles: String)
+    @Query("SELECT DISTINCT conversationId FROM messages WHERE kind = :kind") suspend fun chatsWith(kind: String): List<String>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
 
     @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
@@ -153,8 +154,9 @@ interface ChatDao {
     suspend fun pastLines(id: String, from: Long, to: Long): List<app.caboose.agent.PastLine>
     /** [start] is checked by [app.caboose.surfaces.Links]: it has no wildcard. */
     @Query("SELECT id FROM conversations WHERE id LIKE :start || '%' LIMIT 2") suspend fun chatsByStart(start: String): List<String>
-    @Query("SELECT * FROM messages WHERE kind = 'image' ORDER BY id DESC")
-    fun images(): Flow<List<Message>>
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR (role = 'user' AND content LIKE '%[attached: %') ORDER BY id DESC")
+    fun withFiles(): Flow<List<Message>>
+    @Query("SELECT * FROM messages WHERE id = :id") suspend fun message(id: Long): Message?
     /** Every message that may name a file, see [ChatFiles]. */
     @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
     /** Messages a turn wrote after its chat was deleted. */
@@ -203,10 +205,10 @@ interface ChatDao {
 internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, TalkMeaning::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 10, exportSchema = false,
+    version = 11, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -214,6 +216,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun runs(): RunDao
     abstract fun turns(): TurnLogDao
     abstract fun documents(): DocumentDao
+    abstract fun meanings(): MeaningDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -245,6 +248,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_8_9.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(9, 10) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_9_10.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(10, 11) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_10_11.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

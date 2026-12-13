@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.net.NetworkCapabilities.TRANSPORT_CELLULAR
 import android.net.NetworkCapabilities.TRANSPORT_ETHERNET
 import android.net.NetworkCapabilities.TRANSPORT_WIFI
+import app.caboose.net.ChatEvent
 import app.caboose.net.Rh
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
@@ -49,8 +50,8 @@ class WarmUp(private val scope: CoroutineScope, private val running: StateFlow<L
          * message. A new one does not: Qwen3.5 can go back to a few points of what it read and no others, and the end of the tools is one only
          * if nothing follows them.
          */
-        suspend fun read(rh: Rh, model: String, front: List<JsonObject>, tools: JsonArray?, session: String) {
-            suspend fun ask(m: List<JsonObject>) = rh.chat(model, JsonArray(m), tools, session, maxTokens = 1) {}
+        suspend fun read(rh: Rh, model: String, front: List<JsonObject>, tools: JsonArray?, session: String, heard: (ChatEvent) -> Unit = {}) {
+            suspend fun ask(m: List<JsonObject>) = rh.chat(model, JsonArray(m), tools, session, maxTokens = 1) { heard(it) }
             if (front.size == 1) try { return ask(front) } catch (e: RhException) { if (e.code in setOf(401, 403)) throw e }
             ask(front + buildJsonObject { put("role", "user"); put("content", ".") })
         }

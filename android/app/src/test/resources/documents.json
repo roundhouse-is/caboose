@@ -13,8 +13,11 @@
     {"why": "cut off before the text", "raw": "{\"name\":\"a\",\"abou", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": false, "fault": "text is needed"},
     {"why": "a change", "raw": "{\"name\":\"a\",\"change\":[{\"find\":\"one\",\"put\":\"two\"},{\"part\":\"Costs\",\"put\":\"none\"},{\"put\":\"more\"}]}", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": true, "change": [["find", "one", "two"], ["part", "Costs", "none"], ["end", "", "more"]]},
     {"why": "one change without its list", "raw": "{\"name\":\"a\",\"changes\":{\"old_text\":\"one\",\"new_text\":\"two\"}}", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": true, "change": [["find", "one", "two"]]},
-    {"why": "a kind that does not exist", "raw": "{\"name\":\"a\",\"kind\":\"docx\",\"text\":\"b\"}", "name": "a", "line": "", "kind": null, "text": "b", "closed": true, "fault": "kind is markdown, csv or text"},
-    {"why": "no object", "raw": "write it", "none": true}
+    {"why": "a kind that does not exist", "raw": "{\"name\":\"a\",\"kind\":\"docx\",\"text\":\"b\"}", "name": "a", "line": "", "kind": null, "text": "b", "closed": true, "fault": "kind is markdown, csv, text or html"},
+    {"why": "no object", "raw": "write it", "none": true},
+    {"why": "a web page", "raw": "{\"name\": \"Invitation\", \"about\": \"For the party\", \"kind\": \"html\", \"text\": \"<h1>Come</h1>\"}", "name": "Invitation", "line": "For the party", "kind": "html", "text": "<h1>Come</h1>", "closed": true},
+    {"why": "a web page whose kind was left out, named by its title", "raw": "{\"text\": \"<!DOCTYPE html>\\n<html><head><title>Fern &amp; ivy</title></head><body><p>Hello</p></body></html>\"}", "name": "Fern & ivy", "line": "", "kind": "html", "text": "<!DOCTYPE html>\n<html><head><title>Fern &amp; ivy</title></head><body><p>Hello</p></body></html>", "closed": true},
+    {"why": "Markdown that speaks of a tag is no web page", "raw": "{\"name\": \"Notes\", \"text\": \"# Notes\\n\\nA page begins with <html>.\"}", "name": "Notes", "line": "", "kind": "markdown", "text": "# Notes\n\nA page begins with <html>.", "closed": true}
   ],
   "changes": [
     {"why": "one place", "text": "# A\n\nOne two three.\n", "change": [["find", "two", "2"]], "out": "# A\n\nOne 2 three.\n"},
@@ -45,19 +48,27 @@
     {"why": "a list goes on", "text": "- a\n- b\n", "change": [["end", "", "- c"]], "out": "- a\n- b\n- c"},
     {"why": "a new paragraph at the end", "text": "One.", "change": [["end", "", "Two."], ["end", "", "Three."]], "out": "One.\n\nTwo.\n\nThree."},
     {"why": "a row at the end of a table", "kind": "csv", "text": "a,b\n1,2\n", "change": [["end", "", "3,4"]], "out": "a,b\n1,2\n3,4"},
-    {"why": "a sentence goes on where it was cut", "text": "One. Two. ", "change": [["end", "", "Three."]], "out": "One. Two. Three."}
+    {"why": "a sentence goes on where it was cut", "text": "One. Two. ", "change": [["end", "", "Three."]], "out": "One. Two. Three."},
+    {"why": "a web page goes on before its closing tags", "kind": "html", "text": "<body>\n<p>One</p>\n</body>\n</html>\n", "change": [["end", "", "<p>Two</p>"]], "out": "<body>\n<p>One</p>\n<p>Two</p>\n</body>\n</html>\n"},
+    {"why": "a web page that brings its own end has one", "kind": "html", "text": "<body>\n<p>One</p>\n</body></html>", "change": [["end", "", "<p>Two</p>\n</body></html>"]], "out": "<body>\n<p>One</p>\n<p>Two</p>\n</body></html>"},
+    {"why": "words of a web page", "kind": "html", "text": "<h1>Party</h1><p>At 5</p>", "change": [["find", "At 5", "At 6"]], "out": "<h1>Party</h1><p>At 6</p>"},
+    {"why": "a part of a web page is no whole piece", "kind": "html", "text": "<section><h2>A</h2><p>a</p></section>", "change": [["part", "A", "<p>b</p>"]], "fault": "has no parts"}
   ],
   "cut": [
     {"text": "# A\n\n- one\n- tw", "out": "# A\n\n- one"},
     {"text": "Just a few words of on", "out": "Just a few words of on "},
     {"text": "First.\n\nThis is short. It ends he", "out": "First."},
     {"text": "First.\n\n## B\n\n### C\n\nThe beg", "out": "First."},
-    {"text": "# A\n\nThe beg", "out": "# A"}
+    {"text": "# A\n\nThe beg", "out": "# A"},
+    {"kind": "html", "text": "<style>b{color:red}</style><p>One</p><p>Tw", "out": "<style>b{color:red}</style><p>One</p><p>"},
+    {"kind": "html", "text": "<p>One</p>\n<p>Two</p>\n<p cla", "out": "<p>One</p>\n<p>Two</p>"}
   ],
   "parts": [
     {"text": "Intro\n\n# A\n\na\n\n## B\n\nb", "parts": ["1 (no heading)", "2 A", "3 B"]},
     {"text": "# A\n\na", "parts": ["1 A"]},
-    {"text": "", "parts": []}
+    {"text": "", "parts": []},
+    {"kind": "html", "text": "<style>b{}</style><h1>Fern <b>care</b></h1><p>a</p><h2>Water</h2><p>b</p>", "parts": ["1 (no heading)", "2 Fern care", "3 Water"]},
+    {"kind": "html", "text": "<h1>A</h1><p>a</p>", "parts": ["1 A"]}
   ],
   "ticks": [
     {"text": "- [ ] a\n```\n- [ ] code\n```\n1. [x] b", "nth": 1, "out": "- [ ] a\n```\n- [ ] code\n```\n1. [ ] b"},

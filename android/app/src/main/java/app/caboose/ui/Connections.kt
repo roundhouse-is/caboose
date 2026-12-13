@@ -4,7 +4,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -12,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -23,6 +23,7 @@ import app.caboose.data.McpServer
 import app.caboose.data.Settings
 import app.caboose.net.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -48,10 +49,10 @@ fun ConnectionsSection(
     servers: List<McpServer>, statuses: Map<Long, ServerStatus>, model: ConnModel, mem: Settings,
     onAdd: () -> Unit, onOpen: (McpServer) -> Unit, onMem: () -> Unit,
 ) {
-    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Stencil("Connections", modifier = Modifier.weight(1f)); TextAction("Add", onClick = onAdd) }
+    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Stencil("Services", modifier = Modifier.weight(1f)); if (servers.isNotEmpty()) TextAction("Add", onClick = onAdd) }
     if (servers.isEmpty()) {
-        Text("Connect a server to give Caboose more tools. Search already works with no account.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
-        PrimaryButton("Add a server", Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = onAdd)
+        Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
+        PrimaryButton("Add a service", Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = onAdd)
     }
     servers.forEach { sv ->
         val v = ConnectionsLogic.rowView(statuses[sv.id] ?: ServerStatus(McpState.Added), model.tools[sv.id]?.size, model.busy[sv.id] == true)
@@ -61,7 +62,7 @@ fun ConnectionsSection(
             Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
             Column(Modifier.weight(1f)) {
                 Text(sv.name, style = T.monoB, color = C.text)
-                Text(ConnectionsLogic.host(sv.url), style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ConnectionsLogic.host(sv.url), style = T.small, color = C.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
                 Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
             }
             Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
@@ -112,7 +113,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     suspend fun signIn(sv: McpServer, id: String? = null, secret: String = "") {
         stage = AddStage.Working("Opening sign-in")
         when (val r = auth.begin(sv.url, id, secret)) {
-            BeginResult.Launched -> stage = AddStage.Done("Finish signing in in the browser. The server shows READY when you are back.")
+            BeginResult.Launched -> stage = AddStage.Done("Finish signing in in the browser. The service shows READY when you are back.")
             BeginResult.NoAuthRequired -> finish(sv)
             is BeginResult.NeedsClientId -> stage = AddStage.NeedsClient(sv, r.reason)
             is BeginResult.Failed -> stage = AddStage.Done("Sign-in refused. " + r.reason)
@@ -120,8 +121,10 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     }
     fun start(u: String, n: String, t: String) {
         scope.launch {
-            stage = AddStage.Working("Saving server")
+            stage = AddStage.Working("Saving")
             val trimmed = u.trim()
+            // Tapped before, and perhaps left at the sign-in.
+            dao.servers().first().firstOrNull { n.isNotBlank() && it.url == trimmed && it.name == n && t.isBlank() }?.let { finish(it); return@launch }
             val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = app.caboose.data.ServerSecret().seal(t.trim()))
             val id = dao.insert(sv)
             val saved = sv.copy(id = id)
@@ -132,11 +135,21 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         val scroll = rememberScrollState()
-        ScreenBar("Add a server", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
+        ScreenBar("Add a service", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
         Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = stage) {
                 AddStage.Form -> {
-                    Text("A server gives Caboose more tools, such as your notes or your calendar. Its website shows the address. It is called MCP there.", style = T.small, color = C.text2)
+                    Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2)
+                    Stencil("Suggested")
+                    ConnectionsLogic.catalogue.forEach { e ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { start(e.url, e.name, "") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
+                            Text("Sign in", style = T.bold, color = C.accentText, modifier = Modifier.padding(start = 12.dp))
+                        }
+                        Rule()
+                    }
+                    Stencil("Another one", modifier = Modifier.padding(top = 12.dp))
+                    Text("Its website shows the address. It is called MCP there.", style = T.small, color = C.text2)
                     Stencil("Address")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(Modifier.weight(1f)) { Field(url, "https://host/mcp", mono = true) { url = it } }
@@ -146,33 +159,21 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                     Field(name, "Taken from the address") { name = it }
                     TextAction(if (advanced) "It needs no key" else "It needs a key", C.text2) { advanced = !advanced }
                     if (advanced) {
-                        Text("For a service that gave you a key, also called a token. It stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text("For a service that gave you a key, also called a token. It stays on this phone.", style = T.small, color = C.text3)
                         Field(token, "Key", secret = true, mono = true) { token = it }
                         Stencil("Header name (optional)")
                         Field(header, "Authorization", mono = true) { header = it }
-                        Text("Leave it empty, unless the service names a header for the key.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text("Leave it empty, unless the service names a header for the key.", style = T.small, color = C.text3)
                         ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
-                    PrimaryButton("Add server", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
-                    Stencil("Suggested", modifier = Modifier.padding(top = 12.dp))
-                    ConnectionsLogic.catalogue.forEach { e ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
-                            url = e.url; name = e.name; token = ""; header = ""
-                            scope.launch { scroll.animateScrollTo(0) }
-                            advanced = false
-                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
-                            Text("SIGN-IN", style = T.label, color = C.text3)
-                        }
-                        Rule()
-                    }
+                    PrimaryButton("Add service", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
                     Text("Nowledge Mem and search services such as Kagi are set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
                 is AddStage.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text(st.line, style = T.body, color = C.text) }
                 is AddStage.Confirm -> {
                     Display("Sign in to ${st.server.name}", 24)
                     Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text)
-                    Text("Server: ${ConnectionsLogic.host(st.server.url)}. You sign in on the service's own page in your browser. Caboose never sees your password, and the sign-in stays on this phone.", style = T.small, color = C.text2)
+                    Text("Address: ${ConnectionsLogic.host(st.server.url)}. You sign in on its own page in your browser. Caboose never sees your password, and the sign-in stays on this phone.", style = T.small, color = C.text2)
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth()) { scope.launch { signIn(st.server) } }
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 }
@@ -244,7 +245,7 @@ fun ServerDetailScreen(
                     if (l == "off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l) } }
                 }
             }
-            if (tools != null && tools.isEmpty()) Text("This server has no tools.", style = T.small, color = C.text2)
+            if (tools != null && tools.isEmpty()) Text("This service has no tools.", style = T.small, color = C.text2)
             if (names.isNotEmpty()) EachTool {
                 if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
                 tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || ToolNames.plain("${server.name}/${it.name}").contains(query, true) || it.description.contains(query, true) }.forEach { t ->
@@ -253,7 +254,7 @@ fun ServerDetailScreen(
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(ToolNames.plain("${server.name}/${t.name}"), style = T.bold, color = C.text)
-                            Text(t.name, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3)
+                            Text(t.name, style = T.mono.copy(fontSize = 12.sp), color = C.text3)
                             Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (t.destructive) Text("CHANGES DATA", style = T.label, color = C.accentText)
                         }
@@ -262,8 +263,8 @@ fun ServerDetailScreen(
                     Rule()
                 }
             }
-            Text("Sign-ins and keys stay on this phone, locked. A sign-in is never in a backup. A key you pasted is only in a backup with a password.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
-            TextAction("Remove server", C.accentText) { confirm = true }
+            Text("Sign-ins and keys stay on this phone, locked. A sign-in is never in a backup. A key you pasted is only in a backup with a password.", style = T.small, color = C.text3, modifier = Modifier.padding(top = 12.dp))
+            TextAction("Remove service", C.accentText) { confirm = true }
         }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = C.surface,

@@ -41,10 +41,10 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Lamp(if (discarded) C.text3 else if (saved) C.green else C.amber, 10.dp)
-                        Stencil("Skill draft"); Text(if (discarded) "DISCARDED" else if (saved) "SAVED" else "DRAFT", style = T.label.copy(fontSize = 10.sp), color = C.text3)
+                        Stencil("Skill draft"); Text(if (discarded) "DISCARDED" else if (saved) "SAVED" else "DRAFT", style = T.label, color = C.text3)
                     }
                     Text(d.name, style = T.monoB, color = C.text)
-                    Text(d.description, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(d.description, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
                     Text("${plural(d.steps, "step")}. " + if (discarded) "Draft discarded." else if (saved) "Skill saved: ${d.name} v${row?.head}." else "Not saved.", style = T.small, color = C.text3)
                     if (!discarded && !saved) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Review and save") { SkillsBridge.request.value = SkillsBridge.Open.Draft(d); onOpen() }

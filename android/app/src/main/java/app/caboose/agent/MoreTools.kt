@@ -69,6 +69,8 @@ class ToolKit(private val all: List<ToolDef>, private val b: Budget, start: Coll
     /** The block for the next request. */
     fun next(): JsonArray { sent = defs; return spec }
 
+    val names get() = sent.mapTo(HashSet()) { it.name }
+
     fun find(name: String): ToolDef? = sent.firstOrNull { it.name == name }
 
     /** This call is for the kit: it asks for tools, or calls one by name that the model only knows from the list. */

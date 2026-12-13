@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.docs.PdfWords
 import app.caboose.net.Http
 import app.caboose.net.RhException
 import app.caboose.net.whole
@@ -26,7 +27,8 @@ object Ssrf {
 /** HTML to readable text: title, body text with light structure, and a short list of links. */
 object HtmlText {
     data class Link(val label: String, val url: String)
-    data class Doc(val title: String, val text: String, val links: List<Link>)
+    /** [more]: the links after the first few and those of the menus, which are no part of [text]. */
+    data class Doc(val title: String, val text: String, val links: List<Link>, val more: List<Link> = emptyList())
 
     private val drop = Regex("(?is)<(script|style|noscript|svg|template|iframe|canvas)\\b[^>]*>.*?</\\1\\s*>")
     private val comments = Regex("(?s)<!--.*?-->")
@@ -84,6 +86,8 @@ object HtmlText {
         return (if (t.isEmpty()) "" else "# $t\n\n") + plain(inner(cleaned, "body") ?: title.replace(cleaned, " "))
     }
 
+    private const val MORE = 400
+
     fun convert(html: String, base: String = "", maxLinks: Int = 8): Doc {
         val titleText = title.find(html)?.let { decode(tag.replace(it.groupValues[1], "")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
         val cleaned = bare(html)
@@ -95,21 +99,22 @@ object HtmlText {
         val baseUrl = base.toHttpUrlOrNull()
         val seen = linkedSetOf<String>()
         val links = mutableListOf<Link>()
-        for (m in anchor.findAll(region)) {
-            if (links.size >= maxLinks) break
+        val more = mutableListOf<Link>()
+        for (m in anchor.findAll(region) + anchor.findAll(body)) {
+            if (more.size >= MORE) break
             val href = decode((m.groupValues[1].ifEmpty { m.groupValues[2] }.ifEmpty { m.groupValues[3] })).trim()
             val label = decode(tag.replace(m.groupValues[4], "")).replace(Regex("\\s+"), " ").trim()
             if (href.isEmpty() || href.startsWith("#") || label.length < 2) continue
             val abs = (baseUrl?.resolve(href) ?: href.toHttpUrlOrNull())?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: continue
             val u = abs.newBuilder().fragment(null).build().toString()
-            if (seen.add(u)) links += Link(label.take(80), u)
+            if (seen.add(u)) (if (links.size < maxLinks) links else more) += Link(label.take(80), u)
         }
-        return Doc(titleText, plain(region), links)
+        return Doc(titleText, plain(region), links, more)
     }
 }
 
-/** [status] is not the code of the exception, which speaks of the server. */
-class PageAnswered(val status: Int) : RhException("The page answered $status.")
+/** [status] is not the code of the exception, which speaks of the server. [page] is what the site shows in place of the page, where it is worth a look. */
+class PageAnswered(val status: Int, val page: Web.Page? = null) : RhException("The page answered $status.")
 
 /** A site that sends on and on, often because it waits for its cookie. */
 class PageLoops : RhException("Too many redirects.")
@@ -119,11 +124,14 @@ object Web {
     /** The markup of a long article is many times its text. */
     const val MAX_BYTES = 3_000_000L
     const val MAX_REDIRECTS = 5
+    private const val MAX_PDF = 12_000_000L
+    private val gone = setOf(404, 410)
     private const val UA = "Mozilla/5.0 (Android 15; Mobile) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
 
     data class Page(val url: String, val title: String, val text: String, val links: List<HtmlText.Link>, val cut: Boolean,
         /** Little more than a password field. Read from the markup, so it holds in every language. */
-        val signIn: Boolean = false)
+        val signIn: Boolean = false,
+        val more: List<HtmlText.Link> = emptyList()) { val every get() = links + more }
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
     /** A longer text is a page of its own with a sign-in beside it. */
     private const val SIGN_IN_CHARS = 1_500
@@ -146,23 +154,35 @@ object Web {
                     url = withContext(Dispatchers.IO) { Ssrf.check(next.toString()) }
                     return@whole null
                 }
-                if (!r.isSuccessful) throw PageAnswered(r.code)
                 val body = r.body ?: throw RhException("The page was empty.")
                 val type = body.contentType()
                 val sub = ((type?.type ?: "text") + "/" + (type?.subtype ?: "plain")).lowercase()
                 val isHtml = sub.contains("html")
+                if (!r.isSuccessful && !(isHtml && r.code in gone)) throw PageAnswered(r.code)
+                if (sub == "application/pdf" && PdfWords.able) return@whole Page(url.toString(), "", pdf(body.source()), emptyList(), false)
                 if (!isHtml && !sub.startsWith("text/") && !sub.contains("json") && !sub.contains("xml")) throw RhException("That is not a text page ($sub).")
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
-                val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw))
+                val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", (if (sub.contains("json")) Forecast.read(raw) else null) ?: raw.trim(), emptyList())
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more)
+                    .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }
     }
 
-    internal fun readCapped(src: okio.BufferedSource): Pair<ByteArray, Boolean> {
+    /** Timetables, price lists and forms of offices. The reader of Android wants a file. */
+    private suspend fun pdf(src: okio.BufferedSource): String = withContext(Dispatchers.IO) {
+        val (bytes, cut) = readCapped(src, MAX_PDF)
+        if (cut) throw RhException("That PDF is too large to read here.")
+        val f = java.io.File.createTempFile("page", ".pdf")
+        val d = try { f.writeBytes(bytes); android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfWords.read(fd) { _, _ -> } } }
+            catch (e: SecurityException) { throw RhException("That PDF is locked with a password.") } catch (e: java.io.IOException) { throw RhException("That PDF could not be read.") } finally { f.delete() }
+        d.pages.withIndex().filter { it.value.isNotBlank() }.joinToString("\n\n") { (i, t) -> "# Page ${i + 1}\n$t" }.ifEmpty { throw RhException("That PDF has no words in it, only pictures.") }
+    }
+
+    internal fun readCapped(src: okio.BufferedSource, most: Long = MAX_BYTES): Pair<ByteArray, Boolean> {
         val buf = Buffer()
-        while (buf.size < MAX_BYTES) { if (src.read(buf, minOf(8192L, MAX_BYTES - buf.size)) < 0) return buf.readByteArray() to false }
+        while (buf.size < most) { if (src.read(buf, minOf(8192L, most - buf.size)) < 0) return buf.readByteArray() to false }
         return buf.readByteArray() to !src.exhausted()
     }
 

@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -60,9 +60,9 @@ private fun MailRow(core: MailCore, several: Boolean, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
         Column(Modifier.weight(1f)) {
-            Text(name, style = T.monoB, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, style = T.monoB, color = C.text, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
             // "Other" says nothing beside an address.
-            if (!several || a != null && a.provider != "Other") Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!several || a != null && a.provider != "Other") Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small, color = C.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
             Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
         }
         Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
@@ -129,7 +129,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
             when (val st = step) {
                 Step.Address -> {
                     Text("Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
-                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true) { address = it.trim() }
+                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true, label = "Mail address") { address = it.trim() }
                     if (there != null) {
                         Text("${there.address} is already added.", style = T.body, color = C.text)
                         PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
@@ -172,10 +172,10 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 Step.Other -> {
                     Display("Mail server", 24)
                     Text("Both connections use TLS. A certificate that does not check out is refused and there is no way around it.", style = T.small, color = C.text2)
-                    Stencil("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true) { imapHost = it.trim() }; Field(imapPort, "993", mono = true) { imapPort = it.filter(Char::isDigit) }
-                    Stencil("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true) { smtpHost = it.trim() }
+                    Stencil("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true, label = "Incoming mail server") { imapHost = it.trim() }; Field(imapPort, "993", mono = true, label = "Port for incoming mail") { imapPort = it.filter(Char::isDigit) }
+                    Stencil("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true, label = "Outgoing mail server") { smtpHost = it.trim() }
                     Segmented(listOf("TLS 465", "STARTTLS 587"), if (smtpPort == "587") "STARTTLS 587" else "TLS 465") { smtpPort = if (it.startsWith("STARTTLS")) "587" else "465" }
-                    Stencil("User name"); Field(user, "Usually the address", mono = true) { user = it.trim() }
+                    Stencil("User name"); Field(user, "Usually the address", mono = true, label = "User name") { user = it.trim() }
                     Field(secret, "Password or app password", secret = true, mono = true) { secret = it }
                     val ok = imapHost.isNotBlank() && smtpHost.isNotBlank() && user.isNotBlank() && secret.isNotBlank() && imapPort.toIntOrNull() != null
                     ButtonPair {
@@ -234,7 +234,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
             if (v && MailIdle.plan(ctx, core) == IdleMachine.Plan.NeedsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else MailHub.sync(ctx)
         }
     }
-    if (note.isNotBlank()) Text(note, style = T.small.copy(fontSize = 12.5.sp), color = C.accentText)
+    if (note.isNotBlank()) Text(note, style = T.small, color = C.accentText)
 }
 
 @Composable
@@ -262,7 +262,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Mail, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.clearAndSetSemantics { contentDescription = "Mail, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(tone(v.tone), 10.dp, pulse = v.pulse); Text(v.tag, style = T.label, color = C.text); Text(v.line, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
             }
             Text(a?.address.orEmpty(), style = T.mono, color = C.text3)
@@ -278,13 +278,13 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             val oauthProvider = a?.takeIf { it.kind == AccountKind.imap_oauth }?.let { OAuthProvider.of(it.oauth) }
             if (oauthProvider != null) {
                 if (state == MailState.NeedsSignIn && p.signInNote.isNotBlank()) Text(p.signInNote, style = T.small, color = C.amberText)
-                Stencil("Sign-in client", modifier = Modifier.padding(top = 12.dp))
+                Section("Sign-in client", modifier = Modifier.padding(top = 12.dp))
                 AccountClientFields(oauthProvider, core)
             }
 
             val tools = MailTools.offered(listOf(p))
             if (tools.isNotEmpty()) {
-                Stencil(if (several) "Approvals, all mail accounts" else "Approvals", modifier = Modifier.padding(top = 12.dp))
+                Section(if (several) "Approvals, all mail accounts" else "Approvals", modifier = Modifier.padding(top = 12.dp))
                 fun level(names: List<String>, lv: String) = app.prefs.update { ToolLevels.setAll(it, names, lv) }
                 ToolGroups.of(ToolGroups.mail, tools).forEach { (name, some) -> key(name) {
                     Text(name, style = T.bold, color = C.text, modifier = Modifier.padding(top = 8.dp))
@@ -298,17 +298,17 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
                         Rule()
                     } }
                 } }
-                Text("Auto mode in a chat also allows what asks first here, except a send to an address found only in mail text.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                Text("Auto mode in a chat also allows what asks first here, except a send to an address found only in mail text.", style = T.small, color = C.text3)
                 SwitchRow("Ask about addresses from mail", p.askMailRecipients, "In auto mode, still ask before sending to an address that appeared only in mail text.", strong = true) { on -> core.store.update { it.copy(askMailRecipients = on) } }
             }
 
-            Stencil("Rules", modifier = Modifier.padding(top = 12.dp))
+            Section("Rules", modifier = Modifier.padding(top = 12.dp))
             if (p.rules.isEmpty() && p.reminders.isEmpty()) Text("None yet. Ask in chat, for example: tell me when the visa office writes.", style = T.small, color = C.text2)
             p.rules.forEach { r ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.label, style = T.monoB, color = C.text); Text(Rules.sentence(r), style = T.small.copy(fontSize = 13.sp), color = C.text2)
-                        if (r.textCondition.isNotBlank() && !(GatewayJudge(ctx).hasDecision || GatewayJudge(ctx).hasSmall)) Text("This rule needs a model that can judge mail. Your server has none.", style = T.small.copy(fontSize = 12.5.sp), color = C.amberText)
+                        if (r.textCondition.isNotBlank() && !(GatewayJudge(ctx).hasDecision || GatewayJudge(ctx).hasSmall)) Text("This rule needs a model that can judge mail. Your server has none.", style = T.small, color = C.amberText)
                     }
                     TextAction("Remove", C.accentText) { core.store.update { x -> x.copy(rules = x.rules.filter { it.id != r.id }) } }
                 }
@@ -322,11 +322,11 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
                 Rule()
             }
 
-            Stencil("Activity log", modifier = Modifier.padding(top = 12.dp))
+            Section("Activity log", modifier = Modifier.padding(top = 12.dp))
             Segmented(listOf("7 days", "30 days", "90 days"), "${p.retentionDays} days") { l -> core.store.update { it.copy(retentionDays = l.substringBefore(' ').toInt()) } }
-            p.activity.takeLast(5).reversed().forEach { Text("${MailLogic.ago(System.currentTimeMillis(), it.at)}  ${it.label}  ${it.event}", style = T.small.copy(fontSize = 12.5.sp), color = C.text3) }
-            Text("Only the time, the rule name and the event. No senders, no subjects.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-            Text("The app password, or the Google or Microsoft sign-in, is sealed on this phone and left out of backups. After a restore you sign in again.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
+            p.activity.takeLast(5).reversed().forEach { Text("${MailLogic.ago(System.currentTimeMillis(), it.at)}  ${it.label}  ${it.event}", style = T.small, color = C.text3) }
+            Text("Only the time, the rule name and the event. No senders, no subjects.", style = T.small, color = C.text3)
+            Text("The app password, or the Google or Microsoft sign-in, is sealed on this phone and left out of backups. After a restore you sign in again.", style = T.small, color = C.text3, modifier = Modifier.padding(top = 12.dp))
             TextAction("Remove account", C.accentText) { confirm = true }
         }
     }

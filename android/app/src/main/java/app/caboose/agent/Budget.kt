@@ -14,7 +14,7 @@ data class Budget(
     val ctx: Int,
     /** The most tools a chat may ever carry, however it came by them. */
     val maxTools: Int,
-    /** Estimated prompt tokens at which the chat is compacted: 70% of [practicalCap], not of the window. */
+    /** Estimated prompt tokens at which the chat is compacted: 70% of the window. In a very large one, and where a model reads slowly, it comes earlier, see [ReadSpeed]. */
     val compactAt: Int,
     val keepLast: Int,
     val toolResultChars: Int,
@@ -28,6 +28,12 @@ data class Budget(
     /** Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. */
     val toolTokens: Int get() = minOf(ctx / 8, 16_000)
 
+    /**
+     * Estimated tokens that the files of one message may take whole, and that what tools said may take in the chat. It does not grow with
+     * [compactAt]: the words of people are to have the rest, and a file can still be read page by page.
+     */
+    val part: Int get() = minOf(ctx * 7 / 30, when { ctx <= 8_192 -> 1_400; ctx <= 16_384 -> 2_800; ctx <= 32_768 -> 5_600; ctx <= 131_072 -> 15_000; else -> 22_000 })
+
     /** After the answer is out: the chat has outgrown its working size. */
     fun overCompactPoint(est: Int) = est > compactAt
 
@@ -35,19 +41,18 @@ data class Budget(
     fun overHardLimit(est: Int) = est > (ctx * 0.85).toInt()
 
     companion object {
-        /** A long prompt takes longer to read and costs more, whatever the model, so a chat is tidied before its window is full. */
-        fun practicalCap(ctx: Int) = minOf(ctx, when { ctx <= 8_192 -> 6_000; ctx <= 16_384 -> 12_000; ctx <= 32_768 -> 24_000; ctx <= 131_072 -> 64_000; else -> 96_000 })
+        /** 70% of a window of 128k. A larger one is filled further only once it is known how fast the model reads, since a chat is now and then read anew. */
+        private const val UNKNOWN = 92_000
 
-        fun forCtx(ctx: Int, toolsUnknown: Boolean = false): Budget {
+        fun forCtx(ctx: Int, toolsUnknown: Boolean = false, seen: List<ReadSpeed.Seen> = emptyList()): Budget {
             val c = if (ctx <= 0) 8_192 else ctx
-            val at = (practicalCap(c) * 0.7).toInt()
-            val b = when {
+            val b = (c * 0.7).toInt().let { at -> when {
                 c <= 8_192 -> Budget(Tier.Minimal, c, 10, at, 4, 1_500, 3, 1_024, 120, 3)
                 c <= 16_384 -> Budget(Tier.Minimal, c, 12, at, 6, 3_000, 8, 2_048, 160, 4)
                 c <= 32_768 -> Budget(Tier.Compact, c, 16, at, 8, 6_000, 20, 4_096, 200, 6)
                 c <= 131_072 -> Budget(Tier.Full, c, 40, at, 10, 12_000, 40, 8_192, 300, 6, allBuiltIn = true)
                 else -> Budget(Tier.Full, c, 40, at, 12, 16_000, 40, 16_384, 300, 6, allBuiltIn = true)
-            }
+            } }.let { it.copy(compactAt = ReadSpeed.point(seen, usual = minOf(it.compactAt, UNKNOWN), least = it.part * 3, most = it.compactAt)) }
             return if (toolsUnknown) b.copy(maxTools = minOf(b.maxTools, 12), allBuiltIn = false) else b
         }
     }
@@ -59,15 +64,20 @@ data class Budget(
  */
 fun stepRounds(ctx: Int, resultChars: Int, chars: Int): Int = (ctx.coerceAtLeast(8_192) / 2 / (minOf(resultChars, chars) * 10 / 36 + 60)).coerceIn(4, 30)
 
-/** What one delegated sub-agent may spend. Derived from the parent's budget so a small window gives a small worker. */
-data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val resultChars: Int, val maxOut: Int) {
+/**
+ * What one part of a job has room for, by the window of its model. [rounds] and [tokens] only stop one that would never end: work that
+ * gets on does not meet them. Past [window] tokens it has read enough and answers.
+ */
+data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val resultChars: Int, val maxOut: Int, val window: Int, val tier: Tier) {
     companion object {
         fun of(b: Budget) = SubBudget(
-            rounds = minOf(b.maxRounds, 4),
-            tokens = minOf(b.compactAt * 2, 40_000),
+            rounds = 12,
+            tokens = 500_000,
             answerChars = 1_200,
             resultChars = minOf(b.toolResultChars, 6_000),
             maxOut = minOf(b.maxOut ?: 1_024, 1_024),
+            window = b.compactAt,
+            tier = if (b.tier == Tier.Full) Tier.Compact else b.tier,
         )
         const val MAX_AGENTS = 3
     }

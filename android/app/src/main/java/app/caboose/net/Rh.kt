@@ -4,6 +4,7 @@ import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
 import app.caboose.agent.Overflow
+import app.caboose.agent.PhotoRefusal
 import app.caboose.agent.SavedList
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -42,8 +43,14 @@ class PhotoRefused(val model: String, code: Int) : RhException("This model could
 /** The gateway could not be reached and nothing of an answer came back, so it is safe to send the request again later. [server] is its id. */
 class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause), Told
 
-/** The answer stopped before its end. What came of it was passed on. */
-class CutOff(message: String, cause: Throwable? = null) : IOException(message, cause), Told
+/** The answer stopped before its end. What came of it was passed on. [again] is true when the request has been sent twice by then. */
+class CutOff(message: String, cause: Throwable? = null, val again: Boolean = false) : IOException(message, cause), Told
+
+/**
+ * The server began to answer and then reported a fault of its own in the stream. [again] is true when the request has been sent twice by
+ * then. A refusal, such as a key that is not known, is a plain [RhException].
+ */
+class Broke(message: String, code: Int, said: String, val again: Boolean) : RhException(message, code, said)
 
 /** Set on a request once it has a connection. */
 private class Connected { @Volatile var yes = false }
@@ -75,8 +82,8 @@ sealed interface ChatEvent {
     /** More of the arguments of a call that is being written. [index] is its place among those of this answer. */
     data class Writing(val index: Int, val name: String, val delta: String) : ChatEvent
     data class Done(val finish: String?, val model: String?) : ChatEvent
-    /** Prompt size, how much of it the engine served from its prefix cache, and tokens generated. */
-    data class Usage(val prompt: Int, val cached: Int, val completion: Int) : ChatEvent
+    /** Prompt size, how much of it the engine served from its prefix cache, and tokens generated. [told]: it said something about the cache. */
+    data class Usage(val prompt: Int, val cached: Int, val completion: Int, val told: Boolean = true) : ChatEvent
 }
 data class ToolCall(val id: String, val name: String, val args: String)
 
@@ -277,7 +284,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
     private val noReply = "Its answer was not a chat reply."
 
-    /** Streams a chat completion. Emits text deltas, then any tool calls, then Done. */
+    /**
+     * Streams a chat completion. Emits text deltas, then any tool calls, then Done. A fault that came before anything of an answer is
+     * tried once more by itself, so no caller needs a retry of its own for that: a connection that was lost before the first byte, and a
+     * server that reports a fault of its own before the first word.
+     */
     suspend fun chat(
         model: String,
         messages: JsonArray,
@@ -293,16 +304,30 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private suspend fun send(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String = "interactive", maxTokens: Int? = null, toolChoice: String = "auto", onEvent: suspend (ChatEvent) -> Unit) {
-        // A dropped or stale connection before the first byte is retried once; after output starts it is the caller's to handle.
-        var started = false
+        var started = false; var answered = false
+        val hear: suspend (ChatEvent) -> Unit = {
+            started = true
+            // What a model thinks is shown nowhere, and what it read is only a number.
+            if (it !is ChatEvent.Reasoning && it !is ChatEvent.Usage) answered = true
+            onEvent(it)
+        }
         try {
-            chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice) { started = true; onEvent(it) }
+            chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear)
+        } catch (e: Broke) {
+            if (answered) throw broke(e, "in the middle of the answer", false)
+            try { chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear) }
+            catch (e: Broke) { throw broke(e, if (answered) "in the middle of the answer" else "twice before it had an answer", true) }
         } catch (e: IOException) {
             // A connect that timed out has already cost 15 seconds and would again.
             if (started || e is RhException || e.cause is java.net.SocketTimeoutException) throw e
-            chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
+            try { chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear) }
+            catch (e: Broke) { throw broke(e, if (answered) "in the middle of the answer" else "before it had an answer", true) }
+            catch (e: CutOff) { throw CutOff(e.message!!, e.cause, again = true) }
         }
     }
+
+    private fun broke(e: Broke, where: String, again: Boolean) = Broke("$The failed $where. Try again, or pick another model." +
+        (if (machine(e.said)) "" else " It said: ${e.said.trim().take(300)}"), e.code, e.said, again)
 
     private suspend fun chatOnce(
         model: String,
@@ -362,13 +387,17 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                     runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
                 }
                 // Once the answer has begun, a fault can only come as a chunk of it.
-                o["error"]?.takeIf { it !is JsonNull }?.let { e -> throw refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e)) }
+                o["error"]?.takeIf { it !is JsonNull }?.let { e ->
+                    val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e))
+                    // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
+                    throw if (why is ServiceFault || why.code in 1..499 || Overflow.parse(why.code, why.said) != null || PhotoRefusal.told(why.code, why.said)) why else Broke(why.message!!, why.code, why.said, false)
+                }
                 o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
                 (o["usage"] as? JsonObject)?.let { u ->
                     currentCoroutineContext()[CostMeter]?.add(u)
                     val pt = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
-                    val ct = (u["prompt_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull ?: 0
-                    onEvent(ChatEvent.Usage(pt, ct, u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0))
+                    val ct = (u["prompt_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+                    onEvent(ChatEvent.Usage(pt, ct ?: 0, u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0, told = ct != null))
                 }
                 (o["timings"] as? JsonObject)?.let { t ->
                     val n = t["prompt_n"]?.jsonPrimitive?.intOrNull ?: 0; val c = t["cache_n"]?.jsonPrimitive?.intOrNull ?: 0

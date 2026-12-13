@@ -9,6 +9,8 @@ const val IMAGE_PLACEHOLDER = "[an image was shown]"
 const val IMAGE_TOKENS = 1_000
 private const val DRAWN_CHARS = 600
 const val IMAGE_PROMPT = "What is in this image?"
+/** With a photo whose words stand with a later one. A question here would be answered too. */
+private const val MORE_PHOTOS = "This picture belongs to the next message."
 
 /**
  * The one place a user message with a photo is built, for the turn that sends it and for every replay
@@ -81,7 +83,9 @@ fun photo64(path: String): String? = runCatching { java.util.Base64.getEncoder()
 private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
     if (m.role == "assistant" && m.kind == "image") return drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
     val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
-    return listOf(b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
+    // Photos sent together have one time.
+    val more = m.content.isBlank() && live.getOrNull(i + 1)?.let { it.role == "user" && it.createdAt == m.createdAt } == true
+    return listOf(b64?.let { userImageMessage(if (more) MORE_PHOTOS else m.content, it) } ?: buildJsonObject {
         put("role", m.role)
         put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
     })

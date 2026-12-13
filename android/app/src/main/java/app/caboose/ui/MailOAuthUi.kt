@@ -7,7 +7,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.mail.*
 
@@ -22,8 +21,8 @@ private fun OAuthClientFields(p: OAuthProvider, c: MailClients, needed: Boolean 
     Text(
         if (p == OAuthProvider.Google) "A Google Cloud OAuth client of type Android with package is.roundhouse.caboose, custom URI scheme turned on, and no secret."
         else "A Microsoft Entra app registration with a mobile and desktop redirect, public client flows on, and no secret.",
-        style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-    Text("Redirect: ${MailOAuth.redirect(p)}. The id stays on this phone, in the mail settings that backups leave out.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+        style = T.small, color = C.text3)
+    Text("Redirect: ${MailOAuth.redirect(p)}. The id stays on this phone, in the mail settings that backups leave out.", style = T.small, color = C.text3)
 }
 
 /** The client of an account that is there. Its tokens work only with the client that got them, so each account has its own. */

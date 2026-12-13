@@ -7,10 +7,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
-/** One picture of a request for several. state: making | ready | failed. */
+/** One picture of a request for several. state: making | ready | failed | deleted. */
 @Serializable
 data class Tile(val state: String = MAKING, val path: String = "", val why: String = "", val seed: Long? = null) {
-    companion object { const val MAKING = "making"; const val READY = "ready"; const val FAILED = "failed" }
+    companion object { const val MAKING = "making"; const val READY = "ready"; const val FAILED = "failed"; const val DELETED = "deleted" }
 }
 
 /** What to draw. With a [source] it is an edit of that picture, and [made] holds the instruction. */

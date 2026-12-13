@@ -32,12 +32,14 @@ data class ToolStep(
     val decision: String = "",
     /** What is saved in place of [result], made from all of it and not from its first characters. Null for the same. See [KeepRules.saved]. */
     @kotlinx.serialization.Transient val keep: String? = null,
+    /** The parts of a job that runs side by side, see [Delegate]. */
+    val parts: List<Part> = emptyList(),
 )
 
-/** [model] is the chat's model; [progress] puts one short line on the running tool step. */
+/** [model] is the chat's model; [step] changes the running tool step. */
 class ToolEnv(
     val ctx: Context, val db: AppDb, val prefs: Prefs, /** Puts something in the chat besides words. */ val show: suspend (AgentEvent) -> Unit,
-    val model: String = "", val progress: suspend (String) -> Unit = {},
+    val model: String = "", val step: suspend ((ToolStep) -> ToolStep) -> Unit = {},
     /** Set for a temporary chat: the folder its files go to, and that it keeps nothing. */
     val temporary: Boolean = false, val tempDir: File? = null,
     /** The conversation this call belongs to, and every tool the registry offers. Skills need both. */
@@ -50,9 +52,13 @@ class ToolEnv(
     val chars: Int = 0,
     /** The chat can show a plan for research, so that tool asks with it. */
     val plans: Boolean = false,
+    /** The names of the tools that the chat has in its requests, of all the [tools] that it could have. */
+    val carries: Set<String> = emptySet(),
 ) {
-    /** The same for a helper, which is shown less of a result. */
-    fun within(chars: Int) = ToolEnv(ctx, db, prefs, show, model, progress, temporary, tempDir, chat, tools, attended, window, chars)
+    /** Puts one short line on the running step. */
+    val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
+    /** The same for a part of a job, which is shown less of a result and asks nobody anything. */
+    fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -65,6 +71,8 @@ class ToolDef(
     val risk: String,
     val defaultPerm: String,
     val group: String,
+    /** For a tool of a connected service: whether the service marks it as reading only. Null for the app's own. */
+    val reads: Boolean? = null,
     val run: suspend (JsonObject, ToolEnv) -> String,
 )
 
@@ -99,8 +107,8 @@ object Builtins {
     private var pyRuntime: PyRuntime? = null
     @Synchronized internal fun python(c: Context): PyRuntime = pyRuntime ?: PyRuntime(c.applicationContext).also { pyRuntime = it }
 
-    /** Runs JavaScript in Rhino with an instruction and time limit, and ends early once [stopped]. No Java access, no network, no files. */
-    fun runJs(code: String, stopped: () -> Boolean = { false }): String {
+    /** Runs JavaScript in Rhino with an instruction and time limit, and ends early once [stopped]. The script has [text] in a variable of that name. No Java access, no network, no files. */
+    fun runJs(code: String, text: String? = null, stopped: () -> Boolean = { false }): String {
         val out = StringBuilder()
         val deadline = System.currentTimeMillis() + 5000
         val factory = object : ContextFactory() {
@@ -117,6 +125,7 @@ object Builtins {
             val console = JsConsole(out)
             org.mozilla.javascript.ScriptableObject.putProperty(scope, "console", org.mozilla.javascript.Context.javaToJS(console, scope))
             org.mozilla.javascript.ScriptableObject.putProperty(scope, "print", org.mozilla.javascript.Context.javaToJS(console, scope))
+            if (text != null) org.mozilla.javascript.ScriptableObject.putProperty(scope, "text", text)
             try {
                 val r = cx.evaluateString(scope, code, "script", 1, null)
                 val rs = if (r == null || r is org.mozilla.javascript.Undefined) "" else org.mozilla.javascript.Context.toString(r)
@@ -147,12 +156,15 @@ object Builtins {
         ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.",
             obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
             "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env)) },
-        ToolDef("code_run", "code.run", "Run code for calculations and data work; it cannot draw a chart. language is js (default, ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only, so no matplotlib or pandas; use print, the last expression is returned). No network or files. Stops after 5 seconds.",
-            obj("code" to "Source code", "language" to "js or python; js when left out", required = listOf("code")), "local", "auto", "Built in") { a, env ->
-            when (CodeRun.lang(a)) {
-                CodeLang.Js -> withContext(Dispatchers.Default) { runJs(a.str("code")) { !isActive } }
-                CodeLang.Python -> python(env.ctx).run(CodeRun.code(a))
+        ToolDef("code_run", "code.run", "Run code for calculations and data work; it cannot draw a chart. language is js (default, ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only, so no matplotlib or pandas; use print, the last expression is returned). No network. To count, add up or sort what is in an attached file, name it in file: the variable text then has all of it, so never copy rows into the code. Stops after 5 seconds.",
+            obj("code" to "Source code", "language" to "js or python; js when left out", "file" to "Name of an attached file or a document of this chat", required = listOf("code")), "local", "auto", "Built in") { a, env ->
+            val file = a.str("file").ifBlank { null }?.let { app.caboose.docs.DocTool.whole(it, env) }
+            val out = when (CodeRun.lang(a)) {
+                CodeLang.Js -> withContext(Dispatchers.Default) { runJs(a.str("code"), file?.text) { !isActive } }
+                CodeLang.Python -> python(env.ctx).run(CodeRun.code(a), file?.text)
             }
+            if (file == null && CodeRun.noText(out)) "$out\nName the file in file, then text is there."
+            else if (!file?.missing.isNullOrEmpty()) "$out\n[${file?.missing}]" else out
         },
         ToolDef("memory_save", "memory.save", "Remember a lasting fact or preference about the user. Keep it to one short sentence.",
             obj("text" to "The fact to remember"), "local", "auto", "Built in") { a, env ->
@@ -230,14 +242,14 @@ object Builtins {
         PastChats.def,
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.
         app.caboose.skills.SkillRuntime.def,
-        ToolDef("delegate", "delegate", "Run 1 to 3 read-only helpers in parallel on separate tasks. Returns each short answer.",
+        ToolDef("delegate", "delegate", "When the user asks for parts, for helpers or for work side by side, and only then: split the job into 2 or 3 parts that do not need each other and do them at the same time. Then call it before any search of your own, so that the user can watch and stop each part. In every other case search yourself: that is faster and loses less. Each part can read what you can read, the web, the user's calendar, mail, past chats, and reports back. It changes nothing. A report with sources is for research.",
             buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("tasks", buildJsonObject {
                         put("type", "array"); put("maxItems", SubBudget.MAX_AGENTS)
                         put("items", buildJsonObject { put("type", "string") })
-                        put("description", "Self-contained task texts, one per helper")
+                        put("description", "One text for each part. It begins with a name of 2 to 4 words that no other part has, in the user's language, and a colon. Then all it has to know")
                     })
                 })
                 put("required", JsonArray(listOf(JsonPrimitive("tasks"))))
@@ -256,7 +268,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, progress, temporary, tempDir, chat, tools, attended, window, plans = plans)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)
@@ -272,7 +284,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         val list = Builtins.all.toMutableList()
         for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
-                list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name) { a, _ ->
+                list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, _ ->
                     servers.client(s).call(t.name, a)
                 }
             }

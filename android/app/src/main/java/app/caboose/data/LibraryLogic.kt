@@ -3,6 +3,7 @@ package app.caboose.data
 import app.caboose.agent.Tiles
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
+import app.caboose.docs.DocMessage
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.util.Calendar
@@ -38,16 +39,31 @@ fun subtitles(facts: List<MsgFacts>): Map<String, String> =
     }.filterValues { it.isNotBlank() }
 
 /** A generated image or a saved file, for the Files tab and for search. [path] is where it lives on this phone. */
-data class MediaItem(val key: String, val path: String, val name: String, val mime: String, val size: Long, val createdAt: Long, val caption: String = "") {
+data class MediaItem(val key: String, val path: String, val name: String, val mime: String, val size: Long, val createdAt: Long, val caption: String = "",
+    /** The message it stands in. Blank and 0 for a file of an old backup, which belongs to no chat. */ val chat: String = "", val message: Long = 0) {
     val isImage get() = mime.startsWith("image/")
+    val isClip get() = mime.startsWith("audio/")
+    /** The words of a file that was attached, as the app keeps them. */
+    val isText get() = key.startsWith("d")
+    val label get() = if (isImage) caption.ifBlank { "Photo" } else name
 }
 
-fun mediaItems(images: List<Message>, files: List<StoredFile>, sizeOf: (String) -> Long = { 0 }): List<MediaItem> =
-    (images.flatMap { m ->
-        (listOfNotNull(m.mediaPath) + Tiles.paths(m.tiles)).mapIndexed { i, p ->
-            MediaItem(if (i == 0) "m${m.id}" else "m${m.id}.$i", p, p.substringAfterLast('/'), "image/*", sizeOf(p), m.createdAt, m.content)
+/** [folder] is where the words of attached files are. */
+fun mediaItems(messages: List<Message>, files: List<StoredFile>, folder: String = "", sizeOf: (String) -> Long = { 0 }): List<MediaItem> =
+    (messages.flatMap { m ->
+        if (m.kind == "audio") return@flatMap listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }?.let { MediaItem("m${m.id}", it, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, "audio/wav", sizeOf(it), m.createdAt, m.content, m.conversationId, m.id) })
+        (if (m.role == "user") DocMessage.refs(m.content).map { r -> "$folder/${r.id}".let { MediaItem("d${m.id}.${r.id}", it, r.name, "text/plain", sizeOf(it), m.createdAt, chat = m.conversationId, message = m.id) } } else emptyList()) +
+        (if (m.kind != "image") emptyList() else listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }) + Tiles.paths(m.tiles)).mapIndexed { i, p ->
+            MediaItem(if (i == 0) "m${m.id}" else "m${m.id}.$i", p, p.substringAfterLast('/'), "image/*", sizeOf(p), m.createdAt, if (m.role == "user") "" else m.content, m.conversationId, m.id)
         }
     } + files.map { MediaItem("f${it.id}", it.path, it.name, it.mime, it.size, it.createdAt) }).sortedByDescending { it.createdAt }
+
+/** Headings by month, the newest first, once there are too many to see at a glance. One group without a heading before that. */
+fun <T> byMonth(all: List<T>, many: Int = 12, at: (T) -> Long): List<Pair<String, List<T>>> {
+    val l = all.sortedByDescending(at)
+    val month = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.ENGLISH)
+    return if (l.size <= many) listOf("" to l).filter { l.isNotEmpty() } else l.groupBy { month.format(java.util.Date(at(it))) }.toList()
+}
 
 data class SearchResults(val chats: List<Conversation>, val memories: List<Memory>, val media: List<MediaItem>) {
     val isEmpty get() = chats.isEmpty() && memories.isEmpty() && media.isEmpty()
@@ -63,6 +79,19 @@ internal fun matchScore(text: String, q: String): Int {
         !text[i - 1].isLetterOrDigit() -> 30
         else -> 20
     }
+}
+
+/** The documents among [hits], those with the words in their name first, then the newest. */
+fun searchDocuments(query: String, all: List<DocItem>, hits: List<DocHit>): List<Pair<DocItem, String>> {
+    val q = query.trim(); val near = hits.associate { it.id to it.near }
+    return all.filter { it.id in near }.map { it to (near[it.id].orEmpty().takeIf { _ -> matchScore(it.name, q) == 0 && matchScore(it.about, q) == 0 }?.let(::around)).orEmpty() }
+        .sortedWith(compareByDescending<Pair<DocItem, String>> { matchScore(it.first.name, q) }.thenByDescending { it.first.updatedAt })
+}
+/** A piece from the middle of a text as one line of whole words, without signs of Markdown and the data of a chart. */
+internal fun around(piece: String): String {
+    val words = piece.replace(Regex("```chart.*?(```|$)", RegexOption.DOT_MATCHES_ALL), "").takeIf { "\": " !in it }.orEmpty()
+    val l = words.replace(Regex("[*`#|_]|(?m)^\\s*[-+>]\\s"), "").replace(Regex("\\s+"), " ")
+    return (l.substringAfter(' ', l).substringBeforeLast(' ')).trim().let { if (it.isEmpty()) "" else "…$it…" }
 }
 
 /**

@@ -3,6 +3,7 @@ package app.caboose.agent
 import app.caboose.data.ChatDao
 import app.caboose.data.Message
 import app.caboose.data.Settings
+import app.caboose.documents.DocWrite
 import app.caboose.net.Rh
 import app.caboose.net.Decide
 import app.caboose.net.Scored
@@ -17,8 +18,22 @@ import kotlinx.serialization.json.put
 /** What a message can ask for that only a tool gives. The first that holds is taken. [at]: from here on the answer of the decision model is yes. It comes from the gap that was measured, see docs/design/no-modes.md. */
 enum class Wish(val tool: String, val at: Double, val question: String) {
     Picture("image_generate", 0.6, "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."),
-    Report("research", 0.7, "Does the person ask for research to be done for them now: a thorough study of a subject in the world from many published sources? A question that one search or a short answer settles does not count. Advice on how to do research does not count. A text or report about their own life, work or notes does not count."),
-    Search("web_search", 0.5, "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores, opening hours or the weather? Their own calendar, messages, files and chats are not on the web. General knowledge, opinions, writing and arithmetic need no web."),
+    Report("research", 0.5, "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."),
+    Search("web_search", 0.5, "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores, opening hours or the weather? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."),
+}
+
+/** What the decision model said about a message: the [wish] that a tool has to answer, and whether a [document] is asked for, which is only said to the person. */
+data class Heard(val wish: Wish?, val document: Boolean = false) {
+    /** What to show while nothing has come from the model. It says what was asked for, not that the model writes already: that is not known. */
+    val line get() = WAITING.takeIf { document && wish == null }
+
+    companion object {
+        const val WAITING = "Thinking about the document"
+        const val DOCUMENT = "Document"
+        /** Those who asked for one got 0.45 to 0.95, any other message 0.17 at most. A no here only leaves the usual line. */
+        const val AT = 0.5
+        const val QUESTION = "Does the person ask for a document to be written now, or for the document of this chat to be changed? A document is a longer text to keep, print or send as a file, such as a letter, a report, a checklist or a table. A short message, a translation, a rewrite of a sentence, an explanation or a question about a document does not count."
+    }
 }
 
 /**
@@ -29,9 +44,26 @@ object Wishes {
     /** From the start of the turn. Later than this the answer is shown as it comes. */
     const val WAIT_MS = 1_500L
 
-    /** One request for all of [which]. [drawn]: there is a picture in the chat that the message may be about. */
-    suspend fun of(s: Settings, text: String, which: List<Wish>, drawn: Boolean): Wish? = if (text.isBlank() || which.isEmpty()) null else
-        of(text, which, Decide.of(s).scores(buildJsonObject { which.forEach { put(it.name, Decide.noul(it.question)) } }, buildJsonObject { put("message", text.take(1_500)); if (drawn) put("the chat has a picture", true) }, WAIT_MS, "interactive"))
+    /** One request for all of [which], and for a document when the chat [writes] them. [seen] is what the message may be about, see [seen]. */
+    suspend fun of(s: Settings, text: String, which: List<Wish>, writes: Boolean, seen: List<String>): Heard {
+        if (text.isBlank() || which.isEmpty() && !writes) return Heard(null)
+        val questions = buildJsonObject { which.forEach { put(it.name, Decide.noul(it.question)) }; if (writes) put(Heard.DOCUMENT, Decide.noul(Heard.QUESTION)) }
+        val said = Decide.of(s).scores(questions, buildJsonObject { put("message", text.take(1_500)); seen.forEach { put(it, true) } }, WAIT_MS, "interactive")
+        return Heard(of(text, which, said), document(said))
+    }
+
+    /** No words stand in for the decision model here: without it the app does not know. */
+    fun document(said: Scored) = said is Scored.Of && (said.p(Heard.DOCUMENT) ?: 0.0) >= Heard.AT
+
+    /** The photos and pictures of [history], and whether the chat has a [document], said for the decision model, which sees the words of the message only. */
+    fun seen(history: List<Message>, document: Boolean = false): List<String> {
+        val photos = history.filter { it.role == "user" && it.kind == "image" && it.mediaPath != app.caboose.data.ChatFiles.DELETED }
+        return listOfNotNull(
+            if (photos.isEmpty()) null else if (photos.last() === history.lastOrNull { it.role == "user" }) "the message has a photo attached" else "the chat has a photo",
+            "the chat has a picture".takeIf { ImageChange.latest(history) != null },
+            "the chat has a document".takeIf { document },
+        )
+    }
 
     fun of(text: String, which: List<Wish>, said: Scored): Wish? = which.sorted().firstOrNull { w -> if (said is Scored.Of) (said.p(w.name) ?: 0.0) >= w.at else words(w, text) }
 
@@ -75,28 +107,34 @@ object Wishes {
  * [asked] runs beside the first round and is known before the first word is shown. [keep] marks a message that needs the web, so that its
  * answer is checked like that to a pick by hand.
  */
-class FirstTool(picked: Wish?, private var asked: Deferred<Wish?>?, private val keep: suspend () -> Unit) {
+class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val keep: suspend () -> Unit) {
     private var wish = picked
+    private var open = true
     val owed get() = wish != null
 
     /** Whether [delta] of the answer has to wait. */
     suspend fun holds(delta: String): Boolean {
-        val w = asked
-        if (w != null && delta.isNotBlank()) { asked = null; wish = w.await(); if (wish == Wish.Search) keep() }
+        if (open && asked != null && delta.isNotBlank()) { open = false; wish = asked.await().wish; if (wish == Wish.Search) keep() }
         return owed
     }
 
+    /** The model began to split a job although the person wants a report. That is for research, which shows its plan before it starts. [tried]: this turn has called it already. */
+    suspend fun reports(calls: List<ToolCall>, tried: Boolean = false) = !tried && calls.any { it.name == "delegate" } && asked?.await()?.wish == Wish.Report
+
+    /** What can be said about the message while the model is silent. Null when there is nothing to say, and after the first round. */
+    suspend fun line(): String? = if (open) asked?.await()?.line else null
+
     /** At the end of a round: the wish for which text was held back. The model has had its chance, so nothing is held from here on. */
-    fun release(): Wish? { asked = null; return wish.also { wish = null } }
+    fun release(): Wish? { open = false; return wish.also { wish = null } }
 
     companion object {
-        /** [has]: the chat has the tool with this name. Only a chat turn asks, and not about a message that already says what it is. A photo that comes along can only be changed. */
-        fun of(dao: ChatDao, s: Settings, action: Action, history: List<Message>, texts: List<String>, passing: Boolean, has: (String) -> Boolean): FirstTool {
+        /** [has]: the chat has the tool with this name. Only a chat turn asks, and not about a message that already says what it is. A photo that comes along can only be changed. [document]: the chat has one. */
+        fun of(dao: ChatDao, s: Settings, action: Action, history: List<Message>, texts: List<String>, passing: Boolean, document: Boolean, has: (String) -> Boolean): FirstTool {
             val m = history.lastOrNull { it.role == "user" }
             val photo = m?.kind == "image"
             val able = Wish.entries.filter { has(it.tool) && (!photo || it == Wish.Picture) && (!passing || it != Wish.Report) }
             val ask = action == Action.Main && m != null && (photo || m.mediaPath == null)
-            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, texts.last(), able, photo || ImageChange.latest(history) != null) } else null) {
+            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, texts.last(), able, has(DocWrite.NAME), Wishes.seen(history, document)) } else null) {
                 withContext(Dispatchers.IO) { dao.update(m!!.copy(mediaPath = Modes.FOUND)) }
             }
         }

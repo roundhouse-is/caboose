@@ -37,7 +37,7 @@ internal object ChatText {
                 photos = 0
             }
             m.role == "assistant" && m.kind == "image" -> {
-                val files = if (m.tiles != null) Tiles.paths(m.tiles) else listOfNotNull(m.mediaPath)
+                val files = if (m.tiles != null) Tiles.paths(m.tiles) else listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") })
                 if (files.isNotEmpty()) add(Said(false, "", model = m.model.orEmpty(), note = (if (files.size == 1) "Picture: " else "${files.size} pictures: ") + m.content.trim(), pictures = files))
             }
             m.role == "assistant" && m.kind == "text" && m.content.isNotBlank() -> add(answer(m))

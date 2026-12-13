@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
+import app.caboose.ui.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,8 +57,6 @@ import app.caboose.ui.ButtonPair
 import app.caboose.ui.PrimaryButton
 import app.caboose.ui.Stencil
 import app.caboose.ui.T
-
-private val Red = Color(0xFFE5484D)
 
 /** The browser panel over the app. It exists only while the agent has the browser open. */
 @Composable
@@ -103,7 +102,7 @@ private fun Panel(ui: BrowserUi) {
         onDismissRequest = { confirmClose = false },
         title = { Text("The browser is working") },
         text = { Text("Stop it, or close the page and let it work. The chat shows what it does, with Stop and Open.") },
-        confirmButton = { TextButton(onClick = { confirmClose = false; Browser.stop(); Browser.hide() }) { Text("Stop", color = Red) } },
+        confirmButton = { TextButton(onClick = { confirmClose = false; Browser.stop(); Browser.hide() }) { Text("Stop", color = C.accentText) } },
         dismissButton = { TextButton(onClick = { confirmClose = false; Browser.hide() }) { Text("Let it work") } },
     )
 }
@@ -120,8 +119,8 @@ private fun StateStrip(ui: BrowserUi) {
         Mode.Yours -> "You are driving. Hand back when you are done."
         Mode.Stopped -> "Stopped. Nothing more will be done."
     }
-    Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = if (color == C.amber) 0.14f else 0.05f)).padding(horizontal = 14.dp, vertical = 8.dp)
-        .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$tag. $copy" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().background(if (color == C.amber) C.amberBg else C.surface2).padding(horizontal = 14.dp, vertical = 8.dp)
+        .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$tag. $copy" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(color, pulse = ui.mode == Mode.Running)
         Stencil(tag, color = C.text)
         Text(copy, style = T.small, color = C.text2)
@@ -133,8 +132,8 @@ private fun StateStrip(ui: BrowserUi) {
 private fun TurnCard(t: YourTurn, host: String) {
     val copy = t.copy("page", "tap Continue")
     Column(Modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface)
-        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive; contentDescription = "${t.title}. $host. $copy" }) {
-        Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        .clearAndSetSemantics { liveRegion = LiveRegionMode.Assertive; contentDescription = "${t.title}. $host. $copy" }) {
+        Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber); Stencil(t.title, color = C.text)
         }
         Text(copy, style = T.small, color = C.text, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
@@ -145,7 +144,7 @@ private fun TurnCard(t: YourTurn, host: String) {
 private fun ApprovalCard(a: Approval, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface)
         .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = (listOfNotNull(a.title, a.host.takeIf { a.act != null }) + a.lines + a.consequence).joinToString(". ") { it.trimEnd('.', '?') } }) {
-        Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true); Stencil(a.title, color = C.text)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -177,7 +176,7 @@ private fun Controls(ui: BrowserUi) {
             Mode.Waiting -> Box(Modifier)
         }
         // Stop is drawn for as long as there is something to stop, and always red. The agent has no way to hide or press it.
-        if (ui.mode.active) Box(Modifier.heightIn(min = 56.dp).clip(PillShape).background(Red).semantics { contentDescription = "Stop Caboose" }
+        if (ui.mode.active) Box(Modifier.heightIn(min = 56.dp).clip(PillShape).background(C.accentFill).semantics { contentDescription = "Stop Caboose" }
             .clickable(onClickLabel = "Stop", role = Role.Button) { Browser.stop() }, contentAlignment = Alignment.Center) {
             Text("STOP", style = T.bold, color = Color.White)
         }

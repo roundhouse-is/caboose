@@ -21,7 +21,7 @@ object DocParts {
 
     fun of(text: String, kind: String): List<DocPart> {
         if (text.isBlank()) return emptyList()
-        val s = if (kind == DocKind.MARKDOWN) sections(text) else listOf(Section("", 0, 0))
+        val s = when (kind) { DocKind.MARKDOWN -> sections(text); DocKind.WEB -> DocWeb.headings(text).map { (t, l, at) -> Section(t, l, at) }.let { if (it.firstOrNull()?.from == 0) it else listOf(Section("", 0, 0)) + it }; else -> listOf(Section("", 0, 0)) }
         val out = mutableListOf<DocPart>()
         s.forEachIndexed { i, h ->
             val end = s.getOrNull(i + 1)?.from ?: text.length
@@ -85,6 +85,13 @@ object DocEdit {
     private class Place(val from: Int, val to: Int, val put: String, val nth: Int)
 
     fun apply(text: String, kind: String, changes: List<Change>): Out {
+        if (kind != DocKind.WEB) return put(text, kind, changes)
+        // From one heading to the next is no whole piece of a page: tags begin before it and end in it.
+        if (changes.any { it is Change.Part }) return Out.Fault("a web page has no parts to replace. Use find with words copied from its text, or give the whole text.")
+        val end = DocWeb.end(text)
+        return when (val o = put(text.removeSuffix(end), kind, changes)) { is Out.Done -> if (DocWeb.end(o.text).isEmpty()) Out.Done(o.text + end) else o; is Out.Fault -> o }
+    }
+    private fun put(text: String, kind: String, changes: List<Change>): Out {
         val places = mutableListOf<Place>(); val end = StringBuilder()
         changes.forEachIndexed { i, c ->
             val who = if (changes.size > 1) "change ${i + 1}: " else ""
@@ -150,8 +157,9 @@ object DocEdit {
 
     private val sentence = Regex("[.!?:。！？][\"')\\]]*\\s")
     /** What arrived of a text that was cut off, without its last line when that is not whole, so that the rest can be added. */
-    fun cutBack(text: String): String {
+    fun cutBack(text: String, kind: String = DocKind.MARKDOWN): String {
         val line = text.lastIndexOf('\n')
+        if (kind == DocKind.WEB) return if (line > 0 && text.length - line <= 300) text.substring(0, line).trimEnd() else text.substring(0, text.lastIndexOfAny(charArrayOf('>', '}')) + 1).ifEmpty { text }
         if (text.length - line - 1 <= 300 && line > 0) return full(text.substring(0, line))
         val end = sentence.findAll(text, maxOf(0, text.length - 1_000)).lastOrNull()?.range?.last ?: return text.trimEnd() + " "
         return if (end <= line) full(text.substring(0, line)) else text.substring(0, end).trimEnd() + " "

@@ -3,6 +3,9 @@ package app.caboose.agent
 import app.caboose.data.Settings
 import app.caboose.net.*
 import kotlinx.serialization.json.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What the plan card shows before anything is searched. */
 data class PlanDraft(val subs: List<String>, val sources: List<String>, val expected: String)
@@ -62,17 +65,20 @@ object ResearchPrep {
         return if (vague) parseQuestions(ask(question)) else emptyList()
     }
 
+    /** Without the date a model plans for the year it was trained in. */
+    fun dated(question: String, on: LocalDate): String = question + "\n\nToday is " + on.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)) + "."
+
     suspend fun clarify(s: Settings, question: String, chatModel: String): List<String> {
         val pick = Router.pick(Action.Background, s, chatModel.ifBlank { s.chatModel })
         val state = buildJsonObject { put("question", question.take(500)) }
         return clarify(question, { Decide.of(s).score(VAGUE, state, 5_000, "interactive") }) { q ->
-            Rh(s).ask(pick.model, CLARIFY, q, "research-prep", pick.intent, 250, Tally(4_000))
+            Rh(s).ask(pick.model, CLARIFY, dated(q, LocalDate.now()), "research-prep", pick.intent, 250, Tally(4_000))
         }
     }
 
     suspend fun draft(s: Settings, question: String, chatModel: String): PlanDraft {
         val pick = Router.pick(Action.Background, s, chatModel.ifBlank { s.chatModel })
-        val raw = runCatching { Rh(s).ask(pick.model, DRAFT, question, "research-prep", pick.intent, 400, Tally(4_000)) }.getOrDefault("")
+        val raw = runCatching { Rh(s).ask(pick.model, DRAFT, dated(question, LocalDate.now()), "research-prep", pick.intent, 400, Tally(4_000)) }.getOrDefault("")
         return parseDraft(raw, question.lineSequence().first().trim())
     }
 }

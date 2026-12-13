@@ -14,6 +14,9 @@ sealed interface Place {
     data class Mail(val account: String = "") : Place
     /** A new chat with this skill loaded. [name] finds a skill that was imported again under another id. */
     data class Skill(val id: String, val name: String = "") : Place
+    data object Temporary : Place
+    /** The search over the chats, ready to type in. */
+    data object Search : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -22,14 +25,18 @@ object Links {
     private const val CHAT = ROOT + "chat/"
     private const val MAIL = ROOT + "mail"
     private const val SKILL = ROOT + "skill/"
+    private const val TEMPORARY = ROOT + "temporary"
+    private const val SEARCH = ROOT + "search"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}" }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
+        uri == TEMPORARY -> Place.Temporary
+        uri == SEARCH -> Place.Search
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }
@@ -45,14 +52,15 @@ object Links {
         place(intent.data?.toString())?.let { wanted.value = it }
     }
 
-    private fun pending(ctx: Context, code: Int, i: Intent) = PendingIntent.getActivity(ctx, code,
-        i.setClass(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    /** Opens the app, at [uri] when there is one. A file picker or camera that was left open on top goes, or it would hide the place. */
+    fun open(ctx: Context, uri: String? = null): Intent = (if (uri == null) Intent() else Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        .setClass(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
-    private fun view(uri: String) = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+    fun pending(ctx: Context, code: Int, uri: String? = null): PendingIntent = PendingIntent.getActivity(ctx, code, open(ctx, uri), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** The app as it was left. */
-    fun app(ctx: Context, code: Int): PendingIntent = pending(ctx, code, Intent())
-    fun chat(ctx: Context, code: Int, conv: String): PendingIntent = pending(ctx, code, view(of(Place.Chat(conv))))
-    fun mail(ctx: Context, code: Int, account: String): PendingIntent = pending(ctx, code, view(of(Place.Mail(account))))
-    fun timetable(ctx: Context, code: Int): PendingIntent = pending(ctx, code, view(ROOT + "timetable"))
+    fun app(ctx: Context, code: Int): PendingIntent = pending(ctx, code)
+    fun chat(ctx: Context, code: Int, conv: String): PendingIntent = pending(ctx, code, of(Place.Chat(conv)))
+    fun mail(ctx: Context, code: Int, account: String): PendingIntent = pending(ctx, code, of(Place.Mail(account)))
+    fun timetable(ctx: Context, code: Int): PendingIntent = pending(ctx, code, ROOT + "timetable")
 }

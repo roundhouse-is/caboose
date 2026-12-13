@@ -51,15 +51,17 @@ object HomeStart {
     const val READING = "Reading your chat"
 
     /**
-     * Runs [ask], and says so when the computer at home is still reading after a few seconds. [messages] is all of the request:
-     * the first short message of a chat is not a chat to read. None of the programs tells how far it is.
+     * Runs [ask], and meanwhile says what [line] knows about the message, or that the computer at home is still reading after a few
+     * seconds. [messages] is all of the request: the first short message of a chat is not a chat to read. None of the programs tells how far it is.
      */
-    suspend fun reading(home: Boolean, messages: List<JsonElement>, say: suspend (String) -> Unit, waitMs: Long = READS_MS, ask: suspend (heard: suspend () -> Unit) -> Unit) {
-        if (!home || messages.none { (it as? JsonObject)?.get("role") == ANSWER } && messages.drop(1).sumOf { it.toString().length } < LONG) return ask {}
+    suspend fun reading(home: Boolean, messages: List<JsonElement>, say: suspend (String) -> Unit, waitMs: Long = READS_MS, line: suspend () -> String? = { null }, ask: suspend (heard: suspend () -> Unit) -> Unit) {
+        val long = home && (messages.any { (it as? JsonObject)?.get("role") == ANSWER } || messages.drop(1).sumOf { it.toString().length } >= LONG)
         coroutineScope {
             var said = false
-            val slow = launch { delay(waitMs); said = true; say(READING) }
-            try { ask { if (slow.isActive) slow.cancelAndJoin(); if (said) { said = false; say("Thinking") } } } finally { slow.cancel() }
+            var known: String? = null
+            val told = launch { known = line(); known?.let { if (!said) say(it) } }
+            val slow = launch { if (long) { delay(waitMs); said = true; say(READING) } }
+            try { ask { if (slow.isActive) slow.cancelAndJoin(); if (said) { said = false; say(known ?: "Thinking") } } } finally { told.cancel(); slow.cancel() }
         }
     }
     private const val READS_MS = 4_000L

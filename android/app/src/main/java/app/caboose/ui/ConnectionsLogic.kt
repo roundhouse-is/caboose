@@ -44,7 +44,7 @@ object ConnectionsLogic {
     private fun connected(n: Int?) = RowView(LampTone.Green, "READY", if (n == null) "Connected" else if (n == 1) "1 tool" else "$n tools")
 
     private fun signInLine(detail: String) = when {
-        detail.isBlank() || detail == "Sign in" -> "Sign in to use this server"
+        detail.isBlank() || detail == "Sign in" -> "Sign in to use this service"
         detail.contains("expired", true) -> "Sign-in expired. Sign in again."
         detail.contains("cancel", true) -> "Sign-in cancelled."
         detail == "Waiting for the browser" -> "Waiting for the browser"

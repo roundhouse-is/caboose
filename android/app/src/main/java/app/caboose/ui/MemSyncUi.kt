@@ -3,7 +3,6 @@ package app.caboose.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
@@ -85,7 +83,7 @@ private fun GreyChip(text: String, onClick: (() -> Unit)? = null) {
     Box(Modifier.heightIn(min = if (onClick != null) 48.dp else 32.dp).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.padding(vertical = 8.dp)).semantics(mergeDescendants = true) {}, contentAlignment = Alignment.Center) {
         Row(Modifier.clip(PillShape).border(2.dp, C.line, PillShape).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(C.text3)
-            Text(text, style = T.small.copy(fontSize = 12.5.sp), color = C.text2)
+            Text(text, style = T.small, color = C.text2)
         }
     }
 }

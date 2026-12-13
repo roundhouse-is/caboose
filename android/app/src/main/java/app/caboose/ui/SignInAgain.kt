@@ -30,7 +30,7 @@ fun SignInAgain(say: (String) -> Unit) {
     signedOut(servers, lost, auth::key).forEach { s ->
         key(s.id) {
             var busy by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().background(C.amberBg).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = busy)
                 Text("Sign-in expired for ${s.name}.", style = T.small, color = C.text, modifier = Modifier.weight(1f))
                 TextAction("Sign in again") {

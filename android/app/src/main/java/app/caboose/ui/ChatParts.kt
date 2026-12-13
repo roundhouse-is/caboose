@@ -3,6 +3,7 @@ package app.caboose.ui
 import android.net.Uri
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
+import java.io.File
 
 const val MAX_ATTACH = 4
 /** Pages of a PDF without words that go as pictures. */
@@ -10,9 +11,17 @@ internal const val PDF_PAGES = 3
 
 sealed interface Attachment {
     val name: String
-    data class Image(val uri: Uri, override val name: String) : Attachment
-    /** [id] names its text on the phone once the message is sent. */
-    class Doc(override val name: String, val text: DocText, val id: String = DocMessage.id()) : Attachment
+    /** [of] and [page] say which file and page it shows, when it is one of a PDF. */
+    data class Image(val uri: Uri, override val name: String, val of: String = "", val page: Int = 0) : Attachment
+    /** [id] names its text on the phone once the message is sent. [pdf] is the draft's copy of the file, when pages of it can still be looked at. */
+    class Doc(override val name: String, val text: DocText, val id: String = DocMessage.id(), val pdf: File? = null) : Attachment {
+        fun named(name: String) = Doc(name, text, id, pdf)
+    }
+}
+
+/** The files of a message. One with unread pages says which of them go along as pictures, after the user may have removed some. */
+fun docsOf(attach: List<Attachment>): List<Attachment.Doc> = attach.filterIsInstance<Attachment.Doc>().map { d ->
+    if (d.text.scan == null) d else Attachment.Doc(d.name, d.text.with(attach.filterIsInstance<Attachment.Image>().filter { it.of == d.id }.map { it.page }), d.id, d.pdf)
 }
 
 enum class FileKind { Text, Image, Pdf, Word, OpenText, Sheet, Rich, Html, Unsupported }
@@ -47,7 +56,7 @@ private val older = Regex("""\[attached: ([^\]\n]*)]\n```""")
 fun splitDocs(content: String): Pair<String, List<Pair<String, String>>> {
     val i = content.indexOf(DocMessage.MARK)
     if (i < 0) return content to emptyList()
-    val now = DocMessage.refs(content).map { it.name to it.status }
+    val now = DocMessage.all(content).map { it.name to it.status }
     return content.substring(0, i) to now.ifEmpty { older.findAll(content, i).map { m -> m.groupValues[1].let { it.substringBefore(", cut") to if (it.endsWith(", cut")) "The start was read" else "" } }.toList() }
 }
 
@@ -91,7 +100,10 @@ internal fun liveCaption(said: String, saying: String, voice: Boolean): String {
     return if (voice) breath(text, done = true).let { text.take(it).trim() } else lastWords(text, 180)
 }
 
-/** One line for a decided gate, e.g. "Text drafted, once". It says only what is known: the calendar and clock apps do not tell whether the event was saved or the alarm set. */
+/** True when [head] holds every word of the tool's name already, as "Start a 20 minute timer" does for "Start a timer". */
+fun saysTool(head: String, tool: String): Boolean { val has = head.lowercase().split(Regex("\\W+")); return tool.lowercase().split(Regex("\\W+")).all { it in has } }
+
+/** One line for a decided gate, e.g. "Text drafted". It says only what is known: the calendar and clock apps do not tell whether the event was saved or the alarm set. */
 fun receiptText(label: String, decision: String, result: String = ""): String {
     app.caboose.surfaces.PhoneStart.waiting(result)?.let { return "Not done yet. Tap the notification to $it." }
     val what = when (label) {
@@ -103,5 +115,5 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
         "phone.open" -> if (result.startsWith(app.caboose.browser.QuietRead.BUTTON)) "Link offered" else "Opened link"
         else -> app.caboose.agent.ToolNames.plain(label) + ": done"
     }
-    return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> ", once" }
+    return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> "" }
 }

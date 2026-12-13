@@ -117,7 +117,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val prof = list?.models?.firstOrNull { it.id == useModel }
         // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
         val ctxWindow = ContextWindow.of(ctx, s.url, useModel, prof)
-        val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown)
+        val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown, ReadSpeed.of(ctx, s.url, useModel))
         // A second opinion must leave the chat as it was: its own session and skill ledger, and no compaction.
         val oneOff = action == Action.Second
         // Files went out for the window of the usual model. Another one may have a smaller window, and its turn is not compacted.
@@ -134,8 +134,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // A chat with a small window carries the tool for files only once it has one. A large one has it from the start, so its tool block never changes.
         val files = DocTool.refs(history)
         val made = docs.found()
-        val offered = (registry.all(conversationId) + lane).filter { capsNow.offers(it.name) && (it.name != DocWrite.NAME || action != Action.Background) && (it.name != DocTool.NAME || files.isNotEmpty() || made.refs.isNotEmpty() || (budget.allBuiltIn && action != Action.Scheduled)) && (it.name !in Caps.cardTools || (capsNow.tools && (action == Action.Main || inChat || oneOff))) && (it.name != SkillTool.NAME || skillsOn) && app.caboose.mail.MailTools.mayOffer(it.name, capsNow.email, interactive && action != Action.Scheduled && action != Action.Background) }
-            .filter { (action != Action.Scheduled && action != Action.Background) || it.name !in app.caboose.place.PlaceTools.needScreen }
+        val offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
         val usable = if (toolsState == Tri.No) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
         val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty(), decider = if (warm) null else Decide.model(usual))
@@ -163,7 +162,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun front(photos: Boolean) = Front(sys, live, photos, log, !plain)
         if (warm) {
             // A chat that is about to be cut or summed up starts with other words, and a skill brings words of its own.
-            if (starting == null && !compactFirst(budget, est(), ctxSeen[conversationId])) WarmUp.read(rh, useModel, front(Router.vision(useModel, list) != Tri.No).messages(), if (usable.isEmpty()) null else kit.next(), session)
+            if (starting == null && !compactFirst(budget, est(), ctxSeen[conversationId])) ReadSpeed.timed(ctx, s.url, useModel) { clock -> WarmUp.read(rh, useModel, front(Router.vision(useModel, list) != Tri.No).messages(), if (usable.isEmpty()) null else kit.next(), session, clock) }
             return
         }
         // Re-reads the summary after a compaction, so the prompt and the skill ledger follow it.
@@ -187,7 +186,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         skillSes.tracker.onUserMessage(userTexts.lastOrNull().orEmpty())
 
         var photos = Router.vision(useModel, list) != Tri.No
-        // Where no tool can look into a long file, the app looks for the words of the question itself.
+        // Into a long file that just came, or that no tool can open, the app looks for the words of the question itself.
         suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
         var found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
 
@@ -218,15 +217,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val said = Said()
         var answered = false
         var finish: String? = null
-        val first = FirstTool.of(dao, usual, action, history, userTexts, passing) { kit.find(it) != null }
+        val first = FirstTool.of(dao, usual, action, history, userTexts, passing, made.refs.isNotEmpty()) { kit.find(it) != null }
         suspend fun say(t: String) { said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) } }
         while (round++ < maxRounds) {
             var text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             said.round(); docs.round()
             try {
-                HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }) { heard -> rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
-                    heard()
+                HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
+                    heard(); clock(ev)
                     // Only now: until the server answers, this turn may go back to the queue and start again.
                     starting?.let { s -> starting = null; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
                     when (ev) {
@@ -238,7 +237,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Reasoning -> {}
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
-                } }
+                } } }
                 registry.sent(conversationId)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
                 // Known only now: the 400 was about the tools, since the same turn without them went through.
@@ -279,6 +278,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     continue }
                 throw e
             }
+            if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
             first.release()?.let { w ->
                 if (calls.isNotEmpty() || sendTools == null) say(text.toString())
                 else {
@@ -369,8 +369,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                             step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                             result = try {
                                 if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                                val r = def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing)) { emit(it) })
-                                step = step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = r.take(400), keep = KeepRules.result(def.name, r).take(400))
+                                val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names) { emit(it) })
+                                step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
                                 if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                                 r
                             } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -420,10 +420,23 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if ((action == Action.Main || action == Action.Live) && budget.overCompactPoint(est()) && !(log.cut(all = true) && !budget.overCompactPoint(est()))) ContextEngine.scope.launch { runCatching { engine.compact(conversationId, budget) } }
     }
 
+    /** The tools of [all] that a turn of this kind may have at all. [files]: the chat has some. [chats]: it is the chat that asks. */
+    private fun offer(all: List<ToolDef>, caps: Caps, action: Action, budget: Budget, skills: Boolean, files: Boolean, chats: Boolean, interactive: Boolean): List<ToolDef> {
+        val alone = action == Action.Scheduled || action == Action.Background
+        return all.filter {
+            caps.offers(it.name) && when (it.name) {
+                DocWrite.NAME -> action != Action.Background
+                DocTool.NAME -> files || (budget.allBuiltIn && action != Action.Scheduled)
+                SkillTool.NAME -> skills
+                else -> true
+            } && (it.name !in Caps.cardTools || caps.tools && chats) && app.caboose.mail.MailTools.mayOffer(it.name, caps.email, interactive && !alone) && (!alone || it.name !in app.caboose.place.PlaceTools.needScreen)
+        }
+    }
+
     /** Compacts a saved chat that is past the working size of the model [action] would use, so that its next turn does not have to. */
     suspend fun prepare(conversationId: String, action: Action) {
         val s = prefs.value; val model = Router.pick(action, s).model
-        val budget = Budget.forCtx(ContextWindow.of(ctx, s.url, model, Catalog.find(model)))
+        val budget = Budget.forCtx(ContextWindow.of(ctx, s.url, model, Catalog.find(model)), seen = ReadSpeed.of(ctx, s.url, model))
         val c = db.dao().conversation(conversationId) ?: return
         // The message that is about to come is one of those that stay as they are, so keep one less.
         val words = Meter.used(c.sys, c.summary, db.dao().messagesOnce(conversationId), c.summaryUpTo)

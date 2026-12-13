@@ -82,6 +82,12 @@ object Router {
     /** Said under the chat model when photos go to another one, and why. */
     fun photos(s: Settings): String? = pick(Action.Vision, s).takeIf { it.model != s.chatModel }?.let { "Photos go to ${it.model}, ${it.reason}." }
 
+    /** The model that looks at one picture and says what is on it. A pool may hold members that cannot see, so it gives way to the model made for it. */
+    fun looker(s: Settings, chatModel: String): String {
+        val own = pick(Action.Vision, s, chatModel).model
+        return if (vision(own) != Tri.Yes && Catalog.find("vision")?.modality == "text") "vision" else own
+    }
+
     /** [asked] is a model that a feature names for this call. Blank is the one in Settings. */
     fun pick(a: Action, s: Settings, asked: String = ""): Pick {
         val main = asked.ifBlank { s.chatModel }

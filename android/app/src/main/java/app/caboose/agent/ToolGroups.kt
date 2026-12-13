@@ -15,7 +15,7 @@ object ToolGroups {
         ToolGroup("Memory and past chats", "memory_save", "memory_search", "chats_search"),
         ToolGroup("Look at this phone", "calendar_read", "location_read", "trip_follow", "device_info"),
         ToolGroup("Do things on this phone", "calendar_add", "alarm_set", "timer_set", "message_draft", "maps_open"),
-        ToolGroup("Cards, documents and helpers", "ui_show", "document_write", "delegate"),
+        ToolGroup("Cards, documents and parts", "ui_show", "document_write", "delegate"),
     )
     val mail = listOf(
         ToolGroup("Read mail", "email_search", "email_read", "email_verification_code"),

@@ -5,11 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -136,7 +133,7 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
     val long = groups.sumOf { it.models.size } > 20
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(title, style = T.bold, color = C.text) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column {
                 if (long) { Field(search, "Search", mono = true, label = "Search") { search = it }; Spacer(Modifier.height(8.dp)) }
                 if (none != null && search.isBlank()) Option(none, current.model.isBlank()) { onPick(JobPick(current.server, "")); onClose() }
                 groups.forEach { g ->

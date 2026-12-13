@@ -100,6 +100,20 @@ class DocTextTest {
         assertNull(title("x.pdf: nothing found for these words.")); assertNull(title("a, page 1 of 2.", "failed"))
     }
 
+    @Test fun aScriptGetsAllOfAFile() {
+        val rows = (1..900).map { "2026-01-01;${if (it % 3 == 0) "Car" else "Food"};$it" }
+        val a = saved(doc("spend.csv", DocText.ofLines("Day;Kind;Sum\n" + rows.joinToString("\n")))); val refs = DocTool.refs(listOf(msg(1, withDocs("q", listOf(a), 8_192))))
+        val w = DocTool.whole("spend.csv", refs, tmp.root); assertEquals("", w.missing); assertEquals(901, w.text.lines().size)
+        assertEquals("135450", Builtins.runJs("var s = 0; text.split('\\n').forEach(function (l) { var c = l.split(';'); if (c[1] == 'Car') s += parseInt(c[2], 10); }); console.log(s)", w.text))
+        assertThrows(app.caboose.net.RhException::class.java) { DocTool.whole("x", emptyList(), tmp.root) }
+        assertTrue("a call that forgot the file", CodeRun.noText(Builtins.runJs("text.length"))); assertFalse(CodeRun.noText(Builtins.runJs("tex.length")))
+    }
+
+    @Test fun thePagesThatGoAsPicturesAreNamed() {
+        assertEquals("", DocReader.bareNote(emptyList())); assertEquals("Page 3 has no words, so it goes as a picture.", DocReader.bareNote(listOf(3)))
+        assertEquals("Pages 3 to 4 and 9 have no words, so they go as pictures.", DocReader.bareNote(listOf(3, 4, 9)))
+    }
+
     @Test fun twoFilesAreToldApart() {
         val refs = listOf(DocRef("Lease.pdf", "", "doc-a.txt", false), DocRef("Letter.docx", "", "doc-b.txt", false))
         assertEquals("doc-a.txt", DocTool.pick(refs, "lease")!!.id); assertEquals("doc-b.txt", DocTool.pick(refs, "LETTER.docx")!!.id)
@@ -121,7 +135,8 @@ class DocTextTest {
         val b = Budget.forCtx(131_072)
         val f = DocTool.found(DocTool.partial(h, 0), tmp.root, listOf("How much deposit do I pay?", "and why?"), b, canRead = false)
         assertTrue(f.tail, "[page 9]" in f.tail && "two months" in f.tail); assertEquals(DocTool.LABEL, f.steps.single().name); assertTrue("page 9" in f.steps.single().result)
-        assertEquals("a large model looks itself", "", DocTool.found(DocTool.partial(h, 0), tmp.root, listOf("deposit"), b, canRead = true).tail)
+        assertTrue("a large model gets them with the new file", "[page 9]" in DocTool.found(DocTool.partial(h, 0), tmp.root, listOf("deposit"), b, canRead = true).tail)
+        assertEquals("later it looks itself", "", DocTool.found(DocTool.partial(h + msg(2, "and the deposit?"), 0), tmp.root, listOf("deposit"), b, canRead = true).tail)
         assertTrue("a small one gets help", DocTool.found(DocTool.partial(h, 0), tmp.root, listOf("deposit"), Budget.forCtx(8_192), canRead = true).tail.length in 100..2_200)
     }
 
@@ -172,7 +187,7 @@ class DocTextTest {
 
     @Test fun theTextOfAFileLivesAsLongAsItsMessage() {
         val a = doc("n.txt", DocText.ofLines("short"))
-        assertEquals(listOf(a.id), ChatFiles.of(msg(1, withDocs("q", listOf(a), 0)))); assertEquals(setOf(a.id), ChatFiles.used(listOf(msg(1, withDocs("", listOf(a), 0))), emptyList(), emptyList()))
+        assertEquals(a.id, ChatFiles.of(msg(1, withDocs("q", listOf(a), 0))).first()); assertTrue(a.id in ChatFiles.used(listOf(msg(1, withDocs("", listOf(a), 0))), emptyList(), emptyList()))
     }
 
     @Test fun aSmallWindowGetsTheToolOnlyWithAFile() {

@@ -27,7 +27,7 @@ fun ImageStart(vm: ChatVm, messages: List<Message>, photos: Int, sees: Boolean) 
 @Composable
 private fun ChangeChip(s: Source, onDrop: () -> Unit) {
     Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).border(2.dp, C.line, RoundedCornerShape(14.dp)).background(C.surface).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))) { FileImage(s.path, Modifier.fillMaxSize(), 160, desc = s.prompt) }
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))) { FileImage(s.path, Modifier.fillMaxSize(), 160, desc = s.prompt, fill = true) }
         Text(s.take?.let { "Change image ${it + 1}" } ?: "Change this image", style = T.small, color = C.text)
         IconBtn(Ic.Close, "Do not change this image", C.text2, onDrop)
     }

@@ -27,10 +27,10 @@ class DocVectorsTest {
         else assertTrue(o.s("why") + ": $out", out is DocEdit.Out.Fault && fault in out.line)
     }
 
-    @Test fun aCutTextEndsAtAWholePlace() = each("cut") { assertEquals(it.s("out"), DocEdit.cutBack(it.s("text")!!)) }
+    @Test fun aCutTextEndsAtAWholePlace() = each("cut") { assertEquals(it.s("out"), DocEdit.cutBack(it.s("text")!!, it.s("kind") ?: DocKind.MARKDOWN)) }
 
     @Test fun partsAreCountedAlike() = each("parts") { o ->
-        val t = o.s("text")!!; val p = DocParts.of(t, DocKind.MARKDOWN)
+        val t = o.s("text")!!; val p = DocParts.of(t, o.s("kind") ?: DocKind.MARKDOWN)
         assertEquals(o["parts"]!!.jsonArray.map { it.jsonPrimitive.content }, p.map { DocParts.names(listOf(it)) })
         assertEquals("nothing is left out", t, p.joinToString("") { t.substring(it.from, it.to) })
     }

@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import app.caboose.data.AppDb
+import app.caboose.data.ChatFiles
 import app.caboose.data.DocVersion
 import app.caboose.data.Document
 import app.caboose.data.Message
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** What the reader shows of a document. [at] is set while an earlier version is read, [busy] while an answer writes or changes it. */
 data class DocPage(val doc: Long?, val name: String, val about: String, val kind: String, val text: String, val version: Int, val whole: Boolean = true, val busy: Boolean = false, val at: Boolean = false)
@@ -37,8 +39,8 @@ class DocDesk(private val scope: CoroutineScope, private val db: StateFlow<AppDb
 
     /** The documents of the chat on the screen that can be opened, without one whose deletion can still be undone. */
     private val going = MutableStateFlow(setOf<Long>())
-    val ids: StateFlow<Set<Long>?> = combine(db, chat) { d, c -> d to c }.flatMapLatest { (d, c) -> if (c == null) flowOf(emptyList()) else d.documents().ids(c) }
-        .combine(going) { l, g -> l.toSet() - g }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+    val list: StateFlow<List<Document>?> = combine(db, chat) { d, c -> d to c }.flatMapLatest { (d, c) -> if (c == null) flowOf(emptyList()) else d.documents().flowOf(c) }
+        .combine(going) { l, g -> l.filter { it.id !in g } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
     /** Deleted a moment ago, for the line with Undo. */
     val removed = MutableSharedFlow<Document>(extraBufferCapacity = 4)
 
@@ -48,6 +50,8 @@ class DocDesk(private val scope: CoroutineScope, private val db: StateFlow<AppDb
     }
 
     fun open(doc: Long) { open.value = Open(chat.value ?: return, doc) }
+    /** Opens it with its chat, which the caller has put on the screen. */
+    fun open(chat: String, doc: Long) { open.value = Open(chat, doc) }
     fun open(d: DocLive) { open.value = Open(chat.value ?: return, d.doc, d.key) }
     fun close() { open.value = null }
     /** Shows version [n], or the newest with null. */
@@ -60,9 +64,14 @@ class DocDesk(private val scope: CoroutineScope, private val db: StateFlow<AppDb
     fun back(doc: Long, number: Int) { val d = dao; scope.launch { Versions.back(d, doc, number); show(null) } }
     fun tick(doc: Long, nth: Int) { val d = dao; scope.launch { Versions.tick(d, doc, nth) } }
 
+    /** Loads the picture at [address] into [dir] and shows it from then on. Returns what to say when that fails. */
+    suspend fun picture(doc: Long, address: String, dir: java.io.File): String? = try {
+        val d = dao; ChatFiles.lock.withLock { Versions.loaded(d, doc, address, WebPicture.load(address, dir)) }; null
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: app.caboose.net.RhException) { e.message } catch (_: Exception) { "It could not be loaded." }
+
     /** It goes at once. The row goes when [settle] says so, at the end of the offer to undo. */
     fun remove(doc: Long) { val d = dao; scope.launch { val row = d.one(doc) ?: return@launch; going.update { it + doc }; close(); removed.emit(row) } }
-    fun settle(doc: Document, undo: Boolean) { val d = dao; scope.launch { if (!undo) d.delete(doc.id); going.update { it - doc.id } } }
+    fun settle(doc: Document, undo: Boolean) { val store = db.value; scope.launch { if (!undo) ChatFiles.deleteDocument(store, doc.id); going.update { it - doc.id } } }
 
     /** Keeps the words of an answer as a document, without the model. */
     fun make(m: Message, title: String) {

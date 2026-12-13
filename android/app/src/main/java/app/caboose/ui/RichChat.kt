@@ -11,9 +11,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -83,7 +83,7 @@ internal fun CardFrame(c: UiShow.Card, picked: List<Int>, actions: (@Composable 
 fun UiCardView(m: Message, picked: List<Int>?, enabled: Boolean, files: () -> File? = { null }, onPick: (List<Int>) -> Unit) {
     val loaded = remember(m.content) { UiShow.load(m.content) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.width(30.dp))
+        AnswerMark(shown = false)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (loaded) {
                 is UiShow.Loaded.AsText -> {
@@ -115,19 +115,21 @@ private fun DeparturesView(c: UiShow.Departures, picked: List<Int>?, enabled: Bo
             val chosen = picked?.contains(i) == true
             val on = !locked && i in marks
             val say = listOf(r.time, r.label, r.meta).filter { it.isNotBlank() }.joinToString(" ") + ". Option ${i + 1} of ${c.rows.size}."
-            Row(Modifier.fillMaxWidth().alpha(if (locked && !chosen) 0.5f else 1f).heightIn(min = 48.dp)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .focusRing(CardShape)
                 .clickable(enabled = enabled && !locked, role = Role.Button) { if (c.multi) marks = if (i in marks) marks - i else marks + i else onPick(listOf(i)) }
                 .semantics(mergeDescendants = true) { contentDescription = say; if (chosen) stateDescription = "Picked" else if (on) stateDescription = "Selected" }
                 .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (r.time.isNotBlank()) Text(r.time, style = T.monoB, color = C.amberText, modifier = Modifier.widthIn(min = 48.dp))
+                val over = bigText()
+                if (r.time.isNotBlank() && !over) Text(r.time, style = T.monoB, color = if (locked && !chosen) C.text3 else C.amberText, modifier = Modifier.widthIn(min = 48.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(r.label, style = T.bold, color = C.text)
-                    if (r.meta.isNotBlank()) Text(r.meta, style = T.small, color = C.text2)
+                    if (r.time.isNotBlank() && over) Text(r.time, style = T.monoB, color = if (locked && !chosen) C.text3 else C.amberText)
+                    Text(r.label, style = T.bold, color = if (locked && !chosen) C.text3 else C.text)
+                    if (r.meta.isNotBlank()) Text(r.meta, style = T.small, color = if (locked && !chosen) C.text3 else C.text2)
                 }
                 if (chosen) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.green), modifier = Modifier.size(20.dp)); Stencil("Picked", C.text)
-                } else if (c.multi && !locked) Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) C.accent else C.line), modifier = Modifier.size(22.dp))
+                } else if (c.multi && !locked) Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) C.accent else C.edge), modifier = Modifier.size(22.dp))
             }
             if (i < c.rows.lastIndex) Rule()
         }
@@ -178,7 +180,7 @@ private fun LinkLine(l: UiShow.Link) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).clickable(role = Role.Button) { ask = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (l.warn) Text("!", style = T.monoB, color = C.amberText)
         Text(l.label, style = T.bold.copy(fontSize = 14.sp), color = C.accentText)
-        Text(l.shown, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(l.shown, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
     }
     if (ask) OpenLink(l.url) { ask = false }
 }
@@ -213,7 +215,7 @@ private fun NoteView(c: UiShow.Note, picked: List<Int>?, enabled: Boolean, onPic
         if (c.actions.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             c.actions.forEachIndexed { i, a ->
                 val chosen = picked?.contains(i) == true
-                Box(Modifier.alpha(if (locked && !chosen) 0.5f else 1f)) { OutlineButton(if (chosen) a.label + ", picked" else a.label, enabled = enabled && !locked) { onPick(listOf(i)) } }
+                OutlineButton(if (chosen) a.label + ", picked" else a.label, enabled = enabled && !locked) { onPick(listOf(i)) }
             }
         }
         c.link?.let { LinkLine(it) }
@@ -231,11 +233,11 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
     val j = ResearchJob.effective(raw, now)
     val lamp = when { j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.width(30.dp))
+        AnswerMark(shown = false)
         Column(Modifier.weight(1f).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Lamp(lamp, pulse = j.active || j.preparing)
-                Stencil(when (j.status) { ResearchRun.PLAN -> "Research plan"; ResearchRun.CLARIFY -> "Research, a few questions"; else -> "Research" }, C.text)
+                Stencil(when (j.status) { ResearchRun.CLARIFY -> "Research, a few questions"; else -> "Research" }, C.text)
                 Spacer(Modifier.weight(1f))
                 Stencil(ResearchJob.label(j), C.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
@@ -255,27 +257,34 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { PrimaryButton("Continue", onClick = { onAnswer(text) }); OutlineButton("Skip", onClick = { onAnswer("") }); OutlineButton("Cancel", onClick = onCancel) }
                 }
                 j.status == ResearchRun.PLAN -> {
+                    // Start is in view at once. What can be changed opens on a tap.
+                    var changing by rememberSaveable(m.id) { mutableStateOf(false) }
                     var adding by remember { mutableStateOf("") }
-                    Stencil("Questions to search")
+                    fun add() { onEdit(j.subs + adding); adding = "" }
                     j.subs.forEachIndexed { i, q ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}. $q", style = T.small, color = C.text, modifier = Modifier.weight(1f))
-                            if (j.subs.size > 1) IconBtn(Ic.Close, "Remove question ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
+                            if (changing && j.subs.size > 1) IconBtn(Ic.Close, "Remove question ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
                         }
                     }
-                    if (j.subs.size < ResearchPlan.MAX) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f).clip(CardShape).background(C.surface2).padding(12.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                            if (adding.isEmpty()) Text("Add a question", style = T.small, color = C.text3)
-                            androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a question" })
+                    if (changing) {
+                        if (j.subs.size < ResearchPlan.MAX) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f).clip(CardShape).background(C.surface2).padding(12.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
+                                if (adding.isEmpty()) Text("Add a question", style = T.small, color = C.text3)
+                                androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a question" })
+                            }
+                            if (adding.trim().length >= 3) TextAction("Add") { add() }
                         }
-                        if (adding.trim().length >= 3) TextAction("Add") { onEdit(j.subs + adding); adding = "" }
+                        if (j.sources.isNotEmpty()) { Stencil("Sources to try"); j.sources.forEach { Text(it, style = T.small, color = C.text) } }
+                        Stencil("The report"); Text(j.expected, style = T.small, color = C.text)
                     }
-                    if (j.sources.isNotEmpty()) { Stencil("Sources to try"); j.sources.forEach { Text(it, style = T.small, color = C.text) } }
-                    Stencil("Expected output"); Text(j.expected, style = T.small, color = C.text)
-                    Text(ResearchJob.estimate(), style = T.small, color = C.text2)
                     if (j.paidBy.isNotEmpty()) Text("Searches with ${j.paidBy}, on your key. ${j.subs.size} paid search${if (j.subs.size == 1) "" else "es"}.", style = T.small, color = C.text2)
-                    Text("Nothing is searched until you start. It keeps running if you leave the app.", style = T.small, color = C.text3)
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PrimaryButton("Start research", onClick = onStart); OutlineButton("Cancel", Modifier.fillMaxHeight(), onClick = onCancel) }
+                    Text(ResearchJob.estimate() + " It goes on if you leave the app.", style = T.small, color = C.text2)
+                    ButtonPair(even = false) {
+                        OutlineButton(if (changing) "Done" else "Change") { if (changing && adding.trim().length >= 3) add(); changing = !changing }
+                        PrimaryButton("Start research", onClick = onStart)
+                    }
+                    TextAction("Cancel", C.text2, onCancel)
                 }
                 j.active -> {
                     Text(j.stage.ifBlank { "Waiting for a connection" } + "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
@@ -306,11 +315,12 @@ fun AudioRow(m: Message, making: Boolean, onRemake: () -> Unit) = if (m.role == 
 @Composable
 private fun AudioClip(m: Message, making: Boolean, onRemake: () -> Unit) {
     val path = m.mediaPath.orEmpty()
+    if (path == app.caboose.data.ChatFiles.DELETED) { Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) { DeletedLine("Clip deleted"); Text(m.content, style = T.small, color = C.text2) }; return }
     val failed = path == AudioStore.FAILED || (path == AudioStore.MAKING && !making)
     val own = m.role == "user"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // A clip that Caboose made: its words are in the answer or come from it, so a few of them are enough to know it by.
-        if (!own) Text(m.content, style = T.small, color = C.text2, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (!own) Text(m.content, style = T.small, color = C.text2, maxLines = upTo(3), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (own) Box(Modifier.widthIn(max = 320.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(m.content, style = T.body, color = C.onInv) }
         Column(Modifier.widthIn(max = 320.dp).fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(12.dp)) {
             when {
@@ -324,7 +334,7 @@ private fun AudioClip(m: Message, making: Boolean, onRemake: () -> Unit) {
 }
 
 @Composable
-private fun AudioPlayer(path: String) {
+internal fun AudioPlayer(path: String) {
     var player by remember(path) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(path) { mutableStateOf(false) }
     var pos by remember(path) { mutableIntStateOf(0) }
@@ -352,13 +362,13 @@ private fun AudioPlayer(path: String) {
             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (playing) Ic.Stop else Ic.Play), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (playing) C.onAccent else C.text), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
-            val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.line)
+            val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.edge)
             @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
             Slider(value = pos.toFloat(), onValueChange = { pos = it.toInt(); player?.seekTo(it.toInt()) }, valueRange = 0f..maxOf(dur, 1).toFloat(),
                 // Red is for the main action and for faults, so the place in the clip is ink, like the switch.
                 thumb = { Box(Modifier.size(16.dp).background(C.text, CircleShape)) },
                 track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = ink, drawStopIndicator = null, thumbTrackGapSize = 0.dp) }, modifier = Modifier.semantics { contentDescription = "Position" })
-            Text(clock(pos) + " / " + clock(dur), style = T.mono.copy(fontSize = 11.sp), color = C.text3)
+            Text(clock(pos) + " / " + clock(dur), style = T.mono.copy(fontSize = 12.sp), color = C.text3)
         }
         TextAction("${speeds[speed].toString().removeSuffix(".0")}x", C.text) { speed = (speed + 1) % speeds.size; if (playing) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(speeds[speed]) } } }
     }

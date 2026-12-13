@@ -45,7 +45,7 @@ fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit) {
     val ok = calendarAllowed()
     var list by remember { mutableStateOf<List<PhoneCalendar>?>(null) }
     LaunchedEffect(ok) { list = if (ok) withContext(Dispatchers.IO) { runCatching { CalendarRead.calendars(ctx) }.getOrDefault(emptyList()) } else null }
-    Stencil("Calendars", modifier = Modifier.padding(top = 14.dp))
+    Section("Calendars", modifier = Modifier.padding(top = 14.dp))
     if (!ok) {
         Text("Android has not allowed Caboose to read the calendar.", style = T.small, color = C.text2)
         TextAction("Allow") { CalendarAccess.show(ctx) }

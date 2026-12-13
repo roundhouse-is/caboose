@@ -18,7 +18,7 @@ enum class DocForm(val label: String, val line: String, val mime: String, val ex
     Text("Plain text", "Only the words", "text/plain", "txt");
 
     companion object {
-        fun of(kind: String) = when (kind) { DocKind.CSV -> listOf(Pdf, Table, Web); DocKind.TEXT -> listOf(Pdf, Text, Web); else -> listOf(Pdf, Web, Markdown, Text) }
+        fun of(kind: String) = when (kind) { DocKind.CSV -> listOf(Pdf, Table, Web); DocKind.TEXT -> listOf(Pdf, Text, Web); DocKind.WEB -> listOf(Pdf, Web, Text); else -> listOf(Pdf, Web, Markdown, Text) }
     }
 }
 
@@ -56,7 +56,7 @@ internal object DocExport {
         return (title(name, DocKind.MARKDOWN, parseBlocks(body))?.let { "# ${it.replace('\n', ' ')}\n\n" } ?: "") + body + "\n"
     }
 
-    fun text(name: String, kind: String, text: String): String = if (kind == DocKind.TEXT) text.trimEnd() + "\n" else ChatText.plain(markdown(name, text)) + "\n"
+    fun text(name: String, kind: String, text: String): String = if (kind == DocKind.TEXT) text.trimEnd() + "\n" else if (kind == DocKind.WEB) DocWeb.words(text) + "\n" else ChatText.plain(markdown(name, text)) + "\n"
 
     // ----- a table -----
 

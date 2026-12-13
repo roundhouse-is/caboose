@@ -5,10 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -55,11 +52,11 @@ fun ReportDialog(m: Message, to: String = BuildConfig.REPORT_TO, onClose: () -> 
     fun go(mail: Boolean) { if (open(ctx, Report.intent(text, pictures, to.takeIf { mail }), mail)) onClose() }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(Report.LABEL, style = T.bold, color = C.text) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A model on the server you chose wrote this answer. The makers of Caboose do not run that server and cannot see your chats. " +
                     "To have the model changed, share the report with whoever runs the server.", style = T.small, color = C.text)
                 Text("Nothing is sent by itself. This opens in an app you pick, and you can change it there first:", style = T.small, color = C.text2)
-                Panel { SelectionContainer(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(12.dp)) { Text(text, style = T.small, color = C.text) } }
+                Panel { SelectionContainer(Modifier.padding(12.dp)) { Text(text, style = T.small, color = C.text) } }
                 if (to.isNotBlank()) Text("A mail goes to $to, the people who made this build. They get this report and your mail address, and nothing else of the chat.", style = T.small, color = C.text2)
             }
         },

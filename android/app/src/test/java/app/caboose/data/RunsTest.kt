@@ -39,6 +39,6 @@ class RunsTest {
     @Test fun aRunSaysWhenAndHowItEnded() {
         val at = 1_765_524_600_000 // 2025-12-12 07:30 UTC
         assertEquals("Fri 12 Dec 07:30 · done", runLine(AutomationRun(1, 1, at, "ok", ""), ZoneOffset.UTC))
-        assertEquals("Fri 12 Dec 07:30 · fault", runLine(AutomationRun(1, 1, at, "fault", ""), ZoneOffset.UTC))
+        assertEquals("Fri 12 Dec 07:30 · failed", runLine(AutomationRun(1, 1, at, "fault", ""), ZoneOffset.UTC))
     }
 }

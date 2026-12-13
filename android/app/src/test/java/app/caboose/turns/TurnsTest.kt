@@ -1,5 +1,7 @@
 package app.caboose.turns
 
+import app.caboose.agent.ToolStep
+import app.caboose.documents.DocLive
 import app.caboose.ui.LiveTurn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,6 +101,17 @@ class TurnsTest {
     }
 
     @Test fun `what is shown of an answer starts empty`() { assertNull(Turn().live.value); assertTrue(LiveTurn().onlyWorking) }
+
+    @Test fun `after each step the line says again what is waited for`() {
+        fun step(status: String) = listOf(ToolStep("1", "chats", "{}", status))
+        val start = LiveTurn(working = LiveTurn.THINKING).said("Thinking about the document"); assertEquals("Thinking about the document", start.line)
+        assertEquals("a step that is there from the start changes nothing", start.line, start.stepped(step("done")).line)
+        val runs = start.copy(text = "Let me look.", working = "").stepped(step("running")); assertEquals("", runs.line)
+        val noted = runs.said("Drawing"); assertEquals("the step says it itself", "", noted.line)
+        val after = noted.stepped(step("done")); assertEquals("Thinking about the document", after.line); assertFalse(after.onlyWorking)
+        assertEquals("it is written now", LiveTurn.THINKING, after.wrote(DocLive("1.0", "Owls", text = "x")).stepped(step("running")).stepped(step("done")).line)
+        assertEquals("", start.stepped(step("waiting")).line); assertEquals(LiveTurn.THINKING, LiveTurn().stepped(step("waiting")).stepped(step("denied")).line)
+    }
 
     @Test fun `only an answer that began is told, and only a whole one is ready`() {
         assertEquals(End.Ready, End.of(some = true, whole = true, cut = false))

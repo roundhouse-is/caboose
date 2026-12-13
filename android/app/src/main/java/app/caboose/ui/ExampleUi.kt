@@ -46,7 +46,7 @@ fun ColumnScope.ExampleChat() {
     Panel(border = C.amber) { Text(Example.NOTE, style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
     Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) { UserBubble(Example.ASK) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ArchMark(30.dp)
+        AnswerMark()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Stencil("Example answer", C.accentText)
             StepsView(steps, startOpen = true, live = Example.answer(at).isEmpty())

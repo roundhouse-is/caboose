@@ -55,7 +55,7 @@ class ServerToolsTest {
         assertEquals(listOf("a1", "b1"), names("chat"))
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("took $ms ms", ms < 1_100)
-        assertEquals("The server did not answer in time.", reports.single { it.first == rows[2].url }.second?.message)
+        assertEquals("The service did not answer in time.", reports.single { it.first == rows[2].url }.second?.message)
     }
 
     @Test fun aFailureIsRememberedForAWhile() = runBlocking {

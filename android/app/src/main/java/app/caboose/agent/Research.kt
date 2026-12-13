@@ -1,13 +1,16 @@
 package app.caboose.agent
 
 import android.content.Context
+import androidx.room.withTransaction
 import app.caboose.data.*
+import app.caboose.documents.Reports
 import app.caboose.net.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
 /** The planner's queries. The model's JSON is untrusted: anything that does not check out falls back to the user's question. */
@@ -74,6 +77,9 @@ class Report(val text: String, val sources: List<Citations.Src>, val partial: Bo
 
 object Research {
     const val PLANNED = "Nothing was searched yet. The chat now shows a plan to the user, who can change it and has to start it. The report comes later, in the chat. Tell the user in one short sentence, and do not answer the question."
+    private const val STORED = "The report is kept as the document \"%s\", which the user sees as a card under your answer. Give the main result in two or three sentences and do not write the report again.\n\n"
+    /** What more research or a split gets while a plan waits for the person: the same words again. One plan is enough, and parts would do its work. */
+    fun waits(steps: List<ToolStep>, tool: String): String? = PLANNED.takeIf { tool in setOf("research", "delegate") && steps.any { it.name == "research" && it.result.isNotEmpty() && PLANNED.startsWith(it.result) } }
     /** Whether the chat shows a plan before research starts: a saved chat with a person in front of it. */
     fun plans(action: Action, passing: Boolean) = action == Action.Main && !passing
 
@@ -107,6 +113,8 @@ object Research {
         val id = java.lang.Long.toString(System.nanoTime(), 36)
         val session = "research-$id"
         val q = question.trim().take(500)
+        val today = LocalDate.now()
+        val asked = ResearchPrep.dated("Question: $q", today)
         val problems = ConcurrentHashMap<Int, String>()
         val empty = java.util.concurrent.ConcurrentLinkedQueue<String>()
         var timedOut = false
@@ -114,7 +122,7 @@ object Research {
 
         progress("Planning the search")
         val queries = if (!planned.isNullOrEmpty()) planned.map { it.trim().take(200) }.filter { it.length >= 3 }.distinct().take(b.maxQueries).ifEmpty { listOf(q) } else try {
-            ResearchPlan.parse(rh.ask(small, PLAN, q, session, pick.intent, 300, tally), q)
+            ResearchPlan.parse(rh.ask(small, PLAN, ResearchPrep.dated(q, today), session, pick.intent, 300, tally), q)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { listOf(q) }
 
         val gathered = ConcurrentHashMap<Int, Triple<String, String, String>>()
@@ -137,7 +145,7 @@ object Research {
                         try {
                             val page = fetch(hit.url)
                             if (tally.exceeded) { problems[100 + i] = "Skipped ${host(hit.url)}: enough was read."; return@withPermit }
-                            val body = "Question: $q\n\n" + WebText.wrap("web_fetch", "Page: ${page.title}\n\n${page.text.take(b.pageChars)}")
+                            val body = "$asked\n\n" + WebText.wrap("web_fetch", "Page: ${page.title}\n\n${page.text.take(b.pageChars)}")
                             val note = rh.ask(small, NOTE, body, session, pick.intent, b.noteWords * 3, tally).trim()
                             if (note.isNotEmpty() && !note.equals("none", true)) gathered[i] = Triple(page.url, page.title.ifBlank { hit.title }, note)
                             else empty += host(hit.url)
@@ -163,7 +171,7 @@ object Research {
         val body = if (sources.isEmpty()) "No usable sources were found, so there is nothing to report." else {
             progress("Writing the report")
             val left = b.timeMs - (System.currentTimeMillis() - t0)
-            val input = "Question: $q\n\nNotes:\n" + WebText.wrap("web_fetch", sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" })
+            val input = "$asked\n\nNotes:\n" + WebText.wrap("web_fetch", sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" })
             val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
             var why = "ran out of time"
             val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
@@ -174,21 +182,29 @@ object Research {
         Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty(), refused = refused.get().orEmpty())
     }
 
-    /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. Without a source there is no report, and nothing is stored. */
+    /** Entry point for the UI: runs, stores the report as a document of [convId] with its first paragraph in the chat, and returns it. Without a source there is no report, and nothing is stored. */
     suspend fun run(ctx: Context, convId: String, question: String, model: String = "", queries: List<String>? = null, progress: suspend (String) -> Unit = {}): Report {
         val s = Prefs.get(ctx).value
         val by = Searching.of(s)
         val r = execute(s, question, model, ResearchBudget(), progress, queries, search = by::hits, told = by::notes)
-        if (r.sources.isNotEmpty()) AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
+        if (r.sources.isNotEmpty()) AppDb.get(ctx).let { db -> db.withTransaction {
+            val now = System.currentTimeMillis()
+            db.dao().insert(Message(conversationId = convId, role = "assistant", content = Reports.lead(r.text), createdAt = now, model = model.ifBlank { s.chatModel }))
+            db.dao().insert(Reports.store(db.documents(), convId, r.text, now).row(convId, now))
+        } }
         return r
     }
 
-    /** The `research` tool: the report goes back to the model, which answers from it. Nothing is stored here; the chat's reply is the record. */
+    /** The `research` tool: the report goes back to the model, which answers from it, and is stored as a document of the chat. */
     suspend fun tool(question: String, env: ToolEnv): String {
         if (question.isBlank()) throw RhException("Give a question to research.")
         // The plan is the approval, so it is left out where none is needed.
         if (env.plans && !env.prefs.value.autoMode && ToolLevels.of(env.prefs.value, env.tools.first { it.name == Wish.Report.tool }) == "ask") { env.show(AgentEvent.Plan(question)); return PLANNED }
         val by = Searching.of(env.prefs.value)
-        return execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress, search = by::hits, told = by::notes).text
+        val r = execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress, search = by::hits, told = by::notes)
+        if (env.chat.isEmpty() || r.sources.isEmpty()) return r.text
+        val card = Reports.store(env.db.documents(), env.chat.removeSuffix(".think"), r.text, System.currentTimeMillis())
+        env.show(AgentEvent.Doc(card))
+        return STORED.format(card.name) + r.text
     }
 }

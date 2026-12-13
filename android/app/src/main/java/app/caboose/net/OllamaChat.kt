@@ -64,7 +64,7 @@ object OllamaChat {
             }
             if (done) putJsonObject("usage") {
                 put("prompt_tokens", o.num("prompt_eval_count")); put("completion_tokens", o.num("eval_count"))
-                putJsonObject("prompt_tokens_details") { put("cached_tokens", o.num("prompt_eval_cached_count")) }
+                if ("prompt_eval_cached_count" in o) putJsonObject("prompt_tokens_details") { put("cached_tokens", o.num("prompt_eval_cached_count")) }
             }
         }
     }

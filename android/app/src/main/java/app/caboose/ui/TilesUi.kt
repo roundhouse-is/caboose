@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.caboose.agent.SendQueue
 import app.caboose.agent.Tile
 import app.caboose.agent.Tiles
@@ -38,15 +37,16 @@ fun TileGrid(m: Message, active: Boolean, onRetry: (Int) -> Unit, onOpen: (Viewi
                 row.forEach { (i, t) ->
                     Box(Modifier.weight(1f).aspectRatio(1f).clip(CardShape).background(C.surface2).border(2.dp, if (t.state == Tile.FAILED) C.accent else C.line, CardShape)) {
                         when (t.state) {
-                            Tile.READY -> FileImage(t.path, Modifier.fillMaxSize(), 600, desc = "Image ${i + 1} of ${tiles.size}. ${m.content}") { onOpen(Viewing(ready, ready.indexOf(t.path).coerceAtLeast(0))) }
+                            Tile.READY -> FileImage(t.path, Modifier.fillMaxSize(), 600, desc = "Image ${i + 1} of ${tiles.size}. ${m.content}", fill = true) { onOpen(Viewing(ready, ready.indexOf(t.path).coerceAtLeast(0))) }
+                            Tile.DELETED -> Text("Picture deleted", style = T.small, color = C.text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(8.dp))
                             Tile.MAKING -> Row(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil(Tiles.label(i, tiles.size), C.text) }
                             else -> Column(Modifier.align(Alignment.Center).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Stencil("Fault", C.accentText) }
-                                if (t.why.isNotBlank()) Text(t.why, style = T.small.copy(fontSize = 12.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (t.why.isNotBlank()) Text(t.why, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
                                 if (!active) TextAction("Retry") { onRetry(i) }
                             }
                         }
-                        if (t.state == Tile.READY) Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Coal950.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp)) { Stencil("${i + 1}", Color.White) }
+                        if (t.state == Tile.READY) Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Coal950).padding(horizontal = 6.dp, vertical = 2.dp)) { Stencil("${i + 1}", Color.White) }
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))

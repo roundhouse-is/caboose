@@ -50,10 +50,10 @@ class ScreenOverlay(private val svc: AccessibilityService, private val engine: S
     private val inFront = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
 
     private fun dp(v: Int) = (v * svc.resources.displayMetrics.density).toInt()
-    private val red = DarkC.accent.toArgb()
+    private val red = DarkC.accentFill.toArgb()
     private val white = DarkC.onAccent.toArgb()
     private val amber = DarkC.amber.toArgb()
-    private val line = DarkC.line.toArgb()
+    private val line = DarkC.edge.toArgb()
 
     private fun round(fill: Int, r: Int, edge: Int? = null) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(r).toFloat(); if (edge != null) setStroke(dp(2), edge) }
 

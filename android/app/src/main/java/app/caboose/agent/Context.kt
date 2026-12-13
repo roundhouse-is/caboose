@@ -83,12 +83,15 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         if (msgs.size <= keep + (if (force) 0 else 2)) return false
         val cut = msgs.dropLast(keep)
         val prior = Survivors.split(c.summary)
-        val transcript = cut.joinToString("\n") { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }
-        val s = prefs.value
-        val sb = StringBuilder()
-        Rh(s).chat(Catalog.helper() ?: s.chatModel, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { sb.collect(it) }
-        val text = sb.toString().trim()
-        if (text.isBlank()) return false
+        val s = prefs.value; val model = Catalog.helper() ?: s.chatModel
+        val window = ContextWindow.of(ctx, s.url, model, Catalog.find(model))
+        var text = prior.text
+        // The rest of its window is for the summary so far and the new one.
+        for (transcript in portions(cut.map { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }, if (window > 0) window / 2 else 0)) {
+            val sb = StringBuilder()
+            Rh(s).chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { sb.collect(it) }
+            text = sb.toString().trim().ifEmpty { return false }
+        }
         val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } })
         val runs = all.filter { it.kind == ResearchJob.KIND && it.id <= cut.last().id }.mapNotNull { ResearchJob.decode(it.content) }
@@ -105,13 +108,16 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         /** Without it the answer takes the language of what was read. */
         private const val TONGUE = "Always answer in the language of the user's newest message, also when sources, tool results or earlier answers are in another one. "
 
+        /** A model that thinks does so about a greeting too, and looks into memory or past chats before it answers. Measured, see docs/design/quick-answers.md. */
+        private const val QUICK = "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
+
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
             Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + "Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT +
                 if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
-                "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" +
-                "You have tools. Use them when they help; never say an action is done unless a tool result says so. " + ACT + " " +
+                "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" + QUICK +
+                "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + ACT + " " +
                 "Phone actions (calendar, alarms, messages) open the system app and the user confirms there. " +
                 if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                 else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."

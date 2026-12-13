@@ -63,7 +63,7 @@ data class Pasted(val url: String, val key: String) {
 /** A way in, as large as its neighbours. [tag] is for the one that is recommended. */
 @Composable
 fun ChoiceCard(title: String, line: String, tag: String = "", onClick: () -> Unit) =
-    Panel(Modifier.focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }, border = if (tag.isEmpty()) C.line else C.accent) {
+    Panel(Modifier.focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }, border = if (tag.isEmpty()) C.edge else C.accent) {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (tag.isNotEmpty()) Stencil(tag, C.accentText)

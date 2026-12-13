@@ -6,13 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -63,15 +63,25 @@ fun QueueRunner(vm: ChatVm, app: AppVm) {
 fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val offline = link == Link.Down
     val b = SendQueue.banner(offline, all, chat, server, home, by) ?: return
-    Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Lamp(C.amber)
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+    Notice(C.amberBg, C.amber, {
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(b.text, style = T.small, color = C.text)
-            if (offline && server.isBlank() && !home) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (offline && server.isBlank() && !home) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
         }
+    }) {
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
         if (offline) TextAction("Retry now", onClick = onRetry)
     }
+}
+
+/** A line across the screen that says what is wrong, with what can be done at its end. With large text that goes below, so the words keep the width. */
+@Composable
+fun Notice(ground: Color, lamp: Color, words: @Composable () -> Unit, actions: @Composable RowScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(ground).padding(horizontal = 16.dp, vertical = 2.dp)) {
+    val big = bigText()
+    Row(Modifier.padding(top = if (big) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(lamp); Box(Modifier.weight(1f)) { words() }; if (!big) actions()
+    }
+    if (big) Row(Modifier.align(Alignment.End)) { actions() }
 }
 
 /** Asked once, under a message that waits. Waiting goes on until there is a yes. */
@@ -89,6 +99,7 @@ fun SpareCard(a: Spare.Ask, onAnswer: (Boolean) -> Unit) = Panel(Modifier.fillMa
 }
 
 /** A message that waits: the usual bubble, with its state and the only Edit in the thread. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
     val (typed, files) = remember(q.content) { splitDocs(q.content) }
@@ -100,9 +111,12 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
         if (typed.isNotBlank()) Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) {
             SentWords(typed)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lamp(C.amber)
-            if (stale) Text("Old. Send anyway?", style = T.small, color = C.text) else Stencil("Queued", C.text)
+        // What does not fit goes to the next line, so no word is broken.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Lamp(C.amber)
+                if (stale) Text("Old. Send anyway?", style = T.small, color = C.text) else Stencil("Queued", C.text)
+            }
             if (stale) TextAction("Send") { vm.sendAnyway(q) }
             TextAction("Edit", C.text2) { vm.editing.value = q.id }
             TextAction("Cancel", C.text2) { vm.cancelQueued(q) }
@@ -115,7 +129,7 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
 private fun EditQueued(text: String, onSave: (String) -> Unit, onClose: () -> Unit) {
     var t by remember { mutableStateOf(text) }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Edit message", style = T.bold, color = C.text) },
-        text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = "Message" }) },
+        text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = "Message" }) },
         confirmButton = { TextAction("Save") { onSave(t) } },
         dismissButton = { TextAction("Keep as it was", C.text2, onClose) })
 }

@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import android.text.format.DateUtils
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +48,17 @@ import app.caboose.data.VersionHead
 import app.caboose.documents.Csv
 import app.caboose.documents.DocKind
 import app.caboose.documents.DocPictures
+import app.caboose.documents.DocWeb
+import app.caboose.page.LockedPage
+import app.caboose.page.PageEnd
+import app.caboose.page.PageSource
+import app.caboose.page.PageState
+import app.caboose.share.DocFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 
 /** Where a document opens and how wide it is. */
@@ -76,11 +87,13 @@ object DocRules {
         history.lastOrNull { it.role == "user" && it.createdAt <= v.createdAt }?.let { Quote.split(splitDocs(it.content).first).second }?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { app.caboose.agent.shorten(it.trim(), 60) }.orEmpty()
 }
 
-/** The open document of the chat in [vm]. [beside] the chat it has no text box of its own, because the chat has one. [canAsk]: the model can change it. */
+/** The open document of the chat in [vm]. [onChat] brings that chat to the screen when the document was opened elsewhere. [beside] the chat it has no text box of its own, because the chat has one. [canAsk]: the model can change it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean) {
+fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onChat: () -> Unit = {}) {
     val desk = vm.papers
     val list = rememberLazyListState()
+    val web = remember(p.doc) { PageState() }
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120 } }
     val messages by vm.messages.collectAsStateWithLifecycle()
     var versions by rememberSaveable { mutableStateOf(false) }
@@ -89,10 +102,11 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean) {
     BackHandler { if (p.at) desk.show(null) else desk.close() }
     Column(Modifier.fillMaxSize().background(C.bg).then(if (beside) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)).imePadding().semantics { paneTitle = "Document" }) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 62.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (beside) IconBtn(Ic.Close, "Close document") { desk.close() } else IconBtn(Ic.Back, "Back to the chat") { desk.close() }
+            if (beside) IconBtn(Ic.Close, "Close document") { desk.close() } else IconBtn(Ic.Back, "Back") { desk.close() }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(if (scrolled) p.name else "Document", style = T.bold, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val state = if (p.busy) (if (p.doc == null) listOf("Writing", DocWords.pages(p.text.length)).filter { it.isNotEmpty() }.joinToString(", ") else "Changing") else DocWords.line("", p.version, p.whole)
+                // A web page need not begin with its name.
+                Text(if (scrolled || p.kind == DocKind.WEB) p.name else "Document", style = T.bold, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val state = if (p.busy) (if (p.doc == null) listOf("Writing", DocWords.pages(DocWords.length(p.kind, p.text))).filter { it.isNotEmpty() }.joinToString(", ") else "Changing") else DocWords.line("", p.version, p.whole)
                 if (state.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (p.busy) Lamp(C.amber, pulse = true)
                     Text(state, style = T.small, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -100,17 +114,17 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean) {
             }
             if (p.doc != null && !p.busy) IconBtn(Ic.Share, "Share or save") { out = true }
             p.doc?.let { id ->
-                MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, if (beside) null else MsgAction("Show in chat") { desk.close() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
+                MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, if (beside) null else MsgAction("Show in chat") { vm.conv.value?.id?.let { vm.place.value = Place(it, doc = id) }; desk.close(); onChat() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
             }
         }
         Rule(thick = true)
-        if (p.at) Row(Modifier.fillMaxWidth().background(C.surface2).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Version ${p.version}, not the newest", style = T.small, color = C.text, modifier = Modifier.weight(1f))
+        if (p.at) FlowRow(Modifier.fillMaxWidth().background(C.surface2).padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Version ${p.version}, not the newest", style = T.small, color = C.text, modifier = Modifier.align(Alignment.CenterVertically).padding(top = 6.dp))
             TextAction("Go back to it") { desk.back(p.doc!!, p.version) }
         }
         val line = !beside && canAsk && !p.at && p.doc != null
-        DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f)) { if (!beside && !line) desk.close(); vm.askAbout(it) }
-        if (line) AskForChange(vm, p)
+        if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.weight(1f)) else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f)) { if (!beside && !line) { desk.close(); onChat() }; vm.askAbout(it) }
+        if (line) AskForChange(vm, p, onChat)
     }
     if (out) DocumentExport(vm, p) { out = false }
     if (versions && p.doc != null) VersionSheet(desk, p, messages) { versions = false }
@@ -119,6 +133,7 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean) {
 @Composable
 private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.LazyListState, vm: ChatVm, canAsk: Boolean, modifier: Modifier, ask: (String) -> Unit) {
     val dir = remember(p.doc) { vm.filesDir() }
+    val show: suspend (String) -> String? = { at -> p.doc?.let { vm.papers.picture(it, at, dir) } }
     val label = if (canAsk) "Change this" else "Ask about this"
     val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
     @Composable fun Title() = Text(p.name, style = T.bold.copy(fontSize = 24.sp, lineHeight = 29.sp), color = C.text, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp).semantics { heading() })
@@ -158,30 +173,74 @@ private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.Lazy
                 if ((blocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
                 itemsIndexed(parts) { i, b ->
                     val tick = p.doc?.takeIf { !p.busy && !p.at }?.let { id -> { n: Int -> vm.papers.tick(id, n) } }
-                    Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir) }) }
+                    Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir, if (tick == null) null else show) }) }
                 }
             }
         }
     }
 }
 
+/** A web page on the locked page. While it is written, and where it cannot be shown, its words stand here. */
+@Composable
+private fun WebBody(p: DocPage, state: PageState, list: androidx.compose.foundation.lazy.LazyListState, vm: ChatVm, modifier: Modifier) {
+    val dir = remember(p.doc) { vm.filesDir() }
+    var source by remember(p.doc) { mutableStateOf<PageSource?>(null) }
+    var again by remember { mutableIntStateOf(0) }
+    var opening by remember { mutableStateOf<String?>(null) }
+    val engine = remember { WebView.getCurrentWebViewPackage() != null }
+    // A page that exists stays as it was until the change is whole.
+    if (p.doc != null && engine) LaunchedEffect(p.doc, p.text, again) { source = withContext(Dispatchers.IO) { DocFiles.source(p, dir) } }
+    val stopped = state.end == PageEnd.Stopped
+    if (p.doc != null && engine && !stopped) Box(modifier.fillMaxWidth()) { source?.let { s -> LockedPage(s, Modifier.fillMaxSize(), state) { opening = it } } }
+    else {
+        val words = remember(p.text) { DocWeb.words(p.text).split("\n") }
+        LazyColumn(modifier.fillMaxWidth(), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)) {
+            if (p.doc != null) item("why") {
+                Text(if (engine) "The page could not be shown. These are its words." else "This phone has no Android System WebView, which shows pages. These are its words.", style = T.small, color = C.text2)
+                if (engine) TextAction("Try again") { state.again(); source = null; again++ }
+            }
+            items(words.size) { Text(words[it], style = T.body, color = C.text, modifier = Modifier.padding(vertical = 4.dp)) }
+        }
+    }
+    opening?.let { OpenLink(it) { opening = null } }
+}
+
 /** A picture of the chat, or the place of one that is on the web. That one is not loaded: its site would learn who reads this, and when. */
 @Composable
-private fun DocumentPicture(b: Block.Picture, dir: File) {
+private fun DocumentPicture(b: Block.Picture, dir: File, load: (suspend (String) -> String?)?) {
     val file = if (b.src.startsWith("picture:")) File(dir, DocPictures.name(b.src.removePrefix("picture:"))).takeIf { it.isFile } else null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (file != null) FileImage(file.path, Modifier.fillMaxWidth(), desc = b.alt.ifBlank { "Picture" }, maxHeight = 420.dp)
-        else Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(14.dp).semantics(mergeDescendants = true) {}) {
-            val host = Regex("^https?://([^/?#:]+)").find(b.src)?.groupValues?.get(1)
-            Text(if (host != null) "Picture from ${host.removePrefix("www.")}, not loaded" else "This picture is not on this phone", style = T.small, color = C.text2)
-        }
+        else WebBox(b.src, load)
         if (b.alt.isNotBlank()) Text(b.alt, style = T.small, color = C.text2)
+    }
+}
+
+/** Where a picture from the web would be. Its whole address is there for those who want to read it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WebBox(src: String, load: (suspend (String) -> String?)?) {
+    val scope = rememberCoroutineScope()
+    val host = remember(src) { src.toHttpUrlOrNull()?.host }
+    var whole by rememberSaveable(src) { mutableStateOf(false) }
+    var busy by remember(src) { mutableStateOf(false) }
+    var fault by remember(src) { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (host != null) 4.dp else 14.dp)) {
+        Text(if (host != null) "Picture from ${host.removePrefix("www.")}, not loaded" else if (src.startsWith("http")) "This picture cannot be loaded" else "This picture is not on this phone", style = T.small, color = C.text2)
+        if (whole) Text(src, style = T.mono, color = C.text, modifier = Modifier.padding(top = 8.dp))
+        if (fault.isNotEmpty()) Text(fault, style = T.small, color = C.text, modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (host != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (load != null) TextAction(if (busy) "Loading" else "Show") {
+                if (!busy) { busy = true; fault = ""; scope.launch { try { fault = load(src).orEmpty() } finally { busy = false } } }
+            }
+            TextAction(if (whole) "Hide address" else "Address", C.text) { whole = !whole }
+        }
     }
 }
 
 /** One line at the bottom that sends to the chat of the document. The answer stands above it in short, with Undo when it changed the text. */
 @Composable
-private fun AskForChange(vm: ChatVm, p: DocPage) {
+private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
     val live by vm.live.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -194,6 +253,7 @@ private fun AskForChange(vm: ChatVm, p: DocPage) {
     LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { delay(50); runCatching { here.requestFocus() }; ComposerFocus.wanted.value = false } } }
     fun send() { if (typed.isNotBlank() && live == null && vm.send(typed, emptyList(), "Text", about = vm.quote.value)) { before = p.version; typed = ""; kb?.hide() } }
     val answer = remember(messages) { messages.drop(messages.indexOfLast { it.role == "user" } + 1).lastOrNull { it.role == "assistant" } }
+    val big = rememberWin().bigFont
     val waits = queue.any { it.conversationId == vm.convId.value }
     Column(Modifier.fillMaxWidth().background(C.bg)) {
         Rule()
@@ -203,24 +263,27 @@ private fun AskForChange(vm: ChatVm, p: DocPage) {
                 val changed = live == null && p.version > before
                 val say = when {
                     live?.gate != null -> "A question waits in the chat."
-                    live != null -> if (live!!.docs.any { it.busy }) "Changing" else live!!.working.ifBlank { "Working" }
+                    // Read aloud when it changes, so it does not go back and forth with each step.
+                    live != null -> if (live!!.docs.any { it.busy }) "Changing" else live!!.working.takeIf { live!!.steps.isEmpty() }.orEmpty().ifBlank { "Working" }
                     waits -> "This goes out when the server answers."
                     answer == null -> "Nothing came back."
+                    // Large text leaves the room to the document. The whole answer is in the chat.
+                    changed && big -> "Changed"
                     else -> PastChats.plain(answer.content).replace(Regex("\\s+"), " ").trim().ifBlank { "Done." }
                 }
                 Lamp(if (changed) C.green else if (answer?.kind == "error" && live == null) C.accent else C.amber, pulse = live != null && live?.gate == null)
                 Text(say, style = T.small, color = C.text, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (changed) TextAction("Undo") { vm.papers.back(p.doc!!, before); before = 0 }
-                else if (live == null || live?.gate != null) TextAction("Open chat") { vm.papers.close() }
+                else if (live == null || live?.gate != null) TextAction("Open chat") { vm.papers.close(); onChat() }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.line, RoundedCornerShape(28.dp)).padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (typed.isEmpty()) Text("Ask for a change", style = T.body, color = C.text3)
-                    BasicTextField(typed, { typed = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    BasicTextField(typed, { typed = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = if (big) 3 else 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth().focusRequester(here).sendOnEnter { send() }.semantics { contentDescription = "Ask for a change" })
                 }
                 val busy = live != null
-                Box(Modifier.size(48.dp).clip(CircleShape).background(if (busy || typed.isNotBlank()) C.accent else C.line).focusRing(CircleShape).clickable(enabled = busy || typed.isNotBlank(), role = Role.Button) { if (busy) vm.cancel() else send() }
+                Box(Modifier.size(48.dp).clip(CircleShape).background(if (busy || typed.isNotBlank()) C.accent else C.surface2).focusRing(CircleShape).clickable(enabled = busy || typed.isNotBlank(), role = Role.Button) { if (busy) vm.cancel() else send() }
                     .semantics { contentDescription = if (busy) "Stop" else "Send" }, contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Image(rememberVectorPainter(if (busy) Ic.Stop else Ic.Send), null, colorFilter = ColorFilter.tint(C.onAccent), modifier = Modifier.size(22.dp))
                 }
@@ -247,7 +310,7 @@ private fun VersionSheet(desk: DocDesk, p: DocPage, history: List<Message>, onDo
                     Column(Modifier.weight(1f)) {
                         Text("Version ${v.number}" + if (i == 0) ", the newest" else "", style = T.bold, color = C.text)
                         val at = DateUtils.formatDateTime(ctx, v.createdAt, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-                        Text(listOf(at, DocRules.why(v, history)).filter { it.isNotBlank() }.joinToString(". "), style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(at, DocRules.why(v, history)).filter { it.isNotBlank() }.joinToString(". "), style = T.small, color = C.text2)
                     }
                 }
                 if (i < all.lastIndex) Rule()

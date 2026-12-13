@@ -1,6 +1,5 @@
 package app.caboose.ui
 
-import app.caboose.docs.DocText
 import app.caboose.docs.Reading
 import app.caboose.turns.Turn
 import kotlinx.coroutines.Job
@@ -9,31 +8,30 @@ import org.junit.Test
 
 class FileDeskTest {
     private val desk = FileDesk()
-    private val file = listOf(Attachment.Doc("lease.pdf", DocText.ofLines("short")))
     private fun read(home: Turn, name: String = "lease.pdf", job: Job = Job()) = desk.add(home, Reading(name)) { job }
-    /** What the chat does when a file is read while [open] is on the screen. */
-    private fun ready(id: Long, open: Turn) { val home = desk.done(id)!!; if (!FileDesk.same(home, open)) desk.keep(home, file) }
 
     @Test fun aFileStaysWithTheChatItWasAddedTo() {
         val a = Turn(chat = "a"); val b = Turn(chat = "b"); val id = read(a)
         desk.page(id, Reading("lease.pdf", 3, 14))
         assertEquals(3, desk.line(a)?.page); assertNull("another chat waits for nothing", desk.line(b))
-        ready(id, open = b)
-        assertTrue(desk.take(b).isEmpty())
         // Opened again, a saved chat has a new turn.
-        val again = Turn(chat = "a")
-        assertNull(desk.line(again)); assertEquals(file, desk.take(again)); assertTrue("only once", desk.take(again).isEmpty())
+        assertNotNull(desk.line(Turn(chat = "a"))); assertSame(a, desk.done(id)); assertNull(desk.line(a))
+    }
+
+    @Test fun filesThatWaitKeepTheirPlaceInTheMessage() {
+        val a = Turn(chat = "a"); val first = read(a, "scan.pdf"); read(a); read(Turn(chat = "b"))
+        assertEquals(2, desk.waiting(a)); assertEquals(1, desk.others(first))
+        desk.done(first); assertEquals(0, desk.others(first)); assertEquals(1, desk.waiting(a))
     }
 
     @Test fun aChatThatHasNotBegunIsFoundAgain() {
-        val id = read(Turn()); ready(id, open = Turn(chat = "b"))
-        assertTrue(desk.take(Turn(chat = "b")).isEmpty()); assertTrue("a temporary chat is another one", desk.take(Turn(temporary = true)).isEmpty())
-        assertEquals(file, desk.take(Turn()))
+        read(Turn())
+        assertNull(desk.line(Turn(chat = "b"))); assertNull("a temporary chat is another one", desk.line(Turn(temporary = true))); assertNotNull(desk.line(Turn()))
     }
 
     @Test fun aTemporaryChatTakesItsFilesWithIt() {
-        val t = Turn(temporary = true); ready(read(t), open = Turn())
-        assertTrue(desk.take(Turn()).isEmpty()); assertTrue(desk.take(Turn(temporary = true)).isEmpty()); assertTrue(desk.take(t).isEmpty())
+        val t = Turn(temporary = true); read(t)
+        assertNull(desk.line(Turn())); assertNull(desk.line(Turn(temporary = true))); assertNotNull(desk.line(t))
     }
 
     @Test fun aChatThatBecomesTemporaryKeepsWhatItWasReading() {

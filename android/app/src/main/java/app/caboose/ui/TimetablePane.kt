@@ -29,12 +29,12 @@ private val Stamp = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLIS
 
 /** The line above a run's text: when it ran and how it ended. */
 fun runLine(r: AutomationRun, zone: ZoneId = ZoneId.systemDefault()): String =
-    Stamp.format(Instant.ofEpochMilli(r.at).atZone(zone)) + if (r.status == "fault") " · fault" else " · done"
+    Stamp.format(Instant.ofEpochMilli(r.at).atZone(zone)) + if (r.status == "fault") " · failed" else " · done"
 
 /** The kept runs of a schedule, newest first. The newest shows more of its text than the rest. */
 @Composable
 fun RunHistoryList(runs: List<AutomationRun>, onOpenChat: (String) -> Unit) {
-    Stencil(if (runs.size > 1) "Last ${runs.size} runs" else "Last run", modifier = Modifier.padding(top = 8.dp))
+    Section(if (runs.size > 1) "Last ${runs.size} runs" else "Last run", modifier = Modifier.padding(top = 8.dp))
     if (runs.isEmpty()) Text("Has not run yet.", style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
     runs.forEachIndexed { i, r ->
         Column(Modifier.fillMaxWidth()) {
@@ -42,7 +42,7 @@ fun RunHistoryList(runs: List<AutomationRun>, onOpenChat: (String) -> Unit) {
                 Lamp(if (r.status == "fault") C.accent else C.green)
                 Text(runLine(r), style = T.mono, color = C.text)
             }
-            if (r.text.isNotBlank()) { if (i == 0) Markdown(r.text) else Text(r.text, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            if (r.text.isNotBlank()) { if (i == 0) Markdown(r.text) else Text(r.text, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis) }
             r.conversationId?.let { id -> TextAction("Open chat", C.text2) { onOpenChat(id) } }
         }
     }

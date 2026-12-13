@@ -45,7 +45,7 @@ object Notif {
 
     /**
      * A result notification. A tap opens [chat] when there is one. With [autoId] it is a scheduled run: without a chat it opens
-     * the Timetable, which says why, and it carries Open and Snooze 1h (run again in an hour).
+     * the Timetable, which says why, and it carries Snooze 1h (run again in an hour).
      */
     fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null, chat: String? = null) {
         if (!canPost(ctx)) return
@@ -56,7 +56,7 @@ object Notif {
         if (autoId != null) {
             val snooze = PendingIntent.getBroadcast(ctx, id + 2, Intent(ctx, ActionReceiver::class.java).setAction(Scheduler.ACTION_SNOOZE)
                 .putExtra(Scheduler.EXTRA_AUTO, autoId).putExtra(Scheduler.EXTRA_NOTIF, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(0, "Open", open).addAction(0, "Snooze 1h", snooze)
+            b.addAction(0, "Snooze 1h", snooze)
         }
         try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { /* notification permission was refused */ }
     }
@@ -193,7 +193,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 }
             }
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
-            dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis()))
+            dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(),
+                toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() })))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
         } catch (e: CancellationException) {

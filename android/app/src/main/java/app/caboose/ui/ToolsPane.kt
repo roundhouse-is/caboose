@@ -47,7 +47,7 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
             }
             if (unknown.isNotEmpty()) {
                 Stencil("Not known yet", modifier = Modifier.padding(top = 10.dp))
-                Text("${unknown.joinToString()}: the tools show once the server has answered.", style = T.small, color = C.text2)
+                Text("${unknown.joinToString()}: the tools show once the service has answered.", style = T.small, color = C.text2)
             }
         }
     }

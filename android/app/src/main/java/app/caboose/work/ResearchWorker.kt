@@ -42,14 +42,14 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         val note = noteOf(msgId)
         val start = System.currentTimeMillis()
         suspend fun end(title: String, text: String): Result {
-            write(m, job); NotificationManagerCompat.from(app).cancel(note); finished(app, note, title, text, conv)
+            write(m, job); NotificationManagerCompat.from(app).cancel(RUNS, note); finished(app, note, title, text, conv)
             return if (job.status == ResearchRun.DONE) Result.success() else Result.failure()
         }
         fun failed(why: String) { job = job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why.take(120)) }
         /** Null when the gateway answers. Otherwise the job waits for another try, or ends when there were enough. */
         suspend fun unreachable(): Result? = when (Reach.start(Reach.gateway(Prefs.get(app).value), runAttemptCount, waited = false)) {
             Reach.Start.GO -> null
-            Reach.Start.LATER -> { job = ResearchJob.waiting(job); write(m, job); NotificationManagerCompat.from(app).cancel(note); Result.retry() }
+            Reach.Start.LATER -> { job = ResearchJob.waiting(job); write(m, job); NotificationManagerCompat.from(app).cancel(RUNS, note); Result.retry() }
             Reach.Start.GIVE_UP -> { failed("Cannot reach the server."); end("Research stopped", job.reason) }
         }
         ensureChannel(app)
@@ -70,7 +70,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             withContext(NonCancellable) {
                 val cancelled = WorkManager.getInstance(app).getWorkInfoByIdFlow(id).first()?.state.let { it == null || it == WorkInfo.State.CANCELLED }
                 write(m, ResearchJob.interrupted(job, cancelled, System.currentTimeMillis()))
-                NotificationManagerCompat.from(app).cancel(note)
+                NotificationManagerCompat.from(app).cancel(RUNS, note)
             }
             throw e
         } catch (e: Exception) {
@@ -94,9 +94,12 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
 
         fun cancel(ctx: Context, messageId: Long) {
             WorkManager.getInstance(ctx).cancelUniqueWork(ResearchJob.workName(messageId))
-            noteOf(messageId).let { NotificationManagerCompat.from(ctx).run { cancel(it); cancel(it + 1) } }
+            noteOf(messageId).let { NotificationManagerCompat.from(ctx).run { cancel(RUNS, it); cancel(ENDED, it) } }
         }
 
+        // The id is that of the message, which a scheduled run or the next research may have as well. The tag keeps them apart.
+        private const val RUNS = "research"
+        private const val ENDED = "research_ended"
         private fun noteOf(messageId: Long) = messageId.toInt() and 0x7fffff
 
         private fun ensureChannel(ctx: Context) {
@@ -111,14 +114,14 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Researching")
                 .setContentText(j.stage.ifBlank { "Working" }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.chat(ctx, id, conv))
                 .addAction(0, "Cancel", cancel)
-            try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { /* permission refused */ }
+            try { NotificationManagerCompat.from(ctx).notify(RUNS, id, b.build()) } catch (_: SecurityException) { /* permission refused */ }
         }
 
         private fun finished(ctx: Context, id: Int, title: String, text: String, conv: String) {
             if (!Notif.canPost(ctx)) return
             val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text)
                 .setContentIntent(Links.chat(ctx, id, conv)).setAutoCancel(true)
-            try { NotificationManagerCompat.from(ctx).notify(id + 1, b.build()) } catch (_: SecurityException) { /* permission refused */ }
+            try { NotificationManagerCompat.from(ctx).notify(ENDED, id, b.build()) } catch (_: SecurityException) { /* permission refused */ }
         }
     }
 }
