@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,7 @@ fun TileGrid(m: Message, active: Boolean, onRetry: (Int) -> Unit, onOpen: (Viewi
                             Tile.MAKING -> Row(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil(Tiles.label(i, tiles.size), C.text) }
                             else -> Column(Modifier.align(Alignment.Center).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Stencil("Fault", C.accentText) }
-                                if (t.why.isNotBlank()) Text(t.why, style = T.small.copy(fontSize = 12.sp), color = C.text2, maxLines = 2)
+                                if (t.why.isNotBlank()) Text(t.why, style = T.small.copy(fontSize = 12.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (!active) TextAction("Retry") { onRetry(i) }
                             }
                         }
@@ -63,8 +64,8 @@ fun NeedsGateway(text: String = SendQueue.NEEDS) = Text(text, style = T.small, c
 fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit)? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = v.at) { v.paths.size }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding()) {
+    FullScreenDialog(Coal950, onClose) {
+        Column(Modifier.fillMaxSize().background(Coal950).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 IconBtn(Ic.Close, "Close", Color.White, onClose)
                 if (v.paths.size > 1) Stencil("${pager.currentPage + 1} of ${v.paths.size}", Color.White)

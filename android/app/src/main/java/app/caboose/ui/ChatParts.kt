@@ -13,7 +13,7 @@ import java.io.File
 const val MAX_ATTACH = 4
 /** Characters of a text file that go to the model. */
 const val TEXT_CAP = 24_000
-private const val PDF_PAGES = 3
+internal const val PDF_PAGES = 3
 
 sealed interface Attachment {
     val name: String
@@ -100,6 +100,36 @@ fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {
     if (g.tool.isNotBlank() && app.caboose.agent.GateRule.canAlways(g.step.risk)) prefs.update { it.copy(toolPerm = it.toolPerm + (g.tool to "auto")) }
 }
 
+/** The last words of [text], at most [max] characters, for a caption that follows speech. It starts with a whole word. */
+fun lastWords(text: String, max: Int): String {
+    if (text.length <= max) return text
+    val tail = text.takeLast(max)
+    return "… " + (if (text[text.length - max - 1].isWhitespace()) tail else tail.substringAfter(' ', tail)).trimStart()
+}
+
+private val SentenceEnd = Regex("""[.!?…]+["')\]*_]*\s|\n""")
+
+/**
+ * How much of [text] the voice can take now, or 0 to wait for more. While an answer is still coming in, a full stop at its end says
+ * nothing yet: the next piece may make "1." into "1.6 million". [done] means that no more will come.
+ */
+internal fun breath(text: CharSequence, done: Boolean): Int =
+    SentenceEnd.find(text)?.let { it.range.last + 1 } ?: when {
+        text.length > 220 -> text.lastIndexOf(' ', 220).takeIf { it > 40 } ?: 220
+        done && text.isNotBlank() -> text.length
+        else -> 0
+    }
+
+/** The words of an answer without the marks that are only for the eye. */
+internal fun spoken(text: String) = text.replace(Regex("[*`#>_]"), "").trim()
+
+/** The words on the Live screen: the sentence the voice is at, before that the first one, and the end of the answer when there is no voice. */
+internal fun liveCaption(said: String, saying: String, voice: Boolean): String {
+    if (saying.isNotBlank()) return saying
+    val text = spoken(said)
+    return if (voice) breath(text, done = true).let { text.take(it).trim() } else lastWords(text, 180)
+}
+
 /** One line for a decided gate, e.g. "Text drafted, once". It says only what is known: the calendar and clock apps do not tell whether the event was saved or the alarm set. */
 fun receiptText(label: String, decision: String, result: String = ""): String {
     app.caboose.surfaces.PhoneStart.waiting(result)?.let { return "Not done yet. Tap the notification to $it." }
@@ -109,7 +139,7 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
         "timer.set" -> "Timer handed to the clock app"
         "message.draft" -> "Text drafted"
         "phone.open" -> "Opened link"
-        else -> app.caboose.agent.ToolNames.let { if (it.known(label)) "${it.plain(label)}: done" else "$label done" }
+        else -> app.caboose.agent.ToolNames.plain(label) + ": done"
     }
     return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> ", once" }
 }

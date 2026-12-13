@@ -8,29 +8,15 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.telecom.TelecomManager
 import android.util.Log
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.BuildConfig
 import app.caboose.messages.Apps
+import app.caboose.messages.Hidden
+import app.caboose.messages.Line
+import app.caboose.messages.MsgStore
 import app.caboose.messages.listenerGranted
-import app.caboose.ui.C
-import app.caboose.ui.Lamp
-import app.caboose.ui.T
 
 /** The package of the default phone app, or null when the phone has none. */
 internal fun dialerOf(ctx: Context): String? = ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
@@ -77,6 +63,7 @@ object CallLane {
             CallKind.Missed -> {
                 store.update { it.copy(recognised = it.recognised + (s.pkg to now)) }
                 val isNew = FollowUps.sightings.isNew(sbn.key, n.`when`, now)
+                if (Hidden.of(ctx, sbn)) { if (isNew) store.update { it.hide(MsgStore.day(now)) }; return }
                 val p = rec.match(who ?: return, st.people) ?: return
                 store.update { it.copy(matchedAt = now) }
                 if (isNew && st.pausedUntil <= now) FollowUps.missed(ctx, p, app, sbn.key, n.contentIntent, now)
@@ -122,20 +109,12 @@ object CallLane {
 
     private fun label(ctx: Context) = CallStore.get(ctx).state().label(listenerGranted(ctx), dialerOf(ctx), System.currentTimeMillis())
     /** The state in words, for the Settings list. */
-    fun state(ctx: Context): String = label(ctx).word.lowercase().replaceFirstChar { it.uppercase() }
+    fun state(ctx: Context): String = label(ctx).word
     fun open(ctx: Context) = ctx.startActivity(Intent(ctx, CallsActivity::class.java))
 
     @Composable
     fun SettingsRow() {
         val ctx = LocalContext.current
-        fun read() = label(ctx)
-        var label by remember { mutableStateOf(read()) }
-        // Read again after coming back from the Calls screen or Android's settings.
-        LifecycleResumeEffect(Unit) { label = read(); onPauseOrDispose { } }
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { open(ctx) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(lamp(label))
-            Text("Calls", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-            Text(label.word, style = T.monoB, color = C.text2)
-        }
+        Line("Calls", state(ctx)) { open(ctx) }
     }
 }

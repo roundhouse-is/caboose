@@ -35,7 +35,7 @@ fun runLine(r: AutomationRun, zone: ZoneId = ZoneId.systemDefault()): String =
 @Composable
 fun RunHistoryList(runs: List<AutomationRun>, onOpenChat: (String) -> Unit) {
     Stencil(if (runs.size > 1) "Last ${runs.size} runs" else "Last run", modifier = Modifier.padding(top = 8.dp))
-    if (runs.isEmpty()) Text("Has not run yet.", style = T.small, color = C.text2)
+    if (runs.isEmpty()) Text("Has not run yet.", style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
     runs.forEachIndexed { i, r ->
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -56,20 +56,9 @@ fun RunPane(a: Automation, runs: List<AutomationRun>, onOpenChat: (String) -> Un
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(a.name)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextAction("Run now", onClick = onRun); TextAction("Edit", C.text, onEdit)
-                if (!Repeat.finished(a.kind, a.onceAt, a.lastRun, System.currentTimeMillis())) TextAction(if (a.enabled) "Pause" else "Resume", C.text, onPause)
-                TextAction("Delete", C.accentText, onDelete)
-            }
+            RunActions(a, onRun = onRun, onEdit = onEdit, onPause = onPause, onDelete = onDelete)
             Rule()
-            Stencil("Repeats"); Text(Repeat.label(a.kind) + " at %02d:%02d".format(a.hour, a.minute), style = T.body, color = C.text)
-            Stencil(if (next.size > 1) "Next ${next.size} runs" else "Next run", modifier = Modifier.padding(top = 8.dp))
-            if (next.isEmpty()) Text(if (a.enabled) "None. That time has passed." else "None while paused.", style = T.small, color = C.text2)
-            next.forEach { Text(Stamp.format(it), style = T.mono, color = C.text) }
-            Stencil("Prompt", modifier = Modifier.padding(top = 8.dp)); Text(a.prompt, style = T.body, color = C.text)
-            RunAccess(a)
-            RunHistoryList(runs, onOpenChat)
+            RunFacts(a, next.map { Stamp.format(it) }, runs, onOpenChat)
         }
     }
 }

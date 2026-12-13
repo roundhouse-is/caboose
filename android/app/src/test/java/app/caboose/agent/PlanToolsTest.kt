@@ -77,6 +77,16 @@ class PlanToolsTest {
         assertTrue(small.toString(), small.containsAll(browser + "alarm_set"))
     }
 
+    @Test fun aQuestionAboutTheDayFindsTheCalendar() {
+        for (q in listOf("am I free on Thursday", "find my dentist appointment", "what is on my calendar tomorrow")) assertTrue(q, "calendar_read" in plan(mid, q))
+        assertFalse("calendar_read" in plan(mid, "what is the capital of France"))
+        // A run that reads the calendar only reads.
+        val t = all.first { it.name == "calendar_read" }
+        assertEquals("Read only. No sending.", app.caboose.surfaces.RunTools.access(listOf(t), { "auto" }, false))
+        // The text goes to the model on every turn, so it names no day of today.
+        assertEquals("Read the user's calendar: what is on, when they are free, when an event is", t.description.substringBefore(". "))
+    }
+
     @Test fun wordsFindThePhoneTools() {
         // With the groups the app gives them, not those of a fixture.
         assertTrue("alarm_set" in ruleHits(all, "wake me at 7")); assertTrue("open_url" in ruleHits(all, "launch example.com"))

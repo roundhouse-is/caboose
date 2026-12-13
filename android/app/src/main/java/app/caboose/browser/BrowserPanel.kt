@@ -1,8 +1,7 @@
 package app.caboose.browser
 
-import android.os.Build
+import androidx.compose.ui.text.style.TextOverflow
 import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,11 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,16 +37,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.collectAsState
 import app.caboose.ui.ApprovalButtons
 import app.caboose.ui.C
 import app.caboose.ui.CardShape
+import app.caboose.ui.FullScreenDialog
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
 import app.caboose.ui.PillShape
@@ -80,25 +73,11 @@ fun BrowserPanelHost() {
 private fun Panel(ui: BrowserUi) {
     var confirmClose by remember { mutableStateOf(false) }
     val running = ui.mode == Mode.Running || ui.mode == Mode.Waiting
-    Dialog(onDismissRequest = { if (running) confirmClose = true else Browser.hide() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
-        // Android fits a dialog between the system bars, but its content is measured for the whole screen: Stop fell off the bottom.
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val lightBars = C.bg.luminance() > 0.5f
-        SideEffect {
-            window ?: return@SideEffect
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            window.setDimAmount(0f)
-            window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-            if (Build.VERSION.SDK_INT >= 30) window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                fitInsetsTypes = 0
-            }
-            WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = lightBars; isAppearanceLightNavigationBars = lightBars }
-        }
+    FullScreenDialog(C.bg, { if (running) confirmClose = true else Browser.hide() }) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { if (running) confirmClose = true else Browser.hide() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close", color = C.text) }
-                Text(ui.url.substringAfter("://").take(60), style = T.mono, color = C.text2, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(ui.url.substringAfter("://").take(60), style = T.mono, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             // One thing asks at a time: the card below says what is needed.
             ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit

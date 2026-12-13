@@ -1,9 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+}
+
+/** Where "Report this answer" may offer to write a mail to. Set by whoever makes a build; without it the app only offers a share. */
+val reportTo = (findProperty("caboose.reportTo") as String? ?: System.getenv("CABOOSE_REPORT_TO")).orEmpty().trim()
+require(reportTo.isEmpty() || Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+").matches(reportTo)) { "caboose.reportTo is not a mail address" }
+
+/** The properties file of the release key: storeFile (next to it, or a full path), storePassword, keyAlias, keyPassword. Without it release builds are unsigned. */
+val signing = (findProperty("caboose.signing") as String? ?: System.getenv("CABOOSE_SIGNING")).orEmpty().trim().ifEmpty { null }?.let { path ->
+    val f = File(path)
+    require(f.isFile) { "caboose.signing does not point to a file" }
+    f to Properties().apply { f.inputStream().use(::load) }
 }
 
 android {
@@ -15,6 +28,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "REPORT_TO", "\"$reportTo\"")
     }
     // play: store build, no screen automation. full: sideload build, carries the screen lane.
     flavorDimensions += "dist"
@@ -22,8 +36,17 @@ android {
         create("play") { dimension = "dist" }
         create("full") { dimension = "dist" }
     }
+    signing?.let { (file, p) ->
+        signingConfigs.create("release") {
+            storeFile = file.absoluteFile.parentFile.resolve(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
         }
     }

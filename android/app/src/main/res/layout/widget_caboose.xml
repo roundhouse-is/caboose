@@ -4,10 +4,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:gravity="center_vertical"
     android:background="@drawable/widget_bg"
     android:padding="12dp">
 
     <FrameLayout
+        android:id="@+id/w_line"
         android:layout_width="match_parent"
         android:layout_height="2dp"
         android:layout_marginStart="4dp"
@@ -23,7 +25,8 @@
         android:orientation="vertical"
         android:gravity="center_vertical"
         android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingEnd="4dp"
+        android:paddingBottom="6dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -34,10 +37,12 @@
                 android:layout_width="8dp"
                 android:layout_height="8dp"
                 android:layout_marginEnd="6dp"
+                android:visibility="gone"
                 android:importantForAccessibility="no"
                 android:src="@drawable/widget_lamp" />
             <TextView
                 android:id="@+id/w_label"
+                android:text="TIMETABLE"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -58,6 +63,7 @@
         </LinearLayout>
         <TextView
             android:id="@+id/w_title"
+            android:text="No runs scheduled"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
@@ -68,6 +74,7 @@
             android:textColor="@color/widget_text" />
         <TextView
             android:id="@+id/w_sub"
+            android:text="Add one"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="12sp"
@@ -83,6 +90,7 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:paddingStart="4dp"
+        android:paddingBottom="6dp"
         android:text="Set up Caboose"
         android:fontFamily="sans-serif-medium"
         android:textStyle="bold"
@@ -93,7 +101,6 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
         <TextView
@@ -104,7 +111,8 @@
             android:background="@drawable/widget_field"
             android:gravity="center_vertical"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
+            android:paddingEnd="4dp"
+            android:ellipsize="end"
             android:text="Ask Caboose"
             android:contentDescription="Ask Caboose"
             android:textSize="14sp"

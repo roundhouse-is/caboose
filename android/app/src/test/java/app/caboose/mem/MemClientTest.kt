@@ -116,7 +116,12 @@ class MemClientTest {
         assertEquals("Deep", MemParse.workingMemory("""{"data":{"briefing":"Deep"}}"""))
         assertNull(MemParse.workingMemory("""{"n":1}""")); assertNull(MemParse.workingMemory("not json"))
         assertEquals(listOf("Fix the hang: root cause"), MemParse.cardLines("**Fix the hang**: root cause"))
-        assertEquals(listOf("Focus: x", "Open: y"), MemParse.cardLines("# Today\n\n- Focus: x\n- Open: y\n", 3).drop(1))
+        // The card has its own title, and a heading alone says nothing.
+        assertEquals(listOf("Focus: x", "Open: y"), MemParse.cardLines("# Today\n\n- Focus: x\n- Open: y\n"))
+        assertEquals(listOf("Book the train"), MemParse.cardLines("Working Memory -- 2026-12-12\n\n## Focus Areas\n- Book the train"))
+        assertEquals(listOf("1. Check the pilot", "2. Book"), MemParse.cardLines("1. **Check** the [pilot](nowledgemem://memory/1)\n   See: [Pilot](nowledgemem://memory/1)\n2. Book"))
+        assertEquals(listOf("See: Pilot"), MemParse.cardLines("See: [Pilot](nowledgemem://memory/1)"))
+        assertEquals(listOf("Only a heading"), MemParse.cardLines("## Only a heading"))
         assertEquals("Keep tokens on the phone.", MemParse.decisionTitle("Keep tokens on the phone. Because of risk."))
         assertEquals(80, MemParse.decisionTitle("a".repeat(200)).length)
     }

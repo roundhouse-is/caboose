@@ -13,11 +13,11 @@ const val IMAGE_PROMPT = "What is in this image?"
  * The one place a user message with a photo is built, for the turn that sends it and for every replay
  * after it, so both produce the same bytes.
  */
-fun userImageMessage(text: String, jpegBase64: String): JsonObject = buildJsonObject {
+fun userImageMessage(text: String, base64: String): JsonObject = buildJsonObject {
     put("role", "user")
     put("content", JsonArray(listOf(
         buildJsonObject { put("type", "text"); put("text", text.ifBlank { IMAGE_PROMPT }) },
-        buildJsonObject { put("type", "image_url"); put("image_url", buildJsonObject { put("url", "data:image/jpeg;base64,$jpegBase64") }) },
+        buildJsonObject { put("type", "image_url"); put("image_url", buildJsonObject { put("url", "data:image/${if (base64.startsWith("iVBOR")) "png" else "jpeg"};base64,$base64") }) },
     )))
 }
 

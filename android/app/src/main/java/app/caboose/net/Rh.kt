@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -34,7 +35,7 @@ val Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = t
 class RhException(message: String, val code: Int = 0) : IOException(message)
 
 /** The gateway could not be reached and nothing of an answer came back, so it is safe to send the request again later. [server] is its id. */
-class Unreachable(cause: IOException, name: String = "the gateway", val server: String = "") : IOException("Cannot reach $name.", cause)
+class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause)
 
 /** The answer stopped before its end. What came of it was passed on. */
 class CutOff(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -146,9 +147,16 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) { if (!c.isCancelled) c.resumeWithException(e) }
-        override fun onResponse(call: Call, response: Response) { c.resume(response) { _, r, _ -> r.close() } }
+        override fun onResponse(call: Call, response: Response) { c.resume(response) { _, r, _ -> Http.client.dispatcher.executorService.execute { r.close() } } }
     })
 }
+
+/**
+ * `use` for an answer. Closing one that was not read to its end reads the rest from the network, and Android ends the app when that
+ * happens on the main thread. So it is closed on another one, also after a stop.
+ */
+suspend inline fun <T> Response.reading(read: (Response) -> T): T =
+    try { read(this) } finally { withContext(NonCancellable + Dispatchers.IO) { runCatching { close() } } }
 
 /**
  * Sends the call and reads its answer in [read]. A stop ends both: a read blocks its thread, so only ending the call gets it out.
@@ -157,7 +165,7 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
 suspend fun <T> Call.whole(read: suspend (Response) -> T): T = coroutineScope {
     val done = AtomicBoolean(false)
     val guard = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { if (!done.get()) cancel() } }
-    try { await().use { read(it) } }
+    try { await().reading { read(it) } }
     catch (e: IOException) { currentCoroutineContext().ensureActive(); throw e }
     finally { done.set(true); guard.cancel() }
 }
@@ -169,14 +177,14 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private val base get() = sv.url.trimEnd('/')
     private val named = label.isNotBlank()
-    private val the = label.ifBlank { "the gateway" }
-    private val The = label.ifBlank { "The gateway" }
+    private val the = label.ifBlank { "the server" }
+    private val The = label.ifBlank { "The server" }
     private fun unreachable(e: IOException) = Unreachable(e, the, sv.id)
 
     private fun req(job: ModelJob) = req(sv.path(job))
     private fun req(path: String) = Request.Builder().also { b ->
         if (sv.needsKey) throw RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
-        try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The gateway address is not valid. Check it in Settings.") }
+        try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         if (sv.key.isNotBlank()) b.header("Authorization", "Bearer ${sv.key}")
     }.own("intent", "interactive")
 
@@ -200,14 +208,14 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private fun refusal(code: Int, msg: String) = RhException(when (code) {
         401, 403 -> "$The refused this key. Check it in Settings."
-        404 -> if (named) "That model or path is not on $the." else "That model or path is not on this gateway."
+        404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
         429 -> "Rate limit or budget reached for this key."
-        else -> msg.ifBlank { if (code > 0) (if (named) "$the error $code" else "Gateway error $code") else "$The reported an error." }
+        else -> msg.ifBlank { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
     }, code)
 
     suspend fun models(): List<RhModel> {
         val r = Http.fresh.newCall(req("/v1/models").get().build()).await()
-        r.use {
+        r.reading {
             if (!it.isSuccessful) fail(it)
             return parseModels(withContext(Dispatchers.IO) { it.body!!.string() })
         }
@@ -215,7 +223,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. */
     suspend fun look(): Checked = try {
-        Http.fresh.newCall(req("/v1/models").get().build()).await().use { r ->
+        Http.fresh.newCall(req("/v1/models").get().build()).await().reading { r ->
             when {
                 r.code == 401 || r.code == 403 -> if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused
                 r.code == 404 || r.code == 405 -> Checked.NoList
@@ -307,7 +315,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val call = Http.client.newCall(rq)
         watched(call) { heard, lost ->
         val resp = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
-        resp.use { r ->
+        resp.reading { r ->
             heard()
             if (!r.isSuccessful) fail(r)
             val src = r.body!!.source()
@@ -394,7 +402,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */
     suspend fun reachable(): Boolean {
         val conn = Connected()
-        return try { Http.fresh.newCall(req("/v1/models").tag(Connected::class.java, conn).get().build()).await().close(); true } catch (e: IOException) { conn.yes }
+        return try { Http.fresh.newCall(req("/v1/models").tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
     }
 
     suspend fun image(model: String, prompt: String, size: String = "1024x1024", seed: Long? = null): ByteArray {
@@ -453,7 +461,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     suspend fun voices(): List<String> = runCatching {
-        Http.client.newCall(req("/v1/audio/voices").get().build()).await().use {
+        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading {
             if (!it.isSuccessful) return emptyList()
             val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body!!.string()) }
             val arr = (j as? JsonObject)?.get("voices") ?: (j as? JsonObject)?.get("data") ?: j

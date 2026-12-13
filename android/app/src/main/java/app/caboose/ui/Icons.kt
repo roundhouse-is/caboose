@@ -19,6 +19,8 @@ private fun ic(name: String, vararg d: String): ImageVector {
 
 object Ic {
     val Chat = ic("chat", "M3 4h18v13H9l-5 4v-4H3z")
+    /** [Chat] in dashes: a chat that does not last. */
+    val ChatTemp = ic("chattemp", "M3 6V4h2.5M11 4h2M18.5 4H21v2M21 10.5v0.01M21 15v2h-2.5M14 17h0.01M10 17H9l-5 4v-4H3v-2M3 10.5v0.01")
     val Library = ic("lib", "M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z")
     val Mic = ic("mic", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3")
     val MicOff = ic("micoff", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18")
@@ -32,6 +34,7 @@ object Ic {
     val Menu = ic("menu", "M4 7h16M4 12h16M4 17h10")
     val Back = ic("back", "M19 12H5M11 5l-7 7 7 7")
     val Close = ic("close", "M6 6l12 12M18 6L6 18")
+    val Camera = ic("camera", "M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0.01 0z")
     val Cam = ic("cam", "M3 7h13v10H3zM16 11l5-3v8l-5-3")
     val Stop = ic("stop", "M6 6h12v12H6z")
     val Gear = ic("gear", "M9.6 5.6L10.2 2.6L13.8 2.6L14.4 5.6L16.3 6.7L19.3 5.7L21.1 8.8L18.7 10.9L18.7 13.1L21.1 15.2L19.3 18.3L16.3 17.3L14.4 18.4L13.8 21.4L10.2 21.4L9.6 18.4L7.7 17.3L4.7 18.3L2.9 15.2L5.3 13.1L5.3 10.9L2.9 8.8L4.7 5.7L7.7 6.7zM12 9.4a2.6 2.6 0 1 0 0.01 0z")

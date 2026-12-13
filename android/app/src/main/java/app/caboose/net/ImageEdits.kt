@@ -37,7 +37,7 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val no
         return when (code) {
             400, 413, 415, 422 -> { learn(model, true); null }
             401, 403 -> "It refused this key."
-            in Decide.GONE -> "Nothing is there."
+            in Decide.GONE -> "Nothing answers at this path."
             else -> "It answered with code $code, which does not show that images can be changed there."
         }
     }

@@ -21,17 +21,18 @@ object ServerLogic {
     fun join(l: List<String>) = if (l.size < 2) l.firstOrNull().orEmpty() else l.dropLast(1).joinToString(", ") + " and " + l.last()
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
-    fun card(c: Checked): Card = when (c) {
+    /** [guessed] is true when no scheme was typed, so only https was tried. */
+    fun card(c: Checked, guessed: Boolean = false): Card = when (c) {
         is Checked.Listed -> if (c.list.state == ListState.Names) Card(LampTone.Amber, "Connected, ${count(c.list.models.size)}", "This server gives names but not what each model does. Pick a model for each job you want it to do.")
             else Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list))
-        Checked.NoList -> Card(LampTone.Amber, "It answers, but has no model list", "Type the name of a model, then test it.")
+        Checked.NoList -> Card(LampTone.Amber, "It answers, but has no model list", "Type the model names yourself.")
         Checked.Empty -> Card(LampTone.Amber, "Connected, no models", "Add a model on the server, then check again.")
         Checked.Refused -> Card(LampTone.Red, "The server refused this key")
         Checked.NeedsKey -> Card(LampTone.Red, "This server needs a key")
         Checked.NotAServer -> Card(LampTone.Red, "No model server at this address", "Something answered, but not with a model list.")
         is Checked.Trouble -> Card(LampTone.Red, "The server has a fault", "It answered with error ${c.code}. Check again in a moment.")
-        Checked.NoAnswer -> Card(LampTone.Red, "Cannot reach this address")
-        Checked.NoName -> Card(LampTone.Red, "Cannot reach this address", "That address does not resolve. Is this phone on the right network?")
+        Checked.NoAnswer -> Card(LampTone.Red, "Cannot reach this address", if (guessed) "Only https was tried. A server at home often uses http." else "")
+        Checked.NoName -> Card(LampTone.Red, "Cannot reach this address", "No server has this name. Is this phone on the right network?")
         Checked.BadAddress -> Card(LampTone.Red, "This is not a valid address")
     }
 
@@ -104,8 +105,8 @@ object ServerLogic {
     /** Said over a chat when the server does not list the chosen chat model. */
     fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = gone(s, ModelJob.Chat, Jobs.use(s, ModelJob.Chat, lists)).ifBlank { null }
 
-    /** Where a job is done, or blank while there is only one server. */
-    fun where(s: Settings, job: ModelJob): String = s.label(job).let { if (it.isBlank() || s.of(job).id != s.main.id) it else "Same server, $it" }
+    /** The server of a job that runs on another one than chats do, else blank. */
+    fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id) "" else s.label(job)
 
     /**
      * The model [job] gets when it moves to [sv]: the chosen one if it is there too, else the usual one, which is blank. Null when somebody has to pick.

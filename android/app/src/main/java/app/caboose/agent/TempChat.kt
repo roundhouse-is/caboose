@@ -15,6 +15,9 @@ object TempChat {
     /** Every tool that reads or writes long-term memory, local or Nowledge Mem. */
     val memoryTools: Set<String> = setOf("memory_save", "memory_search") + MemTools.names
 
+    /** A chat can change its kind until its first message makes it ([chat] is its id). After that its store and its prompt are fixed. */
+    fun canSwitch(chat: String?, busy: Boolean) = chat == null && !busy
+
     /** The tools a chat may carry. Order is kept. */
     fun offer(defs: List<ToolDef>, temporary: Boolean): List<ToolDef> =
         if (temporary) defs.filterNot { it.name in memoryTools } else defs

@@ -17,7 +17,7 @@ import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
-import app.caboose.agent.Answer
+import app.caboose.agent.Gates
 import app.caboose.data.*
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
@@ -182,12 +182,12 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 when (ev) {
                     is AgentEvent.Text -> out.append(ev.delta)
                     is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
-                    is AgentEvent.Gate -> { ev.answer = Approvals.ask(ctx, a.name, ev.summary); ev.decide.complete(ev.answer == Answer.Yes) }
+                    is AgentEvent.Gate -> Gates.outside(ev) { Approvals.ask(ctx, a.name, ev.summary) }
                     is AgentEvent.Steps -> steps = ev.steps
                     else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }
                 }
             }
-            out = StringBuilder(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps))
+            out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis()))
             done = true
         } catch (e: CancellationException) {

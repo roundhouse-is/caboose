@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -49,7 +50,7 @@ fun MailRow(onAdd: () -> Unit, onOpen: () -> Unit) {
             Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
             Column(Modifier.weight(1f)) {
                 Text("Mail", style = T.monoB, color = C.text)
-                Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1)
+                Text(a?.label.orEmpty().ifBlank { "Mail account" }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
             }
             Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
@@ -117,7 +118,7 @@ fun MailAddScreen(onClose: () -> Unit) {
                         else -> {}
                     }
                     if (route != AddressRoute.Invalid) OutlineButton("Other mail server", Modifier.fillMaxWidth()) { user = address; imapHost = "imap." + address.substringAfter('@'); smtpHost = "smtp." + address.substringAfter('@'); step = Step.Other }
-                    Text("Mail text goes only to your own gateway.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                    Text("Mail text goes only to your own server.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                 }
                 is Step.OAuth -> MailOAuthStep(st.provider, address, onBack = { step = Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms })
                 is Step.Password -> {

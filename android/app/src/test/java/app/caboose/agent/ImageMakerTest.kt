@@ -63,6 +63,17 @@ class ImageMakerTest {
         assertEquals("a cat with a red hat", d.prompt); assertEquals(Made(42, Made.REDRAWN, 4, null, "make the hat red"), d.made)
         assertTrue(sent("/v1/chat/completions").single().contains("a cat with a blue hat"))
     }
+    @Test fun theModelThatRewritesSeesThePicture() {
+        run(ImageAsk("make the hat red", source = cat())); assertTrue(sent("/v1/chat/completions").single().contains("base64,AQID"))
+    }
+    @Test fun withoutAModelThatSeesThePromptAloneIsRewritten() {
+        val blind = models.map { if (it.id == "fast") it.copy(vision = false) else it }; Catalog.models = blind
+        run(ImageAsk("make the hat red", source = cat()), blind)
+        assertFalse(sent("/v1/chat/completions").single().contains("base64")); assertEquals("a cat with a red hat", drawn()["prompt"]!!.jsonPrimitive.content)
+    }
+    @Test fun aPictureThatIsGoneIsStillChangedFromItsPrompt() {
+        run(ImageAsk("make the hat red", source = cat().copy(path = "/gone.png"))); assertEquals("a cat with a red hat", drawn()["prompt"]!!.jsonPrimitive.content)
+    }
     @Test fun aNewPictureIsDrawnFromItsOwnWords() {
         change = 0.1; val d = run(ImageAsk("a lighthouse", source = cat()))
         assertEquals("a lighthouse", drawn()["prompt"]!!.jsonPrimitive.content); assertEquals(Made(555), d.made); assertTrue(sent("/v1/chat/completions").isEmpty())
@@ -93,7 +104,7 @@ class ImageMakerTest {
         Catalog.chat.value = "talk"; Catalog.put("talk", SavedList(listOf(small)), keep = false); Catalog.put("draw", SavedList(listOf(flux)), keep = false)
         try { runBlocking { ImageMaker(s).let { it.one(it.plan(ImageAsk("make the hat red", source = cat()), "fast"), "fast") } } }
         finally { Catalog.chat.value = ModelServer.FIRST; Catalog.forget("talk"); Catalog.forget("draw") }
-        assertEquals(listOf("/judge/v1/systemone", "/talk/own/chat", "/talk/own/chat", "/draw/own/edits", "/draw/v1/images/generations"), seen.map { it.first.removePrefix("POST ") }.filter { it.startsWith("/") && !it.startsWith("GET") })
+        assertEquals(listOf("/judge/v1/systemone", "/talk/own/chat", "/draw/own/edits", "/talk/own/chat", "/draw/v1/images/generations"), seen.map { it.first.removePrefix("POST ") }.filter { it.startsWith("/") && !it.startsWith("GET") })
     }
     @Test fun anotherModelEditsWhenTheOneThatDrewItCannot() {
         val m = runBlocking { maker(models + RhModel("inpaint", "image_generation", "inpaint", false, vision = true)).editor("flux") }

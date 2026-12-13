@@ -69,7 +69,7 @@ class ImageEditsTest {
     }
     @Test fun aTypedPathIsTriedWithoutAPicture() {
         fun test() = runBlocking { ImageEdits(server()) { t }.test("flux") }
-        assertEquals("Nothing is there.", test()); answer = { code(401) }; assertEquals("It refused this key.", test()); answer = { code(200) }; assertNotNull(test())
+        assertEquals("Nothing answers at this path.", test()); answer = { code(401) }; assertEquals("It refused this key.", test()); answer = { code(200) }; assertNotNull(test())
         answer = { code(422) }; assertNull(test()); assertFalse(body.contains("filename")); assertTrue("known from now on", can()); assertEquals(4, calls.get())
     }
 

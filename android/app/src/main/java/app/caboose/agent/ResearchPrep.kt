@@ -35,11 +35,11 @@ object ResearchPrep {
         val subs = ResearchPlan.parse(raw, question)
         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
         val o = if (from < 0 || to < from) null else runCatching { Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject }.getOrNull()
-        val sources = (o?.get("sources") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()?.take(60) }
+        val sources = (o?.get("sources") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()?.let { s -> shorten(s, 90) } }
             ?.filter { it.isNotBlank() && '\n' !in it }?.distinct()?.take(4).orEmpty()
         // The planner is asked for "sub_questions"; ResearchPlan reads "queries", so map one onto the other.
         val alt = (o?.get("sub_questions") as? JsonArray)?.let { a -> ResearchPlan.parse("{\"queries\":$a}", question) }
-        val expected = (o?.get("expected") as? JsonPrimitive)?.takeIf { it.isString }?.content?.replace(Regex("\\s+"), " ")?.trim()?.take(200)?.takeIf { it.isNotBlank() }
+        val expected = (o?.get("expected") as? JsonPrimitive)?.takeIf { it.isString }?.content?.replace(Regex("\\s+"), " ")?.trim()?.let { shorten(it, 300) }?.takeIf { it.isNotBlank() }
         return PlanDraft(alt ?: subs, sources, expected ?: DEFAULT_EXPECTED)
     }
 

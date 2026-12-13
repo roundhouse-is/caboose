@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
@@ -153,7 +154,7 @@ private fun TableBody(cols: List<String>, rows: List<List<UiShow.Cell>>, caption
 @Composable
 private fun Cell(c: UiShow.Cell, modifier: Modifier, clip: androidx.compose.ui.platform.ClipboardManager) {
     Box(modifier.height(40.dp).combinedClickable(onClick = {}, onLongClick = { clip.setText(AnnotatedString(c.text)) }).padding(end = 8.dp), contentAlignment = if (c.num) Alignment.CenterEnd else Alignment.CenterStart) {
-        Text(c.text, style = if (c.num) T.mono else T.small, color = C.text, maxLines = 2)
+        Text(c.text, style = if (c.num) T.mono else T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -196,18 +197,13 @@ private fun ReceiptBody(c: UiShow.Receipt) {
 /** A link is shown, never followed on sight. Tapping asks first and shows the whole address. */
 @Composable
 private fun LinkLine(l: UiShow.Link) {
-    val ctx = LocalContext.current
     var ask by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).clickable(role = Role.Button) { ask = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (l.warn) Text("!", style = T.monoB, color = C.amberText)
         Text(l.label, style = T.bold.copy(fontSize = 14.sp), color = C.accentText)
-        Text(l.shown, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1)
+        Text(l.shown, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.bg,
-        title = { Text("Open ${l.shown.substringBefore('/')} in your browser?", style = T.bold, color = C.text) },
-        text = { SelectionContainer { Text(l.url, style = T.mono, color = C.text) } },
-        confirmButton = { TextAction("Open") { ask = false; runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
-        dismissButton = { TextAction("Cancel", C.text) { ask = false } })
+    if (ask) OpenLink(l.url) { ask = false }
 }
 
 /** Bold, italic and code only. Every other markdown stays as the characters it was sent in. */
@@ -334,25 +330,26 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
                 }
                 j.status == ResearchRun.PLAN -> {
                     var adding by remember { mutableStateOf("") }
-                    Stencil("Sub-questions to search")
+                    Stencil("Questions to search")
                     j.subs.forEachIndexed { i, q ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}. $q", style = T.small, color = C.text, modifier = Modifier.weight(1f))
-                            if (j.subs.size > 1) IconBtn(Ic.Close, "Remove sub-question ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
+                            if (j.subs.size > 1) IconBtn(Ic.Close, "Remove question ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
                         }
                     }
                     if (j.subs.size < ResearchPlan.MAX) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f).clip(CardShape).background(C.surface2).padding(12.dp).heightIn(min = 24.dp)) {
-                            if (adding.isEmpty()) Text("Add a sub-question", style = T.small, color = C.text3)
-                            androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a sub-question" })
+                        Box(Modifier.weight(1f).clip(CardShape).background(C.surface2).padding(12.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
+                            if (adding.isEmpty()) Text("Add a question", style = T.small, color = C.text3)
+                            androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a question" })
                         }
                         if (adding.trim().length >= 3) TextAction("Add") { onEdit(j.subs + adding); adding = "" }
                     }
-                    if (j.sources.isNotEmpty()) { Stencil("Sources to try"); Text(j.sources.joinToString(", "), style = T.small, color = C.text) }
+                    if (j.sources.isNotEmpty()) { Stencil("Sources to try"); j.sources.forEach { Text(it, style = T.small, color = C.text) } }
                     Stencil("Expected output"); Text(j.expected, style = T.small, color = C.text)
                     Text(ResearchJob.estimate(), style = T.small, color = C.text2)
+                    if (j.paidBy.isNotEmpty()) Text("Searches with ${j.paidBy}, on your key. ${j.subs.size} paid search${if (j.subs.size == 1) "" else "es"}.", style = T.small, color = C.text2)
                     Text("Nothing is searched until you start. It keeps running if you leave the app.", style = T.small, color = C.text3)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { PrimaryButton("Start research", onClick = onStart); OutlineButton("Cancel", onClick = onCancel) }
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PrimaryButton("Start research", onClick = onStart); OutlineButton("Cancel", Modifier.fillMaxHeight(), onClick = onCancel) }
                 }
                 j.active -> {
                     Text(j.stage.ifBlank { "Waiting for a connection" } + "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
@@ -422,8 +419,12 @@ private fun AudioPlayer(path: String) {
             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (playing) Ic.Stop else Ic.Play), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (playing) C.onAccent else C.text), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
+            val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.line)
+            @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
             Slider(value = pos.toFloat(), onValueChange = { pos = it.toInt(); player?.seekTo(it.toInt()) }, valueRange = 0f..maxOf(dur, 1).toFloat(),
-                colors = SliderDefaults.colors(thumbColor = C.accent, activeTrackColor = C.accent, inactiveTrackColor = C.line), modifier = Modifier.semantics { contentDescription = "Position" })
+                // Red is for the main action and for faults, so the place in the clip is ink, like the switch.
+                thumb = { Box(Modifier.size(16.dp).background(C.text, CircleShape)) },
+                track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = ink, drawStopIndicator = null, thumbTrackGapSize = 0.dp) }, modifier = Modifier.semantics { contentDescription = "Position" })
             Text(clock(pos) + " / " + clock(dur), style = T.mono.copy(fontSize = 11.sp), color = C.text3)
         }
         TextAction("${speeds[speed].toString().removeSuffix(".0")}x", C.text) { speed = (speed + 1) % speeds.size; if (playing) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(speeds[speed]) } } }

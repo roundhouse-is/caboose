@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -46,7 +47,7 @@ fun MailCodeCard() {
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("CODE FROM ${c.fromDomain.ifBlank { "your mail" }}", style = T.label, color = C.text3, maxLines = 1)
+                Text("CODE FROM ${c.fromDomain.ifBlank { "your mail" }}", style = T.label, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.code, style = T.monoB.copy(fontSize = 24.sp, letterSpacing = 3.sp), color = C.text)
                 Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)), style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
             }

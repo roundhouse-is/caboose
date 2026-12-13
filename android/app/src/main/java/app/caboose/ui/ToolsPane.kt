@@ -32,11 +32,11 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
         ScreenBar("Permissions")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (autoMode) Panel(border = C.amber) { Text("Auto mode is on. Everything under Asks first runs without asking.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
-            listOf("auto" to "Runs alone", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
+            listOf("auto" to "Runs by itself", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
                 val names = audit[lv].orEmpty()
                 Stencil("$title · ${names.size}", modifier = Modifier.padding(top = 10.dp))
                 if (names.isEmpty()) Text("None", style = T.small, color = C.text3)
-                names.forEach { Text(ToolNames.plain(it), style = T.small, color = if (lv == "off") C.text3 else C.text) }
+                names.forEach { Text(ToolNames.full(it), style = T.small, color = if (lv == "off") C.text3 else C.text) }
             }
             if (unknown.isNotEmpty()) {
                 Stencil("Not known yet", modifier = Modifier.padding(top = 10.dp))
@@ -47,11 +47,11 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
 }
 
 /** What a level means, in the words of the list and the detail page. */
-fun levelWord(level: String) = when (level) { "auto" -> "Runs alone"; "ask" -> "Asks first"; else -> "Off" }
+fun levelWord(level: String) = when (level) { "auto" -> "Runs by itself"; "ask" -> "Asks first"; else -> "Off" }
 
 /** One built-in tool: what it may do, and its level. Beside the list when there is room, else a page of its own. */
 @Composable
-fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) -> Unit, onBack: () -> Unit) {
+fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) -> Unit, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
     val name = ToolNames.plain(t.label)
     val levels = listOf("auto", "ask", "off")
     Column(Modifier.fillMaxSize().background(C.bg)) {
@@ -60,6 +60,7 @@ fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) ->
             Segmented(levels.map(::levelWord), levelWord(level)) { w -> onLevel(levels.first { levelWord(it) == w }) }
             Text(when (level) { "auto" -> "The agent uses it without asking."; "ask" -> "The agent asks in the chat each time."; else -> "The agent does not know about it." }, style = T.small, color = C.text2)
             Text(when (t.risk) { "read" -> "It only reads."; "local" -> "It saves to this phone."; "phone" -> "It opens something on this phone."; else -> "It talks to another service." }, style = T.small, color = C.text2)
+            more()
             Stencil("What the agent is told", modifier = Modifier.padding(top = 14.dp))
             Text(t.label, style = T.mono, color = C.text3)
             Text(t.description, style = T.small, color = C.text2)

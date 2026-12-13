@@ -44,7 +44,7 @@ object Closing {
             append("I stopped before I had an answer.")
             if (ok.isNotEmpty()) append(" These steps ran: ").append(names(ok)).append('.')
             if (not.isNotEmpty()) append(" These did not: ").append(names(not)).append('.')
-            if (why.isNotBlank()) append(" The gateway said: ").append(why.trim().trimEnd('.')).append('.')
+            if (why.isNotBlank()) append(" The server said: ").append(why.trim().trimEnd('.')).append('.')
             append(" Ask me to go on.")
         }
     }

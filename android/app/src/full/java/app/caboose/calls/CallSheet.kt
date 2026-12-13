@@ -87,11 +87,11 @@ private fun Draft(p: CallPerson, app: CallApp, at: String, close: () -> Unit) {
                 busy = true; note = ""
                 scope.launch {
                     val w = CallPrompt.write(s, p.name, at)
-                    if (w != null) text = w else note = "No draft from your gateway. The short version is ready."
+                    if (w != null) text = w else note = "No draft from your server. The short version is ready."
                     busy = false
                 }
             }
-            Text(note.ifBlank { "Sends ${p.name}'s name and the time of the call to your gateway. Not the number." }, style = T.small, color = C.text3)
+            Text(note.ifBlank { "Sends ${p.name}'s name and the time of the call to your server. Not the number." }, style = T.small, color = C.text3)
         }
     }
     CallGroup("SEND WITH") {

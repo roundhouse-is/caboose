@@ -1,6 +1,8 @@
 package app.caboose.net
 
 import app.caboose.data.OAuthRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -9,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -93,7 +96,7 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         val init = """{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"caboose","version":"0.1"}}}"""
         val rq = Request.Builder().url(server).header("Accept", "application/json, text/event-stream")
             .post(init.toRequestBody("application/json".toMediaType())).build()
-        val challenge = call(rq).use { r ->
+        val challenge = call(rq).reading { r ->
             if (r.isSuccessful) return Probe.Open
             if (r.code == 401) WwwAuthenticate.parse(r.headers("WWW-Authenticate")) else Challenge(null, null)
         }
@@ -174,8 +177,8 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     private suspend fun fetchJson(url: String, server: HttpUrl): JsonObject? {
         val u = runCatching { url.toHttpUrl() }.getOrNull() ?: return null
         requireSecure(u, server)
-        return runCatching { call(Request.Builder().url(u).header("Accept", "application/json").get().build()).use { r ->
-            if (!r.isSuccessful) null else json.parseToJsonElement(r.body!!.string()).jsonObject
+        return runCatching { call(Request.Builder().url(u).header("Accept", "application/json").get().build()).reading { r ->
+            if (!r.isSuccessful) null else reply(r)
         } }.getOrNull()
     }
 
@@ -191,9 +194,9 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         }
         val rq = Request.Builder().url(endpoint).header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return call(rq).use { r ->
+        return call(rq).reading { r ->
             if (!r.isSuccessful) throw OAuthException("The server refused to register Caboose (${r.code}).")
-            val o = runCatching { json.parseToJsonElement(r.body!!.string()).jsonObject }.getOrNull()
+            val o = reply(r)
             val id = o?.str("client_id") ?: throw OAuthException("The server's registration reply had no client id.")
             Registered(id, o.str("client_secret").orEmpty())
         }
@@ -222,8 +225,8 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         f.add("client_id", v.clientId).add("resource", v.resource)
         if (v.clientSecret.isNotEmpty()) f.add("client_secret", v.clientSecret)
         val rq = Request.Builder().url(v.tokenEndpoint).header("Accept", "application/json").post(f.build()).build()
-        return call(rq).use { r ->
-            val o = runCatching { json.parseToJsonElement(r.body!!.string()).jsonObject }.getOrNull()
+        return call(rq).reading { r ->
+            val o = reply(r)
             if (!r.isSuccessful) {
                 val err = o?.str("error")
                 if (err == "invalid_grant" || err == "invalid_client") throw OAuthException("The sign-in is no longer valid.", OAuthException.Kind.InvalidGrant)
@@ -235,6 +238,9 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
             Tokens(access, o.str("refresh_token").orEmpty(), o["expires_in"]?.jsonPrimitive?.longOrNull ?: 0, o.str("scope").orEmpty())
         }
     }
+
+    /** The answer as an object, null when it is none. A screen calls this class from the main thread, where Android refuses to read from the network. */
+    private suspend fun reply(r: Response): JsonObject? = withContext(Dispatchers.IO) { runCatching { json.parseToJsonElement(r.body!!.string()).jsonObject }.getOrNull() }
 
     private suspend fun call(rq: Request) = try { http.newCall(rq).await() } catch (e: IOException) {
         throw OAuthException("Could not reach the sign-in service.", OAuthException.Kind.Network)

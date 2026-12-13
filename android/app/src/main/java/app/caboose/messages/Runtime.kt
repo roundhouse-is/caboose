@@ -21,12 +21,16 @@ import app.caboose.R
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.data.Prefs
+import app.caboose.BuildConfig
 import app.caboose.net.ChatEvent
+import app.caboose.net.Json
 import app.caboose.net.Rh
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import java.time.Instant
 import java.time.ZoneId
 
@@ -65,8 +69,14 @@ object Drafts {
     fun get(id: Int): Pending? = map[id]
     fun drop(id: Int) { map.remove(id) }
     fun all(): Collection<Pending> = map.values
+    /** Drafts that can still be sent from here, newest first. One that is counting down has its own notification. */
+    fun waiting(): List<Pending> = map.values.filter { it.draft.isNotBlank() && it.reply != null && it.window == null && it.verdict?.sensitive != true }.sortedByDescending { it.createdAt }
     fun byKey(key: String) = map.values.filter { it.key == key }
     /** True the first time a notification text is seen, so an updated re-post does not draft twice. */
+    /** What Caboose sent, as hashes, so that its line in the chat is not taken for an answer the user typed there. */
+    private val ours = HashSet<String>()
+    @Synchronized fun sending(key: String, text: String) { ours.add(key + Redact.hash(text)) }
+    @Synchronized fun wasOurs(key: String, text: String) = key + Redact.hash(text) in ours
     @Synchronized fun firstSight(tag: String, now: Long): Boolean = if (seen.containsKey(tag)) false else { seen[tag] = now; true }
     @Synchronized fun arrived(contactId: String, now: Long): List<Long> = arrivals.getOrPut(contactId) { ArrayDeque() }.also { it.addLast(now); while (it.size > 5) it.removeFirst() }.toList()
 }
@@ -91,7 +101,7 @@ object Drafter {
     suspend fun ask(s: app.caboose.data.Settings, p: Pending): Verdict = try {
         val sb = StringBuilder()
         withTimeout(45_000) {
-            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming), null, "messages", intent = "background", maxTokens = 400) { if (it is ChatEvent.Delta) sb.append(it.text) }
+            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming, p.contact.style), null, "messages", intent = "background", maxTokens = 400) { if (it is ChatEvent.Delta) sb.append(it.text) }
         }
         if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft in=${Redact.tag(p.incoming)} out=${Redact.tag(sb.toString())}")
         Prompt.parse(sb.toString()).let { if (Echo.of(p.incoming, it.draft)) it.copy(sensitive = true, draft = "") else it }
@@ -112,8 +122,12 @@ object MsgNotif {
     const val A_NOW = "app.caboose.msg.NOW"
     const val A_ANYWAY = "app.caboose.msg.ANYWAY"
     const val A_FIRE = "app.caboose.msg.FIRE"
+    const val A_ALLOW = "app.caboose.msg.ALLOW"
+    const val A_NOT_THEM = "app.caboose.msg.NOT_THEM"
     const val X_ID = "id"
     const val X_KEPT = "kept"
+    const val X_CONTACT = "contact"
+    const val X_KEY = "key"
     const val K_EDIT = "edit"
     const val EXPIRE_MS = 30 * 60_000L
     private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT
@@ -146,7 +160,7 @@ object MsgNotif {
 
     fun draft(ctx: Context, p: Pending, note: String = "") {
         val name = p.contact.name
-        val text = (if (note.isBlank()) "" else note + "\n") + (if (p.incoming.isBlank()) "" else "$name: ${p.incoming.take(300)}\n") + "Draft: ${p.draft}\nSource: ${p.app.name}. Needs your tap."
+        val text = (if (note.isBlank()) "" else note + "\n") + (if (p.incoming.isBlank()) "" else "$name: ${p.incoming.take(300)}\n") + "Draft: ${p.draft}\n${Say.app(p.app)}. Not sent until you press Send."
         val edit = NotificationCompat.Action.Builder(0, "Edit", act(ctx, A_EDIT, p, mutable = true))
             .addRemoteInput(androidx.core.app.RemoteInput.Builder(K_EDIT).setLabel("Edit and send").build()).setAllowGeneratedReplies(false).build()
         val b = base(ctx, CH_DRAFT, "Reply to $name", text, "Draft ready", p)
@@ -155,15 +169,15 @@ object MsgNotif {
         post(ctx, p, b)
     }
 
-    fun needsYou(ctx: Context, p: Pending, why: String) {
+    fun needsYou(ctx: Context, p: Pending, why: String, anyway: Boolean = true) {
         val b = base(ctx, CH_NEEDS, "Needs you: ${p.contact.name}", why, "Needs you", p)
-            .addAction(0, "Open chat", OpenChatActivity.pending(ctx, p.id * 10 + 9, p.app, p.open)).addAction(0, "Draft anyway", act(ctx, A_ANYWAY, p)).addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
+            .addAction(0, "Open chat", OpenChatActivity.pending(ctx, p.id * 10 + 9, p.app, p.open)).apply { if (anyway) addAction(0, "Draft anyway", act(ctx, A_ANYWAY, p)) }.addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
             .setTimeoutAfter(EXPIRE_MS)
         post(ctx, p, b)
     }
 
     fun tellMe(ctx: Context, p: Pending) {
-        post(ctx, p, base(ctx, CH_SUMMARY, "${p.contact.name} wrote", "A message from ${p.contact.name} in ${p.app.name} matched your rule.", "New message", p)
+        post(ctx, p, base(ctx, CH_SUMMARY, "${p.contact.name} wrote", "They wrote in ${Say.app(p.app)}.", "New message", p)
             .addAction(0, "Dismiss", act(ctx, A_DISMISS, p)).setTimeoutAfter(EXPIRE_MS))
     }
 
@@ -181,6 +195,31 @@ object MsgNotif {
 
     /** A send that did not happen. It stays up as long as a draft does, and holds the words. */
     fun notSent(ctx: Context, p: Pending, why: String) = post(ctx, p, base(ctx, CH_DRAFT, "Not sent to ${p.contact.name}", why, "Not sent", p).setTimeoutAfter(EXPIRE_MS))
+
+    /** The same as the button in the notification. [text] is what the user typed, for [A_EDIT]. */
+    fun press(ctx: Context, p: Pending, action: String, text: String = "") {
+        val i = Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, p.id)
+        if (action == A_EDIT) RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(K_EDIT).build()), i, Bundle().apply { putCharSequence(K_EDIT, text) })
+        ctx.sendBroadcast(i)
+    }
+
+    /** Asked for by the user on the Add page: the next person who writes can be added from here. The message itself is not shown or kept. */
+    fun offer(ctx: Context, w: Writer, id: Int) {
+        if (!app.caboose.work.Notif.canPost(ctx)) return
+        val c = Json.encodeToString(w.contact())
+        fun pi(action: String) = PendingIntent.getBroadcast(ctx, id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, id).putExtra(X_CONTACT, c).putExtra(X_KEY, w.key), FLAGS or PendingIntent.FLAG_IMMUTABLE)
+        val pub = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose").setContentText("Someone new wrote").build()
+        val b = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Add ${w.name} to Reply help?").setContentText("${Say.app(w.app)}${if (w.group) " group. Groups get no drafts." else ". Caboose then drafts replies. You send them."}")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(openLog(ctx, id)).setTimeoutAfter(EXPIRE_MS)
+            // Adding someone lets their messages be read, so a locked phone asks for the owner first.
+            .addAction(NotificationCompat.Action.Builder(0, "Add", pi(A_ALLOW)).setAuthenticationRequired(true).build()).addAction(0, "Not now", pi(A_NOT_THEM))
+        try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
+    }
+
+    fun added(ctx: Context, id: Int, c: Contact) {
+        val b = NotificationCompat.Builder(ctx, CH_NEEDS).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("${c.name} is added").setContentText("Caboose reads their messages from now on.").setContentIntent(openLog(ctx, id)).setOnlyAlertOnce(true).setTimeoutAfter(5_000)
+        if (app.caboose.work.Notif.canPost(ctx)) try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
+    }
 
     fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
 
@@ -210,18 +249,28 @@ class MessageListener : NotificationListenerService() {
         // A mail app posted: wake one mail sync. Only the package name is read here.
         app.caboose.mail.MailWatch.wake(this, sbn.packageName)
         app.caboose.calls.CallLane.posted(this, sbn)
+        take(sbn)
+    }
+
+    private fun take(sbn: StatusBarNotification) {
         val st = store.state()
         if (!st.on || !st.consented || sbn.packageName == packageName) return
         val now = System.currentTimeMillis()
         val app = Apps.of(sbn.packageName) ?: return
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (Hidden.of(this, sbn)) { hidden(sbn, app, st, now); return }
         val parsed = parse(n) ?: return
+        if (parsed.own) { if (!Drafts.wasOurs(sbn.key, parsed.text)) answered(sbn.key); return }
         val c = Matcher.find(st.contacts, app, parsed.name, parsed.conv)
-        if (c == null) { store.countIgnored(now); return }
+        if (c == null) {
+            store.countIgnored(now)
+            if (st.askUntil > now && asked.add(Redact.hash(Names.plain(parsed.name) + app))) { MsgNotif.channels(this); MsgNotif.offer(this, writer(sbn, app, parsed), Drafts.nextId()) }
+            return
+        }
         if (!Drafts.firstSight(sbn.key + Redact.hash(parsed.text), now)) return
         if (st.pausedUntil > now) return
-        if (c.convId.isBlank() && parsed.conv.isNotBlank()) store.update { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(convId = parsed.conv) else it }) }
+        if (c.conv(app).isBlank() && parsed.conv.isNotBlank()) store.update { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.bind(app, parsed.conv) else it }) }
         MsgNotif.channels(this)
         store.add(LogEntry(now, c.name, app, Event.Read))
         val reply = replyOf(n)
@@ -229,6 +278,20 @@ class MessageListener : NotificationListenerService() {
         Drafts.put(p)
         val action = if (parsed.group) null else Rules.action(c, st.rules, parsed.text)
         scope.launch { arrived(p, action) }
+    }
+
+    /** Android kept the name and the text back. The conversation id says who it was, if that person wrote before. */
+    private fun hidden(sbn: StatusBarNotification, app: MsgApp, st: MsgState, now: Long) {
+        val n = sbn.notification
+        if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "hidden by the system, app=$app id=${n.shortcutId != null} open=${n.contentIntent != null}")
+        if (!Hidden.fresh(n.`when`, now) || !Drafts.firstSight(sbn.key + "hidden" + n.`when`, now)) return
+        val c = Matcher.byConversation(st.contacts, app, n.shortcutId.orEmpty()) ?: run { store.countHidden(now); return }
+        if (st.pausedUntil > now) return
+        MsgNotif.channels(this)
+        val p = Pending(Drafts.nextId(), c, app, sbn.key, null, n.contentIntent, "", "", null, now)
+        Drafts.put(p)
+        MsgNotif.needsYou(this, p, "They wrote in ${Say.app(app)}. Android hides this message from other apps, as it does with codes. Open the chat to read it.", anyway = false)
+        store.add(LogEntry(now, c.name, app, Event.NeedsYou, note = "hidden by Android"))
     }
 
     /** The model is asked before anything is drafted. Where nothing would be drafted, only a clear yes is worth telling the user. */
@@ -240,7 +303,7 @@ class MessageListener : NotificationListenerService() {
         when {
             j.private == Private.Yes -> needs(p, if (j.by == By.Words && Sniff.injection(p.incoming)) "Tries to give orders. Caboose will not draft this." else "Looks sensitive. Caboose will not draft this.", by)
             action == null -> Drafts.drop(p.id)
-            action == RuleAction.TellMe -> { MsgNotif.tellMe(this, p); store.add(LogEntry(now, p.contact.name, p.app, Event.NeedsYou, note = "rule")) }
+            action == RuleAction.TellMe -> { MsgNotif.tellMe(this, p); store.add(LogEntry(now, p.contact.name, p.app, Event.NeedsYou, note = "your rule")) }
             j.private == Private.Unsure -> needs(p, "May be sensitive. Caboose will not draft this.", by)
             else -> work(p, j.mayAutoSend)
         }
@@ -263,7 +326,20 @@ class MessageListener : NotificationListenerService() {
         }
     }
 
-    private class Parsed(val name: String, val conv: String, val text: String, val group: Boolean)
+    /** The user replied in the app, so a draft for that conversation has nothing left to answer. */
+    private fun answered(key: String) = Drafts.byKey(key).forEach { p ->
+        p.window?.cancel(); MsgNotif.unalarm(this, p); MsgNotif.cancel(this, p.id); Drafts.drop(p.id)
+        store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Cancelled, note = "answered in the app"))
+    }
+
+    private fun writer(sbn: StatusBarNotification, app: MsgApp, p: Parsed) = Writer(p.name, app, p.group, p.conv, sbn.key, sbn.notification.`when`.takeIf { it > 0 } ?: sbn.postTime)
+
+    private fun inShade(): List<Writer> = activeNotifications.orEmpty().mapNotNull { sbn ->
+        val app = Apps.of(sbn.packageName) ?: return@mapNotNull null
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 || Hidden.of(this, sbn)) null else parse(sbn.notification)?.let { writer(sbn, app, it) }
+    }
+
+    private class Parsed(val name: String, val conv: String, val text: String, val group: Boolean, val own: Boolean)
 
     private fun parse(n: Notification): Parsed? {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
@@ -271,9 +347,11 @@ class MessageListener : NotificationListenerService() {
         val text = (last?.text ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         if (text.isBlank()) return null
         val group = style?.isGroupConversation == true
-        val name = (if (group) style?.conversationTitle?.toString() else last?.person?.name?.toString())
+        // After a reply the app posts the notification again with the user's own line at its end.
+        val own = last != null && Names.own(last.person?.name?.toString(), last.person?.key, style.user.name?.toString(), style.user.key)
+        val name = (if (group) style?.conversationTitle?.toString() else last?.person?.name?.toString()?.takeIf { !own })
             ?: n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return null
-        return Parsed(name, n.shortcutId.orEmpty(), text, group)
+        return Parsed(name, n.shortcutId.orEmpty(), text, group, own)
     }
 
     private fun needs(p: Pending, why: String, layer: String) {
@@ -294,7 +372,7 @@ class MessageListener : NotificationListenerService() {
         val shown = Pending(p.id, c, p.app, p.key, p.reply, p.open, p.incoming, verdict?.draft.orEmpty(), verdict, p.createdAt, judged)
         Drafts.put(shown)
         when {
-            d == Decision.SendAfterUndo && startUndo(shown, now) -> {}
+            d == Decision.SendAfterUndo && Cover.judge(s, c.auto.instruction, p.incoming) && startUndo(shown, now) -> {}
             verdict?.ok != true -> { store.add(LogEntry(now, c.name, p.app, Event.Fault, note = "no draft")); MsgNotif.needsYou(this, shown, "Could not draft this one. Open the chat.") }
             verdict.sensitive -> needs(shown, "Looks sensitive. Caboose will not draft this.", "gateway")
             d == Decision.Notify || shown.draft.isBlank() -> { MsgNotif.tellMe(this, shown); store.add(LogEntry(now, c.name, p.app, Event.Read, note = "no reply needed", layer = "gateway")) }
@@ -319,6 +397,16 @@ class MessageListener : NotificationListenerService() {
 
     companion object {
         private val connected = MutableStateFlow<MessageListener?>(null)
+        /** Who was offered already, as hashes and only while the process lives. */
+        private val asked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+        /** Who has a message in the shade now. Null when the system has not connected Caboose. */
+        suspend fun writers(): List<Writer>? = try { withTimeoutOrNull(5_000) { connected.filterNotNull().first() }?.inShade() } catch (_: SecurityException) { null }
+
+        /** Takes a message that is still in the shade as if it had just come, for a person added a moment ago. */
+        suspend fun again(key: String): Boolean = try {
+            withTimeoutOrNull(5_000) { connected.filterNotNull().first() }?.let { l -> l.getActiveNotifications(arrayOf(key))?.firstOrNull()?.let { l.take(it); true } } ?: false
+        } catch (_: SecurityException) { false }
 
         /** The notification a draft answers. In a new process the system takes a moment to connect the listener again. */
         suspend fun look(key: String): Look = try {
@@ -335,6 +423,8 @@ class MessageListener : NotificationListenerService() {
 class MessageActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val id = i.getIntExtra(MsgNotif.X_ID, -1)
+        if (i.action == MsgNotif.A_NOT_THEM) { MsgNotif.cancel(ctx, id); return }
+        if (i.action == MsgNotif.A_ALLOW) { allow(ctx, i, id); return }
         val live = Drafts.get(id)
         if (live != null && i.action != MsgNotif.A_ANYWAY) { act(ctx, i, live); return }
         // No draft in memory: the process ended since it was made. A tap still counts, so the button brings what it needs.
@@ -351,6 +441,14 @@ class MessageActionReceiver : BroadcastReceiver() {
                 }
             } finally { pr.finish() }
         }
+    }
+
+    private fun allow(ctx: Context, i: Intent, id: Int) {
+        val c = i.getStringExtra(MsgNotif.X_CONTACT)?.let { runCatching { Json.decodeFromString<Contact>(it) }.getOrNull() } ?: run { MsgNotif.cancel(ctx, id); return }
+        MsgStore.get(ctx).update { it.copy(contacts = Writers.add(it.contacts, c), askUntil = 0) }
+        MsgNotif.added(ctx, id, c)
+        val pr = goAsync()
+        CoroutineScope(Dispatchers.Default).launch { try { MessageListener.again(i.getStringExtra(MsgNotif.X_KEY).orEmpty()) } finally { pr.finish() } }
     }
 
     /** "Draft anyway". Drafts only. It never sends. */
@@ -371,10 +469,10 @@ class MessageActionReceiver : BroadcastReceiver() {
     private fun act(ctx: Context, i: Intent, p: Pending) {
         val store = MsgStore.get(ctx)
         val now = System.currentTimeMillis()
-        val out = Outbox { text -> p.reply?.let { Replier.fire(it, text, ctx) } ?: false }
+        val out = Outbox { text -> Drafts.sending(p.key, text); p.reply?.let { Replier.fire(it, text, ctx) } ?: false }
         fun sent(text: String, by: Event) {
             if (out.send(text, Consent.UserTap, now)) { store.add(LogEntry(now, p.contact.name, p.app, by)); MsgNotif.receipt(ctx, p, "Sent to ${p.contact.name}", "Sent."); Drafts.drop(p.id) }
-            else { Replier.copy(ctx, text); store.add(LogEntry(now, p.contact.name, p.app, Event.Expired, note = "reply gone, draft copied")); MsgNotif.notSent(ctx, p, Restart.notSent(p.contact.name, p.app.name, text)) }
+            else { Replier.copy(ctx, text); store.add(LogEntry(now, p.contact.name, p.app, Event.Expired, note = "reply gone, draft copied")); MsgNotif.notSent(ctx, p, Restart.notSent(p.contact.name, if (p.app == MsgApp.Sms) "your messages app" else Say.app(p.app), text)) }
         }
         when (i.action) {
             MsgNotif.A_SEND -> sent(p.draft, Event.SentByYou)

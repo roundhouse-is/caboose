@@ -208,7 +208,7 @@ fun LookUi.Sheet() {
     ModalBottomSheet(onDismissRequest = { decline() }, containerColor = Coal950, contentColor = Paper) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("SHOW CABOOSE WHAT YOU SEE", style = T.display(26), color = Paper)
-            Text("The camera shows a preview on this phone. A frame is sent to your gateway only when you tap Look, or with each turn if you turn that on. Frames are not sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)
+            Text("The camera shows a preview on this phone. A frame is sent to your server only when you tap Look, or with each turn if you turn that on. Frames are not sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(Paper).clickable(role = Role.Button) { accept() }, contentAlignment = Alignment.Center) {
                 Text("Turn on camera", style = T.label, color = Coal950)
             }

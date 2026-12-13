@@ -142,8 +142,8 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
             Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (open) "Hide the call" else "Show the call") { open = !open }
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }) {
                 Text(ToolNames.plain(s.name), style = T.bold, color = C.text)
-                if (ToolNames.known(s.name)) Text(s.name, style = T.mono, color = C.text3)
-                Text(listOfNotNull(word, if (s.ms > 0) "${s.ms} ms" else null, s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                if (ToolNames.plain(s.name) != s.name) Text(s.name, style = T.mono, color = C.text3)
+                Text(listOfNotNull(word, took(s.ms), s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!open && s.result.isNotBlank()) Text(s.result, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -210,7 +210,7 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>) {
 }
 
 /** Null when the file is gone or lies outside the folders the app shares from. */
-private fun uriOf(ctx: Context, path: String) = runCatching { File(path).takeIf { it.exists() }?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } }.getOrNull()
+internal fun uriOf(ctx: Context, path: String) = runCatching { File(path).takeIf { it.exists() }?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } }.getOrNull()
 
 private fun share(ctx: Context, f: PanelLogic.ChatFile) {
     val send = Intent(Intent.ACTION_SEND)

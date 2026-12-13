@@ -22,9 +22,10 @@ data class RestoreReport(val chats: Int, val memories: Int, val automations: Int
  * What a backup cannot hold, said plainly. Keys of model servers and Android permissions never travel in a file.
  * [servers]: how many MCP servers came back with neither a key from the file nor one already on this phone.
  */
-fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false): List<String> = buildList {
+fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false, searchKey: String = ""): List<String> = buildList {
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
     add(if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
+    if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
     if (servers > 0) add("MCP server sign-ins, and keys when the backup was not encrypted. Servers without a key: $servers. If one shows SIGN IN, sign in again or enter its key.")
     if (!mediaIncluded && hasImages) add("Generated images and files. This backup was made without them.")
 }
@@ -75,6 +76,7 @@ object Backup {
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
                 chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
+                searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url },
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
@@ -117,11 +119,13 @@ object Backup {
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice,
-                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm)
+                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm,
+                searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins))
         }
         val hdr = BackupCodec.parseHeader(bytes)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
-            notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey }))
+            notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
+                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() }?.label.orEmpty() }))
     }
 
     /** Writes into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */

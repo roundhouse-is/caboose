@@ -161,7 +161,7 @@ object RemindAt {
 }
 
 enum class CallsLabel(val word: String) {
-    Off("OFF"), NeedsAccess("NEEDS ACCESS"), PickPeople("PICK PEOPLE"), Paused("PAUSED"), Fault("FAULT"), NotConfirmed("NOT CONFIRMED"), Watching("WATCHING");
+    Off("Off"), NeedsAccess("Needs access"), PickPeople("No one added"), Paused("Paused"), Fault("Cannot read calls"), NotConfirmed("Not tried yet"), Watching("On");
 
     companion object {
         const val FAULT_AFTER = 3
@@ -181,16 +181,23 @@ enum class CallsLabel(val word: String) {
 
 object CallsCopy {
     fun state(l: CallsLabel, watched: Int, until: String): String = when (l) {
-        CallsLabel.Off -> "Caboose is not looking at calls."
-        CallsLabel.NeedsAccess -> "Notification access is off. Missed calls are not noticed."
-        CallsLabel.PickPeople -> "Nobody is picked. Caboose ignores every call."
-        CallsLabel.Paused -> "Paused until $until."
-        CallsLabel.Fault -> "Your phone app's notices cannot be read. Missed calls are not noticed."
-        CallsLabel.NotConfirmed -> "Set up for ${people(watched)}. No missed call has been recognised on this phone yet, so this may not work."
-        CallsLabel.Watching -> "Watching for ${people(watched)}."
+        CallsLabel.Off -> "Off. Caboose is not looking at calls."
+        CallsLabel.NeedsAccess -> "Caboose has no access to notifications, so it does not notice calls."
+        CallsLabel.PickPeople -> "On, but no one is added yet. Caboose ignores every call."
+        CallsLabel.Paused -> "Paused until $until. No cards."
+        CallsLabel.Fault -> "Caboose cannot read the notices of your phone app, so it does not notice calls."
+        CallsLabel.NotConfirmed -> "On for ${people(watched)}. No missed call has been seen on this phone yet, so it is not certain that this works here."
+        CallsLabel.Watching -> "On for ${people(watched)}. Everyone else is ignored."
     }
     private fun people(n: Int) = if (n == 1) "1 person" else "$n people"
 
+    /** Why no card came so far, or that one did. [hiddenToday] calls were missed calls whose caller Android kept back. */
+    fun proof(seen: Boolean, matched: Boolean, hiddenToday: Int): String? = when {
+        !seen || matched -> null
+        hiddenToday > 0 -> null
+        else -> "None of them was from someone on your list."
+    }
+
     fun evidence(app: String, lastSeen: String?) =
-        if (lastSeen == null) "$app: no missed call recognised yet." else "$app: last missed call recognised $lastSeen."
+        if (lastSeen == null) "$app: no missed call seen yet." else "$app: last missed call seen $lastSeen."
 }

@@ -10,7 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.atomic.AtomicInteger
 
-data class McpTool(val name: String, val description: String, val schema: JsonObject, val readOnly: Boolean = false, val destructive: Boolean = false)
+data class McpTool(val name: String, val description: String, val schema: JsonObject, val readOnly: Boolean = false, val destructive: Boolean = false, val title: String = "")
 
 /** Minimal MCP client over Streamable HTTP (JSON or SSE replies). */
 class McpClient(
@@ -122,6 +122,7 @@ class McpClient(
                 o["inputSchema"]?.jsonObject ?: buildJsonObject { put("type", "object") },
                 readOnly = o["annotations"]?.jsonObject?.get("readOnlyHint")?.jsonPrimitive?.booleanOrNull == true,
                 destructive = o["annotations"]?.jsonObject?.get("destructiveHint")?.jsonPrimitive?.booleanOrNull == true,
+                title = listOf(o["title"], (o["annotations"] as? JsonObject)?.get("title")).firstNotNullOfOrNull { t -> (t as? JsonPrimitive)?.contentOrNull?.ifBlank { null } }.orEmpty(),
             )
         }
     }

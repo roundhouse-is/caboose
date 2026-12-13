@@ -13,6 +13,7 @@ private val core = mapOf(
 private val intents = listOf(
     "image_generate" to Regex("\\b(draw|drawing|image|picture|illustrat|render|logo|sketch|paint|wallpaper)", RegexOption.IGNORE_CASE),
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
+    "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
     "alarm_set" to Regex("\\b(alarm|wake me|wake up)", RegexOption.IGNORE_CASE),
     "timer_set" to Regex("\\b(timer|countdown|in \\d+ ?(min|sec|hour))", RegexOption.IGNORE_CASE),
     "message_draft" to Regex("\\b(text|sms|message|whatsapp|tell (him|her|them|\\w+) )", RegexOption.IGNORE_CASE),

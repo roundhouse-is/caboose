@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -33,14 +34,26 @@ import kotlinx.coroutines.launch
 
 private const val RECHECK_MS = 15_000L
 
+/** Looks again for each server in use that is away, now and until it answers. */
+private suspend fun AppVm.recheckAway() {
+    recheck()
+    GatewayLink.all.map { l -> l.values.any { it.link == Link.Down } }.distinctUntilChanged().collectLatest { while (it) { delay(RECHECK_MS); recheck() } }
+}
+
+/** The same for a screen that shows how the servers are. */
+@Composable
+fun RecheckAway(app: AppVm) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(app, owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.recheckAway() } }
+}
+
 /** Runs while the chat is on screen: looks again for each server in use that is away, and sends what waits once it answers. */
 @Composable
 fun QueueRunner(vm: ChatVm, app: AppVm) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(vm, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            app.recheck()
-            launch { GatewayLink.all.map { l -> l.values.any { it.link == Link.Down } }.distinctUntilChanged().collectLatest { while (it) { delay(RECHECK_MS); app.recheck() } } }
+            launch { app.recheckAway() }
             vm.runQueue()
         }
     }
@@ -55,7 +68,7 @@ fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String
         Lamp(C.amber)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(b.text, style = T.small, color = C.text)
-            if (offline && server.isBlank() && note.isNotBlank()) Text(note, style = T.small, color = C.text2, maxLines = 2)
+            if (offline && server.isBlank()) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
         if (offline) TextAction("Retry now", onClick = onRetry)

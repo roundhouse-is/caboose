@@ -59,4 +59,11 @@ class RunToolsTest {
         assertFalse("web_search" in n); assertFalse("ui_show" in n); assertTrue("alarm_set" in n)
         assertFalse("image_generate" in RunTools.available(all, Caps(image = false), level).map { it.name })
     }
+
+    @Test fun aDraftThatSearchesMayAlsoReadThePagesItFinds() {
+        val all = setOf("web_search", "web_fetch", "alarm_set")
+        assertEquals(setOf("web_search", "web_fetch"), RunTools.drafted(listOf("web_search", "made_up"), all))
+        assertEquals("nothing else is added", setOf("alarm_set"), RunTools.drafted(listOf("alarm_set"), all))
+        assertEquals("and never a tool that is off", setOf("web_search"), RunTools.drafted(listOf("web_search"), all - "web_fetch"))
+    }
 }

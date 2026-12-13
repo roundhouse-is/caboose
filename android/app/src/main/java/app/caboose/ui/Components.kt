@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
@@ -38,8 +39,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.StrokeCap
@@ -103,14 +110,14 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 @Composable fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 52.dp).clip(PillShape).background(if (enabled) C.accent else C.line)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3)
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center)
     }
 }
 
 @Composable fun OutlineButton(text: String, modifier: Modifier = Modifier, color: Color = C.text, enabled: Boolean = true, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, if (enabled) color else C.line, PillShape)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3)
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3, textAlign = TextAlign.Center)
     }
 }
 
@@ -181,12 +188,17 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     }
 }
 
-@Composable fun ScreenBar(title: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+/** [fit]: the title is set smaller before it is cut, for a few fixed words beside several buttons. */
+@Composable fun ScreenBar(title: String, modifier: Modifier = Modifier, fit: Boolean = false, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().background(C.bg).statusBarsPadding()) {
         // A bar with no buttons is as tall as one with, so the bars of two panes line up.
         Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = if (leading != null) 4.dp else 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             leading?.invoke()
-            Display(title, 30, modifier = Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp), maxLines = 1)
+            BoxWithConstraints(Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp, end = 12.dp)) {
+                val measurer = rememberTextMeasurer()
+                val size = if (!fit) 30 else (30 downTo 14 step 2).firstOrNull { measurer.measure(title.uppercase(), T.display(it), maxLines = 1, softWrap = false).size.width <= constraints.maxWidth } ?: 14
+                Display(title, size, maxLines = 1)
+            }
             actions()
         }
         Rule(thick = true)
@@ -196,6 +208,14 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 @Composable fun IconBtn(icon: ImageVector, label: String, tint: Color = C.text, onClick: () -> Unit) =
     Box(Modifier.size(48.dp).clip(CircleShape).focusRing(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(24.dp))
+    }
+
+/** An [IconBtn] that stays on, filled like a chosen [Chip]. */
+@Composable fun IconToggle(icon: ImageVector, label: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Box(Modifier.size(48.dp).clip(CircleShape).focusRing(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) C.text else Color.Transparent), contentAlignment = Alignment.Center) {
+            Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) C.bg else C.text), modifier = Modifier.size(24.dp))
+        }
     }
 
 /** An [IconBtn] with a second action on long press, also offered to screen readers under [longLabel]. */
@@ -212,7 +232,7 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     val shape = if (lines == 1) PillShape else RoundedCornerShape(20.dp)
     // 40dp to look at, 48dp to touch.
     Box(modifier.heightIn(min = 48.dp).clip(shape).semantics { selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.heightIn(min = 40.dp).clip(shape).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.line, shape).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(vertical = 4.dp).heightIn(min = 40.dp).clip(shape).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.line, shape).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) C.bg else C.text, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -242,70 +262,68 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
 
 @Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text) {
     val blocks = remember(text) { parseBlocks(text) }
+    var opening by remember { mutableStateOf<String?>(null) }
+    val link = C.accentText
+    @Composable fun line(t: String) = remember(t, link) { inline(t, link) { opening = it } }
+    opening?.let { OpenLink(it) { opening = null } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { b ->
             when (b) {
                 is Block.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.surface2).horizontalScroll(rememberScrollState()).padding(12.dp)) {
                     Text(b.text, style = T.mono.copy(fontSize = 12.5.sp), color = C.text)
                 }
-                is Block.Heading -> Text(inline(b.text, color), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
-                is Block.Bullet -> Row {
+                is Block.Heading -> Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
+                is Block.Bullet -> Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
                     Text(b.marker, style = T.body, color = C.text3, modifier = Modifier.width(22.dp))
-                    Text(inline(b.text, color), style = T.body, color = color, modifier = Modifier.weight(1f))
+                    Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
-                is Block.Para -> Text(inline(b.text, color), style = T.body, color = color)
+                is Block.Quote -> {
+                    val bar = C.line
+                    Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp))
+                }
+                is Block.Table -> TableBlock(b) { line(it) }
+                Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
+                is Block.Para -> Text(line(b.text), style = T.body, color = color)
             }
         }
     }
 }
 
-private sealed interface Block {
-    data class Code(val text: String) : Block
-    data class Heading(val level: Int, val text: String) : Block
-    data class Bullet(val marker: String, val text: String) : Block
-    data class Para(val text: String) : Block
+/** Columns are as wide as their longest text, within limits. What does not fit the screen scrolls sideways. */
+@Composable private fun TableBlock(t: Block.Table, line: @Composable (String) -> AnnotatedString) {
+    val widths = remember(t) { t.cols.indices.map { i -> ((t.rows.map { it[i] } + t.cols[i]).maxOf { c -> c.lines().maxOf { l -> parseInline(l).sumOf { it.text.length } } } * 8 + 22).coerceIn(48, 190) } }
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    Column(Modifier.horizontalScroll(rememberScrollState())) {
+        @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp)) {
+            cells.forEachIndexed { i, c ->
+                Text(line(c), style = if (head) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, textAlign = if (i in t.end) TextAlign.End else TextAlign.Start,
+                    modifier = Modifier.width((widths[i] * scale).dp).padding(end = if (i < cells.lastIndex) 14.dp else 0.dp))
+            }
+        }
+        val full = (widths.sum() * scale).dp
+        row(t.cols, true)
+        Box(Modifier.width(full).height(2.dp).background(C.text))
+        t.rows.forEachIndexed { i, r -> row(r, false); if (i < t.rows.lastIndex) Box(Modifier.width(full).height(1.dp).background(C.line)) }
+    }
 }
 
-private fun parseBlocks(src: String): List<Block> {
-    val out = mutableListOf<Block>()
-    val lines = src.replace("\r", "").split("\n")
-    var i = 0
-    val para = StringBuilder()
-    fun flush() { if (para.isNotBlank()) out += Block.Para(para.toString().trim()); para.clear() }
-    while (i < lines.size) {
-        val l = lines[i]
-        when {
-            l.trimStart().startsWith("```") -> {
-                flush(); val code = StringBuilder(); i++
-                while (i < lines.size && !lines[i].trimStart().startsWith("```")) { code.appendLine(lines[i]); i++ }
-                out += Block.Code(code.toString().trimEnd())
-            }
-            Regex("^#{1,3} ").containsMatchIn(l) -> { flush(); out += Block.Heading(l.takeWhile { it == '#' }.length, l.trimStart('#').trim()) }
-            Regex("^\\s*[-*] ").containsMatchIn(l) -> { flush(); out += Block.Bullet("•", l.replaceFirst(Regex("^\\s*[-*] "), "")) }
-            Regex("^\\s*\\d+[.)] ").containsMatchIn(l) -> { flush(); val n = Regex("\\d+").find(l)!!.value; out += Block.Bullet("$n.", l.replaceFirst(Regex("^\\s*\\d+[.)] "), "")) }
-            l.isBlank() -> flush()
-            else -> { if (para.isNotEmpty()) para.append('\n'); para.append(l) }
-        }
-        i++
+/** [link] styles a tappable address; [onLink] gets the whole of it. */
+private fun inline(s: String, link: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    parseInline(s).forEach { r ->
+        val style = SpanStyle(fontWeight = if (r.bold) FontWeight.Bold else null, fontStyle = if (r.italic) FontStyle.Italic else null,
+            fontFamily = if (r.code) Mono else null, fontSize = if (r.code) 14.sp else TextUnit.Unspecified, background = if (r.code) Color(0x22888880) else Color.Unspecified)
+        val url = r.url
+        if (url == null) withStyle(style) { append(r.text) }
+        else withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline))) { onLink(url) }) { withStyle(style) { append(r.text) } }
     }
-    flush()
-    return out
 }
 
-private fun inline(s: String, base: Color): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    while (i < s.length) {
-        when {
-            s.startsWith("**", i) && s.indexOf("**", i + 2) > 0 -> {
-                val e = s.indexOf("**", i + 2); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(s.substring(i + 2, e)) }; i = e + 2
-            }
-            s[i] == '`' && s.indexOf('`', i + 1) > 0 -> {
-                val e = s.indexOf('`', i + 1); withStyle(SpanStyle(fontFamily = Mono, fontSize = 14.sp, background = Color(0x22888880))) { append(s.substring(i + 1, e)) }; i = e + 1
-            }
-            s[i] == '*' && i + 1 < s.length && s[i + 1] != ' ' && s.indexOf('*', i + 1) > 0 && !s.startsWith("**", i) -> {
-                val e = s.indexOf('*', i + 1); withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(s.substring(i + 1, e)) }; i = e + 1
-            }
-            else -> { append(s[i]); i++ }
-        }
-    }
+/** A link is never followed on sight: this shows the whole address first. */
+@Composable internal fun OpenLink(url: String, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDone, containerColor = C.bg,
+        title = { Text("Open ${shownUrl(url).substringBefore('/')} in your browser?", style = T.bold, color = C.text) },
+        text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(url, style = T.mono, color = C.text) } },
+        confirmButton = { TextAction("Open") { onDone(); runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
+        dismissButton = { TextAction("Cancel", C.text, onClick = onDone) })
 }

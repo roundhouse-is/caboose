@@ -10,6 +10,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import app.caboose.agent.Answer
+import app.caboose.agent.Gates
 import app.caboose.data.Prefs
 import app.caboose.net.RhException
 import app.caboose.surfaces.Approvals
@@ -113,6 +114,7 @@ object Browser {
         update { it.stop() }
         stopSignal.complete(Unit)
         pending?.complete("no")
+        Gates.stop(owner)
     }
 
     fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; update { it.touched() } } }

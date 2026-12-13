@@ -86,8 +86,9 @@ object WidgetSync {
             val o = mgr.getAppWidgetOptions(id)
             val locked = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
             val model = WidgetLogic.build(signedIn, live, locked, list, ZonedDateTime.now())
-            val fit = WidgetLogic.fit(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120), fontScale)
-            mgr.updateAppWidget(id, views(ctx, model, fit))
+            // Android gives two heights: the lower is for landscape, the higher for portrait.
+            fun at(key: String) = views(ctx, model, WidgetLogic.fit(o.getInt(key, 0).takeIf { it > 0 } ?: 130, fontScale))
+            mgr.updateAppWidget(id, RemoteViews(at(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), at(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
         }
     }
 
@@ -101,6 +102,10 @@ object WidgetSync {
 
     internal fun views(ctx: Context, m: WidgetModel, fit: WidgetFit): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_caboose).apply {
         val top = fit.showTop && m.kind != WidgetKind.SIGNED_OUT
+        fun px(dp: Int) = (dp * ctx.resources.displayMetrics.density).toInt()
+        // The corners are round, so the sides keep some room also where there is none above and below.
+        setViewPadding(R.id.w_root, px(maxOf(fit.padding, 8)), px(fit.padding), px(maxOf(fit.padding, 8)), px(fit.padding))
+        setViewVisibility(R.id.w_line, vis(fit.showTop))
         setViewVisibility(R.id.w_top, vis(top))
         setViewVisibility(R.id.w_signed_out, vis(fit.showTop && m.kind == WidgetKind.SIGNED_OUT))
         setTextViewText(R.id.w_label, m.label)

@@ -130,6 +130,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val memFault = s.memOn && ConnectionsLogic.memLine(mem).first == LampTone.Red
             Section("Nowledge Mem", if (!s.memOn) "Off" else if (memFault) "Not working" else "On", alert = memFault) { MemSection(app.prefs, s) }
 
+            Section("Web search", searchState(s)) { SearchSettings(app.prefs, s) }
+
             if (caps.drafting && canListen(ctx)) Section("Messages", onReturn { messagesState(ctx) }, open = { openMessages(ctx) }) { MessagesEntry() }
             if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }
             if (caps.research) {
@@ -148,7 +150,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                             Lamp(if (busy.isNotBlank()) C.amber else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
                             Display(if (busy.isNotBlank()) "Backing up" + (progress?.let { " $it%" } ?: "") else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
                         }
-                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") else "Chats, memory, automations and settings live only on this phone.", style = T.mono.copy(fontSize = 12.5.sp), color = C.text2)
+                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") else "Chats, memory, automations and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
                     }
@@ -174,17 +176,16 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; passDialog = false }, onClose = { passDialog = false })
 }
 
-/** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
 @Composable
 private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.Prefs, s: app.caboose.data.Settings, folderName: String, mediaBytes: Long, onFolder: () -> Unit, onPassphrase: () -> Unit) {
     ActionRow("Folder", folderName, "Change", onClick = onFolder)
-    Stencil("Automatically", modifier = Modifier.padding(top = 10.dp))
+    Stencil("Automatically", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
     Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), s.backupFreq.replaceFirstChar { it.uppercase() }) { v -> prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
     if (s.backupFreq != "off") {
         Text("While the phone is charging.", style = T.small, color = C.text3)
         SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
     }
-    Stencil("What is saved", modifier = Modifier.padding(top = 10.dp))
+    Stencil("What is saved", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
     SwitchRow("Generated images and files", s.backupMedia, "Chats, memory and automations are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
     SwitchRow("Encrypt the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) onPassphrase() }
     if (s.backupEncrypt) {
@@ -200,6 +201,7 @@ private fun ActionRow(title: String, detail: String, action: String, alert: Bool
         Text(action, style = T.bold, color = C.accentText)
     }
 
+/** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
 @Composable
 private fun PassphraseDialog(set: Boolean, onSave: (String) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current

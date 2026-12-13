@@ -67,8 +67,9 @@ class JobsTest {
         val sv = ModelServer("b", "http://b").type("mine", ModelJob.Chat); val none = SavedList(state = ListState.None)
         assertTrue(ServerLogic.tryFirst(sv, none, ModelJob.Chat, "x")); assertFalse(ServerLogic.tryFirst(sv, none, ModelJob.Chat, "mine")); assertFalse(ServerLogic.tryFirst(sv, home, ModelJob.Chat, "auto")); assertFalse(ServerLogic.tryFirst(sv, none, ModelJob.Images, "x"))
     }
-    @Test fun aJobRowSaysWhereOnlyWithSeveralServers() {
-        assertEquals("", ServerLogic.where(one("http://h"), ModelJob.Images)); assertEquals("Same server, Home", ServerLogic.where(s, ModelJob.Images)); assertEquals("Studio", ServerLogic.where(s.choose(ModelJob.Images, "", "b"), ModelJob.Images))
+    @Test fun aJobRowNamesItsServerOnlyWhenChatsRunOnAnother() {
+        assertEquals("", ServerLogic.where(one("http://h"), ModelJob.Images)); assertEquals("", ServerLogic.where(s, ModelJob.Images)); assertEquals("Studio", ServerLogic.where(s.choose(ModelJob.Images, "", "b"), ModelJob.Images))
+        val moved = s.choose(ModelJob.Chat, "auto", "b"); assertEquals("", ServerLogic.where(moved, ModelJob.Chat)); assertEquals("Home", ServerLogic.where(moved, ModelJob.Images))
     }
     @Test fun chatsMoveWithTheServerThatGoes() {
         val l = mapOf("first" to home, "b" to full(m("auto"), m("x"))); val moves = ServerLogic.moves(s, "first", l)

@@ -8,9 +8,9 @@ object SendQueue {
     const val MAX = 5
     const val STALE_MS = 24 * 3_600_000L
     const val FULL = "5 messages are waiting. Send or cancel one first."
-    const val NEEDS = "Needs the gateway."
+    const val NEEDS = "Needs the server."
     /** [server] is blank while there is only one. */
-    fun needs(server: String) = if (server.isBlank()) NEEDS else "Needs $server."
+    fun needs(server: String) = if (server.isBlank()) NEEDS else "$server is not answering."
 
     /** These spend money or need you present, so they never queue. */
     val needsGateway = setOf("Image", "Audio", "Research")

@@ -6,7 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -38,7 +41,18 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
     val convs by remember { dao.conversations() }.collectAsStateWithLifecycle(emptyList())
-    var confirm by remember { mutableStateOf<Conversation?>(null) }
+    val snack = remember { SnackbarHostState() }
+    var going by remember { mutableStateOf(setOf<String>()) }
+    // The same as in Library: the row goes at once, the chat when the offer to undo ends or the sidebar does.
+    fun remove(c: Conversation) = scope.launch {
+        val open = c.id == openId
+        going = going + c.id
+        if (open) onNewChat()
+        snack.currentSnackbarData?.dismiss()
+        var undo = false
+        try { undo = snack.showSnackbar("Deleted: " + app.caboose.agent.shorten(c.title, 40), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
+        finally { if (undo) { going = going - c.id; if (open) onOpen(c.id) } else onDelete(c.id) }
+    }
     // At a large font the words need the room more than the hints do.
     val keys = hasKeyboard() && !rememberWin().bigFont
     Row(Modifier.fillMaxHeight().background(C.bg)) {
@@ -64,17 +78,17 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
                     }
                 }
                 item("rule") { Rule() }
-                convs.groupBy { historyGroup(it.updatedAt, it.pinned) }.forEach { (group, rows) ->
+                convs.filter { it.id !in going }.groupBy { historyGroup(it.updatedAt, it.pinned) }.forEach { (group, rows) ->
                     item("g$group") { Stencil(group, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) }
                     items(rows, key = { it.id }) { c ->
-                        SidebarRow(c, c.id == openId, { onOpen(c.id) }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { confirm = c })
+                        SidebarRow(c, c.id == openId, { onOpen(c.id) }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) })
                     }
                 }
             }
+            SnackbarHost(snack, Modifier.padding(8.dp))
         }
         Box(Modifier.width(2.dp).fillMaxHeight().background(C.text))
     }
-    confirm?.let { c -> DeleteChatDialog(c, { onDelete(c.id); confirm = null }) { confirm = null } }
 }
 
 @Composable
@@ -92,10 +106,3 @@ private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: 
         }
     }
 }
-
-@Composable
-fun DeleteChatDialog(c: Conversation, onDelete: () -> Unit, onKeep: () -> Unit) =
-    AlertDialog(onDismissRequest = onKeep, containerColor = C.surface, title = { Text("Delete this chat?", style = T.bold, color = C.text) },
-        text = { Text("“${c.title}” and its messages, images and clips are removed from this phone. Backups made earlier still hold a copy.", style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Delete", C.accentText, onDelete) },
-        dismissButton = { TextAction("Keep", C.text2, onKeep) })

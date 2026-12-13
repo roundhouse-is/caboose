@@ -1,5 +1,6 @@
 package app.caboose.automation
 
+import app.caboose.agent.Gates
 import app.caboose.browser.Act
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
@@ -90,6 +91,7 @@ class ScreenEngine(
         if (!was || _ui.value.mode.active) return
         signal.complete(Unit)
         pending?.complete("no")
+        if (e == ScreenEvent.Stop) Gates.stop(owner)
         dev.hideStop()
         if (!task.quiet) dev.tell(title, _ui.value.endLine())
         if (toApp) openChat() else if (e == ScreenEvent.Stop && target != null && !dev.inFront()) dev.ended(Ending.Stopped)

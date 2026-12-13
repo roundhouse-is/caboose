@@ -145,13 +145,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         var spoke = false
         var answered = false
         var finish: String? = null
+        // Search was picked, so nothing is shown until there has been a search: an answer from memory would look like one that was looked up.
+        var owesSearch = Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath) == Modes.SEARCH && kit.find(SearchCheck.TOOL) != null
         while (round++ < maxRounds) {
             var text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             try {
                 rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
                     when (ev) {
-                        is ChatEvent.Delta -> { text.append(ev.text); if (ev.text.isNotBlank()) spoke = true; emit(AgentEvent.Text(ev.text)) }
+                        is ChatEvent.Delta -> { text.append(ev.text); if (!owesSearch) { if (ev.text.isNotBlank()) spoke = true; emit(AgentEvent.Text(ev.text)) } }
                         is ChatEvent.Calls -> calls = ev.calls
                         is ChatEvent.Done -> { served = ev.model ?: served; finish = ev.finish }
                         is ChatEvent.Reasoning -> {}
@@ -181,6 +183,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (e.code == 400 && sendTools != null && text.isEmpty()) { Learned.record(ctx, s.url, useModel, false); sendTools = null; round--; continue }
                 throw e
             }
+            if (owesSearch) {
+                owesSearch = false
+                if (calls.isNotEmpty() || sendTools == null) { if (text.isNotBlank()) { spoke = true; emit(AgentEvent.Text(text.toString())) } }
+                else {
+                    // Some servers ignore a tool choice in the request, so the app makes the call the model left out.
+                    text = StringBuilder()
+                    calls = listOf(ToolCall("search-${System.nanoTime().toString(36)}", SearchCheck.TOOL, buildJsonObject { put("query", SearchCheck.query(rh, s, userTexts, session)) }.toString()))
+                }
+            }
             if (calls.isEmpty()) {
                 if (!spoke && steps.isEmpty()) throw RhException(Fault.empty(finish))
                 // A card or a picture answers on its own. Other steps with no words after them still need some.
@@ -204,7 +215,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read")
                 steps += step; emit(AgentEvent.Steps(steps.toList()))
                 val result: String
-                val t0 = System.currentTimeMillis()
+                var t0 = System.currentTimeMillis()
                 if (more) {
                     // Answered here too: what it adds is in the block of the next round. One such round per turn is on the house.
                     if (kit.answers == 0) maxRounds++
@@ -237,10 +248,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                             step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                             val d = CompletableDeferred<Boolean>()
                             val gate = AgentEvent.Gate(step, summarize(def.label, args), d, def.name)
-                            emit(gate)
-                            ScreenLane.question(conversationId, true)
-                            allowed = d.await(); answer = gate.answer
+                            allowed = Gates.ask(gate) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
                             ScreenLane.question(conversationId, false)
+                            // The time a person takes to answer is not the time the step took.
+                            t0 = System.currentTimeMillis()
                             // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
                             decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto") "always" else "once"
                         }
@@ -250,7 +261,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         } else {
                             step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                             result = try {
-                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered) { emit(it) })
+                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = action != Action.Scheduled && action != Action.Background) { emit(it) })
                                 step = step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = r.take(400))
                                 if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                                 r
@@ -327,6 +338,6 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         "message.draft" -> "Draft a text to ${a["to"]?.jsonPrimitive?.contentOrNull}"
         "phone.open" -> "Open ${a["url"]?.jsonPrimitive?.contentOrNull}"
         "email.send", "email.draft", "email.watch" -> app.caboose.mail.MailGate.summary(label, a, app.caboose.mail.MailHub.address(ctx))
-        else -> a.entries.joinToString(", ") { "${it.key}: ${it.value.toString().trim('"').take(60)}" }.ifBlank { label }
+        else -> ToolNames.ask(label, a)
     }
 }
