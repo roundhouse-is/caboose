@@ -13,7 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +25,7 @@ import app.caboose.data.*
 import app.caboose.net.Checked
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -100,6 +105,7 @@ fun RestorePanel(bytes: ByteArray, finishLabel: String, cancelLabel: String, onC
 
 private const val SETUP = "setup"
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val ctx = LocalContext.current
@@ -109,8 +115,9 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val s by app.settings.collectAsStateWithLifecycle()
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var pickErr by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
 
-    fun connect() { scope.launch { f.check(s, s.main.id) } }
+    fun connect() { focus.clearFocus(); scope.launch { f.check(s, s.main.id) } }
     fun finish() { app.prefs.update { it.copy(onboarded = true) }; app.refresh(); onDone() }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -124,7 +131,10 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                     ArchMark(110.dp)
                     Spacer(Modifier.height(24.dp))
                     // As large as the width allows, on one line.
-                    BoxWithConstraints { Display("Caboose", with(LocalDensity.current) { (maxWidth.toPx() / 3.35f / (density * fontScale)).toInt() }.coerceAtMost(104), maxLines = 1) }
+                    BoxWithConstraints {
+                        val at100 = rememberTextMeasurer().measure("CABOOSE", T.display(100), maxLines = 1, softWrap = false).size.width
+                        Display("Caboose", (99 * constraints.maxWidth / at100).coerceAtMost(104), maxLines = 1)
+                    }
                     Spacer(Modifier.height(16.dp))
                     Text("Your assistant, on your phone. Chats and memory stay here. Roundhouse does the thinking.", style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text2)
                 }
@@ -144,10 +154,10 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 Stencil("Key, if it needs one"); Spacer(Modifier.height(6.dp))
                 Field(f.key, "rh_…", secret = true, mono = true, label = "Key") { f.key = it; f.edited() }
                 Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    f.found?.let { CheckCard(ServerLogic.card(it)) }
+                    f.found?.let { CheckCard(ServerLogic.card(it, f.guessed)) }
                     if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
                     if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
-                    Text("Make a key with `rh keys mint` on your gateway. It stays on this phone, sealed by Android's keystore.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                    if (f.list == null) Text(buildAnnotatedString { append("Make a key on your server with "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(". It stays on this phone, sealed by Android's keystore.") }, style = T.small.copy(fontSize = 13.sp), color = C.text2)
                 }
                 }
                 Spacer(Modifier.height(12.dp))

@@ -93,7 +93,7 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
     val shown = items.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.content.description.contains(q.trim(), true) }
     val shownMem = mem.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.row.description.contains(q.trim(), true) }
     val waiting = items.count { it.suggestion }
-    ScreenBar("Skills ${items.size + mem.count { !it.shadowed }}", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+    ScreenBar("Skills", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
         IconBtn(Ic.Plus, "Add a skill") { vm.go(SkillScreen.Edit(SkillForm("NEW", null, SkillContent("", "", "")))) }
         Box {
             IconBtn(Ic.Menu, "Menu") { menu = true }
@@ -108,14 +108,12 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
         if (waiting > 0) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, 10.dp); Text("${plural(waiting, "suggestion")} ready", style = T.small, color = C.amberText) }
         if (items.size + mem.size > 6) Field(q, "Search skills") { q = it }
         if (items.isEmpty() && mem.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ArchMark(48.dp)
-                Text("No skills yet.", style = T.bold, color = C.text)
-                Text("A skill is a procedure Caboose can use again. Finish a task, then say \"make this a skill\".", style = T.small, color = C.text2)
+            Empty("No skills yet", "A skill is a procedure Caboose can use again. Finish a task, then say \"make this a skill\".")
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlineButton("Import a skill") { pickZip.launch(arrayOf("*/*")) }
                 var how by remember { mutableStateOf(false) }
                 TextAction("How to ask", C.text2) { how = !how }
-                if (how) listOf("Make this a skill.", "Remember how to do this.", "Save the steps of this chat as a skill.").forEach { Text(it, style = T.mono, color = C.text) }
+                if (how) listOf("Make this a skill.", "Remember how to do this.", "Save the steps of this chat as a skill.").forEach { Text(it, style = T.small, color = C.text) }
             }
         }
         shown.forEach { it ->

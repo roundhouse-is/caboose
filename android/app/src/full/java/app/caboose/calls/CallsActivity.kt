@@ -1,46 +1,36 @@
 package app.caboose.calls
 
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings as Sys
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Prefs
-import app.caboose.messages.listenerGranted
+import app.caboose.messages.*
 import app.caboose.ui.*
 import app.caboose.work.Notif
-import app.caboose.work.Scheduler
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-
-@Composable
-internal fun lamp(l: CallsLabel): Color = when (l) {
-    CallsLabel.Off -> C.line
-    CallsLabel.Watching -> C.green
-    CallsLabel.Fault -> C.accent
-    else -> C.amber
-}
 
 class CallsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +45,11 @@ class CallsActivity : ComponentActivity() {
     companion object { const val X_PERSON = "person" }
 }
 
+private typealias EditCalls = ((CallsState) -> CallsState) -> Unit
+
+private object CallPage { const val HOME = ""; const val ADD = "add"; const val HISTORY = "history"; const val PERSON = "person:" }
+
+/** The same order as Reply help: on or paused, people, whether it works here, history. */
 @Composable
 private fun CallsScreen(openId: String?, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -63,144 +58,174 @@ private fun CallsScreen(openId: String?, onBack: () -> Unit) {
     var log by remember { mutableStateOf(store.log()) }
     var granted by remember { mutableStateOf(listenerGranted(ctx)) }
     var dialer by remember { mutableStateOf(dialerOf(ctx)) }
+    val exact = canExact()
     fun edit(f: (CallsState) -> CallsState) { store.update(f); st = store.state() }
     LaunchedEffect(Unit) {
         store.prune(System.currentTimeMillis())
         while (true) { granted = listenerGranted(ctx); dialer = dialerOf(ctx); st = store.state(); log = store.log(); kotlinx.coroutines.delay(1500) }
     }
-    Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Calls", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding()) {
-            if (!st.consented) Consent(onBack) { edit { it.copy(consented = true, on = true) } }
-            else {
-                StateGroup(st, granted, dialer, ::edit)
-                if (st.on) EvidenceGroup(st, dialer)
-                PeopleGroup(st, openId, ::edit)
-                ActivityGroup(log) { store.clearLog(); log = store.log() }
+    var page by rememberSaveable { mutableStateOf(if (openId != null) CallPage.PERSON + openId else CallPage.HOME) }
+    val person = if (page.startsWith(CallPage.PERSON)) st.people.firstOrNull { it.id == page.removePrefix(CallPage.PERSON) } else null
+    val inner = st.consented && page != CallPage.HOME
+    val back: () -> Unit = { if (inner) page = CallPage.HOME else onBack() }
+    BackHandler(inner, back)
+    Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding().imePadding()) {
+        ScreenBar(when { !st.consented -> "Calls"; person != null -> person.name; page == CallPage.ADD -> "Add a person"; page == CallPage.HISTORY -> "History"; else -> "Calls" }, leading = { IconBtn(Ic.Back, "Back", onClick = back) })
+        key(page) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                when {
+                    !st.consented -> Consent(onBack) { edit { it.copy(consented = true, on = true) } }
+                    person != null -> CallerPage(person, st, ::edit) { page = CallPage.HOME }
+                    page == CallPage.ADD -> AddCaller(st, ::edit) { page = CallPage.PERSON + it }
+                    page == CallPage.HISTORY -> CallHistory(log) { store.clearLog(); log = store.log() }
+                    else -> CallsHome(st, log, granted, dialer, exact, ::edit) { page = it }
+                }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun Consent(cancel: () -> Unit, agree: () -> Unit) = CallGroup("MISSED CALLS") {
-    Text("When someone you pick calls and you miss it, Caboose offers a text.", style = T.body, color = C.text)
-    Text("Caboose reads the notice your phone app shows: the name and the time. It cannot hear, answer or record a call.", style = T.body, color = C.text)
-    Text("For 2 minutes after a missed call it also checks whether that person wrote to you, by the sender's name only.", style = T.body, color = C.text)
-    Text("Nothing about a call leaves this phone unless you tap Write one for me.", style = T.body, color = C.text)
-    PrimaryButton("Continue", Modifier.fillMaxWidth(), onClick = agree)
+private fun Consent(cancel: () -> Unit, agree: () -> Unit) {
+    Spacer(Modifier.height(24.dp))
+    Display("A text when you miss a call", 34, modifier = Modifier.semantics { heading() })
+    Spacer(Modifier.height(12.dp))
+    Text("When someone you add calls and you miss it, Caboose offers a text. You press Send.", style = T.body, color = C.text)
+    Group("Caboose sees") {
+        Note("The notice of your phone app: the name and the time.")
+        Note("For 2 minutes after a missed call, the name of anyone who writes to you, so that it can stay quiet if that person did.")
+    }
+    Group("Caboose does not") { Note("Hear, answer or record a call.") }
+    Group("What leaves this phone") { Note("Nothing about a call, unless you tap Write one for me.") }
+    Spacer(Modifier.height(16.dp))
+    PrimaryButton("Turn on", Modifier.fillMaxWidth(), onClick = agree)
     TextAction("Not now", C.text2, cancel)
 }
 
 @Composable
-private fun StateGroup(st: CallsState, granted: Boolean, dialer: String?, edit: ((CallsState) -> CallsState) -> Unit) {
+private fun CallsHome(st: CallsState, log: List<CallLog>, granted: Boolean, dialer: String?, exact: Boolean, edit: EditCalls, go: (String) -> Unit) {
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val label = st.label(granted, dialer, now)
-    CallGroup("STATE") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(lamp(label))
-            Text(label.word, style = T.monoB, color = C.text)
-            Text(CallsCopy.state(label, st.watched, clock(st.pausedUntil)), style = T.small, color = C.text2, modifier = Modifier.weight(1f))
-        }
-        SwitchRow("Follow up missed calls", st.on) { v -> edit { it.copy(on = v) }; if (!v) FollowUps.clear(ctx) }
-        if (!granted) {
-            OutlineButton("Open system settings", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            Text("Android calls this notification access. If the switch is grey, open App info for Caboose, tap the three dots, then Allow restricted settings.", style = T.small, color = C.text3)
-        }
-        if (st.on && !Notif.canPost(ctx)) Text("Notifications are off for Caboose, so no card can show. Turn them on in App info.", style = T.small, color = C.accentText)
-        if (st.on && !Scheduler.canExact(ctx)) Text("Exact alarms are off for Caboose. Cards come at once, not after 2 minutes.", style = T.small, color = C.text3)
-        if (st.pausedUntil > now) OutlineButton("Resume", Modifier.fillMaxWidth()) { edit { it.copy(pausedUntil = 0) } }
-        else if (st.on && st.watched > 0) {
-            Text("Pause", style = T.small, color = C.text2)
-            Segmented(listOf("1 hour", "24 hours"), "") { o -> edit { it.copy(pausedUntil = now + if (o == "1 hour") 3_600_000L else 86_400_000L) }; FollowUps.clear(ctx) }
-        }
+    val paused = st.pausedUntil > now
+    var pausing by remember { mutableStateOf(false) }
+    Spacer(Modifier.height(8.dp))
+    SwitchRow("Follow up missed calls", st.on, CallsCopy.state(label, st.watched, clock(st.pausedUntil))) { v -> edit { it.copy(on = v, pausedUntil = 0) }; if (!v) FollowUps.clear(ctx) }
+    if (st.on && !granted) {
+        PrimaryButton("Turn on access", Modifier.fillMaxWidth().padding(top = 4.dp)) { openAccess(ctx) }
+        Note("If the switch there is grey, open App info for Caboose, press the three dots, then Allow restricted settings.")
     }
+    if (st.on && !Notif.canPost(ctx)) {
+        Note("Notifications are off for Caboose, so no card can show.")
+        OutlineButton("Turn on notifications", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Sys.EXTRA_APP_PACKAGE, ctx.packageName)) }
+    }
+    if (st.on && granted) {
+        if (paused) OutlineButton("Resume now", Modifier.fillMaxWidth().padding(top = 4.dp)) { edit { it.copy(pausedUntil = 0) } }
+        else if (st.watched > 0) Line("Pause", "No cards for a while") { pausing = true }
+    }
+
+    Group("People") {
+        if (st.people.isEmpty()) Note("Pick whose missed calls matter. Calls from everyone else are ignored.")
+        st.people.forEach { p -> Line(p.name, when { !p.followUp -> "No cards"; p.number.isBlank() -> "No number, so no text and no call back"; else -> p.number }) { go(CallPage.PERSON + p.id) } }
+        if (st.people.isEmpty()) PrimaryButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(CallPage.ADD) } else OutlineButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(CallPage.ADD) }
+    }
+
+    if (st.on && !exact && Build.VERSION.SDK_INT >= 31) Group("When the card comes") {
+        Note("Caboose wants to wait 2 minutes, in case the person writes to you. Android does not let it keep the time, so the card comes at once and reminders can be late.")
+        OutlineButton("Allow alarms", Modifier.fillMaxWidth().padding(top = 4.dp)) { openAlarms(ctx) }
+    }
+    if (st.on && st.people.isNotEmpty()) Evidence(st, dialer)
+    Group("More") { Line("History", log.lastOrNull()?.let { "${it.name}, ${it.event.word.lowercase()}" } ?: "Nothing yet") { go(CallPage.HISTORY) } }
+
+    if (pausing) AlertDialog(onDismissRequest = { pausing = false }, containerColor = C.surface, title = { Text("Pause cards", style = T.bold, color = C.text) },
+        text = {
+            Column {
+                fun until(t: Long) { edit { it.copy(pausedUntil = t) }; FollowUps.clear(ctx); pausing = false }
+                Line("For 1 hour") { until(System.currentTimeMillis() + 3_600_000L) }
+                Line("Until tomorrow at 7:00") { until(Pause.tomorrow(System.currentTimeMillis())) }
+            }
+        },
+        confirmButton = { TextAction("Cancel", C.text2) { pausing = false } })
 }
 
 /** What has really been seen on this phone. Until a missed call was recognised, the screen says so. */
 @Composable
-private fun EvidenceGroup(st: CallsState, dialer: String?) {
-    val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
+private fun Evidence(st: CallsState, dialer: String?) = Group("Does it work here?") {
+    val fmt = remember { SimpleDateFormat("d MMM H:mm", Locale.getDefault()) }
     var details by remember { mutableStateOf(false) }
     val phone = st.phoneSeen(dialer)
     val whatsApp = listOfNotNull(st.recognised["com.whatsapp"], st.recognised["com.whatsapp.w4b"]).maxOrNull()
-    CallGroup("SEEN ON THIS PHONE") {
-        Text(CallsCopy.evidence("Phone app", phone?.let { fmt.format(Date(it)) }), style = T.small, color = C.text)
-        Text(CallsCopy.evidence("WhatsApp", whatsApp?.let { fmt.format(Date(it)) }), style = T.small, color = C.text)
-        if ((phone != null || whatsApp != null) && st.matchedAt == 0L) Text("None has named a person you picked yet.", style = T.small, color = C.text)
-        Text("Caboose depends on how your phone app writes its notices. Miss a call from someone you picked to check.", style = T.small, color = C.text3)
-        val odd = st.oddOf(dialer)
-        if (phone == null && odd.isNotEmpty()) {
-            TextAction(if (details) "Hide details" else "Show details") { details = !details }
-            if (details) odd.forEach { Text("${it.pkg}\ncategory ${it.category}, channel ${it.channelId}", style = T.mono, color = C.text2) }
-        }
+    val hidden = st.hiddenToday(MsgStore.day(System.currentTimeMillis()))
+    Note(CallsCopy.evidence("Phone app", phone?.let { fmt.format(Date(it)) }))
+    Note(CallsCopy.evidence("WhatsApp", whatsApp?.let { fmt.format(Date(it)) }))
+    Hidden.today(hidden, "missed call")?.let { Note("$it It does so with numbers that have no name. Save the number as a contact, then add that person.") }
+    CallsCopy.proof(phone != null || whatsApp != null, st.matchedAt != 0L, hidden)?.let { Note(it) }
+    if (st.matchedAt == 0L) Note("To try it, let someone on your list call you and do not answer.")
+    val odd = st.oddOf(dialer)
+    if (phone == null && odd.isNotEmpty()) {
+        TextAction(if (details) "Hide details" else "Show details") { details = !details }
+        if (details) odd.forEach { Text("${it.pkg}\ncategory ${it.category}, channel ${it.channelId}", style = T.mono, color = C.text2) }
     }
 }
 
 @Composable
-private fun PeopleGroup(st: CallsState, openId: String?, edit: ((CallsState) -> CallsState) -> Unit) {
-    val ctx = LocalContext.current
-    var name by remember { mutableStateOf("") }
-    var number by remember { mutableStateOf("") }
+private fun AddCaller(st: CallsState, edit: EditCalls, open: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var number by rememberSaveable { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var open by remember { mutableStateOf(openId) }
     fun add(n: String, tel: String) {
-        if (st.people.any { MissedCalls.sameName(it.name, n) }) { note = "$n is already on the list."; return }
-        edit { s -> s.copy(people = s.people + CallPerson(UUID.randomUUID().toString().take(8), n.trim(), tel.trim())) }
-        name = ""; number = ""; note = ""
+        st.people.firstOrNull { MissedCalls.sameName(it.name, n) }?.let { open(it.id); return }
+        val p = CallPerson(UUID.randomUUID().toString().take(8), n.trim(), tel.trim())
+        edit { s -> s.copy(people = s.people + p) }; open(p.id)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val uri = r.data?.data ?: return@rememberLauncherForActivityResult
-        val c = contact(ctx, uri)
-        if (c == null) note = "That contact could not be read." else add(c.first, c.second)
-    }
-    CallGroup("PEOPLE") {
-        Text("Calls from everyone else are ignored.", style = T.small, color = C.text3)
-        st.people.forEach { p ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { open = if (open == p.id) null else p.id }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(p.name, style = T.body, color = C.text)
-                    Text(p.number.ifBlank { "No number. No text and no call back." }, style = T.small, color = C.text3)
-                }
-                CabooseSwitch(p.followUp, "Follow up missed calls from ${p.name}") { v -> edit { s -> s.copy(people = s.people.map { if (it.id == p.id) it.copy(followUp = v) else it }) } }
-            }
-            if (open == p.id) Column(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(p.number, "Number with country code") { v -> edit { s -> s.copy(people = s.people.map { if (it.id == p.id) it.copy(number = v) else it }) } }
-                st.reminders[p.id]?.let { at ->
-                    Text("Reminder at ${clock(at)}", style = T.small, color = C.text2)
-                    TextAction("Remove reminder", C.text2) { Reminders.remove(ctx, p.id); edit { it } }
-                }
-                TextAction("Remove ${p.name}", C.accentText) { Reminders.remove(ctx, p.id); CallCards.endMissed(ctx, p.id); CallCards.endReminder(ctx, p.id); edit { s -> s.copy(people = s.people.filter { it.id != p.id }) } }
-            }
-        }
-        OutlineButton("Pick from contacts", Modifier.fillMaxWidth()) {
-            note = ""
-            runCatching { pick.launch(Intent(Intent.ACTION_PICK).setType(Phone.CONTENT_TYPE)) }.onFailure { note = "No contacts app found. Type the name." }
-        }
-        Text("Caboose gets that one contact and no other. Or type the name as your phone app shows it.", style = T.small, color = C.text3)
+    val pick = contactPicker({ note = it }, ::add)
+    PrimaryButton("Pick from contacts", Modifier.fillMaxWidth().padding(top = 16.dp)) { note = ""; pick() }
+    Note("Caboose gets that one contact and no other.")
+    if (note.isNotBlank()) Note(note)
+    Group("Type a name") {
+        Note("Exactly as your phone app shows it when they call.")
         Field(name, "Name") { name = it }
+        NumberWarning(name)
+        Spacer(Modifier.height(8.dp))
         Field(number, "Number with country code, optional") { number = it }
-        OutlineButton("Add person", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { add(name, number) }
-        if (note.isNotBlank()) Text(note, style = T.small, color = C.accentText)
+        OutlineButton(if (Hidden.warns(name)) "Add anyway" else "Add", Modifier.fillMaxWidth().padding(top = 8.dp), enabled = name.isNotBlank()) { add(name, number) }
     }
 }
 
-/** Name and number of the picked entry. The picker grants access to that one entry, so no contacts permission is asked. */
-private fun contact(ctx: Context, uri: Uri): Pair<String, String>? = runCatching {
-    ctx.contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { it to c.getString(1).orEmpty() } else null
+@Composable
+private fun CallerPage(p: CallPerson, st: CallsState, edit: EditCalls, done: () -> Unit) {
+    val ctx = LocalContext.current
+    var removing by remember { mutableStateOf(false) }
+    fun set(f: (CallPerson) -> CallPerson) = edit { s -> s.copy(people = s.people.map { if (it.id == p.id) f(it) else it }) }
+    NumberWarning(p.name)
+    SwitchRow("Show a card", p.followUp, if (p.followUp) "When you miss a call from ${p.name}." else "No cards for ${p.name}.") { v -> set { it.copy(followUp = v) } }
+    Group("Number") {
+        Note("For the text and the call back. WhatsApp needs the country code.")
+        Field(p.number, "Number with country code") { v -> set { it.copy(number = v) } }
     }
-}.getOrNull()
+    st.reminders[p.id]?.let { at ->
+        Group("Reminder") {
+            Note("To call back at ${clock(at)}.")
+            OutlineButton("Remove reminder", Modifier.fillMaxWidth()) { Reminders.remove(ctx, p.id); edit { it } }
+        }
+    }
+    Group("Remove") { OutlineButton("Remove ${p.name}", Modifier.fillMaxWidth().padding(top = 4.dp), C.accentText) { removing = true } }
+    if (removing) AlertDialog(onDismissRequest = { removing = false }, containerColor = C.surface, title = { Text("Remove ${p.name}?", style = T.bold, color = C.text) },
+        text = { Text("Caboose ignores their calls from then on.", style = T.small, color = C.text2) },
+        confirmButton = { TextAction("Remove", C.accentText) {
+            removing = false; Reminders.remove(ctx, p.id); CallCards.endMissed(ctx, p.id); CallCards.endReminder(ctx, p.id); done()
+            edit { s -> s.copy(people = s.people.filter { it.id != p.id }) }
+        } },
+        dismissButton = { TextAction("Cancel", C.text2) { removing = false } })
+}
 
 @Composable
-private fun ActivityGroup(log: List<CallLog>, clear: () -> Unit) {
-    val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
-    CallGroup("ACTIVITY") {
-        if (log.isEmpty()) Text("Nothing yet.", style = T.small, color = C.text3)
-        log.asReversed().take(60).forEach { Text("${fmt.format(Date(it.at))} ${it.name}, ${it.event.word.lowercase()}", style = T.mono, color = C.text2) }
-        if (log.isNotEmpty()) OutlineButton("Clear log", Modifier.fillMaxWidth(), onClick = clear)
-        Text("Time, name and event only, kept as long as the Reply help log. Nothing here is included in backups.", style = T.small, color = C.text3)
+private fun CallHistory(log: List<CallLog>, clear: () -> Unit) {
+    val day = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()) }
+    Note("The name, the time and what happened, kept as long as the Reply help history. Not part of a backup.")
+    if (log.isEmpty()) Text("Nothing yet.", style = T.body, color = C.text, modifier = Modifier.padding(vertical = 12.dp))
+    log.asReversed().take(60).groupBy { day.format(Date(it.at)) }.forEach { (d, rows) ->
+        Group(d) { rows.forEach { e -> HistoryRow(e.name, e.event.word, clock(e.at), if (e.event == CallEvent.Missed) C.amber else C.green) } }
     }
+    if (log.isNotEmpty()) OutlineButton("Clear history", Modifier.fillMaxWidth().padding(top = 16.dp), onClick = clear)
 }

@@ -8,8 +8,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 enum class CallEvent(val word: String) {
-    Missed("Missed call"), ToMessages("Handed to Messages"), ToWhatsApp("Handed to WhatsApp"), DialPad("Dial pad opened"),
-    ReminderSet("Reminder set"), Folded("Folded into message"),
+    Missed("Missed call"), ToMessages("Text opened in Messages"), ToWhatsApp("Text opened in WhatsApp"), DialPad("Dial pad opened"),
+    ReminderSet("Reminder set"), Folded("No card, they wrote to you"),
 }
 
 /** One line of the calls log: time, person and event. No number and no draft text. */
@@ -29,10 +29,15 @@ data class CallsState(
     /** Package to the last time one of its notices was recognised as a missed call. */
     val recognised: Map<String, Long> = emptyMap(),
     val matchedAt: Long = 0,
+    /** Missed calls today whose caller Android hid. */
+    val hiddenDay: String = "",
+    val hidden: Int = 0,
     val odd: List<OddNotice> = emptyList(),
     /** Person id to the time the reminder is due. */
     val reminders: Map<String, Long> = emptyMap(),
 ) {
+    fun hiddenToday(day: String) = if (hiddenDay == day) hidden else 0
+    fun hide(day: String) = copy(hiddenDay = day, hidden = hiddenToday(day) + 1)
     val watched get() = people.count { it.followUp }
     /** The phone app is judged by the one in use now: another default app starts unconfirmed. */
     fun phoneSeen(dialer: String?): Long? = listOfNotNull(recognised[dialer.orEmpty()], recognised[MissedCalls.TELECOM]).maxOrNull()

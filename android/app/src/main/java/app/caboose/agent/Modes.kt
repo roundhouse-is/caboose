@@ -3,7 +3,7 @@ package app.caboose.agent
 import app.caboose.data.Message
 
 /**
- * Search and Phone are hints, not forced tool calls. The hint rides at the tail of the newest user message, so the
+ * Search and Phone are hints to the model. When Search gets no search out of it, the app makes the call, see [SearchCheck]. The hint rides at the tail of the newest user message, so the
  * prompt prefix before it is the same bytes as without a mode. The mode itself is kept on the user message
  * (`mediaPath` is `mode:<name>`), which lets the tool set stay a pure function of the stored chat.
  */

@@ -2,8 +2,12 @@ package app.caboose.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +46,7 @@ import app.caboose.net.Checked
 import app.caboose.net.Decide
 import app.caboose.net.ImageEdits
 import app.caboose.net.Rh
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -102,10 +108,14 @@ class ServerForms {
 }
 
 /** The result of a check, said politely when it arrives. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CheckCard(c: ServerLogic.Card) {
     val col = lampColor(c.tone)
-    Panel(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, border = col) {
+    val here = remember { BringIntoViewRequester() }
+    // Once the keyboard has left, the answer must be in view.
+    LaunchedEffect(c) { repeat(2) { delay(300); here.bringIntoView() } }
+    Panel(Modifier.bringIntoViewRequester(here).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, border = col) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 6.dp)) { Lamp(col, 10.dp) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -127,11 +137,12 @@ private fun Login(f: ServerForm, keyHint: String, onHttp: () -> Unit, onOpen: (S
         CheckCard(ServerLogic.Card(LampTone.Amber, "You already have this server"))
         TextAction("Open") { onOpen(f.twin) }
     }
-    f.found?.let { CheckCard(ServerLogic.card(it)) }
+    f.found?.let { CheckCard(ServerLogic.card(it, f.guessed)) }
     if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth(), onClick = onHttp)
 }
 
 /** Asked when the server does not list the chat model in use. Shared by setup and the page of the server with the Chat job. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AskChatModel(f: ServerForm, key: String) {
     val scope = rememberCoroutineScope()
@@ -142,7 +153,10 @@ fun AskChatModel(f: ServerForm, key: String) {
         val ids = list.forJob(ModelJob.Chat).map { it.id }
         LaunchedEffect(f.found) { if (f.chat.isEmpty()) ids.singleOrNull()?.let { f.chat = it } }
         var open by remember { mutableStateOf(false) }
-        ValueRow("Chat model", f.chat.ifEmpty { "Choose" }) { open = true }
+        val here = remember { BringIntoViewRequester() }
+        // After the check result, which comes into view first: with large text this question would stay below the screen.
+        LaunchedEffect(f.found) { if (ids.size > 1 && f.chat.isEmpty()) { delay(1_200); here.bringIntoView() } }
+        ValueRow("Chat model", f.chat.ifEmpty { "Choose" }, Modifier.bringIntoViewRequester(here)) { open = true }
         if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids)), JobPick("", f.chat), onClose = { open = false }) { f.chat = it.model }
     } else {
         Field(f.chat, "Name of the model", mono = true, label = "Name of the model") { f.chat = it; f.test = null }
@@ -202,7 +216,9 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
     val scope = rememberCoroutineScope()
     fun leave() { app.forms.close(page); onBack() }
     androidx.activity.compose.BackHandler { leave() }
+    val focus = LocalFocusManager.current
     fun check() {
+        focus.clearFocus()
         scope.launch {
             f.check(s, null)
             val l = f.list ?: return@launch
@@ -294,12 +310,16 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
 @Composable
 private fun ServerOption(title: String, sub: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).selectable(on, enabled, Role.RadioButton, onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Lamp(if (on) C.accent else C.line, 10.dp)
+        RadioMark(on)
         Column(Modifier.weight(1f)) {
             Text(title, style = T.bold, color = if (enabled) C.text else C.text2)
             if (sub.isNotBlank()) Text(sub, style = T.small, color = C.text2)
         }
     }
+
+/** Marks the choice in use. A lamp would read as the state of a server. */
+@Composable
+internal fun RadioMark(on: Boolean) = Box(Modifier.size(18.dp).border(2.dp, if (on) C.accent else C.text3, CircleShape), contentAlignment = Alignment.Center) { if (on) Box(Modifier.size(8.dp).background(C.accent, CircleShape)) }
 
 /** The endpoint paths, closed until asked for. A new one is kept only after it worked. Images have two, to draw and to change. */
 @Composable
@@ -316,6 +336,7 @@ private fun Advanced(app: AppVm, s: Settings, job: ModelJob, sv: ModelServer, mo
     PathField("Path", "Path for ${job.noun}", "Where $where does this job. ${ServerLogic.testCost(job)}", sv, sv.path(job), job.path, ready, { keep { o -> o.at(job, it) } }) {
         Rh(sv.at(job, it), s.label(sv)).test(job, model.orEmpty(), s.ttsVoice)
     }
+    if (job == ModelJob.Images) Spacer(Modifier.height(8.dp))
     if (job == ModelJob.Images) PathField("Path to change an image", "Path to change an image", "Where $where changes an image. The test sends no picture. Without this path, changed images are drawn again from a new description.", sv, sv.edits, ModelServer.EDITS_PATH, ready, { keep { o -> o.editsAt(it) } }) {
         ImageEdits(sv.editsAt(it), s.label(sv)).test(model.orEmpty())
     }
@@ -344,7 +365,7 @@ private fun PathField(title: String, spoken: String, about: String, sv: ModelSer
             } finally { busy = false }
         }
     }
-    if (now != standard) OutlineButton("Use the standard path", Modifier.fillMaxWidth(), enabled = !busy) { said = null; keep(standard) }
+    if (now != standard || typed != standard) OutlineButton("Use the standard path", Modifier.fillMaxWidth(), enabled = !busy) { said = null; typed = standard; keep(standard) }
 }
 
 @Composable
@@ -361,7 +382,7 @@ private fun TickRow(job: ModelJob, picked: String?, model: String, now: String, 
 }
 
 @Composable
-private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).background(if (on) C.accent else C.line, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(2.dp), contentAlignment = Alignment.Center) {
+private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).background(if (on) C.accent else C.text3, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(2.dp), contentAlignment = Alignment.Center) {
     if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = ColorFilter.tint(C.onAccent), modifier = Modifier.size(18.dp))
     else Box(Modifier.fillMaxSize().background(C.surface, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
 }
@@ -404,7 +425,9 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         if (f.name.isNotBlank() && problem == null && f.name.trim() != sv.name) app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w }
         f.key = ""; f.saved = true
     }
+    val focus = LocalFocusManager.current
     fun save() {
+        focus.clearFocus()
         scope.launch {
             if (problem == null) app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w }
             f.check(s, id, sv.key)
@@ -413,6 +436,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     }
 
     ServerPage(sv.name, ::leave) {
+        RecheckAway(app)
         val (tone, words) = ServerLogic.status(s, sv, links[id], network, lists)
         Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(lampColor(tone), 10.dp); Text(words, style = T.body, color = C.text) }
         if (s.servers.size > 1) {
@@ -420,13 +444,14 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
             Field(f.name, "Name", label = "Name") { f.name = it }
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
         }
-        Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
+        Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
         if (asks) {
             AskChatModel(f, typedKey.ifEmpty { sv.key })
             PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
         } else PrimaryButton(if (f.busy) "Checking" else "Save and check", Modifier.fillMaxWidth(), enabled = !f.busy && f.url.isNotBlank() && problem == null) { save() }
 
-        lists[id]?.let { l -> Stencil("What it offers", C.text2); Text(ServerLogic.offers(l), style = T.body, color = C.text)
+        // The check result says the same.
+        if (f.list == null) lists[id]?.let { l -> Stencil("What it offers", C.text2); Text(ServerLogic.offers(l), style = T.body, color = C.text)
             l.forJob(ModelJob.Decisions).takeIf { it.isNotEmpty() }?.let { Jobs.usual(ModelJob.Decisions, l) }?.let { m -> if (Decide(sv, m).failed()) Text("Decisions: listed, but did not work.", style = T.body, color = C.text) } }
         Stencil("Used for", C.text2)
         val jobs = ServerLogic.jobsOf(s, id, lists)
@@ -452,10 +477,10 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
     val chosen = remember { mutableStateMapOf<ModelJob, JobPick>() }
     var changing by remember { mutableStateOf<ModelJob?>(null) }
     val moves = remember(s, lists) { ServerLogic.moves(s, sv.id, lists) }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Display("Remove ${sv.name}?", 28)
-            Text("Its key is deleted from this phone. Your chats stay.", style = T.body, color = C.text2)
+            Text(if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay.", style = T.body, color = C.text2)
             if (moves.isNotEmpty()) {
                 Stencil("Its jobs", C.text2)
                 Panel {

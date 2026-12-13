@@ -74,7 +74,7 @@ class Decide(private val address: String, private val key: String, private val m
         val rq = Request.Builder().url(address.trimEnd('/') + path)
             .apply { if (Catalog.roundhouse(address)) header("x-roundhouse-intent", intent); if (key.isNotEmpty()) header("Authorization", "Bearer $key") }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq).await().use { r ->
+        return Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq).await().reading { r ->
             if (r.code in GONE) return Scored.Missing
             if (!r.isSuccessful) return Scored.Silent
             val text = withContext(Dispatchers.IO) { r.body!!.string() }

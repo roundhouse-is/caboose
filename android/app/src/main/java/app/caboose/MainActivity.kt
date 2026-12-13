@@ -50,6 +50,7 @@ class CabooseApp : Application() {
         app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
+        app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
         app.caboose.mem.MemSync.watch(this)

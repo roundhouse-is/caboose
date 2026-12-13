@@ -41,6 +41,10 @@ class RunTools(private val sp: SharedPreferences) {
                 it.name !in Caps.cardTools && (it.name != "skill" || caps.skills) && MailTools.mayOffer(it.name, caps.email, attended = false)
         }
 
+        /** The tools a draft starts with: those the model named and the run may have. Search gives titles and snippets only, so it brings the reading of a page along. */
+        fun drafted(named: List<String>, choices: Set<String>): Set<String> =
+            (if ("web_search" in named) named + "web_fetch" else named).filterTo(LinkedHashSet()) { it in choices }
+
         /** What a run with [tools] will do without a person and what it asks about, under today's settings. Null: no list was kept. */
         fun access(tools: List<ToolDef>?, level: (ToolDef) -> String, auto: Boolean): String {
             val acts = tools?.filter { it.risk == "phone" || it.risk == "remote" }
@@ -53,8 +57,8 @@ class RunTools(private val sp: SharedPreferences) {
             val free = acts.filter { level(it) == "auto" && it.name !in BrowserTools.names }
             return start + when {
                 free.isEmpty() -> " Each action asks first in a notification."
-                free.size == acts.size -> " Runs without asking: ${free.joinToString(", ") { ToolNames.plain(it.label) }}."
-                else -> " Runs without asking: ${free.joinToString(", ") { ToolNames.plain(it.label) }}. Everything else asks first in a notification."
+                free.size == acts.size -> " Runs without asking: ${free.joinToString(", ") { ToolNames.full(it.label) }}."
+                else -> " Runs without asking: ${free.joinToString(", ") { ToolNames.full(it.label) }}. Everything else asks first in a notification."
             }
         }
     }

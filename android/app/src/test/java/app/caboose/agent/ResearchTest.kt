@@ -56,12 +56,14 @@ class ResearchTest {
     @Test fun reportHasAFixedShape() {
         val src = Citations.number(listOf(Triple("https://a.example/", "Page A", "n"), Triple("https://b.example/", "Page B", "n")))
         val text = Citations.assemble("  What   is it? ", "Body [1][2] [5]", src, listOf("Could not read c.example: timeout"))
-        assertEquals("# What is it?\n\nBody [1][2]\n\n## Sources\n[1] Page A - https://a.example/\n[2] Page B - https://b.example/\n\n## Notes\n- Could not read c.example: timeout", text)
+        assertEquals("# What is it?\n\nBody [1][2]\n\n## Sources\n1. [Page A](https://a.example/), a.example\n2. [Page B](https://b.example/), b.example\n\n## Notes\n- Could not read c.example: timeout", text)
+        val odd = Citations.assemble("Q", "x", listOf(Citations.Src(1, "https://a.example/b_(c)", "A [pdf] *b*", ""), Citations.Src(2, "https://b.example/", "https://b.example/", "")), emptyList())
+        assertTrue(odd, odd.endsWith("1. [A (pdf) b](https://a.example/b_%28c%29), a.example\n2. https://b.example/"))
         assertEquals("# Q\n\nnone\n\n## Sources\nNone.", Citations.assemble("Q", "none", emptyList(), emptyList()))
     }
 
     /** A gateway that takes notes and then answers the writing call with [write]. */
-    private fun run(write: MockResponse, hits: List<Builtins.Hit> = listOf(Builtins.Hit("Page A", "https://a.example/", ""))): Report = MockWebServer().use { s ->
+    private fun run(write: MockResponse, hits: List<Builtins.Hit> = listOf(Builtins.Hit("Page A", "https://a.example/", "")), search: suspend (String) -> List<Builtins.Hit> = { hits }): Report = MockWebServer().use { s ->
         s.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.method != "POST") return MockResponse().setResponseCode(404)
@@ -69,7 +71,7 @@ class ResearchTest {
                 else MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"- cold air holds heat\"}}]}\n\ndata: [DONE]\n\n")
             }
         }
-        runBlocking { Research.execute(one(url = s.url("/").toString(), key = "k"), q, "m", planned = listOf("heat pumps"), search = { hits }, fetch = { Web.Page(it, "Page A", "text", emptyList(), false) }) }
+        runBlocking { Research.execute(one(url = s.url("/").toString(), key = "k"), q, "m", planned = listOf("heat pumps"), search = search, fetch = { Web.Page(it, "Page A", "text", emptyList(), false) }) }
     }
 
     @Test fun aFailedWritingStepKeepsTheNotes() {
@@ -84,6 +86,39 @@ class ResearchTest {
         val j = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), r.sources.size, r.partial, 9)
         assertEquals(ResearchRun.FAILED, j.status); assertEquals("FAULT", ResearchJob.label(j)); assertTrue(j.reason, "No usable sources" in j.reason)
         assertEquals(ResearchRun.DONE, ResearchJob.ended(j, 2, true, 9).status)
+    }
+
+    @Test fun aRefusedSearchIsNotAnEmptyOne() {
+        val r = run(MockResponse().setResponseCode(500), search = { throw SearchRefused() })
+        val j = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), r.sources.size, r.partial, 9, r.refused)
+        assertTrue(j.reason, "turned this phone away" in j.reason)
+    }
+
+    @Test fun aReportFromWikipediaOnlySaysSo() {
+        val r = run(MockResponse().setResponseCode(500), hits = listOf(Builtins.Hit("Heat pump", "https://en.wikipedia.org/wiki/Heat_pump", "", wikipediaOnly = true)))
+        assertTrue(r.text, WebSearch.WIKIPEDIA_ONLY in r.text); assertTrue(r.partial)
+    }
+
+    @Test fun aReportFromBothDoesNotClaimWikipediaAlone() {
+        val r = run(MockResponse().setResponseCode(500), search = { x -> listOf(if (x == q) Builtins.Hit("A", "https://a.example/", "") else Builtins.Hit("B", "https://en.wikipedia.org/wiki/B", "", wikipediaOnly = true)) })
+        assertTrue(r.text, WebSearch.SOME_WIKIPEDIA in r.text); assertFalse(WebSearch.WIKIPEDIA_ONLY in r.text)
+    }
+
+    @Test fun wikipediaIsAlsoAskedTheQuestionItself() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        fun page(t: String, wiki: Boolean) = listOf(Builtins.Hit(t, "https://en.wikipedia.org/wiki/$t", "", wikipediaOnly = wiki))
+        run(MockResponse().setResponseCode(500), search = { asked += it; page("a", true) }); assertEquals(listOf("heat pumps", q), asked)
+        asked.clear(); run(MockResponse().setResponseCode(500), search = { asked += it; page("a", false) }); assertEquals(listOf("heat pumps"), asked)
+    }
+
+    @Test fun pagesWithNothingRelevantAreOneNote() = MockWebServer().use { s ->
+        s.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = if (request.method != "POST") MockResponse().setResponseCode(404)
+                else MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"none\"}}]}\n\ndata: [DONE]\n\n")
+        }
+        val hits = listOf("x", "y").map { Builtins.Hit(it, "https://a.example/$it", "") }
+        val r = runBlocking { Research.execute(one(url = s.url("/").toString(), key = "k"), q, "m", planned = listOf("heat pumps"), search = { hits }, fetch = { Web.Page(it, "P", "text", emptyList(), false) }) }
+        assertTrue(r.text, "2 pages from a.example had nothing relevant." in r.text)
     }
 
     @Test fun onlyACancelStopsTheJob() {

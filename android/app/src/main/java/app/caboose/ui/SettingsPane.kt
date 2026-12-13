@@ -41,7 +41,7 @@ class SettingsIndex(selected: String) {
 
     companion object {
         private val groups = listOf(
-            "" to listOf("Models", "Your instructions", "Skills", "Nowledge Mem"),
+            "" to listOf("Models", "Your instructions", "Skills", "Nowledge Mem", "Web search"),
             "On this phone" to listOf("Messages", "Calls", "Browser", "Screen control", "Python"),
             "App" to listOf("Look", "Backup", "About"),
         )

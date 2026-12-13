@@ -36,6 +36,12 @@ class TempChatTest {
         assertTrue(planned.any { it.name == "web_search" })
     }
 
+    @Test fun onlyAChatThatHasNotStartedCanBecomeTemporary() {
+        assertTrue(TempChat.canSwitch(null, busy = false))
+        assertFalse(TempChat.canSwitch(null, busy = true))
+        assertFalse(TempChat.canSwitch("c1", busy = false))
+    }
+
     @Test fun helpersOfATemporaryChatCannotSearchMemory() {
         val workers = SubAgent.readOnly(TempChat.offer(Fixtures.builtins, true))
         assertTrue(workers.none { it.name == "memory_search" })

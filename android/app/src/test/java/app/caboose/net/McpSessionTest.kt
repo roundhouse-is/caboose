@@ -55,6 +55,10 @@ class McpSessionTest {
             null -> ok(o, """{"tools":[{"name":"one"}],"nextCursor":"p2"}"""); "p2" -> ok(o, """{"tools":[{"name":"two"}],"nextCursor":"p3"}"""); else -> ok(o, """{"tools":[{"name":"three"}]}""") } }
         assertEquals(listOf("one", "two", "three"), c.tools().map { it.name })
     }
+    @Test fun aToolsTitleIsReadFromEitherPlace() = runBlocking {
+        answer = { m, o -> if (m == "tools/list") ok(o, """{"tools":[{"name":"a","title":"Top"},{"name":"b","title":"","annotations":{"title":"Inner"}},{"name":"c"}]}""") else null }
+        assertEquals(listOf("Top", "Inner", ""), c.tools().map { it.title })
+    }
     @Test(timeout = 10_000) fun aServerThatRepeatsACursorEnds() = runBlocking {
         answer = { m, o -> if (m == "tools/list") ok(o, """{"tools":[{"name":"one"}],"nextCursor":"same"}""") else null }
         assertTrue(c.tools().size in 1..2)

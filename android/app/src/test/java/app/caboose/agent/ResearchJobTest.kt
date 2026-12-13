@@ -36,7 +36,7 @@ class ResearchJobTest {
         assertEquals(ResearchRun.WORKING, ResearchJob.statusOf("3 of 8 sources read"))
     }
     @Test fun theEstimateIsTheEnginesOwnCeiling() {
-        assertEquals("Up to 5 min and 120k tokens, from up to 8 sources.", ResearchJob.estimate())
+        assertEquals("Up to 5 min, from up to 8 sources.", ResearchJob.estimate())
     }
     @Test fun notificationTextCarriesNoReportContent() {
         val j = base.copy(status = ResearchRun.DONE, found = 1, startedAt = 0, endedAt = 7 * 60_000L)

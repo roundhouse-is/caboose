@@ -20,6 +20,8 @@ data class OAuthRecord(
     val refreshToken: String = "",
     /** Epoch millis; 0 when the server gave no lifetime, which means "use until it answers 401". */
     val expiresAt: Long = 0,
+    /** The sign-in ended and the user put the note about it away. */
+    val quiet: Boolean = false,
 ) {
     val signedIn get() = accessToken.isNotEmpty() || refreshToken.isNotEmpty()
     override fun toString() = "OAuthRecord(server=$serverUrl, client=$clientId, signedIn=$signedIn)"

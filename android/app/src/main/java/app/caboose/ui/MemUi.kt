@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
@@ -74,10 +75,10 @@ fun WorkingMemoryCard(prefs: Prefs, s: Settings, onUse: (String) -> Unit) {
         full = if (on && lines.isNotEmpty()) runCatching { MemHub.client(prefs.value).workingMemory() }.getOrNull()?.take(1_500) else null
     }
     if (!on || lines.isEmpty()) return
-    Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) { contentDescription = "Working Memory, ${lines.size} items" }) {
+    Panel(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) { contentDescription = "Working Memory, ${lines.size} items" }) {
         Column(Modifier.clickable { expanded = !expanded }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row { Stencil("Working memory", modifier = Modifier.weight(1f)); Stencil("Nowledge Mem") }
-            if (expanded && full != null) Text(full!!.replace("**", ""), style = T.small, color = C.text) else lines.forEach { Text(it, style = T.small, color = C.text, maxLines = 2) }
+            if (expanded && full != null) Markdown(MemParse.untitled(full!!)) else lines.forEach { Text(it, style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Row {
                 TextAction("Use as context") { onUse(lines.first()) }
                 TextAction("Hide today", C.text2) { prefs.update { it.copy(memHideDay = today) } }

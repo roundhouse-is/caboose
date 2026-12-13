@@ -44,6 +44,9 @@ data class BackupDoc(
     /** Absent in files from before there could be several. The single model names above are still written, for an app that old. */
     val modelServers: List<ServerCopy> = emptyList(),
     val jobs: Map<String, JobPick> = emptyMap(),
+    /** The search service and the addresses, without keys. Null in a file from before there was a choice. */
+    val searchBy: String? = null,
+    val searchUrls: Map<String, String> = emptyMap(),
 )
 
 /**

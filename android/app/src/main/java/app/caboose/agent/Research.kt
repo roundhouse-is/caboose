@@ -53,16 +53,24 @@ object Citations {
     fun clean(text: String, count: Int): String =
         Regex("\\s?\\[(\\d{1,3})]").replace(text) { m -> if (m.groupValues[1].toInt() in 1..count) m.value else "" }
 
+    /** The title as a link, with the site behind it. Brackets would end the link early. */
+    private fun link(s: Src): String {
+        val host = runCatching { java.net.URI(s.url).host }.getOrNull()?.removePrefix("www.").orEmpty()
+        val title = s.title.replace('[', '(').replace(']', ')').replace(Regex("[\\s*`]+"), " ").trim()
+        if (title == s.url || title.isBlank()) return s.url
+        return "[" + shorten(title, 100) + "](" + s.url.replace("(", "%28").replace(")", "%29") + ")" + if (host.isBlank()) "" else ", $host"
+    }
+
     fun assemble(question: String, body: String, sources: List<Src>, notes: List<String>): String = buildString {
         append("# ").append(question.trim().replace(Regex("\\s+"), " ").take(120)).append("\n\n")
         append(clean(body, sources.size).trim()).append("\n\n")
         append("## Sources\n")
-        if (sources.isEmpty()) append("None.\n") else sources.forEach { append('[').append(it.n).append("] ").append(it.title.take(100)).append(" - ").append(it.url).append('\n') }
+        if (sources.isEmpty()) append("None.\n") else sources.forEach { append(it.n).append(". ").append(link(it)).append('\n') }
         if (notes.isNotEmpty()) { append("\n## Notes\n"); notes.forEach { append("- ").append(it).append('\n') } }
     }.trimEnd()
 }
 
-class Report(val text: String, val sources: List<Citations.Src>, val partial: Boolean)
+class Report(val text: String, val sources: List<Citations.Src>, val partial: Boolean, val refused: String = "")
 
 object Research {
     private const val PLAN = "Write 3 to 6 short web search queries that together answer the user's question from different angles. " +
@@ -81,8 +89,10 @@ object Research {
         progress: suspend (String) -> Unit = {},
         /** The approved plan's queries. When given, the planning call is skipped. */
         planned: List<String>? = null,
-        search: suspend (String) -> List<Builtins.Hit> = Builtins::hits,
+        search: suspend (String) -> List<Builtins.Hit> = WebSearch::hits,
         fetch: suspend (String) -> Web.Page = Web::page,
+        /** What the search has to tell, asked at the end. */
+        told: () -> List<String> = { emptyList() },
     ): Report = coroutineScope {
         val t0 = System.currentTimeMillis()
         val rh = Rh(s)
@@ -94,7 +104,9 @@ object Research {
         val session = "research-$id"
         val q = question.trim().take(500)
         val problems = ConcurrentHashMap<Int, String>()
+        val empty = java.util.concurrent.ConcurrentLinkedQueue<String>()
         var timedOut = false
+        val refused = java.util.concurrent.atomic.AtomicReference<String?>()
 
         progress("Planning the search")
         val queries = if (!planned.isNullOrEmpty()) planned.map { it.trim().take(200) }.filter { it.length >= 3 }.distinct().take(b.maxQueries).ifEmpty { listOf(q) } else try {
@@ -105,9 +117,14 @@ object Research {
         val gate = Semaphore(b.concurrency)
         val finished = withTimeoutOrNull(b.timeMs - b.writeReserveMs) {
             progress("Searching: ${queries.size} queries")
-            val hits = queries.mapIndexed { i, query ->
-                async { gate.withPermit { try { search(query) } catch (e: CancellationException) { throw e } catch (e: Exception) { problems[i] = "Search failed for \"${query.take(60)}\"."; emptyList() } } }
+            val planned = queries.mapIndexed { i, query ->
+                async { gate.withPermit { try { search(query) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is SearchRefused) refused.set(e.message); problems[i] = "Search failed for \"${query.take(60)}\"."; emptyList() } } }
             }.awaitAll()
+            val wikipedia = planned.any { l -> l.any { it.wikipediaOnly } }
+            // Wikipedia looks for pages, not for angles on a question, so the question itself finds its best pages.
+            val own = if (wikipedia && q !in queries) try { search(q) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } else emptyList()
+            val hits = listOf(own) + planned
+            if (wikipedia) problems[-1] = if (hits.any { l -> l.any { !it.wikipediaOnly } }) WebSearch.SOME_WIKIPEDIA else WebSearch.WIKIPEDIA_ONLY
             val picked = hits.flatMap { it.take(b.perQuery) }.filter { it.url.isNotBlank() }.distinctBy { Citations.key(it.url) }.take(b.maxSources)
             val read = java.util.concurrent.atomic.AtomicInteger(0)
             picked.mapIndexed { i, hit ->
@@ -119,7 +136,7 @@ object Research {
                             val body = "Question: $q\nPage: ${page.title}\n\n${page.text.take(b.pageChars)}"
                             val note = rh.ask(small, NOTE, body, session, pick.intent, b.noteWords * 3, tally).trim()
                             if (note.isNotEmpty() && !note.equals("none", true)) gathered[i] = Triple(page.url, page.title.ifBlank { hit.title }, note)
-                            else problems[100 + i] = "${host(hit.url)} had nothing relevant."
+                            else empty += host(hit.url)
                         } catch (e: CancellationException) { throw e } catch (e: Exception) {
                             problems[100 + i] = "Could not read ${host(hit.url)}: ${(e.message ?: "failed").take(80)}"
                         }
@@ -132,7 +149,9 @@ object Research {
         if (finished == null) timedOut = true
 
         val sources = Citations.number(gathered.entries.sortedBy { it.key }.map { it.value })
-        val notes = problems.entries.sortedBy { it.key }.map { it.value }.toMutableList()
+        val notes = problems.entries.sortedBy { it.key }.map { it.value }.distinct().toMutableList()
+        notes.addAll(0, told())
+        empty.groupingBy { it }.eachCount().forEach { (h, n) -> notes += if (n == 1) "A page from $h had nothing relevant." else "$n pages from $h had nothing relevant." }
         if (timedOut) notes += "Stopped at the time limit; sources read so far are used."
         if (tally.exceeded) notes += "Stopped at the token limit."
         if (queries.size == 1 && queries[0] == q) notes += "Searched with your question as written."
@@ -148,13 +167,14 @@ object Research {
             written?.takeIf { it.isNotBlank() }
                 ?: run { notes += "The writing step $why; these are the raw notes."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
         }
-        Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty())
+        Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty(), refused = refused.get().orEmpty())
     }
 
     /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. Without a source there is no report, and nothing is stored. */
     suspend fun run(ctx: Context, convId: String, question: String, model: String = "", queries: List<String>? = null, progress: suspend (String) -> Unit = {}): Report {
         val s = Prefs.get(ctx).value
-        val r = execute(s, question, model, ResearchBudget(), progress, queries)
+        val by = Searching.of(s)
+        val r = execute(s, question, model, ResearchBudget(), progress, queries, search = by::hits, told = by::notes)
         if (r.sources.isNotEmpty()) AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
         return r
     }
@@ -162,6 +182,7 @@ object Research {
     /** The `research` tool: the report goes back to the model, which answers from it. Nothing is stored here; the chat's reply is the record. */
     suspend fun tool(question: String, env: ToolEnv): String {
         if (question.isBlank()) throw RhException("Give a question to research.")
-        return execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress).text
+        val by = Searching.of(env.prefs.value)
+        return execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress, search = by::hits, told = by::notes).text
     }
 }

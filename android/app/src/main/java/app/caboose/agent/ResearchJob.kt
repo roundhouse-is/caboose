@@ -25,6 +25,8 @@ data class ResearchRun(
     val subs: List<String> = emptyList(),
     val sources: List<String> = emptyList(),
     val expected: String = "",
+    /** The search service that bills the user for this plan, named on its card. Blank when searching is free. */
+    val paidBy: String = "",
 ) {
     companion object {
         /** Checking whether the question needs clarifying, then drafting the plan. Nothing is searched. */
@@ -60,15 +62,15 @@ object ResearchJob {
     fun workName(messageId: Long) = "research-$messageId"
 
     /** Not running now, but it starts by itself when it can. */
-    fun waiting(j: ResearchRun, why: String = "Waiting for the gateway") = j.copy(status = ResearchRun.QUEUED, stage = why, endedAt = 0, reason = "")
+    fun waiting(j: ResearchRun, why: String = "Waiting for the server") = j.copy(status = ResearchRun.QUEUED, stage = why, endedAt = 0, reason = "")
 
     /** The worker was stopped. Only a cancel is the end: after a lost network or a system stop, Android starts the job again. */
     fun interrupted(j: ResearchRun, cancelled: Boolean, now: Long) =
         if (cancelled) j.copy(status = ResearchRun.STOPPED, stage = "", endedAt = now) else waiting(j, "Waiting to start again")
 
-    /** The end of a run that read [sources] pages. A run that read none has no report. */
-    fun ended(j: ResearchRun, sources: Int, partial: Boolean, now: Long) =
-        if (sources == 0) j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = "No usable sources were found, so there is no report.")
+    /** The end of a run that read [sources] pages. A run that read none has no report. [refused] says why the search itself did not work. */
+    fun ended(j: ResearchRun, sources: Int, partial: Boolean, now: Long, refused: String = "") =
+        if (sources == 0) j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = refused.ifBlank { "No usable sources were found, so there is no report." })
         else j.copy(status = ResearchRun.DONE, stage = "", endedAt = now, found = sources, gaps = partial)
 
     /** A job that was running when its process died shows as failed instead of working for ever. One that waits may wait long. */
@@ -94,7 +96,7 @@ object ResearchJob {
 
     /** What a run can cost at most, from the budget the engine enforces. The engine may finish sooner. */
     fun estimate(b: ResearchBudget = ResearchBudget()) =
-        "Up to ${b.timeMs / 60_000} min and ${b.tokens / 1000}k tokens, from up to ${b.maxSources} sources."
+        "Up to ${b.timeMs / 60_000} min, from up to ${b.maxSources} sources."
 
     /** The engine's progress lines mapped to a status. */
     fun statusOf(stage: String) = if (stage.startsWith("Writing")) ResearchRun.WRITING else ResearchRun.WORKING

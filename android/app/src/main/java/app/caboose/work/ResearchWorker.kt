@@ -49,7 +49,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         suspend fun unreachable(): Result? = when (Reach.start(Reach.gateway(Prefs.get(app).value), runAttemptCount, waited = false)) {
             Reach.Start.GO -> null
             Reach.Start.LATER -> { job = ResearchJob.waiting(job); write(m, job); NotificationManagerCompat.from(app).cancel(note); Result.retry() }
-            Reach.Start.GIVE_UP -> { failed("Cannot reach the gateway."); end("Research stopped", job.reason) }
+            Reach.Start.GIVE_UP -> { failed("Cannot reach the server."); end("Research stopped", job.reason) }
         }
         ensureChannel(app)
         try {
@@ -63,7 +63,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             }
             // Nothing could be read because the connection went: that is not an answer about the sources.
             if (report.sources.isEmpty()) unreachable()?.let { return it }
-            job = ResearchJob.ended(job, report.sources.size, report.partial, System.currentTimeMillis())
+            job = ResearchJob.ended(job, report.sources.size, report.partial, System.currentTimeMillis(), report.refused)
             return if (job.status == ResearchRun.DONE) end(ResearchJob.doneTitle(job), ResearchJob.doneText(job)) else end("No report", job.reason)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {

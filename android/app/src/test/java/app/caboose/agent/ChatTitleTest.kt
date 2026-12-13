@@ -9,4 +9,8 @@ class ChatTitleTest {
     @Test fun aCutBetweenWordsKeepsTheLastOne() = assertEquals("a".repeat(48) + "…", chatTitle("a".repeat(48) + " b"))
     @Test fun oneLongWordIsCut() = assertEquals("x".repeat(48) + "…", chatTitle("x".repeat(90)))
     @Test fun nothingIsANewChat() = assertEquals("New chat", chatTitle("  "))
+    @Test fun aSentenceIsNeverCutInsideAWord() {
+        assertEquals("in mainline freight…", shorten("in mainline freight operations", 25))
+        assertEquals("short", shorten("short", 25))
+    }
 }

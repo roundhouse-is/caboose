@@ -59,11 +59,20 @@ class McpAuth(
     private val _states = MutableStateFlow<Map<String, ServerStatus>>(emptyMap())
     /** Status per server, keyed by [key] of its URL. Servers never seen here are Added. */
     val states: StateFlow<Map<String, ServerStatus>> = _states
+    private val _lost = MutableStateFlow<Set<String>>(emptySet())
+    /** Servers, by [key], whose sign-in ended by itself. A chat says so until it is back or the user has had enough, see [dismiss]. Signing out is not in here. */
+    val lost: StateFlow<Set<String>> = _lost
+    fun dismiss(serverUrl: String) {
+        val k = key(serverUrl)
+        store.get(k)?.let { if (!it.signedIn) store.put(k, it.copy(quiet = true)) }
+        _lost.update { it - k }
+    }
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     init {
         store.keys().forEach { k ->
             val r = store.get(k)
+            if (r != null && !r.signedIn && !r.quiet) _lost.update { it + k }
             set(k, if (r == null || !r.signedIn) ServerStatus(McpState.NeedsSignIn, "Sign in") else ServerStatus(McpState.Added))
         }
     }
@@ -89,7 +98,8 @@ class McpAuth(
         val k = key(serverUrl)
         when {
             e == null -> if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected))
-            e is RhException && e.code == 401 -> set(k, ServerStatus(McpState.NeedsSignIn, "Sign in"))
+            // The reason a lost sign-in gave is worth more than the 401 that follows it.
+            e is RhException && e.code == 401 -> if (k !in _lost.value) set(k, ServerStatus(McpState.NeedsSignIn, "Sign in"))
             else -> set(k, ServerStatus(McpState.Failed, e.message.orEmpty().take(120)))
         }
     }
@@ -148,7 +158,7 @@ class McpAuth(
         return try {
             val t = engine.exchange(p.record, code, p.verifier)
             store.put(k, p.record.copy(accessToken = t.access, refreshToken = t.refresh, expiresAt = expiry(t), scope = t.scope.ifEmpty { p.record.scope }))
-            set(k, ServerStatus(McpState.Connected))
+            set(k, ServerStatus(McpState.Connected)); _lost.update { it - k }
             CompleteResult.SignedIn(p.record.serverUrl)
         } catch (e: OAuthException) { fail(k, e.message.orEmpty()) }
     }
@@ -165,7 +175,7 @@ class McpAuth(
     suspend fun signOut(serverUrl: String) {
         val k = key(serverUrl)
         locks.computeIfAbsent(k) { Mutex() }.withLock { store.remove(k) }
-        _states.update { it - k }
+        _states.update { it - k }; _lost.update { it - k }
     }
     suspend fun signOut(server: McpServer) = signOut(server.url)
 
@@ -179,6 +189,7 @@ class McpAuth(
 
     private fun lose(k: String, why: String) {
         store.get(k)?.let { store.put(k, it.copy(accessToken = "", refreshToken = "", expiresAt = 0)) }
+        _lost.update { it + k }
         set(k, ServerStatus(McpState.NeedsSignIn, why))
     }
 

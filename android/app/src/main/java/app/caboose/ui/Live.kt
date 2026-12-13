@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.drawBehind
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.LiveService
+import app.caboose.agent.ToolNames
 import app.caboose.agent.Action
 import app.caboose.agent.Catalog
 import app.caboose.agent.Router
@@ -111,6 +113,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
     val muted by vm.muted.collectAsStateWithLifecycle()
     val heard by vm.heard.collectAsStateWithLifecycle()
     val said by vm.said.collectAsStateWithLifecycle()
+    val saying by vm.saying.collectAsStateWithLifecycle()
     val steps by vm.steps.collectAsStateWithLifecycle()
     val gate by vm.gate.collectAsStateWithLifecycle()
     val err by vm.error.collectAsStateWithLifecycle()
@@ -148,8 +151,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun finish() {
+        val saved = vm.savedTurns > 0
         vm.end(); ctx.stopService(Intent(ctx, LiveService::class.java))
-        if (vm.savedTurns > 0) android.widget.Toast.makeText(ctx, "Transcript saved", android.widget.Toast.LENGTH_SHORT).show()
+        if (saved) android.widget.Toast.makeText(ctx, "Transcript saved", android.widget.Toast.LENGTH_SHORT).show()
         onEnd()
     }
     androidx.activity.compose.BackHandler { finish() }
@@ -166,7 +170,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else Color(0xFFF6F3EA))
             }
             Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Route $route" }, verticalAlignment = Alignment.CenterVertically) {
-                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1)
+                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (look) lookUi.IndicatorPill()
@@ -185,20 +189,23 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
                 denied -> { Text("MICROPHONE OFF", style = T.display(36), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center); Text("Allow microphone access in Android settings to talk with Caboose.", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
                 needs.isNotEmpty() -> Text(needs, style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
                 err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
-                said.isNotBlank() -> Text(said.takeLast(180).uppercase(), style = T.display(26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center, maxLines = 5)
+                said.isNotBlank() -> {
+                    val words = liveCaption(said, saying, voice = err.isBlank())
+                    Text(words.uppercase(), style = T.display(if (words.length > 110) 21 else 26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
+                }
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
                 else -> Text("Say something", style = T.display(40), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
             }
             // Beside the words, which are then the only answer there is.
             if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = Color(0xFFFF5A42), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             if (failed) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
-            if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 14.dp))
+            if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
             if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
                 // The last three calls, oldest first, so the newest sits nearest the caption.
                 Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
                     steps.takeLast(3).forEach { st ->
                         val col = when (st.status) { "done" -> DarkC.green; "failed" -> DarkC.accent; "denied" -> DarkC.text3; else -> DarkC.amber }
-                        TrackStop(col, pulse = st.status == "running") { Text(st.name + " · " + st.status, style = T.mono, color = Color(0xFFB9B7A9), maxLines = 1) }
+                        TrackStop(col, pulse = st.status == "running") { Text(ToolNames.full(st.name) + " · " + when (st.status) { "waiting" -> "needs approval"; "denied" -> "skipped"; else -> st.status }, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1) }
                     }
                 }
             }

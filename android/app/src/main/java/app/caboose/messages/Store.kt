@@ -21,8 +21,13 @@ data class MsgState(
     val rules: List<Rule> = emptyList(),
     val pausedUntil: Long = 0,
     val retentionDays: Int = 30,
+    /** Until then a message from someone new brings up a notification that offers to add them. */
+    val askUntil: Long = 0,
     val ignoredDay: String = "",
     val ignored: Int = 0,
+    /** Messages today whose sender Android hid, and nothing else about them. */
+    val hiddenDay: String = "",
+    val hidden: Int = 0,
     val counterDay: String = "",
     val perContact: Map<String, Int> = emptyMap(),
     val lastAuto: Map<String, Long> = emptyMap(),
@@ -48,8 +53,9 @@ class MsgStore(ctx: Context) {
     }
     fun prune(now: Long) = synchronized(lock) { sp.edit().putString("log", json.encodeToString(Log.bound(log(), now, state().retentionDays))).apply() }
 
-    fun today(now: Long = System.currentTimeMillis()): String = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+    fun today(now: Long = System.currentTimeMillis()): String = day(now)
 
+    fun countHidden(now: Long) = update { s -> val d = today(now); if (s.hiddenDay == d) s.copy(hidden = s.hidden + 1) else s.copy(hiddenDay = d, hidden = 1) }
     fun countIgnored(now: Long) = update { s -> val d = today(now); if (s.ignoredDay == d) s.copy(ignored = s.ignored + 1) else s.copy(ignoredDay = d, ignored = 1) }
     fun counters(contactId: String, now: Long, recent: List<Long>, replied: Boolean): Counters {
         val s = state(); val d = today(now)
@@ -67,6 +73,7 @@ class MsgStore(ctx: Context) {
 
     companion object {
         @Volatile private var inst: MsgStore? = null
+        fun day(now: Long): String = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         fun get(ctx: Context): MsgStore = inst ?: synchronized(this) { inst ?: MsgStore(ctx).also { inst = it } }
     }
 }

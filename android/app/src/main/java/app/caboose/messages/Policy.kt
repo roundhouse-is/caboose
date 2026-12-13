@@ -28,11 +28,20 @@ data class Contact(
     val name: String,
     /** Conversation id the system gives the notification. Bound on first match when blank. */
     val convId: String = "",
+    /** The conversation in each app, for someone who writes in more than one. */
+    val ids: Map<MsgApp, String> = emptyMap(),
     val apps: Set<MsgApp> = setOf(MsgApp.WhatsApp),
     val group: Boolean = false,
     val draft: Boolean = true,
+    /** How replies to this person should sound, in the user's words. */
+    val style: String = "",
     val auto: AutoSend = AutoSend(),
-)
+) {
+    /** Blank until a message came. The old single id belongs to the one app the person had then. */
+    fun conv(app: MsgApp): String = ids[app] ?: if (apps.size == 1) convId else ""
+    fun bind(app: MsgApp, id: String) = copy(convId = "", ids = apps.associateWith(::conv).filterValues { it.isNotBlank() } + if (id.isBlank()) emptyMap() else mapOf(app to id))
+    fun with(app: MsgApp, id: String) = bind(app, id).copy(apps = apps + app)
+}
 
 enum class RuleAction { Draft, TellMe }
 
@@ -71,6 +80,7 @@ object Limits {
     const val MAX_RULES = 20
     const val MIN_CONFIDENCE = 0.7
     const val INSTRUCTION_MAX = 280
+    const val STYLE_MAX = 160
     const val CALLS_PER_MINUTE = 6
     const val CHECKS_PER_MINUTE = 30
 }
@@ -150,8 +160,12 @@ object Matcher {
     /** Name and conversation id together. A name alone does not count once an id is bound. */
     fun find(contacts: List<Contact>, app: MsgApp, name: String, convId: String): Contact? =
         contacts.firstOrNull { c ->
-            app in c.apps && c.name.equals(name.trim(), ignoreCase = true) && (c.convId.isBlank() || c.convId == convId)
+            app in c.apps && Names.same(c.name, name) && (c.conv(app).isBlank() || c.conv(app) == convId)
         }
+
+    /** The person behind a conversation id alone, for a notification whose name Android hides. Never enough to send anything. */
+    fun byConversation(contacts: List<Contact>, app: MsgApp, convId: String): Contact? =
+        if (convId.isBlank()) null else contacts.firstOrNull { app in it.apps && it.conv(app) == convId }
 }
 
 /** The undo countdown for one auto-send. Nothing sends until [Tick.Fire], and a cancel is final. */

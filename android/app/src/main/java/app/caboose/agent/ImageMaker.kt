@@ -43,8 +43,8 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         val v = if (a.sure) Word.Yes else judge(ImageChange.QUESTION, "picture" to src.prompt, "message" to a.said)
         if (v == Word.No) return plain
         val made = Made(src.seed, Made.REDRAWN, src.message, src.take, a.words, unsure = v == Word.Unsure)
-        val prompt = rewrite(src.prompt, a.words)
-        return editor(src.model)?.let { Redraw(prompt, it.id, a.n, made.copy(how = Made.EDITED), src) } ?: Redraw(prompt, listed(src.model), a.n, made)
+        editor(src.model)?.let { return Redraw(rewrite(src.prompt, a.words), it.id, a.n, made.copy(how = Made.EDITED), src) }
+        return Redraw(seen(src, a.words, chatModel) ?: rewrite(src.prompt, a.words), listed(src.model), a.n, made)
     }
 
     /** What the chat model means by [prompt]: the photo just sent, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. */
@@ -92,6 +92,17 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private suspend fun rewrite(prompt: String, change: String): String {
         val reply = try { Rh(s).ask(small(), ImageChange.REWRITE, ImageChange.rewriteInput(prompt, change), SESSION, "interactive", 900, Tally(8_000)) } catch (e: RhException) { "" }
         return ImageChange.rewritten(prompt, change, reply)
+    }
+
+    /** The new prompt from a model that looks at the picture, or null when none can or it said nothing. */
+    private suspend fun seen(src: Source, change: String, chatModel: String): String? {
+        if (!sees(chatModel)) return null
+        val picture = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: return null
+        val msgs = JsonArray(listOf(
+            buildJsonObject { put("role", "system"); put("content", ImageChange.REWRITE_SEEN) },
+            userImageMessage(ImageChange.rewriteInput(src.prompt, change), Base64.getEncoder().encodeToString(picture)),
+        ))
+        return try { ImageChange.clean(Rh(s).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first).ifBlank { null } } catch (e: RhException) { null }
     }
 
     private fun sees(chatModel: String): Boolean = Router.vision(looker(chatModel)) != Tri.No

@@ -28,18 +28,25 @@ data class WidgetModel(
     val showOpen get() = !showEntry
 }
 
-/** How much of the widget fits the size the launcher gave it. */
-data class WidgetFit(val showTop: Boolean, val showSub: Boolean)
+/** How much of the widget fits the size the launcher gave it. [padding] is in dp. */
+data class WidgetFit(val showTop: Boolean, val showSub: Boolean, val padding: Int)
 
 object WidgetLogic {
     const val SCHEDULED = "Scheduled run"
-    private const val MIN_TOP_DP = 90
+    /** The buttons with the edge, the red line and the gap. The run's label and title, and the line below them, share what is left. */
+    private const val REST_DP = 80
+    private const val TOP_DP = 36
+    private const val SUB_DP = 16
+    private const val BUTTON_DP = 48
+    private const val PADDING_DP = 12
     private const val BIG_FONT = 1.5f
 
     fun fit(heightDp: Int, fontScale: Float) = WidgetFit(
-        showTop = heightDp >= MIN_TOP_DP,
-        // At large text the relative-time line goes first.
-        showSub = fontScale < BIG_FONT,
+        showTop = heightDp - REST_DP >= TOP_DP * fontScale,
+        // The relative-time line goes first, for height and at large text.
+        showSub = fontScale < BIG_FONT && heightDp - REST_DP >= (TOP_DP + SUB_DP) * fontScale,
+        // One cell holds the buttons only, so the edge gives way before they are cut.
+        padding = ((heightDp - BUTTON_DP) / 2).coerceIn(0, PADDING_DP),
     )
 
     /**
@@ -75,6 +82,6 @@ object WidgetLogic {
         minutes < 1 -> "in under 1 min"
         minutes < 60 -> "in $minutes min"
         minutes < 48 * 60 -> "in ${minutes / 60} h"
-        else -> "in ${minutes / (24 * 60)} d"
+        else -> "in ${minutes / (24 * 60)} days"
     }
 }

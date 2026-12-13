@@ -3,6 +3,8 @@ package app.caboose.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -82,6 +84,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
     val links by GatewayLink.all.collectAsStateWithLifecycle()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
 
+    RecheckAway(app)
     if (s.servers.isNotEmpty()) Panel {
         s.servers.forEachIndexed { i, sv ->
             if (i > 0) Rule()
@@ -154,8 +157,13 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
         }, dismissButton = onMore?.let { go -> { TextAction("Server and path", onClick = go) } }, confirmButton = { TextAction("Close", C.text2, onClose) })
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Option(text: String, on: Boolean, server: String = "", onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 6.dp).semantics { if (server.isNotBlank()) contentDescription = "$text on $server" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Lamp(if (on) C.accent else C.line, 10.dp); Text(text, style = T.mono.copy(fontSize = 14.sp), color = C.text)
+private fun Option(text: String, on: Boolean, server: String = "", onClick: () -> Unit) {
+    val here = remember { BringIntoViewRequester() }
+    // A long list opens at the choice in use.
+    LaunchedEffect(Unit) { if (on) here.bringIntoView() }
+    Row(Modifier.bringIntoViewRequester(here).fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 6.dp).semantics { if (server.isNotBlank()) contentDescription = "$text on $server" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RadioMark(on); Text(text, style = T.mono.copy(fontSize = 14.sp), color = C.text)
     }
+}

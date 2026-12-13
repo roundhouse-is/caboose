@@ -85,13 +85,20 @@ class WidgetLogicTest {
         assertEquals("in 25 min", WidgetLogic.relative(25))
         assertEquals("in 2 h", WidgetLogic.relative(135))
         assertEquals("in 47 h", WidgetLogic.relative(47 * 60 + 59))
-        assertEquals("in 3 d", WidgetLogic.relative(3 * 24 * 60 + 5))
+        assertEquals("in 3 days", WidgetLogic.relative(3 * 24 * 60 + 5))
     }
 
     @Test fun fitDropsTopThenSub() {
         assertFalse(WidgetLogic.fit(60, 1f).showTop)
         assertTrue(WidgetLogic.fit(120, 1f).showTop)
         assertFalse(WidgetLogic.fit(120, 2f).showSub)
-        assertTrue(WidgetLogic.fit(120, 1.3f).showSub)
+        assertTrue(WidgetLogic.fit(160, 1.3f).showSub)
+    }
+
+    @Test fun theSmallestSizeStillHoldsTheWholeRowOfButtons() {
+        // android:minResizeHeight is 50dp and the buttons are 48dp.
+        assertTrue(WidgetLogic.fit(120, 1f).showTop); assertFalse("the third line would be cut", WidgetLogic.fit(120, 1f).showSub); assertFalse("a one-cell widget", WidgetLogic.fit(104, 1f).showTop)
+        for (h in 50..200) { val f = WidgetLogic.fit(h, 1f); assertTrue("$h", 2 * f.padding + 48 + (if (f.showTop) 8 else 0) <= h) }
+        assertEquals(12, WidgetLogic.fit(120, 1f).padding)
     }
 }

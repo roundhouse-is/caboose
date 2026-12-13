@@ -48,7 +48,7 @@ class ClosingTest {
 
     @Test fun aRefusalIsToldInTheAnswer() {
         val (text, _) = close(MockResponse().setResponseCode(503).setBody("{\"error\":{\"message\":\"No capacity.\"}}"))
-        assertTrue(text, text.contains("The gateway said: No capacity."))
+        assertTrue(text, text.contains("The server said: No capacity."))
     }
 
     @Test fun aBrowserTaskGetsMoreRoundsThanAnOrdinaryTurn() {

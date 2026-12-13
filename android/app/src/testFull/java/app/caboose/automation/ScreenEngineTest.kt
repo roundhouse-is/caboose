@@ -1,5 +1,9 @@
 package app.caboose.automation
 
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Answer
+import app.caboose.agent.Gates
+import app.caboose.agent.ToolStep
 import app.caboose.browser.Act
 import app.caboose.browser.Control
 import app.caboose.browser.ControlJudge
@@ -261,6 +265,19 @@ class ScreenEngineTest {
         eng.question("c1", true); assertTrue(eng.ui.value.question); assertTrue(phone.told.single().startsWith("Caboose needs you"))
         eng.touched(); assertEquals(ScreenMode.Running, eng.ui.value.mode)
         eng.question("c1", false); eng.touched(); assertEquals(ScreenMode.Yours, eng.ui.value.mode)
+    }
+
+    /** One reply holds the screen and asks in the chat for something else. */
+    @Test fun stopAlsoAnswersTheQuestionInTheChat() = runTest {
+        val gate = AgentEvent.Gate(ToolStep("1", "alarm.set", "{}", "waiting"), "Set an alarm", CompletableDeferred())
+        val shown = CompletableDeferred<Unit>()
+        val reply = async {
+            eng.act(currentCoroutineContext().job, ScreenTask(chat = "c1"), ScreenCall("open", "Chat"))
+            Gates.ask(gate) { shown.complete(Unit) }
+        }
+        shown.await(); eng.stop()
+        assertEquals(false, withTimeoutOrNull(1_000) { reply.await() }); assertEquals(Answer.Stopped, gate.answer)
+        reply.cancel()
     }
 
     @Test fun aTemporaryChatIsNotOpenedById() { turn(ScreenTask(quiet = true, chat = "t1")) { open("Chat") }; eng.openChat(); assertEquals("app", phone.did.last()) }

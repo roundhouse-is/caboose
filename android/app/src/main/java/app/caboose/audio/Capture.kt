@@ -14,11 +14,8 @@ internal fun capture(
 ): ByteArray? {
     val out = ByteArrayOutputStream()
     val buf = ByteArray(1600) // 50 ms
-    var spoke = false
-    var quietMs = 0
+    val ear = Ear()
     var totalMs = 0
-    var floor = 0.01f
-    var calib = 0
     while (active()) {
         val n = read(buf)
         if (muted()) return null
@@ -29,13 +26,38 @@ internal fun capture(
         level((l * 14f).coerceIn(0f, 1f))
         totalMs += 50
         if (vad) {
-            if (calib < 6) { floor = maxOf(floor, l); calib++; continue }
-            val thr = maxOf(0.02f, floor * 2.2f)
-            if (l > thr) { spoke = true; quietMs = 0 } else if (spoke) quietMs += 50
-            if (spoke && quietMs >= 1100) break
-            if (!spoke && totalMs > 12000) return null
+            ear.hear(l)
+            if (ear.spoke && ear.quietMs >= 1100) break
+            if (!ear.spoke && totalMs > 12000) return null
         } else if (stopped()) break
         if (totalMs >= maxSeconds * 1000) break
     }
-    return if (vad && !spoke) null else out.toByteArray()
+    return if (vad && !ear.spoke) null else out.toByteArray()
+}
+
+/**
+ * Tells speech from the noise of the room, one 50 ms level at a time. The noise is what the quiet moments of the last two seconds
+ * sound like, so somebody who talks from the first moment is not taken for noise: the first short pause gives them away.
+ */
+internal class Ear {
+    private val last = ArrayDeque<Float>()
+    private var frames = 0
+    var spoke = false; private set
+    var quietMs = 0; private set
+
+    fun hear(l: Float) {
+        // A microphone may start with empty buffers, which say nothing about the room.
+        if (last.isEmpty() && l < 0.0005f && frames < START) { frames++; return }
+        frames++
+        last.addLast(l); if (last.size > WINDOW) last.removeFirst()
+        // Speech has few pauses, so while it lasts the quietest of them is the room.
+        val noise = maxOf(0.01f, if (spoke) last.min() else last.sorted()[last.size / 5])
+        val limit = maxOf(0.02f, noise * 2.2f)
+        if (l > limit && frames > START) { spoke = true; quietMs = 0; return }
+        if (spoke) { quietMs += 50; return }
+        // What was loud before the room was known. A click or the tail of a sound is shorter than a word.
+        if (last.count { it > limit } >= WORD) { spoke = true; quietMs = 50 * last.reversed().takeWhile { it <= limit }.size }
+    }
+
+    private companion object { const val START = 6; const val WINDOW = 40; const val WORD = 5 }
 }

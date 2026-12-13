@@ -57,7 +57,7 @@ class ServerCheckTest {
     }
     @Test fun anErrorNamesTheServerOnlyWhenThereAreSeveral() {
         fun why(label: String) = MockWebServer().use { s -> s.enqueue(MockResponse().setResponseCode(401)); runBlocking { runCatching { Rh(ModelServer("x", s.url("/").toString(), key = "k"), label).speech("hi", "m", "v") }.exceptionOrNull()?.message } }
-        assertEquals("The gateway refused this key. Check it in Settings.", why("")); assertEquals("Studio refused this key. Check it in Settings.", why("Studio"))
+        assertEquals("The server refused this key. Check it in Settings.", why("")); assertEquals("Studio refused this key. Check it in Settings.", why("Studio"))
         val e = runBlocking { runCatching { Rh(ModelServer("x", "http://studio.invalid"), "Studio").image("m", "p") }.exceptionOrNull() }
         assertEquals("Cannot reach Studio.", e?.message); assertEquals("x", (e as Unreachable).server)
     }

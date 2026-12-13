@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -125,6 +126,7 @@
         <receiver android:name=".messages.MessageActionReceiver" android:exported="false" />
         <activity android:name=".messages.OpenChatActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".surfaces.ApprovalActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".calendar.CalendarAccessActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".mail.MailActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
         <receiver android:name=".mail.MailActionReceiver" android:exported="false" />
         <activity android:name=".messages.MessagesActivity" android:exported="false" android:theme="@style/Theme.Caboose" android:windowSoftInputMode="adjustResize" />

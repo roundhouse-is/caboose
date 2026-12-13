@@ -114,9 +114,15 @@ class CallsTest {
         assertEquals(CallsLabel.PickPeople, label(set.copy(people = listOf(sam.copy(followUp = false)))))
         assertEquals(CallsLabel.Paused, label(set.copy(pausedUntil = 2_000)))
         assertEquals(CallsLabel.NotConfirmed, label(set))
-        assertTrue(CallsCopy.state(CallsLabel.NotConfirmed, 1, "").contains("No missed call has been recognised"))
+        assertTrue(CallsCopy.state(CallsLabel.NotConfirmed, 1, "").contains("No missed call has been seen"))
         assertEquals(CallsLabel.NotConfirmed, label(set.copy(recognised = mapOf("com.whatsapp" to 1L, "com.example.old" to 1L))))
         assertEquals(CallsLabel.Watching, label(set.copy(recognised = mapOf(dialer to 1L))))
+    }
+    @Test fun hiddenCallsAreCountedByTheDayAndReplaceTheBlame() {
+        val st = CallsState().hide("d1").hide("d1")
+        assertEquals(2, st.hiddenToday("d1")); assertEquals(0, st.hiddenToday("d2")); assertEquals(1, st.hide("d2").hiddenToday("d2"))
+        assertNotNull(CallsCopy.proof(seen = true, matched = false, hiddenToday = 0)); assertNull(CallsCopy.proof(seen = true, matched = false, hiddenToday = 1))
+        assertNull(CallsCopy.proof(seen = false, matched = false, hiddenToday = 0)); assertNull(CallsCopy.proof(seen = true, matched = true, hiddenToday = 0))
     }
     @Test fun threeUnreadNoticesAreAFaultUntilOneIsRecognised() {
         val odd = OddNotice(dialer, "none", "general")

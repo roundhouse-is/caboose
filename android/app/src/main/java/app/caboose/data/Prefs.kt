@@ -68,6 +68,8 @@ data class Settings(
     val autoMode: Boolean = false,
     val toolOn: Map<String, Boolean> = emptyMap(),
     val toolPerm: Map<String, String> = emptyMap(),   // auto | ask | off
+    /** Calendars Caboose does not read, by their id on this phone. Not in a backup: on another phone the ids mean other calendars. */
+    val calendarsOff: Set<Long> = emptySet(),
     val onboarded: Boolean = false,
     val backupUri: String = "",
     val backupFreq: String = "off",         // off | daily | weekly | monthly
@@ -89,7 +91,13 @@ data class Settings(
     val memSync: Boolean = false,
     /** Day (yyyy-MM-dd) on which the Working Memory card was hidden. */
     val memHideDay: String = "",
+    /** Id of the [app.caboose.agent.SearchKind] that answers web searches, blank for the built-in search. */
+    val searchBy: String = "",
+    /** By that id, so that going back to a service finds its key again. */
+    val searchLogins: Map<String, SearchLogin> = emptyMap(),
 ) {
+    val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
+    fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
     fun server(id: String): ModelServer? = servers.firstOrNull { it.id == id }
     /** The server that does every job that was not given its own. The others are there for single jobs. */
     val main: ModelServer get() = servers.firstOrNull() ?: ModelServer.None
@@ -156,6 +164,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         autoMode = sp.getBoolean("autoMode", false),
         toolOn = parseMap(sp.getString("toolOn", "")).mapValues { it.value == "1" },
         toolPerm = parseMap(sp.getString("toolPerm", "")),
+        calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupFreq", "off") ?: "off",
@@ -172,6 +181,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         memCard = sp.getBoolean("memCard", true),
         memSync = sp.getBoolean("memSync", false),
         memHideDay = sp.getString("memHideDay", "") ?: "",
+        searchBy = sp.getString("searchBy", "") ?: "",
+        searchLogins = SearchLogin.read(open("searchLogins")),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -182,6 +193,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
+            .putString("calendarsOff", n.calendarsOff.joinToString(","))
             .putBoolean("onboarded", n.onboarded)
             .putString("backupUri", n.backupUri).putString("backupFreq", n.backupFreq)
             .putString("backupPass", box.seal(n.backupPass))
@@ -192,6 +204,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
             .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)
+            .putString("searchBy", n.searchBy).putString("searchLogins", box.seal(SearchLogin.write(n.searchLogins)))
             .apply()
         follow(n)
         _s.value = n.copy(memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())

@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.agent.ToolLevels
+import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolRegistry
 import app.caboose.data.McpServer
 import app.caboose.data.Settings
@@ -59,7 +61,7 @@ fun ConnectionsSection(
             Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
             Column(Modifier.weight(1f)) {
                 Text(sv.name, style = T.monoB, color = C.text)
-                Text(ConnectionsLogic.host(sv.url), style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1)
+                Text(ConnectionsLogic.host(sv.url), style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
             }
             Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
@@ -90,12 +92,12 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     val ctx = LocalContext.current
     val dao = remember { app.caboose.data.AppDb.get(ctx).dao() }
     val auth = remember { McpAuth.get(ctx) }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("https://") }
     var name by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var header by remember { mutableStateOf("") }
-    var keyHint by remember { mutableStateOf("") }
     var advanced by remember { mutableStateOf(false) }
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
@@ -136,12 +138,15 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                 AddStage.Form -> {
                     Text("Paste the address of an MCP server.", style = T.small, color = C.text2)
                     Stencil("Address")
-                    Field(url, "https://host/mcp", mono = true) { url = it }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.weight(1f)) { Field(url, "https://host/mcp", mono = true) { url = it } }
+                        TextAction("Paste") { clip.getText()?.text?.trim()?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { url = it.trim() } }
+                    }
                     Stencil("Name (optional)")
                     Field(name, "Taken from the address") { name = it }
                     TextAction(if (advanced) "Hide advanced" else "Advanced: header and key", C.text2) { advanced = !advanced }
                     if (advanced) {
-                        Text(keyHint.ifEmpty { "For a server that wants a key, not a sign-in. The key stays on this phone." }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text("For a server that wants a key, not a sign-in. The key stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                         Field(token, "Key", secret = true, mono = true) { token = it }
                         Stencil("Header name (optional)")
                         Field(header, "Authorization", mono = true) { header = it }
@@ -154,15 +159,14 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
                             url = e.url; name = e.name; token = ""; header = ""
                             scope.launch { scroll.animateScrollTo(0) }
-                            val wantsKey = e.kind == CatalogueKind.Key
-                            advanced = wantsKey; keyHint = if (wantsKey) "Paste your key for ${e.name}. It stays on this phone." else ""
+                            advanced = false
                         }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
-                            Text(if (e.kind == CatalogueKind.SignIn) "SIGN-IN" else "KEY", style = T.label, color = C.text3)
+                            Text("SIGN-IN", style = T.label, color = C.text3)
                         }
                         Rule()
                     }
-                    Text("Nowledge Mem is set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                    Text("Nowledge Mem and search services such as Kagi are set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
                 is AddStage.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text(st.line, style = T.body, color = C.text) }
                 is AddStage.Confirm -> {
@@ -242,13 +246,14 @@ fun ServerDetailScreen(
             }
             if (tools != null && tools.isEmpty()) Text("This server reports no tools.", style = T.small, color = C.text2)
             if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
-            tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) }.forEach { t ->
+            tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || ToolNames.plain("${server.name}/${it.name}").contains(query, true) || it.description.contains(query, true) }.forEach { t ->
                 val n = ToolLevels.toolName(server.name, t.name)
                 val lv = ToolLevels.level(settings, n, server.permission)
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(t.name, style = T.monoB, color = C.text)
-                        Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2)
+                        Text(ToolNames.plain("${server.name}/${t.name}"), style = T.bold, color = C.text)
+                        Text(t.name, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3)
+                        Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (t.destructive) Text("CHANGES DATA", style = T.label, color = C.accentText)
                     }
                     PermTag(lv) { onSettings { ToolLevels.set(it, n, ToolLevels.next(lv)) } }

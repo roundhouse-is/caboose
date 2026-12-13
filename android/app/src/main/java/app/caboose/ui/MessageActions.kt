@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
@@ -41,6 +42,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     // Pinning and saving a decision both write to memory, so a temporary chat does not offer them.
     val temporary by vm.temporary.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     if (text.isBlank()) return
@@ -61,6 +63,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
             add(MsgAction("Save this answer as a skill") { vm.send("Save this as a skill.", emptyList(), "Text") })
             if (last) add(MsgAction("Save the whole chat as a skill") { vm.send("Save the steps of this chat as a skill.", emptyList(), "Text") })
         }
+        if (Report.offered(m)) add(MsgAction(Report.LABEL) { report = true })
     }
     if (last && m.kind != "error") BoxWithConstraints {
         val shown = all.filter { it.icon != null }.let { it.take(iconsThatFit(maxWidth.value, LocalDensity.current.fontScale, think != null, it.size)) }
@@ -70,13 +73,20 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
             MoreMenu(all - shown.toSet(), C.text2)
             think?.invoke()
         }
-    } else Row(if (assistant) Modifier.offset(x = (-12).dp) else Modifier) {
+    } else Row(if (assistant) Modifier.offset(x = (-12).dp).slim(28.dp) else Modifier) {
         // A reading in progress can be stopped without opening a menu.
         all.firstOrNull { it.lit }?.let { IconBtn(it.icon!!, it.label, C.accentText, it.run) }
-        MoreMenu(all, C.text3)
+        MoreMenu(all, C.text3, if (assistant) "More actions" else "More for your message")
     }
+    if (report) ReportDialog(m) { report = false }
     if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = false }, { failed = true })
     if (receipt != null || failed) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = false }
+}
+
+/** Takes [height] in the layout while the buttons keep their full touch size, so a lone button does not open a gap. */
+private fun Modifier.slim(height: androidx.compose.ui.unit.Dp) = layout { m, c ->
+    val p = m.measure(c); val h = height.roundToPx().coerceAtMost(p.height)
+    layout(p.width, h) { p.place(0, (h - p.height) / 2) }
 }
 
 /** The rest of the actions on something, behind one button. */

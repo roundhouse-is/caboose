@@ -10,4 +10,5 @@
     android:updatePeriodMillis="3600000"
     android:widgetCategory="home_screen|keyguard"
     android:initialLayout="@layout/widget_caboose"
+    android:previewLayout="@layout/widget_caboose"
     android:description="@string/widget_description" />

@@ -22,6 +22,12 @@ class SearchCheckTest {
         assertEquals(setOf(6L), SearchCheck.missed(listOf(ask("search"), answer(ToolStep("1", "memory.search", status = "done")))))
         assertEquals(emptySet<Long>(), SearchCheck.missed(listOf(ask("search"), answer(ToolStep("1", "kagi/search_web", status = "done")))))
     }
+    @Test fun theFirstMessageIsTheQueryAndAWrittenOneIsTidied() = kotlinx.coroutines.runBlocking {
+        val none = app.caboose.net.Rh(app.caboose.data.ModelServer("x", "http://127.0.0.1:1"))
+        assertEquals("who won", SearchCheck.query(none, app.caboose.data.Settings(), listOf(" who won "), "c"))
+        assertEquals("no answer leaves the user's words", "and before?", SearchCheck.query(none, app.caboose.data.Settings(), listOf("who won", "and before?"), "c"))
+        assertEquals("Tour de France 2024 winner", SearchCheck.tidy("\n- \"Tour de France 2024 winner\"\nThat should do.")); assertEquals("", SearchCheck.tidy(" \n"))
+    }
     @Test fun onlyAnswersToASearchMessageAreJudged() =
         assertEquals(setOf(4L), SearchCheck.missed(listOf(ask(null), answer(), ask("search"), answer(), ask("phone"), answer())))
 

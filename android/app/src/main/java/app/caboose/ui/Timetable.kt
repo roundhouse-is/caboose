@@ -38,7 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.shorten
 import app.caboose.agent.ToolNames
+import app.caboose.calendar.CalendarAccess
+import app.caboose.calendar.CalendarRead
 import app.caboose.data.*
 import app.caboose.net.*
 import app.caboose.work.Scheduler
@@ -97,6 +100,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
     }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun ensureNotif() { if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    // A run has nobody to ask, so the question comes while the user is here.
+    fun ensureCalendar(tools: Set<String>?) { if (tools != null && CalendarRead.NAME in tools && !CalendarAccess.has(ctx)) CalendarAccess.show(ctx) }
     val now = ZonedDateTime.now()
     val nexts = list.map { Scheduler.nextRun(it, now) }
     val nextIdx = Plan.nextIndex(nexts)
@@ -117,13 +122,13 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (list.isEmpty()) {
                 Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.")
-            } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) Color(0xFF36362F) else Color(0xFF141412), CardShape).padding(horizontal = 16.dp)) {
-                Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) Color(0xFF36362F) else Color(0xFF141412), CardShape).padding(2.dp)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("TIME", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(timeW))
                     Text("ROUTE", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.weight(1f))
                     if (!stacked) Text("STATUS", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(80.dp))
                 }
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF36362F)))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp).background(Color(0xFF36362F)))
                 list.forEachIndexed { i, a ->
                     val status = Plan.status(a.enabled, a.lastStatus == "fault", a.kind == Repeat.ONCE && a.lastRun > 0, i == nextIdx)
                     val lamp = when (status) { "FAULT" -> DarkC.accent; "QUEUED" -> DarkC.amber; "READY" -> DarkC.green; else -> Color(0xFF8B8B7F) }
@@ -132,7 +137,7 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                         a.lastRun > 0 -> " · ran ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(a.lastRun))}"
                         else -> ""
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (win.split && a.id == shown?.id) Modifier.background(BoardLine).semantics { selected = true } else Modifier).clickable { detailId = a.id }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (win.split && a.id == shown?.id) Modifier.background(BoardLine).semantics { selected = true } else Modifier).clickable { detailId = a.id }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(timeLabel(a), style = T.mono.copy(fontSize = if (a.kind == Repeat.ONCE || Repeat.dayOf(a.kind) != null) 14.sp else 19.sp, fontWeight = FontWeight.SemiBold), color = DarkC.amber, softWrap = false, modifier = Modifier.width(timeW))
                         Column(Modifier.weight(1f)) {
                             Text(a.name, style = T.bold, color = Color(0xFFF6F3EA), maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -142,8 +147,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                         if (!stacked) RunStatus(status, lamp, Modifier.width(80.dp))
                     }
                     if (status == "FAULT") {
-                        if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 11.sp), color = Color(0xFF8B8B7F), maxLines = 1, modifier = Modifier.padding(start = timeW + 10.dp))
-                        Row(Modifier.padding(start = timeW, bottom = 6.dp)) {
+                        if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 11.sp), color = Color(0xFF8B8B7F), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
+                        Row(Modifier.padding(start = timeW + 14.dp, bottom = 6.dp)) {
                             TextAction("Retry", DarkC.amber) { Scheduler.runNow(ctx, a) }
                             TextAction("Edit", Color(0xFFF6F3EA)) { editingId = a.id }
                         }
@@ -169,23 +174,16 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
         }
     }
     }
-    if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false }
+    if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }
     list.firstOrNull { it.id == editingId }?.let { e ->
-        RunSheet(app, e, onClose = { editingId = null }) { a, t -> scope.launch { RunTools.get(ctx).set(a.id, a.prompt, t); dao.update(a); Scheduler.schedule(ctx, a) }; editingId = null }
+        RunSheet(app, e, onClose = { editingId = null }) { a, t -> scope.launch { RunTools.get(ctx).set(a.id, a.prompt, t); dao.update(a); Scheduler.schedule(ctx, a) }; editingId = null; ensureCalendar(t) }
     }
     if (!win.split) picked?.let { a ->
         val next = Scheduler.nextRun(a)
         AlertDialog(onDismissRequest = { detailId = null }, containerColor = C.surface,
-            title = { Text(a.name, style = T.bold, color = C.text) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stencil("Repeats"); Text(kindLabel(a) + " at %02d:%02d".format(a.hour, a.minute), style = T.small, color = C.text)
-                Stencil("Next run"); Text(next?.let { StampFmt.format(it) } ?: "None", style = T.small, color = C.text)
-                Stencil("Prompt"); Text(a.prompt, style = T.small, color = C.text)
-                RunAccess(a)
-                RunHistoryList(runs) { detailId = null; onOpenChat(it) }
-            } },
-            confirmButton = { Row { TextAction("Run now") { Scheduler.runNow(ctx, a); detailId = null }; TextAction("Edit", C.text) { editingId = a.id; detailId = null }; if (!Repeat.finished(a.kind, a.onceAt, a.lastRun, System.currentTimeMillis())) TextAction(if (a.enabled) "Pause" else "Resume", C.text) { pause(a); detailId = null } } },
-            dismissButton = { Row { TextAction("Delete", C.accentText) { delete(a) }; TextAction("Close", C.text2) { detailId = null } } })
+            title = { Row(verticalAlignment = Alignment.Top) { Text(a.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f).padding(top = 12.dp)); IconBtn(Ic.Close, "Close") { detailId = null } } },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { RunFacts(a, listOfNotNull(next?.let { StampFmt.format(it) }), runs) { detailId = null; onOpenChat(it) } } },
+            confirmButton = { RunActions(a, Modifier.fillMaxWidth(), onRun = { Scheduler.runNow(ctx, a); detailId = null }, onEdit = { editingId = a.id; detailId = null }, onPause = { pause(a); detailId = null }, onDelete = { delete(a) }) })
     }
 }
 
@@ -236,15 +234,15 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 val sb = StringBuilder()
                 Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { if (it is ChatEvent.Delta) sb.append(it.text) }
                 val j = Json.parseToJsonElement(sb.toString().substringAfter("{").substringBeforeLast("}").let { "{$it}" }).jsonObject
-                name = j["name"]?.jsonPrimitive?.contentOrNull ?: words.take(30); prompt = j["prompt"]?.jsonPrimitive?.contentOrNull ?: words
+                name = j["name"]?.jsonPrimitive?.contentOrNull ?: shorten(words, 30); prompt = j["prompt"]?.jsonPrimitive?.contentOrNull ?: words
                 val k = j["kind"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase()
                 repeat = when (k) { "weekdays" -> "Weekdays"; "weekly" -> "Weekly"; "once" -> "Once"; else -> "Daily" }
                 j["weekday"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { it in 1..7 }?.let { day = DayOfWeek.of(it) }
                 hour = j["hour"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 23) ?: 7; minute = j["minute"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 59) ?: 0
                 j["date"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { runCatching { date = LocalDate.parse(it) } }
-                tools = (j["tools"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().filterTo(HashSet()) { n -> choices.any { it.name == n } }
+                tools = HashSet(RunTools.drafted((j["tools"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(), choices.map { it.name }.toSet()))
                 drafted = true
-            } catch (e: Exception) { err = (e.message ?: "Could not draft that.") + " You can fill it in by hand."; drafted = true; name = words.take(30); prompt = words }
+            } catch (e: Exception) { err = (e.message ?: "Could not draft that.") + " You can fill it in by hand."; drafted = true; name = shorten(words, 30); prompt = words }
             drafting = false
         }
     }

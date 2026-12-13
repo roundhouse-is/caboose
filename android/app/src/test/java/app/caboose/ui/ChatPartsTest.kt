@@ -37,9 +37,35 @@ class ChatPartsTest {
     @Test fun receiptReadsAsOneLine() {
         assertEquals("Event opened in your calendar app to save, once", receiptText("calendar.add", "once"))
         assertEquals("Alarm handed to the clock app, always allowed", receiptText("alarm.set", "always"))
-        assertEquals("acme/tool done, once", receiptText("acme/tool", "once"))
+        assertEquals("Read page: done, once", receiptText("acme/read_page", "once"))
     }
 
     @Test fun aReceiptForAnActionThatNeedsATapSaysSo() =
         assertEquals("Not done yet. Tap the notification to set an alarm for 07:30.", receiptText("alarm.set", "once", app.caboose.surfaces.PhoneStart.pending("set an alarm for 07:30")))
+
+    /** The voice once said "around 1." and then "6 million residents". */
+    @Test fun aNumberIsNotSplitWhileItComesIn() {
+        fun speak(vararg pieces: String): List<String> {
+            val out = mutableListOf<String>(); val b = StringBuilder()
+            fun take(done: Boolean) { while (true) { val n = breath(b, done); if (n <= 0) break; out += b.substring(0, n).trim(); b.delete(0, n) } }
+            pieces.forEach { b.append(it); take(false) }; take(true)
+            return out
+        }
+        assertEquals(listOf("It has around 1.6 million people.", "That is a lot."), speak("It has around 1", ".", "6 million people", ".", " That is", " a lot."))
+        assertEquals(listOf("**Yes.**", "Go"), speak("**Yes", ".", "**", " Go"))
+        assertTrue(speak("word ".repeat(100)).size > 1)
+        assertEquals(emptyList<String>(), speak(" "))
+    }
+    @Test fun liveShowsTheSentenceTheVoiceIsAt() {
+        val said = "**Helsinki** has 694,000 people. The region has 1.3 million. It is"
+        assertEquals("Helsinki has 694,000 people.", liveCaption(said, "", voice = true))
+        assertEquals("The region has 1.3 million.", liveCaption(said, "The region has 1.3 million.", voice = true))
+        assertEquals("Helsinki has", liveCaption("**Helsinki** has", "", voice = true))
+        assertEquals(spoken(said), liveCaption(said, "", voice = false))
+    }
+    @Test fun aLongLiveCaptionStartsWithAWholeWord() {
+        assertEquals("Leaves at seven", lastWords("Leaves at seven", 20))
+        assertEquals("… at seven", lastWords("The sleeper leaves at seven", 11))
+        assertEquals("… seven", lastWords("leaves at seven", 5))
+    }
 }

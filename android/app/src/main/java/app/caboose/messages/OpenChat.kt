@@ -32,7 +32,7 @@ class OpenChatActivity : Activity() {
         private const val X_APP = "app"
 
         fun pending(ctx: Context, code: Int, app: MsgApp, open: PendingIntent?): PendingIntent = PendingIntent.getActivity(ctx, code,
-            Intent(ctx, OpenChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(X_OPEN, open).putExtra(X_APP, app.name),
+            Intent(ctx, OpenChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(X_OPEN, open).putExtra(X_APP, if (app == MsgApp.Sms) "your messages app" else Say.app(app)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }

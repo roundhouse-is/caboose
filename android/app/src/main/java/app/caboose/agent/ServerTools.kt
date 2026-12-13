@@ -64,6 +64,7 @@ class ServerTools(
             try {
                 val l = try { withTimeout(limitMs) { client(s).tools() } } catch (e: TimeoutCancellationException) { throw RhException("The server did not answer in time.") }
                 // An answer from before the user acted is out of date.
+                ToolNames.learn(s.name, l)
                 if ((acts[s.id] ?: 0) == act) { lists[s.id] = l; failed.remove(s.id); report(s.url, null) }
                 l
             } catch (e: CancellationException) { throw e

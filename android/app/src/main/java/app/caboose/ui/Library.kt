@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -63,7 +65,7 @@ internal fun MemoryRow(m: Memory, onPin: () -> Unit, onForget: () -> Unit, onSav
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(if (m.pinned) androidx.compose.ui.graphics.Color(0xFFE23A22) else androidx.compose.ui.graphics.Color(0xFF8B8B7F).copy(alpha = 0.4f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (editing) {
-                BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(10.dp)).padding(10.dp))
+                BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(10.dp)).padding(10.dp).semantics { contentDescription = "Memory" })
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextAction("Save") { if (t.isNotBlank()) onSave(t.trim()); editing = false }
                     TextAction("Cancel", C.text2) { t = m.text; editing = false }
@@ -91,7 +93,7 @@ private fun MediaRows(items: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
         items.filter { !it.isImage }.forEach { m ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpen(m) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(m.name, style = T.bold, maxLines = 1, color = C.text)
+                    Text(m.name, style = T.bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.text)
                     Text(humanSize(m.size) + " · " + m.mime.substringAfter('/').ifBlank { "file" }, style = T.small, color = C.text3)
                 }
                 Text(whenLabel(m.createdAt), style = T.mono, color = C.text3)
@@ -102,7 +104,7 @@ private fun MediaRows(items: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
 }
 
 /** [history] is false when the sidebar already lists the chats. [onImage] shows a picked image beside the list instead of over it. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -> Unit)? = null, onOpenChat: () -> Unit, onSettings: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -138,7 +140,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
     }
     fun forget(m: Memory) = scope.launch {
         dao.deleteMemory(m.id)
-        val r = snack.showSnackbar("Forgot: " + m.text.take(40), "Undo", duration = SnackbarDuration.Long)
+        val r = snack.showSnackbar("Forgot: " + app.caboose.agent.shorten(m.text, 40), "Undo", duration = SnackbarDuration.Long)
         if (r == SnackbarResult.ActionPerformed) dao.insert(m)
     }
     // The row goes at once. The chat and its files go when the offer to undo ends, or when this screen does.
@@ -146,17 +148,19 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
         going = going + c.id
         snack.currentSnackbarData?.dismiss()
         var undo = false
-        try { undo = snack.showSnackbar("Deleted: " + c.title.take(40), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
+        try { undo = snack.showSnackbar("Deleted: " + app.caboose.agent.shorten(c.title, 40), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
         finally { if (undo) going = going - c.id else chat.deleteChat(c.id) }
     }
     @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { forget(m) }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
 
-    Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Library") { IconBtn(Ic.Gear, "Settings") { onSettings("") } }
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // What is found stays above the keyboard. On a phone on its side the title makes way for it.
+    val squeezed = rememberWin().short && WindowInsets.isImeVisible
+    Box(Modifier.fillMaxSize().background(C.bg).then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
+    Column(Modifier.fillMaxSize()) {
+        if (!squeezed) ScreenBar("Library") { IconBtn(Ic.Gear, "Settings") { onSettings("") } }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SearchField(q, "Search chats, memory and files") { q = it }
-            if (!searching) Segmented(tabs, tab) { picked = it }
+            if (!searching && !squeezed) Segmented(tabs, tab) { picked = it }
         }
         if (searching) {
             if (found.isEmpty) Empty("Nothing matches", "Try other words.")
@@ -213,7 +217,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
     if (addMem) {
         var t by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { addMem = false }, containerColor = C.surface, title = { Text("Remember something", style = T.bold, color = C.text) },
-            text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp)) },
+            text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp).semantics { contentDescription = "What to remember" }) },
             confirmButton = { TextAction("Save") { if (t.isNotBlank()) scope.launch { dao.insert(Memory(text = t.trim(), source = "you", createdAt = System.currentTimeMillis())) }; addMem = false } },
             dismissButton = { TextAction("Cancel", C.text2) { addMem = false } })
     }

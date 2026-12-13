@@ -190,6 +190,31 @@ class McpAuthTest {
         assertEquals(McpState.Disabled, a.status(McpServer(1, "s", "$base/mcp", enabled = false)).state)
     }
 
+    @Test fun aLostSignInIsSaidUntilItIsBackOrDismissed() = runBlocking {
+        val u = "$base/mcp"; val a = auth(); val k = a.key(u)
+        suspend fun lose(by: McpAuth) {
+            clock += 100_000
+            tokenReplies += json("""{"error":"invalid_grant"}""").setResponseCode(400)
+            try { by.bearer(u).token(); fail() } catch (e: RhException) { by.report(u, e) }
+        }
+        signIn(a, exp = 10); assertTrue(a.lost.value.isEmpty())
+        lose(a)
+        assertEquals(setOf(k), a.lost.value)
+        assertEquals("the 401 that follows keeps the reason", "The sign-in expired.", a.states.value[k]!!.detail)
+        assertEquals("still said after a restart", setOf(k), auth().lost.value)
+        signIn(a, exp = 10); assertTrue(a.lost.value.isEmpty())
+        lose(a); a.dismiss(u)
+        assertTrue(a.lost.value.isEmpty()); assertTrue(a.needsSignIn(u)); assertTrue("dismissed for good", auth().lost.value.isEmpty())
+        signIn(a, exp = 10); lose(a); assertEquals("a new loss is said again", setOf(k), a.lost.value)
+        a.signOut(u); a.report(u, NeedsSignInException())
+        assertTrue("signing out is the user's own doing", a.lost.value.isEmpty())
+    }
+
+    @Test fun onlyServersInUseAreSaid() {
+        val on = McpServer(1, "on", "u1"); val off = McpServer(2, "off", "u2", enabled = false); val muted = McpServer(3, "muted", "u3", permission = "off"); val fine = McpServer(4, "fine", "u4")
+        assertEquals(listOf(on), app.caboose.ui.signedOut(listOf(on, off, muted, fine), setOf("u1", "u2", "u3")) { it })
+    }
+
     @Test fun transientRefreshFailureWithValidTokenIsDegraded() = runBlocking {
         val a = auth(); signIn(a, exp = 90); clock += 40_000   // 50 s left: inside the early window
         tokenReplies += MockResponse().setResponseCode(503)

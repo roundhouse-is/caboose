@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Builtins
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
+import app.caboose.calendar.CalendarRead
 import app.caboose.data.*
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
@@ -102,7 +103,9 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
         else -> null
     }
     val picked = Builtins.all.firstOrNull { it.name == tool }
-    val builtin: @Composable (ToolDef) -> Unit = { t -> BuiltinPane(t, builtinLevel(s, t), beside = win.split, onLevel = { lv -> app.prefs.update { ToolLevels.set(it, t.name, lv) } }) { tool = "" } }
+    val builtin: @Composable (ToolDef) -> Unit = { t -> BuiltinPane(t, builtinLevel(s, t), beside = win.split, onLevel = { lv -> app.prefs.update { ToolLevels.set(it, t.name, lv) } }, more = {
+        if (t.name == CalendarRead.NAME) CalendarChoices(s.calendarsOff) { off -> app.prefs.update { it.copy(calendarsOff = off) } }
+    }) { tool = "" } }
     if (sub != null && !win.split) { sub(); return }
     if (picked != null && !win.split) { BackHandler { tool = "" }; builtin(picked); return }
     /** Only one thing beside the list: picking another puts the last one away. */
@@ -142,8 +145,10 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
                 Rule()
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(if (notif) C.green else C.text3, 10.dp); Column(Modifier.weight(1f)) { Text("Notifications", style = T.bold, color = C.text); Text(if (notif) "Allowed, for timetable results" else "Asked when you add a run", style = T.small, color = C.text3) } }
                 Rule()
+                CalendarAccessRow()
+                Rule()
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("Calendar, alarms, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }
+                    Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("New events, alarms, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }
                 }
                 Rule()
                 Row(Modifier.fillMaxWidth().clickable { ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.padding(14.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {

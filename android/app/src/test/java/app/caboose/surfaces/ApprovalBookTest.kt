@@ -42,4 +42,9 @@ class ApprovalBookTest {
         assertEquals(false, a == c)
         assertFalse(b.resolve(99, true))
     }
+
+    @Test fun theNotificationLeadsWithWhatWouldHappen() {
+        assertEquals("Read page on Notes" to listOf("Needs your OK", "Id: 4"), Approvals.lines("Read page on Notes\nId: 4"))
+        assertEquals("Set an alarm for 7:30" to listOf("Needs your OK"), Approvals.lines("Set an alarm for 7:30"))
+    }
 }

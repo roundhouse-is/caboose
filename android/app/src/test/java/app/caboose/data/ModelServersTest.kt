@@ -204,6 +204,16 @@ class ModelServersTest {
         assertEquals(listOf("first", "s", "n"), s.servers.map { it.id }); assertEquals("http://studio.example", s.server("s")!!.url)
         assertEquals(JobPick("n", "draw"), s.pick(ModelJob.Images)); assertEquals("Studio 2", s.server("n")!!.name)
     }
+    @Test fun theMainServerOfAFileIsKeptWhenThisPhoneHasAnotherOfItsServers() {
+        val file = one("http://home.example", "x", "sonnet").put(ModelServer("t", "http://studio.example", "Studio")).choose(ModelJob.Images, "draw", "t")
+        // Setup was done with the second server of the file.
+        val s = one("http://studio.example", "k2").withServersFrom(doc(file)) { "n" }
+        assertEquals(listOf("http://home.example", "http://studio.example"), s.servers.map { it.url }); assertTrue(s.main.needsKey); assertEquals("k2", s.server("first")!!.key); assertEquals("Studio", s.server("first")!!.name)
+        assertEquals(JobPick("n", "sonnet"), s.pick(ModelJob.Chat)); assertEquals(JobPick("first", "draw"), s.pick(ModelJob.Images)); assertEquals("n", s.of(ModelJob.Decisions).id)
+        // The same when this phone has both, in the other order.
+        val both = one("http://studio.example").put(ModelServer("h", "http://home.example", key = "k1")).withServersFrom(doc(file))
+        assertEquals(listOf("h", "first"), both.servers.map { it.id }); assertEquals("k1", both.main.key); assertEquals(JobPick("h", "sonnet"), both.pick(ModelJob.Chat)); assertEquals(JobPick("first", "draw"), both.pick(ModelJob.Images))
+    }
     @Test fun whatAFileSaysWronglyIsLeftOut() {
         val d = doc(one("http://home.example")).copy(modelServers = listOf(ServerCopy("first", "Home", "http://home.example"), ServerCopy("x", "Blank", "")), jobs = mapOf("chat" to JobPick("first", "auto"), "images" to JobPick("ghost", "draw"), "dreams" to JobPick("x", "y")))
         val s = here.withServersFrom(d)

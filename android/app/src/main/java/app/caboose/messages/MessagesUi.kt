@@ -1,13 +1,17 @@
 package app.caboose.messages
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as Sys
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,41 +20,65 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.calls.CallLane
 import app.caboose.data.Prefs
 import app.caboose.ui.*
+import app.caboose.work.Scheduler
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 fun listenerGranted(ctx: Context) = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
 
-/** The Settings entry. Shown only when the gateway lists a model that can draft. */
 /** False in a build that does not declare the notification listener, where reply help could only fail. */
-fun canListen(ctx: android.content.Context): Boolean =
-    runCatching { ctx.packageManager.getServiceInfo(android.content.ComponentName(ctx, MessageListener::class.java), 0) }.isSuccess
+fun canListen(ctx: Context): Boolean =
+    runCatching { ctx.packageManager.getServiceInfo(ComponentName(ctx, MessageListener::class.java), 0) }.isSuccess
 fun messagesState(ctx: Context): String {
     val st = MsgStore.get(ctx).state()
-    return when { !st.on -> "Off"; !listenerGranted(ctx) -> "Needs access"; st.pausedUntil > System.currentTimeMillis() -> "Paused"; else -> "Listening" }
+    return when { !st.on -> "Off"; !listenerGranted(ctx) -> "Needs access"; st.pausedUntil > System.currentTimeMillis() -> "Paused"; Apps.readable(st.contacts).isEmpty() -> "No one added"; else -> "On" }
 }
 
 fun openMessages(ctx: Context) = ctx.startActivity(Intent(ctx, MessagesActivity::class.java))
 
+/** Caboose's own page in system settings where Android has one, else the list of apps. */
+internal fun openAccess(ctx: Context) {
+    val own = Intent(Sys.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Sys.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, MessageListener::class.java).flattenToString())
+    val ok = Build.VERSION.SDK_INT >= 30 && runCatching { ctx.startActivity(own) }.isSuccess
+    if (!ok) runCatching { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+}
+
+/** Android's page with the switch for exact alarms, for this app. */
+internal fun openAlarms(ctx: Context) { if (Build.VERSION.SDK_INT >= 31) runCatching { ctx.startActivity(Intent(Sys.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) } }
+
+/** Whether Caboose may act at a set time. Read again after coming back from that page. */
+@Composable
+internal fun canExact(): Boolean {
+    val ctx = LocalContext.current
+    var ok by remember { mutableStateOf(Scheduler.canExact(ctx)) }
+    LifecycleResumeEffect(Unit) { ok = Scheduler.canExact(ctx); onPauseOrDispose { } }
+    return ok
+}
+
+/** The Settings entry, on a wide screen where the section draws itself beside the list. */
 @Composable
 fun MessagesEntry() {
     val ctx = LocalContext.current
-    val label = messagesState(ctx).uppercase()
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { openMessages(ctx) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Lamp(when (label) { "LISTENING" -> C.green; "OFF" -> C.line; else -> C.amber })
-        Text("Reply help", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-        Text(label, style = T.monoB, color = C.text2)
-    }
+    Line("Reply help", messagesState(ctx)) { openMessages(ctx) }
 }
 
 class MessagesActivity : ComponentActivity() {
@@ -64,9 +92,36 @@ class MessagesActivity : ComponentActivity() {
     }
 }
 
+// ----- parts every page is made of -----
+
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(title); content() }
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) { Stencil(title, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() }); content() }
+
+@Composable
+internal fun Note(text: String, modifier: Modifier = Modifier) = Text(text, style = T.small, color = C.text2, modifier = modifier.padding(vertical = 6.dp))
+
+/** A row that leads somewhere, as in the Settings list, with what is set now under its name. */
+@Composable
+internal fun Line(title: String, sub: String = "", onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TitleAndDetail(title, sub, Modifier.weight(1f))
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+    }
+
+/** One thing that happened. A screen reader hears it as one. */
+@Composable
+internal fun HistoryRow(title: String, what: String, time: String, lamp: Color) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(lamp)
+        Column(Modifier.weight(1f)) { Text(title, style = T.body, color = C.text); Text(what, style = T.small, color = C.text2) }
+        Text(time, style = T.small, color = C.text2)
+    }
+
+internal typealias Edit = ((MsgState) -> MsgState) -> Unit
+
+/** The pages of this screen. A person or a rule is named by its id behind the colon. */
+private object Page { const val HOME = ""; const val ADD = "add"; const val RULE = "rule"; const val HISTORY = "history"; const val PRIVACY = "privacy"; const val PERSON = "person:" }
 
 @Composable
 fun MessagesScreen(onBack: () -> Unit) {
@@ -75,194 +130,200 @@ fun MessagesScreen(onBack: () -> Unit) {
     var st by remember { mutableStateOf(store.state()) }
     var log by remember { mutableStateOf(store.log()) }
     var granted by remember { mutableStateOf(listenerGranted(ctx)) }
+    var waiting by remember { mutableStateOf(emptyList<Pending>()) }
     fun edit(f: (MsgState) -> MsgState) { store.update(f); st = store.state() }
-    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); kotlinx.coroutines.delay(1500) } }
-    var step by remember { mutableStateOf(0) }
-    var clearAsk by remember { mutableStateOf(false) }
-    val now = System.currentTimeMillis()
+    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); waiting = Drafts.waiting(); delay(1500) } }
+    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    val person = if (page.startsWith(Page.PERSON)) Apps.readable(st.contacts).firstOrNull { it.id == page.removePrefix(Page.PERSON) } else null
+    val back: () -> Unit = { if (!st.consented) { if (step > 0) step-- else onBack() } else if (page != Page.HOME) page = Page.HOME else onBack() }
+    BackHandler(page != Page.HOME || (!st.consented && step > 0)) { back() }
 
-    Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Reply help", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding()) {
-            if (!st.consented) Onboarding(step, granted, { step = it }, onBack) { edit { s -> s.copy(consented = true, on = true) } }
-            else {
-                val label = when { !st.on -> "OFF"; !granted -> "NEEDS ACCESS"; st.pausedUntil > now -> "PAUSED"; else -> "LISTENING" }
-                Group("STATE") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Lamp(when (label) { "LISTENING" -> C.green; "OFF" -> C.line; else -> C.amber })
-                        Text(label, style = T.monoB, color = C.text)
-                        Text(when (label) {
-                            "OFF" -> "Caboose is not reading messages."
-                            "NEEDS ACCESS" -> "Notification access is off. Drafts are paused."
-                            "PAUSED" -> "Paused. No drafts."
-                            else -> "Reading ${Apps.readable(st.contacts).size} senders. Everyone else is ignored."
-                        }, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
-                    }
-                    SwitchRow("Read messages from allowed senders", st.on) { v -> edit { it.copy(on = v) } }
-                    if (!granted) OutlineButton("Open system settings", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    if (st.on && st.pausedUntil <= now) Segmented(listOf("1 hour", "Until tomorrow"), "") { o ->
-                        edit { it.copy(pausedUntil = now + if (o == "1 hour") 3_600_000L else 86_400_000L) }; Drafts.all().forEach { it.window?.cancel() }
-                    } else if (st.pausedUntil > now) OutlineButton("Resume", Modifier.fillMaxWidth()) { edit { it.copy(pausedUntil = 0) } }
-                    Text("Android gives this permission as all or nothing. Caboose reads only the senders you allow.", style = T.small, color = C.text3)
+    Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding().imePadding()) {
+        ScreenBar(when { !st.consented -> "Reply help"; person != null -> person.name; page == Page.ADD -> "Add a person"; page == Page.RULE -> "New rule"; page == Page.HISTORY -> "History"; page == Page.PRIVACY -> "What it reads"; else -> "Reply help" },
+            leading = { IconBtn(Ic.Back, "Back", onClick = back) })
+        // A new page starts at its top.
+        key(page, step) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                when {
+                    !st.consented -> Onboarding(step, granted, { step = it }, back) { edit { it.copy(consented = true, on = true) }; page = Page.ADD }
+                    person != null -> PersonPage(person, st, ::edit) { page = Page.HOME }
+                    page == Page.ADD -> AddPage(st, granted, ::edit) { page = Page.PERSON + it }
+                    page == Page.RULE -> RulePage(st, ::edit) { page = Page.HOME }
+                    page == Page.HISTORY -> HistoryPage(st, log, store, ::edit) { log = store.log() }
+                    page == Page.PRIVACY -> { Sees(); Note("You can turn access off at any time, here or in system settings."); OutlineButton("Open system settings", Modifier.fillMaxWidth()) { openAccess(ctx) } }
+                    else -> Home(st, log, granted, waiting, ::edit) { page = it }
                 }
-                Senders(st, ::edit)
-                Rules(st, ::edit)
-                Group("ACTIVITY") {
-                    val today = store.today(now)
-                    val t = log.filter { store.today(it.at) == today }
-                    Text("Read ${t.count { it.event == Event.Read }}, Drafted ${t.count { it.event == Event.Drafted }}, Sent by you ${t.count { it.event == Event.SentByYou }}, Sent by Caboose ${t.count { it.event == Event.SentByCaboose }}", style = T.mono, color = C.text2)
-                    Text("Ignored since midnight: ${if (st.ignoredDay == today) st.ignored else 0} notifications. Nothing was kept.", style = T.small, color = C.text3)
-                    Segmented(listOf("7 days", "30 days", "90 days"), "${st.retentionDays} days") { o -> edit { it.copy(retentionDays = o.substringBefore(' ').toInt()) }; store.prune(now) }
-                    val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
-                    log.asReversed().take(60).forEach { e ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Lamp(when (e.event) { Event.Read -> C.line; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou, Event.SentByCaboose -> C.green; else -> C.accent })
-                            Column(Modifier.weight(1f)) {
-                                Text("${fmt.format(Date(e.at))} ${e.contact}, ${e.app.name}", style = T.mono, color = C.text)
-                                Text(listOf(eventWord(e.event), e.note).filter { it.isNotBlank() }.joinToString(". "), style = T.small, color = C.text2)
-                            }
-                        }
-                    }
-                    if (log.isEmpty()) Text("Nothing yet.", style = T.small, color = C.text3)
-                    else OutlineButton("Clear log", Modifier.fillMaxWidth()) { clearAsk = true }
-                }
-                if (Apps.readsSms) Group("SMS ROLE") {
-                    Text("Not yet. Caboose can draft an SMS reply. You send it from the notification.", style = T.small, color = C.text3)
-                }
-                Text("The log keeps no message text. Drafts live in the notification and end with it. Nothing here is included in backups.", style = T.small, color = C.text3, modifier = Modifier.padding(vertical = 24.dp))
             }
         }
     }
-    if (clearAsk) AlertDialog(onDismissRequest = { clearAsk = false }, containerColor = C.surface, title = { Text("Clear ${log.size} entries?", style = T.bold, color = C.text) },
-        text = { Text("This cannot be undone.", style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Clear log", C.accentText) { store.clearLog(); log = store.log(); clearAsk = false } },
-        dismissButton = { TextAction("Cancel", C.text2) { clearAsk = false } })
 }
 
-private fun eventWord(e: Event) = when (e) {
-    Event.Read -> "Read"; Event.Drafted -> "Drafted"; Event.SentByYou -> "Sent by you"; Event.SentByCaboose -> "Sent by Caboose"; Event.Cancelled -> "Cancelled"
-    Event.Dismissed -> "Dismissed"; Event.Expired -> "Expired"; Event.NeedsYou -> "Needs you"; Event.Dropped -> "Dropped"; Event.Fault -> "Fault"
+@Composable
+private fun Home(st: MsgState, log: List<LogEntry>, granted: Boolean, waiting: List<Pending>, edit: Edit, go: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val now = System.currentTimeMillis()
+    val people = Apps.readable(st.contacts)
+    val paused = st.pausedUntil > now
+    val exact = canExact()
+    var pausing by remember { mutableStateOf(false) }
+    val stop = { Drafts.all().forEach { it.window?.cancel() } }
+
+    Spacer(Modifier.height(8.dp))
+    SwitchRow("Draft replies for me", st.on, when {
+        !st.on -> "Off. Caboose is not reading messages."
+        !granted -> "Caboose has no access to notifications, so there are no drafts."
+        paused -> "Paused until ${at(st.pausedUntil, now)}. No drafts."
+        people.isEmpty() -> "On, but no one is added yet. Caboose reads nothing."
+        else -> "On for ${if (people.size == 1) people.single().name else "${people.size} people"}. Everyone else is ignored."
+    }) { v -> edit { it.copy(on = v, pausedUntil = 0) }; if (!v) stop() }
+    if (st.on && !granted) PrimaryButton("Turn on access", Modifier.fillMaxWidth().padding(top = 4.dp)) { openAccess(ctx) }
+    if (st.on && granted && !app.caboose.work.Notif.canPost(ctx)) {
+        Note("Notifications are off for Caboose, so a draft cannot show.")
+        OutlineButton("Turn on notifications", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Sys.EXTRA_APP_PACKAGE, ctx.packageName)) }
+    }
+    if (st.on && granted) {
+        if (paused) OutlineButton("Resume now", Modifier.fillMaxWidth().padding(top = 4.dp)) { edit { it.copy(pausedUntil = 0) } }
+        else if (people.isNotEmpty()) Line("Pause", "Stop drafts for a while") { pausing = true }
+    }
+
+    Group("People") {
+        if (people.isEmpty()) Note("Pick someone who wrote to you. Caboose reads only the people on this list.")
+        people.forEach { c -> Line(c.name, c.apps.joinToString(" and ", transform = Say::app) + ". " + Say.person(c, st.rules, now, exact)) { go(Page.PERSON + c.id) } }
+        Hidden.today(if (st.hiddenDay == MsgStore.day(now)) st.hidden else 0, "message")?.let { Note("$it It does so with numbers that are not in your contacts and with codes.") }
+        if (people.isEmpty()) PrimaryButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) } else OutlineButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) }
+    }
+    if (waiting.isNotEmpty()) Group("Waiting for you") { waiting.forEach { key(it.id) { Waiting(it) } } }
+    if (people.any { !it.group }) Group("Rules") { RuleList(st, edit) { go(Page.RULE) } }
+    Group("More") {
+        val day = MsgStore.get(ctx).today(now)
+        Line("History", Say.today(log.filter { MsgStore.get(ctx).today(it.at) == day })) { go(Page.HISTORY) }
+        Line("What it reads", "And what it never sees") { go(Page.PRIVACY) }
+    }
+
+    if (pausing) AlertDialog(onDismissRequest = { pausing = false }, containerColor = C.surface, title = { Text("Pause drafts", style = T.bold, color = C.text) },
+        text = {
+            Column {
+                fun until(t: Long) { edit { it.copy(pausedUntil = t) }; stop(); pausing = false }
+                Line("For 1 hour") { until(System.currentTimeMillis() + 3_600_000L) }
+                Line("Until tomorrow at 7:00") { until(Pause.tomorrow(System.currentTimeMillis())) }
+            }
+        },
+        confirmButton = { TextAction("Cancel", C.text2) { pausing = false } })
 }
+
+private fun at(t: Long, now: Long): String = SimpleDateFormat(if (t - now < 12 * 3_600_000L) "H:mm" else "EEEE H:mm", Locale.getDefault()).format(Date(t))
+
+/** A draft that can still be answered from here. The buttons do what the ones in the notification do. */
+@Composable
+private fun Waiting(p: Pending) {
+    val ctx = LocalContext.current
+    var editing by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(p.draft) }
+    Panel(Modifier.padding(top = 8.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Reply to ${p.contact.name}", style = T.bold, color = C.text)
+            if (p.incoming.isNotBlank()) Text(p.incoming.take(300), style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
+            if (editing) Box(Modifier.padding(top = 8.dp)) { Field(text, "Your reply", singleLine = false) { text = it.take(Limits.MAX_DRAFT) } }
+            else Text(p.draft, style = T.body, color = C.text, modifier = Modifier.padding(top = 8.dp))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextAction("Send") { MsgNotif.press(ctx, p, if (editing) MsgNotif.A_EDIT else MsgNotif.A_SEND, text) }
+                if (!editing) TextAction("Edit", C.text) { editing = true }
+                TextAction("Dismiss", C.text2) { MsgNotif.press(ctx, p, MsgNotif.A_DISMISS) }
+            }
+        }
+    }
+}
+
+// ----- consent -----
 
 @Composable
 private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: () -> Unit, finish: () -> Unit) {
     val ctx = LocalContext.current
-    Group("STEP ${step + 1} OF 3") {
-        when (step) {
-            0 -> {
-                Text("Caboose reads messages from people you choose and writes a draft reply.", style = T.body, color = C.text)
-                Text("You send it. Caboose never sends on its own unless you turn that on for one person.", style = T.body, color = C.text)
-                Text("Message text goes to your gateway and nowhere else.", style = T.body, color = C.text)
+    Spacer(Modifier.height(24.dp))
+    Stencil("Step ${step + 1} of 3")
+    Spacer(Modifier.height(8.dp))
+    Display(when (step) { 0 -> "You send, not Caboose"; 1 -> "Only people you add"; else -> "Turn on access" }, 34, modifier = Modifier.semantics { heading() })
+    Spacer(Modifier.height(12.dp))
+    when (step) {
+        0 -> {
+            Text("When someone you add writes to you, Caboose drafts a reply. You press Send.", style = T.body, color = C.text)
+            Note("It never sends by itself unless you turn that on for one person.")
+            Note("Message text goes to your server and nowhere else.")
+        }
+        1 -> {
+            Text("Android has one switch for all notifications. Caboose looks only at the people you add and drops the rest.", style = T.body, color = C.text)
+            Sees()
+        }
+        else -> {
+            Text("Android will warn that Caboose can read all notifications. That is true. Nothing is read until you add a person.", style = T.body, color = C.text)
+            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Lamp(if (granted) C.green else C.amber); Text(if (granted) "Access is on" else "Access is off", style = T.bold, color = C.text)
             }
-            1 -> {
-                Stencil("CABOOSE CAN SEE")
-                Text("Notifications from ${if (Apps.readsSms) "WhatsApp and SMS apps" else "WhatsApp"}, with sender name and preview. Whether a notification has a reply action.", style = T.small, color = C.text2)
-                Stencil("CABOOSE CANNOT SEE")
-                Text("Your chats, history or media. Messages that never made a notification. ${if (CallLane.available) "Calls, unless you turn on Calls. Contacts." else "Calls and contacts."} Other apps: their notifications are dropped on arrival. A code never goes into a draft.", style = T.small, color = C.text2)
-                Text("Android gives this permission as all or nothing. Caboose reads only the senders you allow. You can switch it off here or in system settings at any time.", style = T.small, color = C.text3)
-            }
-            else -> {
-                Text("Android calls this notification access. It is all or nothing, and Caboose ignores every sender you have not allowed.", style = T.body, color = C.text)
-                Text("1. Tap Open system settings.\n2. Tap Caboose and switch on notification access.\n3. Android shows a warning that Caboose can read all notifications. This is true.\n4. Come back to Caboose.", style = T.small, color = C.text2)
-                Text("If the switch is grey, open App info for Caboose, tap the three dots, then Allow restricted settings. Then try again.", style = T.small, color = C.text3)
-                OutlineButton("Open system settings", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            if (!granted) Note("Press the button, then turn on the switch for Caboose and come back.")
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    when {
+        step < 2 -> PrimaryButton("Continue", Modifier.fillMaxWidth()) { go(step + 1) }
+        granted -> PrimaryButton("Add the first person", Modifier.fillMaxWidth(), onClick = finish)
+        else -> {
+            PrimaryButton("Open system settings", Modifier.fillMaxWidth()) { openAccess(ctx) }
+            Group("Is the switch grey?") {
+                Note("Android locks it for apps that did not come from a store. Open App info, press the three dots, then Allow restricted settings.")
                 OutlineButton("App info", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Lamp(if (granted) C.green else C.amber); Text(if (granted) "ACCESS ON" else "NEEDS ACCESS", style = T.monoB, color = C.text)
-                }
-                Text("Nothing is read until you allow one sender.", style = T.small, color = C.text3)
             }
         }
-        if (step < 2) PrimaryButton("Continue", Modifier.fillMaxWidth()) { go(step + 1) } else PrimaryButton("Turn on", Modifier.fillMaxWidth(), enabled = granted) { finish() }
-        TextAction("Not now", C.text2) { if (step == 0) cancel() else go(step - 1) }
+    }
+    TextAction(if (step == 0) "Not now" else "Back", C.text2, cancel)
+}
+
+/** What the feature reads and what it cannot, said the same way before and after it is turned on. */
+@Composable
+private fun Sees() {
+    Group("Caboose sees") {
+        Note("New messages from ${if (Apps.readsSms) "WhatsApp and SMS" else "WhatsApp"} as the notification shows them: the name and the text.")
+    }
+    Group("Caboose does not see") {
+        Note("Your chats, older messages, photos or contacts.")
+        Note("Messages that never made a notification.")
+        Note("Other apps. Their notifications are dropped on arrival.")
+        Note(if (CallLane.available) "Calls, unless you turn on Calls." else "Calls.")
+    }
+    Group("Codes") {
+        Note("A code or a password from a message never goes into a draft.")
+        if (Hidden.here) Note("Android itself hides messages with codes, and messages from numbers that are not in your contacts.")
     }
 }
 
-@Composable
-private fun Senders(st: MsgState, edit: ((MsgState) -> MsgState) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var app by remember { mutableStateOf("WhatsApp") }
-    var kind by remember { mutableStateOf("1 to 1") }
-    var open by remember { mutableStateOf<String?>(null) }
-    val contacts = Apps.readable(st.contacts)
-    Group("ALLOWED SENDERS") {
-        Text("Everyone not on this list is ignored.", style = T.small, color = C.text3)
-        if (contacts.isEmpty()) Text("No one is allowed yet. Caboose reads nothing.", style = T.body, color = C.text)
-        contacts.forEach { c ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { open = if (open == c.id) null else c.id }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(c.name, style = T.body, color = c.name.let { C.text }); Text(c.apps.joinToString(" ") { it.name } + if (c.group) " (group, no drafts)" else "", style = T.small, color = C.text3) }
-                if (!c.group) CabooseSwitch(c.draft, "Draft replies for ${c.name}") { v -> edit { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(draft = v) else it }) } }
-            }
-            if (open == c.id) ContactPage(c, edit)
-        }
-        Field(name, "Name as shown in the notification") { name = it }
-        if (Apps.readsSms) Segmented(listOf("WhatsApp", "SMS"), app) { app = it }
-        Segmented(listOf("1 to 1", "Group"), kind) { kind = it }
-        OutlineButton("Allow sender", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {
-            val a = if (app == "SMS") MsgApp.Sms else MsgApp.WhatsApp
-            edit { s -> s.copy(contacts = s.contacts + Contact(java.util.UUID.randomUUID().toString().take(8), name.trim(), apps = setOf(a), group = kind == "Group")) }
-            name = ""
-        }
-    }
-}
+// ----- history -----
 
 @Composable
-private fun ContactPage(c: Contact, edit: ((MsgState) -> MsgState) -> Unit) {
-    var gate by remember { mutableStateOf(false) }
-    var instr by remember(c.id) { mutableStateOf(c.auto.instruction) }
-    fun setAuto(f: (AutoSend) -> AutoSend) = edit { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(auto = f(it.auto)) else it }) }
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (c.group) Text("Groups get no drafts and no auto-send.", style = T.small, color = C.text3)
-        else if (MsgApp.Sms in c.apps) Text("Not yet. Auto-send for SMS needs the default SMS role. Caboose can draft an SMS reply. You send it from the notification.", style = T.small, color = C.text3)
-        else {
-            SwitchRow("Send replies to ${c.name} without asking", c.auto.on, "Needs a server with decision models. Without one, drafts wait for you.") { v -> if (!v) setAuto { it.copy(on = false, enabledAt = 0) } else if (instr.isNotBlank()) gate = true }
-            Text("What it may reply to, in plain words. Required.", style = T.small, color = C.text3)
-            Field(instr, "Confirm pickup times and say thanks. Nothing about money.", singleLine = false) { instr = it.take(Limits.INSTRUCTION_MAX); setAuto { a -> a.copy(instruction = instr, on = a.on && instr.isNotBlank()) } }
-            Text("Daily cap ${c.auto.dailyCap}. Also 20 a day across everyone.", style = T.small, color = C.text2)
-            Segmented(listOf("1", "3", "5", "10"), c.auto.dailyCap.toString()) { o -> setAuto { it.copy(dailyCap = o.toInt()) } }
-            Text("Undo window", style = T.small, color = C.text2)
-            Segmented(listOf("10 s", "30 s", "2 min", "10 min"), when (c.auto.undoSecs) { 10 -> "10 s"; 120 -> "2 min"; 600 -> "10 min"; else -> "30 s" }) { o -> setAuto { it.copy(undoSecs = when (o) { "10 s" -> 10; "2 min" -> 120; "10 min" -> 600; else -> 30 }) } }
-            SwitchRow("No auto-send 22:00 to 07:00", c.auto.quiet != null) { v -> setAuto { it.copy(quiet = if (v) Quiet() else null) } }
-            if (c.auto.on && c.auto.pausedDay.isNotBlank()) Text("Auto-send is paused after two undos. It resumes tomorrow.", style = T.small, color = C.text3)
-            Text("Drafts only for the first 24 hours after you turn this on.", style = T.small, color = C.text3)
-        }
-        TextAction("Remove ${c.name}", C.accentText) { edit { s -> s.copy(contacts = s.contacts.filter { it.id != c.id }, rules = s.rules.filter { it.contactId != c.id }) } }
-    }
-    if (gate) AlertDialog(onDismissRequest = { gate = false }, containerColor = C.surface, title = { Text("Confirm ${c.name}", style = T.bold, color = C.text) },
-        text = { Text("Caboose will reply to ${c.name} by itself, within these limits. You can stop it any time.", style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Turn on", C.accentText) { setAuto { it.copy(on = true, instruction = instr, enabledAt = System.currentTimeMillis(), pausedDay = "") }; gate = false } },
-        dismissButton = { TextAction("Not now", C.text2) { gate = false } })
-}
-
-@Composable
-private fun Rules(st: MsgState, edit: ((MsgState) -> MsgState) -> Unit) {
-    var who by remember { mutableStateOf("") }
-    var word by remember { mutableStateOf("") }
-    var act by remember { mutableStateOf("Draft") }
-    var preview by remember { mutableStateOf<Rule?>(null) }
-    val people = Apps.readable(st.contacts).filter { !it.group }
-    if (people.isEmpty()) return
-    Group("RULES") {
-        st.rules.forEach { r ->
-            val c = people.firstOrNull { it.id == r.contactId } ?: return@forEach
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${c.name.uppercase()}  ${if (r.keyword.isBlank()) "any message" else r.keyword}  ${r.action.name.lowercase()}", style = T.mono, color = C.text, modifier = Modifier.weight(1f))
-                CabooseSwitch(!r.paused, "Rule on") { v -> edit { s -> s.copy(rules = s.rules.map { if (it.id == r.id) it.copy(paused = !v) else it }) } }
-                TextAction("Delete", C.text2) { edit { s -> s.copy(rules = s.rules.filter { it.id != r.id }) } }
+private fun HistoryPage(st: MsgState, log: List<LogEntry>, store: MsgStore, edit: Edit, changed: () -> Unit) {
+    val now = System.currentTimeMillis()
+    var ask by remember { mutableStateOf(false) }
+    Note("Who wrote and what happened. The text of a message or a draft is never kept.", Modifier.padding(top = 8.dp))
+    val day = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()) }
+    val time = remember { SimpleDateFormat("H:mm", Locale.getDefault()) }
+    if (log.isEmpty()) Text("Nothing yet.", style = T.body, color = C.text, modifier = Modifier.padding(vertical = 12.dp))
+    Say.history(log).take(60).groupBy { day.format(Date(it.at)) }.forEach { (d, rows) ->
+        Group(d) {
+            rows.forEach { e ->
+                HistoryRow("${e.contact}, ${Say.app(e.app)}", Say.event(e), time.format(Date(e.at)),
+                    when (e.event) { Event.Read -> C.line; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou, Event.SentByCaboose -> C.green; else -> C.accent })
             }
         }
-        Text("A rule can draft or tell you. It never sends.", style = T.small, color = C.text3)
-        Segmented(people.map { it.name }, who) { who = it }
-        Field(word, "Keyword, or blank for any message") { word = it }
-        Segmented(listOf("Draft", "Tell me"), act) { act = it }
-        OutlineButton("Review rule", Modifier.fillMaxWidth(), enabled = who.isNotBlank() && st.rules.size < Limits.MAX_RULES) {
-            people.firstOrNull { it.name == who }?.let { preview = Rule(java.util.UUID.randomUUID().toString().take(8), it.id, word.trim(), if (act == "Draft") RuleAction.Draft else RuleAction.TellMe) }
-        }
     }
-    preview?.let { r ->
-        AlertDialog(onDismissRequest = { preview = null }, containerColor = C.surface, title = { Text("DRAFT RULE, NOT ACTIVE", style = T.label, color = C.amber) },
-            text = { Text("When $who writes ${if (r.keyword.isBlank()) "anything" else "about \"${r.keyword}\""}, ${if (r.action == RuleAction.Draft) "draft a reply" else "tell me"}.\nAccess: no sending.\nNo past messages to test. The first match will ask you.", style = T.small, color = C.text2) },
-            confirmButton = { TextAction("Add rule", C.accentText) { edit { s -> s.copy(rules = s.rules + r) }; preview = null; word = "" } },
-            dismissButton = { TextAction("Discard", C.text2) { preview = null } })
+    Group("Keep history for") {
+        Segmented(listOf("7 days", "30 days", "90 days"), "${st.retentionDays} days", Modifier.padding(vertical = 4.dp)) { o -> edit { it.copy(retentionDays = o.substringBefore(' ').toInt()) }; store.prune(now); changed() }
+        val ignored = if (st.ignoredDay == store.today(now)) st.ignored else 0
+        Note("Ignored today: ${if (ignored == 1) "1 notification" else "$ignored notifications"} from people not on your list. Only this number is kept.")
+        Note("Reply help is not part of a backup.")
+        if (log.isNotEmpty()) OutlineButton("Clear history", Modifier.fillMaxWidth().padding(top = 4.dp)) { ask = true }
     }
+    if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.surface, title = { Text("Clear ${if (log.size == 1) "1 entry" else "${log.size} entries"}?", style = T.bold, color = C.text) },
+        text = { Text("This cannot be undone.", style = T.small, color = C.text2) },
+        confirmButton = { TextAction("Clear history", C.accentText) { store.clearLog(); changed(); ask = false } },
+        dismissButton = { TextAction("Cancel", C.text2) { ask = false } })
 }

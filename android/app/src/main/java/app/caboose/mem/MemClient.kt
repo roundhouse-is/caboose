@@ -137,9 +137,20 @@ object MemParse {
         return if (ok(o) && ok(row)) (row["message_count"] as? JsonPrimitive)?.longOrNull else null
     }
 
-    /** Up to [max] short lines for the card: markdown marks and blank lines are dropped. */
-    fun cardLines(text: String, max: Int = 3): List<String> =
-        text.lines().map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace("`", "").trim() }.filter { it.length > 2 }.take(max).map { it.take(160) }
+    private val LINK = Regex("""\[([^\]]+)]\([^)\s]*\)""")
+    private val REFERENCE = Regex("""^[\s\-*>]*(See|Refs?|Sources?):""", RegexOption.IGNORE_CASE)
+
+    /** Up to [max] short lines for the card: markdown marks and blank lines are dropped, and so are headings while there is more to show. */
+    fun cardLines(text: String, max: Int = 3): List<String> {
+        val all = untitled(text).lines().filter { it.isNotBlank() }.map { it.replace(LINK, "$1") }
+        // A line that only points at a memory says nothing here, where it cannot be opened.
+        return all.filterNot { it.trim().startsWith("#") || REFERENCE.containsMatchIn(it) }.ifEmpty { all }.map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace("`", "").trim() }.filter { it.length > 2 }.take(max).map { it.take(160) }
+    }
+    /** [text] without its first line when that is the title of the document and more follows. */
+    fun untitled(text: String): String = text.trim().let { t ->
+        val first = t.substringBefore('\n').trim()
+        if ('\n' in t && (first.startsWith("# ") || first.startsWith("Working Memory", true))) t.substringAfter('\n').trim() else t
+    }
 
     /** First sentence of [text], cut at 80 characters, for the decision title. */
     fun decisionTitle(text: String): String {
