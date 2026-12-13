@@ -317,7 +317,7 @@ private struct PlanKeyView: View {
     }
     @State private var checked = ""
     private func keep() {
-        do { try app.connect(url: service.api, key: checked, list: list, chatModel: asks ? chat : nil); done() } catch { note = error.localizedDescription }
+        do { try app.connect(url: service.api, key: checked, list: list, chatModel: asks ? chat : nil); done() } catch { note = error.told("Something went wrong. Try again.") }
     }
 }
 
@@ -349,15 +349,15 @@ private struct ReadyView: View {
     @State private var account: OpenRouter.Account?
     @ScaledMetric(relativeTo: .body) private var mark = 24
     var body: some View {
-        let caps = app.caps, chat = app.model(.chat)
+        let caps = app.caps, chat = app.model(.chat), no = app.unlisted ? "Name a model for it in Settings, if your server has one." : "Not from this server."
         SetupPage(title: "Ready") {
             Text("Caboose uses \(app.serverName).").voice(.body, Ink.soft)
             if account?.free == true { NoteCard(color: Ink.amber, title: "No credit on this account yet", line: "Free models work for a few messages a day.") }
             VStack(spacing: 0) {
                 row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(chat)", true)
                 Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
-                Rule(); row("Making pictures", caps.images ? "" : "Not from this server.", caps.images)
-                Rule(); row("Speaking and listening", caps.live ? "" : caps.hear ? "It listens, but cannot speak." : caps.speak ? "It speaks, but cannot listen." : "Not from this server.", caps.live)
+                Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
+                Rule(); row("Speaking and listening", caps.live ? "" : caps.hear ? "It listens, but cannot speak." : caps.speak ? "It speaks, but cannot listen." : no, caps.live)
             }
             .card()
             if let limit = account?.limit { Text("OpenRouter stops Caboose at \(Money.dollars(limit)). You can change that in your account there.").voice(.small, Ink.soft) }

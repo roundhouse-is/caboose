@@ -13,6 +13,10 @@ enum AgentEvent {
     /// The last bytes of the text were thinking and not a part of the answer.
     case unsay(Int)
     case steps([Step])
+    /// What the next turn sends again, after each result.
+    case rounds([KeptRound])
+    /// The turn went on without the calls of earlier turns, after this error.
+    case plain(ServerError)
     case remembered(String)
     /// Tools the chat carries from now on.
     case added([String])
@@ -27,6 +31,8 @@ struct Agent {
     let tools: [Tool]
     /// The tools of servers this chat already carries.
     var extra: [String] = []
+    /// The model is asked for one answer, so it is not the one to pick another for.
+    var once = false
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
     /// Read at every call, because an answer to an earlier approval can change it.
     let level: (Tool) -> Permission
@@ -34,30 +40,33 @@ struct Agent {
     let ask: (Approval) async -> Approval.Answer
 
     /// `front` is the system message, the history and the newest message with its tail. `mustSearch` holds the answer back until a search ran, and gives the words for one that the model left out.
-    func run(_ front: [JSON], mustSearch: (() async -> String)? = nil, emit: (AgentEvent) -> Void) async throws {
-        var messages = front
+    /// `plain` is the front without the calls of earlier turns, when there are any.
+    func run(_ front: [JSON], plain: [JSON]? = nil, mustSearch: (() async -> String)? = nil, emit: (AgentEvent) -> Void) async throws {
+        var messages = front, plain = plain, refused: ServerError?
+        var log: [KeptRound] = []
         var steps: [Step] = []
         let kit = ToolKit(tools, budget, extra: extra, whole: ToolKit.fits(tools, budget))
         if !kit.added.isEmpty { emit(.added(kit.added)) }
         var spec = kit.next()
         var owes = tools.contains { $0.name == "web_search" } ? mustSearch : nil
         var served: String?, finish: String?
-        var spoke = false, answered = false, counted = false
+        var said = Said(), answered = false, counted = false
         var round = 0, rounds = budget.rounds
         while round < rounds {
             round += 1
             var text = "", calls: [ToolCall] = []
-            let spokeBefore = spoke
+            said.round()
             let ask = ChatRequest(model: model, messages: messages, tools: spec, session: session, maxOut: budget.maxOut)
             do {
                 for try await e in backend.chat(ask) {
+                    if let r = refused { refused = nil; emit(.plain(r)) }
                     switch e {
                     case .text(let t):
                         text += t
-                        if owes == nil { if !t.allSatisfy(\.isWhitespace) { spoke = true }; emit(.text(t)) }
+                        if owes == nil { say(t, &said, emit) }
                     case .unsaid:
-                        if owes == nil { emit(.unsay(text.utf8.count)) }
-                        text = ""; spoke = spokeBefore
+                        if owes == nil { emit(.unsay(said.unsay())) }
+                        text = ""
                     case .calls(let c): calls = c
                     case .done(let f, let m): finish = f; served = m ?? served
                     case .usage(let u): if !counted { counted = true; emit(.usage(u)) }
@@ -66,7 +75,14 @@ struct Agent {
                 }
                 try Task.checkCancellation()
             } catch let e as ServerError where e.kind == .refused && text.isEmpty {
-                if e.tooLong { throw ServerError(kind: .refused, code: e.code, message: "This chat no longer fits \(model)'s window. Start a new chat or pick a model with a larger one.") }
+                // What tools said in earlier turns goes first when the chat is too long. Servers also differ in which calls they take back, and
+                // some chat templates fail with them, so the turn is sent once more with the words only.
+                if let words = plain, e.tooLong || [400, 422, 500].contains(e.code), !PhotoRefusal.told(e) {
+                    messages = words + messages.dropFirst(front.count); plain = nil; round -= 1
+                    if e.tooLong { emit(.plain(e)) } else { refused = e }
+                    continue
+                }
+                if e.tooLong { throw ServerError(kind: .refused, code: e.code, message: once ? "This chat is too long for it." : "This chat is too long for \(model). Start a new chat, or pick another chat model in Settings.") }
                 // A model that cannot take tools: once more without them.
                 guard e.code == 400, !spec.isEmpty, !PhotoRefusal.told(e) else { throw e }
                 spec = []; owes = nil; round -= 1
@@ -79,57 +95,65 @@ struct Agent {
                     text = ""
                     calls = [ToolCall(id: "search_\(round)", name: "web_search", arguments: JSON.obj(("query", .string(await question()))).encoded)]
                     try Task.checkCancellation()
-                } else if !text.isEmpty { spoke = true; emit(.text(text)) }
+                } else if !text.isEmpty { say(text, &said, emit) }
             }
             if calls.isEmpty {
-                if !spoke && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
+                if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
                 // A picture answers on its own. Other steps with no words after them still need some.
                 answered = !text.isEmpty || steps.allSatisfy { $0.tool == "image_generate" && $0.state == .done }
                 break
             }
-            messages.append(.obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("tool_calls", .array(calls.map(Prompt.call)))))
-            for c in calls {
+            messages.append(Prompt.calls(text, calls))
+            log.append(KeptRound(text, asking: calls)); emit(.rounds(log))
+            for (i, c) in calls.enumerated() {
+                func answer(_ words: String) {
+                    messages.append(Prompt.result(c.id, words))
+                    log[log.count - 1].calls[i].result = Kept.result(c.name, words); emit(.rounds(log))
+                }
                 if kit.takes(c.name) {
                     // What it adds is in the block of the next round. One such round in a turn is extra.
                     if kit.answers == 0 { rounds += 1 }
-                    messages.append(Prompt.result(c.id, kit.answer(c.name, c.arguments)))
+                    answer(kit.answer(c.name, c.arguments))
                     emit(.added(kit.added))
                     continue
                 }
                 let result = try await perform(c, kit.find(c.name), &steps, emit)
-                messages.append(Prompt.result(c.id, Prompt.cap(result, budget.resultChars)))
+                answer(Web.fenced(c.name, Prompt.cap(result, c.name == WebPages.name ? budget.pageChars : budget.resultChars)))
+                rounds = max(rounds, WebPages.rounds(c, budget))
             }
-            if spoke { emit(.text("\n\n")) }
             if !spec.isEmpty { spec = kit.next() }
         }
         if !answered {
-            let end = try await close(messages, spec, steps, emit)
+            said.round()
+            let end = try await close(messages, spec, steps, &said, emit)
             served = end.model ?? served; finish = end.finish
         }
         emit(.finished(model: served, cut: Self.cut(finish)))
     }
 
+    private func say(_ t: String, _ said: inout Said, _ emit: (AgentEvent) -> Void) { let t = said.add(t); if !t.isEmpty { emit(.text(t)) } }
+
     /// The tools stay in this request, because they sit at the head of the prompt and the server would read the whole chat again without them.
-    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?) {
-        var said = "", finish: String?, model: String?
+    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ said: inout Said, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?) {
+        var text = "", finish: String?, model: String?
         let ask = ChatRequest(model: self.model, messages: messages + [Prompt.message(.user, Prompt.closing)], tools: spec, toolChoice: "none", session: session, maxOut: budget.maxOut)
         do {
             for try await e in backend.chat(ask) {
                 switch e {
-                case .text(let t): emit(.text(t))
-                case .unsaid: emit(.unsay(said.utf8.count))
+                case .text(let t): say(t, &said, emit)
+                case .unsaid: emit(.unsay(said.unsay()))
                 case .done(let f, let m): finish = f; model = m
                 default: break
                 }
-                said.collect(e)
+                text.collect(e)
             }
             try Task.checkCancellation()
-        } catch let e as ServerError where said.isEmpty {
+        } catch let e as ServerError where text.isEmpty {
             // A server that does not know `tool_choice`: once more without the tools.
-            if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, emit) }
-            emit(.text(Self.fallback(steps, e.message))); return (nil, nil)
+            if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, &said, emit) }
+            say(Self.fallback(steps, e.message), &said, emit); return (nil, nil)
         }
-        if said.isEmpty { emit(.text(Self.fallback(steps, ""))) }
+        if text.isEmpty { say(Self.fallback(steps, ""), &said, emit) }
         return (finish, model)
     }
 
@@ -140,10 +164,10 @@ struct Agent {
         let at = steps.count
         steps.append(step)
         func show(_ s: Step) { steps[at] = s; emit(.steps(steps)) }
-        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(words.prefix(400)); show(step) }
+        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(Kept.result(step.tool, words).prefix(400)); show(step) }
 
-        guard let tool, level(tool) != .off else { end(.failed, "Tool is not available."); return "Error: that tool is not available." }
-        guard let args = Arguments(c.arguments) else { end(.failed, "Bad arguments."); return "Error: the arguments were not valid JSON." }
+        guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
+        guard let args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         if level(tool) == .ask {
             if autoMode() { step.decision = .auto } else {
                 step.state = .waiting; show(step)
@@ -168,8 +192,10 @@ struct Agent {
         } catch {
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
-            end(.failed, error.localizedDescription)
-            return "Error: \(error.localizedDescription)"
+            // The model gets the whole reason and puts it into words.
+            let said = (error as? Told)?.said ?? "", why = error.told("It did not work.")
+            end(.failed, why)
+            return "Error: \(said.isEmpty ? why : said)"
         }
     }
 
@@ -189,6 +215,6 @@ struct Agent {
         func names(_ s: [Step]) -> String { s.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ") }
         let ok = steps.filter { $0.state == .done }, not = steps.filter { $0.state != .done }
         return "I stopped before I had an answer." + (ok.isEmpty ? "" : " These steps ran: \(names(ok)).") + (not.isEmpty ? "" : " These did not: \(names(not)).")
-            + (why.isEmpty ? "" : " The server said: \(why)") + " Ask me to go on."
+            + (why.isEmpty ? "" : " \(why)") + " Ask me to go on."
     }
 }

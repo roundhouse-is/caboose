@@ -30,6 +30,7 @@ nonisolated struct ModelList: Codable, Equatable {
     var service: Service? { Service.at(url) }
 
     func models(for job: Job) -> [ServerModel] {
+        let job = job == .second ? .chat : job
         guard kinds || job == .chat, service?.jobs.contains(job) != false else { return [] }
         return models.filter { $0.kind == job.kind }.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
@@ -107,7 +108,7 @@ nonisolated private struct ModelRow {
         return nil
     }
     private static func reachable(_ kind: String, _ paths: [String]?) -> Bool {
-        let job = Job.allCases.first { $0.kind == kind }
+        let job = Job.kinds.first { $0.kind == kind }
         guard let paths, let own = job?.paths ?? (kind == decide ? ["/v1/systemone"] : nil) else { return true }
         return paths.contains { p in own.contains { p.hasSuffix($0) } } || (job == .chat && paths.isEmpty)
     }

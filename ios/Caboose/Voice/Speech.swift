@@ -156,13 +156,13 @@ nonisolated enum Speech {
         guard let s = e as? ServerError else { return unreadable }
         if s.kind != .refused { return s.message }
         if aboutVoice(s, voice) { return "The server does not have the voice \(voice). Pick another one in Settings." }
-        // These are the app's own words. Every other answer quotes the server.
-        return switch s.code { case 401, 403, 404, 429: s.message; case 402: "You are out of credit on this server."; default: unreadable }
+        // These say what to do. The reason of every other answer is for a developer.
+        return switch s.code { case 401, 402, 403, 404, 429: s.message; default: unreadable }
     }
     static func aboutVoice(_ e: ServerError, _ voice: String, in text: String = "") -> Bool {
         guard !voice.allSatisfy(\.isWhitespace), invalid.contains(e.code) else { return false }
         let name = #"(?<![\p{L}\p{N}_])"# + NSRegularExpression.escapedPattern(for: voice) + #"(?![\p{L}\p{N}_])"#
-        return e.message.range(of: name, options: .regularExpression) != nil && text.range(of: name, options: .regularExpression) == nil
+        return (e.said.isEmpty ? e.message : e.said).range(of: name, options: .regularExpression) != nil && text.range(of: name, options: .regularExpression) == nil
     }
     /// The answers that a shorter text can change.
     static let invalid: Set<Int> = [400, 413, 422]

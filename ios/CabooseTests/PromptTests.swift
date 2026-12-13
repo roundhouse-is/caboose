@@ -75,6 +75,7 @@ struct PromptTests {
         #expect(chatTitle("\n Hello there \nmore") == "Hello there")
         #expect(chatTitle("Explain how a roundhouse turntable works and why it needs a pit") == "Explain how a roundhouse turntable works and why…")
         #expect(chatTitle("") == "New chat")
+        #expect(chatTitle("Read https://en.wikipedia.org/wiki/Brooklyn_Bridge and tell me") == "Read https://en.wikipedia.org/wiki/Brooklyn_Brid…", "more than the first word")
     }
 
     @Test func modelListIsReadAsOnAndroid() throws {
@@ -118,9 +119,35 @@ struct MarkdownTests {
         #expect(Markdown.spans("See [the **page**](https://a.example/x).") == [Span(text: "See "), Span(text: "the ", url: "https://a.example/x"), Span(text: "page", bold: true, url: "https://a.example/x"), Span(text: ".")])
         #expect(Markdown.spans("[w](https://en.wikipedia.org/wiki/Turntable_(rail))").first?.url == "https://en.wikipedia.org/wiki/Turntable_(rail)")
         #expect(Markdown.spans("(https://a.example/x/).") == [Span(text: "("), Span(text: "a.example/x", url: "https://a.example/x/"), Span(text: ").")])
-        let others = "[x](javascript:alert(1)) [y](intent://z) [1] file:///a"
-        #expect(Markdown.spans(others) == [Span(text: others)])
         #expect(Markdown.spans("a `**b** https://a.example`") == [Span(text: "a "), Span(text: "**b** https://a.example", code: true)])
+    }
+    /// The words of a line in which nothing can be tapped.
+    private func words(_ s: String) -> String {
+        let r = Markdown.spans(s)
+        #expect(r.allSatisfy { $0.url == nil }, "\(r)")
+        return r.map(\.text).joined()
+    }
+    @Test func aLinkTheAppCannotOpenIsItsLabelAndNothingMore() {
+        #expect(words("[x](javascript:alert(1)) [y](intent://z) [1] file:///a") == "x y [1] file:///a")
+        #expect(words("See [Harbour plan](nowledgemem://memory/5e0c).") == "See Harbour plan.")
+        #expect(words("([4bf92e1a](nowledgemem://memory/4bf92e1a-1), [77c0de19](nowledgemem://memory/77c0de19-2))") == "(4bf92e1a, 77c0de19)")
+        #expect(words("[Plan [draft] two](notes://9)") == "Plan [draft] two")
+        #expect(words("![chart](attachment:1.png) [report](sandbox:/mnt/r.pdf \"Open\") [up](/docs/a) [top](#top)") == "chart report up top")
+        #expect(words("[file](<my notes.md>)") == "file")
+        #expect(words("[](notes://9)") == "")
+        #expect(Markdown.spans("**[the *gate*](notes://9)**") == [Span(text: "the ", bold: true), Span(text: "gate", bold: true, italic: true)])
+    }
+    /// The label must not become a link of its own when the link it stood for is dropped.
+    @Test func aLabelThatLooksLikeAnAddressIsNotALinkEither() {
+        #expect(words("[https://bank.example/login](javascript:alert(1))") == "https://bank.example/login")
+        #expect(Markdown.spans("[https://bank.example](https://evil.example)") == [Span(text: "https://bank.example", url: "https://evil.example")])
+    }
+    @Test func bracketsThatAreNoLinkStay() {
+        for s in ["a[i](x)", "call[0](this.name)", "[x] (y)", "[ ] todo", "[1], [2]", "[open](notes://9"] { #expect(words(s) == s) }
+    }
+    @Test func aLinkWithoutALabelIsItsAddress() {
+        #expect(Markdown.spans("[](https://a.example/x)") == [Span(text: "a.example/x", url: "https://a.example/x")])
+        #expect(Speakable.of("See [Harbour plan](notes://9).") == "See Harbour plan.")
     }
 }
 
@@ -132,6 +159,11 @@ struct WebTests {
         #expect(d.text == "# Head\n\nFirst para.\n\nSecond\nline\n\n- one <1>")
         let m = Web.text(html: "<body><nav>MENU</nav><div>SIDEBAR</div><main><p>\(long)</p></main><footer>FOOTER</footer></body>").text
         #expect(m.hasPrefix("word") && !m.contains("MENU") && !m.contains("SIDEBAR") && !m.contains("FOOTER"))
+    }
+    @Test func dataInsideATagIsNotTextAndLinksAreWhole() {
+        #expect(Web.text(html: #"<body><p data-mw='{"a":"<b>x</b> | beam = 5"}' data-n="1 > 0">Visible data-x=kept</p></body>"#).text == "Visible data-x=kept")
+        let d = Web.text(html: "<body><h2>Two</h2><h5>Five</h5><a href='/a'>Alpha</a><a href=\"/a#frag\">Alpha again</a><a href='#top'>Top</a><a href='mailto:a@b.c'>Mail</a><a href='https://other.org/x'>Other <b>site</b></a></body>", at: URL(string: "https://example.com/dir/page"))
+        #expect(d.text.hasPrefix("## Two\n\n### Five") && d.links == [.init(label: "Alpha", url: "https://example.com/a"), .init(label: "Other site", url: "https://other.org/x")])
     }
     @Test func resultsAndRefusals() {
         let hits = Web.results(#"<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.example%2Fx&amp;rut=1">A <b>page</b></a><a class="result__snippet" href="x">Some &amp; more</a>"#)

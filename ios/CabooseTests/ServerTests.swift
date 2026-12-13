@@ -16,8 +16,8 @@ struct StreamTests {
 
     @Test func anErrorInsideTheStreamIsToldInTheWordsOfTheServer() async throws {
         let r = try await ask(.raw(hel + "data: {\"error\":{\"message\":\"The engine ran out of memory.\",\"code\":500}}\n\ndata: [DONE]\n\n"))
-        #expect(r.events == [.text("Hel")] && r.fault?.message == "The engine ran out of memory." && r.fault?.code == 500)
-        #expect(try await ask(.raw("data: {\"error\":\"overloaded\"}\n\n")).fault?.message == "overloaded")
+        #expect(r.events == [.text("Hel")] && r.fault?.message == "The server has a fault of its own (500). Try again later. It said: The engine ran out of memory." && r.fault?.code == 500)
+        #expect(try await ask(.raw("data: {\"error\":\"overloaded\"}\n\n")).fault?.message == "The server stopped with an error. Try again. It said: overloaded.")
     }
     @Test func aStreamWithNoEndIsCutOff() async throws {
         let r = try await ask(.raw(hel))
@@ -44,7 +44,8 @@ struct StreamTests {
     }
     @Test func refusals() async throws {
         #expect(try await ask(.json(401, "{}")).fault?.message == "The server refused this key. Check it in Settings.")
-        #expect(try await ask(.json(503, #"{"error":{"message":"No capacity."}}"#)).fault?.message == "No capacity.")
+        #expect(try await ask(.json(503, #"{"error":{"message":"No capacity."}}"#)).fault?.message == "The server has a fault of its own (503). Try again later. It said: No capacity.")
+        #expect(try await ask(.json(500, "<html><body>Bad gateway</body></html>")).fault?.message == "The server has a fault of its own (500). Try again later.")
     }
 }
 
@@ -114,9 +115,10 @@ struct LookTests {
         // From the second request on, all but the newest message is what the next one starts with.
         let open = b[1].range(of: #"{"role":"user","content":"Tell me more"#)!.lowerBound
         #expect(b[2].hasPrefix(b[1][..<open]))
-        #expect(b[1].contains(#"{"role":"user","content":"What time is it?"},{"role":"assistant","content":"First answer."}"#), "the clock is not replayed")
+        #expect(b[1].contains(#"{"role":"assistant","content":"First answer."}"#))
+        #expect(b[1].contains("Now: "), "the message with the clock goes out again as it was")
         #expect(Set(s.chats.compactMap { $0.headers["x-roundhouse-session"] }).count == 1)
-        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 10))
+        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 11))
     }
 
     @Test func notNowStopsTheToolAndTheModelIsTold() async throws {

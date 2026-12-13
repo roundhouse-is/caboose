@@ -101,7 +101,8 @@ nonisolated enum Markdown {
         return s.count > 48 ? s.prefix(48) + "…" : s
     }
 
-    private static let link = try! NSRegularExpression(pattern: #"\[([^\[\]]+)\]\((https?://[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+"[^"]*")?\)"#)
+    /// `[label](address "title")`. A label may hold one pair of brackets, but no link of its own.
+    private static let link = try! NSRegularExpression(pattern: #"\[([^\[\]]*(?:\[[^\[\]]*\](?!\()[^\[\]]*)*)\]\(\s*(<[^<>\n]*>|[^\s()<>]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"#)
     private static let bareLink = try! NSRegularExpression(pattern: #"https?://[^\s<>"]+"#)
     private static func anchored(_ r: NSRegularExpression, _ s: Substring) -> [String]? {
         let t = String(s)
@@ -109,8 +110,15 @@ nonisolated enum Markdown {
         return (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: t).map { String(t[$0]) } ?? "" }
     }
 
-    /// Only http and https become links. Every other target stays as the characters it was sent in.
-    static func spans(_ s: String, _ base: Span = Span(text: "")) -> [Span] {
+    /// `f[i](x)` is code that somebody wrote without marks. An address has a scheme, a path or a place in it.
+    private static func isAddress(_ to: String, after c: Character?) -> Bool {
+        if match(#"^(<|[a-zA-Z][a-zA-Z0-9+.-]*:)"#, to) != nil { return true }
+        return to.contains { "/.#?".contains($0) } && c.map { $0.isASCII && ($0.isLetter || $0.isNumber) || "_)]".contains($0) } != true
+    }
+
+    /// Only http, https and the app's own links to a chat become links. A link to anything else is its label and nothing more: no address to read, nothing to tap. Without
+    /// `links` an address in the text stays text, so that a label cannot open another place than its link would.
+    static func spans(_ s: String, _ base: Span = Span(text: ""), links: Bool = true) -> [Span] {
         var out: [Span] = [], plain = "", i = s.startIndex
         func styled(_ t: String, _ change: (inout Span) -> Void = { _ in }) -> Span { var b = base; b.text = t; change(&b); return b }
         func flush() { if !plain.isEmpty { out.append(styled(plain)); plain = "" } }
@@ -122,15 +130,21 @@ nonisolated enum Markdown {
             if c == "*", rest.hasPrefix("**") {
                 let from = s.index(i, offsetBy: 2)
                 if let e = s[from...].range(of: "**"), e.lowerBound > from {
-                    flush(); out += spans(String(s[from..<e.lowerBound]), styled("") { $0.bold = true }); i = e.upperBound; continue
+                    flush(); out += spans(String(s[from..<e.lowerBound]), styled("") { $0.bold = true }, links: links); i = e.upperBound; continue
                 }
             } else if c == "*", next < s.endIndex, !s[next].isWhitespace, let e = s[next...].firstIndex(of: "*"), e > next {
-                flush(); out += spans(String(s[next..<e]), styled("") { $0.italic = true }); i = s.index(after: e); continue
+                flush(); out += spans(String(s[next..<e]), styled("") { $0.italic = true }, links: links); i = s.index(after: e); continue
             }
-            if c == "[", base.url == nil, let m = anchored(link, rest) {
-                flush(); out += spans(m[1], styled("") { $0.url = m[2] }); i = s.index(i, offsetBy: m[0].count); continue
+            let picture = rest.hasPrefix("![")
+            if c == "[" || picture, links, base.url == nil, let m = anchored(link, picture ? rest.dropFirst() : rest) {
+                let to = m[2].hasPrefix("<") ? String(m[2].dropFirst().dropLast()) : m[2], end = s.index(i, offsetBy: m[0].count + (picture ? 1 : 0))
+                let opens = match(#"^https?://\S*$|^chat:[\w-]+$"#, to) != nil
+                if opens, !picture {
+                    flush(); out += m[1].allSatisfy(\.isWhitespace) ? [styled(shown(to)) { $0.url = to }] : spans(m[1], styled("") { $0.url = to }, links: false); i = end; continue
+                }
+                if !opens, isAddress(m[2], after: i == s.startIndex ? nil : s[s.index(before: i)]) { flush(); out += spans(m[1], base, links: false); i = end; continue }
             }
-            if c == "h", base.url == nil, i == s.startIndex || !(s[s.index(before: i)].isLetter || s[s.index(before: i)].isNumber), let m = anchored(bareLink, rest) {
+            if c == "h", links, base.url == nil, i == s.startIndex || !(s[s.index(before: i)].isLetter || s[s.index(before: i)].isNumber), let m = anchored(bareLink, rest) {
                 var u = m[0].range(of: "**").map { String(m[0][..<$0.lowerBound]) } ?? m[0]
                 while let l = u.last, ".,;:!?*'".contains(l) || (l == ")" && u.count { $0 == ")" } > u.count { $0 == "(" }) { u.removeLast() }
                 if u.count > 8 { flush(); out.append(styled(shown(u)) { $0.url = u }); i = s.index(i, offsetBy: u.count); continue }
@@ -147,7 +161,9 @@ struct MarkdownView: View {
     @ScaledMetric(relativeTo: .body) private var size = 17
     @ScaledMetric(relativeTo: .body) private var indent = 22
     @State private var opening: URL?
+    @State private var gone = false
     @Environment(\.openURL) private var open
+    @Environment(Router.self) private var router: Router?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -156,7 +172,11 @@ struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Ink.text).textSelection(.enabled)
         // A link is never followed on sight: the whole address comes first.
-        .environment(\.openURL, OpenURLAction { opening = $0; return .handled })
+        .environment(\.openURL, OpenURLAction { u in
+            if u.absoluteString.hasPrefix(PastChats.scheme) { gone = router?.open(ref: String(u.absoluteString.dropFirst(PastChats.scheme.count))) != true } else { opening = u }
+            return .handled
+        })
+        .alert("That chat is not on this iPhone any more.", isPresented: $gone) { Button("OK") {} }
         .alert("Open \(opening?.host() ?? "this address") in your browser?", isPresented: Binding { opening != nil } set: { if !$0 { opening = nil } }, presenting: opening) { u in
             Button("Open") { open(u) }
             Button("Cancel", role: .cancel) {}
@@ -176,17 +196,17 @@ struct MarkdownView: View {
         case .quote(let t): line(t).foregroundStyle(Ink.soft).padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 3) }
         case .rule: Rule().padding(.vertical, 4)
         case .code(let t):
-            ScrollView(.horizontal) { Text(t).voice(.mono).padding(12) }.scrollIndicators(.hidden)
+            Sideways(top: 12) { Text(t).voice(.mono).padding(12) }
                 .frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised, in: .rect(cornerRadius: 8))
         case .table(let cols, let rows, let end):
-            ScrollView(.horizontal) {
+            Sideways {
                 TableLayout(columns: cols.count, widest: size * 8.5, right: end) {
                     ForEach(cols.indices, id: \.self) { line(cols[$0], size * 0.9, strong: true) }
                     ForEach(rows.indices, id: \.self) { r in ForEach(cols.indices, id: \.self) { line(rows[r][$0], size * 0.9) } }
                     ForEach(rows.indices, id: \.self) { Rule(heavy: $0 == 0) }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal).padding(.bottom, 6)
+            .padding(.bottom, 6)
         }
     }
 
@@ -200,6 +220,36 @@ struct MarkdownView: View {
             out += a
         }).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// Something that may be wider than the screen. Where more of it is out of sight, the edge fades and an arrow points there. The bar of the
+/// system shows only while a finger moves, and a table can end between two columns and look whole.
+struct Sideways<Content: View>: View {
+    /// Where the first line starts. The arrow stands beside it, since the middle of a long table can be out of sight.
+    var top: CGFloat = 0
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .body) private var wide = 44
+    private struct More: Equatable { var left = false, right = false }
+    @State private var more = More()
+    var body: some View {
+        ScrollView(.horizontal) { content }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal).scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: More.self) { More(left: $0.contentOffset.x > 4, right: $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 4) } action: { _, now in more = now }
+            .mask {
+                HStack(spacing: 0) {
+                    edge(more.left, .leading, .trailing)
+                    Color.black
+                    edge(more.right, .trailing, .leading)
+                }
+            }
+            .overlay(alignment: .topLeading) { if more.left { arrow("chevron.left") } }
+            .overlay(alignment: .topTrailing) { if more.right { arrow("chevron.right") } }
+    }
+    /// Nothing is left of the text where the arrow stands.
+    private func edge(_ fades: Bool, _ from: UnitPoint, _ to: UnitPoint) -> some View {
+        LinearGradient(stops: [.init(color: fades ? .clear : .black, location: 0.28), .init(color: .black, location: 1)], startPoint: from, endPoint: to).frame(width: wide)
+    }
+    private func arrow(_ name: String) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: wide * 0.2, height: wide * 0.32).padding(.top, top + wide * 0.06).foregroundStyle(Ink.text).allowsHitTesting(false).accessibilityHidden(true) }
 }
 
 /// The cells row by row, then one rule under each row but the last. `Grid` gives a cell that wraps the height of one line when it

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The tool lists of the connected servers, shared by every chat and screen, so that Refresh tools and Sign out reach a chat that is open.
+/// The tool lists of the connected servers, shared by every chat and screen, so that "Look for new tools" and Sign out reach a chat that is open.
 ///
 /// The tool block is at the head of the prompt, so for an open chat it changes only when the user acts. A chat keeps the list each server
 /// gave it until `forget` is called for the server. Once the model server has read a prompt of the chat (`sent`), that also holds for a

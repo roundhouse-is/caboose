@@ -55,7 +55,7 @@ import UIKit
             if case .listed(let l) = await Server(url: s.api, key: key).look() { list = l }
             try app.connect(url: s.api, key: key, list: list, chatModel: nil)
             state = .done
-        } catch { state = .failed(title: "Not signed in", line: error.localizedDescription) }
+        } catch { state = .failed(title: "Not signed in", line: error.told("Something went wrong. Try again.")) }
     }
 }
 

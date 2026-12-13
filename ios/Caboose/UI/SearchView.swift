@@ -32,7 +32,7 @@ struct SearchView: View {
 
                 if kind != .builtIn {
                     Section {
-                        SecureField(kind.needsKey ? "API key" : "Key, if it needs one", text: $key, prompt: Text(saved.key.isEmpty ? (kind.needsKey ? "API key" : "Key, if it needs one") : "Key saved. Paste a new one to replace.").foregroundStyle(Ink.faint))
+                        SecureField(kind.needsKey ? "Key" : "Key, if it needs one", text: $key, prompt: Text(saved.key.isEmpty ? (kind.needsKey ? "Key" : "Key, if it needs one") : "Key saved. Paste a new one to replace.").foregroundStyle(Ink.faint))
                             .voice(.body).focused($typing).accessibilityLabel("Key")
                         TextField("Address", text: $url, prompt: Text(kind.base.isEmpty ? "https://search.example.org" : kind.base).foregroundStyle(Ink.faint))
                             .voice(.mono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing).accessibilityLabel("Address")
@@ -75,7 +75,7 @@ struct SearchView: View {
                 key = ""; url = provider.url
                 said = (true, n == 0 ? "It answers, with no results for the test" : "In use, it answers")
             } catch {
-                let why = error.localizedDescription
+                let why = error.told("it gave an error")
                 said = (false, why.prefix(1).uppercased() + why.dropFirst() + (inUse ? ". Nothing was changed." : ". Not in use."))
             }
             busy = false

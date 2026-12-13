@@ -25,12 +25,12 @@ struct SettingsView: View {
 
                     Section {
                         ForEach(Job.allCases.filter(shown)) { job in
-                            NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job)) }
+                            NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? job == .second ? ModelPicker.notSet : "Not chosen" : app.model(job)) }
                         }
                         if app.caps.speak, app.allVoices.count > 1 {
                             Picker(selection: $app.settings.voice) { ForEach(app.allVoices, id: \.self) { Text($0).tag($0) } } label: { Text("Voice").voice(.body) }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
                         }
-                    } header: { head("Models") } footer: { foot("Every chat uses the chat model, also chats that are open.") }
+                    } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
                     if app.caps.tools {
                         Section {
@@ -77,7 +77,7 @@ struct SettingsView: View {
         case .unknown: (Ink.faint, "Not checked")
         }
     }
-    private func shown(_ job: Job) -> Bool { switch job { case .chat: true; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }
+    private func shown(_ job: Job) -> Bool { app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.seconds.contains { $0.id != app.model(.chat) }; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }() }
 }
 
 func head(_ t: String) -> some View { Stencil(t, Ink.soft) }
@@ -96,43 +96,72 @@ extension View {
 }
 
 private struct ModelPicker: View {
+    static let notSet = "Not set"
     let job: Job
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
-    @State private var typed = ""
     var body: some View {
-        let all = app.list?.models(for: job) ?? []
+        // The chat model has already answered when another one is asked.
+        let all = job == .second ? app.seconds.filter { $0.id != app.model(.chat) } : app.list?.models(for: job) ?? []
         List {
-            ForEach(all.filter { words.isEmpty || $0.id.localizedCaseInsensitiveContains(words) }) { m in
-                Button { pick(m.id) } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.id).voice(.mono)
-                            if let d = detail(m) { Text(d).voice(.small, Ink.faint) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if m.id == app.model(job) { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText) }
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(m.id == app.model(job) ? .isSelected : []).listRowBackground(Ink.surface)
+            if job == .second {
+                Section { Text("Asked when you tap Ask another model. Without one you pick from a list each time.").voice(.small, Ink.soft) }
+                    .listRowBackground(Color.clear).listRowInsets(.init(top: 8, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
+                if !all.isEmpty, words.isEmpty { ModelChoice(name: Self.notSet, plain: true, on: app.model(.second).isEmpty) { pick("") } }
             }
-            if all.isEmpty {
-                HStack { TextField("Model name", text: $typed).voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Use") { pick(typed) }.buttonStyle(WordButton()).disabled(typed.isEmpty) }.listRowBackground(Ink.surface).onAppear { typed = app.model(job) }
-            }
+            ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: job == .chat || job == .second ? m.can : nil, on: m.id == app.model(job)) { pick(m.id) } }
+            if all.isEmpty { ModelName(word: "Use", name: app.model(job), none: job != .chat, act: pick) }
         }
-        .scrollContentBackground(.hidden).background(Ink.ground)
+        .listSectionSpacing(8).scrollContentBackground(.hidden).background(Ink.ground)
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
     }
-    private func pick(_ id: String) { app.settings.models[job.rawValue] = id; dismiss() }
-    private func detail(_ m: ServerModel) -> String? {
-        guard job == .chat else { return nil }
-        let parts = [m.window > 0 ? "\(m.window / 1000)k tokens" : nil, m.vision == true ? "reads photos" : nil, m.tools == false ? "no tools" : nil, m.loaded == false ? "not loaded yet" : nil].compactMap(\.self)
+    private func pick(_ id: String) { app.settings.models[job.rawValue] = id.isEmpty ? nil : id; dismiss() }
+}
+
+extension ServerModel {
+    func fits(_ words: String) -> Bool { words.isEmpty || id.localizedCaseInsensitiveContains(words) }
+    /// The line under a name: only what the server says about it.
+    var can: String? {
+        let parts = [vision == true ? "reads photos" : nil, tools == false ? "cannot use tools" : nil, loaded == false ? "not loaded yet" : nil].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
-private struct Searching: ViewModifier {
+/// A model in a list to choose from.
+struct ModelChoice: View {
+    let name: String
+    var detail: String?
+    var plain = false, on = false
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).voice(plain ? .body : .mono)
+                    if let detail { Text(detail).voice(.small, Ink.faint) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).listRowBackground(Ink.surface)
+    }
+}
+/// A name that only a person knows, for a server without a list.
+struct ModelName: View {
+    let word: String, name: String, none: Bool
+    let act: (String) -> Void
+    @State private var typed = ""
+    var body: some View {
+        HStack {
+            TextField("Model name", text: $typed).voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button(word) { act(typed.trimmingCharacters(in: .whitespaces)) }.buttonStyle(WordButton()).disabled(typed.isEmpty && !none)
+        }
+        .listRowBackground(Ink.surface).onAppear { typed = name }
+    }
+}
+struct Searching: ViewModifier {
     let on: Bool
     @Binding var words: String
     func body(content: Content) -> some View { if on { content.searchable(text: $words, prompt: "Search models") } else { content } }

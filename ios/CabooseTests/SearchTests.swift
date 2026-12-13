@@ -34,7 +34,7 @@ import Testing
     }
     @Test func nothingFoundIsNotAFaultButAnotherFormatIs() async throws {
         #expect(try await ask(.tavily, #"{"results":[]}"#).hits.isEmpty)
-        #expect(await why(.kagi, 200, #"{"results":[]}"#) == "its answer had no results list")
+        #expect(await why(.kagi, 200, #"{"results":[]}"#) == "its answer could not be read")
         #expect(await why(.searxng, 200, "<html>") == "its answer could not be read")
     }
     @Test func faultsAreInPlainWordsAndNeverHoldTheKey() async throws {
@@ -43,7 +43,7 @@ import Testing
         #expect(await why(.tavily, 432) == "there is no credit left")
         #expect(await why(.staan, 429) == "there were too many searches at once")
         #expect(await why(.kagi, key: "") == "it needs a key")
-        #expect(await why(.kagi, key: "a\u{2026}b") == "the key has characters that cannot be sent")
+        #expect(await why(.kagi, key: "a\u{2026}b") == "the key has a character that does not belong there")
         await #expect(throws: SearchFault(why: "its address is not valid")) { try await SearchProvider(.searxng, url: "not an address").hits("q") }
         await #expect(throws: SearchFault(why: "it could not be reached")) { try await SearchProvider(.searxng, url: "http://127.0.0.1:1").hits("q") }
     }

@@ -70,9 +70,12 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var serverName: String { service?.name ?? list?.program.map { "\($0.label) on \(Address.host(settings.url))" } ?? "your server at \(Address.host(settings.url))" }
     var memories: MemoryStore { MemoryStore(context: store.context) }
     var server: Server { Server(url: settings.url, key: key, roundhouse: list?.roundhouse ?? true) }
-    var caps: Caps {
-        var c = Caps.of(list, chatModel: model(.chat), service: service)
-        if let until = blind[sight(model(.chat))], until > .now { c.vision = false }
+    var caps: Caps { caps(of: model(.chat)) }
+    /// The same with another model in the place of the chat model.
+    func caps(of chat: String) -> Caps {
+        var c = Caps.of(list, chatModel: chat, service: service)
+        if let until = blind[sight(chat)], until > .now { c.vision = false }
+        if unlisted { c.images = !model(.images).isEmpty; c.hear = !model(.hear).isEmpty; c.speak = !model(.speak).isEmpty }
         return c
     }
     /// Until when a model counts as one that takes no photos, because it refused one.
@@ -82,14 +85,29 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         // One model behind an alias says nothing about the next.
         if list?.models.first(where: { $0.id == model })?.alias != true { blind[sight(model)] = .now + 86_400 }
     }
-    var budget: Budget { .of(window: list?.models.first { $0.id == model(.chat) }?.window ?? 0) }
+    /// Servers and models that refused the calls of earlier turns. They get the words only, until the app starts again. A 500 can be a bad
+    /// moment of the server, so it takes two of them.
+    @ObservationIgnored private var plain: [String: Int] = [:]
+    func plain(_ model: String) -> Bool { plain[sight(model), default: 0] >= 2 }
+    func refusedCalls(_ model: String, _ code: Int) { plain[sight(model), default: 0] += code == 500 ? 1 : 2 }
+    var budget: Budget { budget(of: model(.chat)) }
+    func budget(of chat: String) -> Budget { .of(window: list?.models.first { $0.id == chat }?.window ?? 0) }
 
-    /// The model that does a job: the chosen one, else the usual one, else the first of its kind. Chats are never moved without a word.
+    /// The server has no list of models, so only a person knows their names. A list that has not come yet is nil.
+    var unlisted: Bool { list.map { $0.models.isEmpty && !$0.roundhouse } ?? false }
+
+    /// The model that does a job: the chosen one, else the usual one, else the first that the server lists for it. Empty when nobody has
+    /// named one, because a made-up name can only fail. Chats are never moved without a word.
     func model(_ job: Job) -> String {
         let chosen = settings.models[job.rawValue] ?? ""
+        // Nobody stands in for the model that a person wants to hear as well.
+        if job == .second { return chosen }
         let there = list?.models(for: job).map(\.id) ?? [], usual = usual(job)
         if !chosen.isEmpty, job == .chat || there.isEmpty || there.contains(chosen) { return chosen }
-        return there.contains(usual) || there.isEmpty ? usual : there[0]
+        if there.contains(usual) { return usual }
+        // Before the list has come, the usual names are those of a Roundhouse, and a known service has its own for the chat.
+        if list == nil { return job == .chat || service == nil ? usual : "" }
+        return job == .chat ? "" : there.first ?? ""
     }
     /// The chat model a server at this address gets when nobody is asked: the one chosen there before, else the usual one.
     func usualChat(_ url: String) -> String {
@@ -97,8 +115,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return before ?? Service.at(url)?.usualChat ?? Job.chat.usual
     }
     private func usual(_ job: Job) -> String { job == .chat ? service?.usualChat ?? job.usual : job.usual }
-    /// Said over a chat when the server no longer lists its model.
+    /// Said over a chat that has no model, or one that the server no longer lists.
     var chatModelGone: String? {
+        if ready, model(.chat).isEmpty { return "Choose a chat model for \(serverName)." }
         guard let list, !list.models.isEmpty, !list.models(for: .chat).contains(where: { $0.id == model(.chat) }) else { return nil }
         return "\(service?.name ?? "Your server") does not list \(model(.chat))."
     }
@@ -121,7 +140,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         var s = settings
         if (s.url.isEmpty ? s.lastURL : s.url) != url { s.models = [:] }
         s.url = url; s.lastURL = ""
-        if let chatModel { s.models[Job.chat.rawValue] = chatModel == Service.at(url)?.usualChat ?? Job.chat.usual ? nil : chatModel }
+        if let chatModel { s.models[Job.chat.rawValue] = chatModel == Service.at(url)?.usualChat ?? Job.chat.usual && list?.models(for: .chat).contains { $0.id == chatModel } != false ? nil : chatModel }
         settings = s
         self.list = list; save(list, "models")
         link = .ok; voices = []
@@ -172,9 +191,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// A program on one's own computer loads a model when it is needed, and only then decides how long a chat may be. So the model a message
     /// is about to use is loaded first, and the turn is planned with the window it got. `say` hears what is being waited for. A server of any
     /// other kind is not asked anything.
-    func startModel(_ say: (String?) -> Void) async throws {
+    func startModel(_ model: String, _ say: (String?) -> Void) async throws {
         guard let p = list?.program, list?.url == settings.url else { return }
-        let at = settings.url, model = model(.chat), server = server
+        let at = settings.url, server = server
         // It did not say. The message itself will find out what is wrong.
         guard var now = await server.running(p) else { return }
         if now[model] == nil {
@@ -188,8 +207,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         list = new; save(new, "models")
     }
     /// What answers a chat: the server, with a question before it where a long chat would be cut in silence.
-    var chatBackend: ChatBackend {
-        guard list?.program == .ollama, let m = list?.models.first(where: { $0.id == model(.chat) }), m.window > 0, m.vision != true else { return server }
+    func chatBackend(of chat: String) -> ChatBackend {
+        guard list?.program == .ollama, let m = list?.models.first(where: { $0.id == chat }), m.window > 0, m.vision != true else { return server }
         return OllamaChat(server: server, window: m.window)
     }
 

@@ -24,7 +24,7 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     var list = "/v1/models"
     var auto = ""
     /// The jobs whose place its documentation gives.
-    var jobs = Set(Job.allCases)
+    var jobs = Set(Job.kinds)
     /// Its list answers without a key, so it does not show whether a key is good.
     var openList = false
     var plan: KeyPlan?

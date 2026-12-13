@@ -127,7 +127,7 @@ struct ConnectView: View {
         Task {
             defer { busy = false }
             if list == nil, let name, let why = await Server(url: at, key: checkedKey, roundhouse: false).test(name) { problem = why; return }
-            do { try app.connect(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chatModel: name) } catch { problem = error.localizedDescription; return }
+            do { try app.connect(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chatModel: name) } catch { problem = error.told("Something went wrong. Try again."); return }
             done()
         }
     }
@@ -142,7 +142,7 @@ extension View {
 nonisolated enum CheckWords {
     /// What the server says it has. It is not proof that a model works, so the word is "lists".
     static func offers(_ l: ModelList) -> String {
-        let yes = Job.allCases.filter { !l.models(for: $0).isEmpty }, no = Job.allCases.filter { l.models(for: $0).isEmpty }
+        let yes = Job.kinds.filter { !l.models(for: $0).isEmpty }, no = Job.kinds.filter { l.models(for: $0).isEmpty }
         return [yes.isEmpty ? "" : "Lists: \(yes.map(\.noun).joined(separator: ", ")).", no.isEmpty ? "" : "Does not list: \(no.map(\.noun).joined(separator: ", "))."].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

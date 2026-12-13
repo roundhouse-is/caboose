@@ -6,6 +6,10 @@ nonisolated struct Turn: Equatable {
     var role: Role, text: String, photo: String? = nil
     /// A picture the assistant drew. `text` is then its description.
     var drawn = false
+    /// What else was sent with a message of the user: the end of it, and the rounds of tools before the answer.
+    var tail = "", kept: KeptTurn? = nil
+    /// The model of an answer that was added to the one before it.
+    var another: String? = nil
 }
 
 /// Builds what is sent. The front of a prompt stays the same bytes from turn to turn: the system prompt is written once per chat and
@@ -37,15 +41,34 @@ nonisolated enum Prompt {
         return s
     }
 
-    /// The history as every later turn sends it. `photo` gives the base64 of a file, or nil when the model cannot see or the file is gone.
-    static func replay(_ turns: [Turn], photo: (String) -> String?) -> [JSON] {
-        turns.enumerated().flatMap { i, t -> [JSON] in
-            if t.drawn { return drawn(i, t.text, last: i + 1 >= turns.count || turns[i + 1].role != .assistant) }
-            if t.role == .user, let file = t.photo {
-                return [photo(file).map { userPhoto(t.text, base64: $0) } ?? message(t.role, t.text.isEmpty ? photoPlaceholder : t.text)]
+    /// The history as every later turn sends it: each message with the end it went out with, the rounds of tools before its answer, then the
+    /// rest of the answer. `photo` gives the base64 of a file, or nil when the model cannot see or the file is gone. Without `calls`, for a
+    /// model that takes no tools, the rounds are left out and the answer carries all its words.
+    static func replay(_ turns: [Turn], calls: Bool = true, photo: (String) -> String?) -> [JSON] {
+        var out: [JSON] = [], kept: KeptTurn?, open = false
+        func close() { if open { out.append(message(.assistant, KeptTurn.cut)) }; open = false }
+        for (i, t) in turns.enumerated() {
+            if t.role == .user {
+                close()
+                let said = t.photo.map { photo($0).map { userPhoto(t.text, base64: $0) } ?? message(.user, t.text.isEmpty ? photoPlaceholder : t.text) } ?? message(.user, t.text)
+                out.append(adding(t.tail, to: said))
+                kept = calls ? t.kept : nil
+                if let kept { out += kept.rounds.flatMap(\.wire); open = true }
+            } else if t.drawn {
+                // The call that drew it may be among the rounds.
+                if kept?.drew != true { out += drawn(i, t.text, last: i + 1 >= turns.count || turns[i + 1].role != .assistant) }
+            } else {
+                let words = open ? kept?.rest(t.text) ?? "" : t.text
+                // Some chat templates refuse two messages of the assistant in a row, so an added answer joins the one before it.
+                if !open, let by = t.another, let first = out.last, first["role"]?.text == "assistant", first["tool_calls"] == nil {
+                    // One that was stopped before its first word says nothing.
+                    if !t.text.isEmpty { out[out.count - 1] = message(.assistant, "\(first["content"]?.text ?? "")\n\n[The same message was also answered by another model, \(by):]\n\n\(t.text)") }
+                } else { out.append(message(t.role, words.isEmpty ? KeptTurn.cut : words)) }
+                open = false
             }
-            return [message(t.role, t.text)]
         }
+        close()
+        return out
     }
 
     static func message(_ role: Turn.Role, _ text: String) -> JSON { .obj(("role", .string(role.rawValue)), ("content", .string(text))) }
@@ -68,6 +91,10 @@ nonisolated enum Prompt {
         return last ? out + [message(.assistant, "Here is the image.")] : out
     }
 
+    /// The message of a round. It is built here for the turn that sends it and for every replay, so both are the same bytes.
+    static func calls(_ text: String, _ calls: [ToolCall]) -> JSON {
+        .obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("tool_calls", .array(calls.map(call))))
+    }
     static func call(_ c: ToolCall) -> JSON {
         .obj(("id", .string(c.id)), ("type", .string("function")), ("function", .obj(("name", .string(c.name)), ("arguments", .string(c.arguments)))))
     }
@@ -132,6 +159,8 @@ nonisolated func chatTitle(_ first: String) -> String {
     let line = first.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first?.trimmingCharacters(in: .whitespaces) ?? ""
     guard line.count > 48 else { return line.isEmpty ? "New chat" : line }
     let cut = String(line.prefix(48))
-    let whole = line[line.index(line.startIndex, offsetBy: 48)].isWhitespace ? cut : cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? cut
+    let word = line[line.index(line.startIndex, offsetBy: 48)].isWhitespace ? cut : cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? cut
+    // A link is one long word. Without it there would be nothing left but "Read…", so then the link is cut.
+    let whole = word.count < 24 ? cut : word
     return whole.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:.-")) + "…"
 }

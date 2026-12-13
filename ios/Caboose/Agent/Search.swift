@@ -25,7 +25,7 @@ nonisolated enum SearchKind: String, CaseIterable, Identifiable {
 }
 
 /// Why a service gave no results, in words that finish the sentence "Kagi could not be used: ...". Never holds the key or the query.
-nonisolated struct SearchFault: LocalizedError, Equatable { let why: String; var errorDescription: String? { why } }
+nonisolated struct SearchFault: Told, Equatable { let why: String; var errorDescription: String? { why } }
 
 /// One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org.
 nonisolated struct SearchProvider: Sendable {
@@ -62,7 +62,7 @@ nonisolated struct SearchProvider: Sendable {
         while base.hasSuffix("/") { base.removeLast() }
         guard Address.whole(base), let at = URL(string: base) else { throw SearchFault(why: "its address is not valid") }
         if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key") }
-        if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has characters that cannot be sent") }
+        if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has a character that does not belong there") }
         func get(_ path: String, _ items: KeyValuePairs<String, String>) -> URLRequest {
             URLRequest(url: at.appending(path: path).appending(queryItems: items.map { URLQueryItem(name: $0.key, value: $0.value) }))
         }
@@ -104,7 +104,7 @@ nonisolated struct SearchProvider: Sendable {
     static func parse(_ kind: SearchKind, _ body: Data) throws -> [WebHit] {
         guard let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw SearchFault(why: "its answer could not be read") }
         let (path, words) = switch kind { case .kagi: (["data", "search"], "snippet"); case .staan: (["web", "results"], "snippet"); default: (["results"], "content") }
-        guard let list = path.reduce(root as Any?, { ($0 as? [String: Any])?[$1] }) as? [Any] else { throw SearchFault(why: "its answer had no results list") }
+        guard let list = path.reduce(root as Any?, { ($0 as? [String: Any])?[$1] }) as? [Any] else { throw SearchFault(why: "its answer could not be read") }
         var seen = Set<String>()
         return Array(list.compactMap { $0 as? [String: Any] }.map { o in
             func text(_ k: String) -> String { o[k] as? String ?? "" }

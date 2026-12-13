@@ -20,7 +20,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .background(Ink.ground)
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follows = true; withAnimation { position.scrollTo(edge: .bottom) } }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -40,7 +40,10 @@ struct ChatScreen: View {
             .sheet(isPresented: $settings) { SettingsView() }
             .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
             .onDisappear { aloud.stop() }
-            .onChange(of: chat.finished) { if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() } }
+            .onChange(of: chat.finished) {
+                if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
+                else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
+            }
     }
 
     // MARK: Over the thread
@@ -60,7 +63,7 @@ struct ChatScreen: View {
             Lamp(color: lamp)
             Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
             if settings { Button("Settings") { self.settings = true }.buttonStyle(WordButton()) }
-            if retry { Button("Retry") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
+            if retry { Button("Try again") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
         }
         .padding(.horizontal, 16).padding(.vertical, settings || retry ? 2 : 10).background(Ink.raised)
     }
@@ -136,12 +139,6 @@ struct ChatScreen: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height - $0.containerSize.height } action: { _, _ in if follows { toEnd() } }
         .onChange(of: chat.busy) { if chat.busy { follows = true; toEnd() } }
         .onChange(of: chat.approval?.id) { if chat.approval != nil { follows = true; withAnimation { position.scrollTo(edge: .bottom) } } }
-        .overlay(alignment: .bottomTrailing) {
-            if !follows {
-                Button("Go to the end", systemImage: "arrow.down") { follows = true; withAnimation { position.scrollTo(edge: .bottom) } }
-                    .labelStyle(.iconOnly).foregroundStyle(Ink.text).frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: .circle).padding(12)
-            }
-        }
     }
 
     /// Without an animation, so it does not cut into the one of the keyboard.
@@ -153,11 +150,15 @@ struct ChatScreen: View {
 
     private var running: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let by = chat.asking, chat.entries.last?.another != by { AnotherAnswer(model: by) }
             if !chat.steps.isEmpty { TrackView(steps: chat.steps, live: true) }
             ForEach(chat.steps.filter { $0.decision != nil && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
-            if chat.drawing { working("Drawing") } else if chat.streaming.isEmpty && chat.steps.isEmpty { working(chat.waitsFor ?? "Working") }
+            if chat.drawing {
+                working("Drawing")
+                if chat.hadPhoto() { Text(Pictures.described).voice(.small, Ink.soft) }
+            } else if chat.streaming.isEmpty && chat.steps.isEmpty { working(chat.waitsFor ?? "Working") }
         }
     }
     private func working(_ word: String) -> some View { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
@@ -167,6 +168,8 @@ struct ChatScreen: View {
 private struct Composer: View {
     @Bindable var chat: ChatModel
     var typing: FocusState<Bool>.Binding
+    /// Set while the end of the chat is out of sight. The button stands beside the chips, so it never covers a word, a link or a table.
+    let toEnd: (() -> Void)?
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
     @State private var pick: PhotosPickerItem?
@@ -182,20 +185,16 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if caps.tools || caps.images {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        if caps.tools {
-                            Chip(text: app.settings.autoMode ? "Auto on" : "Auto mode", lamp: app.settings.autoMode ? Ink.amber : Ink.faint, on: false) { app.settings.autoMode.toggle() }
-                                .accessibilityLabel("Auto mode").accessibilityValue(app.settings.autoMode ? "On. Nothing asks first." : "Off").accessibilityAddTraits(.isToggle)
-                        }
-                        if searches { Chip(text: "Search", icon: "magnifyingglass", on: chat.mode == .search) { chat.mode = chat.mode == .search ? .text : .search } }
-                        if caps.images { Chip(text: "Image", icon: "photo", on: chat.mode == .image) { chat.mode = chat.mode == .image ? .text : .image } }
+            if caps.tools || caps.images || toEnd != nil {
+                HStack(spacing: 0) {
+                    ScrollView(.horizontal) { chips.padding(.horizontal, 16) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    if let toEnd {
+                        Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                            .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: .circle).padding(.leading, 8).padding(.trailing, 14)
                     }
-                    .padding(.horizontal, 16)
                 }
-                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
+            if chat.mode == .image, chat.photo != nil { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             HStack(alignment: .bottom, spacing: 0) {
                 if caps.vision, chat.mode != .image {
@@ -227,6 +226,17 @@ private struct Composer: View {
                 chat.photo = if let data { await Pictures.photo(data) } else { nil }
                 note = chat.photo == nil ? "That photo could not be read." : nil
             }
+        }
+    }
+
+    private var chips: some View {
+        HStack(spacing: 8) {
+            if caps.tools {
+                Chip(text: app.settings.autoMode ? "Auto on" : "Auto mode", lamp: app.settings.autoMode ? Ink.amber : Ink.faint, on: false) { app.settings.autoMode.toggle() }
+                    .accessibilityLabel("Auto mode").accessibilityValue(app.settings.autoMode ? "On. Nothing asks first." : "Off").accessibilityAddTraits(.isToggle)
+            }
+            if searches { Chip(text: "Search", icon: "magnifyingglass", on: chat.mode == .search) { chat.mode = chat.mode == .search ? .text : .search } }
+            if caps.images { Chip(text: "Image", icon: "photo", on: chat.mode == .image) { chat.mode = chat.mode == .image ? .text : .image } }
         }
     }
 

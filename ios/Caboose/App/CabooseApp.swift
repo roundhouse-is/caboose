@@ -55,6 +55,13 @@ extension ChatModel: Hashable {
     func new() { path = [ChatModel(app)] }
     func open(_ chat: Chat) { path = [running.first { $0.chat?.id == chat.id && $0.busy } ?? ChatModel(app, chat: chat)] }
 
+    /// False when there is no such chat any more.
+    func open(ref: String) -> Bool {
+        guard let c = app.store.chat(ref), c != deleted else { return false }
+        if path.last?.chat?.id != c.id { open(c) }
+        return true
+    }
+
     /// Turns a chat that has not started into a temporary one, or back. What is typed stays.
     func setTemporary(_ on: Bool) {
         guard let now = path.last, now.empty, now.temporary != on else { return }
@@ -124,6 +131,7 @@ struct RootView: View {
             if !app.ready { await Debug.connect(app); Debug.search(app) }
             #endif
             await app.refresh()
+            await app.store.cleanSteps()
         }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive() }

@@ -19,7 +19,7 @@ nonisolated enum ChatEvent: Equatable, Sendable {
 }
 
 /// Why a request gave no answer, or only part of one. The message is for the user.
-nonisolated struct ServerError: LocalizedError, Equatable {
+nonisolated struct ServerError: Told, Equatable {
     enum Kind { case unreachable, refused, cutOff }
     var kind: Kind, code = 0, message: String
     /// What the server wrote, also when `message` puts it in plainer words.
@@ -42,10 +42,12 @@ nonisolated struct ServerError: LocalizedError, Equatable {
     static func refused(_ code: Int, _ message: String) -> ServerError {
         let words = switch code {
         case 401, 403: "The server refused this key. Check it in Settings."
-        case 402: "You are out of credit on this server." + (message.isEmpty ? "" : " It said: \(message)")
-        case 404: "That model or path is not on this server."
-        case 429: "Rate limit or budget reached for this key."
-        default: message.isEmpty ? (code > 0 ? "Server error \(code)" : "The server reported an error.") : message
+        // The reason often asks to buy more, which an app may not pass on. See docs/reference/app-store-policy.md.
+        case 402: "You are out of credit on this server."
+        case 404: "The server does not have this model, or cannot do this. Pick another model in Settings."
+        case 429: "Too many requests at once, or a budget is used up. Try again later."
+        case 500...: "The server has a fault of its own (\(code)). Try again later." + Reason.quote(message)
+        default: (code > 0 ? "The server did not take this request (\(code))." : "The server stopped with an error. Try again.") + Reason.quote(message)
         }
         return ServerError(kind: .refused, code: code, message: words, said: message)
     }

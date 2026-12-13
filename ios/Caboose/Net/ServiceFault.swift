@@ -32,8 +32,7 @@ nonisolated enum ServiceFault: String, Sendable {
         guard e.kind == .refused else { return e }
         let n = service.name
         func fault(_ why: ServiceFault, _ message: String) -> ServerError { var f = e; f.message = message; f.service = why; return f }
-        let words = e.said.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)
-        let quote = words.isEmpty ? "" : " It said: \(words)" + (".!?".contains(words.last!) ? "" : ".")
+        let quote = Reason.quote(e.said)
         func limit(_ at: Double?) -> ServerError { fault(.limit, "\(n) stops Caboose\(at.map { " at \(Money.dollars($0))" } ?? " at the limit set there"). You can change this limit in your \(n) account, under Keys. Then try again.\(kept)") }
         func credit() -> ServerError { fault(.credit, "Your \(n) account has no credit for this.\(kept)") }
 
@@ -42,7 +41,7 @@ nonisolated enum ServiceFault: String, Sendable {
         }
         guard service == .openRouter else {
             return switch e.code {
-            case 402: fault(.plan, "\(n) reports that a limit or your credit is used up.\(quote)\(kept)")
+            case 402: fault(.plan, "\(n) reports that a limit or your credit is used up.\(kept)")
             case 429: fault(.plan, "\(n) takes no more for now. Try again later.\(quote)\(kept)")
             default: e
             }

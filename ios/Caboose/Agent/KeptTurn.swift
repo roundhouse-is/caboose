@@ -1,0 +1,61 @@
+import Foundation
+
+nonisolated struct KeptCall: Codable, Equatable { var id: String, name: String, arguments: String, result: String }
+
+/// One round of a turn: what the model wrote before its calls, the calls, and what it was shown for each.
+nonisolated struct KeptRound: Codable, Equatable {
+    var text = ""
+    var calls: [KeptCall]
+    static let notRun = "[Not run. The answer was stopped before this.]"
+
+    init(_ text: String, _ calls: [KeptCall]) { self.text = text; self.calls = calls }
+    /// The results come later. A call that never ran keeps a fixed line, because a call without a result is refused.
+    init(_ text: String, asking calls: [ToolCall]) { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }) }
+
+    var wire: [JSON] { [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) })] + calls.map { Prompt.result($0.id, $0.result) } }
+    var tokens: Int { Budget.tokens(text) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 } }
+}
+
+/// The rounds of one finished turn, so that the next turn sends them again as they were and a follow-up question needs no second look.
+/// `lead` is what the model wrote in rounds that are no longer kept. See docs/architecture/context-engine.md.
+nonisolated struct KeptTurn: Codable, Equatable {
+    var lead = ""
+    var rounds: [KeptRound]
+    /// Stands for an answer that never came. Some chat templates need words between a tool result and the next message of the user.
+    static let cut = "[This answer was cut off.]"
+
+    var drew: Bool { rounds.contains { $0.calls.contains { $0.name == "image_generate" } } }
+    var tokens: Int { rounds.reduce(0) { $0 + $1.tokens } }
+
+    /// `answer` as the thread has it, all words of the turn in one, without those that the rounds carry. The breaks between two rounds are
+    /// not in them, so only the signs count.
+    func rest(_ answer: String) -> String {
+        let all = answer.unicodeScalars
+        var i = all.startIndex
+        for c in ([lead] + rounds.map(\.text)).joined().unicodeScalars where !c.properties.isWhitespace {
+            while i < all.endIndex, all[i].properties.isWhitespace { i = all.index(after: i) }
+            guard i < all.endIndex, all[i] == c else { return answer }
+            i = all.index(after: i)
+        }
+        return String(String(all[i...]).drop(while: \.isWhitespace))
+    }
+
+    /// The last rounds that fit in `room` tokens. A round is kept or left out as a whole.
+    func last(_ room: Int) -> KeptTurn? {
+        var left = room
+        let keep = rounds.reversed().prefix { left -= $0.tokens; return left >= 0 }.count
+        return keep == 0 ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).map(\.text).joined(), rounds: rounds.suffix(keep))
+    }
+
+    /// How much of what tools said stays in a chat: a third of the working size, so that one long page does not push out what people said.
+    /// Past it the oldest go, in one step down to half, because each step makes the server read the chat again from there. `turns` has the
+    /// oldest first. With `full` only the newest stays.
+    static func fitted(_ turns: [KeptTurn], _ b: Budget, full: Bool = false) -> [KeptTurn?] {
+        let share = b.full / 3
+        guard let newest = turns.last, full || turns.reduce(0, { $0 + $1.tokens }) > share else { return turns }
+        let trimmed = newest.tokens <= share ? newest : newest.last(share)
+        var room = full ? 0 : share / 2 - (trimmed?.tokens ?? 0)
+        let older = turns.dropLast(), keep = older.reversed().prefix { room -= $0.tokens; return room >= 0 }.count
+        return older.enumerated().map { $0.offset < older.count - keep ? nil : $0.element } + [trimmed]
+    }
+}
