@@ -13,6 +13,14 @@ class NoEdits(why: String = CANNOT) : java.io.IOException(why), Told {
     companion object { const val CANNOT = "This server cannot edit an image."; const val GONE = "The picture to edit is no longer on this phone." }
 }
 
+/** [model] only changes pictures, so it was not asked to draw from words, or it refused and nothing was made. */
+class NeedsPicture(model: String) : java.io.IOException(why(model)), Told {
+    companion object {
+        fun only(model: String) = "$model only changes pictures. To draw from words, choose another image model"
+        fun why(model: String) = only(model) + " in Settings."
+    }
+}
+
 /**
  * Whether one server can change a picture. Learned without sending one and kept by address and path, the way [Decide] keeps what it learns.
  * [listed] is true where the model list says which models take a picture. Roundhouse does, and its path answers the same for every model.

@@ -3,6 +3,7 @@ package app.caboose.agent
 import app.caboose.audio.*
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
+import app.caboose.net.NeedsPicture
 import app.caboose.net.NoEdits
 import app.caboose.net.RhException
 import app.caboose.net.Service
@@ -30,7 +31,7 @@ object ImageTool {
             return ImageChange.said(d.made)
         }
         env.progress("Drawing ${r.n} images")
-        val now = try { takes(maker, r, ::file) } catch (e: NoEdits) { takes(maker, maker.without(r, env.model), ::file) }
+        val now = try { takes(maker, r, ::file) } catch (e: NoEdits) { takes(maker, maker.without(r, env.model), ::file) } catch (e: NeedsPicture) { takes(maker, maker.instead(r) ?: throw e, ::file) }
         env.show(AgentEvent.Image("", now.first.prompt, now.first.model, ImageChange.encode(now.first.made), Tiles.encode(now.second)))
         return said(now.first.made, now.second.count { it.state == Tile.READY }, now.second.size)
     }
@@ -42,6 +43,7 @@ object ImageTool {
             try { Tile(Tile.READY, file("_$i").also { it.writeBytes(maker.bytes(r, seed)) }.absolutePath, seed = seed) }
             catch (e: CancellationException) { throw e }
             catch (e: NoEdits) { throw e }
+            catch (e: NeedsPicture) { throw e }
             catch (e: Exception) { Tile(Tile.FAILED, why = e.told("Could not draw that.").take(120), seed = seed) }
         } }.awaitAll()
         Tiles.failure(done)?.let { throw RhException(it) }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -208,7 +209,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 // Google says this about a key it does not know.
                 r.code == 400 && withContext(Dispatchers.IO) { r.body.string() }.contains("API key not valid", true) -> Checked.Refused
                 !r.isSuccessful -> Checked.Trouble(r.code)
-                else -> parseList(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
+                else -> parseList(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it.needing(if (it.models.any { m -> m.modality == ModelJob.Images.kind }) needPicture() else null) else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
             }
         }.let { if (it is Checked.Listed && sv.service?.openList == true && !keyGood()) (if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused) else it }
     } catch (e: CancellationException) { throw e
@@ -226,6 +227,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun page(path: String, body: JsonObject? = null): String? = try {
         Http.fresh.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body.string() } else null }
     } catch (e: CancellationException) { throw e } catch (e: IOException) { currentCoroutineContext().ensureActive(); null }
+
+    /** Which image models cannot draw from words, or null when this server does not say. The answer is free and nothing waits long for it. */
+    suspend fun needPicture(): Map<String, Boolean>? = sv.service?.pictures?.ifBlank { null }?.let { path -> withTimeoutOrNull(5_000) { page(path) } }?.let(::needPicture)
 
     /** The program behind a server that lists no models yet. */
     suspend fun program(): HomeProgram? = HomeReader.empty { page(it) }
@@ -265,7 +269,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun test(job: ModelJob, model: String, voice: String = ""): String? = try {
         when (job) {
             ModelJob.Chat, ModelJob.Second -> test(model)
-            ModelJob.Images -> if (image(model, "A red circle on a white background").isEmpty()) "Its answer held no picture." else null
+            ModelJob.Images -> if (Catalog.lists.value[sv.id]?.draws(model) == false) NeedsPicture.why(model) else if (image(model, "A red circle on a white background").isEmpty()) "Its answer held no picture." else null
             // Half a second of silence. Any transcript will do, also an empty one.
             ModelJob.Stt -> { transcribe(app.caboose.audio.AudioStore.wav(ByteArray(16_000), 16_000), model); null }
             ModelJob.Tts -> if (speech("OK", model, voice).first.isEmpty()) "Its answer held no sound." else null

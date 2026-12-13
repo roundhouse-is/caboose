@@ -15,6 +15,8 @@ data class RhModel(
     val tools: Boolean? = null,
     /** Whether it can read images, null when the list does not say. */
     val vision: Boolean? = null,
+    /** An image model that only changes a picture it is given and cannot draw from words, null when nothing says so. */
+    val needsPicture: Boolean? = null,
     val local: Boolean? = null,
     val reasoning: Boolean = false,
     /** An alias that fans out to a pool of models; its caps are the gateway's promise, not a fact about one model. */
@@ -42,6 +44,18 @@ fun parseList(body: String): SavedList? {
     if (models.isEmpty() && data.isNotEmpty()) return null
     return SavedList(models, if (models.isNotEmpty() && rows.none { it.kind != null }) ListState.Names else ListState.Full,
         roundhouse = rows.isEmpty() || rows.any { it.roundhouse }, program = HomeProgram.Lemonade.takeIf { rows.any { it.lemonade } })
+}
+
+/**
+ * Which image models need a picture to start from, by id, from a [Service.pictures] body. The model list of that service only says which
+ * ones take a picture. Null when the body is no such list.
+ */
+fun needPicture(body: String): Map<String, Boolean>? {
+    val rows = (runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
+    return rows.mapNotNull { it as? JsonObject }.mapNotNull { o ->
+        val id = o.text("id"); val takes = o.obj("supported_parameters")
+        if (id == null || takes == null) null else id to ((takes.obj("input_references")?.int("min") ?: 0) > 0)
+    }.toMap()
 }
 
 /**

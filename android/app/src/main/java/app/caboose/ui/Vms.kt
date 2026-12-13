@@ -684,6 +684,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val end = fill(s, row, start, start.indices.toList(), r.source)
         val why = Tiles.failure(end) ?: return
         s.dao.deleteMessage(row.id)
+        maker(s).instead(r)?.let { draw(s, id, it); return }
         // Every edit was turned down, so the server has none after all.
         if (r.source != null && (why == NoEdits.CANNOT || why == NoEdits.GONE)) draw(s, id, maker(s).without(r, prefs.value.chatModel)) else throw RhException(why)
     }
@@ -696,7 +697,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // After Images moved, the new server may not list the model that drew the others.
         val now = use(ModelJob.Images); val listed = Catalog.lists.value[now.server.id]?.models.orEmpty()
         val old = m.model?.substringAfterLast(", ")
-        val model = old?.takeIf { o -> listed.isEmpty() || listed.any { it.id == o } } ?: now.model
+        val model = old?.takeIf { o -> listed.isEmpty() || listed.any { it.id == o && (source != null || it.needsPicture != true) } } ?: now.model
         if (old != null && model != old) s.dao.update(m.copy(model = "${m.model}, $model"))
         val r = Redraw(m.content, model, from.size, ImageChange.decode(m.made) ?: Made(), source)
         drawing.update { it + m.id }

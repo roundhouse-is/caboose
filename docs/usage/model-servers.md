@@ -21,6 +21,8 @@ Any single job can have a server of its own. The others stay where they are.
 | Second opinion | The model that [Ask another model](rich-chat.md#a-model-for-second-opinions) asks. Not set until you choose one |
 | Decisions | Quick yes-or-no checks, like whether a mail fits a rule. Shown when a server lists a decision model or you have two servers |
 
+Some image models only change a picture and cannot draw from words. Where the server says so, as OpenRouter does, they are not in the list for images, and Caboose uses them only to change a picture. If you chose one before, it stays, and the row says what it cannot do.
+
 Tap a job to pick its model. With one server no server name appears anywhere. With two or more, a job that runs on another server than chats shows its name, and errors say which server they mean.
 
 ## Give a job its own server

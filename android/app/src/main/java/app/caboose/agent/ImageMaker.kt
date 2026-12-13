@@ -19,13 +19,16 @@ class Drawn(val bytes: ByteArray, val prompt: String, val model: String, val mad
  * Turns a request into what is drawn, and draws it. A change is a real edit where the server has one. Where it has none the old
  * prompt is rewritten and drawn with the old seed, which keeps the picture as close as a new drawing can be.
  */
-class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private val models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) },
+class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private var models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) },
     /** Told as soon as it is clear that a photo cannot be edited, before anything is drawn. */ private val note: suspend (String) -> Unit = {}) {
-    private val images = models.filter { it.modality == "image_generation" }
+    private val images get() = models.filter { it.modality == "image_generation" }
     private fun find(id: String) = models.firstOrNull { it.id == id }
     private val current get() = Jobs.use(s, ModelJob.Images)?.model ?: throw RhException("No image model is chosen. Pick one in Settings.")
     /** The model that drew a picture, as long as the server lists it. When another one drew some of its takes, the last is taken. */
     private fun listed(drew: String?) = drew?.substringAfterLast(", ")?.takeIf { models.isEmpty() || find(it) != null } ?: current
+    /** The same to draw from words. The model that changed the picture may not be able to. */
+    private fun drawer(drew: String?) = listed(drew).takeIf(::draws) ?: current
+    private fun draws(id: String) = find(id)?.needsPicture != true
 
     /** The model that would change a picture drawn by [drew], or null when this server cannot. One that lists image input comes first. */
     suspend fun editor(drew: String?): RhModel? {
@@ -52,7 +55,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         if (v == Word.No) return plain
         val made = Made(src.seed, Made.REDRAWN, src.message, src.take, a.words, unsure = v == Word.Unsure)
         editor(src.model)?.let { return Redraw(rewrite(src.prompt, a.words), it.id, a.n, made.copy(how = Made.EDITED), src) }
-        return Redraw(seen(src, a.words, chatModel) ?: rewrite(src.prompt, a.words), listed(src.model), a.n, made)
+        return Redraw(seen(src, a.words, chatModel) ?: rewrite(src.prompt, a.words), drawer(src.model), a.n, made)
     }
 
     /** What the chat model means by [prompt]: the photo just sent, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. */
@@ -69,7 +72,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     suspend fun without(r: Redraw, chatModel: String): Redraw {
         val src = r.source ?: return r
         if (src.photo) note(ImageChange.NO_PHOTO_EDITS)
-        return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, listed(src.model), r.n, r.made.copy(how = Made.REDRAWN))
+        return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, drawer(src.model), r.n, r.made.copy(how = Made.REDRAWN))
     }
 
     /** One seed per picture. The first is the one the change came with, the others differ. Null for a model that takes none. */
@@ -80,13 +83,31 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
 
     suspend fun bytes(r: Redraw, seed: Long?): ByteArray {
         if (r.made.how == Made.EDITED && r.source == null) throw NoEdits(NoEdits.GONE)
-        val src = r.source ?: return Rh(s, ModelJob.Images).image(r.model, r.prompt, seed = seed)
+        val src = r.source ?: return fromWords(r, seed)
         val file = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw NoEdits(NoEdits.GONE)
         return edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), file, r.made.words, seed)
     }
 
+    /**
+     * A refusal says that nothing was made, not why. Where it was not known whether the model needs a picture, the server is asked then: its
+     * list says it, the words of a fault do not.
+     */
+    private suspend fun fromWords(r: Redraw, seed: Long?): ByteArray {
+        if (!draws(r.model)) throw NeedsPicture(r.model)
+        return try { Rh(s, ModelJob.Images).image(r.model, r.prompt, seed = seed) } catch (e: RhException) {
+            if (e.code != 400 || find(r.model)?.needsPicture != null || !Catalog.askPictures(s.of(ModelJob.Images))) throw e
+            models = Catalog.lists.value[s.of(ModelJob.Images).id]?.models ?: models
+            throw if (draws(r.model)) e else NeedsPicture(r.model)
+        }
+    }
+
+    /** [r] with the model in use now, when its own is known to need a picture. Null when there is no other, as when a person chose that one. */
+    fun instead(r: Redraw): Redraw? = if (r.source != null || draws(r.model)) null else Jobs.use(s, ModelJob.Images)?.model?.takeIf(::draws)?.let { r.copy(model = it) }
+
     /** Draws one picture, from words when an edit is turned down. */
-    suspend fun one(r: Redraw, chatModel: String): Drawn = try { drawn(r) } catch (e: NoEdits) { if (r.source == null) throw e; drawn(without(r, chatModel)) }
+    suspend fun one(r: Redraw, chatModel: String): Drawn = try { able(r) } catch (e: NoEdits) { if (r.source == null) throw e; able(without(r, chatModel)) }
+    /** Nothing was made when a model turns out to need a picture, so another one draws it, once. */
+    private suspend fun able(r: Redraw): Drawn = try { drawn(r) } catch (e: NeedsPicture) { drawn(instead(r) ?: throw e) }
     private suspend fun drawn(r: Redraw): Drawn { val seed = seeds(r).first(); return Drawn(bytes(r, seed), r.prompt, r.model, r.made.copy(seed = seed)) }
 
     private suspend fun judge(question: String, vararg about: Pair<String, String>): Word {

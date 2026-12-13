@@ -256,13 +256,15 @@ fun ColumnScope.UseFor(app: AppVm, id: String, onDone: () -> Unit) {
     val sv = s.server(id) ?: return
     val list = lists[id]
     val jobs = ModelJob.entries.filter { it != ModelJob.Second && ServerLogic.can(sv, list, it) && ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, it) != null }
-    fun model(j: ModelJob) = ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, j)!!.ifEmpty { list?.let { Jobs.usual(j, it) } ?: j.usual }
+    /** Blank while nobody chose, so what the app takes by itself is never kept as a choice. */
+    fun pick(j: ModelJob) = ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, j)!!
+    fun model(j: ModelJob) = pick(j).ifEmpty { list?.let { Jobs.usual(j, it) } ?: j.usual }
     val picks = remember(id) { mutableStateMapOf<ModelJob, Boolean>().apply { jobs.forEach { put(it, Jobs.use(s, it, lists) == null || s.of(it).id == id) } } }
     Text("${sv.name} is added. What should it do? The rest stays where it is, and you can change this in Settings at any time.", style = T.body, color = C.text2)
     if (jobs.isEmpty()) Text("Pick its model for each job in Settings, under Models.", style = T.body, color = C.text)
     else Panel { jobs.forEachIndexed { i, j -> if (i > 0) Rule(); TickRow(j, if (picks[j] == true) "" else null, model(j), ServerLogic.now(s, j, lists)) { picks[j] = it } } }
     PrimaryButton("Done", Modifier.fillMaxWidth()) {
-        app.prefs.update { w -> jobs.filter { picks[it] == true && w.of(it).id != id }.fold(w) { n, j -> n.choose(j, model(j), id) } }
+        app.prefs.update { w -> jobs.filter { picks[it] == true && w.of(it).id != id }.fold(w) { n, j -> n.choose(j, pick(j), id) } }
         onDone()
     }
 }

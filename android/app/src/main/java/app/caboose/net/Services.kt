@@ -22,6 +22,7 @@ class Service(
     /** Where it differs from the usual places, by job key or [ModelServer.EDITS]. */ val paths: Map<String, String> = emptyMap(),
     val list: String = "/v1/models",
     val auto: String = "",
+    /** A second list that says which image models cannot draw from words, see [needPicture]. */ val pictures: String = "",
     /** The jobs whose place its documentation gives. Null when its list says what it does. */ val jobs: Set<ModelJob>? = null,
     /** Its list answers without a key, so it does not show whether a key is good. */ val openList: Boolean = false,
     val plan: KeyPlan? = null,
@@ -34,7 +35,7 @@ class Service(
         val OpenRouter = Service("openrouter", "OpenRouter", "https://openrouter.ai/api",
             paths = mapOf(ModelJob.Images.key to "/v1/images", ModelServer.EDITS to "/v1/images"),
             // Without the question the list leaves out every model that does not write text.
-            list = "/v1/models?output_modalities=all", auto = "openrouter/auto", jobs = ModelJob.entries.toSet() - ModelJob.Decisions, openList = true)
+            list = "/v1/models?output_modalities=all", auto = "openrouter/auto", pictures = "/v1/images/models", jobs = ModelJob.entries.toSet() - ModelJob.Decisions, openList = true)
 
         /** Plans people already pay for, reached with a key, in the order they are shown. */
         val plans = listOf(

@@ -13,6 +13,7 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
 import app.caboose.net.HomeProgram
+import app.caboose.net.NeedsPicture
 import app.caboose.net.Service
 import app.caboose.speech.PhoneVoice
 
@@ -127,6 +128,9 @@ object ServerLogic {
         else -> "${use.gone} is not listed. Using ${use.model} for now."
     }
 
+    /** Said under a chosen image model that cannot draw from words. */
+    fun onlyChanges(job: ModelJob, use: Use?, lists: Map<String, SavedList>): String = if (job != ModelJob.Images || use == null || lists[use.server.id]?.draws(use.model) != false) "" else NeedsPicture.only(use.model) + "."
+
     /** Said over a chat that has no model, or one that the server does not list. */
     fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = Jobs.use(s, ModelJob.Chat, lists).let { use ->
         if (use?.model?.isEmpty() == true) "Choose a chat model for ${s.label(use.server).ifBlank { "your server" }}." else gone(s, ModelJob.Chat, use).ifBlank { null } }
@@ -146,7 +150,7 @@ object ServerLogic {
         if (list == null) return now.ifEmpty { if (job == ModelJob.Second) null else "" }
         val there = options(sv, list, job)
         return when {
-            now.isNotEmpty() && now in there -> now
+            now.isNotEmpty() && (now in there || list.has(job, now)) -> now
             job == ModelJob.Second -> null
             job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there) "" else there.singleOrNull()
             list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""

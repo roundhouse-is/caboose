@@ -319,7 +319,7 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
         }
         TextAction("Add a server for this") { onOpen(ADD_SERVER + job.key) }
         Stencil("Model", C.text2)
-        ValueRow(job.label, ServerLogic.shows(job, use), note = ServerLogic.gone(s, job, use)) { note = ""; picking = sv.id }
+        ValueRow(job.label, ServerLogic.shows(job, use), note = ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
         Spoken(note)
         // A second opinion uses the path of chats.
         if (job != ModelJob.Second) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })

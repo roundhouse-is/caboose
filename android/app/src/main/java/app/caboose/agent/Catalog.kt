@@ -51,12 +51,22 @@ data class SavedList(
     private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
 
     /** This list in place of [was]. A refusal is kept for as long as the server says the same about the model. */
-    fun after(was: SavedList?) = if (was == null || was.url != url) this else copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room)
+    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room)
 
-    /** The models listed for [job]. A list of names says nothing about kinds, so it answers only for chat. */
+    /** False for an image model that is known to need a picture. */
+    fun draws(id: String) = models.none { it.id == id && it.needsPicture == true }
+
+    /** This list with what [facts] say of its image models. What it knows already stays unless [over]. */
+    fun needing(facts: Map<String, Boolean>?, over: Boolean = true) = if (facts.isNullOrEmpty()) this else copy(models = models.map { m ->
+        if (m.modality != ModelJob.Images.kind || !over && m.needsPicture != null) m else m.copy(needsPicture = facts[m.id] ?: m.needsPicture) })
+
+    /** Whether [id] is listed as a model of [job]'s kind, also when nobody is offered it, see [forJob]. */
+    fun has(job: ModelJob, id: String) = state == ListState.Full && models.any { it.id == id && it.modality == job.kind }
+
+    /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. */
     fun forJob(job: ModelJob): List<RhModel> = when {
         job == ModelJob.Decisions -> models.filter { it.decision }
-        job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind }
+        job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true }
         else -> emptyList()
     }.sortedWith(compareBy({ !it.alias }, { it.id }))
 }
@@ -103,6 +113,9 @@ object Catalog {
     fun room(id: String, model: String, ctx: Int, bytes: Long = 0) = revise(id) { it.copy(room = it.room + (model to Room(ctx, bytes, System.currentTimeMillis() + LearnedRule.YES_TTL_MS))) }
     /** What the server [id] has loaded now, see [running]. */
     fun running(id: String, now: Map<String, Int>) = revise(id) { it.running(now) }
+
+    /** Asks the server [sv] again which image models need a picture. False when it does not say. */
+    suspend fun askPictures(sv: ModelServer): Boolean { val facts = Rh(sv).needPicture() ?: return false; revise(sv.id) { it.needing(facts) }; return true }
 
     @Synchronized private fun revise(id: String, f: (SavedList) -> SavedList) {
         val l = _lists.value[id] ?: return
@@ -168,7 +181,7 @@ object Jobs {
         if (list.open(job) && job != ModelJob.Decisions) return if (list.models.any { it.id == pick.model }) of(pick.model) else null
         val ids = list.forJob(job).map { it.id }
         return when {
-            pick.model in ids -> of(pick.model)
+            pick.model in ids || list.has(job, pick.model) -> of(pick.model)
             ids.isEmpty() -> null
             else -> of(usual(job, list)!!, pick.model)
         }
