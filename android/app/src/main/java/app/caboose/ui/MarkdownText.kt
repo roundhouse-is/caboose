@@ -87,15 +87,27 @@ internal fun parseBlocks(src: String): List<Block> {
 /** A piece of a line in one style. [url] makes it a link. */
 internal data class Run(val text: String, val bold: Boolean = false, val italic: Boolean = false, val code: Boolean = false, val url: String? = null)
 
-private val LINK = Regex("\\[([^\\[\\]]+)]\\((https?://[^\\s()]*(?:\\([^\\s()]*\\)[^\\s()]*)*)(?:\\s+\"[^\"]*\")?\\)")
+/** `[label](address "title")`. A label may hold one pair of brackets, but no link of its own. */
+internal val LINK = Regex("\\[([^\\[\\]]*(?:\\[[^\\[\\]]*](?!\\()[^\\[\\]]*)*)]\\(\\s*(<[^<>\\n]*>|[^\\s()<>]*(?:\\([^\\s()]*\\)[^\\s()]*)*)(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)")
+private val WEB = Regex("https?://\\S*")
 private val BARE = Regex("https?://[^\\s<>\"]+")
 private const val SHOWN = 48
 
 /** An address as it reads in a sentence: without the scheme, and cut when it is long. The whole one is shown before it opens. */
 internal fun shownUrl(url: String): String = url.substringAfter("://").removePrefix("www.").trimEnd('/').let { if (it.length > SHOWN) it.take(SHOWN) + "…" else it }
 
-/** Only http and https become links; every other target stays as the characters it was sent in. */
-internal fun parseInline(s: String, base: Run = Run("")): List<Run> {
+/** `f[i](x)` is code that somebody wrote without marks. An address has a scheme, a path or a place in it. */
+private fun isAddress(to: String, before: Char?): Boolean =
+    Regex("<.*|[a-zA-Z][a-zA-Z0-9+.-]*:.*").matches(to) || (to.any { it in "/.#?" } && before?.let { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "_)]" } != true)
+
+/**
+ * Only http and https become links, and addresses that start with [own], which the caller opens itself. A link to anything else is
+ * its label and nothing more: no address to read, nothing to tap.
+ */
+internal fun parseInline(s: String, base: Run = Run(""), own: String? = null): List<Run> = inline(s, base, own, true)
+
+/** Without [links] an address in the text stays text, so a label cannot open another place than its link would. */
+private fun inline(s: String, base: Run, own: String?, links: Boolean): List<Run> {
     val out = mutableListOf<Run>()
     val plain = StringBuilder()
     fun flush() { if (plain.isNotEmpty()) out += base.copy(text = plain.toString()); plain.clear() }
@@ -108,16 +120,22 @@ internal fun parseInline(s: String, base: Run = Run("")): List<Run> {
         }
         if (c == '*' && s.startsWith("**", i)) {
             val e = s.indexOf("**", i + 2)
-            if (e > i + 2) { flush(); out += parseInline(s.substring(i + 2, e), base.copy(bold = true)); i = e + 2; continue }
+            if (e > i + 2) { flush(); out += inline(s.substring(i + 2, e), base.copy(bold = true), own, links); i = e + 2; continue }
         } else if (c == '*' && i + 1 < s.length && !s[i + 1].isWhitespace()) {
             val e = s.indexOf('*', i + 1)
-            if (e > i + 1) { flush(); out += parseInline(s.substring(i + 1, e), base.copy(italic = true)); i = e + 1; continue }
+            if (e > i + 1) { flush(); out += inline(s.substring(i + 1, e), base.copy(italic = true), own, links); i = e + 1; continue }
         }
-        if (c == '[' && base.url == null) {
-            val m = LINK.matchAt(s, i)
-            if (m != null) { flush(); out += parseInline(m.groupValues[1], base.copy(url = m.groupValues[2])); i = m.range.last + 1; continue }
+        val image = c == '!' && s.startsWith("[", i + 1)
+        if ((c == '[' || image) && links && base.url == null) {
+            val m = LINK.matchAt(s, if (image) i + 1 else i)
+            if (m != null) {
+                val to = m.groupValues[2].removeSurrounding("<", ">"); val label = m.groupValues[1]
+                val open = WEB.matches(to) || own != null && to.startsWith(own)
+                if (open && !image) { flush(); out += if (label.isBlank()) listOf(base.copy(text = shownUrl(to), url = to)) else inline(label, base.copy(url = to), own, false); i = m.range.last + 1; continue }
+                if (!open && isAddress(m.groupValues[2], s.getOrNull(i - 1))) { flush(); out += inline(label, base, own, false); i = m.range.last + 1; continue }
+            }
         }
-        if (c == 'h' && base.url == null && (i == 0 || !s[i - 1].isLetterOrDigit())) {
+        if (c == 'h' && links && base.url == null && (i == 0 || !s[i - 1].isLetterOrDigit())) {
             val m = BARE.matchAt(s, i)
             if (m != null) {
                 var u = m.value.substringBefore("**").trimEnd('.', ',', ';', ':', '!', '?', '*', '\'')

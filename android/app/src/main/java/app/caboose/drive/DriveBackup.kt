@@ -1,5 +1,6 @@
 package app.caboose.drive
 
+import app.caboose.net.told
 import android.content.Context
 import android.os.Build
 import androidx.work.ExistingWorkPolicy
@@ -114,7 +115,7 @@ object DriveBackup {
             // Only a fault that passes by itself is worth keeping the file for.
             val waits = store.upload() != null && (e as? DriveException)?.fault?.passing == true
             if (!waits) { store.putUpload(null); packed(ctx).delete() }
-            _status.value = Status.Failed((e.message ?: "Backup failed.") + if (waits) " What was sent so far is kept, and the next try goes on from there." else "")
+            _status.value = Status.Failed(e.told("The backup was not saved. Try again.") + if (waits) " What was sent so far is kept, and the next try goes on from there." else "")
             throw e
         }
     }

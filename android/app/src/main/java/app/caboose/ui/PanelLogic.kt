@@ -65,7 +65,8 @@ object PanelLogic {
     private val doc = Regex("""\[attached: ([^\]\n]*)]\n```\n(.*?)\n```(?=\n\n\[attached: |$)""", RegexOption.DOT_MATCHES_ALL)
 
     /** The attached text files of a message, as [withDocs] wrote them. */
-    fun docs(content: String): List<Pair<String, String>> =
+    fun docs(content: String): List<Pair<String, String>> = app.caboose.docs.DocMessage.sent(content).ifEmpty { older(content) }
+    private fun older(content: String) =
         doc.findAll(content).map { it.groupValues[1].substringBefore(", cut") to it.groupValues[2] }.toList()
 
     private const val LOCAL_SEARCH = "memory.search"

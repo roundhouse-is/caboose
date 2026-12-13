@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import app.caboose.agent.AnswerTag
+import app.caboose.agent.Fault
 import app.caboose.agent.ImageChange
 import app.caboose.agent.ListState
 import app.caboose.agent.ResearchJob
@@ -10,6 +11,9 @@ import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
+import app.caboose.net.RhException
+import app.caboose.net.ServiceFault
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -77,5 +81,61 @@ class AskAnotherTest {
     @Test fun aFailureSaysWhyAndWhatIsLeft() {
         assertEquals("phi did not answer. Cannot reach home. Your first answer stands.", AskAnother.failed("phi", "Cannot reach home.", true))
         assertEquals("phi did not answer. no room.", AskAnother.failed("phi", "no room", false)); assertEquals("phi did not answer.", AskAnother.failed("phi", " ", false))
+    }
+
+    @Test fun a_reason_of_a_service_is_said_whole() {
+        val why = "Your OpenRouter account has no credit for this. You can add credit on the OpenRouter website."
+        assertEquals("Asked phi. $why Your first answer stands.", AskAnother.refused("phi", "$why Your message is kept.", true))
+        assertEquals("Asked phi. $why Your message is kept.", AskAnother.refused("phi", "$why Your message is kept.", false))
+    }
+
+    @Test fun aCutAnswerIsAskedForAgainInItsPlace() {
+        val tag = AnswerTag.also("phi", "b"); val h = listOf(m("user"), m("assistant", ref = AnswerTag.by("auto")))
+        fun card(partial: Boolean) = AskAnother.card("c", tag, "The connection was lost", partial, first = true).copy(id = ++n)
+        val half = m("assistant", ref = tag); val note = m("system", kind = "ui"); val cut = card(true); val none = card(false)
+        assertEquals("The connection was lost. Your first answer stands.", cut.content); assertEquals("phi did not answer. The connection was lost. Your first answer stands.", none.content)
+        assertEquals(listOf(half, note, cut), AskAnother.stale(h + half + note + cut, cut, tag))
+        assertEquals(listOf(none), AskAnother.stale(h + none, none, tag))
+        // Another model takes the place of an answer that never came, and stands beside one that came in part.
+        val other = AnswerTag.also("gemma", "b")
+        assertEquals(listOf(none), AskAnother.stale(h + none, none, other)); assertTrue(AskAnother.stale(h + half + cut, cut, other).isEmpty())
+        // An ordinary answer and its card are never taken away.
+        assertTrue(AskAnother.stale(h, h[1], tag).isEmpty()); val plain = Fault.row("c", "Lost.", true).copy(id = ++n); assertTrue(AskAnother.stale(h + plain, plain, tag).isEmpty())
+    }
+    @Test fun onlyAWholeFirstAnswerIsSaidToStand() {
+        val u = m("user"); val a = m("assistant"); val second = AskAnother.card("c", AnswerTag.think("opus"), null, false, true)
+        assertTrue(AskAnother.answered(listOf(u, a))); assertTrue(AskAnother.answered(listOf(u, a, second)))
+        assertFalse(AskAnother.answered(listOf(a, u))); assertFalse(AskAnother.answered(listOf(u, a, Fault.row("c", "Lost.", true))))
+    }
+    @Test fun aFailedSecondAnswerCanBeFollowedByAnotherModel() {
+        val h = listOf(m("user"), m("assistant", ref = AnswerTag.by("auto")), AskAnother.card("c", AnswerTag.also("phi", "b"), null, false, true).copy(id = ++n))
+        val o = AskAnother.offer(h, chat)!!
+        assertTrue(o.failed); assertEquals(setOf(chat), o.by); assertEquals("", AskAnother.next(h, "auto"))
+    }
+
+    private val limit = ServiceFault(ServiceFault.Why.Limit, "or1", "OpenRouter stops Caboose at $5.${ServiceFault.KEPT}", 402, "")
+    private fun end(fault: Throwable?, some: Boolean, away: Boolean, cut: String? = null) = runBlocking { AskAnother.end("c", AnswerTag.also("phi", "or1"), fault, cut, some, failed = !some, first = true) { away } }
+
+    @Test fun aRefusedSecondAnswerLeavesOneCardWithTheWordsAndTheServerThatWasAsked() {
+        for (away in listOf(false, true)) {
+            val c = end(limit, some = false, away = away)!!
+            assertEquals("c", c.conversationId); assertEquals("Caboose reached its limit", Fault.title(c))
+            assertEquals("Asked phi. OpenRouter stops Caboose at $5. Your first answer stands.", c.content)
+            assertEquals(ServiceFault.Why.Limit to "or1", Fault.service(c))
+            // Try again goes to the same model on the same server.
+            assertEquals("phi" to "or1", AnswerTag.added(Fault.asked(c)) to AnswerTag.server(Fault.asked(c))); assertFalse(Fault.isCut(c))
+        }
+        val half = m("assistant", ref = AnswerTag.also("phi", "or1")); val c = end(limit, some = true, away = false)!!.copy(id = ++n)
+        assertEquals("Caboose reached its limit", Fault.title(c)); assertEquals(ServiceFault.Why.Limit, Fault.service(c)?.first)
+        val all = listOf(m("user"), m("assistant"), half, c)
+        assertFalse(Fault.canGoOn(all, c)); assertEquals(listOf(half, c), AskAnother.stale(all, c, AnswerTag.also("phi", "or1")))
+    }
+    @Test fun anyOtherFailureIsACardOnlyForSomebodyWhoIsElsewhereOrForAPart() {
+        val lost = RhException("The connection was lost.")
+        assertNull(end(lost, some = false, away = false))
+        val none = end(lost, some = false, away = true)!!; assertEquals("Did not run", Fault.title(none)); assertNull(Fault.service(none))
+        val part = end(lost, some = true, away = false)!!; assertEquals("Cut off", Fault.title(part)); assertNull(Fault.service(part))
+        assertEquals("Cut off", Fault.title(end(null, some = true, away = false, cut = Fault.cut("length"))!!)); assertNull(end(null, some = true, away = true))
+        assertNull("an ordinary refusal is not about another answer", Fault.asked(Fault.row("c", limit, false)))
     }
 }

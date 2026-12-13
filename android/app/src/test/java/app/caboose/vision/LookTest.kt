@@ -84,6 +84,7 @@ class LookTest {
 
     @Test fun theStoredTurnCarriesAMarkerNotTheImage() {
         assertEquals("what is this\n[Looked at 1 frame]", Look.stored("what is this", true))
+        assertEquals("what is this\nWith a picture from the camera.", Look.shown(Look.stored("what is this", true))); assertEquals("hi", Look.shown("hi"))
         assertEquals("what is this", Look.stored("what is this", false))
     }
 
@@ -143,7 +144,7 @@ class LookTest {
         val sent = Look.endSend(Look.beginSend(on, 1_000), true)
         val (off, n) = Look.tick(sent, 1_000 + Look.AUTO_OFF_MS)
         assertEquals(LookNotice.AutoOff, n)
-        assertEquals("Camera off after 5 minutes without a look. 1 frame was sent before that.", Look.autoOffLine(off))
+        assertEquals("Camera off after 5 minutes without a look. 1 picture was sent before that.", Look.autoOffLine(off))
         assertEquals("Camera off after 5 minutes without a look.", Look.autoOffLine(Look.tick(on, Look.AUTO_OFF_MS).first))
     }
 }

@@ -1,5 +1,6 @@
 package app.caboose.work
 
+import app.caboose.net.told
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -31,11 +32,13 @@ object Notif {
     const val CH_AUTO = "automations"
     const val CH_LIVE = "live"
     const val CH_APPROVAL = "approvals"
+    const val CH_SIGN_IN = "sign_in"
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_AUTO, "Timetable results", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Results of scheduled runs" })
         nm.createNotificationChannel(NotificationChannel(CH_APPROVAL, "Approvals", NotificationManager.IMPORTANCE_HIGH).apply { description = "Asks before a background run touches your phone" })
         nm.createNotificationChannel(NotificationChannel(CH_LIVE, "Live voice", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while a Live session is on air" })
+        nm.createNotificationChannel(NotificationChannel(CH_SIGN_IN, "Signing in", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while you sign in to a service in the browser" })
     }
     fun canPost(ctx: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -171,11 +174,10 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         try {
             val s = Prefs.get(ctx).value
-            if (!s.of(ModelJob.Chat).ready) throw IllegalStateException("Roundhouse is not set up.")
+            if (!s.of(ModelJob.Chat).ready) throw app.caboose.net.RhException("No server is set up. Open Settings, then Models.")
             app.caboose.agent.Catalog.load(s)
             dao.upsert(Conversation(convId, a.name, now, now)); chat = convId
-            val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now)
-            dao.insert(user)
+            val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now).let { it.copy(id = dao.insert(it)) }
             // Interactive so that a tool needing approval raises a Gate; here the gate becomes a notification, and no answer means no.
             Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt)) { ev ->
                 when (ev) {
@@ -193,7 +195,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + (e.message ?: "Failed")).trim())
+            status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
         }
         val title = if (done) a.name else "${a.name} did not run"
         Notif.post(ctx, (a.id * 7 + 1).toInt(), title, out.toString().trim().ifBlank { "The run ended without an answer." }, autoId = a.id, chat = convId.takeIf { done })
@@ -222,7 +224,7 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
             throw e
         } catch (e: Exception) {
             if (runAttemptCount < 2) Result.retry()
-            else { Notif.post(ctx, 9001, "Backup did not run", e.message ?: "Unknown error"); Result.failure() }
+            else { Notif.post(ctx, 9001, "Backup did not run", e.told("Something went wrong. Open Settings, Backup, to try again.")); Result.failure() }
         }
     }
 
@@ -237,6 +239,6 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
         val passing = (e as? app.caboose.drive.DriveException)?.fault?.passing == true
         if (byHand) Result.failure()
         else if (passing && runAttemptCount < 8) Result.retry()
-        else { Notif.post(ctx, 9001, "Backup did not run", e.message ?: "Unknown error"); Result.failure() }
+        else { Notif.post(ctx, 9001, "Backup did not run", e.told("Something went wrong. Open Settings, Backup, to try again.")); Result.failure() }
     }
 }

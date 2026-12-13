@@ -1,5 +1,6 @@
 package app.caboose.work
 
+import app.caboose.net.told
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -73,7 +74,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             }
             throw e
         } catch (e: Exception) {
-            failed(e.message ?: "Something went wrong."); return end("Research stopped", job.reason)
+            failed(e.told("Something went wrong.")); return end("Research stopped", job.reason)
         }
     }
 

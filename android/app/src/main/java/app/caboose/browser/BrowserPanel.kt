@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +51,7 @@ import app.caboose.ui.FullScreenDialog
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
 import app.caboose.ui.PillShape
+import app.caboose.ui.ButtonPair
 import app.caboose.ui.PrimaryButton
 import app.caboose.ui.Stencil
 import app.caboose.ui.T
@@ -84,10 +87,13 @@ private fun Panel(ui: BrowserUi) {
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 AndroidView(factory = { _ -> Browser.view()!!.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
             }
-            ui.approval?.let { ApprovalCard(it) }
-            // The page needs the room while the user types into it.
-            if (ui.mode != Mode.Yours && ui.approval == null) Trace(ui.trace)
-            Controls(ui)
+            Column {
+                // Where the window is too short for both, the question scrolls and Stop keeps its place.
+                ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false)) }
+                // The page needs the room while the user types into it.
+                if (ui.mode != Mode.Yours && ui.approval == null) Trace(ui.trace)
+                Controls(ui)
+            }
         }
     }
     if (confirmClose) AlertDialog(
@@ -133,13 +139,13 @@ private fun TurnCard(t: YourTurn, host: String) {
 }
 
 @Composable
-private fun ApprovalCard(a: Approval) {
-    Column(Modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface)
+private fun ApprovalCard(a: Approval, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface)
         .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = (listOfNotNull(a.title, a.host.takeIf { a.act != null }) + a.lines + a.consequence).joinToString(". ") { it.trimEnd('.', '?') } }) {
         Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true); Stencil(a.title, color = C.text)
         }
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // A site approval names the host in its question.
             if (a.act != null) Text(a.host, style = T.mono, color = C.text2)
             a.lines.forEach { Text(it, style = T.bold, color = C.text) }
@@ -160,15 +166,15 @@ private fun Trace(trace: List<TraceStep>) {
 
 @Composable
 private fun Controls(ui: BrowserUi) {
-    Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    ButtonPair(Modifier.padding(10.dp), gap = 10.dp) {
         when (ui.mode) {
-            Mode.Yours -> if (ui.turn != null) PrimaryButton("Continue", Modifier.weight(1f)) { Browser.handBack() } else OutlineButton("Hand back", Modifier.weight(1f)) { Browser.handBack() }
-            Mode.Running -> OutlineButton("Take over", Modifier.weight(1f)) { Browser.takeOver() }
-            Mode.Idle, Mode.Stopped -> PrimaryButton("Back to the chat", Modifier.weight(1f)) { Browser.hide() }
-            Mode.Waiting -> Box(Modifier.weight(1f))
+            Mode.Yours -> if (ui.turn != null) PrimaryButton("Continue") { Browser.handBack() } else OutlineButton("Hand back") { Browser.handBack() }
+            Mode.Running -> OutlineButton("Take over") { Browser.takeOver() }
+            Mode.Idle, Mode.Stopped -> PrimaryButton("Back to the chat") { Browser.hide() }
+            Mode.Waiting -> Box(Modifier)
         }
         // Stop is drawn for as long as there is something to stop, and always red. The agent has no way to hide or press it.
-        if (ui.mode.active) Box(Modifier.weight(1f).heightIn(min = 56.dp).clip(PillShape).background(Red).semantics { contentDescription = "Stop Caboose" }
+        if (ui.mode.active) Box(Modifier.heightIn(min = 56.dp).clip(PillShape).background(Red).semantics { contentDescription = "Stop Caboose" }
             .clickable(onClickLabel = "Stop", role = Role.Button) { Browser.stop() }, contentAlignment = Alignment.Center) {
             Text("STOP", style = T.bold, color = Color.White)
         }

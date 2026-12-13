@@ -6,6 +6,7 @@
  "note": "stream: false, the same request.",
  "status": 400,
  "in_stream": false,
+ "limit": 4096,
  "message": "request (8110 tokens) exceeds the available context size (4096 tokens), try increasing it",
  "body": {
   "error": {

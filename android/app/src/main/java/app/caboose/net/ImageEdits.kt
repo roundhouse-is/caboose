@@ -8,7 +8,7 @@ import app.caboose.data.Settings
 import kotlinx.coroutines.CancellationException
 
 /** The server cannot change a picture with this model after all. The caller draws from words instead. */
-class NoEdits(why: String = CANNOT) : java.io.IOException(why) {
+class NoEdits(why: String = CANNOT) : java.io.IOException(why), Told {
     companion object { const val CANNOT = "This server cannot edit an image."; const val GONE = "The picture to edit is no longer on this phone." }
 }
 
@@ -34,7 +34,7 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val no
 
     /** Asked by a person who typed the path. Null when it is there, else why not. No picture is sent. */
     suspend fun test(model: String): String? {
-        val code = try { rh.editProbe(model) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { return e.message ?: "It did not answer." }
+        val code = try { rh.editProbe(model) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { return e.told("It did not answer.") }
         return when (code) {
             400, 413, 415, 422 -> { learn(model, true); null }
             401, 403 -> "It refused this key."

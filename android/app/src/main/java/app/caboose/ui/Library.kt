@@ -207,7 +207,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
                 }
             }
             else -> {
-                if (media.isEmpty()) Empty("Nothing on the siding", "Images you generate and files saved for you are kept here, on this phone.")
+                if (media.isEmpty()) Empty("No pictures or files yet", "Images you generate and files saved for you are kept here, on this phone.")
                 else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) { MediaRows(media, ::open) }
             }
         }

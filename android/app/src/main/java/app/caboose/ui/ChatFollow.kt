@@ -75,14 +75,15 @@ private fun LazyListState.atEnd(slop: Int): Boolean {
 /**
  * Keeps [list] at its end while [Follow.on]. It answers to layouts and not to new messages: a message is in the data before it is
  * in the layout, and the keyboard changes the height with no new message at all. [sent] is the last thing the user sent, [ask] is
- * true while the user has something to approve.
+ * true while the user has something to approve. [keep] says that the newest message did not come from here, so it moves only a
+ * reader who was at the end.
  */
 @Composable
-fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean, chat: String?): Follow {
+fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean, chat: String?, keep: () -> Boolean = { false }): Follow {
     val f = rememberSaveable(saver = Follow.Saver) { Follow() }
     var seen by rememberSaveable { mutableStateOf<String?>(null) }
     val key = "$chat/$sent"
-    LaunchedEffect(key) { if (seen != key) { seen = key; f.toEnd(); list.toEnd() } }
+    LaunchedEffect(key) { if (seen != key) { seen = key; if (!keep() || f.on) { f.toEnd(); list.toEnd() } } }
     LaunchedEffect(ask) { if (ask) { f.toEnd(); list.toEnd() } }
     val writing by rememberUpdatedState(live)
     LaunchedEffect(list) {

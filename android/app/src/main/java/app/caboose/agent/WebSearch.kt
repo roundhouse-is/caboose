@@ -19,7 +19,7 @@ import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 /** The search engine asked for a check that only a person can do, or refused. That is not the same as finding nothing. */
-class SearchRefused : java.io.IOException("The search engine turned this phone away for now. Try again later.")
+class SearchRefused : java.io.IOException("The search engine turned this phone away for now. Try again later."), app.caboose.net.Told
 
 /**
  * Web search without an account. When the engine turns the phone away, its check is left alone: Wikipedia's own search answers instead,

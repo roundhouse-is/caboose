@@ -74,7 +74,8 @@ private sealed interface Step {
     data object Other : Step
     data class OAuth(val provider: OAuthProvider) : Step
     data object Working : Step
-    data class Fault(val line: String) : Step
+    /** [from]: the step to go back to. [refused]: the server answered and said no. */
+    data class Fault(val line: String, val from: Step, val refused: Boolean) : Step
     data class Perms(val account: String) : Step
 }
 
@@ -106,6 +107,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     val there = if (route == AddressRoute.Invalid) null else accounts.find(address)?.takeIf { it.id != account }
 
     fun connect(a: MailAccount) {
+        val from = step
         step = Step.Working
         scope.launch {
             try {
@@ -115,7 +117,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 core.store.update { it.copy(inbox = n, checkedAt = now) }
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
-            } catch (e: MailException) { step = Step.Fault(e.message.orEmpty()) }
+            } catch (e: MailException) { step = Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
         }
     }
 
@@ -131,12 +133,18 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                         PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
                     } else when (val r = route) {
                         is AddressRoute.Known -> {
-                            if (r.provider.name == "Gmail") PrimaryButton("Sign in with Google", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }
-                            if (r.provider.name == "Gmail") OutlineButton("Use an app password instead", Modifier.fillMaxWidth()) { step = Step.Password(r.provider) }
+                            // An account that came in through Google can go on that way. For a new one it takes a client of one's own, offered further in.
+                            if (old?.oauth == OAuthProvider.Google.id) {
+                                PrimaryButton("Sign in with Google", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }
+                                OutlineButton("Use an app password", Modifier.fillMaxWidth()) { step = Step.Password(r.provider) }
+                            }
                             else PrimaryButton("Continue with ${r.provider.name}", Modifier.fillMaxWidth()) { step = Step.Password(r.provider) }
                         }
                         AddressRoute.Microsoft -> PrimaryButton("Sign in with Microsoft", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
-                        AddressRoute.Other -> OutlineButton("Sign in with Microsoft (work or school)", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
+                        AddressRoute.Other -> {
+                            OutlineButton("Sign in with Microsoft (work or school)", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
+                            OutlineButton("Google (work or school)", Modifier.fillMaxWidth()) { if (old?.oauth == OAuthProvider.Google.id) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) } else step = Step.Password(Providers.gmail) }
+                        }
                         else -> {}
                     }
                     if (route != AddressRoute.Invalid && there == null) OutlineButton("Other mail server", Modifier.fillMaxWidth()) {
@@ -147,22 +155,17 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                         step = Step.Other
                     }
                 }
-                is Step.OAuth -> MailOAuthStep(st.provider, address, again, onBack = { step = Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms(it) })
+                is Step.OAuth -> MailOAuthStep(st.provider, address, again, onBack = { step = if (st.provider == OAuthProvider.Google && old?.oauth != OAuthProvider.Google.id) Step.Password(Providers.gmail) else Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms(it) })
                 is Step.Password -> {
-                    val gmail = st.provider.name == "Gmail"
                     Display(st.provider.name, 24)
-                    if (gmail) {
-                        Text(MailLogic.GMAIL_STEP, style = T.small, color = C.text2)
-                        Text("1. Open Google app passwords and make one called Caboose.\n2. Copy it, come back and tap Paste.", style = T.body, color = C.text)
-                        OutlineButton("Open Google app passwords", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.APP_PASSWORDS_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    } else Text("${st.provider.name} needs an app password for this address. Make one in your account settings.", style = T.small, color = C.text2)
+                    if (st.provider == Providers.gmail) GmailStep(address, onBack = { step = Step.Address }, onOwnClient = { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }) { connect(Providers.account(address, it, st.provider)) }
+                    else { Text("${st.provider.name} needs an app password for this address. Make one in your account settings.", style = T.small, color = C.text2)
                     Field(secret, "App password", secret = true, mono = true) { secret = it }
                     TextAction("Paste") { clip.getText()?.text?.let { secret = it.trim() } }
-                    Text("Needs 2-Step Verification. Some Workspace accounts block app passwords. Caboose will say so if yours does.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineButton("Back", Modifier.weight(1f)) { step = Step.Address }
-                        PrimaryButton("Connect", Modifier.weight(1f), enabled = secret.isNotBlank()) { connect(Providers.account(address, secret, st.provider)) }
-                    }
+                    ButtonPair {
+                        OutlineButton("Back") { step = Step.Address }
+                        PrimaryButton("Connect", enabled = secret.isNotBlank()) { connect(Providers.account(address, secret, st.provider)) }
+                    } }
                 }
                 Step.Other -> {
                     Display("Mail server", 24)
@@ -173,9 +176,9 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     Stencil("User name"); Field(user, "Usually the address", mono = true) { user = it.trim() }
                     Field(secret, "Password or app password", secret = true, mono = true) { secret = it }
                     val ok = imapHost.isNotBlank() && smtpHost.isNotBlank() && user.isNotBlank() && secret.isNotBlank() && imapPort.toIntOrNull() != null
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineButton("Back", Modifier.weight(1f)) { step = Step.Address }
-                        PrimaryButton("Connect", Modifier.weight(1f), enabled = ok) {
+                    ButtonPair {
+                        OutlineButton("Back") { step = Step.Address }
+                        PrimaryButton("Connect", enabled = ok) {
                             connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret))
                         }
                     }
@@ -184,7 +187,8 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 is Step.Fault -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.accent, 10.dp); Text("FAULT", style = T.label, color = C.accentText) }
                     Text(st.line, style = T.body, color = C.text)
-                    PrimaryButton("Try again", Modifier.fillMaxWidth()) { step = Step.Address }
+                    if (st.refused && (st.from as? Step.Password)?.provider == Providers.gmail) NoAppPassword()
+                    PrimaryButton("Try again", Modifier.fillMaxWidth()) { step = st.from }
                 }
                 is Step.Perms -> accounts.get(st.account)?.let { core ->
                     accounts.nameOf(core.id)?.let { Text(it, style = T.mono, color = C.text3) }

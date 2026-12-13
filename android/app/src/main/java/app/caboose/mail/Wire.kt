@@ -14,19 +14,22 @@ import javax.net.ssl.SSLSocketFactory
 
 /** Why a mail connection failed, in the terms the lamp table uses. */
 /** [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. */
-enum class Fault { PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain }
+enum class Fault { PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword }
 
 /** [message] never carries an address, a subject or a secret. */
 class MailException(val fault: Fault, message: String) : IOException(message)
 
 object Faults {
     private val throttle = Regex("(?i)(\\[LIMIT\\]|too many|throttl|rate.?limit|try again later|\\[UNAVAILABLE\\]|temporar)")
-    private val appPassword = Regex("(?i)(application-specific password|app password|less secure|\\[WEBALERT|web login required)")
+    /** What Google says to the normal password of an account that could use an app password. */
+    private val normalPassword = Regex("(?i)(application-specific password|app password)")
+    private val closed = Regex("(?i)(less secure|\\[WEBALERT|web login required|not enabled for imap)")
 
     /** What an IMAP or SMTP refusal means. [text] is the server's words and is not kept. */
     fun refusal(text: String): MailException = when {
         throttle.containsMatchIn(text) -> MailException(Fault.Slow, "The mail server asked Caboose to slow down.")
-        appPassword.containsMatchIn(text) -> MailException(Fault.AppPasswordsOff, "This account does not allow app passwords. Ask the admin, or use Google sign-in.")
+        normalPassword.containsMatchIn(text) -> MailException(Fault.NeedsAppPassword, "That is your normal password. This account needs an app password, made for Caboose only.")
+        closed.containsMatchIn(text) -> MailException(Fault.AppPasswordsOff, "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.")
         else -> MailException(Fault.PasswordRefused, "The mail server refused the password. It may have been revoked.")
     }
 

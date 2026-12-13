@@ -43,7 +43,7 @@ fun RunAccess(names: Set<String>?, choices: List<ToolDef>, stacked: Boolean = fa
     val tools = names?.let { n -> choices.filter { it.name in n } }
     val gone = names.orEmpty() - choices.map { it.name }.toSet()
     @Composable fun row(head: String, text: String) = if (stacked) RunFact(head, text) else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(head, modifier = Modifier.width(70.dp)); Text(text, style = T.small, color = C.text) }
-    row("Does", when { tools == null -> "No tools were chosen for this run."; tools.isEmpty() && gone.isEmpty() -> "Answers from the model, no tools."; else -> (tools.map { ToolNames.full(it.label) } + gone.map { "${ToolNames.plain(it)} (not available)" }).joinToString(", ") })
+    row("Does", when { tools == null -> "No tools were chosen for this run."; tools.isEmpty() && gone.isEmpty() -> "It answers from what the model knows, without tools."; else -> (tools.map { ToolNames.full(it.label) } + gone.map { "${ToolNames.plain(it)} (not available)" }).joinToString(", ") })
     row("Access", RunTools.access(tools, { s.toolPerm[it.name] ?: it.defaultPerm }, s.autoMode))
 }
 
@@ -59,7 +59,7 @@ fun RunFacts(a: Automation, next: List<String>, runs: List<AutomationRun>, onOpe
     val ctx = LocalContext.current
     RunFact("Repeats", Repeat.label(a.kind) + " at %02d:%02d".format(a.hour, a.minute))
     RunFact(if (next.size > 1) "Next ${next.size} runs" else "Next run", *next.ifEmpty { listOf(if (a.enabled) "None. That time has passed." else "None while paused.") }.toTypedArray())
-    RunFact("Prompt", a.prompt)
+    RunFact("What to do", a.prompt)
     RunAccess(remember(a) { RunTools.get(ctx).of(a.id, a.prompt) }, runToolChoices(), stacked = true)
     RunHistoryList(runs, onOpenChat)
 }

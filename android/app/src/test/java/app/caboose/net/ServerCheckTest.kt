@@ -33,7 +33,7 @@ class ServerCheckTest {
     }
     @Test fun anAddressThatIsNotThereHasItsOwnResult() = runBlocking {
         val s = MockWebServer().apply { start() }; val url = s.url("/").toString(); s.shutdown()
-        assertEquals(Checked.NoAnswer, Rh(ModelServer("x", url)).look())
+        assertEquals(Checked.Shut, Rh(ModelServer("x", url)).look())
         assertEquals(Checked.NoName, Rh(ModelServer("x", "http://studio.invalid")).look())
         assertEquals(Checked.BadAddress, Rh(ModelServer("x", "not an address")).look())
     }

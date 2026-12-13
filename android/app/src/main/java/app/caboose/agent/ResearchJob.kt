@@ -85,13 +85,13 @@ object ResearchJob {
     fun label(j: ResearchRun) = when (j.status) {
         ResearchRun.PREP -> "PLANNING"
         ResearchRun.CLARIFY -> "NEEDS YOU"
-        ResearchRun.PLAN -> "READY"
-        ResearchRun.QUEUED -> "QUEUED"
+        ResearchRun.PLAN -> "PLAN READY"
+        ResearchRun.QUEUED -> "WAITING"
         ResearchRun.WORKING -> "WORKING"
         ResearchRun.WRITING -> "WRITING"
         ResearchRun.DONE -> if (j.gaps) "DONE, GAPS" else "DONE"
         ResearchRun.STOPPED -> "STOPPED"
-        else -> "FAULT"
+        else -> "FAILED"
     }
 
     /** What a run can cost at most, from the budget the engine enforces. The engine may finish sooner. */

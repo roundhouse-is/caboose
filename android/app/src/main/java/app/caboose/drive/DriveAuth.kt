@@ -25,6 +25,9 @@ object DriveAuth {
     const val ENDED = "Google ended this sign-in. Sign in again to go on. The backups in your Drive are still there. " +
         "It ends when you remove Caboose from your Google account, when it is not used for six months, and after 7 days while the Google Cloud project is in Testing mode."
 
+    /** Ours for a new sign-in. An account keeps its own, because Google shows a client only the files that client made. */
+    fun client(a: DriveAccount?): String = a?.client?.ifBlank { null } ?: app.caboose.mail.MailOAuth.GOOGLE_CLIENT
+
     fun url(hosts: DriveHosts, client: String, challenge: String, state: String, hint: String = ""): String = hosts.auth.toHttpUrl().newBuilder()
         .addQueryParameter("client_id", client).addQueryParameter("response_type", "code").addQueryParameter("redirect_uri", OAuthEngine.REDIRECT)
         .addQueryParameter("scope", SCOPE).addQueryParameter("code_challenge", challenge).addQueryParameter("code_challenge_method", "S256").addQueryParameter("state", state)
@@ -64,7 +67,7 @@ class DriveTokens(private val store: DriveStore, private val http: OkHttpClient,
                 if (store.account()?.refresh != a.refresh) throw DriveException(DriveFault.SignIn, "The Google account was changed. Try again.")
                 store.put(a.copy(access = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope)); o.access
             }
-            TokenOutcome.SignInAgain -> throw ended()
+            TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw ended()
             is TokenOutcome.Config -> throw DriveException(DriveFault.Refused, o.line)
             is TokenOutcome.Transient -> throw DriveException(DriveFault.Offline, o.line)
         }

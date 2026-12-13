@@ -20,7 +20,7 @@ import java.util.Locale
  *  - history is append-only; nothing slides. The chat is compacted once, late, into a summary
  *  - anything volatile (the time, memories that match this message) rides at the tail of the last user message
  */
-class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false) {
+class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false) {
     private val dao = db.dao()
     private val prefs = Prefs.get(ctx)
     private val recall: Recall = if (temporary) NoRecall else object : Recall {
@@ -94,8 +94,9 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
         val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } })
         val runs = all.filter { it.kind == ResearchJob.KIND && it.id <= cut.last().id }.mapNotNull { ResearchJob.decode(it.content) }
-        val kept = Survivors.join(text, Survivors.mergeSkills(prior.skills, fresh), Survivors.briefOf(runs))
+        val kept = Survivors.join(text, Survivors.mergeSkills(prior.skills, fresh), Survivors.briefOf(runs), app.caboose.docs.DocTool.refs(all.filter { it.id <= cut.last().id }).map { it.name })
         dao.conversation(convId)?.let { dao.upsert(it.copy(summary = kept, summaryUpTo = cut.last().id)) }
+        db.turns().dropUpTo(convId, cut.last().id)
         true
     }
 

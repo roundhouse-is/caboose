@@ -107,7 +107,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     suspend fun finish(sv: McpServer) {
         registry.forget(sv.id)
         runCatching { registry.mcpTools(sv, refresh = true) }.onSuccess { model.tools[sv.id] = it; onOpen(sv) }
-            .onFailure { e -> stage = if ((e as? RhException)?.code == 401) AddStage.Confirm(sv) else AddStage.Done("Cannot connect. " + ConnectionsLogic.why(e.message.orEmpty())) }
+            .onFailure { e -> stage = if ((e as? RhException)?.code == 401) AddStage.Confirm(sv) else AddStage.Done("Cannot connect. " + ConnectionsLogic.why(e.unreached())) }
     }
     suspend fun signIn(sv: McpServer, id: String? = null, secret: String = "") {
         stage = AddStage.Working("Opening sign-in")
@@ -136,7 +136,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
         Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = stage) {
                 AddStage.Form -> {
-                    Text("Paste the address of an MCP server.", style = T.small, color = C.text2)
+                    Text("A server gives Caboose more tools, such as your notes or your calendar. Its website shows the address. It is called MCP there.", style = T.small, color = C.text2)
                     Stencil("Address")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(Modifier.weight(1f)) { Field(url, "https://host/mcp", mono = true) { url = it } }
@@ -144,13 +144,13 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                     }
                     Stencil("Name (optional)")
                     Field(name, "Taken from the address") { name = it }
-                    TextAction(if (advanced) "Hide advanced" else "Advanced: header and key", C.text2) { advanced = !advanced }
+                    TextAction(if (advanced) "It needs no key" else "It needs a key", C.text2) { advanced = !advanced }
                     if (advanced) {
-                        Text("For a server that wants a key, not a sign-in. The key stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text("For a service that gave you a key, also called a token. It stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                         Field(token, "Key", secret = true, mono = true) { token = it }
                         Stencil("Header name (optional)")
                         Field(header, "Authorization", mono = true) { header = it }
-                        Text("Leave it empty to send the key as Authorization: Bearer. With a name, the key is sent in that header exactly as typed.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text("Leave it empty, unless the service names a header for the key.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                         ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
                     PrimaryButton("Add server", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
@@ -172,12 +172,12 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                 is AddStage.Confirm -> {
                     Display("Sign in to ${st.server.name}", 24)
                     Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text)
-                    Text("Server: ${ConnectionsLogic.host(st.server.url)}. You sign in on the service's own page in your browser. Caboose keeps the token on this phone. It is not sent to Roundhouse.", style = T.small, color = C.text2)
+                    Text("Server: ${ConnectionsLogic.host(st.server.url)}. You sign in on the service's own page in your browser. Caboose never sees your password, and the sign-in stays on this phone.", style = T.small, color = C.text2)
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth()) { scope.launch { signIn(st.server) } }
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 }
                 is AddStage.NeedsClient -> {
-                    Text("${st.server.name} does not register apps by itself. ${st.reason}", style = T.small, color = C.text2)
+                    Text("${st.server.name} wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. ${st.reason}", style = T.small, color = C.text2)
                     Field(clientId, "Client id", mono = true) { clientId = it }
                     Field(clientSecret, "Client secret (if it has one)", secret = true, mono = true) { clientSecret = it }
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth(), enabled = clientId.isNotBlank()) { scope.launch { signIn(st.server, clientId, clientSecret) } }
@@ -225,7 +225,7 @@ fun ServerDetailScreen(
             }
             Text(ConnectionsLogic.host(server.url), style = T.mono, color = C.text3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextAction("Refresh tools", C.text2) { model.load(server, refresh = true) }
+                TextAction("Look for new tools", C.text2) { model.load(server, refresh = true) }
                 if (status.state == McpState.NeedsSignIn) TextAction(if (v.line.contains("expired")) "Sign in again" else "Sign in") { signIn() }
                 else if (signedIn) TextAction("Sign out", C.accentText) { scope.launch { auth.signOut(server); auth.report(server.url, NeedsSignInException()); registry.forget(server.id); model.tools.remove(server.id) } }
             }
@@ -244,7 +244,7 @@ fun ServerDetailScreen(
                     if (l == "Off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l.lowercase()) } }
                 }
             }
-            if (tools != null && tools.isEmpty()) Text("This server reports no tools.", style = T.small, color = C.text2)
+            if (tools != null && tools.isEmpty()) Text("This server has no tools.", style = T.small, color = C.text2)
             if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
             tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || ToolNames.plain("${server.name}/${it.name}").contains(query, true) || it.description.contains(query, true) }.forEach { t ->
                 val n = ToolLevels.toolName(server.name, t.name)
@@ -260,7 +260,7 @@ fun ServerDetailScreen(
                 }
                 Rule()
             }
-            Text("Sign-ins and keys are sealed on this phone. A sign-in is never in a backup. A key you pasted is only in an encrypted one.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
+            Text("Sign-ins and keys stay on this phone, locked. A sign-in is never in a backup. A key you pasted is only in a backup with a password.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
             TextAction("Remove server", C.accentText) { confirm = true }
         }
     }

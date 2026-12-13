@@ -60,7 +60,7 @@ object WidgetLogic {
         fun name(a: Automation) = if (locked || a.name.isBlank()) SCHEDULED else a.name.trim()
 
         automations.filter { it.enabled && it.lastStatus == "fault" }.maxByOrNull { it.lastRun }?.let {
-            return model(WidgetKind.FAULT, "FAULT", name(it), "", "Open to retry", WidgetLamp.RED)
+            return model(WidgetKind.FAULT, "FAILED", name(it), "", "Open to retry", WidgetLamp.RED)
         }
         val nexts = automations.map { Plan.nextRun(it.kind, it.hour, it.minute, it.onceAt, it.enabled, now) }
         val i = Plan.nextIndex(nexts)
@@ -69,7 +69,7 @@ object WidgetLogic {
             return model(WidgetKind.NEXT, "NEXT RUN", name(automations[i]), clock(t), relative(Duration.between(now, t).toMinutes()))
         }
         val paused = automations.any { !it.enabled && !(it.kind == Repeat.ONCE && it.lastRun > 0) }
-        return if (paused) model(WidgetKind.PAUSED, "TIMETABLE", "Automations are off", "", "")
+        return if (paused) model(WidgetKind.PAUSED, "TIMETABLE", "The timetable is paused", "", "")
         else model(WidgetKind.EMPTY, "TIMETABLE", "No runs scheduled", "", "Add one")
     }
 

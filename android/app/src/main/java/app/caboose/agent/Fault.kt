@@ -1,27 +1,60 @@
 package app.caboose.agent
 
+import app.caboose.net.told
 import app.caboose.data.Message
 import app.caboose.net.PhotoRefused
+import app.caboose.net.ServiceFault
 
 /** The row that says why a turn has no answer, or only part of one. It comes after what was kept, so Try again is at the end. */
 object Fault {
     /** Kept in the otherwise unused `mediaPath` of an error row: part of an answer stands above it. */
     const val CUT = "cut"
     private const val PHOTO = "photo:"
+    private const val SERVICE = "service:"
+    private const val CUT_OF = "$CUT:"
+    private const val NONE_OF = "none:"
 
-    fun row(chat: String, e: Throwable, partial: Boolean) = row(chat, e.message ?: "Something went wrong.", partial).let { if (e is PhotoRefused) it.copy(mediaPath = PHOTO + e.model) else it }
+    private fun code(e: ServiceFault) = "$SERVICE${e.why.name}:${e.server}"
+    /**
+     * The mark of a row about an answer that was asked for after a first one: how far it came, why its service said no when [e] tells, and
+     * [tag], the [AnswerTag] of that answer, so it can be asked for again.
+     */
+    fun mark(tag: String, partial: Boolean, e: ServiceFault? = null) = (if (partial) CUT_OF else NONE_OF) + (e?.let { code(it) + "\n" } ?: "") + tag
+    private fun second(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" }?.let { r -> listOf(CUT_OF, NONE_OF).firstOrNull(r::startsWith)?.let(r::removePrefix) }
+    /** The tag of the added answer that the row [m] is about, null for a row about an ordinary one. */
+    fun asked(m: Message): String? = second(m)?.substringAfter('\n')
+    fun isCut(m: Message) = m.kind == "error" && (m.mediaPath == CUT || m.mediaPath?.startsWith(CUT_OF) == true)
+
+    fun row(chat: String, e: Throwable, partial: Boolean) = row(chat, e.told(if (e is java.io.IOException) "The connection was lost. Try again." else "Something went wrong. Try again."), partial).let {
+        when (e) { is PhotoRefused -> it.copy(mediaPath = PHOTO + e.model); is ServiceFault -> it.copy(mediaPath = code(e)); else -> it }
+    }
     /** The model that took no photo, when that is what the row [m] says. */
     fun blind(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" && it.startsWith(PHOTO) }?.removePrefix(PHOTO)
+    /** Why a known service said no, with the id of its server, when that is what the row [m] says. */
+    fun service(m: Message): Pair<ServiceFault.Why, String>? = (second(m)?.substringBefore('\n') ?: m.mediaPath)?.takeIf { m.kind == "error" && it.startsWith(SERVICE) }?.removePrefix(SERVICE)?.split(':', limit = 2)
+        ?.let { (why, server) -> ServiceFault.Why.entries.firstOrNull { it.name == why }?.to(server) }
     fun row(chat: String, why: String, partial: Boolean) =
         Message(conversationId = chat, role = "assistant", content = why, createdAt = System.currentTimeMillis(), kind = "error", mediaPath = if (partial) CUT else null)
 
-    fun title(m: Message) = if (m.mediaPath == CUT) "Cut off" else "Did not run"
+    fun title(m: Message) = service(m)?.first?.title ?: if (isCut(m)) "Cut off" else "Did not run"
 
     /** Why an answer that has words is not whole, from the gateway's finish reason, or null when it is. */
     fun cut(finish: String?): String? = when (finish) {
         "length" -> "The answer reached the length limit of this model."
         "content_filter" -> "A filter on the server stopped the answer."
         else -> null
+    }
+
+    /** What the app sends for "Go on". The part that came is in the chat, so the model sees where it stopped. */
+    const val GO_ON = "Go on from where you stopped."
+
+    /**
+     * Whether going on from [m] makes sense: it cut off an answer that has words, and not because the server would not let it through.
+     * Never for an added answer: the next message goes to the usual model, which did not write it.
+     */
+    fun canGoOn(all: List<Message>, m: Message): Boolean {
+        if (m.kind != "error" || m.mediaPath != CUT || m.content == cut("content_filter")) return false
+        return all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0)).lastOrNull { it.role != "system" }?.let { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() } == true
     }
 
     fun empty(finish: String?): String =

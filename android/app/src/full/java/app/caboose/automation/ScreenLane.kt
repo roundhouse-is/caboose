@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +33,8 @@ import app.caboose.ui.C
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
 import app.caboose.ui.Panel
+import app.caboose.ui.ButtonPair
+import app.caboose.ui.rememberWin
 import app.caboose.ui.PrimaryButton
 import app.caboose.ui.Stencil
 import app.caboose.ui.T
@@ -88,27 +93,31 @@ object ScreenLane {
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
         LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
         var open by remember { mutableStateOf(false) }
-        Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), border = C.amber) {
+        // The text gives way and scrolls, so that Stop and the box below stay whole on a small screen with large text.
+        val high = LocalConfiguration.current.screenHeightDp.dp / if (rememberWin().bigFont) 3 else 2
+        Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = high), border = C.amber) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Using ${ui.app}. ${ui.mode.tag}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lamp(C.amber, pulse = ui.mode == ScreenMode.Running)
-                    Stencil("Using ${ui.app.ifBlank { "an app" }}", color = C.text, modifier = Modifier.weight(1f))
-                    Stencil(ui.mode.tag)
-                }
-                Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
-                if (ui.trace.isNotEmpty()) {
-                    Track {
-                        ui.trace.takeLast(if (open) 12 else 2).forEach { s ->
-                            TrackStop(when (s.state) { "running" -> C.amber; "done" -> C.green; "failed" -> C.accent; else -> C.text3 }) {
-                                Text("${s.verb} ${s.target}".take(120) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2, maxLines = 2)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Using ${ui.app}. ${ui.mode.tag}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Lamp(C.amber, pulse = ui.mode == ScreenMode.Running)
+                        Stencil("Using ${ui.app.ifBlank { "an app" }}", color = C.text, modifier = Modifier.weight(1f))
+                        Stencil(ui.mode.tag)
+                    }
+                    Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
+                    if (ui.trace.isNotEmpty()) {
+                        Track {
+                            ui.trace.takeLast(if (open) 12 else 2).forEach { s ->
+                                TrackStop(when (s.state) { "running" -> C.amber; "done" -> C.green; "failed" -> C.accent; else -> C.text3 }) {
+                                    Text("${s.verb} ${s.target}".take(120) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2, maxLines = 2)
+                                }
                             }
                         }
+                        if (ui.trace.size > 2) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
                     }
-                    if (ui.trace.size > 2) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back", Modifier.weight(1f)) { engine.handBack() }
-                    PrimaryButton("Stop", Modifier.weight(1f).semantics { contentDescription = "Stop Caboose" }) { engine.stop(toApp = false) }
+                ButtonPair {
+                    if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back") { engine.handBack() }
+                    PrimaryButton("Stop", Modifier.semantics { contentDescription = "Stop Caboose" }) { engine.stop(toApp = false) }
                 }
             }
         }

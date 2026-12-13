@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Open approvals for background runs. A request that nobody answers is not done. */
+/** Open approvals for background runs, and for chats that are out of sight. A request that nobody answers is not done. */
 class ApprovalBook {
     private val open = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
     private val next = AtomicInteger(20_000)
@@ -46,7 +46,7 @@ object Approvals {
     fun lines(summary: String): Pair<String, List<String>> = summary.lines().let { it.first() to listOf("Needs your OK") + it.drop(1) }
 
     /** Heads-up notification with Allow once and Not now. Says whether it was answered, timed out or could not be shown. */
-    suspend fun ask(ctx: Context, run: String, summary: String): Answer {
+    suspend fun ask(ctx: Context, run: String, summary: String, waitMs: Long = TIMEOUT_MS): Answer {
         val (id, d) = book.open()
         if (!Notif.canPost(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) { book.resolve(id, false); return Answer.Unseen }
         fun act(action: String) = PendingIntent.getBroadcast(ctx, id * 2 + (if (action == ACTION_ALLOW) 0 else 1),
@@ -57,11 +57,13 @@ object Approvals {
             .setStyle(NotificationCompat.BigTextStyle().bigText(rest.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(ApprovalActivity.pending(ctx, id, run, summary))
+            // A group of its own: folded together with other notices of the app it would lose its buttons.
+            .setGroup("approval:$id")
             // Later than the wait below: Android reports its own timeout through the delete intent, which would count as "Not now".
-            .setTimeoutAfter(TIMEOUT_MS + 30_000).setDeleteIntent(act(ACTION_DENY))
+            .setTimeoutAfter(waitMs + 30_000).setDeleteIntent(act(ACTION_DENY))
             .addAction(0, "Allow once", act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY)).build()
         try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) { book.resolve(id, false); return Answer.Unseen }
         // Also when the asker was stopped: a card that answers nothing must not stay.
-        return try { book.await(id, d, TIMEOUT_MS) } finally { NotificationManagerCompat.from(ctx).cancel(id) }
+        return try { book.await(id, d, waitMs) } finally { NotificationManagerCompat.from(ctx).cancel(id) }
     }
 }

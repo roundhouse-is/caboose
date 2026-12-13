@@ -1,4 +1,5 @@
-{"source": "https://lmstudio.ai/docs/developer/openai-compat/models, names from docs/developer/rest/endpoints", "origin": "from documentation", "read": "2026-12-12", "note": "Only the field every list has. The page shows no answer.", "state": "Names", "models": [
-  {"id": "qwen2-vl-7b-instruct", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null},
-  {"id": "text-embedding-nomic-embed-text-v1.5", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null}
+{"source": "https://lmstudio.ai/docs/developer/rest (GET /v1/models of LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container)", "origin": "recorded", "read": "2026-12-12", "note": "Names only, so only its name tells the embedding model from the others.", "state": "Names", "models": [
+  {"id": "qwen3-0.6b", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "qwen3.5-4b", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "text-embedding-nomic-embed-text-v1.5", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": null}
 ]}

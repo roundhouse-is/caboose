@@ -18,7 +18,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** Messages here are shown to the user and never include a token, a code or a response body. */
-class OAuthException(message: String, val kind: Kind = Kind.Protocol) : IOException(message) {
+class OAuthException(message: String, val kind: Kind = Kind.Protocol) : IOException(message), Told {
     enum class Kind { Protocol, InvalidGrant, Network }
 }
 
@@ -112,34 +112,34 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         val issuerUrl = prm?.get("authorization_servers")?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
             ?: "${server.scheme}://${server.host}${if (server.port != HttpUrl.defaultPort(server.scheme)) ":${server.port}" else ""}"
         prm?.get("resource")?.jsonPrimitive?.contentOrNull?.let {
-            if (OAuthUrls.trimSlash(it) != OAuthUrls.trimSlash(resource)) throw OAuthException("The server's sign-in metadata names a different resource.")
+            if (OAuthUrls.trimSlash(it) != OAuthUrls.trimSlash(resource)) throw OAuthException("The sign-in is meant for another address, so Caboose stopped. Check the address.")
         }
         val prmScopes = prm?.get("scopes_supported")?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
-        val issuer = issuerUrl.toHttpUrlOrNull() ?: throw OAuthException("The server named an invalid sign-in service.")
+        val issuer = issuerUrl.toHttpUrlOrNull() ?: throw OAuthException("The server names a sign-in page that does not work.")
         requireSecure(issuer, server)
 
         val meta = metadataCandidates(issuer).firstNotNullOfOrNull { fetchJson(it, server) }
         val d = if (meta != null) {
             val mi = meta["issuer"]?.jsonPrimitive?.contentOrNull
-            if (mi == null || OAuthUrls.trimSlash(mi) != OAuthUrls.trimSlash(issuerUrl)) throw OAuthException("The sign-in service did not match its own address.")
+            if (mi == null || OAuthUrls.trimSlash(mi) != OAuthUrls.trimSlash(issuerUrl)) throw OAuthException("The sign-in page does not belong to this server, so Caboose stopped.")
             val methods = meta["code_challenge_methods_supported"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
-            if (methods == null || "S256" !in methods) throw OAuthException("This sign-in service does not support PKCE S256, so Caboose will not use it.")
+            if (methods == null || "S256" !in methods) throw OAuthException("This sign-in is not protected well enough, so Caboose does not use it. Whoever runs the server has to add PKCE.")
             val scopes = meta["scopes_supported"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
             Discovery(
                 resource, mi,
-                meta.str("authorization_endpoint") ?: throw OAuthException("The sign-in service has no authorization endpoint."),
-                meta.str("token_endpoint") ?: throw OAuthException("The sign-in service has no token endpoint."),
+                meta.str("authorization_endpoint") ?: throw OAuthException("The server does not say where to sign in."),
+                meta.str("token_endpoint") ?: throw OAuthException("The server does not say how to finish the sign-in."),
                 meta.str("registration_endpoint"),
                 pickScope(ch.scope, prmScopes, scopes),
                 meta["authorization_response_iss_parameter_supported"]?.jsonPrimitive?.booleanOrNull == true,
             )
         } else {
-            if (prm != null) throw OAuthException("The sign-in service did not publish its settings.")
+            if (prm != null) throw OAuthException("The server does not say how to sign in.")
             val o = "${server.scheme}://${server.host}${if (server.port != HttpUrl.defaultPort(server.scheme)) ":${server.port}" else ""}"
             Discovery(resource, o, "$o/authorize", "$o/token", "$o/register", ch.scope.orEmpty(), false)
         }
         listOf(d.authorizationEndpoint, d.tokenEndpoint, d.registrationEndpoint).filterNotNull().forEach {
-            requireSecure(it.toHttpUrlOrNull() ?: throw OAuthException("The sign-in service gave an invalid address."), server)
+            requireSecure(it.toHttpUrlOrNull() ?: throw OAuthException("The sign-in page has an address that does not work."), server)
         }
         return d
     }
@@ -168,7 +168,7 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     /** Sign-in endpoints must be https. A server the user added over plain http may use http, and loopback always may. */
     private fun requireSecure(u: HttpUrl, server: HttpUrl) {
         if (u.isHttps || OAuthUrls.isLoopback(u.host) || !server.isHttps) return
-        throw OAuthException("The sign-in service is not on https.")
+        throw OAuthException("The sign-in page is not protected (no https), so Caboose stopped.")
     }
 
     private fun String?.toHttpUrlOrNull() = this?.let { runCatching { it.toHttpUrl() }.getOrNull() }
@@ -195,9 +195,9 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         val rq = Request.Builder().url(endpoint).header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return call(rq).reading { r ->
-            if (!r.isSuccessful) throw OAuthException("The server refused to register Caboose (${r.code}).")
+            if (!r.isSuccessful) throw OAuthException("The server did not accept Caboose (${r.code}).")
             val o = reply(r)
-            val id = o?.str("client_id") ?: throw OAuthException("The server's registration reply had no client id.")
+            val id = o?.str("client_id") ?: throw OAuthException("The server did not finish adding Caboose.")
             Registered(id, o.str("client_secret").orEmpty())
         }
     }
@@ -233,8 +233,8 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
                 if (r.code >= 500 || r.code == 429) throw OAuthException("The sign-in service is unavailable (${r.code}).", OAuthException.Kind.Network)
                 throw OAuthException("The sign-in service refused the request (${r.code}).")
             }
-            val access = o?.str("access_token") ?: throw OAuthException("The sign-in service sent no access token.")
-            if (o.str("token_type")?.equals("bearer", ignoreCase = true) == false) throw OAuthException("The sign-in service sent an unsupported token type.")
+            val access = o?.str("access_token") ?: throw OAuthException("The sign-in did not finish. Try again.")
+            if (o.str("token_type")?.equals("bearer", ignoreCase = true) == false) throw OAuthException("The sign-in finished in a way that Caboose does not know.")
             Tokens(access, o.str("refresh_token").orEmpty(), o["expires_in"]?.jsonPrimitive?.longOrNull ?: 0, o.str("scope").orEmpty())
         }
     }

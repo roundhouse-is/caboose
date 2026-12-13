@@ -74,7 +74,7 @@ class ImapTest {
 
     @Test fun appPasswordRequiredIsItsOwnFault() {
         val c = ImapClient(ScriptedWire("A1 NO [ALERT] Application-specific password required\r\n"))
-        assertEquals(Fault.AppPasswordsOff, assertThrows(MailException::class.java) { c.login("a@b.example", "x") }.fault)
+        assertEquals(Fault.NeedsAppPassword, assertThrows(MailException::class.java) { c.login("a@b.example", "x") }.fault)
     }
 
     @Test fun throttleIsSlow() {

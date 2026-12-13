@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownTextTest {
@@ -41,9 +42,33 @@ class MarkdownTextTest {
         assertEquals(listOf(Run("en.wikipedia.org/wiki/A_(b)", url = "https://en.wikipedia.org/wiki/A_(b)")), parseInline("https://en.wikipedia.org/wiki/A_(b)"))
     }
 
-    @Test fun onlyWebAddressesAreLinks() {
-        val s = "[x](javascript:alert(1)) [y](intent://z) [1] file:///a"
-        assertEquals(listOf(Run(s)), parseInline(s))
+    private fun words(s: String) = parseInline(s).also { r -> assertTrue("$r", r.all { it.url == null }) }.joinToString("") { it.text }
+
+    @Test fun aLinkTheAppCannotOpenIsItsLabelAndNothingMore() {
+        assertEquals("x y [1] file:///a", words("[x](javascript:alert(1)) [y](intent://z) [1] file:///a"))
+        assertEquals("See Harbour plan.", words("See [Harbour plan](nowledgemem://memory/5e0c)."))
+        assertEquals("several in a row", "(4bf92e1a, 77c0de19)", words("([4bf92e1a](nowledgemem://memory/4bf92e1a-1), [77c0de19](nowledgemem://memory/77c0de19-2))"))
+        assertEquals("brackets in the label", "Plan [draft] two", words("[Plan [draft] two](notes://9)"))
+        assertEquals("a picture, a title, a path, a place", "chart report up top", words("![chart](attachment:1.png) [report](sandbox:/mnt/r.pdf \"Open\") [up](/docs/a) [top](#top)"))
+        assertEquals("spaces in the address", "file", words("[file](<my notes.md>)"))
+        assertEquals("", words("[](notes://9)"))
+        assertEquals(listOf(Run("the ", bold = true), Run("gate", bold = true, italic = true)), parseInline("**[the *gate*](notes://9)**"))
+    }
+
+    /** The label must not become a link of its own when the link it stood for is dropped. */
+    @Test fun aLabelThatLooksLikeAnAddressIsNotALinkEither() {
+        assertEquals("https://bank.example/login", words("[https://bank.example/login](javascript:alert(1))"))
+        assertEquals(listOf(Run("https://bank.example", url = "https://evil.example")), parseInline("[https://bank.example](https://evil.example)"))
+    }
+
+    @Test fun bracketsThatAreNoLinkStay() {
+        for (s in listOf("a[i](x)", "call[0](this.name)", "[x] (y)", "[ ] todo", "[1], [2]", "[open](notes://9")) assertEquals(s, words(s))
+    }
+
+    @Test fun aCallerCanOpenItsOwnAddresses() {
+        val s = "[Plan](notes://9) [other](else://1) [web](https://a.example)"
+        assertEquals(listOf("Plan" to "notes://9", " other " to null, "web" to "https://a.example"),
+            parseInline(s, own = "notes://").fold(mutableListOf<Pair<String, String?>>()) { l, r -> if (l.lastOrNull()?.second == r.url && l.isNotEmpty()) l[l.lastIndex] = l.last().first + r.text to r.url else l += r.text to r.url; l })
     }
 
     @Test fun codeAndUnfinishedMarksStayAsTheyAre() {

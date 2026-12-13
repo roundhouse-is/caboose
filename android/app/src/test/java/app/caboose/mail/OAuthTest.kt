@@ -180,3 +180,15 @@ class OAuthTest {
         assertEquals(Fault.Slow, Faults.oauthRefusal("A1 NO [LIMIT] too many").fault)
     }
 }
+
+class GoogleMailScopeTest {
+    private fun g(id: String) = OAuthClient(OAuthProvider.Google, id)
+
+    @Test fun ourClientAsksForTheMailScopeOnlyForAnAccountThatHasIt() {
+        assertFalse(MailOAuth.mayAsk(g(MailOAuth.GOOGLE_CLIENT), connected = false))
+        assertFalse("also when the id was typed", MailOAuth.mayAsk(g(" ${MailOAuth.GOOGLE_CLIENT} "), connected = false))
+        assertTrue(MailOAuth.mayAsk(g(MailOAuth.GOOGLE_CLIENT), connected = true))
+        assertTrue(MailOAuth.mayAsk(g("mine"), connected = false))
+        assertTrue(MailOAuth.mayAsk(OAuthClient(OAuthProvider.Microsoft, MailOAuth.MS_CLIENT), connected = false))
+    }
+}

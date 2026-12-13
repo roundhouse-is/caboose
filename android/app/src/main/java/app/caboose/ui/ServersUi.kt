@@ -44,8 +44,13 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
 import app.caboose.net.Decide
+import app.caboose.net.HomeProgram
+import app.caboose.net.Http
 import app.caboose.net.ImageEdits
+import app.caboose.net.OpenRouter
 import app.caboose.net.Rh
+import app.caboose.net.Service
+import app.caboose.net.ServicePages
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -70,6 +75,8 @@ class ServerForm(was: ModelServer?) {
     /** What the check found at [at], until the address or key is edited again. */
     var found by mutableStateOf<Checked?>(null)
     var at by mutableStateOf("")
+    /** The program behind it, when it is on somebody's own computer. A list says this too, but not an empty one. */
+    var program by mutableStateOf<HomeProgram?>(null)
     var guessed by mutableStateOf(false)
     /** The id of the server that has this address already. */
     var twin by mutableStateOf("")
@@ -83,7 +90,7 @@ class ServerForm(was: ModelServer?) {
     val paths = mutableStateMapOf<ModelJob, String>()
 
     val list: SavedList? get() = when (val f = found) { is Checked.Listed -> f.list; Checked.NoList -> SavedList(state = ListState.None); Checked.Empty -> SavedList(); else -> null }
-    fun edited() { found = null; twin = ""; saved = false; chat = ""; test = null; trying.clear(); picks.clear(); paths.clear() }
+    fun edited() { found = null; program = null; twin = ""; saved = false; chat = ""; test = null; trying.clear(); picks.clear(); paths.clear() }
 
     /** Looks at the typed address. Nothing is saved. */
     suspend fun check(s: Settings, id: String?, savedKey: String = "") {
@@ -98,6 +105,13 @@ class ServerForm(was: ModelServer?) {
             if (list != null) url = c.url
         } finally { busy = false }
     }
+}
+
+/** A name and the jobs for a new server: the job [only] that it was looked for, or what nobody does yet. Names alone say nothing about jobs, so there nothing is ticked. */
+fun ServerForm.offer(s: Settings, lists: Map<String, SavedList>, only: ModelJob? = null) {
+    val l = list ?: return
+    if (name.isBlank()) name = ServerLogic.nameFor(at, s, l.program)
+    if (l.state == ListState.Full) ModelJob.entries.filter { if (only != null) it == only else Jobs.use(s, it, lists) == null }.forEach { j -> Jobs.usual(j, l)?.let { picks[j] = it } }
 }
 
 /** The forms that are open, by server id. */
@@ -157,7 +171,7 @@ fun AskChatModel(f: ServerForm, key: String) {
         // After the check result, which comes into view first: with large text this question would stay below the screen.
         LaunchedEffect(f.found) { if (ids.size > 1 && f.chat.isEmpty()) { delay(1_200); here.bringIntoView() } }
         ValueRow("Chat model", f.chat.ifEmpty { "Choose" }, Modifier.bringIntoViewRequester(here)) { open = true }
-        if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids, list.state == ListState.Names, idle(list))), JobPick("", f.chat), onClose = { open = false }) { f.chat = it.model }
+        if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids, list.state == ListState.Names, notes(list))), JobPick("", f.chat), typeFor = list.open(ModelJob.Chat), onClose = { open = false }) { f.chat = it.model }
     } else {
         Field(f.chat, "Name of the model", mono = true, label = "Name of the model") { f.chat = it; f.test = null }
         OutlineButton(if (f.busy) "Testing" else "Test with a short message", Modifier.fillMaxWidth(), enabled = !f.busy && f.chat.isNotBlank()) {
@@ -189,6 +203,8 @@ fun AppVm.saveServer(f: ServerForm, key: String, id: String = prefs.value.main.i
             if (list.models.isEmpty()) n = n.put(n.server(id)!!.type(model, ModelJob.Chat))
             n = n.choose(ModelJob.Chat, model, id)
         }
+        // A program has a better name than a number. One that somebody typed stays.
+        list.program?.let { p -> n.server(id)?.takeIf { it.name == Address.host(it.url) && n.servers.none { o -> o.name == p.label } }?.let { n = n.put(it.copy(name = p.label)) } }
         n
     }
     learned(id, f.at, list)
@@ -201,7 +217,7 @@ fun AppVm.learned(id: String, url: String, list: SavedList) {
 }
 
 @Composable
-private fun ServerPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(C.bg)) {
+internal fun ServerPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(C.bg)) {
     ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
@@ -221,14 +237,17 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
         focus.clearFocus()
         scope.launch {
             f.check(s, null)
-            val l = f.list ?: return@launch
-            if (f.name.isBlank()) f.name = ServerLogic.nameFor(f.at, s)
-            // Ticked at the start: the job this was opened for, or what nobody does yet. Names alone say nothing about jobs, so there nothing is.
-            if (l.state == ListState.Full) ModelJob.entries.filter { if (only != null) it == only else Jobs.use(s, it, lists) == null }.forEach { j -> Jobs.usual(j, l)?.let { f.picks[j] = it } }
+            f.offer(s, lists, only)
         }
     }
     ServerPage("Add a server", ::leave) {
         if (only != null) Text("For ${only.noun}. Your other jobs stay where they are.", style = T.body, color = C.text2)
+        if (only == null && f.list == null) {
+            ChoiceCard("My own computer", "With Lemonade, Ollama, LM Studio or another program.") { onOpen(SERVICE_PAGE + HOME) }
+            ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use.") { onOpen(SERVICE_PAGE + Service.OpenRouter.id) }
+            ChoiceCard("Use another AI plan", "Mammouth, Mistral, Gemini and others.") { onOpen(SERVICE_PAGE + PLANS) }
+            Display("Or type an address", 24, modifier = Modifier.padding(top = 8.dp))
+        }
         Login(f, "No key", onHttp = { f.url = Address.http(f.at); check() }, onOpen = { app.forms.close(page); onOpen(it) })
         val l = f.list
         if (l == null) PrimaryButton(if (f.busy) "Checking" else "Check", Modifier.fillMaxWidth(), enabled = !f.busy && f.url.isNotBlank()) { check() }
@@ -324,7 +343,7 @@ internal fun RadioMark(on: Boolean) = Box(Modifier.size(18.dp).border(2.dp, if (
 /** The endpoint paths, closed until asked for. A new one is kept only after it worked. Images have two, to draw and to change. */
 @Composable
 private fun Advanced(app: AppVm, s: Settings, job: ModelJob, sv: ModelServer, model: String?) {
-    var open by rememberSaveable(job) { mutableStateOf(sv.path(job) != job.path || job == ModelJob.Images && sv.edits != ModelServer.EDITS_PATH) }
+    var open by rememberSaveable(job) { mutableStateOf(sv.path(job) != sv.standard(job) || job == ModelJob.Images && sv.edits != sv.standardEdits) }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button) { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically) {
         Text("Advanced", style = T.bold, color = C.text2, modifier = Modifier.weight(1f))
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp).rotate(if (open) 90f else 0f))
@@ -333,11 +352,11 @@ private fun Advanced(app: AppVm, s: Settings, job: ModelJob, sv: ModelServer, mo
     val where = if (s.servers.size > 1) sv.name else "your server"
     val ready = sv.ready && !model.isNullOrBlank()
     fun keep(f: (ModelServer) -> ModelServer) = app.prefs.update { w -> w.server(sv.id)?.takeIf { it.url == sv.url }?.let { w.put(f(it)) } ?: w }
-    PathField("Path", "Path for ${job.noun}", "Where $where does this job. ${ServerLogic.testCost(job)}", sv, sv.path(job), job.path, ready, { keep { o -> o.at(job, it) } }) {
+    PathField("Path", "Path for ${job.noun}", "Where $where does this job. ${ServerLogic.testCost(job)}", sv, sv.path(job), sv.standard(job), ready, { keep { o -> o.at(job, it) } }) {
         Rh(sv.at(job, it), s.label(sv)).test(job, model.orEmpty(), s.ttsVoice)
     }
     if (job == ModelJob.Images) Spacer(Modifier.height(8.dp))
-    if (job == ModelJob.Images) PathField("Path to change an image", "Path to change an image", "Where $where changes an image. The test sends no picture. Without this path, changed images are drawn again from a new description.", sv, sv.edits, ModelServer.EDITS_PATH, ready, { keep { o -> o.editsAt(it) } }) {
+    if (job == ModelJob.Images) PathField("Path to change an image", "Path to change an image", "Where $where changes an image. The test sends no picture. Without this path, changed images are drawn again from a new description.", sv, sv.edits, sv.standardEdits, ready, { keep { o -> o.editsAt(it) } }) {
         ImageEdits(sv.editsAt(it), s.label(sv)).test(model.orEmpty())
     }
 }
@@ -369,7 +388,7 @@ private fun PathField(title: String, spoken: String, about: String, sv: ModelSer
 }
 
 @Composable
-private fun TickRow(job: ModelJob, picked: String?, model: String, now: String, onChange: (Boolean) -> Unit) {
+internal fun TickRow(job: ModelJob, picked: String?, model: String, now: String, onChange: (Boolean) -> Unit) {
     val on = picked != null
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Tick(on)
@@ -444,11 +463,15 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
             Field(f.name, "Name", label = "Name") { f.name = it }
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
         }
-        Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
+        val service = sv.service
+        if (service != null) ServiceLogin(sv, service, onOpen)
+        if (service != null && s.servers.size > 1 && problem == null && f.name.trim() != sv.name) PrimaryButton("Save name", Modifier.fillMaxWidth()) { focus.clearFocus(); app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w } }
+        // Its address is fixed and its key comes from its own page.
+        if (service == null) Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
         if (asks) {
             AskChatModel(f, typedKey.ifEmpty { sv.key })
             PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
-        } else PrimaryButton(if (f.busy) "Checking" else "Save and check", Modifier.fillMaxWidth(), enabled = !f.busy && f.url.isNotBlank() && problem == null) { save() }
+        } else if (service == null) PrimaryButton(if (f.busy) "Checking" else "Save and check", Modifier.fillMaxWidth(), enabled = !f.busy && f.url.isNotBlank() && problem == null) { save() }
 
         // The check result says the same.
         if (f.list == null) lists[id]?.let { l -> Stencil("What it offers", C.text2); Text(ServerLogic.offers(l), style = T.body, color = C.text)
@@ -465,9 +488,25 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     }
     if (removing) RemoveSheet(app, s, sv, lists) { removing = false }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = C.surface, title = { Text("Sign out?", style = T.bold, color = C.text) },
-        text = { Text("The server's key is removed from this phone. Chats and memory stay.", style = T.small, color = C.text2) },
+        text = { Text("The server's key is removed from this phone. Chats and memory stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.small, color = C.text2) },
         confirmButton = { TextAction("Sign out") { leaving = false; app.forms.close(id); app.prefs.update { it.signedOut() } } },
         dismissButton = { TextAction("Cancel", C.text2) { leaving = false } })
+}
+
+/** In place of an address and a key: what the service says about the account, and the way to a new key. */
+@Composable
+private fun ServiceLogin(sv: ModelServer, service: Service, onOpen: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var account by remember(sv.key) { mutableStateOf<OpenRouter.Account?>(null) }
+    LaunchedEffect(sv.key) { if (service == Service.OpenRouter && sv.key.isNotEmpty()) account = OpenRouter.account(Http.client, sv.url, sv.key).account }
+    account?.let { a ->
+        val limit = a.limit; val left = a.left
+        if (limit != null && left != null) Text("${OpenRouter.dollars(maxOf(left, 0.0))} left of the ${OpenRouter.dollars(limit)} limit for Caboose.", style = T.body, color = C.text2)
+        else if (limit == null) Text("No spending limit is set for Caboose.", style = T.body, color = C.text2)
+        if (a.free) Text("No credit was bought on this account yet, so only free models work.", style = T.body, color = C.text2)
+    }
+    if (service == Service.OpenRouter) ServicePages.limit(sv.key)?.let { OutlineButton("Change limit", Modifier.fillMaxWidth()) { browse(ctx, it) } }
+    OutlineButton(if (service == Service.OpenRouter) "Sign in again" else "Use another key", Modifier.fillMaxWidth()) { onOpen(SERVICE_PAGE + service.id) }
 }
 
 /** Names where each job goes before anything is deleted. Removing the server, its key and its jobs is one change. */
@@ -480,7 +519,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Display("Remove ${sv.name}?", 28)
-            Text(if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay.", style = T.body, color = C.text2)
+            Text(if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.body, color = C.text2)
             if (moves.isNotEmpty()) {
                 Stencil("Its jobs", C.text2)
                 Panel {

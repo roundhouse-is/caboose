@@ -185,7 +185,7 @@ private class IdleLine(private val ctx: Context, private val core: MailCore, pri
             } catch (e: Exception) {
                 val f = Faults.classify(e)
                 val kind = when (f.fault) {
-                    Fault.SignInAgain, Fault.PasswordRefused, Fault.AppPasswordsOff -> IdleMachine.FailKind.Auth
+                    Fault.SignInAgain, Fault.PasswordRefused, Fault.AppPasswordsOff, Fault.NeedsAppPassword -> IdleMachine.FailKind.Auth
                     Fault.Cert -> IdleMachine.FailKind.Cert
                     else -> IdleMachine.FailKind.Transient
                 }

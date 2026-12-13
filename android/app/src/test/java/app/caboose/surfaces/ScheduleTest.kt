@@ -106,9 +106,9 @@ class ScheduleTest {
     }
 
     @Test fun statusMarksOnlyTheNextRunQueued() {
-        assertEquals("QUEUED", Plan.status(enabled = true, fault = false, done = false, isNext = true))
-        assertEquals("READY", Plan.status(true, false, false, false))
-        assertEquals("FAULT", Plan.status(true, true, false, true))
+        assertEquals("NEXT", Plan.status(enabled = true, fault = false, done = false, isNext = true))
+        assertEquals("ON", Plan.status(true, false, false, false))
+        assertEquals("FAILED", Plan.status(true, true, false, true))
         assertEquals("PAUSED", Plan.status(false, false, false, false))
         assertEquals("DONE", Plan.status(false, false, true, false))
     }

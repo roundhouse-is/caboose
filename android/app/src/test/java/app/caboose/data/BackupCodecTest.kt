@@ -50,7 +50,7 @@ class BackupCodecTest {
         assertTrue(h.encrypted)
         assertEquals(2, h.chats); assertEquals(1, h.memories); assertEquals(0, h.automations)
         assertEquals(1, h.mediaFiles); assertEquals("Test phone", h.device)
-        assertEquals("2 chats, 1 memory, 0 automations", h.counts())
+        assertEquals("2 chats, 1 memory, 0 scheduled runs", h.counts())
     }
 
     @Test fun aChangedHeaderStopsTheBackupOpening() {
@@ -128,16 +128,16 @@ class BackupCodecTest {
     }
 
     @Test fun anEncryptedBackupWithNoKeyIsRefused() {
-        assertThrows(IllegalStateException::class.java) { Backup.requireKey(true, "") }
+        assertThrows(BackupFault::class.java) { Backup.requireKey(true, "") }
         Backup.requireKey(false, null); Backup.requireKey(true, "x")
     }
 
     @Test fun whatDoesNotComeBackIsSaid() {
         val n = notRestored(servers = 2, mediaIncluded = false, hasImages = true).joinToString("\n")
         assertTrue(n.contains("Android permissions")); assertTrue(n.contains("Keys for model servers"))
-        assertTrue(n.contains("MCP server sign-ins")); assertTrue(n.contains("Generated images"))
-        assertTrue(n.contains("Servers without a key: 2")); assertFalse(n.contains("sign in to each"))
-        assertFalse(notRestored(0, true, true).joinToString().contains("MCP"))
+        assertTrue(n.contains("The sign-in to")); assertTrue(n.contains("Pictures and files"))
+        assertTrue(n.contains("2 servers"))
+        assertFalse(notRestored(0, true, true).joinToString().contains("sign-in"))
     }
 
     @Test fun monthlyIsThirtyDays() {

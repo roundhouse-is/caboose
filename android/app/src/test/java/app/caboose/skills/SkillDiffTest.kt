@@ -28,7 +28,7 @@ class SkillDiffTest {
         assertFalse(SkillDiff.flags(c("see https://example.com"), c("see https://example.com\nmore")).contains("Adds link"))
         assertTrue(SkillDiff.flags(base, base.copy(files = listOf(SkillFileData("scripts/a.js", "SCRIPT", "var a;")))).contains("Adds script"))
         val longer = SkillDiff.flags(c("x".repeat(400)), c("x".repeat(400) + "y".repeat(400)))
-        assertTrue(longer.contains("Longer by 100 tokens"))
+        assertTrue(longer.contains("Much longer than before"))
         assertTrue(SkillDiff.flags(c("a\nb\nc\nd\ne"), c("v\nw\nx\ny\nz")).contains("Rewrite"))
         assertFalse(SkillDiff.flags(c("a\nb\nc\nd\ne"), c("a\nb\nc\nd\nE")).contains("Rewrite"))
         assertTrue(SkillDiff.flags(base, base).isEmpty())

@@ -19,11 +19,38 @@ object MemHub {
     private const val WAIT_MS = 3_000L
 
     fun active(s: Settings) = s.memOn && s.memUrl.startsWith("http")
-    fun client(s: Settings) = MemClient(s.memUrl, s.memKey)
+    fun client(s: Settings) = MemClient(s.memUrl, s.memKey, s.memSpace)
+
+    private val _spaces = MutableStateFlow<SpaceList>(SpaceList.Unknown)
+    val spaces: StateFlow<SpaceList> = _spaces
+
+    @Volatile private var asked = ""
+
+    /** Keeps what [settled] finds out. Set by Prefs, because the calls here only get a copy of the settings. */
+    var keep: ((Settings) -> Settings) -> Unit = {}
+
+    /** Asks which spaces there are. If the chosen one is gone, the settings go back to the default space, and the answer already has it. */
+    suspend fun settled(s: Settings): Settings {
+        if (!active(s)) return s
+        if (asked != s.memUrl) { asked = s.memUrl; _spaces.value = SpaceList.Unknown }
+        val list = client(s).spaces()
+        _spaces.value = list
+        val now = MemSpaces.settle(s, list)
+        if (now != s) keep { if (it.memUrl == s.memUrl && it.memSpace == s.memSpace) MemSpaces.settle(it, list) else it }
+        return now
+    }
+
+    /** Runs [f]. If Mem refuses it because the chosen space is gone, it runs again in the default space. Any other refusal stands. */
+    suspend fun <R> call(s: Settings, f: suspend (MemClient) -> R): R = try { f(client(s)) } catch (e: MemException) {
+        if (s.memSpace.isEmpty() || e.code !in 400..499 || e.kind != MemException.Kind.Failed) throw e
+        val now = settled(s)
+        if (now.memSpace == s.memSpace) throw e
+        f(client(now))
+    }
 
     suspend fun check(s: Settings): MemStatus {
         _status.value = MemStatus.Checking
-        val r = try { client(s).check(); MemStatus.Connected } catch (e: MemException) {
+        val r = try { call(s) { it.check() }; settled(s); MemStatus.Connected } catch (e: MemException) {
             if (e.kind == MemException.Kind.KeyRefused) MemStatus.KeyRefused else MemStatus.Unreachable
         }
         _status.value = r
@@ -38,20 +65,28 @@ object MemHub {
 
     suspend fun read(s: Settings): Bundle {
         if (!active(s)) return Bundle(null, false)
-        return withTimeoutOrNull(WAIT_MS) { runCatching { Bundle(client(s).workingMemory()?.take(BUNDLE_CHARS), false) }.getOrNull() } ?: Bundle(null, true)
+        return withTimeoutOrNull(WAIT_MS) { runCatching { Bundle(workingMemory(s)?.let(MemText::forModel)?.trim()?.take(BUNDLE_CHARS)?.ifEmpty { null }, false) }.getOrNull() } ?: Bundle(null, true)
     }
+
+    /** A space that is gone may answer with nothing instead of a refusal. */
+    private suspend fun workingMemory(s: Settings): String? = call(s) { it.workingMemory() } ?: if (s.memSpace.isEmpty()) null else settled(s).let { if (it == s) null else client(it).workingMemory() }
 
     /** Memories that match one message, for its tail. */
     suspend fun matches(s: Settings, text: String): List<String> {
         if (!active(s) || text.isBlank()) return emptyList()
-        return withTimeoutOrNull(WAIT_MS) { runCatching { client(s).search(text.take(300), 3) }.getOrNull() }.orEmpty()
+        return withTimeoutOrNull(WAIT_MS) { runCatching { call(s) { it.search(text.take(300), 3) } }.getOrNull() }.orEmpty()
             .map { (if (it.title.isNotBlank()) it.title + ": " else "") + it.content.replace(Regex("\\s+"), " ") }
     }
 
-    /** Text for the Working Memory card. */
-    suspend fun card(s: Settings): List<String> {
-        if (!active(s) || !s.memCard) return emptyList()
-        val t = withTimeoutOrNull(WAIT_MS) { runCatching { client(s).workingMemory() }.getOrNull() } ?: return emptyList()
-        return MemParse.cardLines(t)
+    /** What the Working Memory card shows, and the whole text behind it. */
+    data class Card(val lines: List<String>, val text: String)
+
+    suspend fun card(s: Settings): Card? {
+        if (!active(s) || !s.memCard) return null
+        val t = withTimeoutOrNull(WAIT_MS) { runCatching { call(if (s.memSpace.isEmpty()) s else settled(s)) { it.workingMemory() } }.getOrNull() } ?: return null
+        return Card(MemText.headlines(t), MemParse.untitled(MemText.clean(t))).takeIf { it.lines.isNotEmpty() }
     }
+
+    /** One memory that the text of Mem names, or null when it cannot be read. */
+    suspend fun memory(s: Settings, id: String): MemHit? = if (!active(s)) null else runCatching { client(s).memory(id) }.getOrNull()
 }

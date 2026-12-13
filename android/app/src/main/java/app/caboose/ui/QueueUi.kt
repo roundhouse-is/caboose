@@ -83,7 +83,7 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
     val stale = SendQueue.stale(q, System.currentTimeMillis())
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         q.photoPaths.forEach { FileImage(it, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") }
-        files.forEach { FileChip(it) }
+        files.forEach { (name, status) -> DocCard(name, status) }
         if (typed.isNotBlank()) Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) {
             SentWords(typed)
         }

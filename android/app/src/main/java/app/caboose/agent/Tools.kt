@@ -30,6 +30,8 @@ data class ToolStep(
     val risk: String = "read",
     /** How a gated call was decided: once | always | skipped. Blank when it never asked. */
     val decision: String = "",
+    /** What is saved in place of [result], made from all of it and not from its first characters. Null for the same. See [KeepRules.saved]. */
+    @kotlinx.serialization.Transient val keep: String? = null,
 )
 
 /** [model] is the chat's model; [progress] puts one short line on the running tool step. */
@@ -42,7 +44,13 @@ class ToolEnv(
     val chat: String = "", val tools: List<ToolDef> = emptyList(),
     /** Somebody is there to answer a question from Android. False for a scheduled run, also while the app is open. */
     val attended: Boolean = true,
+    /** The window of the model that reads the result, in tokens. 0 when nothing is known. It can be a model on another server than the one chats run on. */
+    val window: Int = 0,
+    /** Characters of one result, when that is less than [window] allows. 0 leaves it to the window. */
+    val chars: Int = 0,
 ) {
+    /** The same for a helper, which is shown less of a result. */
+    fun within(chars: Int) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools, attended, window, chars)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -131,8 +139,9 @@ object Builtins {
     val all: List<ToolDef> = listOf(
         ToolDef("web_search", "web.search", "Search the web. Returns titles, links and snippets.",
             obj("query" to "What to search for"), "read", "auto", "Built in") { a, env -> search(a.str("query"), Searching.of(env.prefs.value)) },
-        ToolDef("web_fetch", "web.fetch", "Fetch a web page and return its readable text.",
-            obj("url" to "Full https address"), "read", "auto", "Built in") { a, _ -> Web.fetch(a.str("url")) },
+        ToolDef(WebPages.NAME, "web.fetch", "Fetch a web page and return its readable text. A long page comes in parts: use search to find a place in it.",
+            obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
+            "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env)) },
         ToolDef("code_run", "code.run", "Run code on the phone for calculations, parsing and data work. language is js (the default; ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only; use print, the last expression is returned). No network or files. Stops after 5 seconds.",
             obj("code" to "Source code", "language" to "js or python; js when left out", required = listOf("code")), "local", "auto", "Built in") { a, env ->
             when (CodeRun.lang(a)) {
@@ -222,6 +231,7 @@ object Builtins {
                 "words" to "Only events with these words in the title, place or notes, such as dentist. Looks a year ahead when to is left out", required = emptyList()),
             "read", "auto", "Phone") { a, env -> app.caboose.calendar.CalendarRead.run(a, env) },
         *app.caboose.place.PlaceTools.all.toTypedArray(),
+        app.caboose.docs.DocTool.def,
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.
         app.caboose.skills.SkillRuntime.def,
         ToolDef("delegate", "delegate", "Run 1 to 3 read-only helpers in parallel on separate tasks. Returns each short answer.",
@@ -250,7 +260,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, onImage: suspend (AgentEvent.Image) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools, attended)
+    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, onImage: suspend (AgentEvent.Image) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools, attended, window)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

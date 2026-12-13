@@ -92,7 +92,9 @@ fun estTokens(s: String): Int = s.length * 10 / 36 + 1
 
 data class TurnStats(val model: String, val prompt: Int, val cached: Int, val completion: Int, val tools: Int, val tier: Tier, val at: Long,
     /** What chose the newest tools, see [SensorPlan.by]. */
-    val plan: String = SensorPlan.WINDOW)
+    val plan: String = SensorPlan.WINDOW,
+    /** How much the model can read at once. */
+    val room: Int = 0)
 
 /** What the last turn cost, shown in Settings so prefix reuse can be seen rather than assumed. */
 object Telemetry {

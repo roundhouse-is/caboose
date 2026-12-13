@@ -1,5 +1,5 @@
-{"source": "https://lmstudio.ai/docs/developer/rest/list", "origin": "from documentation", "read": "2026-12-12", "note": "Trimmed. Caboose does not ask for this list yet.", "state": "Full", "models": [
-  {"id": "google/gemma-4-26b-a4b", "kind": "text", "photos": true, "tools": true, "ctx": 4096, "loaded": true},
-  {"id": "deepseek-r1", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": false},
-  {"id": "text-embedding-nomic-embed-text-v1.5-embedding", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": false}
+{"source": "https://lmstudio.ai/docs/developer/rest/list (GET /api/v1/models of LM Studio headless (llmster-preview:cpu of 2026-09-18) in its container)", "origin": "recorded", "read": "2026-12-12", "note": "Caboose reads it beside the plain list.", "state": "Full", "models": [
+  {"id": "qwen3-0.6b", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": false},
+  {"id": "qwen3.5-4b", "kind": "text", "photos": true, "tools": true, "ctx": 8192, "loaded": true},
+  {"id": "text-embedding-nomic-embed-text-v1.5", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": false}
 ]}

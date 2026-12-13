@@ -115,7 +115,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             Checked.NoList -> keep(sv.id, sv.url, SavedList(state = ListState.None))
             Checked.Refused, Checked.NeedsKey -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " refused this key. Check it in Settings.")
             is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Server error ${found.code}" else "${sv.name} error ${found.code}")
-            Checked.NotAServer, Checked.NoAnswer, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
+            Checked.NotAServer, Checked.NoAnswer, Checked.Shut, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
         }
         if (GatewayLink.of(sv.id) == Link.Ok && s.of(ModelJob.Tts).id == sv.id) Voices.settle(prefs)
     }

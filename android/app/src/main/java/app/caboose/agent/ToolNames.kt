@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -22,7 +23,7 @@ object ToolNames {
     private val plain = mapOf(
         "web.search" to "Search the web", "web.fetch" to "Read a web page", "code.run" to "Run code", "research" to "Research a question",
         "delegate" to "Work on several tasks at once", "memory.save" to "Save to memory", "memory.search" to "Search memory",
-        "image.generate" to "Draw an image", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
+        "image.generate" to "Draw an image", "document.read" to "Read a file", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
         "location.read" to "Find where you are", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
         "alarm.set" to "Set an alarm", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Open a link",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",
@@ -62,9 +63,16 @@ object ToolNames {
     private fun words(name: String): String = split(name).replaceFirstChar { it.uppercase() }.ifBlank { name }
     private fun split(name: String) = name.replace(Regex("[_-]+"), " ").replace(Regex("(?<=[a-z0-9])[A-Z](?=[a-z])")) { " " + it.value.lowercase() }.trim()
 
+    /** Arguments of the app's own tools whose names are for the model. The tool block keeps them, so only the screen says it in words. */
+    private val said = mapOf("seconds_n" to "length", "hour_n" to "hour", "minute_n" to "minute", "index_n" to "number", "metres_n" to "metres")
+    private fun arg(k: String, v: JsonElement): Pair<String, String> {
+        val p = v as? JsonPrimitive
+        return (said[k] ?: split(k)) to (p?.intOrNull?.takeIf { k == "seconds_n" }?.let { duration(it) + if (it in setOf(1, 60, 3600)) "" else "s" } ?: p?.contentOrNull?.let(::time) ?: v.toString())
+    }
+
     /** What a call that waits for a yes would do: its name on the first line, then one line for each value. */
-    fun ask(label: String, a: JsonObject): String = (listOf(full(label)) + a.entries.map { (k, v) -> "${split(k)}: ${value(v)}".replaceFirstChar { it.uppercase() } }).joinToString("\n")
-    private fun value(v: JsonElement): String = ((v as? JsonPrimitive)?.contentOrNull?.let(::time) ?: v.toString()).replace(Regex("\\s+"), " ").let { if (it.length > 200) it.take(200) + "…" else it }
+    fun ask(label: String, a: JsonObject): String = (listOf(full(label)) + a.entries.map { (k, v) -> arg(k, v).let { (name, text) -> "$name: ${short(text)}" }.replaceFirstChar { it.uppercase() } }).joinToString("\n")
+    private fun short(text: String): String = text.replace(Regex("\\s+"), " ").let { if (it.length > 200) it.take(200) + "…" else it }
 
     /** The same for a list of what a chat did: several steps in the browser are one thing, a card is part of the answer, and getting a tool is not yet doing anything. */
     fun did(label: String): String = when {
@@ -83,7 +91,7 @@ object ToolNames {
     fun time(iso: String?): String = iso?.let { runCatching { stamp.format(LocalDateTime.parse(it)) }.recoverCatching { _ -> day.format(LocalDate.parse(it)) }.getOrDefault(it) }.orEmpty()
     /** A call's arguments in words: "title: Dinner with Sam, start: Sat 19 Dec, 19:30". */
     fun args(json: String): String = runCatching {
-        Json.parseToJsonElement(json).jsonObject.entries.joinToString(", ") { (k, v) -> "${split(k)}: " + ((v as? JsonPrimitive)?.contentOrNull?.let(::time) ?: v.toString()) }
+        Json.parseToJsonElement(json).jsonObject.entries.joinToString(", ") { (k, v) -> arg(k, v).let { (name, text) -> "$name: $text" } }
     }.getOrDefault(json).take(160)
 
     fun duration(seconds: Int): String = when {

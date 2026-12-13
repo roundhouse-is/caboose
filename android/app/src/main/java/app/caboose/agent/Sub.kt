@@ -141,7 +141,7 @@ object Delegate {
         val answers = coroutineScope {
             tasks.mapIndexed { i, t ->
                 async {
-                    SubAgent.run(rh, model, pick.intent, t, tools, env, b, "sub-$run-$i", Tally(b.tokens)).also {
+                    SubAgent.run(rh, model, pick.intent, t, tools, env.within(b.resultChars), b, "sub-$run-$i", Tally(b.tokens)).also {
                         env.progress("${done.incrementAndGet()} of ${tasks.size} helpers done")
                     }
                 }

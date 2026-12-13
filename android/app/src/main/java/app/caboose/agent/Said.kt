@@ -1,0 +1,34 @@
+package app.caboose.agent
+
+/**
+ * The words of one answer, across its rounds. The model writes something, calls a tool and goes on, and it does not see that both
+ * stand in one answer. So a paragraph break goes between them. Only what is shown and stored has it: [KeptRound.text] stays as it came.
+ */
+class Said {
+    /** Whether there are words yet. */
+    var any = false; private set
+    /** Line ends that the words so far end with. */
+    private var ends = 0
+    /** Both as they were before this round, and how many characters of it are out. */
+    private var anyBefore = false
+    private var endsBefore = 0
+    private var out = 0
+    private var begun = false
+
+    /** The next request begins. */
+    fun round() { anyBefore = any; endsBefore = ends; out = 0; begun = false }
+
+    /** What to show for [delta]. It is empty for blank signs at the start of a later round. */
+    fun add(delta: String): String {
+        var t = delta
+        if (!begun && anyBefore) { t = t.trimStart(); if (t.isNotEmpty()) t = "\n".repeat(maxOf(0, 2 - endsBefore)) + t }
+        if (t.isEmpty()) return t
+        if (t.isNotBlank()) { any = true; begun = true; ends = 0 }
+        ends += t.takeLastWhile { it.isWhitespace() }.count { it == '\n' }
+        out += t.length
+        return t
+    }
+
+    /** The words of this round were thinking. Returns how many characters to take back. */
+    fun unsay(): Int = out.also { any = anyBefore; ends = endsBefore; out = 0; begun = false }
+}

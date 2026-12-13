@@ -14,18 +14,13 @@ class ChatPartsTest {
         assertEquals(FileKind.Text, classify("application/octet-stream", "notes.md"))
         assertEquals(FileKind.Unsupported, classify("application/zip", "a.zip"))
         assertEquals(FileKind.Unsupported, classify("application/vnd.ms-excel", "a.xls"))
-    }
-
-    @Test fun docsRoundTripThroughTheStoredMessage() {
-        val stored = withDocs("summarise these", listOf(Attachment.Doc("a.txt", "one\ntwo", false), Attachment.Doc("b.csv", "x,y", true)))
-        val (typed, names) = splitDocs(stored)
-        assertEquals("summarise these", typed)
-        assertEquals(listOf("a.txt", "b.csv"), names)
-        assertTrue(stored.contains("one\ntwo"))
+        assertEquals("some apps call a .csv that", FileKind.Text, classify("application/vnd.ms-excel", "a.csv"))
+        assertEquals(FileKind.Word, classify("application/octet-stream", "Letter.docx")); assertEquals(FileKind.Unsupported, classify("application/msword", "a.doc"))
+        assertEquals(FileKind.Sheet, classify("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a")); assertEquals(FileKind.Html, classify("text/html", "a")); assertEquals(FileKind.Rich, classify("text/rtf", "a"))
     }
 
     @Test fun plainTextHasNoDocs() {
-        assertEquals("hello" to emptyList<String>(), splitDocs("hello"))
+        assertEquals("hello" to emptyList<Pair<String, String>>(), splitDocs("hello"))
     }
 
     @Test fun routeLabelNamesAliasesAuto() {

@@ -20,6 +20,7 @@ class ServiceFault(val why: Why, val server: String, message: String, code: Int,
     }
 
     companion object {
+        const val KEPT = " Your message is kept."
         private fun JsonObject.obj(k: String) = this[k] as? JsonObject
         private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
 
@@ -32,21 +33,21 @@ class ServiceFault(val why: Why, val server: String, message: String, code: Int,
             val n = service.name
             fun fault(why: Why, message: String) = ServiceFault(why, server, message, code, said)
             val quote = said.trim().take(300).let { if (it.isEmpty()) "" else " It said: $it" + if (it.last() in ".!?") "" else "." }
-            fun limit(at: Double?) = fault(Why.Limit, "$n stops Caboose" + (at?.let { " at ${OpenRouter.dollars(it)}" } ?: " at the limit set there") + ". Your account may still have credit. Raise the limit for Caboose on the $n website, then try again. Your message is kept.")
-            val credit by lazy { fault(Why.Credit, "Your $n account has no credit for this. You can add credit on the $n website. Your message is kept.") }
+            fun limit(at: Double?) = fault(Why.Limit, "$n stops Caboose" + (at?.let { " at ${OpenRouter.dollars(it)}" } ?: " at the limit set there") + ". Your account may still have credit. Raise the limit for Caboose on the $n website, then try again.$KEPT")
+            val credit by lazy { fault(Why.Credit, "Your $n account has no credit for this. You can add credit on the $n website.$KEPT") }
             val meta = (error as? JsonObject)?.obj("metadata")
             return when {
-                code == 401 -> fault(Why.SignedOut, if (service == Service.OpenRouter) "$n does not know this phone's key any more. Sign in again. Your chats are safe, and your message is kept." else "$n refused the key. It may have been deleted there. Paste a new one. Your message is kept.")
+                code == 401 -> fault(Why.SignedOut, if (service == Service.OpenRouter) "$n does not know this phone's key any more. Sign in again. Your chats are safe, and your message is kept." else "$n refused the key. It may have been deleted there. Paste a new one.$KEPT")
                 service != Service.OpenRouter -> when (code) {
-                    402 -> fault(Why.Plan, "$n reports that a limit or your credit is used up.$quote Your message is kept.")
-                    429 -> fault(Why.Plan, "$n takes no more for now. Try again later.$quote Your message is kept.")
+                    402 -> fault(Why.Plan, "$n reports that a limit or your credit is used up.$quote$KEPT")
+                    429 -> fault(Why.Plan, "$n takes no more for now. Try again later.$quote$KEPT")
                     else -> null
                 }
                 else -> when (meta?.text("limit_source")) {
                     "openrouter_key_limit" -> limit((meta["limit_usd"] as? JsonPrimitive)?.doubleOrNull ?: account().account?.limit)
                     "openrouter_credits" -> credit
                     "openrouter_in_flight_budget" -> fault(Why.Busy, "$n is still counting your last requests. Try again in a moment.")
-                    "openrouter_guardrail_budget", "openrouter_workspace_budget" -> fault(Why.Limit, "A budget in your $n account is used up. Raise it on the $n website, then try again. Your message is kept.")
+                    "openrouter_guardrail_budget", "openrouter_workspace_budget" -> fault(Why.Limit, "A budget in your $n account is used up. Raise it on the $n website, then try again.$KEPT")
                     else -> when (code) {
                         402 -> account().account.let { if (it?.spent == true) limit(it.limit) else credit }
                         403 -> fault(Why.Message, "$n or the company that runs the model did not accept this message.$quote")

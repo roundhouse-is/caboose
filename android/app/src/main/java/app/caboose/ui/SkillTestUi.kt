@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.net.told
 import android.app.Application
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -53,7 +54,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun begin(t: SkillScreen.Test): Run {
         val s = prefs.value
-        val b = Budget.forCtx(ContextWindow.of(ctx, s.url, model.value, Catalog.find(model.value)?.ctx ?: 0))
+        val b = Budget.forCtx(ContextWindow.of(ctx, s.url, model.value, Catalog.find(model.value)))
         val session = TempChat.start(ctx)
         val agent = Agent(ctx, session.db, temporary = false, tempDir = session.files.dir)
         AppDb.get(ctx).dao().serversOnce().forEach { session.db.dao().insert(it) }
@@ -95,7 +96,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: CancellationException) { stopped = true; throw e
-            } catch (e: Exception) { error = e.message ?: "No connection."
+            } catch (e: Exception) { error = e.told("Something went wrong. Try again.")
             } finally {
                 withContext(NonCancellable) {
                     val answer = out.toString().trim()
@@ -144,18 +145,26 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
 fun ColumnScope.SkillTestScreen(vm: SkillTestVm, t: SkillScreen.Test, go: (SkillScreen) -> Unit) {
     val turns by vm.turns.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
-    val tokens by vm.tokens.collectAsStateWithLifecycle()
     val model by vm.model.collectAsStateWithLifecycle()
     var ask by rememberSaveable { mutableStateOf("") }
     var pick by remember { mutableStateOf(false) }
     val started = turns.isNotEmpty() || live != null
+    // Under each other these two take the room that the answer needs, so with large text they stand after it.
+    val big = rememberWin().bigFont
+    val verdict: @Composable () -> Unit = {
+        if (turns.isNotEmpty() && live == null) ButtonPair(gap = 10.dp) {
+            OutlineButton("Needs work") { vm.verdict(false) { go(if (t.id != null) SkillScreen.Detail(t.id, improve = true) else t.back) } }
+            OutlineButton("Works") { vm.verdict(true) { go(t.back) } }
+        }
+    }
     ScreenBar("Test run", leading = { IconBtn(Ic.Close, "Close") { go(t.back) } })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(t.content.name + if (t.id != null) " v${t.v}" else "", style = T.monoB, color = C.text)
-        Text("The skill is already loaded. Tools act for real and ask as usual. This chat is not kept.", style = T.small, color = C.text2)
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !started) { pick = true }, verticalAlignment = Alignment.CenterVertically) {
-            Text("Model", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-            Text(model, style = T.monoB, color = if (started) C.text3 else C.accentText)
+        Text("Try the skill with a real request. What it does is real, and it asks first as usual. This chat is not kept.", style = T.small, color = C.text2)
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !started) { pick = true }, contentAlignment = Alignment.CenterStart) {
+            val tone = if (started) C.text3 else C.accentText
+            if (big) Column { Text("Model", style = T.body, color = C.text); Text(model, style = T.monoB, color = tone) }
+            else Row(verticalAlignment = Alignment.CenterVertically) { Text("Model", style = T.body, color = C.text, modifier = Modifier.weight(1f)); Text(model, style = T.monoB, color = tone) }
             DropdownMenu(pick, { pick = false }, containerColor = C.surface) {
                 vm.models().forEach { m -> DropdownMenuItem(text = { Text(m, style = T.mono, color = C.text) }, onClick = { pick = false; vm.model.value = m }) }
             }
@@ -173,13 +182,11 @@ fun ColumnScope.SkillTestScreen(vm: SkillTestVm, t: SkillScreen.Test, go: (Skill
             if (l.working.isNotBlank() && l.text.isBlank() && l.steps.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(l.working, style = T.small, color = C.text3) }
             l.gate?.let { g -> GateCard(g, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
         }
-        if (turns.isNotEmpty() && live == null) Text("$tokens tokens loaded, ${plural(turns.sumOf { it.steps.size }, "step")} taken.", style = T.small, color = C.text2)
+        if (turns.isNotEmpty() && live == null) turns.sumOf { it.steps.size }.let { n -> Text(if (n == 0) "It used no tools." else "It used tools ${if (n == 1) "once" else "$n times"}.", style = T.small, color = C.text2) }
+        if (big) verdict()
     }
     Column(Modifier.fillMaxWidth().padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (turns.isNotEmpty() && live == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlineButton("Needs work", Modifier.weight(1f)) { vm.verdict(false) { go(if (t.id != null) SkillScreen.Detail(t.id, improve = true) else t.back) } }
-            OutlineButton("Works", Modifier.weight(1f)) { vm.verdict(true) { go(t.back) } }
-        }
+        if (!big) verdict()
         Field(ask, "A request this skill should handle", singleLine = false) { ask = it }
         if (live != null) OutlineButton("Stop", Modifier.fillMaxWidth()) { vm.stop() }
         else PrimaryButton(if (turns.isEmpty()) "Run" else "Run again", Modifier.fillMaxWidth(), enabled = ask.isNotBlank()) { vm.send(t, ask); ask = "" }

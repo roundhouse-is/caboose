@@ -7,11 +7,13 @@ import android.net.Uri
 import app.caboose.MainActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Where a notification leads inside the app. */
+/** Where a notification or an icon on the home screen leads inside the app. */
 sealed interface Place {
     data class Chat(val id: String) : Place
     /** The page of a mail account under Tools, or of the first one when [account] is blank. */
     data class Mail(val account: String = "") : Place
+    /** A new chat with this skill loaded. [name] finds a skill that was imported again under another id. */
+    data class Skill(val id: String, val name: String = "") : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -19,16 +21,18 @@ object Links {
     private const val ROOT = "is.roundhouse.caboose://"
     private const val CHAT = ROOT + "chat/"
     private const val MAIL = ROOT + "mail"
+    private const val SKILL = ROOT + "skill/"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}" }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}" }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
+        uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }
         else -> null
     }
 

@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.net.told
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
@@ -78,12 +79,12 @@ fun DriveRestore(onFile: (File) -> Unit) {
     LaunchedEffect(v, tries) {
         if (v == null || v.ended.isNotBlank()) return@LaunchedEffect
         err = ""; list = null
-        try { list = withContext(Dispatchers.IO) { DriveBackup.api(ctx).backups() } } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message.orEmpty() }
+        try { list = withContext(Dispatchers.IO) { DriveBackup.api(ctx).backups() } } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.told("Google Drive did not answer as expected. Try again.") }
     }
     fun fetch(f: DriveBackupFile) {
         err = ""; percent = 0
         scope.launch {
-            try { onFile(withContext(Dispatchers.IO) { DriveBackup.fetch(ctx, f) { percent = it } }) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message.orEmpty() }
+            try { onFile(withContext(Dispatchers.IO) { DriveBackup.fetch(ctx, f) { percent = it } }) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.told("Google Drive did not answer as expected. Try again.") }
             percent = null
         }
     }

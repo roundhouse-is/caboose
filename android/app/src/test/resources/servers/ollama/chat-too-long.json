@@ -1,0 +1,33 @@
+{
+ "source": "https://github.com/ollama/ollama",
+ "recorded_from": "Ollama 0.40.22 in its container, on the CPU",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "A message of 60,000 tokens to a text-only model with room for 4,096. The status is 200 and nothing says that most of it was dropped: about half of the window is kept. Only usage shows it.",
+ "body": {
+  "id": "chatcmpl-USL2HARPA55RAQSGTV45T7N5L4",
+  "object": "chat.completion",
+  "created": 1797082234,
+  "model": "qwen3:0.6b",
+  "system_fingerprint": "fp_ollama",
+  "choices": [
+   {
+    "index": 0,
+    "message": {
+     "role": "assistant",
+     "content": "",
+     "reasoning": "Okay, let me try to figure out how to approach this. The user provided a long"
+    },
+    "finish_reason": "length"
+   }
+  ],
+  "usage": {
+   "prompt_tokens": 2050,
+   "prompt_tokens_details": {
+    "cached_tokens": 2049
+   },
+   "completion_tokens": 20,
+   "total_tokens": 2070
+  }
+ }
+}

@@ -116,10 +116,10 @@ object SkillPack {
         val text = decode(md.second) ?: return fail(folder, "file.encoding", "SKILL.md is not valid UTF-8.")
         val fm = try { Frontmatter.parse(text) } catch (e: FrontmatterException) { return fail(folder, e.code, e.message ?: "Frontmatter is not valid.") }
         val name = fm.fields["name"].orEmpty()
-        if (!SkillRules.nameOk(name)) return fail(folder, "fm.name", "name: ${SkillRules.nameError()}")
+        if (!SkillRules.nameOk(name)) return fail(folder, "fm.name", "The name: ${SkillRules.nameError()}")
         if (folder.isNotEmpty() && name != folder) return fail(folder, "fm.name.folder", "name $name differs from the folder $folder.", rename = if (SkillRules.nameOk(folder)) folder else null)
         val desc = fm.fields["description"].orEmpty()
-        if (!SkillRules.descOk(desc)) return fail(folder, "fm.description", "description: 1 to ${SkillLimits.DESC_HARD} chars, no angle brackets.")
+        if (!SkillRules.descOk(desc)) return fail(folder, "fm.description", "Its description has at least 1 and at most ${SkillLimits.DESC_HARD} letters, without < and >.")
         if (!fm.allowedIsString) return fail(folder, "fm.allowed", "allowed-tools must be a space-separated string.")
         val kept = mutableListOf<SkillFileData>()
         for ((path, bytes) in files) {
@@ -133,7 +133,7 @@ object SkillPack {
             if (ext == "js" && !es5(t)) warns += Finding("script.es5", path, "Will not run here: $path")
             kept += SkillFileData(path, SkillFileData.kindOf(path), t.replace("\r\n", "\n"))
         }
-        if (fm.body.length > SkillLimits.BODY_HARD) return fail(folder, "body.limit", "body: over 20,000 characters.", warns = warns)
+        if (fm.body.length > SkillLimits.BODY_HARD) return fail(folder, "body.limit", "Its steps are longer than 20,000 letters.", warns = warns)
         val c = SkillContent(name, desc, fm.body, fm.fields["allowed-tools"].orEmpty().split(Regex("\\s+")).filter { it.isNotEmpty() }, fm.extra, kept.sortedBy { it.path })
         val (err, w) = SkillRules.check(c)
         // Unknown tools are not an import problem: the review screen reports them against the live registry.

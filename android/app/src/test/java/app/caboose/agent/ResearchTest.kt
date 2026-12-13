@@ -84,7 +84,7 @@ class ResearchTest {
         val r = run(MockResponse().setResponseCode(500), hits = emptyList())
         assertTrue(r.sources.isEmpty())
         val j = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), r.sources.size, r.partial, 9)
-        assertEquals(ResearchRun.FAILED, j.status); assertEquals("FAULT", ResearchJob.label(j)); assertTrue(j.reason, "No usable sources" in j.reason)
+        assertEquals(ResearchRun.FAILED, j.status); assertEquals("FAILED", ResearchJob.label(j)); assertTrue(j.reason, "No usable sources" in j.reason)
         assertEquals(ResearchRun.DONE, ResearchJob.ended(j, 2, true, 9).status)
     }
 

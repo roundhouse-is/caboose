@@ -150,7 +150,7 @@ object ReadAloud {
 
     internal fun aboutVoice(e: RhException, voice: String, text: String = ""): Boolean {
         val name = Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(voice) + "(?![\\p{L}\\p{N}_])")
-        return voice.isNotBlank() && e.code in SpeechMaker.INVALID && name.containsMatchIn(e.message.orEmpty()) && !name.containsMatchIn(text)
+        return voice.isNotBlank() && e.code in SpeechMaker.INVALID && name.containsMatchIn(e.said) && !name.containsMatchIn(text)
     }
 }
 

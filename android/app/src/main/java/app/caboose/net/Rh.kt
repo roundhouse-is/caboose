@@ -2,6 +2,7 @@ package app.caboose.net
 
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
+import app.caboose.agent.Overflow
 import app.caboose.agent.SavedList
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -32,16 +33,16 @@ import kotlin.coroutines.resumeWithException
 val Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true }
 
 /** [said] is what the server wrote, also when [message] puts it in plainer words. */
-open class RhException(message: String, val code: Int = 0, val said: String = message) : IOException(message)
+open class RhException(message: String, val code: Int = 0, val said: String = message) : IOException(message), Told
 
 /** [model] was sent a photo and the server said that it takes none. */
 class PhotoRefused(val model: String, code: Int) : RhException("This model could not read the photo.", code)
 
 /** The gateway could not be reached and nothing of an answer came back, so it is safe to send the request again later. [server] is its id. */
-class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause)
+class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause), Told
 
 /** The answer stopped before its end. What came of it was passed on. */
-class CutOff(message: String, cause: Throwable? = null) : IOException(message, cause)
+class CutOff(message: String, cause: Throwable? = null) : IOException(message, cause), Told
 
 /** Set on a request once it has a connection. */
 private class Connected { @Volatile var yes = false }
@@ -58,6 +59,8 @@ sealed interface Checked {
     /** A server that is there and has a fault of its own. */
     data class Trouble(val code: Int) : Checked
     data object NoAnswer : Checked
+    /** The computer answers, and has nothing at this port that other devices may use. */
+    data object Shut : Checked
     data object NoName : Checked
     data object BadAddress : Checked
 }
@@ -157,16 +160,23 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** A text, an object with a message, or the list of them that FastAPI servers send. */
     private fun errorText(e: JsonElement): String = when (e) {
         is JsonArray -> e.joinToString(" ", transform = ::errorText)
-        is JsonObject -> ((e["message"] ?: e["msg"]) as? JsonPrimitive)?.contentOrNull ?: e.toString()
-        is JsonPrimitive -> e.contentOrNull ?: e.toString()
+        is JsonObject -> ((e["message"] ?: e["msg"]) as? JsonPrimitive)?.contentOrNull?.let(::inner) ?: e.toString()
+        is JsonPrimitive -> e.contentOrNull?.let(::inner) ?: e.toString()
     }
+
+    /** LM Studio wraps the whole answer of its engine in a sentence. What the engine said is the reason. */
+    private fun inner(said: String): String = said.indexOf("{\"error\"").takeIf { it > 0 }
+        ?.let { at -> (runCatching { Json.parseToJsonElement(said.substring(at)) }.getOrNull() as? JsonObject)?.get("error")?.let(::errorText) } ?: said
+
+    /** True for a page or an object that stands where the reason should be. It is kept in [RhException.said]. */
+    private fun machine(msg: String) = msg.isBlank() || Regex("""^\s*([{<]|\[\s*[\[{"])""").containsMatchIn(msg)
 
     private fun refusal(code: Int, msg: String) = RhException(when (code) {
         401, 403 -> "$The refused this key. Check it in Settings."
-        402 -> "You are out of credit on ${if (named) the else "this server"}." + if (msg.isBlank()) "" else " It said: $msg"
+        402 -> "You are out of credit on ${if (named) the else "this server"}." + if (machine(msg)) "" else " It said: $msg"
         404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
-        429 -> "Rate limit or budget reached for this key."
-        else -> msg.ifBlank { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
+        429 -> "Too many requests at once, or a budget is used up. Try again later."
+        else -> msg.takeUnless(::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
     }, code, msg)
 
     suspend fun models(): List<RhModel> {
@@ -181,18 +191,61 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun look(): Checked = try {
         Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
+                // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
+                r.code == 403 && sv.key.isBlank() && withContext(Dispatchers.IO) { r.body!!.string() }.isBlank() -> Checked.Shut
                 r.code == 401 || r.code == 403 -> if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused
                 r.code == 404 || r.code == 405 -> Checked.NoList
                 // Google says this about a key it does not know.
                 r.code == 400 && withContext(Dispatchers.IO) { r.body!!.string() }.contains("API key not valid", true) -> Checked.Refused
                 !r.isSuccessful -> Checked.Trouble(r.code)
-                else -> parseList(withContext(Dispatchers.IO) { r.body!!.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(it) } ?: Checked.NotAServer
+                else -> parseList(withContext(Dispatchers.IO) { r.body!!.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
             }
         }.let { if (it is Checked.Listed && sv.service?.openList == true && !keyGood()) (if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused) else it }
     } catch (e: CancellationException) { throw e
     } catch (e: java.net.UnknownHostException) { Checked.NoName
     } catch (e: RhException) { Checked.BadAddress
-    } catch (e: Exception) { currentCoroutineContext().ensureActive(); Checked.NoAnswer }
+    } catch (e: Exception) { currentCoroutineContext().ensureActive(); if (shut(e)) Checked.Shut else Checked.NoAnswer }
+
+    /**
+     * The computer is there and said that nothing listens at this port, or took the call and hung up, as a container does whose program
+     * only answers itself. A firewall or a computer that is off says nothing at all.
+     */
+    private fun shut(e: Throwable) = generateSequence(e) { it.cause }.take(5).any { x -> x.message.orEmpty().lowercase().let { m -> SHUT.any { it in m } } }
+
+    /** A page beside the API, or null when it is not there. */
+    private suspend fun page(path: String, body: JsonObject? = null): String? = try {
+        Http.fresh.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body!!.string() } else null }
+    } catch (e: CancellationException) { throw e } catch (e: IOException) { currentCoroutineContext().ensureActive(); null }
+
+    /** The program behind a server that lists no models yet. */
+    suspend fun program(): HomeProgram? = HomeReader.empty { page(it) }
+
+    /** The models [p] has loaded and the window of each, or null when it does not say. */
+    suspend fun running(p: HomeProgram): Map<String, Int>? = page(HomeReader.status(p))?.let(HomeReader::loaded)
+
+    /** Loads [model]. It is sent only as part of a message, because it can take minutes and all the memory of the computer. */
+    suspend fun start(p: HomeProgram, model: String) {
+        val (path, body) = HomeReader.load(p, model)
+        try { ask(path, body) } catch (e: RhException) {
+            throw if (e.code in setOf(0, 401, 403)) e else RhException("${p.label} could not start $model. It said: ${e.said}", e.code, e.said)
+        }
+    }
+
+    /** Throws when Ollama has no room for [messages]. Any other trouble is left to the request that follows. */
+    suspend fun fits(model: String, messages: JsonArray, tools: JsonArray?) {
+        val (path, body) = HomeReader.fits(model, messages, tools)
+        try { ask(path, body) } catch (e: RhException) { if (Overflow.parse(e.code, e.said) != null) throw e }
+    }
+
+    /** One of the questions above, which may have to wait for a model. */
+    private suspend fun ask(path: String, body: JsonObject) {
+        val conn = Connected()
+        val call = Http.client.newCall(req(path).tag(Connected::class.java, conn).post(body.toString().toRequestBody("application/json".toMediaType())).build())
+        watched(call) { heard, lost ->
+            val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
+            r.reading { heard(); if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body!!.string() } }
+        }
+    }
 
     /** For a service whose list says nothing about the key. It asks for what costs nothing: the account at OpenRouter, elsewhere an answer from no model at all. Only a clear no counts. */
     private suspend fun keyGood(): Boolean = sv.key.isNotBlank() && if (sv.service == Service.OpenRouter) !OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut
@@ -210,7 +263,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             ModelJob.Tts -> if (speech("OK", model, voice).first.isEmpty()) "Its answer held no sound." else null
             ModelJob.Decisions -> if (Decide(sv, model).works()) null else "It gave no decision answer."
         }
-    } catch (e: CancellationException) { throw e } catch (e: IOException) { e.message ?: "It did not answer." } catch (_: Exception) { "Its answer was not what this job needs." }
+    } catch (e: CancellationException) { throw e } catch (e: IOException) { e.told("It did not answer.") } catch (_: Exception) { "Its answer was not what this job needs." }
 
     /** Sends one fixed line to [model]. It runs only when a person asks for it. Null when the model answered, else why not. */
     suspend fun test(model: String): String? {
@@ -219,7 +272,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "Reply with OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
             if (said) null else noReply
         } catch (e: CancellationException) { throw e
-        } catch (e: Exception) { if (e is CutOff && !said) noReply else e.message ?: "It did not answer." }
+        } catch (e: Exception) { if (e is CutOff && !said) noReply else e.told("It did not answer.") }
     }
     private val noReply = "Its answer was not a chat reply."
 
@@ -421,9 +474,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         return send(c, req(ModelJob.Stt).post(form)) {
             if (!it.isSuccessful) fail(it)
             val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body!!.string()).jsonObject }
-            j["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            j["text"]?.jsonPrimitive?.contentOrNull.orEmpty().replace(NO_SPEECH, "").trim()
         }
     }
+
+    /** What whisper.cpp writes for silence. */
+    private val NO_SPEECH = "[BLANK_AUDIO]"
+    private val SHUT = listOf("refused", "connection reset", "unexpected end of stream")
 
     /** Returns 16-bit mono PCM and its sample rate. */
     suspend fun speech(text: String, model: String, voice: String): Pair<ByteArray, Int> {

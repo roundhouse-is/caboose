@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.RunDraft
 import app.caboose.agent.shorten
 import app.caboose.agent.ToolNames
 import app.caboose.calendar.CalendarAccess
@@ -50,6 +51,7 @@ import app.caboose.surfaces.Repeat
 import app.caboose.surfaces.RunTools
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.time.*
@@ -72,7 +74,7 @@ private fun kindLabel(a: Automation) = Repeat.label(a.kind)
 @Composable
 private fun RunStatus(status: String, lamp: Color, modifier: Modifier = Modifier) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Lamp(lamp); Text(status, style = T.mono.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = if (status == "QUEUED") DarkC.amber else Color(0xFFF6F3EA), softWrap = false)
+        Lamp(lamp); Text(status, style = T.mono.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = if (status == "NEXT") DarkC.amber else Color(0xFFF6F3EA), softWrap = false)
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,13 +127,13 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
             } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) Color(0xFF36362F) else Color(0xFF141412), CardShape).padding(2.dp)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("TIME", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(timeW))
-                    Text("ROUTE", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.weight(1f))
+                    Text("RUN", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.weight(1f))
                     if (!stacked) Text("STATUS", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(80.dp))
                 }
                 Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp).background(Color(0xFF36362F)))
                 list.forEachIndexed { i, a ->
                     val status = Plan.status(a.enabled, a.lastStatus == "fault", a.kind == Repeat.ONCE && a.lastRun > 0, i == nextIdx)
-                    val lamp = when (status) { "FAULT" -> DarkC.accent; "QUEUED" -> DarkC.amber; "READY" -> DarkC.green; else -> Color(0xFF8B8B7F) }
+                    val lamp = when (status) { "FAILED" -> DarkC.accent; "NEXT" -> DarkC.amber; "ON" -> DarkC.green; else -> Color(0xFF8B8B7F) }
                     val meta = kindLabel(a) + when {
                         nexts[i] != null -> " · next ${DayFmt.format(nexts[i])}"
                         a.lastRun > 0 -> " · ran ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(a.lastRun))}"
@@ -146,7 +148,7 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                         }
                         if (!stacked) RunStatus(status, lamp, Modifier.width(80.dp))
                     }
-                    if (status == "FAULT") {
+                    if (status == "FAILED") {
                         if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 11.sp), color = Color(0xFF8B8B7F), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
                         Row(Modifier.padding(start = timeW + 14.dp, bottom = 6.dp)) {
                             TextAction("Retry", DarkC.amber) { Scheduler.runNow(ctx, a) }
@@ -160,8 +162,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Lamp(if (exact) C.green else C.amber)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (exact) "Exact-time runs use the Alarms and reminders permission. It is granted. Runs still fire in Doze, and may arrive a few minutes late with battery saver on."
-                    else "Allow Alarms and reminders so runs fire at the exact minute. Without it they go through Android's background scheduler and can land a few minutes late.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                    Text(if (exact) "Runs start on time. With battery saver on they can be a few minutes late."
+                    else "Runs can start a few minutes late. For the exact minute, Android wants you to allow Alarms and reminders.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
                     if (!exact && android.os.Build.VERSION.SDK_INT >= 31) TextAction("Allow exact times", C.amberText) {
                         runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) }
                     }
@@ -169,7 +171,7 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Lamp(C.text3)
-                Text("Runs wait for a connection. " + if (auto.autoMode) "Auto mode is on, so a run acts without asking." else "A phone action in a scheduled run asks first in a notification, unless you set that tool to always. Without an answer it does not happen.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                Text("Runs wait for a connection. " + if (auto.autoMode) "Auto mode is on, so a run acts without asking." else "A phone action in a scheduled run asks first in a notification, unless you always allow it. Without an answer it is not done.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
             }
         }
     }
@@ -224,6 +226,9 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
     val next = Plan.nextRun(kind, hour, minute, onceAt, true, ZonedDateTime.now())
     val trigger = if (kind == Repeat.ONCE) "Once ${DayFmt.format(date)} %02d:%02d".format(hour, minute) else Repeat.label(kind) + " %02d:%02d".format(hour, minute)
 
+    /** The form as it is when the model was no help: the words of the user, and the rest for them to fill in. */
+    fun byHand(why: String) { err = why; drafted = true; name = shorten(words, 30); prompt = words }
+
     fun draft() {
         // The keyboard would hide the draft and the button that accepts it.
         leaveField()
@@ -232,20 +237,17 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
             try {
                 val avail = choices.joinToString(", ") { it.name }
                 val sys = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. Today is ${LocalDate.now()}."
-                val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", sys) }, buildJsonObject { put("role", "user"); put("content", words) }))
-                val sb = StringBuilder()
-                Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) }
-                val j = Json.parseToJsonElement(sb.toString().substringAfter("{").substringBeforeLast("}").let { "{$it}" }).jsonObject
-                name = j["name"]?.jsonPrimitive?.contentOrNull ?: shorten(words, 30); prompt = j["prompt"]?.jsonPrimitive?.contentOrNull ?: words
-                val k = j["kind"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase()
-                repeat = when (k) { "weekdays" -> "Weekdays"; "weekly" -> "Weekly"; "once" -> "Once"; else -> "Daily" }
-                j["weekday"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { it in 1..7 }?.let { day = DayOfWeek.of(it) }
-                hour = j["hour"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 23) ?: 7; minute = j["minute"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 59) ?: 0
-                j["date"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { runCatching { date = LocalDate.parse(it) } }
-                tools = HashSet(RunTools.drafted((j["tools"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(), choices.map { it.name }.toSet()))
-                placeless = (j["needs_place"] as? JsonPrimitive)?.contentOrNull == "true"
-                drafted = true
-            } catch (e: Exception) { err = (e.message ?: "Could not draft that.") + " You can fill it in by hand."; drafted = true; name = shorten(words, 30); prompt = words }
+                val d = RunDraft.of(sys, words, choices.map { it.name }.toSet()) { msgs ->
+                    StringBuilder().also { sb -> Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) } }.toString()
+                }
+                if (d == null) byHand(RunDraft.LOST) else {
+                    name = d.name; prompt = d.prompt; hour = d.hour; minute = d.minute
+                    repeat = if (d.kind == "weekly") "Weekly" else d.kind.replaceFirstChar { it.uppercase() }
+                    d.day?.let { day = it }; d.date?.let { date = it }
+                    tools = HashSet(d.tools); placeless = d.placeless; drafted = true
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { byHand(e.told("The model did not answer.") + " You can fill it in yourself.") }
             drafting = false
         }
     }
@@ -261,7 +263,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 val sb = StringBuilder()
                 Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) }
                 dry = sb.toString().trim().ifBlank { "Nothing to describe." }
-            } catch (e: Exception) { dry = e.message ?: "Could not describe that." }
+            } catch (e: Exception) { dry = e.told("The model did not answer. Try again.") }
             dryBusy = false
         }
     }
@@ -284,16 +286,16 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                     Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Stencil(if (initial == null) "Draft · nothing runs until you add it" else "Editing · saved when you press Save", C.text) }
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Stencil("Name"); Field(name, "Name") { name = it }
-                        Stencil("Prompt"); Field(prompt, "Instruction", singleLine = false) { prompt = it; placeless = false }
-                        if (placeless) Text("A run cannot see where you are. Write the town into the prompt.", style = T.small, color = C.amberText)
+                        Stencil("What to do"); Field(prompt, "What to do", singleLine = false) { prompt = it; placeless = false }
+                        if (placeless) Text("A run cannot see where you are. Write the name of the town into it.", style = T.small, color = C.amberText)
                         Stencil("Repeats"); Segmented(Repeats, repeat) { repeat = it }
                         if (repeat == "Weekly") Segmented(Days.map { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) }, day.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)) { s -> day = Days.first { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) == s } }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlineButton("%02d:%02d".format(hour, minute), Modifier.weight(1f)) { TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() }
-                            if (repeat == "Once") OutlineButton(android.text.format.DateFormat.getMediumDateFormat(ctx).format(java.util.Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())), Modifier.weight(1f)) { DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show() }
+                        ButtonPair {
+                            OutlineButton("%02d:%02d".format(hour, minute)) { TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() }
+                            if (repeat == "Once") OutlineButton(android.text.format.DateFormat.getMediumDateFormat(ctx).format(java.util.Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))) { DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show() }
                         }
                         Rule()
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil("Trigger", modifier = Modifier.width(70.dp)); Text(trigger, style = T.small, color = C.text) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil("When", modifier = Modifier.width(70.dp)); Text(trigger, style = T.small, color = C.text) }
                         RunAccess(tools, choices)
                         RunToolPicker(tools, choices) { tools = HashSet(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil("Next run", modifier = Modifier.width(70.dp)); Text(next?.let { StampFmt.format(it) } ?: "Never. That time has passed.", style = T.small, color = if (next == null) C.accentText else C.text) }
@@ -301,7 +303,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 }
                 if (dry.isNotBlank()) Panel {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Stencil("Dry run · described, not executed")
+                        Stencil("What one run would do · nothing was done")
                         Text(dry, style = T.small, color = C.text)
                     }
                 }
@@ -309,9 +311,9 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
             Spacer(Modifier.height(4.dp))
         }
             // Always in view, whatever the length of the draft.
-            if (drafted) Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlineButton(if (dryBusy) "Describing" else "Dry run", enabled = prompt.isNotBlank() && !dryBusy) { dryRun() }
-                PrimaryButton(if (initial == null) "Add to timetable" else "Save", Modifier.weight(1f), enabled = name.isNotBlank() && prompt.isNotBlank() && next != null) {
+            if (drafted) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
+                OutlineButton(if (dryBusy) "Asking" else "Preview", enabled = prompt.isNotBlank() && !dryBusy) { dryRun() }
+                PrimaryButton(if (initial == null) "Add to timetable" else "Save", enabled = name.isNotBlank() && prompt.isNotBlank() && next != null) {
                     onSave((initial ?: Automation(name = "", prompt = "", kind = kind, hour = hour, minute = minute)).copy(name = name.trim(), prompt = prompt.trim(), kind = kind, hour = hour, minute = minute, onceAt = onceAt,
                         enabled = if (initial == null || (kind == Repeat.ONCE && initial.lastRun > 0 && !initial.enabled)) true else initial.enabled), tools)
                 }

@@ -108,7 +108,7 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
         if (waiting > 0) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, 10.dp); Text("${plural(waiting, "suggestion")} ready", style = T.small, color = C.amberText) }
         if (items.size + mem.size > 6) Field(q, "Search skills") { q = it }
         if (items.isEmpty() && mem.isEmpty()) {
-            Empty("No skills yet", "A skill is a procedure Caboose can use again. Finish a task, then say \"make this a skill\".")
+            Empty("No skills yet", "A skill is a way of doing something that Caboose can use again. Finish a task, then say \"make this a skill\".")
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlineButton("Import a skill") { pickZip.launch(arrayOf("*/*")) }
                 var how by remember { mutableStateOf(false) }
@@ -153,6 +153,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
     var restoreV by remember { mutableStateOf<Int?>(null) }
     var improve by remember { mutableStateOf(openImprove) }
     var openV by remember { mutableStateOf<Int?>(null) }
+    val pins = remember { app.caboose.surfaces.SkillIcon.offered(ctx) }
     ScreenBar(it?.row?.name ?: "Skill", leading = { IconBtn(Ic.Back, "Back") { vm.home() } })
     if (it == null) { Text("That skill is gone.", style = T.small, color = C.text2, modifier = Modifier.padding(16.dp)); return }
     val c = it.content
@@ -181,9 +182,9 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
         if (c.allowedTools.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Stencil("Needs")
             c.allowedTools.forEach { n -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Text(n, style = T.mono, color = C.text); val l = vm.level(n); Tag(l ?: "NOT AVAILABLE HERE", if (l == "OFF" || l == null) C.text3 else C.green) } }
-            Text("This list does not give access. Tools keep their own settings.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+            Text("The skill does not change what these tools may do.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
         }
-        if (c.files.isNotEmpty()) Column { Stencil("Files"); c.files.forEach { f -> Text("${f.path}  ${f.bytes} B", style = T.mono, color = C.text2) } }
+        if (c.files.isNotEmpty()) Column { Stencil("Files"); c.files.forEach { f -> Text("${f.path}  ${app.caboose.data.humanSize(f.bytes.toLong())}", style = T.mono, color = C.text2) } }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Stencil("Usage, last 30 days")
             val recent = uses.filter { u -> u.at >= System.currentTimeMillis() - 30L * 86_400_000L && u.via != "TEST" }
@@ -217,6 +218,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
             if (it.row.trust != "UNREVIEWED") OutlineButton("Test") { vm.go(SkillScreen.Test(c, id, it.row.head, it.row.source, SkillScreen.Detail(id))) }
             OutlineButton("Edit") { vm.go(SkillScreen.Edit(SkillForm("EDIT", id, c))) }
             OutlineButton(if (it.row.pinned) "Unpin" else "Pin") { vm.setPinned(id, !it.row.pinned) }
+            if (pins && it.row.enabled && it.row.trust != "UNREVIEWED") OutlineButton("Add to home screen") { if (!app.caboose.surfaces.SkillIcon.add(ctx, id, it.row.name)) vm.message.value = "Your home screen did not take the icon." }
             OutlineButton("Export") { scope.launch {
                 val f = vm.exportFile(listOf(id)) ?: return@launch
                 val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
@@ -228,18 +230,18 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = C.surface,
         title = { Text("Delete ${it.row.name} and its ${plural(versions.size, "version")}?", style = T.bold, color = C.text) },
-        text = { Text("This also removes its usage log.", style = T.small, color = C.text2) },
+        text = { Text("This also removes the record of its uses.", style = T.small, color = C.text2) },
         confirmButton = { TextAction("Delete") { confirmDelete = false; vm.delete(id) } }, dismissButton = { TextAction("Cancel", C.text2) { confirmDelete = false } })
     restoreV?.let { v -> AlertDialog(onDismissRequest = { restoreV = null }, containerColor = C.surface,
         title = { Text("Restore v$v? This saves it as v${it.row.head + 1}. Nothing is lost.", style = T.bold, color = C.text) },
         confirmButton = { TextAction("Restore") { restoreV = null; vm.restore(id, v) } }, dismissButton = { TextAction("Cancel", C.text2) { restoreV = null } }) }
     if (improve) {
         var ask by remember { mutableStateOf("") }
-        val cost = remember(it.row.head) { vm.improveCost(SkillFull(it.row, it.version, c)) }
+        val cost = remember { vm.improveBy() }
         AlertDialog(onDismissRequest = { improve = false }, containerColor = C.surface, title = { Text("What should change?", style = T.bold, color = C.text) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Field(ask, "Optional", singleLine = false) { ask = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Shorter", "Clearer trigger", "Fix a step").forEach { s -> Chip(s, ask == s) { ask = s } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Shorter", "Say better when to use it", "Fix a step").forEach { s -> Chip(s, ask == s) { ask = s } } }
                 Text(cost, style = T.small, color = C.text3)
             } },
             confirmButton = { TextAction("Improve this skill") { improve = false; vm.improve(id, ask) } }, dismissButton = { TextAction("Cancel", C.text2) { improve = false } })
@@ -310,9 +312,9 @@ private fun ColumnScope.SkillDiffScreen(vm: SkillsVm, id: String) {
         errs.forEach { Text(it.message, style = T.small, color = C.accentText) }
         check.second.forEach { Text(it.message, style = T.small, color = C.amberText) }
     }
-    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlineButton("Not now", Modifier.weight(1f)) { vm.drop(id) }
-        PrimaryButton("Approve", Modifier.weight(1f), enabled = !stale && check.first.isEmpty() && (next.body != b.content.body || next.description != b.content.description)) {
+    ButtonPair(Modifier.padding(16.dp), gap = 10.dp) {
+        OutlineButton("Not now") { vm.drop(id) }
+        PrimaryButton("Approve", enabled = !stale && check.first.isEmpty() && (next.body != b.content.body || next.description != b.content.description)) {
             scope.launch { errs = vm.approve(id, next, p.first.baseV, p.second.why) }
         }
     }
@@ -339,42 +341,42 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
         if (form.mode == "EDIT" || import && form.id != null) Text(name, style = T.monoB, color = C.text) else { Field(name, "weekly-report", mono = true) { name = it }; Text("Lowercase letters, digits and hyphens. 64 at most.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3) }
         Row(verticalAlignment = Alignment.CenterVertically) { Stencil("When to use", modifier = Modifier.weight(1f)); Text("${desc.length} / 100", style = T.mono, color = if (desc.length > 100) C.amberText else C.text3) }
         Field(desc, "Build the weekly status report. Use when asked for a weekly update.", singleLine = false) { desc = it }
-        Text("The agent reads only this to decide. Say what it does, then \"Use when\" and what you would ask.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-        if (desc.length > 240) Text("Long.", style = T.small, color = C.amberText) else if (desc.length > 100) Text("Cut for small models.", style = T.small, color = C.amberText)
+        Text("Caboose reads only this to decide. Say what it does, then \"Use when\" and what you would ask.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+        if (desc.length > 240) Text("Too long. Caboose may not see the end.", style = T.small, color = C.amberText) else if (desc.length > 100) Text("A small model sees only the first 100 letters.", style = T.small, color = C.amberText)
         Field(sample, "Check it: a phrase you would say") { sample = it }
         if (sample.isNotBlank()) {
             val sc = SkillText.score(SkillText.tokens(sample), SkillEntry(name, desc))
-            Text(if (sc >= SkillText.HINT_MIN) "Would match. Score $sc." else "Would not match. Add the words people use.", style = T.small, color = if (sc >= SkillText.HINT_MIN) C.green else C.amberText)
+            Text(if (sc >= SkillText.HINT_MIN) "Caboose would think of this skill." else "Caboose would not think of this skill. Add the words you would use.", style = T.small, color = if (sc >= SkillText.HINT_MIN) C.green else C.amberText)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) { Stencil("Steps", modifier = Modifier.weight(1f)); Text("$token tokens", style = T.mono, color = C.text3) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Stencil("Steps", modifier = Modifier.weight(1f)) }
         if (import) {
-            Text("Raw skill text", style = T.label, color = C.text3, modifier = Modifier.semantics { contentDescription = "Raw skill text" })
+            Text("The whole text", style = T.label, color = C.text3)
             Panel { SelectionContainer { Text(form.raw.orEmpty(), style = T.mono.copy(fontSize = 12.sp), color = C.text, modifier = Modifier.padding(10.dp)) } }
         } else Field(body, "1. List this week's calendar events.", singleLine = false, mono = true) { body = it }
-        if (token > 500) Text("Long for small models. They load 500 tokens.", style = T.small, color = C.amberText)
+        if (token > 500) Text("Long. A small model reads only the first part, so put the important steps first.", style = T.small, color = C.amberText)
         if (c.allowedTools.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Stencil("Needs")
             c.allowedTools.forEach { n -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Text(n, style = T.mono, color = C.text); val l = vm.level(n); Tag(l ?: "NOT AVAILABLE HERE", if (l == null || l == "OFF") C.text3 else C.green) } }
-            Text("This list does not give access. Tools keep their own settings.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+            Text("The skill does not change what these tools may do.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
         }
-        if (c.files.isNotEmpty()) Column { Stencil("Files"); c.files.forEach { f -> Text("${f.path}  ${f.bytes} B" + if (f.kind == "SCRIPT") "  Runs in the sandbox. No network." else "", style = T.mono.copy(fontSize = 12.sp), color = C.text2) } }
+        if (c.files.isNotEmpty()) Column { Stencil("Files"); c.files.forEach { f -> Text("${f.path}  ${app.caboose.data.humanSize(f.bytes.toLong())}" + if (f.kind == "SCRIPT") "  Runs on its own, without internet." else "", style = T.mono.copy(fontSize = 12.sp), color = C.text2) } }
         form.warnings.forEach { Text(it.message, style = T.small, color = C.amberText) }
         (err + errs).distinctBy { it.message }.forEach { Text(it.message, style = T.small, color = C.accentText) }
         warn.forEach { Text(it.message, style = T.small, color = C.amberText) }
-        if (import) Text("Skill text cannot change what Caboose may do. Tools keep their own settings.", style = T.small, color = C.text3)
+        if (import) Text("A skill cannot change what Caboose may do.", style = T.small, color = C.text3)
     }
-    Row(Modifier.fillMaxWidth().imePadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (form.mode == "DRAFT") OutlineButton("Not now", Modifier.weight(1f)) { vm.home() }
+    ButtonPair(Modifier.imePadding().padding(16.dp), gap = 10.dp, even = !import) {
+        if (form.mode == "DRAFT") OutlineButton("Not now") { vm.home() }
         if (import) {
-            OutlineButton("Skip", Modifier.weight(1f)) { if (form.id != null) vm.go(SkillScreen.Detail(form.id)) else vm.skip(form) }
-            PrimaryButton("I read it. Enable.", Modifier.weight(1.6f), enabled = err.isEmpty()) {
+            OutlineButton("Skip") { if (form.id != null) vm.go(SkillScreen.Detail(form.id)) else vm.skip(form) }
+            PrimaryButton("I read it. Enable.", enabled = err.isEmpty()) {
                 if (form.id != null) { vm.review(form.id); vm.go(SkillScreen.Detail(form.id)) }
                 else if (form.exists) conflict = true else scope.launch { errs = vm.enable(form, c, "keep") }
             }
         } else {
             // The text under test may differ from the saved version, so the run is not logged against it.
-            OutlineButton("Test run", Modifier.weight(1f), enabled = err.isEmpty()) { vm.go(SkillScreen.Test(c, null, 1, "LOCAL", SkillScreen.Edit(form.copy(content = c)))) }
-            PrimaryButton("Save skill", Modifier.weight(1f), enabled = err.isEmpty()) { scope.launch { errs = vm.save(form, c) } }
+            OutlineButton("Test run", enabled = err.isEmpty()) { vm.go(SkillScreen.Test(c, null, 1, "LOCAL", SkillScreen.Edit(form.copy(content = c)))) }
+            PrimaryButton("Save skill", enabled = err.isEmpty()) { scope.launch { errs = vm.save(form, c) } }
         }
     }
     if (conflict) AlertDialog(onDismissRequest = { conflict = false }, containerColor = C.surface,

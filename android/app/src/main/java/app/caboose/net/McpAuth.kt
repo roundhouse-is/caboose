@@ -100,7 +100,7 @@ class McpAuth(
             e == null -> if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected))
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
             e is RhException && e.code == 401 -> if (k !in _lost.value) set(k, ServerStatus(McpState.NeedsSignIn, "Sign in"))
-            else -> set(k, ServerStatus(McpState.Failed, e.message.orEmpty().take(120)))
+            else -> set(k, ServerStatus(McpState.Failed, e.unreached().take(120)))
         }
     }
 
@@ -118,7 +118,7 @@ class McpAuth(
             val reg = when {
                 !clientId.isNullOrBlank() -> Registered(clientId.trim(), clientSecret)
                 old != null -> Registered(old.clientId, old.clientSecret)
-                d.registrationEndpoint == null -> return needsClientId(k, "This server has no automatic registration.")
+                d.registrationEndpoint == null -> return needsClientId(k, "")
                 else -> try { engine.register(d.registrationEndpoint) } catch (e: OAuthException) {
                     if (e.kind == OAuthException.Kind.Network) throw e
                     return needsClientId(k, e.message.orEmpty())
@@ -131,8 +131,8 @@ class McpAuth(
             browser(engine.authorizationUrl(rec, Pkce.challenge(verifier), state))
             return BeginResult.Launched
         } catch (e: OAuthException) {
-            set(k, prev?.takeIf { it.state == McpState.NeedsSignIn } ?: ServerStatus(McpState.Failed, e.message.orEmpty()))
-            return BeginResult.Failed(e.message.orEmpty())
+            set(k, prev?.takeIf { it.state == McpState.NeedsSignIn } ?: ServerStatus(McpState.Failed, e.unreached()))
+            return BeginResult.Failed(e.unreached())
         } catch (e: IllegalArgumentException) {
             set(k, ServerStatus(McpState.Failed, "Not a valid server address"))
             return BeginResult.Failed("Not a valid server address")
@@ -212,7 +212,7 @@ class McpAuth(
                 e.kind == OAuthException.Kind.Network && r.accessToken.isNotEmpty() && r.accessToken != rejected && (r.expiresAt == 0L || r.expiresAt > now()) -> {
                     set(k, ServerStatus(McpState.Degraded, "Could not refresh the sign-in")); r.accessToken
                 }
-                else -> { set(k, ServerStatus(McpState.Failed, e.message.orEmpty())); throw RhException(e.message.orEmpty()) }
+                else -> { set(k, ServerStatus(McpState.Failed, e.unreached())); throw RhException(e.unreached()) }
             }
         }
     }

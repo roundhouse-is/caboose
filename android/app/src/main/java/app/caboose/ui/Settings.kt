@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.net.Voices
+import app.caboose.net.told
 import app.caboose.agent.PyRuntime
 import app.caboose.browser.BrowserStore
 import app.caboose.mem.MemHub
@@ -101,7 +103,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             try {
                 val b = withContext(Dispatchers.IO) { Backup.toFolder(ctx) }
                 msg = "Saved ${b.name} · ${humanSize(b.size)}\n${b.counts}"
-            } catch (e: Exception) { msg = e.message ?: "Backup failed." }
+            } catch (e: Exception) { msg = e.told("The backup was not saved. Is there room left in that folder?") }
             busy = ""
         }
     }
@@ -119,7 +121,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
-            if (caps.tts) Section("Voice", s.ttsVoice) { VoiceSettings(app) }
+            if (caps.tts) Section("Voice", remember(s, models) { Voices.name(s, s.ttsVoice) }) { VoiceSettings(app) }
 
             Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
                 Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)
@@ -160,7 +162,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                             Lamp(if (doing.isNotBlank()) C.amber else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
                             Display(if (doing.isNotBlank()) doing + (progress?.let { " $it%" } ?: "") else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
                         }
-                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, automations and settings live only on this phone.", style = T.small, color = C.text2)
+                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, the timetable and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
                         if (toDrive && drive?.ended == "") (sending as? DriveBackup.Status.Failed)?.let { Text(it.line, style = T.small, color = C.accentText) }
@@ -211,12 +213,12 @@ private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.
         SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
     }
     Stencil("What is saved", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
-    SwitchRow("Generated images and files", s.backupMedia, "Chats, memory and automations are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
-    SwitchRow("Encrypt the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) onPassphrase() }
+    SwitchRow("Pictures and files", s.backupMedia, "Chats, memory and the timetable are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
+    SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) onPassphrase() }
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()
         ActionRow("Passphrase", if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
-    } else Panel(border = C.amber) { Text("Without encryption, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
+    } else Panel(border = C.amber) { Text("Without a lock, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
 }
 
 @Composable

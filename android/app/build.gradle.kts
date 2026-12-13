@@ -9,8 +9,8 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-/** Where "Report this answer" may offer to write a mail to. Set by whoever makes a build; without it the app only offers a share. */
-val reportTo = (findProperty("caboose.reportTo") as String? ?: System.getenv("CABOOSE_REPORT_TO")).orEmpty().trim()
+/** Where "Report this answer" offers to write a mail to. Whoever makes a build can set another address, or an empty one: then the app only offers a share. */
+val reportTo = (findProperty("caboose.reportTo") as String? ?: System.getenv("CABOOSE_REPORT_TO") ?: "hello@caboose.roundhouse.is").trim()
 require(reportTo.isEmpty() || Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+").matches(reportTo)) { "caboose.reportTo is not a mail address" }
 
 /** The properties file of the release key: storeFile (next to it, or a full path), storePassword, keyAlias, keyPassword. Without it release builds are unsigned. */

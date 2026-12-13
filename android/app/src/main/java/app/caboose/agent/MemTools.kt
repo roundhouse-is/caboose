@@ -25,14 +25,14 @@ object MemTools {
         ToolDef(SEARCH, "Nowledge Mem/search", "Search the user's Nowledge Mem for memories, decisions and notes.",
             schema("query", "What to look for"), "remote", "auto", GROUP) { a, env ->
             val q = a["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val hits = try { MemHub.client(env.prefs.value).search(q, 5) } catch (e: MemException) { fail(e) }
+            val hits = try { MemHub.call(env.prefs.value) { it.search(q, 5) } } catch (e: MemException) { fail(e) }
             if (hits.isEmpty()) "No matching memories." else hits.joinToString("\n") { "- " + (if (it.title.isNotBlank()) it.title + ": " else "") + it.content.take(400) }
         },
         ToolDef(SAVE, "Nowledge Mem/save", "Save one lasting fact, preference or decision to the user's Nowledge Mem.",
             schema("content", "The memory, one or two sentences"), "remote", "ask", GROUP) { a, env ->
             val c = a["content"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
             if (c.isEmpty()) throw RhException("Nothing to save.")
-            try { MemHub.client(env.prefs.value).save(c) } catch (e: MemException) { fail(e) }
+            try { MemHub.call(env.prefs.value) { it.save(c) } } catch (e: MemException) { fail(e) }
             "Saved to Mem."
         },
     )

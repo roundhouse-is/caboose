@@ -40,7 +40,7 @@ fun SignInAgain(say: (String) -> Unit) {
                             when (val r = auth.begin(s.url)) {
                                 BeginResult.Launched -> {}
                                 BeginResult.NoAuthRequired -> auth.dismiss(s.url)
-                                is BeginResult.NeedsClientId -> say("${s.name} needs a client id. Open it in Tools to sign in.")
+                                is BeginResult.NeedsClientId -> say("${s.name} needs one more thing from you. Open it in Tools to sign in.")
                                 is BeginResult.Failed -> say("Could not start the sign-in. " + r.reason)
                             }
                         } finally { busy = false }

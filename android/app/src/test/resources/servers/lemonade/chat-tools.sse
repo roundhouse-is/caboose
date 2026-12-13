@@ -1,0 +1,23 @@
+: recorded 2026-12-12 from Lemonade Server 2026.50.10 in its container, llama.cpp b12973 on Vulkan. Most of the thinking is cut.
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"role":"assistant","content":null}}],"created":1797073939,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"The"}}],"created":1797073939,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" user"}}],"created":1797073939,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" is"}}],"created":1797073939,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"id":"pceJtX6yj89MlbwLsuYAEmhtsjlR0RUY","type":"function","function":{"name":"get_weather","arguments":"{"}}]}}],"created":1797073942,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"place\":\""}}]}}],"created":1797073943,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"Bern"}}]}}],"created":1797073943,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1797073943,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}],"created":1797073943,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":"tool_calls","index":0,"delta":{}}],"created":1797073943,"id":"chatcmpl-qJTjefvxOSdjcu9RZ5MlRhdBxj2thvju","model":"/opt/lemonade/.cache/huggingface/hub/models--unsloth--Qwen3.5-4B-GGUF/snapshots/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-UD-Q4_K_XL.gguf","system_fingerprint":"b12973-59b716523","object":"chat.completion.chunk","timings":{"cache_n":0,"prompt_n":273,"prompt_ms":833.815,"prompt_per_token_ms":3.0542673992673994,"prompt_per_second":327.41075658269517,"predicted_n":90,"predicted_ms":3883.678,"predicted_per_token_ms":43.63683146067416,"predicted_per_second":22.91642098031814}}
+
+data: [DONE]

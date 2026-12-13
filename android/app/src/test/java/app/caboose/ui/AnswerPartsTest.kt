@@ -28,8 +28,8 @@ class AnswerPartsTest {
         assertEquals("hello", Quote.join("", "hello"))
     }
     @Test fun aQuoteSurvivesAnAttachedFile() {
-        val (typed, files) = splitDocs(withDocs(Quote.join("part", "why?"), listOf(Attachment.Doc("a.txt", "body", false))))
-        assertEquals("part" to "why?", Quote.split(typed)); assertEquals(listOf("a.txt"), files)
+        val (typed, files) = splitDocs(withDocs(Quote.join("part", "why?"), listOf(Attachment.Doc("a.txt", app.caboose.docs.DocText.ofLines("body"))), 0))
+        assertEquals("part" to "why?", Quote.split(typed)); assertEquals(listOf("a.txt"), files.map { it.first })
     }
     @Test fun aLongPartIsCutAtAWord() {
         val q = Quote.clip("word ".repeat(400))

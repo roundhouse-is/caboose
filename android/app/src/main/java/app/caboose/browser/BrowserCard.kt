@@ -21,6 +21,7 @@ import app.caboose.ui.C
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
 import app.caboose.ui.Panel
+import app.caboose.ui.ButtonPair
 import app.caboose.ui.PrimaryButton
 import app.caboose.ui.Stencil
 import app.caboose.ui.T
@@ -39,9 +40,9 @@ fun BrowserCard() {
             }
             if (ui.host.isNotBlank()) Text(ui.host, style = T.mono, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(ui.doing(), style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("Open", Modifier.weight(1f)) { Browser.show() }
-                PrimaryButton("Stop", Modifier.weight(1f).semantics { contentDescription = "Stop Caboose" }) { Browser.stop() }
+            ButtonPair {
+                OutlineButton("Open") { Browser.show() }
+                PrimaryButton("Stop", Modifier.semantics { contentDescription = "Stop Caboose" }) { Browser.stop() }
             }
         }
     }

@@ -5,9 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import app.caboose.data.Prefs
-import app.caboose.mail.MailHub
 import app.caboose.mail.MailOAuth
-import app.caboose.mail.OAuthProvider
 import app.caboose.mail.TokenOutcome
 import app.caboose.net.Http
 import app.caboose.net.Pkce
@@ -36,7 +34,7 @@ object DriveSignIn {
 
     /** [hint]: the account to offer first, when one was signed in before. */
     fun begin(ctx: Context, hint: String = "") {
-        val client = MailOAuth.clientId(OAuthProvider.Google, MailHub.accounts(ctx).clients.value.of(OAuthProvider.Google))
+        val client = DriveAuth.client(DriveStore.get(ctx).account())
         val verifier = Pkce.verifier(); val state = Pkce.state()
         DriveStore.get(ctx).putPending(DrivePending(state, verifier, client, System.currentTimeMillis()))
         _status.value = Status.Waiting
@@ -66,7 +64,7 @@ object DriveSignIn {
         val hosts = DriveBuild.hosts(ctx)
         val ok = when (val o = DriveAuth.exchange(Http.client, hosts, p.client, code, p.verifier, System.currentTimeMillis())) {
             is TokenOutcome.Ok -> o
-            TokenOutcome.SignInAgain -> return Status.Failed("The sign-in was refused. Start again.")
+            TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> return Status.Failed("The sign-in was refused. Start again.")
             is TokenOutcome.Config -> return Status.Failed(o.line)
             is TokenOutcome.Transient -> return Status.Failed(o.line)
         }

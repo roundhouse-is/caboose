@@ -45,7 +45,7 @@ fun SearchSettings(prefs: Prefs, s: Settings) {
         var typed by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-        Stencil(if (kind.needsKey) "API key" else "Key, if it needs one")
+        Stencil(if (kind.needsKey) "Key" else "Key, if it needs one")
         Field(typed, if (saved.key.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true) { typed = it; said = null }
         Stencil(if (kind.base.isEmpty()) "Address" else "Address (optional)")
         Field(url, kind.base.ifEmpty { "https://search.example.org" }, mono = true, label = "Address") { url = it; said = null }
@@ -70,7 +70,7 @@ fun SearchSettings(prefs: Prefs, s: Settings) {
                 busy = false
             }
         }
-        Text("The check is one search." + (if (kind.billed) " ${kind.label} bills it." else "") + " If ${kind.label} fails later, the built-in search answers and says so. The key is sealed on this phone and never in a backup.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+        Text("The check is one search." + (if (kind.billed) " ${kind.label} bills it." else "") + " If ${kind.label} fails later, the built-in search answers and says so. The key stays locked on this phone and never in a backup.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
         if (saved.key.isNotEmpty() || saved.url.isNotEmpty()) TextAction("Remove ${kind.label}", C.accentText) {
             val k = kind; prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }; kind = SearchKind.BuiltIn
         }

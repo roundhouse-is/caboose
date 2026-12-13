@@ -32,7 +32,7 @@ class McpClient(
             val signedIn = auth?.token(rejected)
             val key = if (signedIn != null) ServerKey("Authorization", "Bearer $signedIn") else ServerKey.of(token)
             val rb = Request.Builder().also { b ->
-                try { b.url(url) } catch (e: IllegalArgumentException) { throw RhException("The address of this MCP server is not valid.") }
+                try { b.url(url) } catch (e: IllegalArgumentException) { throw RhException("The address of this server is not valid.") }
             }
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-03-26")
@@ -57,7 +57,7 @@ class McpClient(
         if (!r.isSuccessful) {
             // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
             if (session != null && (r.code == 404 || r.code == 400 && withContext(Dispatchers.IO) { r.peekBody(2_000).string() }.contains("session", true))) throw SessionGone(r.code)
-            throw RhException("MCP server answered ${r.code}", r.code)
+            throw RhException("This server answered with an error (${r.code}).", r.code)
         }
         r.header("Mcp-Session-Id")?.let { session = it }
         if (!wantReply) return null
@@ -74,8 +74,8 @@ class McpClient(
                 if (o["id"]?.jsonPrimitive?.intOrNull == want) break
             }
             last
-        } ?: throw RhException("MCP server sent no reply")
-        hit["error"]?.let { throw RhException(it.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "MCP error") }
+        } ?: throw RhException("This server sent no reply.")
+        hit["error"]?.let { throw RhException(it.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "This server gave an error without a reason.") }
         return hit["result"]?.jsonObject
     }
 
@@ -92,7 +92,7 @@ class McpClient(
         init()
         val mine = session
         try { return block() } catch (e: SessionGone) { opening.withLock { if (session == mine) { session = null; ready = false } } }
-        try { init(); return block() } catch (e: SessionGone) { throw RhException("MCP server answered ${e.code}", e.code) }
+        try { init(); return block() } catch (e: SessionGone) { throw RhException("This server answered with an error (${e.code}).", e.code) }
     }
 
     private suspend fun init() = opening.withLock {
