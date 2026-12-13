@@ -17,7 +17,7 @@ private struct Shown {
         else if tools.asking[c.id] != nil || s.state == .checking { (color, line, pulse) = (Ink.amber, "Checking", true) }
         else {
             switch s.state {
-            case .signIn: (color, line) = (Ink.amber, s.detail.isEmpty ? app.connections.hasKey(c) ? "The server does not take this key." : "Sign in to use this server." : s.detail)
+            case .signIn: (color, line) = (Ink.amber, s.detail.isEmpty ? app.connections.hasKey(c) ? "The service does not take this key." : "Sign in to use this service." : s.detail)
             case .fault: (color, line) = (Ink.red, "Cannot connect. \(s.detail)")
             case .partial: (color, line) = (Ink.amber, s.detail)
             case .added where count == nil: (color, line) = (Ink.faint, "Not checked")
@@ -50,13 +50,13 @@ struct ConnectionsView: View {
                         }
                     }
                 }
-                Section { Button("Add a server") { adding = true }.voice(.strong, Ink.redText) } footer: {
-                    foot("A server for tools, also called an MCP server, lets Caboose reach what you keep elsewhere. Every tool asks first until you decide otherwise.")
+                Section { Button("Add a service") { adding = true }.voice(.strong, Ink.redText) } footer: {
+                    foot("A service gives Caboose more tools, such as your notes or research papers. Every tool asks first until you decide otherwise.")
                 }
             }
             .listRowBackground(Ink.surface)
         }
-        .settingsPage("Connections")
+        .settingsPage("Services")
         .navigationDestination(for: Connection.self) { ConnectionView(connection: $0) }
         .navigationDestination(item: $open) { ConnectionView(connection: $0) }
         // A page that is pushed while the sheet still closes comes without its title.
@@ -71,6 +71,7 @@ private struct AddServerView: View {
     enum Stage: Equatable { case form, working(String), ask(Connection), client(Connection, String), failed(String) }
     /// Called with a server that is ready.
     let ready: (Connection) -> Void
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var web
@@ -110,16 +111,16 @@ private struct AddServerView: View {
                     message {
                         HStack(spacing: 10) { Lamp(color: Ink.red, size: 10); Stencil("Not connected", Ink.redText) }
                         Text(why).voice(.body)
-                        Text("The server stays in the list, so you can try it again later.").voice(.small, Ink.soft)
+                        Text("The service stays in the list, so you can try it again later.").voice(.small, Ink.soft)
                         Button("Close") { dismiss() }.buttonStyle(MainButton())
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.ground)
-            .navigationTitle("Add a server").toolbarTitleDisplayMode(.inline)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).grounded()
+            .navigationTitle("Add a service").toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
-                if stage == .form { ToolbarItem(placement: .confirmationAction) { Button("Add", systemImage: "checkmark", action: add).tint(Ink.red).disabled(!fine) } }
+                if stage == .form { ToolbarItem(placement: .confirmationAction) { Button("Add", systemImage: "checkmark", action: add).tint(Ink.button).disabled(!fine) } }
             }
         }
         .interactiveDismissDisabled(busy)
@@ -132,35 +133,38 @@ private struct AddServerView: View {
     private var form: some View {
         Form {
             Group {
+                if !suggested.isEmpty {
+                    Section {
+                        ForEach(suggested, id: \.0) { s in
+                            Button { url = s.1; name = s.0; withKey = false; key = ""; header = ""; add() } label: {
+                                VStack(alignment: .leading, spacing: 2) { Text(s.0).voice(.body); Text(s.2).voice(.small, Ink.faint) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: { head("Suggested") }
+                }
                 Section {
                     HStack {
-                        TextField("Address", text: $url, prompt: Text("https://example.org/mcp").foregroundStyle(Ink.faint)).voice(.mono).accessibilityLabel("Address").keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
+                        TextField("Address", text: $url, prompt: prompt("https://example.org/mcp", "Address", type)).voice(.mono).accessibilityLabel("Address").keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
                         if url.isEmpty { PasteButton(payloadType: String.self) { l in if let t = l.first { Task { @MainActor in url = t.trimmingCharacters(in: .whitespacesAndNewlines) } } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(Ink.text) }
                     }
-                    TextField("Name", text: $name, prompt: Text("Name, if you want another").foregroundStyle(Ink.faint)).voice(.body).accessibilityLabel("Name")
-                } footer: { foot("A server gives Caboose more tools, such as your notes or your calendar. Its website shows the address. It is called MCP there.") }
+                    TextField("Name", text: $name, prompt: prompt("Name, if you want another", "Name", type)).voice(.body).accessibilityLabel("Name")
+                } header: { if !suggested.isEmpty { head("Another one") } } footer: { foot("Its website shows the address. It is called MCP there.") }
                 Section {
                     Toggle(isOn: $withKey.animation()) { Text("It needs a key").voice(.body) }.tint(Ink.green)
                     if withKey {
                         SecureField("Key", text: $key, prompt: Text("Key").foregroundStyle(Ink.faint)).voice(.body).accessibilityLabel("Key")
-                        TextField("Header", text: $header, prompt: Text("Header, usually left empty").foregroundStyle(Ink.faint)).voice(.mono).accessibilityLabel("Header").textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Header", text: $header, prompt: prompt("Header, usually left empty", "Header", type)).voice(.mono).accessibilityLabel("Header").textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
                     if withKey { if let p = problem { Text(p).voice(.small, Ink.redText) } else { foot("The key stays in the Keychain of this iPhone. Leave the header empty, unless the service names one for the key.") } }
                 }
-                Section {
-                    ForEach(Connections.suggested.filter { s in !app.connections.all.contains { $0.url == s.1 } }, id: \.0) { s in
-                        Button { url = s.1; name = s.0; withKey = false; key = ""; header = ""; add() } label: {
-                            VStack(alignment: .leading, spacing: 2) { Text(s.0).voice(.body); Text(s.2).voice(.small, Ink.faint) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } header: { if Connections.suggested.contains(where: { s in !app.connections.all.contains { $0.url == s.1 } }) { head("Suggested") } }
             }
             .listRowBackground(Ink.surface)
         }
         .scrollContentBackground(.hidden)
     }
+    private var suggested: [(String, String, String)] { Connections.suggested.filter { s in !app.connections.all.contains { $0.url == s.1 } } }
     private var problem: String? { withKey ? ServerKey.problem(header, key) : nil }
     private var fine: Bool { Address.whole(url.trimmingCharacters(in: .whitespacesAndNewlines)) && problem == nil }
 
@@ -192,9 +196,10 @@ private struct AddServerView: View {
 private struct ClientFields: View {
     @Binding var client: String
     @Binding var secret: String
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         TextField("Client id", text: $client, prompt: Text("Client id").foregroundStyle(Ink.faint)).voice(.mono).accessibilityLabel("Client id").textInputAutocapitalization(.never).autocorrectionDisabled()
-        SecureField("Client secret", text: $secret, prompt: Text("Client secret, if it has one").foregroundStyle(Ink.faint)).voice(.body).accessibilityLabel("Client secret")
+        SecureField("Client secret", text: $secret, prompt: prompt("Client secret, if it has one", "Secret", type)).voice(.body).accessibilityLabel("Client secret")
     }
 }
 
@@ -225,7 +230,7 @@ private struct ConnectionView: View {
                         VStack(alignment: .leading, spacing: 2) { Text(Address.host(c.url)).voice(.mono); Text(s.line).voice(.small, Ink.soft) }
                     }
                     .accessibilityElement(children: .combine)
-                    Toggle(isOn: Binding { c.on } set: { app.connections.turn(c, on: $0); if $0 { load() } }) { Text("Use this server").voice(.body) }.tint(Ink.green)
+                    Toggle(isOn: Binding { c.on } set: { app.connections.turn(c, on: $0); if $0 { load() } }) { Text("Use this service").voice(.body) }.tint(Ink.green)
                     if c.on {
                         if signIns.needsSignIn(c.id), !app.connections.hasKey(c) {
                             if asked != nil { ClientFields(client: $client, secret: $secret) }
@@ -235,30 +240,28 @@ private struct ConnectionView: View {
                             if signIns.signedIn(c.id) { Button("Sign out") { app.connections.signOut(c) }.voice(.body, Ink.redText) }
                         }
                     }
-                } footer: { if let asked { foot("This server wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. \(asked)") } }
+                } footer: { if let asked { foot("This service wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. \(asked)") } }
 
                 if c.on, let tools {
-                    if tools.isEmpty { Text("This server has no tools.").voice(.body, Ink.soft) } else {
+                    if tools.isEmpty { Text("This service has no tools.").voice(.body, Ink.soft) } else {
                         Section {
-                            Picker(selection: Binding { same(tools) } set: { l in if let l { for t in tools { app.settings.levels[t.name] = l } } }) {
-                                if same(tools) == nil { Text("Mixed").tag(Permission?.none) }
-                                ForEach(Permission.allCases, id: \.self) { Text($0.word).tag(Optional($0)) }
-                            } label: { Text("All tools").voice(.body) }
+                            let now = same(tools)
+                            ChoiceRow("All tools", (now == nil ? [(Permission?.none, "Mixed")] : []) + Permission.allCases.map { ($0, $0.word) }, now) { l in if let l { for t in tools { app.settings.levels[t.name] = l } } }
                         } footer: { foot("Automatic runs without asking. Caboose does not use a tool that is off.") }
                         Section {
-                            if tools.count > 12 { TextField("Search tools", text: $words).voice(.body).autocorrectionDisabled() }
+                            if tools.count > 12 { TextField("Search tools", text: $words, prompt: Text("Search tools").foregroundStyle(Ink.faint)).voice(.body).autocorrectionDisabled() }
                             ForEach(tools.filter { t in words.isEmpty || [ToolWords.title(t.tool), t.tool.name, t.tool.description].contains { $0.localizedCaseInsensitiveContains(words) } }, id: \.name) { ToolRow(name: $0.name, tool: $0.tool) }
                         } header: { head("Tools") }
                     }
                 }
                 Section {
-                    Button("Remove this server") { removing = true }.voice(.body, Ink.redText)
-                        .confirmationDialog("Remove \(c.name)?", isPresented: $removing, titleVisibility: .visible) {
-                            Button("Remove", role: .destructive) {
+                    Button("Remove this service") { removing = true }.voice(.body, Ink.redText)
+                        .choices($removing, "Remove \(c.name)?", note: "Its sign-in or key is deleted from this iPhone.") {
+                            [Choice(label: "Remove", red: true) {
                                 for t in tools ?? [] { app.settings.levels[t.name] = nil }
                                 dismiss(); app.connections.remove(c)
-                            }
-                        } message: { Text("Its sign-in or key is deleted from this iPhone.") }
+                            }]
+                        }
                 }
             }
             .listRowBackground(Ink.surface)
@@ -284,9 +287,7 @@ private struct ToolRow: View {
     let name: String, tool: MCPTool
     @Environment(AppModel.self) private var app
     var body: some View {
-        Picker(selection: Binding { app.settings.levels[name] ?? .ask } set: { app.settings.levels[name] = $0 }) {
-            ForEach(Permission.allCases, id: \.self) { Text($0.word).tag($0) }
-        } label: {
+        ChoiceRow(title: ToolWords.title(tool), all: Permission.allCases.map { ($0, $0.word) }, value: app.settings.levels[name] ?? .ask) { app.settings.levels[name] = $0 } name: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ToolWords.title(tool)).voice(.body)
                 if let first = tool.description.split(whereSeparator: \.isNewline).first { Text(first).voice(.small, Ink.faint).lineLimit(2) }

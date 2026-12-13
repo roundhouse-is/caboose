@@ -44,7 +44,7 @@ struct ReportView: View {
                 }
                 .padding(20)
             }
-            .background(Ink.ground).navigationTitle(Report.label).toolbarTitleDisplayMode(.inline)
+            .grounded().navigationTitle(Report.label).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
         }
     }

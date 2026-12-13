@@ -24,6 +24,8 @@ nonisolated struct ServerError: Told, Equatable {
     var kind: Kind, code = 0, message: String
     /// What the server wrote, also when `message` puts it in plainer words.
     var said = ""
+    /// The field of the request that the server says is wrong or missing.
+    var field = ""
     /// Which limit OpenRouter says was reached, and where it is set.
     var limit: Limit?
     /// Set when a known service said no for a reason of its own.
@@ -54,6 +56,7 @@ nonisolated struct ServerError: Told, Equatable {
     /// The error in an answer, or in a part of one.
     static func refused(_ code: Int, error: JSON) -> ServerError {
         var e = refused(code, words(error))
+        e.field = error["param"]?.text ?? error.items?.first?["loc"]?.items?.last?.text ?? ""
         if let m = error["metadata"], let source = m["limit_source"]?.text { e.limit = Limit(source: source, dollars: m["limit_usd"]?.amount) }
         return e
     }

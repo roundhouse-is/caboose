@@ -61,7 +61,7 @@ struct SetupPage<Content: View, Foot: View>: View {
             VStack(alignment: .leading, spacing: 16) { Display(title, 44).dynamicTypeSize(...DynamicTypeSize.accessibility2); content }
                 .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollDismissesKeyboard(.interactively).background(Ink.ground)
+        .scrollDismissesKeyboard(.interactively).grounded()
         .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { foot }.padding(.horizontal, 24).padding(.vertical, 10).frame(maxWidth: .infinity).background(Ink.ground) }
         .toolbarTitleDisplayMode(.inline)
     }
@@ -88,7 +88,7 @@ private struct ChoiceCard: View {
                 // With the largest text its place is needed for the words.
                 if !size.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 14).card(tag.isEmpty ? Ink.line : Ink.red).contentShape(.rect)
+            .padding(.horizontal, 16).padding(.vertical, 14).card(tag.isEmpty ? Ink.edge : Ink.red).contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
@@ -99,20 +99,26 @@ private struct ChooseView: View {
     let go: (PowerPage) -> Void
     @Environment(AppModel.self) private var app
     var body: some View {
-        SetupPage(title: "How do you want to power Caboose?") {
-            Text(change ? "Caboose uses one server at a time. The one you have stays until the new one works." : "The models that answer you run somewhere else. You can change this later.").voice(.body, Ink.soft)
-            // After a sign-out the server is still known and only needs its key.
-            if !change, !app.settings.lastURL.isEmpty { ChoiceCard(title: "Go on with \(Service.at(app.settings.lastURL)?.name ?? Address.host(app.settings.lastURL))", line: "Enter its key again.") { go(.again(app.settings.lastURL)) } }
-            ChoiceCard(title: "Roundhouse", line: "Your own computers, joined into one private AI service that you run yourself.", tag: "Recommended") { go(.roundhouse) }
-            ChoiceCard(title: "My own computer", line: "With Lemonade, Ollama, LM Studio or another program.") { go(.home) }
-            ChoiceCard(title: "Sign in with OpenRouter", line: "Many models with one account. You pay for what you use, up to a limit you set.") { go(.openRouter) }
-            ChoiceCard(title: "Use another AI plan", line: "Mammouth, Mistral, Gemini and others.") { go(.plans) }
+        // In Settings a person has a server already, so only the first run asks whether there is one.
+        SetupPage(title: change ? "How do you want to power Caboose?" : "Do you have an AI server?") {
+            Text(change ? "Caboose uses one server at a time. The one you have stays until the new one works." : "It runs the models that answer you. You can change this later.").voice(.body, Ink.soft)
+            if change {
+                roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); plans("Use another AI plan")
+            } else {
+                // After a sign-out the server is still known and only needs its key.
+                if !app.settings.lastURL.isEmpty { ChoiceCard(title: "Go on with \(Service.at(app.settings.lastURL)?.name ?? Address.host(app.settings.lastURL))", line: "Enter its key again.") { go(.again(app.settings.lastURL)) } }
+                openRouter("No, or I am not sure", "Use OpenRouter on the internet. "); roundhouse("Yes, Roundhouse"); home("Yes, on my computer"); plans("I have an AI plan already")
+            }
             Pair {
                 if !change { Button("See an example") { go(.example) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity) }
                 Button("Type an address") { go(.address) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity)
             }
         }
     }
+    private func roundhouse(_ title: String) -> some View { ChoiceCard(title: title, line: "Your own computers, joined into one private AI service that you run yourself.", tag: "Recommended") { go(.roundhouse) } }
+    private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama, LM Studio or another program.") { go(.home) } }
+    private func openRouter(_ title: String, _ first: String) -> some View { ChoiceCard(title: title, line: first + "Many models with one account. You pay for what you use, up to a limit you set.") { go(.openRouter) } }
+    private func plans(_ title: String) -> some View { ChoiceCard(title: title, line: "Mammouth, Mistral, Gemini and others.") { go(.plans) } }
 }
 
 /// Short statements under a heading.
@@ -158,7 +164,7 @@ struct PasteWords: View {
     let take: (String) -> Void
     var body: some View {
         PasteButton(payloadType: String.self) { all in let t = all.joined(separator: " "); Task { @MainActor in take(t) } }
-            .buttonBorderShape(.capsule).controlSize(.large).tint(Ink.red)
+            .buttonBorderShape(.capsule).controlSize(.large).tint(Ink.button)
     }
 }
 
@@ -230,8 +236,9 @@ struct KeyField: View {
     let hint: String, label: String
     let go: () -> Void
     @FocusState private var on: Bool
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        SecureField("", text: $text, prompt: Text(hint).foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(go).focused($on).entry(on).accessibilityLabel(label)
+        SecureField("", text: $text, prompt: prompt(hint, label == "Key" ? "Key" : "Code", type)).submitLabel(.go).onSubmit(go).focused($on).entry(on).accessibilityLabel(label)
     }
 }
 
@@ -254,6 +261,7 @@ private struct PlanKeyView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var open
     @State private var agreed = false
+    @Environment(\.dynamicTypeSize) private var type
     @State private var key = ""
     @State private var found: Checked?
     @State private var busy = false
@@ -275,7 +283,7 @@ private struct PlanKeyView: View {
                 Facts(title: "What leaves the iPhone", lines: plan.data + ["Your saved chats, your memory and the key stay on this iPhone."])
             }
         } foot: {
-            if !agreed { Button(plan.page != nil ? "Agree and open \(plan.site)" : "Agree and go on") { agreed = true; if let p = plan.page { open(p) } }.buttonStyle(MainButton()) }
+            if !agreed { Button(plan.page != nil ? "Agree and open \(type.isAccessibilitySize ? service.name : plan.site)" : "Agree and go on") { agreed = true; if let p = plan.page { open(p) } }.buttonStyle(MainButton()) }
             else if list != nil { Button("Continue", action: keep).buttonStyle(MainButton()).disabled(asks && chat.isEmpty) }
         }
         .onChange(of: key) { if !key.isEmpty { found = nil; note = nil } }
@@ -325,16 +333,18 @@ private struct PlanKeyView: View {
 struct ModelMenu: View {
     let list: ModelList
     @Binding var picked: String
+    @State private var open = false
     var body: some View {
         if list.models(for: .chat).count > 1 { menu }
     }
     private var menu: some View {
         VStack(alignment: .leading, spacing: 6) {
             Stencil("Chat model", Ink.soft)
-            Menu { Picker("Chat model", selection: $picked) { ForEach(list.models(for: .chat)) { Text($0.id).tag($0.id) } } } label: {
+            Button { open = true } label: {
                 HStack { Text(picked.isEmpty ? "Pick a model" : picked).voice(.mono, picked.isEmpty ? Ink.faint : Ink.text); Spacer(); Image(systemName: "chevron.up.chevron.down").foregroundStyle(Ink.faint) }
-                    .padding(.horizontal, 16).frame(minHeight: 50).card()
+                    .padding(.horizontal, 16).frame(minHeight: 50).card(Ink.edge).contentShape(.rect)
             }
+            .buttonStyle(.plain).choices($open, "Chat model") { list.models(for: .chat).map { m in Choice(label: m.id, on: m.id == picked) { picked = m.id } } }
         }
     }
 }

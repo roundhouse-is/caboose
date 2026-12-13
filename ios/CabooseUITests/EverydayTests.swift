@@ -5,7 +5,7 @@ final class EverydayTests: ScreenTest {
     func testAPhotoIsPickedSentAndShown() {
         server.add(.words("That is a waterfall."))
         open()
-        app.buttons["Attach a photo"].tap()
+        turnOn("Photo")
         // The picker is a program of its own and gives its photos no name that stays the same.
         sleep(3)
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
@@ -13,10 +13,10 @@ final class EverydayTests: ScreenTest {
         app.buttons["Send"].tap()
         seen("That is a waterfall.")
         XCTAssert(app.navigationBars.staticTexts["Photo"].exists)
-        XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in this image?"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
+        XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in this image?\n\n[Background"#) && server.chats[0].body.contains(#""},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
     }
 
-    /// The way back to the end stands beside the chips, so it covers nothing of a wide table.
+    /// The way back to the end stands over the box, so it covers nothing of a wide table.
     func testTheWayToTheEndCoversNothing() {
         let rows = (1...30).map { "| Platform \($0) | 08:15 | Harbour and Old Town | three minutes late | Change at the junction |" }.joined(separator: "\n")
         server.add(.words("Trains.\n\n| Platform | Leaves | Goes to | State | Note |\n|---|---|---|---|---|\n\(rows)\n\nThat is all."))
@@ -28,9 +28,55 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(end.exists)
         app.swipeDown()
         XCTAssert(end.waitForExistence(timeout: 5))
-        XCTAssertEqual(end.frame.midY, app.switches["Auto mode"].frame.midY, accuracy: 6)
+        let box = app.buttons["Add to your message"]
+        XCTAssert(end.frame.maxY <= box.frame.minY)
         end.tap()
         XCTAssert(end.waitForNonExistence(timeout: 5))
+    }
+
+    /// Nothing stands over the box until it is turned on behind the plus, and a tap turns it off again.
+    func testOnlyWhatIsOnStandsOverTheBox() {
+        for size in ["L", "AccessibilityXXXL"] {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+            open()
+            let lit = [("Search the web", app.buttons["Search the web"]), ("Read answers aloud", app.switches["Read answers aloud"]), ("Auto mode", app.switches["Auto mode"])]
+            for (name, chip) in lit {
+                XCTAssertFalse(chip.exists)
+                turnOn(name)
+                XCTAssert(chip.waitForExistence(timeout: 5) && app.windows.firstMatch.frame.contains(chip.frame), "no chip is cut")
+                chip.tap()
+                XCTAssert(chip.waitForNonExistence(timeout: 5))
+            }
+        }
+    }
+
+    func testAnAnswerIsReadAloudByItself() {
+        server.add(.words("They are brass."))
+        open()
+        turnOn("Read answers aloud")
+        say("Which lamps?"); seen("They are brass.")
+        let read = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in server!.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) == ["They are brass."] }, object: nil)
+        wait(for: [read], timeout: 10)
+    }
+
+    /// The field grows with the text, stays over the keyboard and can be emptied with a tap.
+    func testAChatIsFoundByItsWords() {
+        server.add(.words("They are brass."), .words("At nine."))
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        open()
+        say("Which lamps?"); seen("They are brass.")
+        app.buttons["New chat"].tap()
+        say("When does it open?"); seen("At nine.")
+        app.navigationBars.buttons.firstMatch.tap()
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats'")).firstMatch
+        XCTAssert(field.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(field.frame.height, 30, "the words grow with the text")
+        field.tap(); field.typeText("brass")
+        XCTAssert(app.staticTexts["Which lamps?"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["When does it open?"].waitForNonExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        app.buttons["Clear"].tap()
+        seen("When does it open?")
     }
 
     func testAnAnswerIsReadAloud() {
@@ -101,7 +147,7 @@ final class EverydayTests: ScreenTest {
         app.buttons["BackButton"].firstMatch.tap()
         app.buttons["Done"].tap()
         app.buttons["New chat"].tap()
-        app.buttons["Search"].tap()
+        turnOn("Search the web")
         say("Which lamps?")
         seen("They are brass.")
         XCTAssert(server.chats[1].body.contains("Brass lamps"), "Search mode searches although the model did not")

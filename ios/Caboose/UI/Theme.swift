@@ -2,17 +2,25 @@ import CoreText
 import SwiftUI
 import UIKit
 
-/// Coal and paper. The values are those of design/tokens.json, with the light text and lamp tones the Android app uses for contrast.
+/// Coal and paper, with the values of design/tokens.json. Text has 4.5 to 1 on every ground of the app, and what marks something to tap 3 to 1.
+/// With Increase Contrast text has 7 to 1, and every line can be seen. `InkTests` measures all of it.
 /// Not bound to the main actor: SwiftUI asks for a colour on its own render thread too.
 nonisolated enum Ink {
-    static let ground = pair(0x141412, 0xF6F3EA), surface = pair(0x1C1C19, 0xFFFBF2), raised = pair(0x272723, 0xECE8DB), line = pair(0x36362F, 0xDEDACB)
-    static let text = pair(0xF6F3EA, 0x141412), soft = pair(0xB9B7A9, 0x57574E), faint = pair(0x8B8B7F, 0x6B6B60)
-    static let red = pair(0xE23A22, 0xE23A22), redText = pair(0xFF5A42, 0xC42D17), onRed = pair(0xFFFBF2, 0xFFFBF2)
-    static let amber = pair(0xF5B21B, 0xF5B21B), amberText = pair(0xF5B21B, 0x8A5A00), green = pair(0x3DBE7F, 0x17724A)
+    static let ground = pair(0x141412, 0xF6F3EA), surface = pair(0x1C1C19, 0xFFFBF2), raised = pair(0x272723, 0xECE8DB), line = pair(0x36362F, 0xDEDACB, 0x8B8B7F, 0x7A7A6E)
+    /// Round what can be tapped: a button, a chip, a field. `line` only divides.
+    static let edge = pair(0x7C7C71, 0x7F7F73, 0x9A9A8D, 0x5F5F55)
+    static let text = pair(0xF6F3EA, 0x141412), soft = pair(0xB9B7A9, 0x57574E, 0xD6D3C4, 0x3A3A33), faint = pair(0x9C9C90, 0x606056, 0xB9B7A9, 0x45453D)
+    /// `red` is the colour of the mark and of lamps. What carries words or a sign is filled with `button`.
+    static let red = pair(0xE23A22, 0xE23A22), button = pair(0xD6341D, 0xD6341D, 0x9A2010, 0x9A2010), redText = pair(0xFF6A54, 0xB82914, 0xFF9583, 0x8A1C0A), onRed = pair(0xFFFBF2, 0xFFFBF2)
+    static let amber = pair(0xF5B21B, 0xA66C00), amberFill = pair(0x382D13, 0xF6E9C9), amberText = pair(0xF5B21B, 0x805300, 0xF5B21B, 0x583900), green = pair(0x3DBE7F, 0x166E47, 0x5FD69A, 0x0D4A2E), greenFill = pair(0x1A2C21, 0xD7E1D4)
     static let coal = pair(0x0C0C0A, 0x0C0C0A)
 
-    private static func pair(_ dark: UInt32, _ light: UInt32) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? tone(dark) : tone(light) })
+    /// The last two are for Increase Contrast.
+    private static func pair(_ dark: UInt32, _ light: UInt32, _ darkMore: UInt32? = nil, _ lightMore: UInt32? = nil) -> Color {
+        Color(UIColor { t in
+            let more = t.accessibilityContrast == .high
+            return t.userInterfaceStyle == .dark ? tone(more ? darkMore ?? dark : dark) : tone(more ? lightMore ?? light : light)
+        })
     }
     private static func tone(_ v: UInt32) -> UIColor {
         UIColor(red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255, alpha: 1)
@@ -79,6 +87,17 @@ extension View {
         background(fill, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 2) }
     }
 }
+
+extension View {
+    /// A screen on paper or coal whose bars are just as solid, down to what is behind the keyboard. Nothing that scrolls shows through behind a title.
+    func grounded() -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { Ink.ground.ignoresSafeArea(.all, edges: .bottom) } }
+            .background(Ink.ground).toolbarBackground(Ink.ground, for: .navigationBar, .bottomBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
+    }
+}
+
+/// What stands in an empty field. The system makes it smaller until it fits into one line, so in large text it is a shorter word.
+func prompt(_ long: String, _ short: String, _ type: DynamicTypeSize) -> Text { Text(type.isAccessibilitySize ? short : long).foregroundStyle(Ink.faint) }
 
 /// Screen titles: condensed, heavy, in capitals. VoiceOver reads the words as they were written.
 struct Display: View {

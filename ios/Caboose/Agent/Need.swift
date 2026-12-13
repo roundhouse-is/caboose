@@ -1,0 +1,92 @@
+import Foundation
+
+/// What a message can ask for that only a tool gives. The first that holds is taken. The questions, the limits and the words are those of `Wish` on
+/// Android, measured there and held to the same sentences, see docs/design/no-modes.md.
+nonisolated enum Need: String, CaseIterable, Sendable {
+    case picture, search
+
+    var tool: String { switch self { case .picture: "image_generate"; case .search: "web_search" } }
+    /// From here on the answer of the decision model is yes.
+    var limit: Double { switch self { case .picture: 0.6; case .search: 0.5 } }
+    var question: Question {
+        let words = switch self {
+        case .picture: "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."
+        case .search: "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores, opening hours or the weather? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."
+        }
+        return Question(name: rawValue, words: words)
+    }
+    /// From the start of the turn. Later than this the answer is shown as it comes.
+    static let seconds = 1.5
+
+    /// What a question can wish for: only what the chat has a tool for. What a photo shows is not on the web, and the iPhone cannot change a
+    /// picture, so nothing is drawn by the app where the words may be about one that is there.
+    static func able(_ tools: [Tool], photo: Bool, pictures: Bool) -> [Need] {
+        photo ? [] : allCases.filter { w in tools.contains { $0.name == w.tool } && !(w == .picture && pictures) }
+    }
+    /// What the decision model reads. It sees the words of the message only, so it is told what else the chat has.
+    static func state(_ text: String, photos: Bool, drawn: Bool) -> JSON {
+        .object([.init("message", .string(String(text.prefix(1_500))))] + (photos ? [.init("the chat has a photo", .bool(true))] : []) + (drawn ? [.init("the chat has a picture", .bool(true))] : []))
+    }
+    static func of(_ text: String, _ which: [Need], _ said: Scored) -> Need? {
+        if case .of = said { return which.first { (said.chance($0.rawValue) ?? 0) >= $0.limit } }
+        return which.first { $0.stated(in: text) }
+    }
+
+    // MARK: Words
+
+    /// The last fallback, when no decision model answers: the person says it in so many words. Nothing is read into a question.
+    private func stated(in text: String) -> Bool {
+        func has(_ r: NSRegularExpression) -> Bool { r.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+        return switch self {
+        case .picture: Self.pictures.contains(where: has) && !has(Self.figures)
+        case .search: Self.searches.contains(where: has)
+        }
+    }
+    private static func read(_ s: String) -> NSRegularExpression { try! NSRegularExpression(pattern: s, options: .caseInsensitive) }
+
+    private static let searches = [
+        #"(search|check|browse|look( it| this| that| them)? up (on|in)|look (on|in)) (the )?(web|internet|net)\b"#, #"\b(search|look|check|find)\b.{0,60}\bonline\b"#, #"\b(google|duckduckgo) (it|this|that|for)\b"#, #"\bweb search\b"#,
+        #"\b(such|suche|sucht|schau|schaue|guck|finde?)\b.{0,60}\b(im (internet|netz|web)|online)\b"#, #"\b(googel|googele|google) (mal|nach|das|bitte)\b"#,
+        #"\b(cherche|cherchez|recherche|regarde|trouve)\b.{0,60}\b(sur (internet|le web|le net)|en ligne)(?!\p{L})"#,
+        #"\b(busca|buscar|búscalo|mira|consulta)(?!\p{L}).{0,60}\b(en (internet|la web|línea)|en la red)(?!\p{L})"#,
+        #"\b(procura|procure|pesquisa|pesquise|busque|veja)\b.{0,60}\b(na (internet|web|net)|online)\b"#, #"\b(cerca|cercami|guarda|controlla)\b.{0,60}\b(su internet|sul web|in rete|online)\b"#,
+        #"\b(zoek|kijk)\b.{0,60}\b(op (internet|het web)|online)\b"#, #"\b(sök|søk|søg|leta|etsi|hae)(?!\p{L}).{0,60}(nätet|nettet|internet|netistä|verkosta|online)"#,
+        #"(poszukaj|wyszukaj|sprawdź|znajdź).{0,60}(w internecie|w sieci|online)"#, #"(vyhledej|najdi|podívej se).{0,60}(na internetu|na webu|online)"#,
+        #"(найди|поищи|посмотри|загугли|знайди|пошукай).{0,60}(в интернете|в сети|онлайн|в інтернеті)"#, #"([iİ]nternette|web'?de|online).{0,60}(ara|bak|araştır)"#,
+        #"(ネット|ウェブ|web|インターネット|オンライン)で.{0,30}(検索|調べ|探)"#, #"(上网|在网上|网上|上網|網上).{0,30}(搜|查|找)"#, #"(인터넷|웹|온라인)(에서|으로)?.{0,30}(검색|찾아|알아)"#,
+        #"(ابحث|بحث|دور).{0,60}(الإنترنت|الانترنت|الويب|النت)"#, #"(इंटरनेट|वेब|ऑनलाइन) (पर|में).{0,60}(खोज|ढूंढ|ढूँढ|देख|सर्च)"#,
+    ].map(read)
+    /// An order, so it stands at the start.
+    private static let ask = #"^\W*(hey |hi |ok |now |please |can you |could you |would you |will you |i want you to |i'd like you to )*"#
+    private static let pictures = [
+        ask + #"(draw|paint|sketch|illustrate)\b"#, ask + #"(make|create|generate|design|render|give|show)\b.{0,30}\b(picture|image|drawing|painting|illustration|photo|logo|wallpaper|sketch)\b(?! (of my|book|from (the|my)))"#,
+        #"^\W*(bitte |kannst du |könntest du )*(zeichne?|male?)\b"#, #"^\W*(bitte |kannst du |könntest du )*(erstelle?|mach|mache|erzeuge?|generiere?)\b.{0,30}\b(bild|zeichnung|logo|foto)\b"#,
+        #"^\W*(dessine|peins)(?!\p{L})"#, #"^\W*(crée|fais|génère)(?!\p{L}).{0,30}\b(image|dessin|logo|photo)\b"#, #"^\W*(dibuja|dibújame|pinta|píntame)(?!\p{L})"#, #"^\W*(crea|haz|genera|hazme)\b.{0,30}\b(imagen|dibujo|logo|foto)\b"#,
+        #"^\W*(desenha|desenhe|pinta|pinte)\b"#, #"^\W*(cria|crie|faz|faça|gera|gere)(?!\p{L}).{0,30}\b(imagem|desenho|logo|foto)\b"#, #"^\W*(disegna|disegnami|dipingi)\b"#, #"^\W*(crea|genera|fai|fammi)\b.{0,30}\b(immagine|disegno|logo|foto)\b"#,
+        #"^\W*(teken|schilder)\b"#, #"^\W*(rita|måla|tegn|mal|piirrä)(?!\p{L})"#, #"^\W*(narysuj|namaluj)(?!\p{L})"#, #"^\W*(nakresli|namaluj)(?!\p{L})"#, #"^\W*(нарисуй|намалюй)(?!\p{L})"#, #"(resim|resmi|resmini) (çiz|yap|oluştur)"#,
+        #"(絵|イラスト|画像|ロゴ).{0,6}(描いて|作って|生成)"#, #"(画一|画个|画幅|畫一|畫個|生成.{0,12}(图|圖))"#, #"(그림|이미지|로고).{0,8}(그려|만들어)"#, #"^\W*(ارسم|ارسمي)"#, #"(चित्र|तस्वीर).{0,8}(बनाओ|बनाइए|बना दो)"#,
+    ].map(read)
+    /// A figure is shown from its numbers, and some pictures are a way of speaking.
+    private static let figures = read(#"\b(in words|chart|graph|plot|table|diagram|conclusions?|line between|diagramm|tabelle|graphique|tableau|gráfico|gráfica|tabla|tabela|grafico|tabella|grafiek|tabel)\b"#)
+}
+
+/// One turn that may owe the person a tool call. While one is owed nothing is shown, since an answer without it would look like one with it.
+final class FirstTool {
+    private var wish: Need?, asked: Task<Need?, Never>?
+    private let found: (Need) -> Void
+    /// The arguments of a call that the model left out.
+    let arguments: (Need) async -> JSON
+
+    /// `asked` runs beside the first round and is known before the first word is shown. `found` hears a wish that nobody picked.
+    init(picked: Need?, asked: Task<Need?, Never>? = nil, found: @escaping (Need) -> Void = { _ in }, arguments: @escaping (Need) async -> JSON) {
+        wish = picked; self.asked = asked; self.found = found; self.arguments = arguments
+    }
+
+    /// Whether `text` of the answer has to wait.
+    func holds(_ text: String) async -> Bool {
+        if let a = asked, !text.isBlank { asked = nil; wish = await withTaskCancellationHandler { await a.value } onCancel: { a.cancel() }; if let wish { found(wish) } }
+        return wish != nil
+    }
+    /// At the end of a round: the wish for which text was held back. The model has had its chance, so nothing is held from here on.
+    func release() -> Need? { asked = nil; defer { wish = nil }; return wish }
+}

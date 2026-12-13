@@ -146,8 +146,10 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
     /// The program behind a server that lists no models yet.
     func program() async -> HomeProgram? { await HomeReader.empty { await page($0, $1) } }
-    /// The models a program has loaded and the window of each, or nil when it does not say.
-    func running(_ p: HomeProgram) async -> [String: Int]? { await page(HomeReader.status(p), nil).flatMap(HomeReader.loaded) }
+    /// The models a program has loaded and the window of each, or nil when it does not say. Throws when no answer comes within `seconds`.
+    func running(_ p: HomeProgram, within seconds: TimeInterval) async throws -> [String: Int]? {
+        do { return HomeReader.loaded(String(decoding: try await send(request(HomeReader.status(p), timeout: seconds)).0, as: UTF8.self)) } catch let e as ServerError where e.kind == .refused { return nil }
+    }
     /// Loads a model. It is sent only as a part of a message, because it can take minutes and all the memory of the computer.
     func start(_ p: HomeProgram, _ model: String) async throws {
         let (path, body) = HomeReader.load(p, model)
@@ -188,17 +190,11 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// A short answer to a side question, or nil when none came within `seconds`.
     func ask(_ model: String, _ system: String, _ text: String, session: String, seconds: Double) async -> String? {
         let ask = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: 1_024)
-        return await withTaskGroup(of: String?.self) { g in
-            g.addTask {
-                var said = ""
-                do { for try await e in chat(ask) { said.collect(e) } } catch { return nil }
-                return said
-            }
-            g.addTask { try? await Task.sleep(for: .seconds(seconds)); return nil }
-            let first = await g.next() ?? nil
-            g.cancelAll()
-            return first
-        }
+        return await first(within: .seconds(seconds)) { () -> String? in
+            var said = ""
+            do { for try await e in chat(ask) { said.collect(e) } } catch { return nil }
+            return said
+        } ?? nil
     }
 
     func voices() async -> [String] {
@@ -263,7 +259,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     // MARK: Pictures and speech
 
-    private func post(_ path: String, _ body: JSON, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
+    func post(_ path: String, _ body: JSON, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
         var r = try request(path, timeout: timeout)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")

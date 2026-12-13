@@ -8,6 +8,8 @@ nonisolated struct Settings: Codable, Equatable {
     var voice = ""
     var instructions = ""
     var autoMode = false
+    /// Reads each answer when it is there.
+    var readAnswers = false
     var levels: [String: Permission] = [:]
     var look = Look.system
     var calendarsOff: Set<String> = []
@@ -24,6 +26,7 @@ nonisolated struct Settings: Codable, Equatable {
         func read<T: Decodable>(_ key: CodingKeys, _ other: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? other }
         url = read(.url, usual.url); models = read(.models, usual.models); voice = read(.voice, usual.voice); instructions = read(.instructions, usual.instructions)
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
+        readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         lastURL = read(.lastURL, usual.lastURL)
     }
@@ -57,7 +60,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")
         list = saved?.url == settings.url ? saved : nil
-        blind = load("blind") ?? [:]
+        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []
         if ready { key = Keychain.read(settings.url) ?? "" }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
@@ -90,6 +93,14 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private var plain: [String: Int] = [:]
     func plain(_ model: String) -> Bool { plain[sight(model), default: 0] >= 2 }
     func refusedCalls(_ model: String, _ code: Int) { plain[sight(model), default: 0] += code == 500 ? 1 : 2 }
+    /// Servers that list a decision model and do not have the API, until the app starts again.
+    @ObservationIgnored private var undecided: Set<String> = []
+    func decide(_ questions: [Question], _ state: JSON, seconds: Double) async -> Scored {
+        guard let model = list?.decider, !undecided.contains(sight(model)) else { return .missing }
+        let place = sight(model), said = await server.decide(questions, state, model: model, seconds: seconds)
+        if said == .missing { undecided.insert(place) }
+        return said
+    }
     var budget: Budget { budget(of: model(.chat)) }
     func budget(of chat: String) -> Budget { .of(window: list?.models.first { $0.id == chat }?.window ?? 0) }
 
@@ -127,9 +138,20 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let there = allVoices
         if there.contains(settings.voice) { return settings.voice }
         if let first = there.first { return first }
-        // A service with many makers of voices has no name that all of them know.
-        if service != nil { return "" }
-        return settings.voice.isEmpty ? "alloy" : settings.voice
+        // Nobody has said which names there are, and a made-up one would be refused. Without a name the server speaks with its own voice. One
+        // that was chosen here stays. A service has many makers of voices, so there it may belong to another model.
+        return service == nil || wantsVoice ? settings.voice : ""
+    }
+    /// The speech models that refused a request without the name of a voice, so a person has to give one.
+    private var nameless: Set<String> = [] { didSet { save(nameless, "nameless") } }
+    var wantsVoice: Bool { nameless.contains(sight(model(.speak))) }
+    /// `voice` as it was when the reading began.
+    func speak(_ text: String, voice: String) async throws -> (pcm: Data, rate: Double) {
+        let model = model(.speak), at = sight(model)
+        do { return try await server.speech(text, model: model, voice: voice) } catch let e as ServerError where voice.isEmpty && Speech.lacksVoice(e, text) {
+            nameless.insert(at)
+            throw Speech.unnamed
+        }
     }
 
     /// `chatModel` is nil when the usual one, or the one chosen here before, will do.
@@ -138,7 +160,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         if settings.url != url, ready { Keychain.remove(settings.url) }
         self.key = key
         var s = settings
-        if (s.url.isEmpty ? s.lastURL : s.url) != url { s.models = [:] }
+        if (s.url.isEmpty ? s.lastURL : s.url) != url { s.models = [:]; s.voice = "" }
         s.url = url; s.lastURL = ""
         if let chatModel { s.models[Job.chat.rawValue] = chatModel == Service.at(url)?.usualChat ?? Job.chat.usual && list?.models(for: .chat).contains { $0.id == chatModel } != false ? nil : chatModel }
         settings = s
@@ -188,19 +210,28 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var showsTight: Bool { tight != nil && tightKey != tightSeen && tightKey != defaults.string(forKey: "tight") }
     func closeTight() { tightSeen = tightKey; defaults.set(tightKey, forKey: "tight") }
 
+    /// How many seconds the computer has to answer a short question.
+    @ObservationIgnored var patience: TimeInterval = 5
+    /// What is said while nothing comes from the server.
+    var notAnswering: String { list?.program == nil ? ServerError.unreachable.message : HomeWords.away }
+    func told(_ e: Error, _ unknown: String) -> String { (e as? ServerError) == .unreachable ? notAnswering : e.told(unknown) }
+
     /// A program on one's own computer loads a model when it is needed, and only then decides how long a chat may be. So the model a message
     /// is about to use is loaded first, and the turn is planned with the window it got. `say` hears what is being waited for. A server of any
     /// other kind is not asked anything.
     func startModel(_ model: String, _ say: (String?) -> Void) async throws {
         guard let p = list?.program, list?.url == settings.url else { return }
         let at = settings.url, server = server
-        // It did not say. The message itself will find out what is wrong.
-        guard var now = await server.running(p) else { return }
+        // A computer that sleeps must not look like a slow one, and a request to a model may take minutes. So this short question goes first.
+        // When the program does not say, the message itself will find out what is wrong.
+        let said: [String: Int]?
+        do { said = try await server.running(p, within: patience) } catch { if error is ServerError, at == settings.url { link = .down }; throw error }
+        guard var now = said else { return }
         if now[model] == nil {
             say(HomeWords.starting)
             defer { say(nil) }
             try await server.start(p, model)
-            guard let then = await server.running(p) else { return }
+            guard let then = (try? await server.running(p, within: 10)) ?? nil else { return }
             now = then
         }
         guard at == settings.url, let new = list?.running(now), new != list else { return }
@@ -212,10 +243,19 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return OllamaChat(server: server, window: m.window)
     }
 
-    func refresh() async {
-        guard ready, link != .checking else { return }
+    @ObservationIgnored private var looking: Task<Void, Never>?
+    /// Asks the server whether it is there and what it has. `quiet` leaves what is said about one that is away until it answers.
+    func refresh(quiet: Bool = false) async {
+        guard ready else { return }
+        if let looking { return await looking.value }
+        if !quiet || link != .down { link = .checking }
+        let look = Task { await look() }
+        looking = look
+        await look.value
+        looking = nil
+    }
+    private func look() async {
         let at = settings.url
-        link = .checking
         let found = await server.look()
         guard at == settings.url else { return }
         switch found {

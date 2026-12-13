@@ -46,6 +46,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var list = StandIn.models
     private var own: [String: @Sendable (Request) -> Reply] = [:]
     private var held: [String: [@Sendable () -> Void]] = [:]
+    private var away = false
     var url: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
     var requests: [Request] { lock.withLock { kept } }
@@ -56,7 +57,7 @@ nonisolated final class StandIn: @unchecked Sendable {
         listener = try NWListener(using: .tcp, on: .any)
         let ready = DispatchSemaphore(value: 0)
         listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
-        listener.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: queue); read(c, Data()) }
+        listener.newConnectionHandler = { [weak self] c in guard let self, !lock.withLock({ away }) else { return c.cancel() }; c.start(queue: queue); read(c, Data()) }
         listener.start(queue: queue)
         guard ready.wait(timeout: .now() + 5) == .success else { throw CocoaError(.fileReadUnknown) }
     }
@@ -64,6 +65,9 @@ nonisolated final class StandIn: @unchecked Sendable {
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
     /// Answers a path, without its query, in a way of the test's own.
     func on(_ path: String, _ answer: @escaping @Sendable (Request) -> Reply) { lock.withLock { own[path] = answer } }
+
+    /// From now on every connection is turned away, as by a computer that is off.
+    func sleep(_ now: Bool) { lock.withLock { away = now } }
 
     /// Keeps requests to a path waiting, so that a test can look at what the app shows in the meantime.
     func hold(_ path: String) { lock.withLock { held[path] = [] } }

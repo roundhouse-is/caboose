@@ -53,6 +53,8 @@ extension ChatModel: Hashable {
         if c.temporary { c.close() } else if c.busy { running.append(c) }
     }
     func new() { path = [ChatModel(app)] }
+    /// After a start the app comes back to the chat that still has something to send.
+    func start() { if let c = app.store.waits()?.chat { open(c) } else { new() } }
     func open(_ chat: Chat) { path = [running.first { $0.chat?.id == chat.id && $0.busy } ?? ChatModel(app, chat: chat)] }
 
     /// False when there is no such chat any more.
@@ -123,7 +125,7 @@ struct RootView: View {
                 NavigationStack(path: $router.path) {
                     ChatsView().navigationDestination(for: ChatModel.self) { ChatScreen(chat: $0).id($0.id) }
                 }
-                .onAppear { if router.path.isEmpty { router.new() }; router.receive() }
+                .onAppear { if router.path.isEmpty { router.start() }; router.receive() }
             } else { SetupView() }
         }
         .task {
@@ -133,9 +135,10 @@ struct RootView: View {
             await app.refresh()
             await app.store.cleanSteps()
         }
+        .modifier(NetworkWatch())
         .onChange(of: phase) { _, now in
             if now == .active { router.receive() }
-            if now == .active, app.link != .unknown { Task { await app.refresh() } }
+            if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.finishDelete() }
         }
     }

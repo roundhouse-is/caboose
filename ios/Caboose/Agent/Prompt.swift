@@ -102,20 +102,19 @@ nonisolated enum Prompt {
         .obj(("role", .string("tool")), ("tool_call_id", .string(id)), ("content", .string(text)))
     }
 
-    private static let clock = try! NSRegularExpression(
-        pattern: #"\b(today|tonight|tomorrow|yesterday|now|current|currently|time|date|day|week|weekend|morning|evening|remind|alarm|timer|schedule|deadline|later|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+ ?(am|pm|min|sec|hour))\b"#,
-        options: .caseInsensitive)
-
-    /// The volatile part of one message: the time when the message is about time, and up to three memories it mentions.
+    /// The volatile part of one message: the time, and up to three memories it mentions. Every message has the time: "the next train" needs it
+    /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
+    /// of a date wrong.
     static func tail(_ text: String, system: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
-        var parts: [String] = []
-        if clock.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
-            parts.append("Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(zone.identifier == "GMT" ? "Z" : zone.identifier)")
-        }
+        let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
+        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(place). Next days: \(days)."]
         let said = words(text)
         let hits = memories.filter { !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(3)
         if !hits.isEmpty { parts.append("Also known: " + hits.map { String($0.prefix(160)) }.joined(separator: "; ")) }
-        return parts.isEmpty ? "" : "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
+        return "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
     }
 
     /// Adds `tail` to the text of a user message and leaves the rest of it alone.

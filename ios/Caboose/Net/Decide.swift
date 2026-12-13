@@ -1,0 +1,56 @@
+import Foundation
+
+/// What the decision API said to one or more yes-or-no questions.
+nonisolated enum Scored: Sendable, Equatable {
+    case of(JSON)
+    /// No decision model, or the server does not have the API.
+    case missing
+    /// Late, busy or broken. It says nothing about the API.
+    case silent
+
+    /// The chance, 0 to 1, that the answer to a question is yes. Nil when it got no readable answer.
+    func chance(_ question: String) -> Double? {
+        guard case .of(let answers) = self, let p = answers[question]?["noul"]?.double, (0...1).contains(p) else { return nil }
+        return p
+    }
+}
+
+/// A yes-or-no question for a decision model, under the name that its answer has.
+nonisolated struct Question: Sendable { let name: String, words: String }
+
+nonisolated extension Server {
+    static let decisions = "/v1/systemone"
+
+    /// One request with every question. Each feature has its own last step for when no answer comes.
+    func decide(_ questions: [Question], _ state: JSON, model: String, seconds: Double) async -> Scored {
+        let end = ContinuousClock.now + .seconds(seconds)
+        // One request at a time for each model: a server may give a second one to another model, whose chances do not fit the limits of the
+        // features. The wait is part of the time.
+        return await Turns.shared.take("\(url) \(model)") {
+            let left = end - .now
+            return left > .zero ? await first(within: left) { await self.decide(questions, state, model) } ?? .silent : .silent
+        }
+    }
+    private func decide(_ questions: [Question], _ state: JSON, _ model: String) async -> Scored {
+        let asked = questions.map { JSON.Field($0.name, .obj(("type", .string("noul")), ("instructions", .string($0.words)))) }
+        do {
+            let (data, _) = try await post(Self.decisions, .obj(("model", .string(model)), ("state", state), ("questions", .object(asked))), timeout: 60)
+            guard let answers = JSON.parse(String(decoding: data, as: UTF8.self))?["answers"], answers.fields != nil else { return .missing }
+            let said = Scored.of(answers)
+            return questions.contains { said.chance($0.name) != nil } ? said : .missing
+        } catch { return [404, 405, 501].contains((error as? ServerError)?.code) ? .missing : .silent }
+    }
+
+    /// Those who wait for a model, in the order in which they came.
+    private actor Turns {
+        static let shared = Turns()
+        private var last: [String: Task<Scored, Never>] = [:]
+        func take(_ model: String, _ work: @escaping @Sendable () async -> Scored) async -> Scored {
+            let before = last[model], mine = Task { _ = await before?.value; return await work() }
+            last[model] = mine
+            let said = await withTaskCancellationHandler { await mine.value } onCancel: { mine.cancel() }
+            if last[model] == mine { last[model] = nil }
+            return said
+        }
+    }
+}

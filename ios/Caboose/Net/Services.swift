@@ -76,7 +76,7 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
             data: ["Your messages go to Google.", "With free use, people at Google may read them and Google may learn from them, except in the European Economic Area, Switzerland and the United Kingdom. With paid use they do not."],
             site: "aistudio.google.com", way: "Get API key", page: URL(string: "https://aistudio.google.com/apikey"))),
         Service(id: "ollama", name: "Ollama Cloud", real: "https://ollama.com", jobs: [.chat], openList: true, plan: KeyPlan(
-            cost: ["Uses your Ollama account. The Pro and Max plans include more use.", "This is for Ollama's own servers. For Ollama on your computer, go back and choose My own computer."],
+            cost: ["Uses your Ollama account. The Pro and Max plans include more use.", "This is for Ollama's own servers. For Ollama on your computer, go back and choose your own computer."],
             data: ["Your messages go to Ollama. It says it does not store them or train on them."],
             site: "ollama.com", way: "Settings, then Keys", page: URL(string: "https://ollama.com/settings/keys"))),
     ]

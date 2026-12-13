@@ -9,8 +9,8 @@ nonisolated struct MCPFault: Told, Equatable {
     init(_ message: String, _ code: Int = 0, said: String = "") { self.message = message; self.code = code; self.said = said }
     var errorDescription: String? { message }
 
-    static let signIn = MCPFault("Sign in again to use this server.", 401)
-    static let slow = MCPFault("The server did not answer in time.")
+    static let signIn = MCPFault("Sign in again to use this service.", 401)
+    static let slow = MCPFault("The service did not answer in time.")
 
     static func of(_ e: Error) -> Error {
         guard let u = e as? URLError else { return e }
@@ -19,9 +19,9 @@ nonisolated struct MCPFault: Told, Equatable {
         case .timedOut: slow
         case .notConnectedToInternet, .dataNotAllowed: MCPFault("This iPhone is offline.")
         case .cannotFindHost, .dnsLookupFailed: MCPFault("This address was not found. Check it, and check your connection.")
-        case .cannotConnectToHost: MCPFault("Nothing answers at this address. Check that the server is on.")
+        case .cannotConnectToHost: MCPFault("Nothing answers at this address. Check that it is on.")
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: MCPFault("The address is not safe: its certificate is not valid.")
-        default: MCPFault("The connection to the server was lost.")
+        default: MCPFault("The connection to the service was lost.")
         }
     }
 }
@@ -96,7 +96,7 @@ final class MCPClient {
         let mine = session
         do { return try await work() } catch is Gone { if session == mine { session = nil; opening = nil } }
         try await open()
-        do { return try await work() } catch let e as Gone { throw MCPFault("This server answered with an error (\(e.code)).", e.code) }
+        do { return try await work() } catch let e as Gone { throw MCPFault("This service answered with an error (\(e.code)).", e.code) }
     }
 
     private func open() async throws {
@@ -114,13 +114,13 @@ final class MCPClient {
     private func rpc(_ method: String, _ params: JSON) async throws -> JSON {
         count += 1
         let id = count
-        guard let reply = try await post(.obj(("jsonrpc", .string("2.0")), ("id", .int(id)), ("method", .string(method)), ("params", params)), want: id) else { throw MCPFault("This server sent no reply.") }
-        if let e = reply["error"] { throw MCPFault("This server could not do it.", said: e["message"]?.text ?? "") }
+        guard let reply = try await post(.obj(("jsonrpc", .string("2.0")), ("id", .int(id)), ("method", .string(method)), ("params", params)), want: id) else { throw MCPFault("This service sent no reply.") }
+        if let e = reply["error"] { throw MCPFault("This service could not do it.", said: e["message"]?.text ?? "") }
         return reply["result"] ?? .object([])
     }
 
     private func post(_ body: JSON, want: Int?) async throws -> JSON? {
-        guard Address.whole(url), let at = URL(string: url) else { throw MCPFault("The address of this server is not valid.") }
+        guard Address.whole(url), let at = URL(string: url) else { throw MCPFault("The address of this service is not valid.") }
         var rejected: String?
         // A 401 earns one refresh and one more try. After the second the server does not take this sign-in.
         for attempt in 0...1 {
@@ -143,7 +143,7 @@ final class MCPClient {
             if !(200..<300).contains(a.code) {
                 // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
                 if had, a.code == 404 || (a.code == 400 && a.words.localizedCaseInsensitiveContains("session")) { throw Gone(code: a.code) }
-                throw a.code == 401 ? MCPFault("The server wants a sign-in or another key.", 401) : MCPFault("This server answered with an error (\(a.code)).", a.code)
+                throw a.code == 401 ? MCPFault("The service wants a sign-in or another key.", 401) : MCPFault("This service answered with an error (\(a.code)).", a.code)
             }
             if let s = a.session { session = s }
             return a.body

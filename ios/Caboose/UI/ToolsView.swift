@@ -25,10 +25,14 @@ struct ToolsView: View {
 struct LevelRow: View {
     let tool: Tool
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        Picker(selection: Binding { app.settings.level(tool) } set: { app.settings.levels[tool.name] = $0 }) {
-            ForEach(Permission.allCases, id: \.self) { Text($0.word).tag($0) }
-        } label: { Label { Text(tool.label).voice(.body) } icon: { Image(systemName: tool.icon).foregroundStyle(Ink.soft) } }
+        ChoiceRow(title: tool.label, all: tool.levels.map { ($0, $0.word) }, value: app.settings.level(tool)) { app.settings.levels[tool.name] = $0 } name: {
+            HStack(spacing: 14) {
+                if !type.isAccessibilitySize { Image(systemName: tool.icon).foregroundStyle(Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
+                Text(tool.label).voice(.body)
+            }
+        }
     }
 }
 

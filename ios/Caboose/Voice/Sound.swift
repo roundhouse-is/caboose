@@ -156,7 +156,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
             do {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
-                try await Speech.read(text, voice: voice, ask: { try await app.server.speech($0, model: app.model(.speak), voice: voice) }) { try await speaker.play($0.pcm, rate: $0.rate) }
+                try await Speech.read(text, voice: voice, ask: { try await app.speak($0, voice: voice) }) { try await speaker.play($0.pcm, rate: $0.rate) }
             } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
             reading = nil
         }

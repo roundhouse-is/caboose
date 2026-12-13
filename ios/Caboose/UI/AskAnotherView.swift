@@ -26,7 +26,7 @@ struct AskAnotherSheet: View {
                     }
                 }
             }
-            .listSectionSpacing(8).contentMargins(.top, 0, for: .scrollContent).scrollContentBackground(.hidden).background(Ink.ground)
+            .listSectionSpacing(8).contentMargins(.top, 0, for: .scrollContent).scrollContentBackground(.hidden).grounded()
             .modifier(Searching(on: chat.offer.map { chat.choices($0).count > 8 } ?? false, words: $words))
             .navigationTitle("Ask another model").toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }

@@ -4,7 +4,10 @@ import Testing
 
 /// The app before any server.
 @MainActor func fresh() throws -> AppModel {
-    AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    // A test that searches says what is found. None may reach a search engine.
+    a.search = { _ in throw ToolFault("A test does not search the web.") }
+    return a
 }
 
 /// The known services, against a stand-in for all of them.
@@ -258,6 +261,32 @@ struct ServiceTests {
         #expect(a.voice == "bo")
         try a.connect(url: router.api, key: "k", list: list("null"), chatModel: nil)
         #expect(a.voice == "", "a name that this maker does not know would be refused")
+    }
+    /// The names that servers give a missing field: OpenAI, FastAPI and a plain sentence.
+    @Test(arguments: [#"{"error":{"message":"Missing required parameter.","param":"voice"}}"#, #"{"detail":[{"type":"missing","loc":["body","voice"],"msg":"Field required","input":{"input":"Hello"}}]}"#, #"{"error":{"message":"A voice is required"}}"#])
+    func aVoiceIsNamedOnlyWhenTheServerWantsOne(_ no: String) async throws {
+        let s = try StandIn(), a = try fresh()
+        s.on("/v1/audio/voices") { _ in .json(404, "{}") }
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        func sent() -> String? { s.requests.last { $0.path == "/v1/audio/speech" }?.body }
+        _ = try await a.speak("Hello.", voice: a.voice)
+        #expect(a.voice == "" && sent()?.contains("voice") == false && !a.wantsVoice, "the server speaks with its own")
+        s.on("/v1/audio/speech") { $0.body.contains(#""voice":"bo""#) ? .json(200, "{}") : .json(422, no) }
+        do { _ = try await a.speak("Hello.", voice: a.voice); Issue.record("It spoke") } catch { #expect(Speech.why(error, voice: "") == "This server wants the name of a voice. Give it one in Settings, Voice.") }
+        #expect(a.wantsVoice && a.voice == "")
+        a.settings.voice = "bo"
+        #expect(a.voice == "bo")
+        _ = try await a.speak("Hello.", voice: a.voice)
+        try a.connect(url: "https://studio.example.net", key: "", list: nil, chatModel: "x")
+        #expect(a.settings.voice == "" && a.voice == "" && !a.wantsVoice, "a name of one server means nothing to the next")
+    }
+    @Test func aRefusedTextIsNoMissingVoice() async throws {
+        let s = try StandIn(), a = try fresh()
+        s.on("/v1/audio/voices") { _ in .json(404, "{}") }
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        s.on("/v1/audio/speech") { _ in .json(400, #"{"error":{"message":"Cannot say: Her voice was low."}}"#) }
+        _ = try? await a.speak("Her voice was low.", voice: "")
+        #expect(!a.wantsVoice)
     }
 }
 

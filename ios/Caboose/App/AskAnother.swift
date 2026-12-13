@@ -8,7 +8,7 @@ extension ChatModel {
 
     /// Only for the end of the chat: the answer goes there, and nothing that was sent before changes.
     var offer: Offer? {
-        guard !busy, let last = entries.last(where: { $0.kind != .memory }), last.role != .user, !last.text.isEmpty,
+        guard !busy, let last = entries.last(where: { !$0.beside }), last.role != .user, !last.text.isEmpty,
               // A drawing that failed has no model that was asked, and words are no second drawing.
               last.kind == .text || (last.kind == .fault && last.asked != nil),
               let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
@@ -37,7 +37,7 @@ extension ChatModel {
 
     /// Who answers next, said once under an added answer at the end.
     var next: String? {
-        guard !busy, let last = entries.last(where: { $0.kind != .memory }), last.kind == .text, last.another != nil, let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
+        guard !busy, let last = entries.last(where: { !$0.beside }), last.kind == .text, last.another != nil, let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
         let n = entries[at...].dropFirst().count { $0.kind == .text && !$0.text.isEmpty }
         return "Your next message goes to \(app.model(.chat)), as always." + (n < 2 ? "" : n == 2 ? " It reads both answers." : " It reads all \(n) answers.")
     }

@@ -20,7 +20,7 @@ struct SettingsView: View {
                         Button(app.service == .openRouter ? "Sign in again" : app.service != nil ? "Change the key" : "Change address or key") { power = PowerSheet(start: .again(app.settings.url)) }.voice(.body)
                         Button("Use another server") { power = PowerSheet(start: .choose) }.voice(.body).sheet(item: $power) { $0 }
                         Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
-                            .confirmationDialog("Sign out?", isPresented: $signOut, titleVisibility: .visible) { Button("Sign out", role: .destructive) { dismiss(); app.signOut() } } message: { Text("The key is deleted from this iPhone. Chats, memory and connections stay.") }
+                            .choices($signOut, "Sign out?", note: "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
                     } header: { head("Server") } footer: { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }
 
                     Section {
@@ -28,7 +28,9 @@ struct SettingsView: View {
                             NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? job == .second ? ModelPicker.notSet : "Not chosen" : app.model(job)) }
                         }
                         if app.caps.speak, app.allVoices.count > 1 {
-                            Picker(selection: $app.settings.voice) { ForEach(app.allVoices, id: \.self) { Text($0).tag($0) } } label: { Text("Voice").voice(.body) }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
+                            ChoiceRow("Voice", app.allVoices.map { ($0, $0) }, app.settings.voice) { app.settings.voice = $0 }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
+                        } else if app.caps.speak, app.allVoices.isEmpty, app.wantsVoice {
+                            HStack(spacing: 12) { Text("Voice").voice(.body); TextField("Name", text: $app.settings.voice, prompt: Text("Name").foregroundStyle(Ink.faint)).voice(.mono).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Voice") }
                         }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
@@ -36,15 +38,15 @@ struct SettingsView: View {
                         Section {
                             Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
                             if app.settings.levels["web_search"] != .off { NavigationLink { SearchView() } label: { valueRow("Web search", app.settings.search.label) } }
-                            NavigationLink { ConnectionsView() } label: { valueRow("Connections", app.connections.all.isEmpty ? "None" : "\(app.connections.all.count(where: \.on)) on") }
+                            NavigationLink { ConnectionsView() } label: { valueRow("Services", app.connections.all.isEmpty ? "None" : "\(app.connections.all.count(where: \.on)) on") }
                             NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
                         } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
                     }
 
-                    Section { TextField("How should Caboose answer?", text: $app.settings.instructions, axis: .vertical).voice(.body).lineLimit(3...8) } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
+                    Section { TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8) } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
 
                     Section {
-                        Picker(selection: $app.settings.look) { Text("System").tag(Settings.Look.system); Text("Light").tag(Settings.Look.light); Text("Dark").tag(Settings.Look.dark) } label: { Text("Appearance").voice(.body) }
+                        ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
                     } header: { head("Look") }
 
                     Section {
@@ -58,11 +60,11 @@ struct SettingsView: View {
                 .listRowBackground(Ink.surface)
             }
             .tint(Ink.soft)
-            .scrollContentBackground(.hidden).background(Ink.ground)
+            .scrollContentBackground(.hidden).grounded()
             .toolbarTitleDisplayMode(.inline).navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .principal) { Text("SETTINGS").voice(.display(24)).accessibilityLabel("Settings") }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.red) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
             }
         }
         .task { await app.refresh() }
@@ -91,7 +93,7 @@ func valueRow(_ name: String, _ value: String) -> some View {
 extension View {
     /// A page of Settings under the first one.
     func settingsPage(_ title: String) -> some View {
-        tint(Ink.soft).scrollContentBackground(.hidden).background(Ink.ground).navigationTitle(title).toolbarTitleDisplayMode(.inline)
+        tint(Ink.soft).scrollContentBackground(.hidden).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -113,7 +115,7 @@ private struct ModelPicker: View {
             ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: job == .chat || job == .second ? m.can : nil, on: m.id == app.model(job)) { pick(m.id) } }
             if all.isEmpty { ModelName(word: "Use", name: app.model(job), none: job != .chat, act: pick) }
         }
-        .listSectionSpacing(8).scrollContentBackground(.hidden).background(Ink.ground)
+        .listSectionSpacing(8).scrollContentBackground(.hidden).grounded()
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
     }
     private func pick(_ id: String) { app.settings.models[job.rawValue] = id.isEmpty ? nil : id; dismiss() }
@@ -155,7 +157,7 @@ struct ModelName: View {
     @State private var typed = ""
     var body: some View {
         HStack {
-            TextField("Model name", text: $typed).voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField("Model name", text: $typed, prompt: Text("Model name").foregroundStyle(Ink.faint)).voice(.mono).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button(word) { act(typed.trimmingCharacters(in: .whitespaces)) }.buttonStyle(WordButton()).disabled(typed.isEmpty && !none)
         }
         .listRowBackground(Ink.surface).onAppear { typed = name }
@@ -164,5 +166,7 @@ struct ModelName: View {
 struct Searching: ViewModifier {
     let on: Bool
     @Binding var words: String
-    func body(content: Content) -> some View { if on { content.searchable(text: $words, prompt: "Search models") } else { content } }
+    func body(content: Content) -> some View {
+        if on { content.scrollDismissesKeyboard(.interactively).safeAreaInset(edge: .bottom, spacing: 0) { SearchBox(label: "Search models", words: $words).padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground) } } else { content }
+    }
 }

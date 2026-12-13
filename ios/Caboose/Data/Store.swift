@@ -12,6 +12,7 @@ import SwiftData
     /// The tools of servers this chat carries, in the order they came, with a comma between two.
     var carries = ""
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
+    @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
 
     init(title: String, system: String) { self.title = title; self.system = system }
     var ordered: [Entry] { entries.sorted { $0.order < $1.order } }
@@ -19,8 +20,8 @@ import SwiftData
 
 /// One item of a thread.
 @Model final class Entry {
-    /// `fault` says why an answer is missing or cut, `memory` that something was remembered. Neither goes to the model.
-    enum Kind: String, Codable { case text, picture, fault, memory }
+    /// `fault` says why an answer is missing or cut, `memory` that something was remembered, and `card` is what `ui_show` drew. None of them goes to the model.
+    enum Kind: String, Codable { case text, picture, fault, memory, card }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -37,6 +38,8 @@ import SwiftData
     var file: String?
     /// On a question: it was asked in Search mode.
     var search = false
+    /// On a question: the app found by itself that it needs the web, so its answer is checked as in Search mode.
+    var found = false
     /// On a question: what else went out with it, which every later turn sends again. Nothing on the screen shows either, and they go with it.
     var tail = ""
     var keptData: Data?
@@ -46,6 +49,8 @@ import SwiftData
     var reason: String?
     /// What the answer cost in dollars, when the service said it.
     var cost: Double?
+    /// On a card: what was picked on it, as indexes with a comma between two. It can be picked once.
+    var picked: String?
     var chat: Chat?
 
     init(order: Int, role: Turn.Role, kind: Kind = .text, text: String, file: String? = nil) {
@@ -54,6 +59,17 @@ import SwiftData
     var role: Turn.Role { Turn.Role(rawValue: roleName) ?? .system }
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
+    /// It stands beside an answer and is not one, so the answer above it is still the newest.
+    var beside: Bool { kind == .memory || kind == .card }
+    var picks: [Int]? {
+        get { picked?.split(separator: ",").compactMap { Int($0) } }
+        set { picked = newValue?.map(String.init).joined(separator: ",") }
+    }
+    /// What can be read in it. A card is kept as data.
+    var words: String {
+        guard kind == .card else { return text }
+        return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
+    }
     /// What stands under an answer: the model the server named, and the price.
     var foot: String {
         // The name stands above an added answer.
@@ -90,6 +106,21 @@ import SwiftData
     }
 }
 
+/// A message that waits for the server. It is no part of the thread yet, and the server has seen nothing of it.
+@Model final class Waiting {
+    var typed = Date.now
+    var text = ""
+    var file: String?
+    var search = false
+    /// It is old and goes out all the same, because somebody said so.
+    var agreed = false
+    var chat: Chat?
+
+    init(text: String, file: String?, search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.file = file; self.search = search; self.typed = typed; self.agreed = agreed }
+    /// What was asked a day ago may not be wanted any more.
+    var old: Bool { !agreed && -typed.timeIntervalSinceNow > 86_400 }
+}
+
 @Model final class Memory {
     var id = UUID()
     var text = ""
@@ -101,7 +132,7 @@ import SwiftData
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
 /// a way into the saved one.
 final class Store {
-    static let schema = Schema([Chat.self, Entry.self, Memory.self])
+    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self])
     let container: ModelContainer
     let media: URL
     /// Where the rest of what the app keeps is, next to the chats.
@@ -148,8 +179,21 @@ final class Store {
     func delete(_ entries: [Entry]) {
         for e in entries { if let f = e.file { try? FileManager.default.removeItem(at: media.appending(path: f)) }; context.delete(e) }
     }
+    func delete(_ w: Waiting) {
+        if let f = w.file { try? FileManager.default.removeItem(at: media.appending(path: f)) }
+        context.delete(w)
+    }
+    /// How many messages wait, in all chats.
+    var waiting: Int { (try? context.fetchCount(FetchDescriptor<Waiting>())) ?? 0 }
+    /// The one that has waited longest.
+    func waits() -> Waiting? {
+        var first = FetchDescriptor<Waiting>(sortBy: [SortDescriptor(\.typed)])
+        first.fetchLimit = 1
+        return try? context.fetch(first).first
+    }
     func delete(_ chat: Chat) {
         delete(chat.entries)
+        chat.waiting.forEach(delete)
         context.delete(chat)
         try? context.save()
     }
@@ -184,7 +228,7 @@ final class Store {
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.updated, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault }.compactMap { $0.chat?.id })
+        let hit = Set(said.filter { $0.kind != .fault && ($0.kind != .card || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
         return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
     }
 }

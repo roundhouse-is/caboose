@@ -32,7 +32,7 @@ struct JSONReadTests {
     }
     @Test func aServerThatKeepsForgettingIsNotAskedForGood() async throws {
         _ = try await call(); s.own = { _, _ in .json(404, "") }
-        await #expect(throws: MCPFault("This server answered with an error (404).", 404)) { try await call() }
+        await #expect(throws: MCPFault("This service answered with an error (404).", 404)) { try await call() }
         #expect(count("tools/call") == 3)
     }
     @Test func everyPageOfALongListIsReadAndARepeatedOneEnds() async throws {
@@ -80,8 +80,8 @@ struct JSONReadTests {
         #expect(Date.now.timeIntervalSince(t0) < 1.5)
     }
     @Test func faultsAreInPlainWords() async {
-        await #expect(throws: MCPFault("Nothing answers at this address. Check that the server is on.")) { try await MCPClient(url: "http://127.0.0.1:1/mcp").tools() }
-        await #expect(throws: MCPFault("The address of this server is not valid.")) { try await MCPClient(url: "example").tools() }
+        await #expect(throws: MCPFault("Nothing answers at this address. Check that it is on.")) { try await MCPClient(url: "http://127.0.0.1:1/mcp").tools() }
+        await #expect(throws: MCPFault("The address of this service is not valid.")) { try await MCPClient(url: "example").tools() }
     }
 
     // MARK: Keys

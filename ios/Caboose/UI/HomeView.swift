@@ -30,6 +30,7 @@ nonisolated enum HomeWords {
         guard let p = list?.program, let m = list?.models.first(where: { $0.id == model }), m.loaded == true, m.window > 0, Budget.of(window: m.window).tier == .minimal else { return nil }
         return Tight(program: p, model: m.id, window: m.window)
     }
+    static let away = "Your computer is not answering."
     static let tight = "Your computer gives this model little room for long chats."
     /// The whole of it, for Settings. A word takes about one and a half tokens.
     static func room(_ t: Tight) -> String {
