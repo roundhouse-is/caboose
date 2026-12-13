@@ -14,7 +14,7 @@ extension ChatModel {
               let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
         let answers = entries[at...].dropFirst().filter { $0.kind == .text }
         let by = answers.isEmpty ? [last.asked] : answers.flatMap { [$0.asked, $0.model] }
-        return Offer(by: Set(by.compactMap(\.self)), photo: entries[at].file != nil, failed: last.kind == .fault)
+        return Offer(by: Set(by.compactMap(\.self)), photo: !photos(at: at).isEmpty, failed: last.kind == .fault)
     }
 
     /// The other chat models that the server lists, without those known not to read a photo that was sent.

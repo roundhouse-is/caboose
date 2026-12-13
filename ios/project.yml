@@ -79,7 +79,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: ShareController
           NSExtensionAttributes:
-            # Text, a link, one picture, or up to four files. The rule with counts per kind does not offer Caboose for a PDF that Safari shows,
+            # Text, a link, or up to four pictures and files. The rule with counts per kind does not offer Caboose for a PDF that Safari shows,
             # because that one comes as data and not as a file.
             NSExtensionActivationRule: >-
               SUBQUERY(extensionItems, $e,
@@ -88,7 +88,6 @@ targets:
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.wordprocessingml.document").@count >= 1
-              && SUBQUERY($e.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image").@count <= 1
               && $e.attachments.@count <= 4).@count >= 1
   CabooseTests:
     type: bundle.unit-test

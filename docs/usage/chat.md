@@ -244,7 +244,7 @@ A chat model without tools cannot ask for a page. Then only the first pages go, 
 
 ### On iPhone
 
-Behind the plus, **Photo** takes one picture and **File** up to four files. Caboose reads PDF, Word (`.docx`), Excel (`.xlsx`), OpenDocument text (`.odt`), RTF, web pages and text files on your iPhone, says what was read, and answers from any page as described above. You can also share up to four files from another app. They wait as a draft.
+Behind the plus, **Photo** takes up to four photos and **File** up to four files. The photos of one message go to the model together, smaller and without the place and the camera. Each can be opened and deleted by itself. Caboose reads PDF, Word (`.docx`), Excel (`.xlsx`), OpenDocument text (`.odt`), RTF, web pages and text files on your iPhone, says what was read, and answers from any page as described above. You can also share up to four files from another app. They wait as a draft.
 
 Pages that are only pictures are treated differently in the two apps:
 

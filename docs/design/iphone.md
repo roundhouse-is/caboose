@@ -17,13 +17,13 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Part | Built | Not built |
 |---|---|---|
 | Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when nothing can pick one | More than one server, QR code |
-| Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, one photo and four files per message, why a service said no, what an answer cost, a message that waits for the server, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
+| Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone) | Backup to Files |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, reminder, alarm, timer | Code, research, mail, Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
 | Temporary chat | A button in the bar of a chat that has not started | |
-| Sharing to Caboose | Text, one link, one picture or four files, as a draft | Several pictures |
+| Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
 | Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat | Running a Shortcut from a chat |
 | Live | Record, transcribe, answer, speak, with the turntable and captions | Camera, background, Live Activity |
 
@@ -74,19 +74,18 @@ What Android has and the iPhone could have, with what a person would miss most f
 |---|---|---|---|
 | 1 | An answer goes on after leaving, with a notification | About half a minute more, then the answer is cut off | In part. No service may run for as long as it likes |
 | 2 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
-| 3 | Several photos in one message, also from the share sheet | One | Yes |
-| 4 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
-| 5 | Location: where am I, what is near, how to get there | Not there | Yes, after a question |
-| 6 | A question about a part of an answer, and **Change this** for a part of a document | Copy, Read aloud | Yes |
-| 7 | Backup and restore to a folder | Not there | Yes |
-| 8 | Research as a job in parts | Not there | While the app is open, see 1 |
-| 9 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 10 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 11 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
-| 12 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
-| 13 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
-| 14 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 15 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 3 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
+| 4 | Location: where am I, what is near, how to get there | Not there | Yes, after a question |
+| 5 | A question about a part of an answer, and **Change this** for a part of a document | Copy, Read aloud | Yes |
+| 6 | Backup and restore to a folder | Not there | Yes |
+| 7 | Research as a job in parts | Not there | While the app is open, see 1 |
+| 8 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 9 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 10 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
+| 11 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
+| 12 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
+| 13 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 14 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

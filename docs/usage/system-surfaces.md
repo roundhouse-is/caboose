@@ -65,10 +65,10 @@ Each action opens the app, so every approval is on the screen as usual. Before t
 
 ### Share to Caboose
 
-Caboose is in the share sheet for text, one link or one picture. Its page shows what you share. Tap the tick to keep it, then open Caboose: it is in the message box of a new chat. iOS does not let a share page open the app for you.
+Caboose is in the share sheet for text, one link, or up to four pictures and files together. Its page shows what you share. Tap the tick to keep it, then open Caboose: it is in the message box of a new chat. iOS does not let a share page open the app for you.
 
 - It is never sent for you, and the share page itself does not contact your server.
-- Share again before you open Caboose and the text is added to the same draft. A message holds one picture, so a new one takes the place of the old, and the page says so.
+- Share again before you open Caboose and the text is added to the same draft. Pictures are added too. A message takes four, and when there are more, Caboose says that the others were left out.
 - A draft that you had started in a new chat stays, and what you shared comes after it. A temporary chat is never used for it.
 - If your chat model cannot read pictures, the picture is left out and the chat says so.
 - What waits is kept on this iPhone, in no backup, and is gone once the chat has it. Text over 40,000 characters is cut.

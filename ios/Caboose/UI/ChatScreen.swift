@@ -234,7 +234,7 @@ private struct Composer: View {
     let toEnd: (() -> Void)?
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
-    @State private var pick: PhotosPickerItem?
+    @State private var picks: [PhotosPickerItem] = []
     @State private var note: String?
     @State private var adds = false
     @State private var picking = false
@@ -246,8 +246,9 @@ private struct Composer: View {
     private var side: CGFloat { min(60, max(44, scaled)) }
 
     private var caps: Caps { app.caps }
+    private var thumb: CGFloat { type.isAccessibilitySize ? 80 : 64 }
     private var searches: Bool { Tools.offered(caps, app.settings.level, temporary: false).contains { $0.name == "web_search" } }
-    private var writes: Bool { !chat.draft.isEmpty || chat.photo != nil || !chat.files.isEmpty || chat.files.reading != nil }
+    private var writes: Bool { !chat.draft.isEmpty || !chat.photos.isEmpty || !chat.files.isEmpty || chat.files.reading != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -260,24 +261,26 @@ private struct Composer: View {
                     }
                 }
             }
-            if chat.mode == .image, chat.photo != nil { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
+            if chat.mode == .image, !chat.photos.isEmpty { Text(Pictures.wordsOnly).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
                         Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
-                            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $pick, matching: .images)
+                            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: Pictures.most - chat.photos.count, matching: .images)
                             .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true) { if case .success(let all) = $0 { note = nil; chat.attach(all) } } }
                     } else { Color.clear.frame(width: 12, height: 44) }
                     VStack(alignment: .leading, spacing: 8) {
-                        if let data = chat.photo, let image = UIImage(data: data) {
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Attached photo")
+                        if !chat.photos.isEmpty { Wrap { ForEach(Array(chat.photos.enumerated()), id: \.offset) { at, data in
+                            Image(uiImage: UIImage(data: data) ?? UIImage()).resizable().scaledToFill().frame(width: thumb, height: thumb).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Attached photo")
                                 .overlay(alignment: .topTrailing) {
-                                    Button("Remove photo", systemImage: "xmark.circle.fill") { chat.photo = nil; pick = nil }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
+                                    Button("Remove photo", systemImage: "xmark.circle.fill") { chat.photos.remove(at: at) }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
+                                        // Larger, it would cover the photo.
+                                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                                 }
                                 .padding(.top, 8)
-                        }
+                        } } }
                         TextField(hint, text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(1...(type.isAccessibilitySize ? 3 : 6)).focused(typing).frame(minHeight: line).padding(.vertical, 10)
                             .accessibilityLabel("Message").onChange(of: chat.draft) { before, _ in chat.typed(before) }
                     }
@@ -290,12 +293,16 @@ private struct Composer: View {
         }
         .padding(.top, 4).background(Ink.ground)
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text } }
-        .onChange(of: pick) {
-            guard let pick else { return }
+        .onChange(of: picks) {
+            guard !picks.isEmpty else { return }
+            let all = picks
+            picks = []
             Task {
-                let data = try? await pick.loadTransferable(type: Data.self)
-                chat.photo = if let data { await Pictures.photo(data) } else { nil }
-                note = chat.photo == nil ? "That photo could not be read." : nil
+                var read: [Data] = []
+                for p in all { if let data = try? await p.loadTransferable(type: Data.self), let small = await Pictures.photo(data) { read.append(small) } }
+                chat.attach(photos: read)
+                let bad = all.count - read.count
+                note = bad == 0 ? nil : bad == 1 ? "That photo could not be read." : "\(bad) photos could not be read."
             }
         }
     }
@@ -307,7 +314,7 @@ private struct Composer: View {
     private var additions: [Choice] {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
-        if caps.vision, chat.mode != .image { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if caps.vision, chat.mode != .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if chat.mode != .image, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if searches { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
@@ -339,7 +346,7 @@ private struct Composer: View {
             }
             .buttonStyle(.plain).accessibilityLabel("Live").accessibilityHint("Talk with Caboose")
         } else {
-            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { typing.wrappedValue = false; pick = nil; chat.send() }
+            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { typing.wrappedValue = false; chat.send() }
         }
     }
 }

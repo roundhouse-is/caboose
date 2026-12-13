@@ -32,6 +32,14 @@ struct WaitingTests {
         c.sendNext(); await c.wait()
         #expect(c.queue.isEmpty && c.entries.map(\.role) == [.user, .assistant] && c.entries.first?.search == true && sent(s).first?.hasPrefix("Good morning") == true)
     }
+    @Test func photosWaitTogetherAndGoOutTogether() async throws {
+        let (s, a, c) = try await computer()
+        s.sleep(true)
+        c.photos = [Data([0xFF, 0xD8]), Data([0xFF, 0xD9])]; c.draft = "Which one?"; c.send(); await c.wait()
+        #expect(c.entries.isEmpty && c.queue.first?.photos.count == 2 && s.chats.isEmpty)
+        s.sleep(false); await a.refresh(quiet: true); c.sendNext(); await c.wait()
+        #expect(c.queue.isEmpty && c.entries.map(\.role) == [.user, .user, .assistant] && s.chats.first?.body.components(separatedBy: "data:image").count == 3)
+    }
     /// A request to a model may take ten minutes, so the short question finds out first.
     @Test func aComputerThatSaysNothingIsNotTakenForASlowOne() async throws {
         let (s, a, c) = try await computer()
@@ -77,8 +85,8 @@ struct WaitingTests {
     @Test func whatWaitsIsKeptAndAnEmptyChatGoesWithIt() async throws {
         let (s, a, c) = try await computer()
         s.sleep(true); await a.refresh()
-        c.photo = Data([0xFF, 0xD8]); c.draft = "Look"; c.send()
-        let file = try #require(c.queue.first?.file), chat = try #require(a.store.waits()?.chat)
+        c.photos = [Data([0xFF, 0xD8]), Data([0xFF, 0xD9])]; c.draft = "Look"; c.send()
+        let file = try #require(c.queue.first?.photos.first), chat = try #require(a.store.waits()?.chat)
         let again = ChatModel(a, chat: chat)
         #expect(chat == c.chat && again.queue.map(\.text) == ["Look"] && a.store.data(file) != nil)
         again.cancel(again.queue[0])

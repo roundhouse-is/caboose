@@ -69,7 +69,7 @@ struct PictureTests {
 
     @Test func aDeletedPictureLeavesALineAndIsNotSentAgain() async throws {
         let s = try StandIn(.words("A cat."), .words("No photo."), .words("Still none.")), (a, c) = try saved(s)
-        c.photo = try camera(1); c.draft = "Who is this?"; c.send(); await c.wait()
+        c.photos = [try camera(1)]; c.draft = "Who is this?"; c.send(); await c.wait()
         let e = try #require(c.entries.first), file = try #require(e.file)
         #expect(s.chats[0].body.contains("image_url"))
         c.removal.start(.picture(e)); c.removal.undo()
@@ -78,6 +78,30 @@ struct PictureTests {
         c.removal.start(.picture(e)); c.submit("And now?"); await c.wait()
         #expect(e.gone && e.file == nil && e.text == "Who is this?" && a.store.data(file) == nil && !s.chats[1].body.contains("image_url"))
         #expect(a.store.chat(try #require(c.chat).id.uuidString)?.ordered.first?.gone == true)
+    }
+
+    /// Each photo has a place of its own in the thread, and all go out in one message, now and later.
+    @Test func severalPhotosAreOneMessage() async throws {
+        let s = try StandIn(.words("A cat and a dog."), .words("The cat."), .words("Only one is left.")), (a, c) = try saved(s)
+        func said(_ n: Int, _ at: Int) throws -> [JSON] { try #require(JSON.parse(s.chats[n].body)?["messages"]?.items?[at]["content"]?.items) }
+        c.attach(photos: try (1...5).map { try camera($0) })
+        #expect(c.photos.count == 4 && c.hint == "One message takes 4 photos. The others were left out.")
+        c.photos.removeLast(); c.draft = "Who are they?"; c.send(); await c.wait()
+        #expect(c.entries.map(\.kind) == [.photo, .photo, .text, .text] && c.entries.prefix(3).allSatisfy { $0.file != nil } && c.photos.isEmpty)
+        let first = try said(0, 1)
+        #expect(first.count == 4 && first[0]["text"]?.text?.hasPrefix("Who are they?") == true && c.hadPhoto())
+        c.submit("Who is bigger?"); await c.wait()
+        #expect(try said(1, 1) == first, "the front of the prompt stays as it was")
+        // One can be deleted by itself.
+        let gone = try #require(c.entries.first?.file)
+        c.removal.start(.picture(c.entries[0])); c.submit("And now?"); await c.wait()
+        #expect(try said(2, 1).count == 3 && a.store.data(gone) == nil && c.photos(at: 2).count == 2)
+        #expect(ChatModel(a, chat: c.chat).entries.map(\.kind).prefix(3) == [.photo, .photo, .text])
+    }
+    @Test func photosWithoutWordsAskWhatTheyShow() async throws {
+        let turns = [Turn(role: .user, text: "", photo: "a", leads: true), Turn(role: .user, text: "", photo: "b")]
+        func words(_ sees: @escaping (String) -> String?) -> String? { let m = Prompt.replay(turns, photo: sees); return m.count == 1 ? m[0]["content"]?.items?.first?["text"]?.text ?? m[0]["content"]?.text : nil }
+        #expect(words { $0 } == "What is in these images?" && words { $0 == "a" ? $0 : nil } == "What is in this image?" && words { _ in nil } == Prompt.photoPlaceholder)
     }
 
     /// Who listens to the screen has to find Undo first.
@@ -93,7 +117,7 @@ struct PictureTests {
         let list = ModelList(models: [ServerModel(id: "m", tools: true, vision: true), ServerModel(id: "d", kind: "image_generation")], kinds: true)
         try a.connect(url: s.url, key: "", list: list, chatModel: "m")
         let c = ChatModel(a)
-        c.photo = try camera(1); c.draft = "Give him a hat"; c.send(); await c.wait()
+        c.photos = [try camera(1)]; c.draft = "Give him a hat"; c.send(); await c.wait()
         let made = try #require(c.entries.first { $0.kind == .picture })
         #expect(c.hadPhoto(made) && c.hadPhoto() && c.entries.contains { $0.text == "New." })
         let plain = ChatModel(a)

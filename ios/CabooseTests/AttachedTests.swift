@@ -216,8 +216,8 @@ struct OpenAndSheetTests {
     /// Also when the second one comes before the app was opened.
     @Test func sharedFilesOfOneNameAreAllKept() async throws {
         let s = try StandIn(), (a, _) = try saved(s), r = Router(a), inbox = Inbox(folder: .temporaryDirectory.appending(path: UUID().uuidString))
-        try inbox.put("", picture: nil, files: [file("Note.txt", Data("one".utf8)), file("Note.txt", Data("two".utf8))])
-        try inbox.put("", picture: nil, files: [file("Note.txt", Data("three".utf8))])
+        try inbox.put("", files: [file("Note.txt", Data("one".utf8)), file("Note.txt", Data("two".utf8))])
+        try inbox.put("", files: [file("Note.txt", Data("three".utf8))])
         r.receive(inbox)
         let c = try #require(r.now)
         while c.files.all.count < 3 { await Task.yield() }
@@ -225,7 +225,7 @@ struct OpenAndSheetTests {
     }
     @Test func aSharedFileIsReadAndItsCopyGoes() async throws {
         let s = try StandIn(), (a, _) = try saved(s), r = Router(a), inbox = Inbox(folder: .temporaryDirectory.appending(path: UUID().uuidString))
-        try inbox.put("", picture: nil, files: [file("Note.txt", Data("Bring a lamp".utf8))])
+        try inbox.put("", files: [file("Note.txt", Data("Bring a lamp".utf8))])
         r.receive(inbox)
         let c = try #require(r.now)
         while c.files.isEmpty { await Task.yield() }

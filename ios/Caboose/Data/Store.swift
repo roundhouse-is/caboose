@@ -24,9 +24,10 @@ import SwiftData
 
 /// One item of a thread.
 @Model final class Entry {
-    /// `fault` says why an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a
-    /// document that an answer wrote. None of them goes to the model.
-    enum Kind: String, Codable { case text, picture, fault, memory, card, document }
+    /// `photo` is one of several photos of a question, which follows with the last of them and goes out with all in one message. `fault` says why
+    /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
+    /// that an answer wrote. None of these four goes to the model.
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -113,8 +114,8 @@ import SwiftData
     }
     /// What later turns send of it, or nil.
     var turn: Turn? {
-        guard kind == .text || kind == .picture, role != .system else { return nil }
-        return role == .user ? Turn(role: .user, text: text, photo: file, pages: files.flatMap(\.shots), tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
+        guard [.text, .photo, .picture].contains(kind), role != .system else { return nil }
+        return role == .user ? Turn(role: .user, text: text, photo: file, pages: files.flatMap(\.shots), leads: kind == .photo, tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
     }
 }
 
@@ -122,7 +123,7 @@ import SwiftData
 @Model final class Waiting {
     var typed = Date.now
     var text = ""
-    var file: String?
+    var photos: [String] = []
     var search = false
     @Relationship(deleteRule: .cascade, inverse: \Attached.waiting) var attached: [Attached] = []
     var files: [Attached] { attached.inOrder }
@@ -130,7 +131,7 @@ import SwiftData
     var agreed = false
     var chat: Chat?
 
-    init(text: String, file: String?, search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.file = file; self.search = search; self.typed = typed; self.agreed = agreed }
+    init(text: String, photos: [String], search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.photos = photos; self.search = search; self.typed = typed; self.agreed = agreed }
     /// What was asked a day ago may not be wanted any more.
     var old: Bool { !agreed && -typed.timeIntervalSinceNow > 86_400 }
 }
@@ -207,7 +208,7 @@ final class Store {
         removeMedia([f])
     }
     func delete(_ w: Waiting) {
-        removeMedia([w.file].compactMap(\.self) + w.files.flatMap(\.shots))
+        removeMedia(w.photos + w.files.flatMap(\.shots))
         context.delete(w)
     }
     /// How many messages wait, in all chats.

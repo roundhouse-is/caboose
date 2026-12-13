@@ -6,6 +6,8 @@ nonisolated struct Turn: Equatable {
     var role: Role, text: String, photo: String? = nil
     /// Pages of its files that go as pictures, as file names.
     var pages: [String] = []
+    /// Its photo goes out in the message of the question that follows.
+    var leads = false
     /// A picture the assistant drew. `text` is then its description.
     var drawn = false
     /// What else was sent with a message of the user: the end of it, and the rounds of tools before the answer.
@@ -19,7 +21,7 @@ nonisolated struct Turn: Equatable {
 /// Builds what is sent. The front of a prompt stays the same bytes from turn to turn: the system prompt is written once per chat and
 /// stored, history is replayed as it was, and whatever changes rides at the end of the newest message.
 nonisolated enum Prompt {
-    static let photoQuestion = "What is in this image?"
+    static func photoQuestion(_ n: Int) -> String { n == 1 ? "What is in this image?" : "What is in these images?" }
     static let photoPlaceholder = "[an image was shown]"
     static let pagesUnseen = "\n[You cannot see the pictures of pages.]"
 
@@ -50,13 +52,16 @@ nonisolated enum Prompt {
     /// rest of the answer. `photo` gives the base64 of a file, or nil when the model cannot see or the file is gone. Without `calls`, for a
     /// model that takes no tools, the rounds are left out and the answer carries all its words.
     static func replay(_ turns: [Turn], calls: Bool = true, photo: (String) -> String?) -> [JSON] {
-        var out: [JSON] = [], kept: KeptTurn?, open = false
+        var out: [JSON] = [], ahead: [String] = [], kept: KeptTurn?, open = false
         func close() { if open { out.append(message(.assistant, KeptTurn.cut)) }; open = false }
         for (i, t) in turns.enumerated() {
             if t.role == .user {
                 close()
-                let own = t.photo.flatMap(photo), pages = t.pages.compactMap(photo), all = [own].compactMap(\.self) + pages
-                let words = !t.text.isEmpty || t.photo == nil ? t.text : own == nil ? photoPlaceholder : photoQuestion
+                ahead += [t.photo].compactMap(\.self)
+                if t.leads { continue }
+                let own = ahead.compactMap(photo), pages = t.pages.compactMap(photo), all = own + pages
+                let words = !t.text.isEmpty || ahead.isEmpty ? t.text : own.isEmpty ? photoPlaceholder : photoQuestion(own.count)
+                ahead = []
                 out.append(adding(t.tail + (pages.count < t.pages.count ? pagesUnseen : ""), to: all.isEmpty ? message(.user, words) : userPhotos(words, all)))
                 kept = calls ? t.kept : nil
                 if let kept { out += kept.rounds.flatMap(\.wire); open = true }

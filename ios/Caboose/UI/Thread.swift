@@ -200,6 +200,7 @@ struct EntryView: View {
             }
         case .card: CardView(kept: entry.text, picks: entry.picks, pick: chat.busy ? nil : { chat.pick(entry, $0) })
         case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
+        case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
     }

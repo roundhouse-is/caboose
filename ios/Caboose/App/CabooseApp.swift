@@ -52,8 +52,8 @@ extension ChatModel: Hashable {
         var c = ChatModel(app)
         if let now, now.empty, !now.temporary { c = now }
         if !Paste.long(parcel.text) || !c.paste(parcel.text) { c.draft = Inbox.join(c.draft, parcel.text) }
-        if let p = parcel.picture {
-            if app.caps.vision { c.photo = p } else { c.hint = "Your chat model cannot read pictures, so the picture was left out." }
+        if !parcel.pictures.isEmpty {
+            if app.caps.vision { c.attach(photos: parcel.pictures) } else { c.hint = "Your chat model cannot read pictures, so \(parcel.pictures.count == 1 ? "the picture was" : "the pictures were") left out." }
         }
         if !parcel.files.isEmpty { c.attach(parcel.files, mine: true) }
         c.mode = .text

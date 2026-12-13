@@ -2,18 +2,20 @@ import XCTest
 
 /// What somebody does with the app once it is set up.
 final class EverydayTests: ScreenTest {
-    func testAPhotoIsPickedSentAndShown() {
-        server.add(.words("That is a waterfall."))
+    func testPhotosArePickedSentAndShown() {
+        server.add(.words("A waterfall and a flower."))
         open()
         turnOn("Photo")
         // The picker is a program of its own and gives its photos no name that stays the same.
         sleep(3)
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
-        XCTAssert(app.images["Attached photo"].waitForExistence(timeout: 10))
+        for x in [0.5, 0.17] { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.42)).tap() }
+        app.buttons["Add"].tap()
+        XCTAssert(app.images["Attached photo"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.images.matching(identifier: "Attached photo").count, 2)
         app.buttons["Send"].tap()
-        seen("That is a waterfall.")
-        XCTAssert(app.navigationBars.staticTexts["Photo"].exists)
-        XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in this image?\n\n[Background"#) && server.chats[0].body.contains(#""},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
+        seen("A waterfall and a flower.")
+        XCTAssert(app.navigationBars.staticTexts["Photos"].exists)
+        XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in these images?\n\n[Background"#) && server.chats[0].body.contains(#""},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
     }
 
     func testAPictureIsDeletedAndBroughtBack() {

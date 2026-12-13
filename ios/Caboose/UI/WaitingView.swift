@@ -7,7 +7,7 @@ struct WaitingRow: View {
     @State private var edits = false
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            if let f = w.file { PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
+            ForEach(w.photos, id: \.self) { f in PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
             ForEach(w.files) { FileChip(name: $0.name, line: $0.status) }
             if !w.text.isEmpty {
                 Text(w.text).voice(.body).padding(.horizontal, 16).padding(.vertical, 11)
@@ -21,7 +21,7 @@ struct WaitingRow: View {
             }
         }
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
-        .sheet(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: w.file != nil || !w.files.isEmpty) { chat.change(w, to: $0) } }
+        .sheet(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: !w.photos.isEmpty || !w.files.isEmpty) { chat.change(w, to: $0) } }
     }
 }
 

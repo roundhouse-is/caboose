@@ -11,7 +11,8 @@ import SwiftData
     private(set) var entries: [Entry] = []
 
     var draft = ""
-    var photo: Data?
+    /// What goes with the next message, see `attach`.
+    var photos: [Data] = []
     private(set) var files = FileDrafts()
     var mode = Mode.text
     /// One line over the message box, such as why a shared picture is not in it.
@@ -69,7 +70,7 @@ import SwiftData
     var busy: Bool { work != nil }
     var title: String { temporary ? "Temporary" : chat?.title ?? "New chat" }
     var empty: Bool { entries.isEmpty && queue.isEmpty && !busy }
-    var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (mode != .image && (photo != nil || !files.isEmpty))) }
+    var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (mode != .image && (!photos.isEmpty || !files.isEmpty))) }
 
     // MARK: Sending
 
@@ -77,33 +78,35 @@ import SwiftData
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let file = mode == .image ? nil : photo.flatMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
-        draft = ""; photo = nil; hint = nil; self.mode = .text
-        submit(text, file: file, files: files, mode: mode)
+        let photos = mode == .image ? [] : photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
+        draft = ""; self.photos = []; hint = nil; self.mode = .text
+        submit(text, photos: photos, files: files, mode: mode)
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    func attach(photos new: [Data]) {
+        let all = photos + new
+        photos = Array(all.prefix(Pictures.most))
+        if all.count > Pictures.most { hint = "One message takes \(Pictures.most) photos. The others were left out." }
+    }
     /// A long text that came into the box at once becomes a card, so that the chat stays easy to scroll. A picture is drawn from the box only.
     func typed(_ before: String) {
         if mode != .image, let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; photo = c.photo; files = c.files; mode = c.mode }
+    func continues(_ c: ChatModel) { draft = c.draft; photos = c.photos; files = c.files; mode = c.mode }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
 
     /// `waits` is false for what somebody is waiting for aloud.
-    func submit(_ text: String, file: String? = nil, files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
+    func submit(_ text: String, photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
         guard !busy else { return }
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
-        begin(!text.isEmpty ? text : files.first?.name ?? (file != nil ? "Photo" : text))
-        if later { return hold(Waiting(text: text, file: file, search: mode == .search), kept(files)) }
+        begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
+        if later { return hold(Waiting(text: text, photos: photos, search: mode == .search), kept(files)) }
         typed = waits && mode != .image ? (.now, false) : nil
-        let e = Entry(order: 0, role: .user, text: text, file: file)
-        e.search = mode == .search
-        kept(files).forEach { $0.entry = e }
-        add(e)
+        put(text, photos: photos, search: mode == .search, files: kept(files))
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits)
     }
@@ -159,6 +162,19 @@ import SwiftData
         try? store.context.save()
     }
 
+    /// Puts a question into the thread. Each photo has a place of its own there, so that it can be opened and deleted by itself.
+    private func put(_ text: String, photos: [String], search: Bool, files: [Attached]) {
+        photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
+        let e = Entry(order: 0, role: .user, text: text, file: photos.last)
+        e.search = search
+        files.forEach { $0.entry = e }
+        add(e)
+    }
+    /// The photos of the question at `at` that are still there.
+    func photos(at: Int) -> [String] {
+        (entries[..<at].reversed().prefix { $0.kind == .photo }.reversed() + [entries[at]]).compactMap(\.file)
+    }
+
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
     private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
@@ -195,7 +211,7 @@ import SwiftData
             try await app.startModel(model) { waitsFor = $0 }
             let budget = app.budget(of: model)
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now.
-            if entries.count == 1, budget.tier != before { chat.system = system() }
+            if entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }), budget.tier != before { chat.system = system() }
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
@@ -211,7 +227,7 @@ import SwiftData
             if above.isEmpty {
                 let tail = Prompt.tail(question, system: sent, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
                 func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
-                let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0 != asked }?.created ?? .distantPast
+                let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model))
                 asked?.tail = places + tail + written + (searches ? Prompt.searchHint : "")
@@ -264,7 +280,7 @@ import SwiftData
             }
             do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) }) {
                 app.refusedPhoto(model)
-                if entries.last(where: { $0.role == .user })?.file != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
+                if hadPhoto() { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
             }
@@ -392,9 +408,11 @@ import SwiftData
     private func sumUp(_ budget: Budget, force: Bool = false) async -> Bool {
         guard let chat else { return false }
         let all = live.compactMap { e in e.turn.map { (entry: e, turn: $0) } }
-        guard var at = all.indices.last(where: { all[$0].turn.role == .user && (force || $0 <= all.count - budget.keepLast) }) else { return false }
+        // A question begins with its first photo.
+        func begins(_ i: Int) -> Bool { all[i].turn.role == .user && (i == 0 || !all[i - 1].turn.leads) }
+        guard var at = all.indices.last(where: { begins($0) && (force || $0 <= all.count - budget.keepLast) }) else { return false }
         // The newest question, and the one before it when that is short.
-        if force, let before = all[..<at].dropFirst().lastIndex(where: { $0.turn.role == .user }), size(all[before...].map(\.turn)) < budget.window / 2 { at = before }
+        if force, let before = all.indices[..<at].dropFirst().last(where: begins), size(all[before...].map(\.turn)) < budget.window / 2 { at = before }
         guard at > (force ? 0 : 2) else { return false }
         let model = app.list?.helper ?? app.model(.chat), session = "\(chat.id.uuidString.lowercased())-sum"
         var text = Summary.text(chat.summary)
@@ -419,7 +437,7 @@ import SwiftData
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
     private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String) -> FirstTool? {
         let writes = tools.contains { $0.name == DocWrite.name }, photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture && $0.file != nil }, text = asked?.text ?? ""
-        let able = Need.able(tools, photo: asked?.file != nil, pictures: photos || drawn), picked = picked && tools.contains { $0.name == Need.search.tool }
+        let able = Need.able(tools, photo: hadPhoto(), pictures: photos || drawn), picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
         let state = Need.state(text, photos: photos, drawn: drawn, document: chat?.documents.isEmpty == false)
         // The chat may be closed while the decision model is asked.
@@ -437,7 +455,7 @@ import SwiftData
     }
     /// What to search for when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
     private func query(_ model: String) async -> String {
-        let texts = entries.filter { $0.role == .user }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
+        let texts = entries.filter { $0.role == .user && $0.kind == .text }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
         guard texts.count > 1, let chat else { return last }
         let said = await app.server.ask(model, SearchCheck.write, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
         let tidy = SearchCheck.tidy(said ?? "")
@@ -536,20 +554,19 @@ import SwiftData
     /// Sends the first one that may go by itself. The screen of the chat calls it, because an answer may need an approval.
     func sendNext() {
         guard !busy, app.link == .ok, let w = queue.first(where: { !$0.old }), w !== editing else { return }
-        let e = Entry(order: 0, role: .user, text: w.text, file: w.file)
-        e.search = w.search
         typed = (w.typed, w.agreed)
         // What the prompt says of the memory and the date is of the day on which the chat starts.
         if entries.isEmpty { chat?.system = system() }
         queue.removeAll { $0 === w }
-        w.files.forEach { $0.waiting = nil; $0.entry = e }
+        let search = w.search, files = w.files
+        files.forEach { $0.waiting = nil }
+        put(w.text, photos: w.photos, search: search, files: files)
         store.context.delete(w)
-        add(e)
-        start(e.search ? .search : .text)
+        start(search ? .search : .text)
     }
     func change(_ w: Waiting, to text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !t.isEmpty || w.file != nil || !w.files.isEmpty { w.text = t }
+        if !t.isEmpty || !w.photos.isEmpty || !w.files.isEmpty { w.text = t }
         editing = nil
         try? store.context.save()
     }
@@ -566,9 +583,10 @@ import SwiftData
     /// Takes the question of this turn out of the thread again, when the server never saw it.
     private func takeBack(_ typed: (at: Date, agreed: Bool)) -> Bool {
         guard let q = entries.last, q.role == .user else { return false }
-        entries.removeLast()
-        hold(Waiting(text: q.text, file: q.file, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
-        store.context.delete(q)
+        let photos = self.photos(at: entries.count - 1), all = entries.suffix(1 + entries.dropLast().reversed().prefix { $0.kind == .photo }.count)
+        entries.removeLast(all.count)
+        hold(Waiting(text: q.text, photos: photos, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
+        all.forEach(store.context.delete)
         try? store.context.save()
         return true
     }
@@ -589,7 +607,7 @@ import SwiftData
     /// The question that `e` answers came with a photo, so a picture here may be taken for that photo changed. Without `e` it is the newest one.
     func hadPhoto(_ e: Entry? = nil) -> Bool {
         let at = e.flatMap { entries.firstIndex(of: $0) } ?? entries.endIndex
-        return entries[..<at].last { $0.role == .user }?.file != nil
+        return entries[..<at].lastIndex { $0.role == .user }.map { !photos(at: $0).isEmpty } ?? false
     }
 
     private func drawOnly() async {

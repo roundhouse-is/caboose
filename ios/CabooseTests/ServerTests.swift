@@ -84,7 +84,7 @@ struct LookTests {
         try a.connect(url: s.url, key: "", list: ModelList(models: [ServerModel(id: "m"), ServerModel(id: "other")], url: s.url), chatModel: "m")
         #expect(a.caps.vision, "the list does not say")
         let c = ChatModel(a)
-        c.photo = Data([1, 2, 3]); c.send(); await c.wait()
+        c.photos = [Data([1, 2, 3])]; c.send(); await c.wait()
         #expect(s.chats.count == 1 && s.chats[0].body.contains("image_url") && c.entries.last?.kind == .fault && c.entries.last?.text.hasPrefix("This model could not read the photo.") == true)
         #expect(!a.caps.vision && AppModel(store: a.store, defaults: defaults).caps.vision == false, "also after a restart")
         c.submit("Then without it."); await c.wait()
@@ -207,7 +207,7 @@ struct LookTests {
         let (a, _) = try saved(s)
         a.memories.save("Likes trains", learned: false)
         let c = ChatModel(a, store: try .temporary())
-        c.photo = Data([0xFF, 0xD8]); c.draft = "Tell me about trains"; c.send(); await c.wait()
+        c.photos = [Data([0xFF, 0xD8])]; c.draft = "Tell me about trains"; c.send(); await c.wait()
         #expect(a.store.search("").isEmpty && a.last == nil)
         #expect(!s.chats[0].body.contains("Likes trains") && !s.chats[0].body.contains("memory_save") && s.chats[0].body.contains("This chat is temporary"))
         let media = c.store.media
