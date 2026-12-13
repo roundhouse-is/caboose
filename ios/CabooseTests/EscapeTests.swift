@@ -107,10 +107,10 @@ struct EscapeTests {
             _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
             var m = ip_mreq(); m.imr_multiaddr.s_addr = inet_addr("224.0.0.251"); m.imr_interface.s_addr = INADDR_ANY
             setsockopt(s, IPPROTO_IP, IP_ADD_MEMBERSHIP, &m, socklen_t(MemoryLayout<ip_mreq>.size))
-            let s = s
+            let listening = s
             Thread.detachNewThread { [weak self] in
                 var b = [UInt8](repeating: 0, count: 9000)
-                while case let n = recv(s, &b, b.count, 0), n > 0 { guard let self else { return }; take(Array(b[..<n])) }
+                while case let n = recv(listening, &b, b.count, 0), n > 0 { guard let self else { return }; take(Array(b[..<n])) }
             }
         }
         deinit { close(s) }

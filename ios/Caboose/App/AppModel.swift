@@ -258,9 +258,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         guard ready else { return }
         if let looking { return await looking.value }
         if !quiet || link != .down { link = .checking }
-        let look = Task { await look() }
-        looking = look
-        await look.value
+        let running = Task { await look() }
+        looking = running
+        await running.value
         looking = nil
     }
     private func look() async {
