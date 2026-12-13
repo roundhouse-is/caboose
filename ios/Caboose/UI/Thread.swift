@@ -4,7 +4,7 @@ extension Step {
     /// The tool in words. A server's tool also says where it is.
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
     /// What it did, where that is known, else the tool.
-    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? label }
+    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? SkillTool.title(self) ?? label }
     /// What the call was for.
     var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
@@ -254,6 +254,7 @@ struct EntryView: View {
             ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
+            ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.monoSmall, Ink.faint) }
             if !entry.text.isEmpty {
@@ -283,6 +284,7 @@ struct EntryView: View {
             }
             if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
+            if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
             all.append(Choice(label: Report.label, icon: "flag") { reports = true })
             if entry.file != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }

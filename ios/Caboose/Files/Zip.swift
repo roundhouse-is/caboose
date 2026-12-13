@@ -10,11 +10,16 @@ nonisolated final class Zip {
     private let data: Data
     private var parts: [String: Part] = [:]
     /// Bytes that may still come out. They are held in memory, one part at a time.
-    private var left = 100 << 20
+    private var left: Int
+    /// Parts that are only a link to a file, which no file that Caboose reads has.
+    private(set) var links: [String] = []
 
-    init(_ url: URL) throws {
+    convenience init(_ url: URL) throws {
         guard let d = try? Data(contentsOf: url, options: .alwaysMapped) else { throw ToolFault(Self.broken) }
-        data = d
+        try self.init(d, most: 100 << 20)
+    }
+    init(_ d: Data, most: Int) throws {
+        data = d; left = most
         // The list of parts stands at the end, before a comment of up to 64 kB.
         let last = d.count - 22
         guard last >= 0, let end = stride(from: last, through: max(0, last - 65_535), by: -1).first(where: { long($0) == 0x0605_4b50 }) else { throw ToolFault(Self.broken) }
@@ -23,7 +28,9 @@ nonisolated final class Zip {
             guard at + 46 <= d.count, long(at) == 0x0201_4b50 else { throw ToolFault(Self.broken) }
             let name = short(at + 28), next = at + 46 + name + short(at + 30) + short(at + 32)
             guard next <= d.count else { throw ToolFault(Self.broken) }
-            parts[String(decoding: d[d.startIndex + at + 46..<d.startIndex + at + 46 + name], as: UTF8.self)] = Part(method: short(at + 10), packed: long(at + 20), at: long(at + 42))
+            let called = String(decoding: d[d.startIndex + at + 46..<d.startIndex + at + 46 + name], as: UTF8.self)
+            parts[called] = Part(method: short(at + 10), packed: long(at + 20), at: long(at + 42))
+            if short(at + 4) >> 8 == 3, long(at + 38) >> 16 & 0xF000 == 0xA000 { links.append(called) }
             at = next
         }
     }

@@ -28,7 +28,7 @@ nonisolated enum Prompt {
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
     /// Written when a chat starts and kept with it. The date is the only clock in it.
-    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
+    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], skills: String = "", now: Date, zone: TimeZone = .current) -> String {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + act
@@ -45,6 +45,8 @@ nonisolated enum Prompt {
         let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty { s += "\n\nUser instructions:\n\(own)" }
         if !memories.isEmpty { s += "\n\nKnown about the user:\n" + memories.map { "- \($0.prefix(200))" }.joined(separator: "\n") }
+        // At the end, so that chats with other skills still share what stands before.
+        if !skills.isEmpty { s += "\n\n\(skills)" }
         return s
     }
 
@@ -155,8 +157,9 @@ nonisolated enum Prompt {
     }
 
     /// Start and end are kept around a fixed mark, so a result that was cut is the same bytes every time.
+    static let leftOut = " characters left out]…"
     static func cap(_ r: String, _ most: Int) -> String {
-        r.count <= most ? r : "\(r.prefix(most * 2 / 3))\n…[\(r.count - most) characters left out]…\n\(r.suffix(most / 3))"
+        r.count <= most ? r : "\(r.prefix(most * 2 / 3))\n…[\(r.count - most)\(leftOut)\n\(r.suffix(most / 3))"
     }
 
     /// The last request of a turn that has no answer yet.

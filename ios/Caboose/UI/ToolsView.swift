@@ -10,7 +10,7 @@ struct ToolsView: View {
     var body: some View {
         Form {
             Group {
-                Section { ForEach(tools.filter { !Self.phone.contains($0.name) }) { LevelRow(tool: $0) } } header: { head("Web, memory and pictures") }
+                Section { ForEach(tools.filter { !Self.phone.contains($0.name) }) { LevelRow(tool: $0) } } header: { head("Web, memory, pictures and skills") }
                 Section {
                     ForEach(on(Self.phone)) { LevelRow(tool: $0) }
                     if let read = Tools.named(CalendarRead.name), app.settings.level(read) != .off { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }

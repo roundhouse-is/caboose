@@ -34,6 +34,8 @@ struct ToolContext {
     var position = Position()
     /// Whether the message is about a place that it names, so that it needs no position.
     var elsewhere: @MainActor () async -> Bool = { false }
+    /// Finds, loads and proposes skills.
+    var skill: @MainActor (Arguments) -> String = { _ in "error: skills are not available here." }
 }
 
 struct Tool: Identifiable {
@@ -157,11 +159,13 @@ enum Tools {
              ask: { a in a.text("from").isEmpty ? "Look up where you are" + (a.text("to").isEmpty ? "" : "\nHow far it is to \(a.text("to"))") : "Look up how far it is from \(a.text("from")) to \(a.text("to"))" }) { a, c in
             try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere)
         },
+        // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
+        Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in c.skill(a) },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = ["memory_save", "memory_search", PastChats.name]
+    static let saved: Set<String> = ["memory_save", "memory_search", PastChats.name, SkillTool.name]
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn.
     static func offered(_ caps: Caps, _ level: (Tool) -> Permission, temporary: Bool) -> [Tool] {

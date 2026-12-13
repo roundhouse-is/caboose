@@ -85,13 +85,13 @@ The iPhone app makes the same file, so a backup can go from an Android phone to 
 2. Tap **Back up now** and pick a place in the Files sheet: this iPhone, iCloud Drive or another drive that Files shows.
 3. To put one back, tap **Choose a backup file**, or **Restore a backup** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
 
-Restoring takes the place of the chats, documents and memory on the phone. Before it starts it names how many there are. If anything fails, nothing is changed.
+Restoring takes the place of the chats, documents, memory and skills on the phone. Before it starts it names how many there are. If anything fails, nothing is changed.
 
 | | What comes over from the other kind of phone |
 |---|---|
-| Comes over | Chats with their pictures, files and documents, memory, instructions, the look, model choices, connected services, the search service, what a tool may do |
+| Comes over | Chats with their pictures, files and documents, memory, skills, instructions, the look, model choices, connected services, the search service, what a tool may do |
 | Comes over once | The address of your server is filled in. Enter its key |
-| Does not | Keys and sign-ins, as above. Scheduled runs and skills, which the iPhone app does not have. Research comes over as its question and its report |
+| Does not | Keys and sign-ins, as above. Scheduled runs, which the iPhone app does not have. Research comes over as its question and its report |
 | Asks first again | A tool that only opens a draft on Android but writes on an iPhone, such as adding to the calendar |
 
 There are no backups by itself on iPhone, and none in Google Drive, except through Files.

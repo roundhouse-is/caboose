@@ -149,15 +149,17 @@ import SwiftData
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
     private func begin(_ first: String) {
         guard chat == nil else { return }
-        let new = Chat(title: chatTitle(first), system: system())
+        let new = Chat(title: chatTitle(first), system: system(first))
         store.context.insert(new)
         chat = new
     }
-    private func system() -> String {
+    /// `first` is the message that starts the chat. It decides which skills the prompt names when there are many.
+    private func system(_ first: String) -> String {
         let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
         return Prompt.system(
             tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
-            instructions: app.settings.instructions, memories: Array(known), now: .now)
+            instructions: app.settings.instructions, memories: Array(known),
+            skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "", now: .now)
     }
 
     private func add(_ e: Entry) {
@@ -251,26 +253,27 @@ import SwiftData
             try await app.startModel(model) { waitsFor = $0 }
             let budget = app.budget(of: model)
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.
-            if chat.system.isEmpty || entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }) && budget.tier != before { chat.system = system() }
+            if chat.system.isEmpty || entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }) && budget.tier != before { chat.system = system(entries.first { $0.role == .user && $0.kind == .text }?.text ?? "") }
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
             let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
+            func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
+            let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model), sent: another == nil && !app.plain(model) ? live.compactMap(\.kept) : [], tools: tools) { [app] in app.settings.level($0) } : nil
             let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let tail = Prompt.tail(question, system: sent, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
-                func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model))
-                asked?.tail = places + tail + written + (searches ? Prompt.searchHint : "")
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + (searches ? Prompt.searchHint : "")
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -288,7 +291,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }) },
+                        position: app.position, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in
@@ -325,6 +328,7 @@ import SwiftData
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
             }
+            if !full.isEmpty, let note = skill?.undone(steps), !note.isEmpty { say(note) }
             // The window may be another one now.
             if another == nil { room = (app.budget(of: model), block) }
         } catch is CancellationError {
@@ -599,7 +603,7 @@ import SwiftData
         guard !busy, app.link == .ok, let w = queue.first(where: { !$0.old }), w !== editing else { return }
         typed = (w.typed, w.agreed)
         // What the prompt says of the memory and the date is of the day on which the chat starts.
-        if entries.isEmpty { chat?.system = system() }
+        if entries.isEmpty { chat?.system = system(w.text) }
         queue.removeAll { $0 === w }
         let search = w.search, files = w.files
         files.forEach { $0.waiting = nil }

@@ -22,6 +22,10 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Take: Codable { var state: String?, path: String?, why: String?, seed: Int? }
     /// How a picture came to be: `Made`, with the number of the message that it was made from, and which of its pictures when it has several.
     struct Origin: Codable { var seed: Int?, how: String?, from: Int?, take: Int?, words: String?, unsure: Bool?, photo: Bool? }
+    /// A skill as Android keeps it. Dates are milliseconds, `allowedTools` and `extra` are JSON.
+    struct SkillRow: Codable { var id: String, name: String, head: Int, enabled: Bool, pinned: Bool, source: String, trust: String, reviewedHash: String?, createdAt: Int, updatedAt: Int }
+    struct SkillText: Codable { var skillId: String, v: Int, description: String, body: String, allowedTools: String, extra: String, contentHash: String, origin: String, rationale: String, createdAt: Int }
+    struct SkillPart: Codable { var skillId: String, v: Int, path: String, kind: String, text: String, bytes: Int }
     /// A step under an answer.
     struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String? }
     struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
@@ -32,7 +36,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var theme: String, instructions: String
     var toolOn: [String: Bool], toolPerm: [String: String]
     var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, phoneSpeaks: Bool?
-    var documents: [Paper]?, documentVersions: [Version]?, skills: [Other]?
+    var documents: [Paper]?, documentVersions: [Version]?
+    /// False when it was made before there were skills, so the ones of the phone stay.
+    var skillsIncluded: Bool?, skills: [SkillRow]?, skillVersions: [SkillText]?, skillFiles: [SkillPart]?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

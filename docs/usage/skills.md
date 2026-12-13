@@ -58,3 +58,18 @@ With Nowledge Mem on, its active skills are listed with a MEM tag and the assist
 ## What is recorded
 
 For each use: the version, tokens, steps, how it ended, your vote and your note. No chat text. It stays on the phone, is not in backups, and **Forget the record of uses** in Settings empties it. Nothing from a [temporary chat](temporary-chat.md) is recorded, and skills are not used there.
+
+## On iPhone
+
+Skills are in Settings under Tools. They are the same files, so a skill that you share from one phone opens on the other, and a backup carries them with their versions.
+
+| Thing | On iPhone |
+|---|---|
+| Make one | Say "make this a skill", or tap **More** under the newest answer and **Save this as a skill**. **Read and save** on the card shows the whole text, which you can change first. |
+| Write or open one | **Write a skill** and **Open a skill file** in Skills. A file is a zip or a `SKILL.md`. What came from a file is off until you tap **I have read it. Use it.** |
+| A name that is taken | **Replace it** keeps the old text under Versions. **Keep both** gives the new one another name. |
+| Change one | Ask in a chat, then **See the change** shows the old and new lines. Switch off what you do not want and save. Or tap **Edit**. |
+| Go back | Tap an older one under **Versions**. |
+| Use none | Set **Use skills** to Off in **What Caboose may do**. Your skills stay. |
+
+Scripts in a skill stay in it and are read, but the iPhone does not run them. There is no test run, no record of uses with suggestions from it, no icon on the home screen and no Nowledge Mem. Caboose does not ask by itself whether to save a skill, but the chat model can offer it.

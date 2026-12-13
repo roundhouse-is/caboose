@@ -163,7 +163,7 @@ private struct RestoreView: View {
                             }
                         }
                         if !fault.isEmpty { NoteCard(color: Ink.red, title: fault).id(fault) }
-                        Text("It takes the place of the chats, documents and memory on this iPhone. Keys and addresses that are here stay.").voice(.small, Ink.soft)
+                        Text("It takes the place of the chats, documents, memory and skills on this iPhone. Keys and addresses that are here stay.").voice(.small, Ink.soft)
                     }
                 }
                 .padding(20)
@@ -189,7 +189,7 @@ private struct RestoreView: View {
     private var here: String { now.counts }
     private func ask() {
         guard work == nil, !found.locked || !pass.isEmpty else { return }
-        if now.chats + now.memories == 0 { run() } else { asks = true }
+        if now.chats + now.memories + app.skills.all.count == 0 { run() } else { asks = true }
     }
     private func run() {
         fault = ""

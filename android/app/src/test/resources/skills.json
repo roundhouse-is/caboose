@@ -1,0 +1,125 @@
+{
+ "files": [
+  {
+   "name": "trip-packing",
+   "description": "Pack.",
+   "body": "Body",
+   "tools": [],
+   "extra": [],
+   "files": [],
+   "markdown": "---\nname: trip-packing\ndescription: \"Pack.\"\n---\nBody",
+   "hash": "bf5921bf36247614228182364070f58a6d0250e07bf88ee1e1a3e93359e9e854"
+  },
+  {
+   "name": "weekly-report",
+   "description": "Build the report: \"now\" \\ soon. Use when asked.\nEach week.",
+   "body": "1. Do a.\n2. Do b, größer.\n",
+   "tools": [
+    "web_search",
+    "calendar.add"
+   ],
+   "extra": [
+    [
+     "license",
+     "MIT"
+    ],
+    [
+     "metadata",
+     "\n  owner: me"
+    ]
+   ],
+   "files": [
+    [
+     "scripts/s.js",
+     "var a = 1;"
+    ],
+    [
+     "references/rates.md",
+     "r\n"
+    ]
+   ],
+   "markdown": "---\nname: weekly-report\ndescription: \"Build the report: \\\"now\\\" \\\\ soon. Use when asked.\\nEach week.\"\nallowed-tools: \"web_search calendar.add\"\nlicense: MIT\nmetadata:\n  owner: me\n---\n1. Do a.\n2. Do b, größer.\n",
+   "hash": "5fe6ed73e07f840b5060e40aa0e364dc46a5b91291e1c3f00c17ec46f790270a"
+  }
+ ],
+ "words": [
+  [
+   "Can you write my weekly status update for the team?",
+   "status team update weekly write"
+  ],
+  [
+   "triage my inbox",
+   "inbox triage"
+  ],
+  [
+   "Updates, UPDATED, updating!",
+   "updat update"
+  ],
+  [
+   "status",
+   "status"
+  ],
+  [
+   "class",
+   "class"
+  ],
+  [
+   "a to is",
+   ""
+  ]
+ ],
+ "skills": [
+  [
+   "recipe-scaler",
+   "Scale a recipe to a different number of servings."
+  ],
+  [
+   "trip-packing",
+   "Make a packing list for a trip based on weather and length."
+  ],
+  [
+   "invoice-chaser",
+   "Draft a polite payment reminder for an overdue invoice."
+  ],
+  [
+   "weekly-report",
+   "Build the weekly status report from calendar and notes. Use when asked for a weekly update or status summary."
+  ],
+  [
+   "email-triage",
+   "Sort the inbox into reply today, later and ignore."
+  ]
+ ],
+ "chosen": [
+  [
+   8192,
+   "triage my inbox",
+   "email-triage recipe-scaler"
+  ],
+  [
+   8192,
+   "Can you write my weekly status update for the team?",
+   "recipe-scaler weekly-report"
+  ],
+  [
+   8192,
+   "hello",
+   "recipe-scaler trip-packing"
+  ],
+  [
+   32768,
+   "hello",
+   "email-triage invoice-chaser recipe-scaler trip-packing weekly-report"
+  ]
+ ],
+ "hints": [
+  [
+   "sort my emails",
+   "email-triage"
+  ],
+  [
+   "what is in my inbox",
+   ""
+  ]
+ ]
+}

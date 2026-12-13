@@ -136,6 +136,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func refusedCalls(_ model: String, _ code: Int) { plain[sight(model), default: 0] += code == 500 ? 1 : 2 }
     /// Servers that list a decision model and do not have the API, until the app starts again.
     @ObservationIgnored private var undecided: Set<String> = []
+    /// The skills of this phone.
+    var skills: SkillLibrary { SkillLibrary(context: store.context) }
+    /// Whether a chat can use skills. A temporary one uses none.
+    func skilled(_ temporary: Bool = false) -> Bool { !temporary && caps.tools && Tools.named(SkillTool.name).map { settings.level($0) != .off } == true }
     func decide(_ questions: [Question], _ state: JSON, seconds: Double) async -> Scored {
         guard let model = list?.decider, !undecided.contains(sight(model)) else { return .missing }
         let place = sight(model), said = await server.decide(questions, state, model: model, seconds: seconds)

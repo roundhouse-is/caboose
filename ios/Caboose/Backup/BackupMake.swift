@@ -97,6 +97,7 @@ struct BackupMake {
         }
         let facts = app.memories.all.reversed().enumerated().map { BackupDoc.Fact(id: $0.offset + 1, text: $0.element.text, source: $0.element.learned ? "learned" : "you", createdAt: $0.element.created.milliseconds) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
+        let skills = app.skills.all, texts = skills.flatMap { k in k.ordered.reversed().map { (k, $0, $0.text(k.name)) } }
         let address = s.url.isEmpty ? s.lastURL : s.url
         return BackupDoc(
             createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: [], servers: services,
@@ -104,7 +105,12 @@ struct BackupMake {
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
             modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty)],
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.models[j.rawValue].map { (j.saved, .init(server: "", model: $0)) } }),
-            searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions, app: BackupDoc.iPhone)
+            searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions,
+            skillsIncluded: true, skills: skills.map { .init(id: $0.key, name: $0.name, head: $0.head, enabled: $0.ready, pinned: $0.pinned, source: $0.sourceName, trust: $0.source == .mine ? "MINE" : $0.reviewed ? "REVIEWED" : "UNREVIEWED", reviewedHash: $0.read, createdAt: $0.created.milliseconds, updatedAt: $0.changed.milliseconds) },
+            skillVersions: texts.map { k, v, t in
+                .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
+            },
+            skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } }, app: BackupDoc.iPhone)
     }
 }
 

@@ -31,6 +31,7 @@ struct BackupRestore {
             new.created = Date(milliseconds: m.createdAt)
             context.insert(new)
         }
+        if doc.skillsIncluded == true { try skills() }
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
         for t in doc.conversations { chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts) }
         let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
@@ -55,6 +56,26 @@ struct BackupRestore {
     }
 
     private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) }
+
+    /// Puts the skills of the file in the place of those of the phone. The hash is made anew from the text, so one that does not say what was
+    /// read is off.
+    private func skills() throws {
+        for s in app.skills.all { store.context.delete(s) }
+        let texts = Dictionary(grouping: doc.skillVersions ?? [], by: \.skillId), parts = Dictionary(grouping: doc.skillFiles ?? [], by: \.skillId)
+        for r in doc.skills ?? [] {
+            guard let all = texts[r.id], all.contains(where: { $0.v == r.head }) else { continue }
+            let s = Skill(name: r.name, source: Skill.Source(rawValue: r.source) ?? .file, at: Date(milliseconds: r.createdAt))
+            s.key = r.id; s.head = r.head; s.on = r.enabled; s.pinned = r.pinned; s.changed = Date(milliseconds: r.updatedAt); s.read = r.trust == "REVIEWED" ? r.reviewedHash : nil
+            store.context.insert(s)
+            for v in all {
+                let t = SkillText(name: r.name, about: v.description, body: v.body, tools: JSON.parse(v.allowedTools)?.items?.compactMap(\.text) ?? [],
+                    extra: JSON.parse(v.extra)?.fields?.compactMap { f in f.value.text.map { .init(key: f.key, value: $0) } } ?? [], files: (parts[r.id] ?? []).filter { $0.v == v.v }.map { .init(path: $0.path, text: $0.text) })
+                let new = SkillVersion(v.v, t, SkillVersion.Origin(rawValue: v.origin) ?? .edit, why: v.rationale, at: Date(milliseconds: v.createdAt))
+                store.context.insert(new)
+                new.skill = s
+            }
+        }
+    }
 
     // MARK: Chats
 
@@ -220,13 +241,13 @@ struct BackupRestore {
     }
 
     private func missing(services: Int, search: SearchKind?, pictures: Bool) -> [String] {
-        let runs = doc.automations.count, skills = doc.skills?.count ?? 0, servers = max((doc.modelServers?.count ?? 0) - 1, 0)
+        let runs = doc.automations.count, servers = max((doc.modelServers?.count ?? 0) - 1, 0)
         return [
             app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
             servers > 0 ? "\(plural(servers, "more model server")). The iPhone uses one server at a time." : nil,
             search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
-            runs + skills > 0 ? "\([runs > 0 ? plural(runs, "scheduled run") : nil, skills > 0 ? plural(skills, "skill") : nil].compactMap(\.self).joined(separator: " and ")). The iPhone does not have these yet." : nil,
+            runs > 0 ? "\(plural(runs, "scheduled run")). The iPhone does not have these yet." : nil,
             pictures ? nil : "Pictures and files. This backup was made without them.",
         ].compactMap(\.self)
     }

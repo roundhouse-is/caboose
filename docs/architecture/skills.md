@@ -434,6 +434,24 @@ An imported skill is stored with `source = IMPORT` and `trust = UNREVIEWED`. It 
 
 `Caps.skills` is true when the model list holds at least one tool-capable model. When false, or when the Skills switch is off: the `skill` tool is absent, the index block is absent, "Save as skill", the offer chip, the skill chip, the Tools row and the Skills screen are all hidden, and `list`, `load` and `draft` are not reachable. The library on the phone is kept. While the model list has not loaded, nothing is hidden.
 
+## On iPhone
+
+The code is in `Skills/` of the iPhone app, the screens in `UI/SkillsView.swift`. The format, the tool text, the budgets, the choice for the prompt, the hint, the envelope and the save check are those above. `skills.json` holds cases that the tests of both apps read, among them the text and the hash of whole skills.
+
+| Part | On iPhone |
+|---|---|
+| Storage | `Skill` and `SkillVersion` in SwiftData. The files of a version are in its row. The hash is made from the text when a row is written or restored, and never taken from a file. |
+| Trust | A skill that is not your own is read when the hash that was read is the hash of now. There is no third state to keep. |
+| Loaded | Read from the calls that the chat still sends, see [context engine](context-engine.md#on-iphone). A load that was shortened or summed up no longer counts, so the skill can be loaded again. |
+| A draft | Only the step keeps it. The review compares it with the skill as it is at that moment, so a proposal cannot be out of date. |
+| Replace from a file | The skill then counts as one from outside, whoever wrote the text before. |
+| Tool names | A name with a dot, such as `calendar.add`, is the tool with the underscore. |
+| Steps that name a tool | Only tools that ask by default count. The line after the answer is `Not done in this reply`, with the words that a person knows. |
+| Scripts | Kept and read, never run. Each one gets a note when the file is opened. |
+| Switch | The level of the tool `skill`: Automatic or Off. A temporary chat has no skills. |
+
+Not there: sub-agents, Nowledge Mem, test runs, the log of uses with what is built on it, the offer after an answer and the icon on the home screen.
+
 ## Current state
 
 | Part | State |
