@@ -21,6 +21,7 @@ captures/
 *.keystore
 *.p12
 keystore.properties
+ios/signing.mk
 .env
 
 # harness and editor state

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 GRADLE := cd android && ./gradlew --console=plain
 FLAVOR ?= full
@@ -18,6 +18,12 @@ IOS_SIMULATOR ?= iPhone 17
 # No signature is needed for a simulator. Without one the program has no Keychain, so its entitlements are linked in.
 XCODEBUILD := cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build \
 	CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO UNSIGNED_LDFLAGS=-Wl,-sectcreate,__TEXT,__entitlements,Simulator.entitlements
+# Who signs for the App Store and who uploads: an Apple team and an App Store Connect API key. None of it is ever in the tree. Set
+# DEVELOPMENT_TEAM, ASC_KEY_ID and ASC_KEY_ISSUER in the environment or in ios/signing.mk, which git ignores.
+-include ios/signing.mk
+ASC_KEY_FILE ?= $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8
+IOS_EXPORT = cd ios && xcodebuild -exportArchive -archivePath build/Caboose.xcarchive -exportPath build/export -allowProvisioningUpdates \
+	-authenticationKeyPath "$(ASC_KEY_FILE)" -authenticationKeyID "$(ASC_KEY_ID)" -authenticationKeyIssuerID "$(ASC_KEY_ISSUER)"
 PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.65.0-noble
 
 ##@ Bootstrap
@@ -115,6 +121,24 @@ ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR
 ios/install: ios/build ## Install the iPhone app on the booted simulator and start it
 	xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Caboose.app
 	xcrun simctl launch booted is.roundhouse.caboose
+
+# The export takes the entitlements from the archive, and an archive without a signature has none. The signature "-" needs no certificate.
+IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
+ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
+	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
+		-archivePath build/Caboose.xcarchive CODE_SIGNING_ALLOWED=NO archive
+	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED); do \
+		codesign --force --sign - --entitlements Groups.entitlements "$$program" || exit 1; done
+
+ios/export: ios/archive ## Archive and sign for the App Store, as ios/build/export/Caboose.ipa (needs the Apple team and key)
+	@test -n "$(DEVELOPMENT_TEAM)" && test -n "$(ASC_KEY_ID)" && test -n "$(ASC_KEY_ISSUER)" || { echo "The Apple team or key is not set, see docs/contribution/testflight.md"; exit 1; }
+	cp ios/store.plist ios/build/store.plist
+	plutil -insert teamID -string "$(DEVELOPMENT_TEAM)" ios/build/store.plist
+	$(IOS_EXPORT) -exportOptionsPlist build/store.plist
+
+ios/upload: ## Send the archive of the last ios/export to App Store Connect
+	plutil -replace destination -string upload ios/build/store.plist
+	$(IOS_EXPORT) -exportOptionsPlist build/store.plist
 
 ios/clean: ## Remove the iPhone build output and the generated project
 	rm -rf ios/build ios/Generated ios/Caboose.xcodeproj

@@ -25,6 +25,7 @@ There are no third-party packages and nothing to sign for a simulator. The fonts
 | `make ios/build` | Builds the app for a simulator |
 | `make ios/test` | Runs the unit tests and the interface tests |
 | `make ios/install` | Installs the build on the booted simulator and starts it |
+| `make ios/archive` | Builds the app for a real iPhone, see [TestFlight](testflight.md) |
 
 `IOS_SIMULATOR` picks the simulator by name, `iPhone 17` when it is not set. When `xcode-select` points at the command line tools, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front.
 
