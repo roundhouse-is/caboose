@@ -1,0 +1,117 @@
+.DEFAULT_GOAL := help
+
+.PHONY: help setup build build/play build/full build/release test lint check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/clean site/build site/brand site/serve site/clean
+
+GRADLE := cd android && ./gradlew --console=plain
+FLAVOR ?= full
+APK = android/app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
+
+# Where every download button on the landing page leads.
+SITE_DOWNLOAD_URL ?= https://github.com/roundhouse-is/caboose/releases/latest
+SITE_PORT ?= 8792
+PODMAN ?= podman
+IOS_SIMULATOR ?= iPhone 17
+# No signature is needed for a simulator. Without one the program has no Keychain, so its entitlements are linked in.
+XCODEBUILD := cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build \
+	CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO UNSIGNED_LDFLAGS=-Wl,-sectcreate,__TEXT,__entitlements,Simulator.entitlements
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.65.0-noble
+
+##@ Bootstrap
+
+setup: ## Install the git hooks and the okf validator
+	pre-commit install
+	@command -v okf >/dev/null || printf '\n  Install okf: GOBIN="$$HOME/.local/bin" GOTOOLCHAIN=auto go install github.com/okfcli/okf/cmd/okf@latest\n\n'
+
+##@ Build & Quality
+
+build: ## Build the debug APKs of both flavors (play, full)
+	$(GRADLE) :app:assembleDebug
+
+build/play: ## Build the play debug APK
+	$(GRADLE) :app:assemblePlayDebug
+
+build/full: ## Build the full (sideload) debug APK
+	$(GRADLE) :app:assembleFullDebug
+
+build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the key's properties file
+	$(GRADLE) :app:assembleRelease
+
+test: ## Run unit tests for both flavors
+	$(GRADLE) :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
+
+lint: ## Run Android lint
+	$(GRADLE) :app:lintPlayDebug :app:lintFullDebug
+
+check: ## Run every gate: hooks, docs validation, lint and tests
+	pre-commit run --all-files
+	$(MAKE) docs/check
+	$(MAKE) lint
+	$(MAKE) test
+
+clean: ## Remove build output
+	$(GRADLE) clean
+
+##@ Docs
+
+docs/check: ## Validate the OKF bundle
+	okf validate docs
+
+docs/serve: ## Render and serve the docs locally
+	okf-wiki docs
+
+##@ Site
+
+site/build: ## Assemble the landing page into site/dist
+	rm -rf site/dist
+	mkdir -p site/dist
+	sed -e 's|@DOWNLOAD_URL@|$(SITE_DOWNLOAD_URL)|g' -e '/^ *<!-- .* -->$$/d' site/index.html > site/dist/index.html
+	cp site/404.html site/_headers site/robots.txt site/sitemap.xml site/dist/
+	cp site/favicon.svg site/brand/favicon-32.png site/brand/apple-touch-icon.png site/dist/
+	cp -r site/assets site/dist/assets
+	chmod -R a+rX site/dist
+
+site/brand: ## Render the PNG icons and the social card in the Playwright container
+	$(PODMAN) run --rm --network=none --security-opt label=disable \
+		-v "$(CURDIR)/site:/site" -w /site $(PLAYWRIGHT_IMAGE) sh -ec '\
+		chrome=$$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome | head -n1); \
+		shot() { "$$chrome" --headless --no-sandbox --disable-gpu --hide-scrollbars --allow-file-access-from-files \
+			--default-background-color=00000000 --force-device-scale-factor=1 --window-size="$$1" --screenshot="$$2" "file:///site/brand/$$3"; }; \
+		shot 1200,630 assets/img/og.png card.html; \
+		shot 32,32 brand/favicon-32.png "icon.html#../favicon.svg"; \
+		shot 180,180 brand/apple-touch-icon.png "icon.html#touch-icon.svg"'
+
+site/serve: site/build ## Serve site/dist on 127.0.0.1:$(SITE_PORT)
+	python3 -m http.server --directory site/dist --bind 127.0.0.1 $(SITE_PORT)
+
+site/clean: ## Remove site/dist
+	rm -rf site/dist
+
+##@ Device
+
+android/install: build/$(FLAVOR) ## Install a flavor on the connected device (FLAVOR=full or play)
+	adb install -r $(APK)
+
+##@ iPhone (on a Mac)
+
+ios/generate: ## Make the Xcode project from ios/project.yml
+	cd ios && xcodegen generate
+
+ios/build: ios/generate ## Build the iPhone app for a simulator
+	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build
+
+ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR
+	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test
+
+ios/install: ios/build ## Install the iPhone app on the booted simulator and start it
+	xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Caboose.app
+	xcrun simctl launch booted is.roundhouse.caboose
+
+ios/clean: ## Remove the iPhone build output and the generated project
+	rm -rf ios/build ios/Generated ios/Caboose.xcodeproj
+
+##@ Utilities
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} \
+	  /^[a-zA-Z0-9_/-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } \
+	  /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)

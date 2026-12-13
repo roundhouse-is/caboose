@@ -1,0 +1,34 @@
+# local working areas
+.agents/brain/
+.scratch/
+.worktrees/
+_site/
+
+# build output
+site/dist/
+build/
+.gradle/
+*.apk
+*.aab
+local.properties
+.idea/
+*.iml
+captures/
+
+# secrets and signing
+*.jks
+*.keystore
+*.p12
+keystore.properties
+.env
+
+# harness and editor state
+CLAUDE.md
+.claude/
+.cursor/
+.gemini/
+.aider*
+AGENTS.local.md
+skills/system/
+.DS_Store
+*.swp

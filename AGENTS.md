@@ -1,0 +1,32 @@
+# AGENTS.md
+
+Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app (Kotlin, Jetpack Compose) in `android/` and a native iPhone app (Swift, SwiftUI) in `ios/`. They share contracts, test vectors and docs, not code. Design assets are in `design/`, the landing page in `site/`, documentation in `docs/` (an OKF bundle).
+
+## Non-goals
+
+- No server component. The gateway does the model work and does not host MCP servers; the app is the MCP client.
+- No desktop or pairing work for now.
+- No custom scripts or custom hooks to enforce rules. Rules live in `.agents/rules/` and checks use standard `pre-commit` hooks.
+
+## Invariants
+
+1. **The prompt prefix stays byte-stable between turns.** Never put a clock, a changing memory list or a per-turn tool filter in the system prompt or tool block. Volatile content goes at the tail of the newest user message. See `docs/architecture/context-engine.md`.
+2. **Only offer what the server has.** A feature with no model behind it is hidden, never shown as a button that can only fail. Nothing is hidden when the model list has not loaded.
+3. **No secrets in the tree, logs or backups.** The gateway key is sealed with the Android Keystore, or kept in the iOS Keychain for this device only. Debug logs carry hashes, never message text.
+4. **Consent is the user's to set.** Anything that touches the phone, spends money or sends a message asks first by default. The user can allow a tool for good, or turn on auto mode, which grants every approval until it is turned off. See `docs/adr/0003-approvals-are-the-users-to-set.md`.
+
+## Route
+
+| Need | Read |
+|---|---|
+| Code style, build, tests | `.agents/rules/code.md` |
+| Docs and the OKF bundle | `.agents/rules/docs.md` |
+| Commits, branches, history | `.agents/rules/commits.md` |
+| How a change is made | `docs/contribution/working-procedure.md` |
+| The iPhone app | `docs/design/iphone.md`, `docs/contribution/iphone-app.md` |
+| The landing page | `docs/contribution/website.md` |
+| What the app does and why | `docs/index.md` |
+
+## Verify
+
+`make check` runs the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
