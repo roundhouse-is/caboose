@@ -11,10 +11,10 @@ import Testing
         func show(_ line: String, size: Int) { lines.append(line); sizes.append(size) }
         func end(done: Bool) { self.done = self.done ?? done }
     }
-    private final class Seen { var open = true, asked = 0, told: [UUID] = [] }
+    private final class Seen { var open = true, asked = 0, may = true, told: [Notice] = [], chats: Set<UUID> = [] }
     private func away(_ a: AppModel, after: Double = 0.1, none: Bool = false) -> (Given, Seen) {
         let g = Given(), s = Seen()
-        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { s.told.append($0) })
+        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { n, chat in if s.may { s.told.append(n); s.chats.insert(chat) }; return s.may })
         return (g, s)
     }
     private nonisolated static let slow = String(repeating: "slow ", count: 30)
@@ -24,7 +24,7 @@ import Testing
         c.submit("Tell me a story")
         try await until { s.asked == 1 }
         s.open = false; await c.wait()
-        #expect(s.asked == 1 && g.done == true && s.told == [c.chat?.id] && c.entries.map(\.kind) == [.text, .text] && c.chat?.half == nil)
+        #expect(s.asked == 1 && g.done == true && s.told == [.ready] && s.chats == [c.chat?.id] && c.entries.map(\.kind) == [.text, .text] && c.chat?.half == nil)
         #expect(g.lines.contains("Writing") && g.sizes == g.sizes.sorted())
         #expect(server.chats.count == 1)
     }
@@ -38,7 +38,7 @@ import Testing
     @Test func nothingIsAskedAfterLeaving() async throws {
         let server = try StandIn(.words(Self.slow, gap: 0.02)), (a, c) = try saved(server), (_, s) = away(a)
         s.open = false; c.submit("Tell me a story"); await c.wait()
-        #expect(s.asked == 0 && s.told.count == 1)
+        #expect(s.asked == 0 && s.told == [.ready])
         #expect(server.chats.count == 1)
     }
     @Test func whenTheTimeIsOverTheWordsStayAndCanGoOn() async throws {
@@ -46,7 +46,7 @@ import Testing
         c.submit("Tell me a story")
         try await until { s.asked == 1 && g.lines.contains("Writing") }
         s.open = false; g.over(); await c.wait()
-        #expect(c.entries.map(\.kind) == [.text, .text, .fault] && c.entries[1].text.hasPrefix("slow") && c.entries[2].cut && g.done == false && s.told.isEmpty)
+        #expect(c.entries.map(\.kind) == [.text, .text, .fault] && c.entries[1].text.hasPrefix("slow") && c.entries[2].cut && g.done == false && s.told == [.cut])
         s.open = true; c.submit("Go on from where you stopped."); await c.wait()
         #expect(c.entries.last?.text == "And so on.")
         #expect(server.chats.count == 2)
@@ -58,6 +58,23 @@ import Testing
         g.over(); await c.wait()
         #expect(g.done == false && c.entries.map(\.kind) == [.text, .text] && s.asked == 1)
         #expect(server.chats.count == 1)
+    }
+    /// Once for each approval, and only when nobody looks. The end of the time takes the question away.
+    @Test func anApprovalThatWaitsIsTold() async throws {
+        let server = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#)), (a, c) = try saved(server), (g, s) = away(a)
+        c.submit("Remind me"); try await until { c.approval != nil && s.asked == 1 }
+        #expect(s.told.isEmpty)
+        s.may = false; s.open = false; try await Task.sleep(for: .milliseconds(200))
+        s.may = true; try await until { s.told == [.asks] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(s.told == [.asks] && s.chats == [c.chat?.id])
+        g.over(); await c.wait()
+        #expect(s.told == [.asks, .cut] && c.approval == nil && c.entries.last?.kind == .fault && server.chats.count == 1)
+    }
+    @Test func aConnectionThatDropsIsTold() async throws {
+        let server = try StandIn(.raw("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n", drops: true)), (a, c) = try saved(server), (_, s) = away(a)
+        s.open = false; c.submit("Hi"); await c.wait()
+        #expect(s.told == [.cut] && c.entries.last?.cut == true && !server.chats.isEmpty)
     }
     @Test func aStoppedAnswerIsNotTold() async throws {
         let server = try StandIn(.words(Self.slow, gap: 0.05)), (a, c) = try saved(server), (_, s) = away(a, none: true)

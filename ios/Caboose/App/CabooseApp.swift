@@ -42,7 +42,7 @@ extension ChatModel: Hashable {
     /// From a notice.
     static func show(_ chat: String) { if current?.open(ref: chat) == true { current?.granted += 1 } }
     /// An answer is on its way that somebody can be told about.
-    var answers: Bool { (running + [now].compactMap(\.self)).contains { $0.busy && !$0.temporary } }
+    var answers: Bool { (running + [now].compactMap(\.self)).contains(where: \.busy) }
     func grant(_ w: Wish) throws {
         if w == .live, !app.caps.live { throw IntentFault.noLive }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)

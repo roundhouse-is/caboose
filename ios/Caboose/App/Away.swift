@@ -8,12 +8,15 @@ struct Away {
     var after = Duration.seconds(6)
     /// How often what is there of the answer is kept, and the Live Activity told.
     var beat = Duration.seconds(2)
-    var open: () -> Bool = { UIApplication.shared.applicationState == .active }
+    var open: () -> Bool = { UIApplication.shared.applicationState != .background }
     /// Asks for more than the half minute that every app gets, and calls back when iOS or the person ends it. Nil when there is none.
     var longer: (_ line: String, _ over: @escaping () -> Void) -> (any LongerWork)? = { LongerTask($0, over: $1) }
-    /// Says that the answer in this chat is ready.
-    var tell: (UUID) async -> Void = { await Bell.ring($0) }
+    /// Says how it stands with the answer in this chat. False when nothing could be shown.
+    var tell: (Notice, UUID) async -> Bool = { await Bell.ring($0, $1) }
 }
+
+/// What a notice says, in the words of Android. It holds nothing of the chat, because it can be read on a locked phone.
+enum Notice: String { case ready = "Answer ready", asks = "Caboose needs your OK", cut = "Answer cut off" }
 
 protocol LongerWork: AnyObject {
     /// iOS has started it, so it carries the answer.
@@ -102,7 +105,7 @@ final class LongerTask: LongerWork {
     }
 }
 
-/// The notice that an answer is ready. It holds nothing of the chat.
+/// The notices about answers that nobody is looking at.
 final class Bell: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Bell()
     private static var center: UNUserNotificationCenter { .current() }
@@ -112,10 +115,13 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
-    static func ring(_ chat: UUID) async {
+    /// A chat has one notice, so a new one takes the place of the last.
+    static func ring(_ n: Notice, _ chat: UUID) async -> Bool {
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
         let c = UNMutableNotificationContent()
-        c.title = "Your answer is ready"; c.sound = .default
-        try? await center.add(UNNotificationRequest(identifier: chat.uuidString, content: c, trigger: nil))
+        c.title = n.rawValue; c.sound = .default
+        if n == .asks { c.body = "Open the chat to answer." }
+        return (try? await center.add(UNNotificationRequest(identifier: chat.uuidString, content: c, trigger: nil))) != nil
     }
     static func clear() { center.removeAllDeliveredNotifications() }
 

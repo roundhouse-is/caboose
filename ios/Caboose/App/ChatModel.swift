@@ -189,11 +189,13 @@ import SwiftData
         let meter = CostMeter()
         self.meter = meter
         work = Task {
-            let stay = Stay(app.away, now: { self.keepHalf(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.cutOff = true; self.stop() })
+            let stay = Stay(app.away, now: { self.keepHalf(); self.askAway(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.cutOff = true; self.stop() })
             keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
             let done = !Task.isCancelled && !held && entries.last?.kind != .fault
-            if done, !temporary, !app.away.open(), let chat { await app.away.tell(chat.id) }
+            if !app.away.open(), let chat {
+                if done { _ = await app.away.tell(.ready, chat.id) } else if cutOff || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
+            }
             stay.end(done: done)
             chat?.half = nil; chat?.halfBy = nil
             try? store.context.save()
@@ -215,6 +217,13 @@ import SwiftData
         guard chat.half != now else { return }
         chat.half = now; chat.halfBy = asking
         try? store.context.save()
+    }
+    /// The approval that a notice was shown for.
+    @ObservationIgnored private var told: UUID?
+    /// Says that an approval waits, once for each. It tries again at the next beat while iOS still asks whether Caboose may.
+    private func askAway() {
+        guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
+        Task { if await app.away.tell(.asks, chat.id) { told = a.id } }
     }
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {

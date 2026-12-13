@@ -175,9 +175,9 @@ You can leave there too. Every answer gets about half a minute more from iOS. An
 
 | When | What you see |
 |---|---|
-| The answer ends while you are elsewhere | A notification, "Your answer is ready", and nothing of the chat. A tap opens the chat. iOS asks for it the first time you leave during an answer. |
-| A tool needs your OK | The Live Activity says "Waiting for your OK". Open the chat to answer. There is no notification for it. |
-| iOS ends the answer, or you end it in the Live Activity | What came is in the chat, with **Go on** and **Try again**. |
+| The answer ends while you are elsewhere | A notification, "Answer ready", and nothing of the chat. A tap opens the chat. iOS asks whether Caboose may show it the first time you leave during an answer. |
+| A tool needs your OK | A notification, "Caboose needs your OK", without what it is about. Open the chat to answer. The Live Activity says "Waiting for your OK". |
+| iOS ends the answer, the connection is lost, or you end the answer in the Live Activity | "Answer cut off". What came is in the chat, with **Go on** and **Try again**. A question for your OK is gone then. |
 | You close Caboose in the app switcher | The answer ends. What was written up to the last seconds is there when you open Caboose again. |
 
 Switching to another chat never ends an answer.
