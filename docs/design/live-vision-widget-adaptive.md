@@ -36,7 +36,7 @@ Live is a voice-activity loop: record, transcribe, chat, streamed speech. It is 
 
 **Not built:** dragging the preview to a corner and the camera sheet for Every turn. The preview stays at the top right and the switch is above the Look button.
 
-The Live screen keeps its turntable, captions and controls. Vision adds one control and one preview.
+The Live screen keeps its turntable, captions and controls. Vision adds one control and one preview. The preview and the Look row take height, so the turntable gets what the captions leave over and is left out when that is too little, as in the largest text. In a short window the preview stands where the turntable was, and the switch and Look share a line.
 
 ```
 compact (phone portrait), camera on

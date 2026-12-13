@@ -98,6 +98,16 @@ object Adaptive {
     fun namesFit(widths: List<Float>, slot: Float): Boolean =
         widths.zipWithNext().all { (a, b) -> (a + b) / 2 + GAP_DP <= slot } && listOfNotNull(widths.firstOrNull(), widths.lastOrNull()).all { it / 2 + GAP_DP / 2 <= slot / 2 }
     const val GAP_DP = 5f
+
+    /** The turntable of Live at its full size, the space around it, what the words below it need at 100%, and where it gets too small to read. */
+    const val DIAL_DP = 280
+    private const val DIAL_GAPS_DP = 36
+    private const val DIAL_WORDS_DP = 100
+    private const val DIAL_MIN_DP = 96
+    /** How large the turntable may be in [heightDp], so that the words below it stay in sight. 0 leaves it out. */
+    fun dialDp(heightDp: Float, fontScale: Float): Float =
+        (heightDp - DIAL_GAPS_DP - DIAL_WORDS_DP * fontScale).let { if (it < DIAL_MIN_DP) 0f else minOf(it, DIAL_DP.toFloat()) }
+
     /** An icon beside words grows with them, up to half as large again. */
     fun iconDp(size: Int, fontScale: Float): Float = size * fontScale.coerceIn(1f, 1.5f)
 }

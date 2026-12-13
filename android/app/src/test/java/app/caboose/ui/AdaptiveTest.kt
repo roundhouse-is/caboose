@@ -14,6 +14,12 @@ class AdaptiveTest {
         for (size in listOf(14, 16, 18, 24, 30, 40)) for (scale in listOf(1.5f, 2f)) assertTrue("$size at $scale", Adaptive.headingSp(size, scale) >= minOf(size, 16))
     }
     @Test fun anIconGrowsWithTheWordsBesideIt() { assertEquals(24f, Adaptive.iconDp(24, 0.85f), 0f); assertEquals(36f, Adaptive.iconDp(24, 2f), 0f) }
+    @Test fun theTurntableGivesWayToTheWords() {
+        assertEquals("a phone without the camera", 280f, Adaptive.dialDp(500f, 1f), 0f); assertEquals("nor in the largest text", 280f, Adaptive.dialDp(520f, 2f), 0f)
+        assertEquals("the camera is on", 180f, Adaptive.dialDp(316f, 1f), 0f)
+        assertEquals("only the words have room", 0f, Adaptive.dialDp(150f, 2f), 0f)
+        for (h in 0..900 step 10) for (f in listOf(0.85f, 1f, 1.3f, 2f)) Adaptive.dialDp(h.toFloat(), f).let { if (it > 0f) assertTrue("$h at $f", h - 36 - it >= 100 * f - 0.01f) }
+    }
     @Test fun widthBreakpoints() {
         assertEquals(SizeClass.Compact, Adaptive.widthClass(599))
         assertEquals(SizeClass.Medium, Adaptive.widthClass(600))

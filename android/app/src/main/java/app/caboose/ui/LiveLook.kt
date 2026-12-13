@@ -133,17 +133,22 @@ fun LookUi.IndicatorPill() {
     }
 }
 
+/** Whether the camera is on and its picture is shown. */
 @Composable
-fun LookUi.Preview() {
+fun LookUi.filming(): Boolean = collect(this).camera
+
+/** In a [short] window it is as high as the room it is given. */
+@Composable
+fun LookUi.Preview(short: Boolean = false) {
     val s = collect(this)
     if (!s.camera) return
     val small = LocalDensity.current.fontScale > 1.3f
     val flash = remember { Animatable(0f) }
     LaunchedEffect(s.lastLookAt) { if (s.frameAt != null) { flash.snapTo(0.8f); flash.animateTo(0f, tween(120)) } }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-        val size = when { big -> Modifier.fillMaxWidth(0.6f).aspectRatio(3f / 4f); small -> Modifier.size(72.dp, 96.dp); else -> Modifier.size(96.dp, 128.dp) }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = if (short) Arrangement.Center else Arrangement.End) {
+        val size = when { short -> Modifier.fillMaxHeight().aspectRatio(3f / 4f, matchHeightConstraintsFirst = true); big -> Modifier.fillMaxWidth(0.6f).aspectRatio(3f / 4f); small -> Modifier.size(72.dp, 96.dp); else -> Modifier.size(96.dp, 128.dp) }
         Box(size.clip(RoundedCornerShape(12.dp)).border(2.dp, DarkC.line, RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClickLabel = if (big) "Shrink preview" else "Enlarge preview") { big = !big }
+            .clickable(enabled = !short, role = Role.Button, onClickLabel = if (big) "Shrink preview" else "Enlarge preview") { big = !big }
             .semantics { contentDescription = "Camera preview" }) {
             LiveCamera(front, onGrabber = { session.grabber = it }, onFailed = { session.failed() })
             Box(Modifier.matchParentSize().alpha(flash.value).background(Color.White))
@@ -167,31 +172,43 @@ fun LookUi.CameraToggle() {
     }
 }
 
-/** The chip, the Every turn switch and the Look button, above the control row. */
+/** The chip, the Every turn switch and the Look button, above the control row. In a [short] window the last two share a line, else the way out would be pushed off the screen. */
 @Composable
-fun LookUi.Bar() {
+fun LookUi.Bar(short: Boolean = false) {
     val s = collect(this)
-    val view = LocalView.current
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Clear of the words above, which scroll under this edge.
+    Column(Modifier.fillMaxWidth().padding(top = if (s.camera) (if (short) 4.dp else 16.dp) else 0.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (blocked) Text("Camera is blocked. Open settings.", style = T.small, color = DarkC.amber, textAlign = TextAlign.Center,
             modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { openSettings() }.wrapContentHeight(Alignment.CenterVertically))
         if (note.isNotEmpty()) Text(note, style = T.small, color = Dim, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (!s.camera) return@Column
         Look.chip(s)?.let { Text(it, style = T.small, color = Paper, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.everyTurn, role = Role.Switch) { session.everyTurn(it) }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Send a picture each time I speak", style = T.small, color = Paper)
-                Text("When you finish speaking, one picture goes with your words.", style = T.small, color = DarkC.text3)
-            }
-            SwitchMark(s.everyTurn)
+        if (short) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            EveryTurn(s, why = false, Modifier.weight(1f)); LookButton(s, Modifier.weight(1f))
+        } else { EveryTurn(s, why = true); Spacer(Modifier.height(8.dp)); LookButton(s) }
+    }
+}
+
+@Composable
+private fun LookUi.EveryTurn(s: LookState, why: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.everyTurn, role = Role.Switch) { session.everyTurn(it) }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Send a picture each time I speak", style = T.small, color = Paper)
+            if (why) Text("When you finish speaking, one picture goes with your words.", style = T.small, color = DarkC.text3)
         }
-        val ready = s.frameAt != null
-        val enabled = Look.canLook(s)
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(if (enabled) Paper else DarkC.surface2).focusRing(PillShape)
-            .clickable(enabled = enabled, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); session.look() }
-            .semantics { contentDescription = "Look. Send a picture with your next words" }, contentAlignment = Alignment.Center) {
-            Text(if (ready) "REPLACE" else "LOOK", style = T.label.copy(letterSpacing = 1.6.sp), color = if (enabled) Coal950 else DarkC.text3)
-        }
+        SwitchMark(s.everyTurn)
+    }
+}
+
+@Composable
+private fun LookUi.LookButton(s: LookState, modifier: Modifier = Modifier) {
+    val view = LocalView.current
+    val ready = s.frameAt != null
+    val enabled = Look.canLook(s)
+    Box(modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(if (enabled) Paper else DarkC.surface2).focusRing(PillShape)
+        .clickable(enabled = enabled, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); session.look() }
+        .semantics { contentDescription = "Look. Send a picture with your next words" }, contentAlignment = Alignment.Center) {
+        Text(if (ready) "REPLACE" else "LOOK", style = T.label.copy(letterSpacing = 1.6.sp), color = if (enabled) Coal950 else DarkC.text3)
     }
 }
 

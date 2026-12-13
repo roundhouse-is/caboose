@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,16 +62,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean) {
+private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp) {
     val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking) 6000 else 24000, easing = LinearEasing)), label = "r")
     // The turntable swings into place once when the screen opens.
     val enter = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
     val smooth by animateFloatAsState(level, if (still) snap() else tween(90), label = "lvl")
     val accent = C.accent
-    Box(Modifier.size(280.dp).alpha(enter.value).scale(0.8f + 0.2f * enter.value), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().rotate((if (muted) 0f else spin) + (1f - enter.value) * -120f).drawBehind {
-            val r = size.minDimension / 2
+            val r = this.size.minDimension / 2
             drawCircle(DarkC.line, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             for (i in 0 until 24) {
                 val a = Math.toRadians(i * 15.0)
@@ -191,24 +192,29 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                 Lamp(if (muted) DarkC.amber else DarkC.accent, pulse = !muted && !failed)
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else DarkC.text)
             }
+            if (look && short) lookUi.IndicatorPill()
             if (!bigText()) Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
                 Text(route, style = T.monoB.copy(fontSize = 12.sp), color = DarkC.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // Large text leaves no room for the model beside the clock.
         Text(if (bigText()) "$where · $route" else where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
-        if (look) lookUi.IndicatorPill()
-        if (look) lookUi.Preview()
+        val filming = look && lookUi.filming()
+        if (look && !short) { lookUi.IndicatorPill(); lookUi.Preview() }
         Row(Modifier.weight(1f).fillMaxWidth()) {
-        // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit.
-        if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit. The camera takes its place.
+        if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
+        else if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Box(Modifier.requiredSize(280.dp).scale(minOf(1f, maxHeight / 280.dp, maxWidth / 280.dp))) { Turntable(level, phase, muted, still) }
         }
         // Scrolls so a large font size never pushes the controls off screen.
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+        // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
+        val dial = Adaptive.dialDp(maxHeight.value - if (still) 20f else 0f, big).dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            if (!short && !(denied && bigText())) { Turntable(level, phase, muted, still); Spacer(Modifier.height(20.dp)) }
+            if (!short && dial > 0.dp && !(denied && bigText())) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
             when {
                 denied -> { Text("MICROPHONE OFF", style = T.display(Adaptive.headingSp(36, big)), color = DarkC.text, textAlign = TextAlign.Center); Text("Caboose needs it to hear you.", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 16.dp))
@@ -248,6 +254,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
             Spacer(Modifier.height(12.dp))
         }
         }
+        }
         if (look) lookUi.Sheet()
         gate?.let { g ->
             ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = DarkC.text) {
@@ -256,7 +263,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                 }
             }
         }
-        if (look) lookUi.Bar()
+        if (look) lookUi.Bar(short)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) DarkC.text else Color.Transparent).border(2.dp, DarkC.text, CircleShape).focusRing(CircleShape)
                 .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {
