@@ -19,6 +19,8 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
+On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
+
 ## Tools
 
 Every action is pinned to a commit, with its version beside it. Dependabot opens one pull request a month for the actions and one for the Android libraries. A new major version comes in a pull request of its own.

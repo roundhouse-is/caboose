@@ -110,7 +110,7 @@ ios/build: ios/generate ## Build the iPhone app for a simulator
 	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build
 
 ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR
-	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test
+	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_TEST_FLAGS)
 
 ios/install: ios/build ## Install the iPhone app on the booted simulator and start it
 	xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Caboose.app
