@@ -11,7 +11,7 @@ tags: [build, android]
 | Need | Detail |
 |---|---|
 | JDK | 17 or newer |
-| Android SDK | platform 35; set `sdk.dir` in `android/local.properties` |
+| Android SDK | platform 37.1 and build tools 36.0.0; set `sdk.dir` in `android/local.properties` |
 | Device | Android 10 (API 29) or newer |
 
 ```sh

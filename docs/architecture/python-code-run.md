@@ -93,7 +93,7 @@ Each was run in the test app on the emulator and answered as expected.
 | ABIs | any, it is WebAssembly | arm64-v8a and x86_64 only for Python 3.13 (a request for armeabi-v7a fails the build) |
 | License | MPL 2.0 | MIT |
 | Isolation | a separate renderer process, no network, no app files; a timeout destroys it | in the app process; no way to stop a thread that does not return, no process boundary, and it can read the app's files unless the interpreter is hardened |
-| Build | no change | the plugin did not build with this project's Kotlin 2.0.21 and KSP on Gradle 8.10 (versions 16.1.0 and 17.2.0 both stopped with "Current thread does not hold the state lock"); the Play and full flavors would both have to change |
+| Build | no change | the plugin did not build when it was tried, with Kotlin 2.0.21 and KSP on Gradle 8.10 (versions 16.1.0 and 17.2.0 both stopped with "Current thread does not hold the state lock"), and has not been tried with the tools in use now; the Play and full flavors would both have to change |
 | Offline | after the first download | always |
 
 Pyodide was chosen: it needs no build change, it keeps user code out of the app process, and a timeout really ends the script. The cost is a 3 second cold start and a separate download. Chaquopy starts faster and works offline from install, but it enlarges both flavors and runs in-process.

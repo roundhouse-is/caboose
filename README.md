@@ -30,7 +30,7 @@ The Android app is on the [releases page](https://github.com/roundhouse-is/caboo
 
 ## Build it
 
-Requires JDK 17+, Android SDK 35 and a device on Android 10 or newer.
+Requires JDK 17+, Android SDK platform 37.1 and a device on Android 10 or newer.
 
 ```sh
 make setup
