@@ -92,6 +92,8 @@ data class Settings(
     /** Calendars Caboose does not read, by their id on this phone. Not in a backup: on another phone the ids mean other calendars. */
     val calendarsOff: Set<Long> = emptySet(),
     val onboarded: Boolean = false,
+    /** A backup was restored during setup. What is left to ask is only what the chats need to be answered. */
+    val restored: Boolean = false,
     val backupUri: String = "",
     /** off, daily, weekly or monthly, blank for somebody who never chose. [BackupPlan.every] says what holds. */
     val backupFreq: String = "",
@@ -173,10 +175,20 @@ data class Settings(
         val id = was?.id ?: if (servers.isEmpty()) ModelServer.FIRST else newId
         val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { n -> servers.none { it.id != id && it.name.equals(n, true) } }
         val sv = was?.copy(key = key, needsKey = false, sealed = "") ?: ModelServer(id, url, free, key)
-        if (onboarded) return put(sv)
+        // What came from the backup stays as it is, the choice of models too.
+        if (onboarded || restored && was != null) return put(sv)
         val mine = was != null && main.id == id
         return copy(servers = listOf(sv) + servers.filter { it.id != id }, jobs = (if (mine) jobs else emptyMap()) + (ModelJob.Chat to JobPick("", model.ifEmpty { if (mine) jobs[ModelJob.Chat]?.model.orEmpty() else "" })))
     }
+    /** The server setup is about: after a restore the one the chats run on. */
+    val asked: ModelServer get() = if (restored) of(ModelJob.Chat) else main
+    /** Setup is over. Chats whose server did not come back with a key go to [on], the one that was connected instead. */
+    fun setUp(on: String = main.id): Settings {
+        val to = if (restored && !asked.ready) server(on)?.takeIf { it.ready } ?: servers.firstOrNull { it.ready } else null
+        return (if (to == null) this else choose(ModelJob.Chat, to.service?.auto.orEmpty().ifEmpty { pick(ModelJob.Chat).model }, to.id)).copy(onboarded = true, restored = false)
+    }
+    /** For the start of the app: a restore that finished is also the end of setup, if the chats can be answered. */
+    fun goOn(): Settings = if (restored && !onboarded && asked.ready) setUp() else this
     /** Deletes the key of the only server and goes back to setup. Its address stays, to be offered there again. */
     fun signedOut() = copy(servers = servers.map { it.copy(key = "", sealed = "", needsKey = true) }, onboarded = false)
     /** Deletes a server with its key. Each of its jobs goes where [moves] says, or to the main server. When that is the one that goes, the next one takes its place. */
@@ -223,6 +235,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         toolPerm = parseMap(sp.getString("toolPerm", "")),
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
+        restored = sp.getBoolean("restored", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupEvery", null) ?: BackupPlan.chosen(sp.getString("backupFreq", null), hadPlace = sp.getBoolean("backupDrive", false) || !sp.getString("backupUri", "").isNullOrEmpty() || sp.getLong("lastBackup", 0) > 0),
         backupPass = open("backupPass"),
@@ -261,6 +274,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
             .putBoolean("onboarded", n.onboarded)
+            .putBoolean("restored", n.restored)
             .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")
             .putString("backupPass", box.seal(n.backupPass))
             .putLong("lastBackup", n.lastBackup).putLong("backupFailedAt", n.backupFailedAt).putString("backupFault", n.backupFault)

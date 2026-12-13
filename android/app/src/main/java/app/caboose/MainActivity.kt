@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
         addOnNewIntentListener { WidgetSync.handle(it); Links.handle(it) }
         app.caboose.mail.MailIdle.resume(this)
         app.caboose.skills.SkillMem.open(this)
+        // Before the first page is chosen: whoever closed the app after a restore is not asked to set it up again.
+        Prefs.get(this).update { it.goOn() }
         // Debug builds only: preload a gateway from adb so a test device skips typing.
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)

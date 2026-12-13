@@ -160,6 +160,8 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
         val list = f.list ?: return
         app.prefs.update { it.signedIn(sv.api, f.key, sv.name, UUID.randomUUID().toString().take(8), f.chat.ifBlank { if (sv.auto.isNotEmpty() && list.models.any { m -> m.id == sv.auto }) sv.auto else "" }) }
         val id = app.prefs.value.servers.first { Address.same(it.url, sv.api) }.id
+        // After a restore the model that came back stays, unless another one had to be picked.
+        if (s.restored && f.chat.isNotBlank()) app.prefs.update { it.choose(ModelJob.Chat, f.chat, id) }
         app.learned(id, sv.api, list); app.forms.close(SERVICE_PAGE + sv.id); onDone(id)
     }
     if (!agreed) {

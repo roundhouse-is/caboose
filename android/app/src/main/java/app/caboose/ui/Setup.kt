@@ -122,6 +122,19 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
 
 private const val SETUP = "setup"
 
+/** The page where [sv], which is known, gets its key: the pages of its service, or the address with the key. */
+internal fun keyStep(sv: ModelServer): String = sv.service?.let { if (it.plan == null) it.id else "plan-" + it.id } ?: "key"
+
+/**
+ * Where setup begins. A server that was connected before the app was closed is not asked for again. After a restore it is the one step that
+ * is missing: the key of the server the chats run on, or a server when the backup named none.
+ */
+internal fun firstStep(s: Settings): String = when {
+    s.restored -> s.asked.let { if (it.url.isBlank()) "choose" else if (it.ready) "ready" else keyStep(it) }
+    s.main.ready -> "ready"
+    else -> "welcome"
+}
+
 /** The frame of a setup page. The content scrolls by itself, so [foot] stays above the keyboard. */
 @Composable
 private fun ColumnScope.SetupPage(title: String, onBack: (() -> Unit)?, foot: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
@@ -144,14 +157,21 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by app.settings.collectAsStateWithLifecycle()
-    // A server that was connected before the app was closed is not asked for again.
-    var step by rememberSaveable { mutableStateOf(if (s.main.ready) "ready" else "welcome") }
+    var step by rememberSaveable { mutableStateOf(firstStep(s)) }
+    // Android may have closed the app on "Welcome back". The backup is not asked for a second time.
+    LaunchedEffect(Unit) { if (s.restored && step == "restore") step = firstStep(s) }
     val focus = LocalFocusManager.current
     val signIn by ModelSignIn.status.collectAsStateWithLifecycle()
 
-    fun finish() { app.prefs.update { it.copy(onboarded = true) }; app.refresh(); onDone() }
-    fun back() { focus.clearFocus(); step = when { step == "choose" -> "welcome"; step.startsWith("plan-") -> PLANS; step == "restore" -> "ready"; else -> "choose" } }
-    BackHandler(step != "welcome") { back() }
+    fun finish(on: String = s.main.id) { app.prefs.update { it.setUp(on) }; app.refresh(); onDone() }
+    /** A server was connected. Whoever restored a backup has chats to go on with, and no first message to send. */
+    fun connected(id: String) { if (app.prefs.value.restored) finish(id) else step = "ready" }
+    /** On from "Welcome back". */
+    fun onward() { if (s.asked.ready) finish() else step = firstStep(s) }
+    // The chats are back, so there is nothing to welcome to.
+    val top = step == "welcome" || s.restored && step == "choose"
+    fun back() { focus.clearFocus(); if (s.restored && step == "restore") return onward(); step = when { step == "choose" -> "welcome"; step.startsWith("plan-") -> PLANS; step == "restore" -> "ready"; else -> "choose" } }
+    BackHandler(!top) { back() }
     // Android may have closed the app behind the browser. The sign-in goes on where it was.
     LaunchedEffect(Unit) { ModelSignIn.resume(ctx) }
     LaunchedEffect(signIn) { if ((signIn as? ModelSignIn.Status.Waiting)?.again == true) step = Service.OpenRouter.id }
@@ -174,10 +194,10 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 }
                 PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "choose" }
             }
-            step == "choose" -> SetupPage("Do you have an AI server?", ::back) {
-                Text("It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
-                // After a sign-out the server is still known and only needs its key.
-                s.main.takeIf { it.url.isNotBlank() }?.let { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else "Enter its key again.") { step = if (was.ready) "ready" else was.service?.let { if (it.plan == null) it.id else "plan-" + it.id } ?: "address" } }
+            step == "choose" -> SetupPage("Do you have an AI server?", if (top) null else ::back) {
+                Text(if (s.restored) "Your chats are back. Now Caboose needs a server, which runs the models that answer you." else "It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
+                // After a sign-out the server is still known and only needs its key. After a restore there can be others that work.
+                (listOf(s.asked) + if (s.restored) s.servers.filter { it.ready && it.id != s.asked.id } else emptyList()).filter { it.url.isNotBlank() }.forEach { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else "Enter its key again.") { if (was.ready) connected(was.id) else step = keyStep(was) } }
                 ChoiceCard("No, or I am not sure", "Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
                 ChoiceCard("Yes, Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
                 ChoiceCard("Yes, on my computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
@@ -190,50 +210,60 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
             step == "example" -> SetupPage("An example", ::back, foot = {
                 Spacer(Modifier.height(8.dp)); PrimaryButton("Connect Caboose", Modifier.fillMaxWidth()) { step = "choose" }
             }) { ExampleChat() }
-            step == "roundhouse" || step == "address" -> Connect(app, roundhouse = step == "roundhouse", ::back) { step = "ready" }
+            step == "roundhouse" || step == "address" -> Connect(app, s.asked, if (step == "roundhouse") Ask.Roundhouse else Ask.Address, ::back, ::connected)
+            step == "key" -> Connect(app, s.asked, Ask.Key, ::back, ::connected)
             step == HOME -> {
                 val f = app.forms.of(HOME, null)
                 var others by remember { mutableStateOf(emptyList<String>()) }
-                fun keep() { app.saveServer(f, f.key.trim()); app.forms.close(HOME); step = "ready" }
-                fun find() { focus.clearFocus(); scope.launch { others = f.findHome(); if (others.isEmpty() && settled(f, s)) keep() } }
+                val id = s.placeFor(f.at)
+                fun keep() { s.placeFor(f.at).let { app.saveServer(f, f.key.trim(), it); app.forms.close(HOME); connected(it) } }
+                fun find() { focus.clearFocus(); scope.launch { others = f.findHome(); if (others.isEmpty() && settled(f, s, s.placeFor(f.at))) keep() } }
                 SetupPage("My own computer", ::back, foot = {
                     Spacer(Modifier.height(8.dp))
                     if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Looking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { find() }
-                    else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { keep() }
+                    else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
                 }) {
                     HomeComputer(f, others) { f.url = it; find() }
-                    if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+                    if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.server(id)?.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
                 }
             }
-            step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { step = "ready" } }
+            step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { connected(it) } }
             step == PLANS -> SetupPage("Your AI plan", ::back) { PlanList { step = "plan-" + it.id } }
-            step.startsWith("plan-") -> Service.of(step.removePrefix("plan-"))?.let { sv -> SetupPage(sv.name, ::back) { PlanKey(app, sv) { step = "ready" } } }
+            step.startsWith("plan-") -> Service.of(step.removePrefix("plan-"))?.let { sv -> SetupPage(sv.name, ::back) { PlanKey(app, sv) { connected(it) } } }
             step == "ready" -> Ready(app, onRestore = { step = "restore" }) { finish() }
-            else -> Restore(::back, ::finish)
+            else -> Restore(::back, if (s.restored && !s.asked.ready) "Go on" else "Open Caboose", onFresh = { finish() }, onFinish = ::onward)
         }
     }
 }
 
 /** Nothing is left to ask or to say about the server, so the next page, which tells what works, can come at once. */
-private fun settled(f: ServerForm, s: Settings) = (f.found as? Checked.Listed)?.list?.state == ListState.Full && chatReady(f, s)
+private fun settled(f: ServerForm, s: Settings, id: String = s.main.id) = (f.found as? Checked.Listed)?.list?.state == ListState.Full && chatReady(f, s, id)
 
-/** An address and a key, for a Roundhouse or for anything else that was typed. */
+/** The id under which setup keeps the server at [url]: its own when it is known already, else that of the server setup is about. */
+internal fun Settings.placeFor(url: String): String = servers.firstOrNull { Address.same(it.url, url) }?.id ?: asked.id.ifEmpty { ModelServer.FIRST }
+
+private enum class Ask { Roundhouse, Address, Key }
+
+/** An address and a key, for a Roundhouse, for anything else that was typed, or for [sv] that lost its key. It is saved in the place of [sv], or of the server that has its address already. */
 @Composable
-private fun ColumnScope.Connect(app: AppVm, roundhouse: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
+private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val s by app.settings.collectAsStateWithLifecycle()
-    val f = app.forms.of(SETUP, s.main)
+    val roundhouse = ask == Ask.Roundhouse
+    val form = SETUP + sv.id
+    val f = app.forms.of(form, sv)
     var nothing by remember { mutableStateOf(false) }
-    fun keep() { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); onDone() }
-    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, s.main.id); if (settled(f, s)) keep() } }
-    SetupPage(if (roundhouse) "Connect Roundhouse" else "Type an address", onBack, foot = {
+    val id = s.placeFor(f.at)
+    fun keep() { s.placeFor(f.at).let { app.saveServer(f, f.key.trim(), it); app.forms.close(form); onDone(it) } }
+    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) }); if (settled(f, s, s.placeFor(f.at))) keep() } }
+    SetupPage(when (ask) { Ask.Roundhouse -> "Connect Roundhouse"; Ask.Address -> "Type an address"; Ask.Key -> "Enter your key" }, onBack, foot = {
         Spacer(Modifier.height(8.dp))
         if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
-        else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { keep() }
+        else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
     }) {
-        Text(if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else "For any server that speaks the OpenAI format. Its maker calls this the base URL.", style = T.body, color = C.text2)
+        Text(if (ask == Ask.Key) (if (s.restored) "Your chats are back. " else "") + "Your server ${sv.name} needs its key again." else if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else "For any server that speaks the OpenAI format. Its maker calls this the base URL.", style = T.body, color = C.text2)
         if (roundhouse) {
             OutlineButton("Paste address or key", Modifier.fillMaxWidth()) {
                 val p = Pasted.of(clipboard(ctx))
@@ -243,10 +273,10 @@ private fun ColumnScope.Connect(app: AppVm, roundhouse: Boolean, onBack: () -> U
             if (nothing) CheckCard(ServerLogic.Card(LampTone.Amber, "Nothing to paste", "Copy the address of your Roundhouse, or a key that starts with rh_. Both at once work too."))
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", mono = true, label = "Server address") { f.url = it; f.edited() } }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (roundhouse) "Your key" else "Key, if it needs one", C.text2); Field(f.key, if (roundhouse) "rh_…" else "No key", secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key, if it needs one" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
         f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
-        if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+        if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.server(id)?.takeIf { it.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
         if (f.list == null) {
             if (roundhouse) Text(buildAnnotatedString { append("The address is the one you open Roundhouse with from another device. To make a key, run "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(" on a computer that runs it.") }, style = T.small, color = C.text2)
             Text("The key stays on this phone, locked by Android.", style = T.small, color = C.text2)
@@ -292,7 +322,7 @@ private fun Works(title: String, note: String, yes: Boolean, sure: Boolean = tru
 }
 
 @Composable
-private fun ColumnScope.Restore(onBack: () -> Unit, onFinish: () -> Unit) {
+private fun ColumnScope.Restore(onBack: () -> Unit, finishLabel: String, onFresh: () -> Unit, onFinish: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var found by remember { mutableStateOf<File?>(null) }
@@ -307,7 +337,7 @@ private fun ColumnScope.Restore(onBack: () -> Unit, onFinish: () -> Unit) {
             DriveRestore { found = it; pickErr = "" }
             OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
             if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text, onFinish) }
-        } else RestorePanel(b, finishLabel = "Open Caboose", cancelLabel = "Start fresh instead", onCancel = { b.delete(); found = null; onFinish() }, onFinish = onFinish)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text, onFresh) }
+        } else RestorePanel(b, finishLabel = finishLabel, cancelLabel = "Start fresh instead", onCancel = { b.delete(); found = null; onFresh() }, onFinish = onFinish)
     }
 }
