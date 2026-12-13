@@ -65,7 +65,7 @@ To be sure, press **+**. Below what you can attach are the things to do. A line 
 | Make a clip of my words | the server has a speech model | Speaks your words, up to 2,000 characters. No chat model is called |
 | Do something on this phone | a model can call tools, and a phone tool is not off | Uses the phone |
 
-When a service such as OpenRouter draws your pictures, it can charge your account for each. Caboose says so and asks before the first one. **Always for this tool** ends the question.
+Drawing does not ask first, at any server. To be asked, set **Draw an image** to **Asks first** in Tools.
 
 Clips live in the cache folder, are not backed up, and the oldest go first past 200 MB or 14 days. A missing clip shows "Audio no longer stored." with **Make it again**.
 

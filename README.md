@@ -22,7 +22,7 @@ Type or talk, and Caboose does the work:
 
 You choose the AI that powers it: [Roundhouse](https://roundhouse.is/), which it works best with, your own computer with Lemonade, Ollama or LM Studio, or a hosted service that speaks the OpenAI API.
 
-Chats, memory and media are stored on the phone. There is no Caboose server: the app talks to your AI server and to the services you connect. By default, it asks before it changes something on the phone, sends a message or spends money. You can turn that off.
+Chats, memory and media are stored on the phone. There is no Caboose server: the app talks to your AI server and to the services you connect. By default, it asks before it changes something on the phone or in a connected service, or sends a message. You can turn that off.
 
 ## Get it
 

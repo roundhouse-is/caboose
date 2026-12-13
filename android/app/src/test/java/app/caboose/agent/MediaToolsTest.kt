@@ -10,15 +10,11 @@ class MediaToolsTest {
     private val home = Settings().at("http://192.168.1.20:8080")
     private val paid = Settings().at(Service.OpenRouter.api)
 
-    @Test fun aPictureThatCanCostMoneyAsksFirstAndSaysSo() {
-        assertEquals("ask", ToolLevels.of(paid, draw)); assertTrue(PictureCost.line(paid)!!.startsWith("OpenRouter can charge"))
-    }
-    @Test fun anyOtherDrawsWithoutAQuestion() { assertEquals("auto", ToolLevels.of(home, draw)); assertNull(PictureCost.line(home)) }
+    @Test fun drawingDoesNotAskAtAnyServer() = listOf(home, paid).forEach { assertEquals("auto", ToolLevels.of(it, draw)) }
     @Test fun whatThePersonSetCounts() {
-        assertEquals("auto", ToolLevels.of(paid.copy(toolPerm = mapOf(draw.name to "auto")), draw))
+        assertEquals("ask", ToolLevels.of(paid.copy(toolPerm = mapOf(draw.name to "ask")), draw))
         assertEquals("off", ToolLevels.of(home.copy(toolPerm = mapOf(draw.name to "off")), draw))
     }
-    @Test fun nothingElseAsksBecauseOfIt() = Builtins.all.filter { it != draw }.forEach { assertEquals(it.defaultPerm, ToolLevels.of(paid, it)) }
 
     @Test fun aClipIsOfferedOnlyWithAModelForSpeech() {
         assertTrue(Caps(tts = true).offers(ClipTool.NAME)); assertFalse("the voice of the phone makes no clips", Caps(clips = false).offers(ClipTool.NAME))

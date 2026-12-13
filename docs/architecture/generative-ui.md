@@ -267,7 +267,7 @@ Rules:
 2. The message is a normal user turn. It goes through the same send path as typed text: tail additions (time, memories) and the prompt prefix are unchanged. The card in the earlier assistant message is not rewritten.
 3. The card locks after a pick: other rows dim, the chosen row shows a check and the word PICKED. The lock is derived from `ui_ref` on the next user message, so it survives restart and sync. Tapping a locked card does nothing. Tapping the chosen row again opens nothing.
 4. An unanswered card stays live. The user can also ignore it and type; the card then stays unlocked and a later tap still sends a pick.
-5. A pick is an answer, not an authorisation. If the next step touches the phone, spends or sends, the normal [gate](../design/foundations.md) still asks.
+5. A pick is an answer, not an authorisation. If the next step changes something on the phone or in a connected service, or sends a message, the normal [gate](../design/foundations.md) still asks.
 6. A pick while offline is queued like any send. See the offline rules in [rich chat](../design/rich-chat.md).
 
 ## Storage

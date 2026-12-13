@@ -30,7 +30,7 @@ Rail infrastructure supplies the metaphors. Each one maps to a real function, so
 ## 2. Principles
 
 1. **Answer first, machinery second.** Tool activity shows as a compact track above the answer. Tap a stop for the raw call.
-2. **Consent is a signal, never a surprise.** Anything that touches the phone, spends money, sends or deletes uses an amber gate. Choices are *Allow once*, *Always for this tool* and *Not now*. Reads can be auto-approved per server.
+2. **Consent is a signal, never a surprise.** Anything that changes something on the phone or in a connected service, or sends a message, uses an amber gate by default. Choices are *Allow once*, *Always for this tool* and *Not now*. Reads can be auto-approved per server.
 3. **One accent.** Red marks the primary action and "live". Green, amber and red lamps carry state only. Everything else is warm black and paper.
 4. **Thumb-first.** Primary controls sit in the bottom 40% of the screen. Touch targets are 48px or larger. No gestures without a visible equivalent.
 5. **Bold, then quiet.** Display type is loud, and long-form content is calm. Chrome stays thin, with 2px rules and no shadows.

@@ -13,8 +13,8 @@ object ToolLevels {
     /** A tool the user has not decided on asks. Auto is always the user's choice, never a default. */
     fun defaultPerm(serverPerm: String) = if (serverPerm == "off") "off" else "ask"
 
-    /** What a tool may do by itself. A picture that can cost money asks until it is always allowed. */
-    fun of(s: Settings, t: ToolDef): String = s.toolPerm[t.name] ?: if (t.name == Wish.Picture.tool && t.defaultPerm == "auto" && PictureCost.by(s) != null) "ask" else t.defaultPerm
+    /** What a tool may do by itself: what the user set, else its usual level. */
+    fun of(s: Settings, t: ToolDef): String = s.toolPerm[t.name] ?: t.defaultPerm
 
     fun level(s: Settings, name: String, serverPerm: String = "ask"): String =
         if (s.toolOn[name] == false) "off" else s.toolPerm[name] ?: defaultPerm(serverPerm)

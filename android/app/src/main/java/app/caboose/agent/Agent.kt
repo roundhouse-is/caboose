@@ -501,7 +501,6 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         "timer.set" -> "Start a ${ToolNames.duration(a["seconds_n"]?.jsonPrimitive?.intOrNull ?: 0)} timer"
         "message.draft" -> "Draft a text to ${a["to"]?.jsonPrimitive?.contentOrNull}"
         "maps.open" -> (a["to"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() })?.let { "Open the maps app with the way to $it" } ?: "Look for ${a["search"]?.jsonPrimitive?.contentOrNull} in the maps app"
-        "image.generate" -> listOfNotNull(ToolNames.ask(label, a), PictureCost.line(prefs.value)).joinToString("\n")
         "phone.open" -> "Open ${a["url"]?.jsonPrimitive?.contentOrNull}"
         "email.send", "email.draft", "email.watch" -> app.caboose.mail.MailHub.summary(ctx, label, a)
         else -> ToolNames.ask(label, a)

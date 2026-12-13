@@ -113,7 +113,7 @@ The iPhone asks the same questions with the same limits, and has the same words 
 
 The draw tool takes a number from 1 to 4. Several come as one message with a grid, as from **Make a picture**, and each can fail and be tried again alone.
 
-A picture can cost money when the server with the Images job is a service that Caboose knows, such as OpenRouter. Then the draw tool asks first, and the card says so in one line. **Always for this tool** ends the question, and auto mode never asks. Picked by hand, the same line stands above the text box and nothing more is asked. For any other server nothing says that a picture costs something, so nothing is said.
+Drawing does not ask first, at any server. A level that the person set for the tool counts.
 
 ## Research
 

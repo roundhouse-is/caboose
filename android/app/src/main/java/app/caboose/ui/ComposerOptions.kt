@@ -108,10 +108,7 @@ fun StayAtEnd(list: LazyListState) = LaunchedEffect(list) {
 
 /** What was picked for the next message, with a way to take it back. */
 @Composable
-fun PickedLine(text: String, note: String? = null, onRemove: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        Text(text, style = T.small, color = C.text)
-        note?.let { Text(it, style = T.small, color = C.text2) }
-    }
+fun PickedLine(text: String, onRemove: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f), style = T.small, color = C.text)
     IconBtn(Ic.Close, "Take it back", C.text2, onRemove)
 }

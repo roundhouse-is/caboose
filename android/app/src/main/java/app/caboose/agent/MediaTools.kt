@@ -2,11 +2,9 @@ package app.caboose.agent
 
 import app.caboose.audio.*
 import app.caboose.data.ModelJob
-import app.caboose.data.Settings
 import app.caboose.net.NeedsPicture
 import app.caboose.net.NoEdits
 import app.caboose.net.RhException
-import app.caboose.net.Service
 import app.caboose.net.Voices
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
@@ -72,11 +70,4 @@ object ClipTool {
         env.show(AgentEvent.Clip(f.path, text))
         return if (made.whole) "The clip is made and shown to the user." else "The clip is made and shown to the user, but a part of the text could not be read and is missing."
     }
-}
-
-/** Says that a picture can cost money, where the service that draws it is one that bills. */
-object PictureCost {
-    /** The name of that service, or null when nothing says that a picture costs anything. */
-    fun by(s: Settings): String? = Service.at(s.of(ModelJob.Images).url)?.name
-    fun line(s: Settings): String? = by(s)?.let { "$it can charge your account for each picture." }
 }

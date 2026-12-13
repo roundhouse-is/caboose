@@ -7,7 +7,7 @@ nonisolated enum Example: String {
 
     static let note = "This is an example. The words are fixed, no model wrote them, and nothing happens on your iPhone."
     static let question = "When is my dentist appointment? And set a timer for 20 minutes."
-    static let end = "End of the example. Your calendar was not read and no timer was set. The real Caboose asks like this before it uses your iPhone, sends a message or spends money."
+    static let end = "End of the example. Your calendar was not read and no timer was set. The real Caboose asks like this before it changes something on your iPhone or in a connected service, or sends a message."
 
     private static let read = Step(id: "1", tool: "calendar_read", arguments: "{}", state: .done, result: "Dentist, Thursday 15:00 to 15:30", seconds: 0.4)
     static let timer = Step(id: "2", tool: "timer_set", arguments: #"{"seconds_n":1200}"#, state: .waiting)

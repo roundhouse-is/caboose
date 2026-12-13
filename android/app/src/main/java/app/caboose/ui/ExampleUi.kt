@@ -21,7 +21,7 @@ object Example {
     const val NOTE = "This is an example. The words are fixed, no model wrote them, and nothing happens on your phone."
     const val ASK = "When is my dentist appointment? And set a timer for 20 minutes."
     const val SUMMARY = "Start a 20 minute timer"
-    const val END = "End of the example. Your calendar was not read and no timer was set. The real Caboose asks like this before it uses your phone, sends a message or spends money."
+    const val END = "End of the example. Your calendar was not read and no timer was set. The real Caboose asks like this before it changes something on your phone or in a connected service, or sends a message."
     enum class At { Reading, Asking, Allowed, Skipped }
 
     private val read = ToolStep("1", "calendar.read", """{"from":"today"}""", "done", "Dentist, Thursday 15:00 to 15:30", ms = 400)

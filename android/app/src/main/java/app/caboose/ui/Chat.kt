@@ -24,7 +24,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import app.caboose.agent.Modes
-import app.caboose.agent.PictureCost
 import app.caboose.data.AppDb
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
@@ -709,7 +708,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(attachFault != null) { attachFault?.let { Text(it, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) } }
             OptionSlot(audioLong) { Text("Too long for one clip. Split it.", style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
-            OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty(), if (mode == "Image") PictureCost.line(s) else null) { mode = "Text" } }
+            OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
