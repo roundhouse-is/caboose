@@ -8,14 +8,14 @@ tags: [release, signing, contribution]
 
 # Releases
 
-A release is two APKs on a GitHub release. `Caboose.apk` is the `play` flavor and the one people download. `Caboose-full.apk` is the `full` flavor, see [Build flavors](../architecture/build-flavors.md). Both carry the same application id and the same signature, so a phone holds one of them at a time. The names never change, so `releases/latest/download/Caboose.apk` is always the newest version.
+A release is two APKs on a GitHub release, and the iPhone app of the same commit on [TestFlight](testflight.md). `Caboose.apk` is the `play` flavor and the one people download. `Caboose-full.apk` is the `full` flavor, see [Build flavors](../architecture/build-flavors.md). Both carry the same application id and the same signature, so a phone holds one of them at a time. The names never change, so `releases/latest/download/Caboose.apk` is always the newest version.
 
 ## How a release is made
 
 1. Every push to `main` runs `release-please.yml`. It reads the commits since the last release and keeps one release pull request up to date, with the new version and `CHANGELOG.md`. Before 1.0 a `feat` or a breaking change raises the middle number and a `fix` the last one.
 2. Go through [Before the merge](#before-the-merge).
 3. Merge the pull request. This is the decision to release. release-please tags the merge and makes the release as a draft, which only maintainers see.
-4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their [mapping files](#reading-a-crash) and `SHA256SUMS`, says in the notes which file to take, and publishes the draft.
+4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their [mapping files](#reading-a-crash) and `SHA256SUMS`, says in the notes which file to take, and publishes the draft. It also archives the iPhone app, signs it and sends it to TestFlight. Both signings wait for one approval, and a failure of the iPhone app does not hold up the APKs.
 
 When a step fails, or signing is not switched on, the release stays a draft and nobody sees it. Start `release.yml` by hand with the tag to try again. With an empty tag it only builds, and keeps the unsigned files with the run.
 
@@ -52,6 +52,8 @@ Google asks for the SHA-1 digest of the same certificate. The app compares itsel
 |---|---|
 | Environment `release-signing`, with a required reviewer, only for `main` | Each signing waits for a yes, and no other job can read the key |
 | Secrets of that environment: `CABOOSE_KEYSTORE` (the PKCS12 file in base64), `CABOOSE_KEYSTORE_PASSWORD`, `CABOOSE_KEY_ALIAS`, `CABOOSE_KEY_PASSWORD` | The key. They are never secrets of the repository, which every workflow on a branch can read |
+| Secrets of that environment: `ASC_KEY` (the content of the `.p8` file), `ASC_KEY_ID`, `ASC_KEY_ISSUER`, `APPLE_TEAM_ID` | The [key for App Store Connect](testflight.md#once-at-apple). It has the role Admin and reaches every app of the team |
+| Repository variable `IOS_SIGNING` set to `true` | Switches the upload to TestFlight on |
 | Repository variable `ANDROID_SIGNING` set to `true` | Switches the signing job on. It fails when the certificate is not the one above |
 | Repository variable `GOOGLE_CLIENT_ID`: the [Google client](../architecture/drive-backup.md#google-cloud-project) of the app | Backups to Google Drive. A release without it stops with an error. It is no secret, but [Google does not allow it in public sources](https://developers.google.com/terms) |
 | A rule for `v*` tags: nobody moves or deletes them | A release keeps the sources it was built from |

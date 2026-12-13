@@ -1,9 +1,11 @@
-# Builds the two APKs of a release, signs them and publishes the draft that release-please made.
+# Builds the two APKs of a release, signs them and publishes the draft that release-please made. Sends
+# the iPhone app of the same commit to TestFlight.
 #
-# The build runs the code of the repository and sees no secret. The signing job sees the key, checks
-# nothing out and builds nothing. It runs in the `release-signing` environment, and only when the
-# repository variable ANDROID_SIGNING is `true`. Without it the release stays a draft: an unsigned APK
-# cannot be installed, so it is never attached.
+# The builds run the code of the repository and see no secret. The signing jobs see a key, check nothing
+# out and build nothing. They run in the `release-signing` environment, and only when the repository
+# variable ANDROID_SIGNING or IOS_SIGNING is `true`. Without the first one the release stays a draft: an
+# unsigned APK cannot be installed, so it is never attached. What happens to the iPhone app never holds
+# up the APKs.
 #
 # Started by hand with an empty `tag` it builds the chosen branch and keeps the unsigned files with the
 # run. With the tag of a draft it builds, signs and publishes that one again, after a failure.
@@ -109,9 +111,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-ios:
+    needs: plan
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - name: XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Archive
+        run: make ios/archive
+      - name: Collect the files
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version=$(plutil -extract ApplicationProperties.CFBundleShortVersionString raw ios/build/Caboose.xcarchive/Info.plist)
+          echo "iPhone $version"
+          [ -z "$TAG" ] || [ "$TAG" = "v$version" ] || { echo "$TAG is not the version of the app" >&2; exit 1; }
+          mkdir out
+          # As one file, because an artifact keeps no links and no permissions.
+          tar -czf out/Caboose.xcarchive.tar.gz -C ios/build Caboose.xcarchive
+          cp ios/store.plist out/
+          (cd out && shasum -a 256 -- * | tee SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-ios
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  # Waits for both builds, so that both signings ask for one approval together.
   sign:
-    needs: build
-    if: inputs.tag != '' && vars.ANDROID_SIGNING == 'true'
+    needs: [build, build-ios]
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.tag != '' && vars.ANDROID_SIGNING == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release-signing
@@ -151,8 +190,51 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  testflight:
+    needs: [build, build-ios]
+    if: ${{ !cancelled() && needs.build-ios.result == 'success' && inputs.tag != '' && vars.IOS_SIGNING == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: release-signing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-ios
+          path: in
+      # Apple keeps the certificate and signs with it, so there is none here. `make ios/export` does the same on a Mac.
+      - name: Sign and send to TestFlight
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          KEY_ISSUER: ${{ secrets.ASC_KEY_ISSUER }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          (cd in && shasum -a 256 --check SHA256SUMS && tar -xzf Caboose.xcarchive.tar.gz)
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$key")
+          unset KEY
+          plutil -insert teamID -string "$TEAM" in/store.plist
+          send() {
+            xcodebuild -exportArchive -archivePath in/Caboose.xcarchive -exportPath "$1" -exportOptionsPlist in/store.plist \
+              -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$KEY_ISSUER"
+          }
+          send signed
+          # Without the group in both, sharing to Caboose would fail in silence.
+          unzip -q signed/Caboose.ipa -d look
+          for program in look/Payload/Caboose.app look/Payload/Caboose.app/PlugIns/Share.appex; do
+            codesign --verify --strict "$program"
+            codesign -d --entitlements - --xml "$program" 2>/dev/null > entitlements
+            grep -q group.is.roundhouse.caboose entitlements || { echo "$program has no app group" >&2; exit 1; }
+          done
+          plutil -replace destination -string upload in/store.plist
+          send sent
+
   publish:
     needs: [plan, sign]
+    # The result of the iPhone jobs does not count here.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.sign.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

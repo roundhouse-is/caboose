@@ -13,7 +13,7 @@ The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboos
 | Build | Sent | Last change to the app in it | What Apple said |
 |---|---|---|---|
 | 0.1.0 (1) | 13 December 2026 | "archive the app for TestFlight" | No errors and no warnings. Ready for testing |
-| 0.1.0 (2) | 13 December 2026 | "say what the example asks about" | No errors and no warnings. Sent to the review for outside testers the same day |
+| 0.1.0 (2) | 13 December 2026 | "take an OpenRouter key one has", and the last words of the example | No errors and no warnings. Sent to the review for outside testers the same day |
 
 ## Once, at Apple
 
@@ -37,6 +37,8 @@ ASC_KEY_ISSUER ?= <issuer id>
 Nobody signs in to Xcode, and no certificate has to be in a keychain. So it also works over `ssh`.
 
 ## Each build
+
+Each release sends its build from GitHub, see [Releases](releases.md). The commands below are for a build in between, on a Mac.
 
 | Command | What it does |
 |---|---|
