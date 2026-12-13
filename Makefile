@@ -10,8 +10,8 @@ APK = android/app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
 SITE_DOWNLOAD_URL ?= https://github.com/roundhouse-is/caboose/releases/latest
 # The privacy policy. The address is also the default of `caboose.reportTo` in android/app/build.gradle.kts.
 SITE_CONTACT ?= hello@caboose.roundhouse.is
-# The day the policy takes effect, set when the owner publishes it.
-SITE_PRIVACY_DATE ?= [date to be set]
+# The day the text of the policy last changed.
+SITE_PRIVACY_DATE ?= 13 December 2026
 SITE_PORT ?= 8792
 PODMAN ?= podman
 IOS_SIMULATOR ?= iPhone 17

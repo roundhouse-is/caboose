@@ -35,12 +35,12 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 ## The privacy policy
 
-The policy is served at `/privacy/` and linked in the footer, and both apps link to it in Settings under About. It is a draft: it says so at the top, asks search engines to leave it out, and has a placeholder for its date.
+The policy is served at `/privacy/` and linked in the footer, and both apps link to it in Settings under About. It is in effect since 13 December 2026. A change of its text is published only after the owner has read it.
 
-| To publish | Change |
+| To change | Where |
 |---|---|
-| The date | `SITE_PRIVACY_DATE` in the `Makefile` |
-| The draft marks | Remove the `robots` line and the paragraph with the class `notice`, and add `/privacy/` to `sitemap.xml` |
+| The text | `site/privacy/index.html` |
+| The date, with every change of the text | `SITE_PRIVACY_DATE` in the `Makefile` |
 | The contact address | `SITE_CONTACT` in the `Makefile`. The app has its own default for reports, see [Address for reports](../usage/build-and-run.md#address-for-reports) |
 
 Every sentence in it is a fact of the code of both apps. A change that makes something leave the phone, keeps something new or asks for a permission changes the policy in the same pull request, and the [answers for the stores](../reference/store-privacy-answers.md) with it. It makes no promise that the code does not keep, and does not call the app audited or certified.
