@@ -8,7 +8,7 @@ nonisolated enum Kept {
     static let hidden = "[not kept]"
     /// The tools whose results stay. A new tool has to be thought about: one that reads where the user is, or anything else that should be
     /// gone after the answer, does not belong here and needs a line of its own in place of its result.
-    static let whole: Set<String> = ["web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name]
+    static let whole: Set<String> = ["web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name]
 
     /// `words` as a step may hold them. Doing it twice gives the same.
     static func result(_ tool: String, _ words: String) -> String { whole.contains(tool) || tool == MoreTools.name ? keys(words) : blank(words) }

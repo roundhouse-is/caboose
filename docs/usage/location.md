@@ -61,3 +61,7 @@ What Caboose says about the position stays in the chat like any other answer. Th
 ## In a scheduled run
 
 Android does not give a [run](timetable.md) your position. Name the town in its instruction. The draft of a run that needs a place reminds you.
+
+## On iPhone
+
+Caboose does not read the position of an iPhone. It opens Apple Maps with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it.

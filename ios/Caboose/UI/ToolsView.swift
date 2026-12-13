@@ -5,7 +5,7 @@ struct ToolsView: View {
     @Environment(AppModel.self) private var app
     private var tools: [Tool] { Tools.all.filter { $0.name != "image_generate" || app.caps.images } }
     private func on(_ names: [String]) -> [Tool] { tools.filter { names.contains($0.name) } }
-    private static let phone = ["calendar_add", CalendarRead.name, "reminder_add", "alarm_set", "timer_set"]
+    private static let phone = ["calendar_add", CalendarRead.name, "reminder_add", "alarm_set", "timer_set", MapLink.name]
 
     var body: some View {
         Form {
