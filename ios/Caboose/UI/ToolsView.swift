@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// The level of each tool of the app.
+struct ToolsView: View {
+    @Environment(AppModel.self) private var app
+    private var tools: [Tool] { Tools.all.filter { $0.name != "image_generate" || app.caps.images } }
+    private func on(_ names: [String]) -> [Tool] { tools.filter { names.contains($0.name) } }
+    private static let phone = ["calendar_add", CalendarRead.name, "reminder_add", "alarm_set", "timer_set"]
+
+    var body: some View {
+        Form {
+            Group {
+                Section { ForEach(tools.filter { !Self.phone.contains($0.name) }) { LevelRow(tool: $0) } } header: { head("Web, memory and pictures") }
+                Section {
+                    ForEach(on(Self.phone)) { LevelRow(tool: $0) }
+                    if let read = Tools.named(CalendarRead.name), app.settings.level(read) != .off { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
+                } header: { head("This iPhone") } footer: { foot("A tool that is off is not offered to the model. iOS asks its own question the first time a tool needs your calendar, reminders or alarms.") }
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("What Caboose may do")
+    }
+}
+
+struct LevelRow: View {
+    let tool: Tool
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        Picker(selection: Binding { app.settings.level(tool) } set: { app.settings.levels[tool.name] = $0 }) {
+            ForEach(Permission.allCases, id: \.self) { Text($0.word).tag($0) }
+        } label: { Label { Text(tool.label).voice(.body) } icon: { Image(systemName: tool.icon).foregroundStyle(Ink.soft) } }
+    }
+}
+
+/// Which calendars are read.
+struct CalendarsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var open
+    @State private var list: [PhoneCalendar] = []
+    @State private var allowed = CalendarRead.allowed
+    @State private var refused = false
+
+    var body: some View {
+        Form {
+            Group {
+                if allowed {
+                    Section {
+                        ForEach(list) { c in
+                            Toggle(isOn: Binding { !app.settings.calendarsOff.contains(c.id) } set: { if $0 { app.settings.calendarsOff.remove(c.id) } else { app.settings.calendarsOff.insert(c.id) } }) {
+                                VStack(alignment: .leading, spacing: 2) { Text(c.name).voice(.body); if !c.account.isEmpty, c.account != c.name { Text(c.account).voice(.small, Ink.faint) } }
+                            }
+                            .tint(Ink.green)
+                        }
+                        if list.isEmpty { Text("This iPhone has no calendar to show.").voice(.body, Ink.soft) }
+                    } footer: { foot("Caboose reads only the calendars that are on here, and only when an answer needs them.") }
+                } else {
+                    Section {
+                        Text(refused ? "iOS did not allow it. In the Settings app, open Calendars under Caboose and pick Full Access." : "iOS has not allowed Caboose to read the calendar yet.").voice(.body)
+                        if refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { open(u) } }.voice(.strong, Ink.redText) }
+                        else { Button("Allow") { Task { let ok = await CalendarRead.ask(); refused = !ok; await load() } }.voice(.strong, Ink.redText) }
+                    }
+                }
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Calendars")
+        .task { await load() }
+        .onChange(of: phase) { if phase == .active { Task { await load() } } }
+    }
+    private func load() async { allowed = CalendarRead.allowed; list = await CalendarRead.calendars() }
+}

@@ -18,7 +18,7 @@ struct SettingsView: View {
                         .accessibilityElement(children: .combine)
                         NavigationLink { ConnectView(change: true) } label: { Text("Change address or key").voice(.body) }
                         Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
-                            .confirmationDialog("Sign out?", isPresented: $signOut, titleVisibility: .visible) { Button("Sign out", role: .destructive) { dismiss(); app.signOut() } } message: { Text("The key is deleted from this iPhone. Chats and memory stay.") }
+                            .confirmationDialog("Sign out?", isPresented: $signOut, titleVisibility: .visible) { Button("Sign out", role: .destructive) { dismiss(); app.signOut() } } message: { Text("The key is deleted from this iPhone. Chats, memory and connections stay.") }
                     } header: { head("Server") }
 
                     Section {
@@ -33,12 +33,10 @@ struct SettingsView: View {
                     if app.caps.tools {
                         Section {
                             Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
-                            ForEach(Tools.all.filter { $0.name != "image_generate" || app.caps.images }) { tool in
-                                Picker(selection: Binding { app.settings.level(tool) } set: { app.settings.levels[tool.name] = $0 }) {
-                                    ForEach(Permission.allCases, id: \.self) { Text($0.word).tag($0) }
-                                } label: { Label { Text(tool.label).voice(.body) } icon: { Image(systemName: tool.icon).foregroundStyle(Ink.soft) } }
-                            }
-                        } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off. A tool that is off is not offered to the model.") }
+                            if app.settings.levels["web_search"] != .off { NavigationLink { SearchView() } label: { valueRow("Web search", app.settings.search.label) } }
+                            NavigationLink { ConnectionsView() } label: { valueRow("Connections", app.connections.all.isEmpty ? "None" : "\(app.connections.all.count(where: \.on)) on") }
+                            NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
+                        } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
                     }
 
                     Section { TextField("How should Caboose answer?", text: $app.settings.instructions, axis: .vertical).voice(.body).lineLimit(3...8) } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
@@ -78,13 +76,20 @@ struct SettingsView: View {
         }
     }
     private func shown(_ job: Job) -> Bool { switch job { case .chat: true; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }
-    private func head(_ t: String) -> some View { Stencil(t, Ink.soft) }
-    private func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
-    private func valueRow(_ name: String, _ value: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { Text(name).voice(.body).lineLimit(1); Spacer(minLength: 12); Text(value).voice(.small, Ink.faint).lineLimit(1) }
-            VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(value).voice(.small, Ink.faint) }
-        }
+}
+
+func head(_ t: String) -> some View { Stencil(t, Ink.soft) }
+func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
+func valueRow(_ name: String, _ value: String) -> some View {
+    ViewThatFits(in: .horizontal) {
+        HStack { Text(name).voice(.body).lineLimit(1); Spacer(minLength: 12); Text(value).voice(.small, Ink.faint).lineLimit(1) }
+        VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(value).voice(.small, Ink.faint) }
+    }
+}
+extension View {
+    /// A page of Settings under the first one.
+    func settingsPage(_ title: String) -> some View {
+        tint(Ink.soft).scrollContentBackground(.hidden).background(Ink.ground).navigationTitle(title).toolbarTitleDisplayMode(.inline)
     }
 }
 

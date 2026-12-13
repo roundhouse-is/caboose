@@ -39,7 +39,8 @@ targets:
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
         NSMicrophoneUsageDescription: Live listens while it is open. The sound goes to your server to be written down.
-        NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. It cannot read your calendar.
+        NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
+        NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         ITSAppUsesNonExemptEncryption: false

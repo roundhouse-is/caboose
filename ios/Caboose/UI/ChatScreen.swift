@@ -13,6 +13,8 @@ struct ChatScreen: View {
     /// The thread follows the answer until the reader scrolls back.
     @State private var follows = true
     @FocusState private var typing: Bool
+    @Environment(\.webAuthenticationSession) private var web
+    @State private var signingIn = false
 
     var body: some View {
         Group { if chat.empty { start } else { thread } }
@@ -48,6 +50,7 @@ struct ChatScreen: View {
             if app.link == .refused { notice(Ink.red, "The server refused this key.", settings: true) }
             else if app.link == .down { notice(Ink.red, "Cannot reach the server.", retry: true) }
             else if let gone = app.chatModelGone { notice(Ink.amber, gone, settings: true) }
+            else if let c = app.connections.ended, app.caps.tools { ended(c) }
         }
     }
     private func notice(_ lamp: Color, _ text: String, settings: Bool = false, retry: Bool = false) -> some View {
@@ -58,6 +61,26 @@ struct ChatScreen: View {
             if retry { Button("Retry") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
         }
         .padding(.horizontal, 16).padding(.vertical, settings || retry ? 2 : 10).background(Ink.raised)
+    }
+
+    /// One server at a time, so that the chat is not covered with lines.
+    private func ended(_ c: Connection) -> some View {
+        let detail = app.connections.signIns.status(c.id).detail
+        return HStack(spacing: 4) {
+            Lamp(color: Ink.amber, pulse: signingIn).padding(.trailing, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Sign-in expired for \(c.name).").voice(.small).padding(.top, 10)
+                if !signingIn, !detail.isEmpty, detail != SignIns.ended { Text(detail).voice(.small, Ink.soft) }
+                Button("Sign in again") {
+                    signingIn = true
+                    Task { _ = await app.connections.signIn(c, browser: web.signIn); signingIn = false }
+                }
+                .buttonStyle(WordButton()).disabled(signingIn)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Close", systemImage: "xmark") { app.connections.signIns.dismiss(c.id) }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target().accessibilityLabel("Close the line about \(c.name)")
+        }
+        .padding(.leading, 16).padding(.trailing, 4).background(Ink.raised)
     }
 
     // MARK: Empty
@@ -134,6 +157,9 @@ private struct Composer: View {
     @State private var pick: PhotosPickerItem?
     @State private var note: String?
     @ScaledMetric(relativeTo: .body) private var line = 24
+    @ScaledMetric(relativeTo: .body) private var scaled = 44
+    /// The buttons grow with the text, up to where they would take the line from it.
+    private var side: CGFloat { min(60, max(44, scaled)) }
 
     private var caps: Caps { app.caps }
     private var searches: Bool { Tools.offered(caps, app.settings.level, temporary: false).contains { $0.name == "web_search" } }
@@ -158,7 +184,7 @@ private struct Composer: View {
             if let note { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             HStack(alignment: .bottom, spacing: 0) {
                 if caps.vision, chat.mode != .image {
-                    PhotosPicker(selection: $pick, matching: .images) { Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(.rect) }.tint(Ink.text).accessibilityLabel("Attach a photo")
+                    PhotosPicker(selection: $pick, matching: .images) { [side] in Self.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.tint(Ink.text).accessibilityLabel("Attach a photo")
                 } else { Color.clear.frame(width: 12, height: 44) }
                 VStack(alignment: .leading, spacing: 8) {
                     if let data = chat.photo, let image = UIImage(data: data) {
@@ -174,7 +200,7 @@ private struct Composer: View {
                 .contentShape(.rect).onTapGesture { typing.wrappedValue = true }
                 action.padding(.leading, 6)
             }
-            .padding(4).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.soft : Ink.line, lineWidth: 2) }
+            .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.soft : Ink.line, lineWidth: 2) }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .padding(.top, 4).background(Ink.ground)
@@ -196,15 +222,17 @@ private struct Composer: View {
             round("Stop", "stop.fill", Circle()) { chat.stop() }
         } else if !writes, caps.live {
             Button { typing.wrappedValue = false; goLive() } label: {
-                Image(systemName: "waveform").font(.system(size: 17, weight: .bold)).foregroundStyle(Ink.onRed).padding(.top, 5).frame(width: 35, height: 40).background(Ink.red, in: Arch()).padding(.trailing, 13).frame(height: 44).contentShape(.rect)
+                Self.glyph("waveform", side * 0.43).foregroundStyle(Ink.onRed).padding(.top, 5).frame(width: side * 0.8, height: side * 0.91).background(Ink.red, in: Arch()).padding(.trailing, 13).frame(height: side).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityLabel("Live").accessibilityHint("Talk with Caboose")
         } else {
             round("Send", "arrow.up", Circle()) { typing.wrappedValue = false; pick = nil; chat.send() }.disabled(!chat.canSend)
         }
     }
+    /// Fitted into a share of its button, so that no text size makes it outgrow it.
+    private nonisolated static func glyph(_ name: String, _ size: CGFloat) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: size, height: size) }
     private func round(_ label: String, _ icon: String, _ shape: some Shape, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 44, height: 44).background(chat.busy || chat.canSend ? Ink.red : Ink.line, in: shape) }
+        Button(action: act) { Self.glyph(icon, side * 0.36).foregroundStyle(Ink.onRed).frame(width: side, height: side).background(chat.busy || chat.canSend ? Ink.red : Ink.line, in: shape) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 }

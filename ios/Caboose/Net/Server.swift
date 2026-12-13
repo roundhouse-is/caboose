@@ -35,6 +35,11 @@ nonisolated enum Address {
         while s.hasSuffix("/") { s.removeLast() }
         return (s, guessed)
     }
+    /// With its scheme and a host.
+    static func whole(_ url: String) -> Bool {
+        guard let c = URLComponents(string: url), ["http", "https"].contains(c.scheme?.lowercased()), let h = c.host else { return false }
+        return !h.isEmpty
+    }
     static func host(_ url: String) -> String { URLComponents(string: url)?.host ?? url }
 }
 
@@ -104,6 +109,22 @@ nonisolated struct Server: ChatBackend, Sendable {
             for try await e in chat(ask) { if case .text = e { said = true } else if e == .reasoning { said = true } }
             return said ? nil : "Its answer was not a chat reply."
         } catch { return said ? nil : error.localizedDescription }
+    }
+
+    /// A short answer to a side question, or nil when none came within `seconds`.
+    func ask(_ model: String, _ system: String, _ text: String, session: String, seconds: Double) async -> String? {
+        let ask = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: 1_024)
+        return await withTaskGroup(of: String?.self) { g in
+            g.addTask {
+                var said = ""
+                do { for try await e in chat(ask) { if case .text(let t) = e { said += t } } } catch { return nil }
+                return said
+            }
+            g.addTask { try? await Task.sleep(for: .seconds(seconds)); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first
+        }
     }
 
     func voices() async -> [String] {

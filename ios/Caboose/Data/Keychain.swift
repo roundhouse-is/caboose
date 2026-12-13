@@ -1,30 +1,38 @@
 import Foundation
 import Security
 
-/// The key of the server. It can be read only on this phone while it is unlocked and is in no backup.
-enum Keychain {
-    private static let service = "is.roundhouse.caboose.server-key"
-    private static func query(_ account: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account, kSecUseDataProtectionKeychain: true]
+/// What the app keeps secret. It can be read only on this phone and is in no backup.
+nonisolated enum Keychain {
+    enum Drawer: String, CaseIterable {
+        case server = "server-key", search = "search-key", connection
+        /// An answer may go on for a moment after the phone was locked, and a sign-in that is renewed then has to be kept.
+        fileprivate var open: CFString { self == .connection ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly }
+    }
+    private static func query(_ account: String?, _ drawer: Drawer) -> [CFString: Any] {
+        var q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "is.roundhouse.caboose.\(drawer.rawValue)", kSecUseDataProtectionKeychain: true]
+        if let account { q[kSecAttrAccount] = account }
+        return q
     }
 
-    static func save(_ key: String, for account: String) throws {
-        remove(account)
+    static func save(_ key: String, for account: String, in drawer: Drawer = .server) throws {
+        remove(account, in: drawer)
         guard !key.isEmpty else { return }
-        var q = query(account)
+        var q = query(account, drawer)
         q[kSecValueData] = Data(key.utf8)
-        q[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        q[kSecAttrAccessible] = drawer.open
         let status = SecItemAdd(q as CFDictionary, nil)
         guard status == errSecSuccess else { throw ToolFault("This iPhone did not keep the key (\(status)).") }
     }
 
-    static func read(_ account: String) -> String? {
-        var q = query(account)
+    static func read(_ account: String, in drawer: Drawer = .server) -> String? {
+        var q = query(account, drawer)
         q[kSecReturnData] = true
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(decoding: d, as: UTF8.self)
     }
 
-    static func remove(_ account: String) { SecItemDelete(query(account) as CFDictionary) }
+    static func remove(_ account: String, in drawer: Drawer = .server) { SecItemDelete(query(account, drawer) as CFDictionary) }
+    /// iOS keeps these entries when the app is deleted, so the first start after an install clears what an earlier one left.
+    static func clear() { for d in Drawer.allCases { SecItemDelete(query(nil, d) as CFDictionary) } }
 }

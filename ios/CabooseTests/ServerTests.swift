@@ -63,11 +63,6 @@ struct LookTests {
 
 /// The turn loop against a stand-in, with the screen's side of it played by the test.
 @MainActor struct AgentTests {
-    private func saved(_ s: StandIn) throws -> (AppModel, ChatModel) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
-        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
-        return (a, ChatModel(a))
-    }
     private func until(_ what: () -> Bool) async throws {
         for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
         Issue.record("waited too long")
@@ -94,7 +89,7 @@ struct LookTests {
         #expect(b[2].hasPrefix(b[1][..<open]))
         #expect(b[1].contains(#"{"role":"user","content":"What time is it?"},{"role":"assistant","content":"First answer."}"#), "the clock is not replayed")
         #expect(Set(s.chats.compactMap { $0.headers["x-roundhouse-session"] }).count == 1)
-        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 9))
+        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 10))
     }
 
     @Test func notNowStopsTheToolAndTheModelIsTold() async throws {

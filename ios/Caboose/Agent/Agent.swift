@@ -12,6 +12,8 @@ enum AgentEvent {
     case text(String)
     case steps([Step])
     case remembered(String)
+    /// Tools the chat carries from now on.
+    case added([String])
     case usage(Usage)
     case finished(model: String?, cut: String?)
 }
@@ -21,22 +23,26 @@ struct Agent {
     let backend: ChatBackend
     let model: String, session: String, budget: Budget
     let tools: [Tool]
+    /// The tools of servers this chat already carries.
+    var extra: [String] = []
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
     /// Read at every call, because an answer to an earlier approval can change it.
     let level: (Tool) -> Permission
     let autoMode: () -> Bool
     let ask: (Approval) async -> Approval.Answer
 
-    /// `front` is the system message, the history and the newest message with its tail. `mustSearch` holds the answer back until a search ran.
-    func run(_ front: [JSON], mustSearch: String? = nil, emit: (AgentEvent) -> Void) async throws {
+    /// `front` is the system message, the history and the newest message with its tail. `mustSearch` holds the answer back until a search ran, and gives the words for one that the model left out.
+    func run(_ front: [JSON], mustSearch: (() async -> String)? = nil, emit: (AgentEvent) -> Void) async throws {
         var messages = front
         var steps: [Step] = []
-        var spec = tools.map { $0.spec(budget.tier) }
+        let kit = ToolKit(tools, budget, extra: extra, whole: ToolKit.fits(tools, budget))
+        if !kit.added.isEmpty { emit(.added(kit.added)) }
+        var spec = kit.next()
         var owes = tools.contains { $0.name == "web_search" } ? mustSearch : nil
         var served: String?, finish: String?
         var spoke = false, answered = false, counted = false
-        var round = 0
-        while round < budget.rounds {
+        var round = 0, rounds = budget.rounds
+        while round < rounds {
             round += 1
             var text = "", calls: [ToolCall] = []
             let ask = ChatRequest(model: model, messages: messages, tools: spec, session: session, maxOut: budget.maxOut)
@@ -65,7 +71,8 @@ struct Agent {
                 if calls.isEmpty {
                     // The model answered from memory, so the app makes the search it left out.
                     text = ""
-                    calls = [ToolCall(id: "search_\(round)", name: "web_search", arguments: JSON.obj(("query", .string(String(question.prefix(300))))).encoded)]
+                    calls = [ToolCall(id: "search_\(round)", name: "web_search", arguments: JSON.obj(("query", .string(await question()))).encoded)]
+                    try Task.checkCancellation()
                 } else if !text.isEmpty { spoke = true; emit(.text(text)) }
             }
             if calls.isEmpty {
@@ -76,10 +83,18 @@ struct Agent {
             }
             messages.append(.obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("tool_calls", .array(calls.map(Prompt.call)))))
             for c in calls {
-                let result = try await perform(c, &steps, emit)
+                if kit.takes(c.name) {
+                    // What it adds is in the block of the next round. One such round in a turn is extra.
+                    if kit.answers == 0 { rounds += 1 }
+                    messages.append(Prompt.result(c.id, kit.answer(c.name, c.arguments)))
+                    emit(.added(kit.added))
+                    continue
+                }
+                let result = try await perform(c, kit.find(c.name), &steps, emit)
                 messages.append(Prompt.result(c.id, Prompt.cap(result, budget.resultChars)))
             }
             if spoke { emit(.text("\n\n")) }
+            if !spec.isEmpty { spec = kit.next() }
         }
         if !answered {
             let end = try await close(messages, spec, steps, emit)
@@ -107,14 +122,15 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    private func perform(_ c: ToolCall, _ steps: inout [Step], _ emit: (AgentEvent) -> Void) async throws -> String {
+    private func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments)
+        if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
         steps.append(step)
         func show(_ s: Step) { steps[at] = s; emit(.steps(steps)) }
         func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(words.prefix(400)); show(step) }
 
-        guard let tool = tools.first(where: { $0.name == c.name }), level(tool) != .off else { end(.failed, "Tool is not available."); return "Error: that tool is not available." }
+        guard let tool, level(tool) != .off else { end(.failed, "Tool is not available."); return "Error: that tool is not available." }
         guard let args = Arguments(c.arguments) else { end(.failed, "Bad arguments."); return "Error: the arguments were not valid JSON." }
         if level(tool) == .ask {
             if autoMode() { step.decision = .auto } else {
@@ -162,7 +178,7 @@ struct Agent {
         finish == "length" ? "The model reached its length limit before it wrote an answer." : cut(finish) ?? "The model sent an empty answer."
     }
     static func fallback(_ steps: [Step], _ why: String) -> String {
-        func names(_ s: [Step]) -> String { s.map { Tools.named($0.tool)?.label ?? $0.tool }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ") }
+        func names(_ s: [Step]) -> String { s.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ") }
         let ok = steps.filter { $0.state == .done }, not = steps.filter { $0.state != .done }
         return "I stopped before I had an answer." + (ok.isEmpty ? "" : " These steps ran: \(names(ok)).") + (not.isEmpty ? "" : " These did not: \(names(not)).")
             + (why.isEmpty ? "" : " The server said: \(why)") + " Ask me to go on."

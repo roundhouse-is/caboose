@@ -1,0 +1,137 @@
+import Foundation
+
+/// The way a chat model gets a tool of a server its chat does not carry yet. The names of all of them stand in the description, and asking
+/// for one adds it from the next round on. The text depends only on what is on offer and on the window, not on what was added, so it is
+/// the same bytes for the whole chat.
+enum MoreTools {
+    static let name = "more_tools"
+    /// A server with more tools than this is added by name and not as a whole.
+    static let wholeGroup = 8
+
+    /// Nil when the chat has everything from the start.
+    static func spec(_ rest: [Tool], _ tier: Budget.Tier) -> JSON? {
+        guard !rest.isEmpty else { return nil }
+        let most = tier == .minimal ? 900 : 2_000
+        var used = 0, groups: [String] = []
+        for t in rest where !groups.contains(t.server) { groups.append(t.server) }
+        // A long list is shortened to its server: asking for the server then tells the names.
+        let list = groups.map { g in
+            let l = rest.filter { $0.server == g }, names = "\(g): " + l.map(\.name).joined(separator: ", ")
+            guard used + names.count <= most else { return "\(g): \(l.count) tools, ask for \"\(g)\"" }
+            used += names.count
+            return names
+        }
+        let names = JSON.obj(("type", .string("array")), ("items", .obj(("type", .string("string")))), ("description", .string("Names from the list")))
+        return .obj(("type", .string("function")), ("function", .obj(
+            ("name", .string(name)),
+            ("description", .string("Get tools you do not have yet. Call it before you tell the user that something cannot be done. These can be added: \(list.joined(separator: "; ")).")),
+            ("parameters", .obj(("type", .string("object")), ("properties", .obj(("names", names))), ("required", .array([.string("names")])))))))
+    }
+
+    /// The names in a call. Small models also send one string or a list with commas.
+    static func asked(_ arguments: String) -> [String] {
+        (JSON.parse(arguments)?.fields ?? []).flatMap { $0.value.items ?? [$0.value] }.compactMap(\.text)
+            .flatMap { $0.split(separator: ",") }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+}
+
+/// The tools of one turn. They can grow between two rounds and never shrink, and a tool can be called only once the model has seen its
+/// parameters, so `find` answers from the block that was sent last. The app's own tools are always in it, at the front.
+final class ToolKit {
+    private let all: [Tool], budget: Budget, more: JSON?
+    /// The tools of servers the chat carries, in the order they came.
+    private var extra: [String]
+    private var sent: [Tool] = []
+    private(set) var tools: [Tool] = []
+    /// What the chat model added in this turn.
+    private(set) var added: [String] = []
+    /// How many calls it has answered in this turn.
+    private(set) var answers = 0
+
+    /// With `whole` the chat has the tools of all servers from the start, see `fits`.
+    init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false) {
+        let servers = all.filter { !$0.server.isEmpty }
+        self.all = all; self.budget = budget
+        self.extra = extra + (whole ? servers.map(\.name).filter { !extra.contains($0) } : [])
+        more = whole ? nil : MoreTools.spec(servers, budget.tier)
+        tools = plan()
+        if whole { added = servers.map(\.name).filter { !extra.contains($0) } }
+    }
+
+    /// The tools of the servers take no more than half of the room there is. A model often leaves a tool alone that it has to ask for first,
+    /// so a chat carries them all when that is cheap.
+    static func fits(_ all: [Tool], _ budget: Budget) -> Bool {
+        let servers = all.filter { !$0.server.isEmpty }
+        return servers.count <= budget.serverTools && cost(servers, budget) <= min(budget.toolTokens / 2, budget.toolTokens - cost(all.filter { $0.server.isEmpty }, budget))
+    }
+    private static func cost(_ tools: [Tool], _ budget: Budget) -> Int { tools.reduce(0) { $0 + $1.spec(budget.tier).encoded.count * 10 / 36 + 1 } }
+
+    /// Each tool is taken or left by what came before it, so a later one never pushes out one that is already carried. The result keeps the
+    /// order of `all`.
+    private func plan() -> [Tool] {
+        let base = all.filter { $0.server.isEmpty }
+        var keep = Set(base.map(\.name)), room = budget.toolTokens - Self.cost(base, budget), left = budget.serverTools
+        for t in extra.compactMap({ n in all.first { $0.name == n } }) where !keep.contains(t.name) && left > 0 {
+            let c = Self.cost([t], budget)
+            if c <= room { keep.insert(t.name); room -= c; left -= 1 }
+        }
+        return all.filter { keep.contains($0.name) }
+    }
+
+    /// The block for the next request.
+    func next() -> [JSON] { sent = tools; return tools.map { $0.spec(budget.tier) } + (more.map { [$0] } ?? []) }
+    func find(_ name: String) -> Tool? { sent.first { $0.name == name } }
+    /// This call is for the kit: it asks for tools, or calls one by name that the model only knows from the list.
+    func takes(_ name: String) -> Bool { more != nil && find(name) == nil && (name == MoreTools.name || all.contains { $0.name == name }) }
+
+    /// Adds what a call asked for and returns the text for the model.
+    func answer(_ name: String, _ arguments: String) -> String {
+        answers += 1
+        let direct = name != MoreTools.name
+        var want: [String] = [], tell: [String] = []
+        func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
+        for a in direct ? [name] : MoreTools.asked(arguments) {
+            let ends = all.filter { $0.name.lowercased().hasSuffix("__\(a.lowercased())") }, group = all.filter { !$0.server.isEmpty && same($0.server, a) }
+            if let one = all.first(where: { same($0.name, a) }) ?? (ends.count == 1 ? ends[0] : nil) { want.append(one.name) }
+            else if (1...MoreTools.wholeGroup).contains(group.count) { want += group.map(\.name) }
+            else if !group.isEmpty { tell.append("\(a) has these, ask for the ones you need by name:\n" + group.map { "\($0.name): \($0.description.prefix(80))" }.joined(separator: "\n")) }
+            else { tell.append("There is no tool \"\(a.prefix(60))\".") }
+        }
+        let had = Set(tools.map(\.name))
+        extra += want.filter { !extra.contains($0) }
+        tools = plan()
+        let has = Set(tools.map(\.name))
+        added += tools.map(\.name).filter { !had.contains($0) }
+        // What found no room is not kept, so that it cannot turn up in a later turn.
+        extra.removeAll { want.contains($0) && !has.contains($0) }
+        let ready = want.filter(has.contains), full = want.filter { !has.contains($0) }
+        if !ready.isEmpty { tell.insert(direct ? "\(name) is added now. Call it again, with its parameters." : "Ready: \(ready.joined(separator: ", ")). Call what you need now.", at: 0) }
+        if !full.isEmpty { tell.append("No room in this chat for: \(full.joined(separator: ", ")). Tell the user that a new chat has room for it.") }
+        if tell.isEmpty { tell.append("Name the tools you need, from the list in the description of \(MoreTools.name).") }
+        else if ready.isEmpty, full.isEmpty { tell.append("Use names from the list in the description of \(MoreTools.name). If none fits, tell the user.") }
+        return tell.joined(separator: "\n")
+    }
+}
+
+/// What a person reads for the tool of a server.
+nonisolated enum ToolWords {
+    /// "read_wiki_structure" and "readWikiStructure" as "Read wiki structure".
+    static func plain(_ name: String) -> String { let w = split(name); return w.isEmpty ? name : w.prefix(1).uppercased() + w.dropFirst() }
+    /// One short line: an approval shows it, so it must not be able to push the server's name or the values out of sight.
+    static func title(_ t: MCPTool) -> String {
+        let own = line(t.title).prefix(60)
+        return own.isEmpty ? plain(t.name) : String(own)
+    }
+    /// One line for each value of a call.
+    static func values(_ a: JSON) -> String {
+        (a.fields ?? []).map { f in
+            let v = line(f.value.text.map(time) ?? f.value.encoded), k = split(f.key)
+            return "\(k.prefix(1).uppercased() + k.dropFirst()): \(v.count > 200 ? v.prefix(200) + "…" : v)"
+        }.joined(separator: "\n")
+    }
+    private static func time(_ s: String) -> String { s.wholeMatch(of: /\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?/) == nil ? s : When.words(s) }
+    private static func line(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private static func split(_ name: String) -> String {
+        name.replacing(/[_-]+/, with: " ").replacing(/([a-z0-9])([A-Z])(?=[a-z])/) { "\($0.1) \($0.2.lowercased())" }.trimmingCharacters(in: .whitespaces)
+    }
+}
