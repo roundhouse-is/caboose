@@ -52,7 +52,10 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = false
+            // Code and resources that nothing uses are left out. What is looked up by name is in shrink.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "shrink.pro")
         }
     }
     compileOptions {

@@ -89,7 +89,10 @@ sealed interface MailState {
             s.startsWith("Failed:") -> Failed(runCatching { Fault.valueOf(s.removePrefix("Failed:")) }.getOrDefault(Fault.Other))
             else -> Added
         }
-        fun write(s: MailState): String = when (s) { is Failed -> "Failed:${s.fault}"; else -> s::class.simpleName.orEmpty() }
+        fun write(s: MailState): String = when (s) {
+            is Failed -> "Failed:${s.fault.name}"
+            Added -> "Added"; Checking -> "Checking"; Connected -> "Connected"; NeedsSignIn -> "NeedsSignIn"; Offline -> "Offline"; Slow -> "Slow"; Disabled -> "Disabled"
+        }
     }
 }
 

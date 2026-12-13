@@ -1,0 +1,14 @@
+# What R8 may not take out or change in a release build. Each rule says why it is needed.
+# The libraries bring their own rules for what they look up: Room, WorkManager, CameraX, serialization, OkHttp.
+
+# This is open source, so there is nothing to hide, and a crash report stays readable.
+-dontobfuscate
+
+# Rhino makes its interpreter by name: Context.createInterpreter.
+-keep class org.mozilla.javascript.Interpreter { <init>(); }
+
+# Rhino finds its regular expressions through a ServiceLoader that R8 cannot follow: ScriptRuntime.loadOneServiceImplementation.
+-keep class org.mozilla.javascript.regexp.RegExpLoaderImpl { <init>(); }
+
+# Rhino can turn a Java bean into JSON with java.beans, which Android does not have. No script here ever gets a Java object.
+-dontwarn java.beans.**

@@ -15,7 +15,7 @@ A release is two APKs on a GitHub release. `Caboose.apk` is the `play` flavor an
 1. Every push to `main` runs `release-please.yml`. It reads the commits since the last release and keeps one release pull request up to date, with the new version and `CHANGELOG.md`. Before 1.0 a `feat` or a breaking change raises the middle number and a `fix` the last one.
 2. Go through [Before the merge](#before-the-merge).
 3. Merge the pull request. This is the decision to release. release-please tags the merge and makes the release as a draft, which only maintainers see.
-4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their `SHA256SUMS`, says in the notes which file to take, and publishes the draft.
+4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their [mapping files](#reading-a-crash) and `SHA256SUMS`, says in the notes which file to take, and publishes the draft.
 
 When a step fails, or signing is not switched on, the release stays a draft and nobody sees it. Start `release.yml` by hand with the tag to try again. With an empty tag it only builds, and keeps the unsigned files with the run.
 
@@ -52,6 +52,23 @@ The certificate of the release key has this SHA-256 digest. Anyone can compare a
 | Actions may create pull requests | release-please opens one |
 
 On the free plan, environments and rules work only in a public repository. Do not put the key on GitHub before that.
+
+## What is left out
+
+R8 takes code and resources that nothing uses out of a release build, and joins what is left. That makes the APK about five times smaller. A debug build is not shrunk.
+
+Code that is only found by its name looks unused to R8. `android/app/shrink.pro` names what has to stay, each rule with its reason. Libraries bring their own rules. Do not store or compare the name of a class: R8 may join two classes into one. Try anything new that looks up a class by name in a release build.
+
+## Reading a crash
+
+Names are not hidden, because the source is open. They still mislead in a trace: where classes were joined, the trace can show the name of another one, and its line numbers are not those of the source. The mapping file of the same APK puts both right. Every release carries `Caboose.mapping.txt.gz` and `Caboose-full.mapping.txt.gz`. For your own build it is in `android/app/build/outputs/mapping/`.
+
+```
+gunzip Caboose.mapping.txt.gz
+"$ANDROID_HOME"/cmdline-tools/latest/bin/retrace Caboose.mapping.txt trace.txt
+```
+
+The trace says `r8-map-id-` and a number in place of the file name. The line `pg_map_id` at the top of the right mapping file has the same number.
 
 ## From a debug build
 

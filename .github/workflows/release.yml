@@ -88,6 +88,9 @@ jobs:
           done
           cp android/app/build/outputs/apk/play/release/app-play-release-unsigned.apk out/Caboose.apk
           cp android/app/build/outputs/apk/full/release/app-full-release-unsigned.apk out/Caboose-full.apk
+          # Turns the trace of a crash back into files and lines. Useless for any other build.
+          gzip -nc android/app/build/outputs/mapping/playRelease/mapping.txt > out/Caboose.mapping.txt.gz
+          gzip -nc android/app/build/outputs/mapping/fullRelease/mapping.txt > out/Caboose-full.mapping.txt.gz
           cp .github/release-notes/install.md out/
           (cd out && sha256sum -- * | tee SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -130,7 +133,8 @@ jobs:
             "$apksigner" verify --print-certs "out/$name" | tee "$RUNNER_TEMP/certs"
             grep -q "certificate SHA-256 digest: $CERTIFICATE" "$RUNNER_TEMP/certs"
           done
-          (cd out && sha256sum -- *.apk | tee SHA256SUMS)
+          cp in/*.mapping.txt.gz out/
+          (cd out && sha256sum -- *.apk *.gz | tee SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed
