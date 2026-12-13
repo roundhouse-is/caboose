@@ -113,7 +113,7 @@ object Builtins {
         val deadline = System.currentTimeMillis() + 5000
         val factory = object : ContextFactory() {
             override fun makeContext(): org.mozilla.javascript.Context = super.makeContext().apply {
-                optimizationLevel = -1; instructionObserverThreshold = 20000
+                isInterpretedMode = true; instructionObserverThreshold = 20000
             }
             override fun observeInstructionCount(cx: org.mozilla.javascript.Context, n: Int) {
                 if (stopped()) throw CancellationException("Stopped.")
