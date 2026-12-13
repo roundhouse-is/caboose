@@ -259,4 +259,4 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | A Timetable row for the digest | A scheduled prompt does it; there is no special row |
 | Attachments saved to Files, calendar invites | Out of scope |
 | Restart of IDLE without opening the app | Android does not let a foreground service start from the background, so after a restart it waits for the next app open |
-| Google verification for mail | Not planned, see [ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md). Accounts that use the built-in client need the registered certificate and, while its project is in Testing, a place on the test list |
+| Google verification for mail | Not planned, see [ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md). Accounts that use the built-in client need the registered certificate |

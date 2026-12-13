@@ -29,7 +29,7 @@ If the connection drops, the next try goes on where the upload stopped. "Back up
 
 | Message | What to do |
 |---|---|
-| Google ended this sign-in | Sign in again. While Caboose's Google project is in Testing mode, only accounts on its test list can sign in, and every sign-in ends after 7 days |
+| Google ended this sign-in | Sign in again. It ends when you remove Caboose from your Google account, or when it was not used for six months |
 | Your Google storage is full | Free up space, or switch off "Pictures and files". Earlier backups are untouched |
 | Google Drive is not switched on for this build | Whoever runs the Google Cloud project has to switch it on. That is Caboose, or you if you signed in with your own client |
 | Google Drive cannot be reached | Check the network and tap "Back up now". Automatic backups try again by themselves |

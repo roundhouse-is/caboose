@@ -52,7 +52,7 @@ Play shows 4.6 stars from 422 ratings. Of the 141 with text, 57 give one star an
 | A file or picture does not go in or come out | 9 | 1 | **Yes, for documents and text.** See the gaps below. Pictures can be saved and shared |
 | Models or screens hard to understand | 7 | 1 | **Partly.** One chat model keeps it simple, but `qwen3, asked for auto` is written for experts |
 | Voice fails or is limited | 4 | 1 | Partly. Without a speech model on the server there is no read aloud |
-| Signed out again and again | 4 | 0 | **Partly.** The server key stays. The Google Drive sign-in ends every 7 days while its project is in Testing ([backup](../usage/backup-and-restore.md)) |
+| Signed out again and again | 4 | 0 | **Partly.** The server key stays. The Google Drive sign-in no longer ends every 7 days, since its project is in production ([backup](../usage/backup-and-restore.md)) |
 | Forgets what was said | 3 | 0 | By design no: a [long chat](../usage/long-chats.md) is summarized and says so |
 | Poor on large screens | 0 | 2 | No, see [adaptive layouts](../usage/adaptive-layouts.md) |
 

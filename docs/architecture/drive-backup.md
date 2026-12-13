@@ -82,6 +82,9 @@ A new sign-in uses the app's own client (`DriveAuth.client`), whatever client is
 | Google Drive API enabled | Without it every call is `accessNotConfigured` |
 | `https://www.googleapis.com/auth/drive.file` under Data Access | Declares the permission on the consent page. Non-sensitive, so it needs no verification |
 | Publishing status "In production" | In Testing only listed test users can sign in, and Google ends each sign-in after 7 days |
+| Verified branding | Google shows the name and the logo only after its check of them, the home page and the privacy policy. A change of one of these needs the check again |
+
+The project of the built-in client is in production with verified branding since 13 December 2026. Its client holds the fingerprint of the release key.
 
 ## Tests
 
