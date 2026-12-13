@@ -52,7 +52,7 @@ class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http:
         }
         return try { http.newCall(rq).whole { r ->
             if (!r.isSuccessful) throw SearchFault(reason(kind, r.code))
-            parse(kind, withContext(Dispatchers.IO) { r.body!!.string() })
+            parse(kind, withContext(Dispatchers.IO) { r.body.string() })
         } } catch (e: SearchFault) { throw e
         } catch (e: java.io.InterruptedIOException) { throw SearchFault("it did not answer in time")
         } catch (e: IOException) { throw SearchFault("it could not be reached") }

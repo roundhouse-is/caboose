@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 /** The tests hold on a machine where another program sends `GET /` to every new port. */
 class MockWebServerTest {
     private val http = OkHttpClient()
-    private fun get(s: MockWebServer, path: String) = http.newCall(Request.Builder().url(s.url(path)).build()).execute().use { it.code to it.body!!.string() }
+    private fun get(s: MockWebServer, path: String) = http.newCall(Request.Builder().url(s.url(path)).build()).execute().use { it.code to it.body.string() }
     private fun probe(s: MockWebServer) = get(s, "/").first
     private fun chat(s: MockWebServer): String {
         val out = StringBuilder()

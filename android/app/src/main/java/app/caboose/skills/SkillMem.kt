@@ -33,7 +33,7 @@ class MemSkillsClient(baseUrl: String, private val key: String, http: OkHttpClie
                 when {
                     r.code == 401 || r.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
                     !r.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${r.code}.")
-                    else -> r.body?.string().orEmpty()
+                    else -> r.body.string()
                 }
             }
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.")

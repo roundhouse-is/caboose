@@ -41,7 +41,7 @@ object OpenRouter {
         return try { http.newCall(rq).whole { r ->
             if (r.code in 400..499) throw OAuthException("OpenRouter did not take the code. It works once and for ten minutes. Start again.", OAuthException.Kind.InvalidGrant)
             if (!r.isSuccessful) throw OAuthException("OpenRouter has a fault (${r.code}). Try again in a moment.", OAuthException.Kind.Network)
-            val text = withContext(Dispatchers.IO) { r.body!!.string() }
+            val text = withContext(Dispatchers.IO) { r.body.string() }
             runCatching { Json.parseToJsonElement(text).jsonObject["key"]!!.jsonPrimitive.content }.getOrNull()?.ifBlank { null } ?: throw OAuthException("OpenRouter sent no key. Start again.")
         } } catch (e: OAuthException) { throw e } catch (e: IOException) { throw OAuthException("Cannot reach OpenRouter. Check the connection and start again.", OAuthException.Kind.Network) }
     }
@@ -61,7 +61,7 @@ object OpenRouter {
     data class Asked(val signedOut: Boolean, val account: Account?)
     suspend fun account(http: OkHttpClient, api: String, key: String): Asked = try {
         http.newCall(Request.Builder().url("$api/v1/key").header("Authorization", "Bearer $key").build()).whole { r ->
-            Asked(r.code == 401, if (r.isSuccessful) Account.of(withContext(Dispatchers.IO) { r.body!!.string() }) else null)
+            Asked(r.code == 401, if (r.isSuccessful) Account.of(withContext(Dispatchers.IO) { r.body.string() }) else null)
         }
     } catch (e: IOException) { Asked(false, null) }
 

@@ -44,7 +44,7 @@ class OpenRouterTest {
         assertFalse("abc" in SignInReply.Code("abc").toString())
     }
 
-    private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.body!!.string() }
+    private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.body.string() }
 
     @Test fun theListenerTakesOneAnswerAndCloses() = runBlocking {
         val l = Loopback.open()!!; val port = l.port

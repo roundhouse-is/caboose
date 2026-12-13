@@ -46,7 +46,7 @@ object DriveAuth {
 
     private suspend fun post(http: OkHttpClient, hosts: DriveHosts, form: FormBody.Builder, now: Long, refresh: String, scope: String): TokenOutcome = try {
         http.newBuilder().callTimeout(30, TimeUnit.SECONDS).build().newCall(Request.Builder().url(hosts.token).header("Accept", "application/json").post(form.build()).build())
-            .whole { r -> MailOAuth.parseToken(r.code, r.body?.string().orEmpty(), now, refresh, scope) }
+            .whole { r -> MailOAuth.parseToken(r.code, r.body.string(), now, refresh, scope) }
     } catch (e: IOException) { TokenOutcome.Transient("Google cannot be reached. Check the network, then try again.") }
 }
 

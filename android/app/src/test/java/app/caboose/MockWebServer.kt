@@ -2,7 +2,6 @@ package app.caboose
 
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.QueueDispatcher
 import okhttp3.mockwebserver.RecordedRequest
 import java.io.Closeable
 import java.util.concurrent.LinkedBlockingQueue
@@ -18,7 +17,14 @@ class MockWebServer : Closeable {
     private val asked = LinkedBlockingQueue<RecordedRequest>()
     private val count = java.util.concurrent.atomic.AtomicInteger()
 
-    @Volatile var dispatcher: Dispatcher = QueueDispatcher().apply { setFailFast(MockResponse().setResponseCode(500).setBody("The test has no answer left.")) }
+    private val answers = LinkedBlockingQueue<MockResponse>()
+    private val noneLeft = MockResponse().setResponseCode(500).setBody("The test has no answer left.")
+
+    /** OkHttp has a class for such a queue, but only its own server can read from it. */
+    @Volatile var dispatcher: Dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest) = answers.poll() ?: noneLeft
+        override fun peek() = answers.peek() ?: noneLeft
+    }
     val requestCount get() = count.get()
 
     init {
@@ -35,7 +41,7 @@ class MockWebServer : Closeable {
 
     fun start() = server.start()
     fun url(path: String) = server.url(path)
-    fun enqueue(response: MockResponse) = (dispatcher as QueueDispatcher).enqueueResponse(response.clone())
+    fun enqueue(response: MockResponse) { answers += response.clone() }
     fun takeRequest(): RecordedRequest = takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("The app sent no request.")
     fun takeRequest(timeout: Long, unit: TimeUnit): RecordedRequest? = asked.poll(timeout, unit)
     fun shutdown() = server.shutdown()

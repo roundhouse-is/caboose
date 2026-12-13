@@ -83,7 +83,7 @@ object WebSearch {
         val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", UA).post(FormBody.Builder().add("q", q).build()).build()
         return http.newCall(rq).whole { r ->
             if (r.code in 500..599) throw SearchRefused()
-            val html = withContext(Dispatchers.IO) { r.body!!.string() }
+            val html = withContext(Dispatchers.IO) { r.body.string() }
             if (refused(r.code, html)) throw SearchRefused()
             parse(html)
         }
@@ -118,7 +118,7 @@ object WebSearch {
         // The address rules of Wikipedia ask an app to name itself.
         return http.newCall(Request.Builder().url(url).header("User-Agent", "Caboose (Android app)").build()).whole { r ->
             if (!r.isSuccessful) throw RhException("Wikipedia is unavailable (${r.code}).")
-            parseWikipedia(withContext(Dispatchers.IO) { r.body!!.string() }, language)
+            parseWikipedia(withContext(Dispatchers.IO) { r.body.string() }, language)
         }
     }
 

@@ -33,7 +33,7 @@ class Embed(private val server: ModelServer, private val path: String) {
             Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq).await().reading { r ->
                 if (r.code in LATER) return Embedded.Busy
                 if (!r.isSuccessful) return Embedded.Refused
-                read(withContext(Dispatchers.IO) { r.body!!.string() }, texts.size)?.let(Embedded::Of) ?: Embedded.Refused
+                read(withContext(Dispatchers.IO) { r.body.string() }, texts.size)?.let(Embedded::Of) ?: Embedded.Refused
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { Embedded.Busy }
     }

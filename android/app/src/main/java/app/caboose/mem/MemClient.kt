@@ -51,7 +51,7 @@ class MemClient(
                 when {
                     res.code == 401 || res.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
                     !res.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${res.code}.", res.code)
-                    else -> res.body?.string().orEmpty()
+                    else -> res.body.string()
                 }
             }
         } catch (e: MemException) { throw e

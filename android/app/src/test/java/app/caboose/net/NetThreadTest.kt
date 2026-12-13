@@ -22,7 +22,7 @@ class NetThreadTest {
     private val touched: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private fun touch() { touched += Thread.currentThread().name.substringBefore(" @") }
     private val http = OkHttpClient.Builder().addInterceptor { c ->
-        val r = c.proceed(c.request()); val b = r.body!!
+        val r = c.proceed(c.request()); val b = r.body
         val src = object : okio.ForwardingSource(b.source()) {
             override fun read(sink: okio.Buffer, byteCount: Long): Long { touch(); return super.read(sink, byteCount) }
             override fun close() { touch(); super.close() }

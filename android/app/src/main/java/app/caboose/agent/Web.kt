@@ -154,7 +154,7 @@ object Web {
                     url = withContext(Dispatchers.IO) { Ssrf.check(next.toString()) }
                     return@whole null
                 }
-                val body = r.body ?: throw RhException("The page was empty.")
+                val body = r.body
                 val type = body.contentType()
                 val sub = ((type?.type ?: "text") + "/" + (type?.subtype ?: "plain")).lowercase()
                 val isHtml = sub.contains("html")

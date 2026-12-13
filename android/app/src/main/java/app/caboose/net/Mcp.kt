@@ -65,9 +65,9 @@ class McpClient(
         val want = body["id"]?.jsonPrimitive?.intOrNull
         fun parse(t: String) = runCatching { Json.parseToJsonElement(t.trim()).jsonObject }.getOrNull()
         val hit = withContext(Dispatchers.IO) {
-            if (!ct.contains("event-stream")) return@withContext parse(r.body!!.string())
+            if (!ct.contains("event-stream")) return@withContext parse(r.body.string())
             // Stops at the reply: a server may keep the stream open after it.
-            val src = r.body!!.source(); var last: JsonObject? = null
+            val src = r.body.source(); var last: JsonObject? = null
             while (true) {
                 val o = parse((src.readUtf8Line() ?: break).takeIf { it.startsWith("data:") }?.removePrefix("data:") ?: continue) ?: continue
                 last = o

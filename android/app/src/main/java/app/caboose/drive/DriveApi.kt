@@ -42,7 +42,7 @@ class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val to
         }
     }
 
-    private fun Response.text(): String = body?.string().orEmpty()
+    private fun Response.text(): String = body.string()
     private fun Response.ok(): Response = if (isSuccessful) this else throw DriveErrors.of(code, text())
     private fun Response.json(): JsonObject = ok().let { r -> runCatching { Json.parseToJsonElement(r.text()).jsonObject }.getOrElse { if (it is IOException) throw it; throw DriveException(DriveFault.Refused, "Google Drive sent an answer that Caboose does not understand.") } }
     private fun url(path: String, vararg q: Pair<String, String>): HttpUrl = "${hosts.api}/$path".toHttpUrl().newBuilder().apply { q.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
@@ -165,7 +165,7 @@ class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val to
                     r.ok()
                     val more = r.code == 206
                     FileOutputStream(to, more).use { out ->
-                        val input = r.body!!.byteStream(); val buf = ByteArray(1 shl 16)
+                        val input = r.body.byteStream(); val buf = ByteArray(1 shl 16)
                         var at = if (more) have else 0L
                         while (true) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); at += n; progress(at) }
                     }

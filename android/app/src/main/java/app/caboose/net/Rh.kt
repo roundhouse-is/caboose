@@ -158,7 +158,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private suspend fun fail(r: Response): Nothing {
-        val body = withContext(Dispatchers.IO) { r.body?.string().orEmpty() }
+        val body = withContext(Dispatchers.IO) { r.body.string() }
         val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
         throw refused(r.code, error, error?.let(::errorText) ?: body.take(200))
     }
@@ -193,7 +193,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val r = Http.fresh.newCall(req(sv.listPath).get().build()).await()
         r.reading {
             if (!it.isSuccessful) fail(it)
-            return parseModels(withContext(Dispatchers.IO) { it.body!!.string() })
+            return parseModels(withContext(Dispatchers.IO) { it.body.string() })
         }
     }
 
@@ -202,13 +202,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
                 // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
-                r.code == 403 && sv.key.isBlank() && withContext(Dispatchers.IO) { r.body!!.string() }.isBlank() -> Checked.Shut
+                r.code == 403 && sv.key.isBlank() && withContext(Dispatchers.IO) { r.body.string() }.isBlank() -> Checked.Shut
                 r.code == 401 || r.code == 403 -> if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused
                 r.code == 404 || r.code == 405 -> Checked.NoList
                 // Google says this about a key it does not know.
-                r.code == 400 && withContext(Dispatchers.IO) { r.body!!.string() }.contains("API key not valid", true) -> Checked.Refused
+                r.code == 400 && withContext(Dispatchers.IO) { r.body.string() }.contains("API key not valid", true) -> Checked.Refused
                 !r.isSuccessful -> Checked.Trouble(r.code)
-                else -> parseList(withContext(Dispatchers.IO) { r.body!!.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
+                else -> parseList(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
             }
         }.let { if (it is Checked.Listed && sv.service?.openList == true && !keyGood()) (if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused) else it }
     } catch (e: CancellationException) { throw e
@@ -224,7 +224,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** A page beside the API, or null when it is not there. */
     private suspend fun page(path: String, body: JsonObject? = null): String? = try {
-        Http.fresh.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body!!.string() } else null }
+        Http.fresh.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body.string() } else null }
     } catch (e: CancellationException) { throw e } catch (e: IOException) { currentCoroutineContext().ensureActive(); null }
 
     /** The program behind a server that lists no models yet. */
@@ -251,7 +251,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val call = Http.client.newCall(req(path).tag(Connected::class.java, conn).post(body.toString().toRequestBody("application/json".toMediaType())).build())
         watched(call) { heard, lost ->
             val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
-            r.reading { heard(); if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body!!.string() } }
+            r.reading { heard(); if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body.string() } }
         }
     }
 
@@ -367,7 +367,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         resp.reading { r ->
             heard()
             if (!r.isSuccessful) fail(r)
-            val src = r.body!!.source()
+            val src = r.body.source()
             val acc = linkedMapOf<Int, Triple<String, StringBuilder, StringBuilder>>()
             var finish: String? = null
             var whole = false
@@ -473,7 +473,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private suspend fun picture(r: Response): ByteArray {
         if (!r.isSuccessful) fail(r)
-        val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(r.body!!.string()).jsonObject }
+        val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(r.body.string()).jsonObject }
         currentCoroutineContext()[CostMeter]?.add(j["usage"] as? JsonObject)
         val b64 = j["data"]!!.jsonArray[0].jsonObject["b64_json"]!!.jsonPrimitive.content
         return java.util.Base64.getMimeDecoder().decode(b64)
@@ -511,7 +511,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Stt).post(form)) {
             if (!it.isSuccessful) fail(it)
-            val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body!!.string()).jsonObject }
+            val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body.string()).jsonObject }
             j["text"]?.jsonPrimitive?.contentOrNull.orEmpty().replace(NO_SPEECH, "").trim()
         }
     }
@@ -529,7 +529,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         return send(c, req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))) {
             if (!it.isSuccessful) fail(it)
             val rate = it.header("x-roundhouse-sample-rate")?.toIntOrNull() ?: Regex("rate=(\\d+)").find(it.header("Content-Type").orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 24000
-            val bytes = withContext(Dispatchers.IO) { it.body!!.bytes() }
+            val bytes = withContext(Dispatchers.IO) { it.body.bytes() }
             bytes to rate
         }
     }
@@ -538,6 +538,6 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
     suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null) voicesOf(model).map { Voice(it) } else try {
-        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body!!.string() }) else emptyList() }
+        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 }

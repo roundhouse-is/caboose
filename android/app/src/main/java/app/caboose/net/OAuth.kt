@@ -240,7 +240,7 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     }
 
     /** The answer as an object, null when it is none. A screen calls this class from the main thread, where Android refuses to read from the network. */
-    private suspend fun reply(r: Response): JsonObject? = withContext(Dispatchers.IO) { runCatching { json.parseToJsonElement(r.body!!.string()).jsonObject }.getOrNull() }
+    private suspend fun reply(r: Response): JsonObject? = withContext(Dispatchers.IO) { runCatching { json.parseToJsonElement(r.body.string()).jsonObject }.getOrNull() }
 
     private suspend fun call(rq: Request) = try { http.newCall(rq).await() } catch (e: IOException) {
         throw OAuthException("Could not reach the sign-in service.", OAuthException.Kind.Network)

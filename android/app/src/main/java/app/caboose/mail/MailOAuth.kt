@@ -182,7 +182,7 @@ object MailOAuth {
 
     private fun post(http: OkHttpClient, url: String, form: FormBody, now: Long, prevRefresh: String, prevScope: String, first: OAuthProvider? = null): TokenOutcome = try {
         http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(Request.Builder().url(url).header("Accept", "application/json").post(form).build()).execute().use { r ->
-            parseToken(r.code, r.body?.string().orEmpty(), now, prevRefresh, prevScope, first)
+            parseToken(r.code, r.body.string(), now, prevRefresh, prevScope, first)
         }
     } catch (e: IOException) { TokenOutcome.Transient("Could not reach the sign-in service.") }
 }

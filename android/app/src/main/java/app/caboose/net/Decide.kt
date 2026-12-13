@@ -92,7 +92,7 @@ class Decide(private val address: String, private val key: String, private val m
         return Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq).await().reading { r ->
             if (r.code in GONE) return Scored.Missing
             if (!r.isSuccessful) return Scored.Silent
-            val text = withContext(Dispatchers.IO) { r.body!!.string() }
+            val text = withContext(Dispatchers.IO) { r.body.string() }
             val answers = runCatching { Json.parseToJsonElement(text).jsonObject["answers"] as? JsonObject }.getOrNull() ?: return Scored.Missing
             Scored.Of(answers).takeIf { a -> questions.keys.any { a.p(it) != null || a.odds(it) != null } } ?: Scored.Missing
         }

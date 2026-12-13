@@ -25,7 +25,7 @@ object WebPicture {
     internal suspend fun fetch(url: HttpUrl, most: Long = MAX_BYTES): ByteArray = try {
         client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept", "image/*").build()).whole { r ->
             if (!r.isSuccessful) throw RhException(NONE)
-            val b = Buffer(); val from = r.body!!.source()
+            val b = Buffer(); val from = r.body.source()
             while (from.read(b, 8192) >= 0) if (b.size > most) throw RhException("This picture is too large.")
             b.readByteArray()
         }
