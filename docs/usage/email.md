@@ -18,8 +18,8 @@ Once connected, Caboose can read and search the mailbox when you ask, and the te
 
 | Step | What you do |
 |---|---|
-| 1 | Type your address. The provider is matched from the domain: Gmail, iCloud, Fastmail or Yahoo. "Other mail server" takes a host, a port, a user and a password by hand. |
-| 2 | Gmail: tap "Open Google app passwords", make one called Caboose and copy it. Come back and tap "Paste and connect". Caboose reads the clipboard only on that tap. Outlook.com and Microsoft 365: "Sign in with Microsoft". A Google account of a company or school: "Google (work or school)". Other providers: paste an app password. |
+| 1 | Type your address, or tap "Choose a Google account" and pick one of this phone. Caboose sees only the one you pick. The provider is matched from the domain: Gmail, iCloud, Fastmail or Yahoo. "Other mail server" takes a host, a port, a user and a password by hand. |
+| 2 | Gmail: check that 2-Step Verification is on, because Google gives app passwords only then. Tap "Open Google app passwords", make one called Caboose and copy it. Come back and tap "Paste and connect". Caboose reads the clipboard only on that tap. Outlook.com and Microsoft 365: "Sign in with Microsoft". A Google account of a company or school: "Google (work or school)". Other providers: paste an app password. |
 | 3 | Caboose logs in and counts the inbox. A failure shows one line of reason and one action. |
 | 4 | Three switches: Read and search (on), Watch for new mail (on), Send (off). |
 
@@ -62,13 +62,13 @@ Some organisations let only an administrator approve an app for Microsoft accoun
 
 For Microsoft, Caboose has its own client, so you can sign in straight away. It is a public client: an id and no secret.
 
-For Google mail you need a client of your own, under "Other ways", then "Use my own Google client". Google restricts access to mail, and an app that asks for it for everybody needs a paid assessment every year. Caboose is free and does not do that. An account you signed in with Google before goes on working and can sign in again, unless you built Caboose yourself without a [Google client](build-and-run.md#google-drive).
+For Google mail, use an app password. Google restricts access to mail: an app that asks everybody for it has to pass a review, and may need a security assessment every year. Caboose is free and has not applied for that, see [the decision](../adr/0006-no-restricted-google-scope-with-our-client.md). "Use my own Google client", under "Other ways", is for a Caboose that you [built](build-and-run.md) and signed yourself. Google takes each app and its signature in one project only, and the released Caboose is in ours. An account you signed in with Google before goes on working and can sign in again, unless you built Caboose yourself without a [Google client](build-and-run.md#google-drive).
 
 To use your own client for Microsoft, tap "Use my own Microsoft client" on the sign-in step. A client id stays on the phone in the mail settings, which backups leave out.
 
 | Provider | Client to make |
 |---|---|
-| Google | OAuth client of type Android, package `is.roundhouse.caboose`, with the custom URI scheme switched on in its advanced settings |
+| Google | In a new project in [Personal mode](https://support.google.com/cloud/answer/15549945): OAuth client of type Android, package `is.roundhouse.caboose`, the SHA-1 fingerprint that Caboose shows on that page, with the custom URI scheme switched on in its advanced settings |
 | Microsoft | App registration with a mobile and desktop redirect, public client flows on. A tenant is optional; blank means `common` |
 
 The Google redirect is `is.roundhouse.caboose:/oauth` and the Microsoft one is `is.roundhouse.caboose://oauth`. Sign-in opens in your browser and returns to Caboose. Choose the account with the address you typed: with another one the mail server refuses the sign-in and nothing is saved.
@@ -79,11 +79,11 @@ The Google redirect is `is.roundhouse.caboose:/oauth` and the Microsoft one is `
 | Microsoft `IMAP.AccessAsUser.All` | Always, to read |
 | Microsoft `SMTP.Send` | Only when you turn on sending. Turning it on later opens one more sign-in |
 
-Google marks the mail scope restricted. An OAuth client you made yourself and did not put through Google's verification works for the Google account that owns it and the test users you add, and for nobody else.
+Google marks the mail scope restricted. A project in Personal mode works for the Google account that made it and for nobody else. It needs no verification. You choose the mode when you make the project and cannot change it later.
 
 Caboose keeps the access and refresh tokens sealed on the phone and renews the access token by itself. If Google or Microsoft ends the sign-in, the lamp shows SIGN IN with one line of reason. Rules and reminders stay, and the tools go until you sign in again.
 
-A Google client left in Testing mode has its sign-in ended by Google after 7 days. Set its publishing status to In production (it stays unverified and still works for you only) to stop that, or sign in again each week. Removing Caboose from your Google account, or changing the password, also ends it.
+A Google project in Testing mode has its sign-ins ended by Google after 7 days. Set it to In production, or make a new one in Personal mode, where they do not end. Removing Caboose from your Google account, or changing the password, also ends it.
 
 ## Watch continuously
 
@@ -124,7 +124,7 @@ One exception: with "Ask about addresses from mail" on (the default), a send to 
 
 ## Rules and reminders
 
-Ask in chat: "tell me when the visa office writes", or "remind me if Dana has not replied in 3 days". A card says what the rule looks for, or whose reply is awaited, before it is made. Caboose shows a dry run on the last 20 messages and sends nothing and notifies nobody. The rule runs about every 15 minutes, and sooner when your mail app posts a notification and Caboose has notification access (Messages asks for it). A match posts the sender, the subject and 140 characters. The lock screen shows only "Mail matched a rule".
+Ask in chat: "tell me when the visa office writes", or "remind me if Dana has not replied in 3 days". A card says what the rule looks for, or whose reply is awaited, before it is made. Caboose shows a dry run on the last 20 messages and sends nothing and notifies nobody. The rule runs about every 15 minutes, and sooner when your mail app posts a notification and Caboose has notification access (Messages asks for it). A match posts the sender, the subject and 140 characters. The lock screen shows only "Mail matched a rule". When Android folds several into one row, a tap on it opens the mail if all are about the same one, else the page of the mailbox.
 
 | Rule part | How it is judged |
 |---|---|

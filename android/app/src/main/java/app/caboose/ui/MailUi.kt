@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import androidx.compose.ui.text.style.TextOverflow
+import android.accounts.AccountManager
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -10,6 +11,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -93,9 +96,11 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     val old = remember { again?.auth?.who() }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
-    var address by remember { mutableStateOf(old?.address.orEmpty()) }
+    var address by rememberSaveable { mutableStateOf(old?.address.orEmpty()) }
     var secret by remember { mutableStateOf("") }
-    var step by remember { mutableStateOf<Step>(Step.Address) }
+    // Android may close the app behind the browser. Whoever comes back with the password goes on there.
+    var step by rememberSaveable(stateSaver = Saver<Step, Boolean>({ (it as? Step.Password)?.provider == Providers.gmail }, { if (it) Step.Password(Providers.gmail) else Step.Address })) { mutableStateOf(Step.Address) }
+    var went by rememberSaveable { mutableStateOf(false) }
     var imapHost by remember { mutableStateOf("") }
     var imapPort by remember { mutableStateOf("993") }
     var smtpHost by remember { mutableStateOf("") }
@@ -122,6 +127,14 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
         }
     }
 
+    // Google's accounts on the phone, in Android's own list. Caboose learns the one that is picked and no other, so this needs no permission.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim()?.takeIf(Providers::valid)?.let { a ->
+            address = a; went = false
+            if (accounts.find(a) == null) step = Step.Password(Providers.gmail)
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(if (again == null) "Add mail" else "Sign in to mail", leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -129,6 +142,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 Step.Address -> {
                     Text("Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
                     if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true, label = "Mail address") { address = it.trim() }
+                    if (old == null && address.isBlank() && GoogleAccounts.offered(ctx)) OutlineButton("Choose a Google account", Modifier.fillMaxWidth()) { runCatching { pick.launch(GoogleAccounts.picker()) } }
                     if (there != null) {
                         Text("${there.address} is already added.", style = T.body, color = C.text)
                         PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
@@ -159,7 +173,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 is Step.OAuth -> MailOAuthStep(st.provider, address, again, onBack = { step = if (st.provider == OAuthProvider.Google && old?.oauth != OAuthProvider.Google.id) Step.Password(Providers.gmail) else Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms(it) })
                 is Step.Password -> {
                     Display(st.provider.name, 24)
-                    if (st.provider == Providers.gmail) GmailStep(address, onBack = { step = Step.Address }, onOwnClient = { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }) { connect(Providers.account(address, it, st.provider)) }
+                    if (st.provider == Providers.gmail) GmailStep(address, went, { went = it }, onBack = { step = Step.Address }, onOwnClient = { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }) { connect(Providers.account(address, it, st.provider)) }
                     else { Text("${st.provider.name} needs an app password for this address. Make one in your account settings.", style = T.small, color = C.text2)
                     Field(secret, "App password", secret = true, mono = true) { secret = it }
                     TextAction("Paste") { clip.getText()?.text?.let { secret = it.trim() } }

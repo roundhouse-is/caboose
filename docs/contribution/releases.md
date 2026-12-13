@@ -33,6 +33,12 @@ The certificate of the release key has this SHA-256 digest. Anyone can compare a
 0dff500ad8342687d67f238a9c1074ab2c1d03ccb33369c5c0dc8a34ccf7b8ab
 ```
 
+Google asks for the SHA-1 digest of the same certificate. The app compares itself with it (`Fingerprint`), so a new key has to be entered there and in the Google project:
+
+```
+06:48:D2:01:EE:6F:C4:FE:CE:AD:52:84:6E:59:5C:8E:42:A0:0B:9A
+```
+
 ## Before the merge
 
 1. `ci.yml` has passed on the last commit of `main`. The checks do not start by themselves on the release pull request, because a workflow made it.

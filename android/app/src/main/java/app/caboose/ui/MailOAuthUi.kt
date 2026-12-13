@@ -5,7 +5,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.mail.*
@@ -18,11 +20,23 @@ private fun OAuthClientFields(p: OAuthProvider, c: MailClients, needed: Boolean 
     Stencil("My own ${p.label} client")
     Field(c.of(p), if (needed) "Client id" else "Client id (blank for the built-in one)", mono = true) { v -> onChange(c.with(p, v.trim())) }
     if (p == OAuthProvider.Microsoft) Field(c.tenant, "Tenant (blank for common)", mono = true) { v -> onChange(c.copy(tenant = v.trim())) }
-    Text(
-        if (p == OAuthProvider.Google) "A Google Cloud OAuth client of type Android with package is.roundhouse.caboose, custom URI scheme turned on, and no secret."
-        else "A Microsoft Entra app registration with a mobile and desktop redirect, public client flows on, and no secret.",
-        style = T.small, color = C.text3)
+    if (p == OAuthProvider.Google) GoogleClientHelp()
+    else Text("A Microsoft Entra app registration with a mobile and desktop redirect, public client flows on, and no secret.", style = T.small, color = C.text3)
     Text("Redirect: ${MailOAuth.redirect(p)}. The id stays on this phone, in the mail settings that backups leave out.", style = T.small, color = C.text3)
+}
+
+/** How to make a client at Google. Nobody is sent there from a copy of Caboose for which Google would refuse one. */
+@Composable
+private fun GoogleClientHelp() {
+    val ctx = LocalContext.current
+    val print = remember { Fingerprint.of(ctx) }
+    if (Fingerprint.taken(print)) return Text("Google takes each app and its signature only once, and this Caboose is already in our own project there. So you can make a client only for a Caboose that you built and signed yourself. With this one, use an app password.", style = T.small, color = C.text2)
+    val clip = LocalClipboardManager.current
+    Text("In Google Cloud, make a new project and choose Personal mode. It works for your own account only, needs no review, and Google does not end the sign-in after 7 days. Then make a client of type Android with these two, and turn on its custom URI scheme. It has no secret.", style = T.small, color = C.text2)
+    for ((name, value) in listOf("Package name" to ctx.packageName, "SHA-1 fingerprint" to print)) if (value.isNotBlank()) Column {
+        Text(name, style = T.bold, color = C.text); Text(value, style = T.mono, color = C.text)
+        Box(Modifier.offset(x = (-8).dp)) { TextAction("Copy ${if (name.startsWith("P")) "package name" else "fingerprint"}") { clip.setText(AnnotatedString(value)) } }
+    }
 }
 
 /** The client of an account that is there. Its tokens work only with the client that got them, so each account has its own. */

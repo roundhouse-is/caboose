@@ -7,8 +7,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -16,27 +18,41 @@ import app.caboose.mail.AdminApproval
 import app.caboose.mail.AppPassword
 import app.caboose.mail.OAuthClient
 
-/** Google's page, then back with the password. The clipboard is read once, on the tap, and what it held is checked at once by [onSecret]. */
+/**
+ * 2-Step Verification, Google's page, then back with the password. [went]: the person was on that page, so what is left to do is in the middle.
+ * The clipboard is read once, on the tap, and what it held is checked at once by [onSecret].
+ */
 @Composable
-fun GmailStep(address: String, onBack: () -> Unit, onOwnClient: () -> Unit, onSecret: (String) -> Unit) {
+fun GmailStep(address: String, went: Boolean, onWent: (Boolean) -> Unit, onBack: () -> Unit, onOwnClient: () -> Unit, onSecret: (String) -> Unit) {
     val ctx = LocalContext.current
     var typed by remember { mutableStateOf("") }
     var bad by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf(false) }
-    Text(MailLogic.GMAIL_STEP, style = T.small, color = C.text2)
-    Step(1, "Make it") {
-        Text("Sign in to Google as $address. Type Caboose as the name, tap Create, and copy the 16 letters.", style = T.small, color = C.text)
-        OutlineButton("Open Google app passwords", Modifier.fillMaxWidth()) { browse(ctx, MailLogic.APP_PASSWORDS_URL) }
-    }
-    Step(2, "Bring it here") {
-        PrimaryButton("Paste and connect", Modifier.fillMaxWidth()) { val p = AppPassword.of(clipboard(ctx)); bad = p == null; if (p != null) onSecret(p) }
+    if (!went) {
+        Text(MailLogic.GMAIL_STEP, style = T.small, color = C.text2)
+        Step(1, "Check 2-Step Verification") {
+            Text("Google gives app passwords only when it is on. Not sure? Look first.", style = T.small, color = C.text)
+            OutlineButton("Open 2-Step Verification", Modifier.fillMaxWidth()) { browse(ctx, MailLogic.TWO_STEP_URL) }
+        }
+        Step(2, "Make the password") {
+            Text("Sign in to Google as $address. Type Caboose as the name, tap Create, copy the 16 letters and come back.", style = T.small, color = C.text)
+            PrimaryButton("Open Google app passwords", Modifier.fillMaxWidth()) { browse(ctx, MailLogic.APP_PASSWORDS_URL); onWent(true) }
+        }
+        TextAction("I have one already") { onWent(true) }
+    } else {
+        Column(Modifier.fillMaxWidth().heightIn(min = (LocalConfiguration.current.screenHeightDp * .55f).dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Display("Have you copied it?", 26)
+            Text("Caboose looks at the clipboard only when you tap.", style = T.body, color = C.text)
+            if (bad) CheckCard(ServerLogic.Card(LampTone.Red, "That is not an app password", "Google shows 16 letters. Copy all of them, then tap again."))
+            PrimaryButton("Paste and connect", Modifier.fillMaxWidth()) { val p = AppPassword.of(clipboard(ctx)); bad = p == null; if (p != null) onSecret(p) }
+            OutlineButton("Open Google again", Modifier.fillMaxWidth()) { browse(ctx, MailLogic.APP_PASSWORDS_URL) }
+        }
         Field(typed, "Or type it here", secret = true, mono = true, label = "App password") { typed = it; bad = false }
         if (typed.isNotBlank()) OutlineButton("Connect", Modifier.fillMaxWidth()) { onSecret(typed) }
     }
-    if (bad) CheckCard(ServerLogic.Card(LampTone.Red, "That is not an app password", "Google shows 16 letters. Copy all of them, then tap again."))
     NoAppPassword()
     if (!other) TextAction("Other ways", C.text2) { other = true } else OutlineButton("Use my own Google client", Modifier.fillMaxWidth(), onClick = onOwnClient)
-    OutlineButton("Back", Modifier.fillMaxWidth(), onClick = onBack)
+    OutlineButton("Back", Modifier.fillMaxWidth()) { if (went) onWent(false) else onBack() }
 }
 
 /** What to do when Google's page has no app passwords. Folded, because most people do not need it. */

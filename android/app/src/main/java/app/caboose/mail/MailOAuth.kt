@@ -64,8 +64,8 @@ object MailOAuth {
     fun clientId(p: OAuthProvider, own: String, google: String = GOOGLE_CLIENT): String = own.ifBlank { if (p == OAuthProvider.Google) google else MS_CLIENT }
     fun clientId(p: OAuthProvider, s: MailPrefs): String = clientId(p, if (p == OAuthProvider.Google) s.googleClientId else s.microsoftClientId)
     /**
-     * Google restricts the mail scope, and an app that asks for it with one client for everybody needs a paid security assessment. So ours
-     * asks only for an account that already has it ([connected]); a new one brings its own client or an app password. See ADR 0006.
+     * Google restricts the mail scope: an app that asks everybody for it goes through a review, and through a security assessment each year when
+     * the data can reach a server of somebody else. So ours asks only for an account that already has it ([connected]); a new one brings its own client or an app password. See ADR 0006.
      */
     fun mayAsk(c: OAuthClient, connected: Boolean, google: String = GOOGLE_CLIENT): Boolean = c.provider != OAuthProvider.Google || c.clientId.isNotBlank() && (connected || c.clientId.trim() != google)
     const val NO_CLIENT = "This build of Caboose cannot renew the Google sign-in. Use an app password, or a Google client of your own."
@@ -161,8 +161,8 @@ object MailOAuth {
     /** Said plainly when a refresh ends with invalid_grant. Google's Testing mode is the usual cause for an own client. */
     fun explain(p: OAuthProvider): String = when (p) {
         OAuthProvider.Google ->
-            "Google ended this sign-in. If your OAuth client is in Testing mode, Google ends every sign-in after 7 days: " +
-                "sign in again, or set the client's publishing status to In production (it stays unverified and works for you only). " +
+            "Google ended this sign-in. If your Google project is in Testing mode, Google ends every sign-in after 7 days. " +
+                "Sign in again, and set the project to In production or make a new one in Personal mode, which is for you only. " +
                 "It also ends when you remove Caboose from your Google account or change your password."
         OAuthProvider.Microsoft ->
             "Microsoft ended this sign-in. It ends when you change your password, an admin ends it, or it goes unused for 90 days."

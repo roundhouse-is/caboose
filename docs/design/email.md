@@ -20,13 +20,13 @@ Facts below come from provider documentation read on 2026-12-11. Items marked "u
 |---|---|---|---|---|---|---|
 | a. Notification listener on the mail app | Yes, reuses the Messages listener | No. Only the title and preview the app posts, and only while the notification exists | Yes, as it posts | No | Works at once on any mail app | No account, no history. Lock-screen redaction hides content. Play treats notification reading as sensitive, so sideload first |
 | b. IMAP over TLS, SMTP for send | One account step | Yes, live search and fetch | Poll with WorkManager, optional IDLE | SMTP, or APPEND to Drafts | Gmail with an app password, iCloud, Fastmail and most others. Outlook.com needs OAuth | App passwords need 2-Step Verification and are blocked on some Workspace and Advanced Protection accounts. Gmail IMAP with OAuth needs the restricted scope `https://mail.google.com/` |
-| c. Gmail API or Microsoft Graph with OAuth | One tap sign-in once a client id exists | Yes, richer than IMAP | Poll or push needs a server, so poll | Yes | Not on day one for Gmail | Gmail read scopes are restricted: a published app needs Google verification and an annual third-party security assessment. Cost not published, unverified. An unverified app in testing is limited to listed test users |
+| c. Gmail API or Microsoft Graph with OAuth | One tap sign-in once a client id exists | Yes, richer than IMAP | Poll or push needs a server, so poll | Yes | Not on day one for Gmail | Gmail read scopes are restricted: a published app needs Google verification, and an annual third-party security assessment when the data can reach a server. Google names no price. An unverified app in testing is limited to listed test users |
 | d. Email MCP server in Connections | Paste a URL | Whatever the server offers | No push | Server tools | Google runs an official Gmail MCP server at `gmailmcp.googleapis.com/mcp/v1` with 30 tools. Microsoft hosts a Mail server that is marked preview and legacy | Needs the user's own OAuth client and Google publishes no dynamic registration, so the existing sign-in falls back to "client id needed". Google's client type is Web application, and whether it accepts our `is.roundhouse.caboose:/oauth` redirect is unverified. Tool names are the server's, not ours |
 | e. mailto and share to a mail app | Yes | No | No | The user taps Send in their own mail app | Works at once | Cannot send unattended. Best consent story there is |
 
 Microsoft side. Outlook.com and Microsoft 365 no longer accept passwords or app passwords for IMAP, only OAuth. Personal and work accounts both work with IMAP XOAUTH2 through a public client with PKCE, which the app already knows how to do for MCP. Work accounts may need an administrator to consent. Exact scopes and the consumer and tenant behaviour need a spike.
 
-Account pickers. Android Credential Manager gives a signed-in identity but cannot grant mail scopes. `AuthorizationClient` can grant Gmail scopes, but only to an OAuth client that Google has verified for those scopes, which brings back the verification cost. The system account list needs a permission and is not offered. The user types an address instead.
+Account pickers. Android Credential Manager gives a signed-in identity but cannot grant mail scopes. `AuthorizationClient` can grant Gmail scopes, but only to an OAuth client that Google has verified for those scopes, which brings back the verification cost. Android's own account list needs no permission and gives the app only the account that is picked, so it saves typing the address. It grants no access to mail.
 
 ## 2. Recommendation
 
@@ -59,11 +59,11 @@ Entry: Tools, Services, "Add mail". Also the first time the user asks for someth
 | Step | Screen | Action |
 |---|---|---|
 | 1 | Address field and three buttons: the provider matched from the domain, "Watch my mail app only", "Other". One line on what mail can be used for. | Type address, tap the matched provider |
-| 2 | Sign-in. Gmail: two numbered steps, "Open Google app passwords" and "Paste and connect". Microsoft: "Sign in with Microsoft". Others: password field. | Paste or sign in |
+| 2 | Sign-in. Gmail: "Open 2-Step Verification" for who is not sure, "Open Google app passwords", and back in Caboose "Paste and connect". Microsoft: "Sign in with Microsoft". Others: password field. | Paste or sign in |
 | 3 | Check. Caboose connects, lists the Inbox size, and shows a lamp. On failure one line of reason (section 9). | Automatic |
 | 4 | Pick what it may do: Read and search (on), Send (off), Watch for new mail (on, polls about every 15 minutes). One screen, three switches, and "Done". | Done |
 
-Gmail step 2 text: "1. Make it. Sign in to Google as (address). Type Caboose as the name, tap Create, and copy the 16 letters. 2. Bring it here." One tap on "Paste and connect" reads the clipboard, takes the spaces out and checks the password with Google. Anything that is not 16 letters in groups of four is refused before it is sent. The app does not read the clipboard by itself.
+Gmail step 2 text: "1. Check 2-Step Verification. Google gives app passwords only when it is on. Not sure? Look first. 2. Make the password. Sign in to Google as (address). Type Caboose as the name, tap Create, copy the 16 letters and come back." Whoever comes back finds "Have you copied it?" with "Paste and connect" in the middle. One tap on "Paste and connect" reads the clipboard, takes the spaces out and checks the password with Google. Anything that is not 16 letters in groups of four is refused before it is sent. The app does not read the clipboard by itself.
 
 "Google does not offer app passwords" opens what to do in each case that Google names on [its help page](https://support.google.com/accounts/answer/185833):
 
@@ -187,7 +187,7 @@ Touch targets 48px or larger. Lamps always carry text. Gates take focus. Voice: 
 | Place | Copy |
 |---|---|
 | Connect, first line | "Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends." |
-| Gmail step | "Google needs an app password. It only works for Caboose and you can delete it any time." |
+| Gmail step | "Google makes a password only for Caboose, an app password. You can delete it any time. When you change your Google password it ends, and you make a new one here." |
 | Code receipt | "Fetched a code from council.example. Used once." |
 | Send gate | "Send this email to Dana? From you@, subject, full body shown." |
 | Needs a model | "This rule needs a model that can judge mail. Your server has none." |
@@ -200,7 +200,7 @@ Calendar invites, attachments saved to Files, mailbox cleanup, and filters and r
 
 1. **Auto mode and mail-sourced recipients.** Should a send to an address that appeared only in mail text still ask when auto mode is on? Recommended yes. It narrows ADR 0003, so it needs a decision.
 2. **Backup of the app password.** The gateway and MCP bearer keys can now ride in encrypted backups. Should the mail credential follow? This design says no, so a restore never carries mailbox access.
-3. **Google sign-in.** Decided: no. Caboose is free and takes no paid assessment, so its client does not ask a new account for mail. See [ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md).
+3. **Google sign-in.** Decided: no. Caboose is free and does not apply for the review, so its client does not ask a new account for mail. See [ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md).
 4. **Microsoft client id.** Decided: the app carries its own public client id for Microsoft and for Google, and a user can type their own instead. For a new Gmail account they have to. For work accounts Caboose writes the message to the administrator.
 5. **Google's own MCP server.** Does our `is.roundhouse.caboose:/oauth` redirect work with a Google Web application client? If not, route d for Gmail needs an https redirect or a different client type. Needs a spike.
 6. **Code handle versus visible code.** Decided: a card above the chat, in memory for 10 minutes, never in the transcript or sent to the model.

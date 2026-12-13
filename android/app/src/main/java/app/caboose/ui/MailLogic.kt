@@ -60,7 +60,7 @@ object MailLogic {
     /** The password was the problem, so what to do about app passwords helps. */
     val refusals = setOf(Fault.PasswordRefused, Fault.AppPasswordsOff, Fault.NeedsAppPassword)
 
-    const val GMAIL_STEP = "Google needs an app password. It only works for Caboose and you can delete it any time."
+    const val GMAIL_STEP = "Google makes a password only for Caboose, an app password. You can delete it any time. When you change your Google password it ends, and you make a new one here."
     const val TWO_STEP_URL = "https://myaccount.google.com/signinoptions/two-step-verification"
     const val APP_PASSWORDS_URL = "https://myaccount.google.com/apppasswords"
     const val LEARN_MORE_URL = "https://support.google.com/accounts/answer/185833"
