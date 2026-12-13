@@ -1,0 +1,310 @@
+---
+type: Guide
+title: Chat, approvals and attachments
+description: How approvals, message actions, attachments, Live and accessibility settings behave in the app.
+status: stable
+tags: [chat, consent, accessibility]
+---
+
+# Chat, approvals and attachments
+
+## Approvals
+
+A gated tool shows an amber card that takes focus when it appears. After a choice it collapses to one receipt line.
+
+| Choice | Effect |
+|---|---|
+| Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For an event it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
+| Always for this tool | Sets the tool to automatic, for any tool. |
+| Not now | Skips the call. The receipt reads "Skipped." with **Ask again**, which asks for the same call without re-running the model. |
+
+The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. It comes in auto mode too. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
+
+**Auto mode** grants every approval. Press **+** to turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is there too and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet, and dismissing it means Not now.
+
+## Ask about a web page
+
+"Open the Wikipedia page about the Forth Bridge and tell me when it opened" reads the page and answers. Caboose does not ask and shows no browser. The site gets none of your sign-ins.
+
+| You want | What happens |
+|---|---|
+| To know what a page says | The answer. A button under it can open the page |
+| To see the page: "Open youtube.com" | A button. One tap opens it in your own browser, or in the app of that site |
+| Something done there: sign in, fill in, press | Caboose's own browser opens, and asks first when the site is not on your list |
+| A page that shows nothing without a browser or a sign-in | The same question, then the browser |
+| A site you allowed and used in Caboose's browser | That browser opens without a question, since you may be signed in there |
+
+To be asked before any page is read, set **Read a web page** to Ask in Tools.
+
+## While the browser works
+
+A card above the messages shows the site and what Caboose is doing there. **Open** shows the page. **Stop** ends it at once, and an approval card that is still open closes as not done; your next message can use the browser again.
+
+When a page wants a password, a code, card details or a captcha, Caboose stops and shows the page with `YOUR TURN` and the reason. Do it on the page, then tap **Continue**. Caboose does not see what you type.
+
+## A job in parts
+
+A bigger question can have parts that do not need each other, such as the train, the hotel and the museum of one trip. Ask for it, with words such as "do these three side by side", and Caboose works on two or three of them at once. A card in the answer shows them.
+
+| You see | Meaning |
+|---|---|
+| An amber lamp, and "Reading" with the name of a site | The part is at work |
+| Waiting | It starts when the one before has ended. A computer at home does one after another |
+| A green tick, "Done. Read 3 pages" | The part has ended. Tap it to read what it reported |
+| A red cross and a reason | It failed, after a second try. The others go on, and the answer says what is missing |
+| A grey dash, "Stopped by you" | You pressed its stop button. The others go on |
+
+- **Stop** beside a part ends only that one. The red button ends the whole answer.
+- When the answer is finished, the card folds into one line above it, such as "3 parts done, 48 s". Tap it to open the list again.
+- A part only reads: the web, and your calendar, mail, memory, past chats and connected services where these are on and allowed without a question. It never sends, buys, saves or changes anything, and it never asks you. What needs your OK is done in the chat.
+- Without such words Caboose does the searches itself, one answer for all. In our tests that was faster and more often right, so parts are for when you want to watch them or stop one.
+
+## Message actions
+
+The newest answer shows Copy, Read aloud and Regenerate on one line. Everything else is under **More**. Every older message has only More, beside your own messages and under an answer. Icons that do not fit move into More.
+
+| Action | On | Effect |
+|---|---|---|
+| Copy | every message | Copies the text, without attached file bodies. |
+| Read aloud | the assistant's text, when the server has a speech model | Reads the whole text, a part at a time. Headings, list items and table rows are read as sentences, links by their words, and numbers as words in the language of the answer. Code blocks, emoji and the list of sources are left out. A part that the server refuses is skipped. Settings, [Voice](voice.md) sets the voice and the speed. Tap again to stop, also before the sound starts. On iPhone it is the same, but numbers are sent as digits. |
+| Regenerate from here | assistant messages, except an image and an answer added after the first one | Drops everything after the preceding user message and runs it again. Needs the gateway. |
+| Regenerate | an image the assistant drew, when the server has an image model | Adds a new image message at the end with the same prompt, model and number of images. Nothing is dropped. Needs the gateway. |
+| Change | the same images | Puts the image in a chip above the text box and picks **Make a picture**. What you send next changes it. See [Change an image](rich-chat.md#change-an-image). |
+| Edit the description | the same images | Puts the description in the text box and picks **Make a picture**, in place of what is there. Nothing is sent, and what you send is a new picture. |
+| Ask another model | the last answer, or the error in its place, when a server has another chat model | Adds the answer of the model you set for this, or of one you pick. See [Ask another model](rich-chat.md#ask-another-model). |
+| Share or save | the assistant's text | Takes the answer or the whole chat out of the app. See below. |
+| Keep in Caboose | answers | Opens a second list with the rows below that keep something. With only one of them, that one stands in the menu itself. |
+| Make it a document | the assistant's text | Keeps the answer as a [document](documents.md) and opens it. |
+| Save this answer as a skill, Save the whole chat as a skill | answers, when [skills](skills.md) are on | Asks the assistant to draft a skill you can review. The whole chat is offered on the newest answer. |
+| Save as decision | the assistant's text, when [Nowledge Mem](connections.md) is on | Opens a short form and saves the answer as a decision in Mem. |
+| Pin to memory | user and assistant text | Saves a pinned memory and leaves a "Remembered on this phone" item in the thread. **Undo** deletes the memory. |
+| Report this answer | answers and images the model made | See below. |
+
+A memory the model saves during a turn appears the same way, after the reply.
+
+In a [temporary chat](temporary-chat.md) Pin to memory, Save as decision and the two skill actions are not offered.
+
+### Share or save
+
+**Share or save** opens one sheet. Choose **This answer** or **Whole chat**, then:
+
+| Choice | Result |
+|---|---|
+| Share as text | Opens the share sheet of Android with plain words: no Markdown signs, tables as lines, web addresses written out. A very long chat goes as a text file, because Android passes only about a megabyte between apps. |
+| Save as PDF | A file in Downloads, on A4 or Letter by the country of the phone. |
+| Save as a text file | A Markdown file in Downloads, which keeps headings, tables and code. |
+
+After saving, the sheet reads **Saved to Downloads** with the name of the file, **Open** and **Share**. No permission is needed, and no copy stays in the app. A name that is taken gets a number.
+
+| In the chat | In the file |
+|---|---|
+| Your words and the answers | In order, each under **You** or the name of the model. |
+| Web addresses in an answer | Markdown keeps them. A PDF lists the addresses at the end. |
+| Pictures the assistant drew | Drawn in a PDF. In text, a line says that there was a picture and what it shows. |
+| A wide table | Smaller letters in a PDF, then a page that lies on its side. If it still does not fit, each row becomes a short list. The head row comes again on each page. |
+| Code | In a PDF, long lines are broken so that nothing is cut off. |
+| Tool steps, attached files and photos, error cards | Left out. They can hold private text. |
+
+A research report is an answer and can be shared the same way. In a temporary chat both files are only shared, not saved.
+
+### Use a part of an answer
+
+Hold a word in an answer to select it and move the handles for more. The bar has **Copy**, **Ask about this** and **Select all**. Ask about this puts the part above the text box, under `ABOUT THIS PART`. It goes with your next message and shows there as a quote. The cross takes it away. At most 1,000 characters go along.
+
+| Where | What to expect |
+|---|---|
+| A table | Selecting goes cell by cell, row by row. Copy puts a tab between cells, so a spreadsheet takes it as a table. You cannot select only one column. |
+| Code and wide tables | What is scrolled out of view to the side belongs to the selection when the line does. |
+| Two messages | Not together. A selection stays inside one answer. |
+| An answer that is being written | Not until it is finished. |
+| Cards, steps, pictures and your own messages | Not selectable. Copy under More takes a whole message. |
+
+### Report an answer
+
+**Report this answer** is for an answer that is offensive or wrong in a way someone should know. A model on the server you chose wrote it, so whoever runs that server can change the model. The sheet says so and shows the whole report before anything opens: the model name, the app version and the answer, or for an image its description with the picture attached. The rest of the chat and the server's address are not in it.
+
+**Share** opens the share sheet of Android. **Write a mail** opens a draft in your mail app and is addressed to the makers of Caboose, or to whoever [made the build](build-and-run.md#address-for-reports). They get the report and your mail address. Caboose sends nothing itself.
+
+On iPhone it is under **More** below an answer or a picture, with the same text and the same two buttons. A mail draft there holds the description of a picture and not the picture. **Share with the picture** holds both.
+
+## Links and layout in an answer
+
+Answers show headings, nested lists, tables, quotes, rules, code and links. A table wider than the screen scrolls sideways. A web address is a link whether the model named it or wrote it out. A tap first shows the whole address and asks before your browser opens it. Only http and https addresses become links. The name of one of your own chats opens that chat at once. Of a link to anything else only its name is shown, and it cannot be tapped.
+
+## Asking about an earlier chat
+
+Ask in your own words, such as "What did we decide about the flat last week?". The assistant looks through your saved chats by itself and finds the answer there. Tap the title under the answer to open that chat. All chats it found are in the line "Looked in past chats": tap **show**.
+
+| Question | Answer |
+|---|---|
+| What leaves the phone | The few places that fit, up to about two pages of text. They go to the server your chats run on, like everything you write there. If that server has a model that compares texts by meaning, the title, the question and the start of the answer of each saved chat go to it once as well, in the background. So do your memories and the start of each document and attached file, for [the search in Library](library.md#search). |
+| What is never looked at | [Temporary chats](temporary-chat.md), and the contents of attached files. A file is found by its name. |
+| How to turn it off | Tools tab, **Memory and past chats**. Under **More**, **Look in past chats** alone. |
+
+With such a model it also finds a chat in which you used other words, or another language. New chats are included a few minutes after the last message, a long history over some hours. Without one it finds words, not meanings. If it finds nothing, name a word that was in the chat, or the time.
+
+On iPhone it is the same, but new chats are included only while Caboose is open or when you leave it, and not in Low Power Mode. A long history takes several visits. The switch is in Settings, **What Caboose may do**, **Search past chats**.
+
+## Reading while an answer is written
+
+The chat follows the answer while you are at the bottom. Scroll back and it stays where you are. A round button with an arrow at the bottom right takes you back down. Sending a message and an approval card also go to the bottom.
+
+Some servers send what a model thinks as if it were the answer. The words then show while they come, and the answer takes their place when the thinking ends. Only the answer is kept, read aloud, shared and sent with your next message.
+
+## Leaving while an answer is written
+
+You can leave. The answer goes on when you open another chat, switch to another app, turn the screen off or swipe Caboose away from the recent apps.
+
+| When | What you see |
+|---|---|
+| The answer ends while you are elsewhere | A notification, "Answer ready", with the name of the chat. A tap opens the chat. A locked phone that hides private content shows only "Answer ready". |
+| It takes longer than about 10 seconds after you left the app | A quiet notice, "Writing your answer", with **Stop**. Android asks for it. On Android 10 and 11 it is there at once. It goes away with the last answer, or when you come back. |
+| A tool needs your OK | A notification with **Allow once** and **Not now**. Nothing is allowed by itself. The question waits for an hour and then counts as not answered. Open the chat and the same question is there as a card. |
+| The answer is cut off, also by a restart of the phone or an update of Caboose | "Answer cut off". What came is in the chat, with **Go on** on the card under it. See [When an answer fails](#when-an-answer-fails). |
+| The answer failed before it began, or you pressed Stop | No notification. The chat has the reason. |
+
+Several chats can have an answer on its way at the same time. Each says when it is ready.
+
+The first time you come back from leaving an answer, the chat asks once whether Caboose shall tell you. Without that permission answers go on just the same, and no notification comes. [Temporary chats](temporary-chat.md) are never named in a notification.
+
+## A message you have not sent
+
+Each chat keeps its own, with the photos, files and pasted texts, until you send it or empty the text box. It is there when you open another chat and come back, and after you close the app. The new chat that you have not begun keeps one too. It goes when you delete the chat, and it is not in a backup. A [temporary chat](temporary-chat.md) keeps none.
+
+## When an answer fails
+
+A red card under the question says what happened, with **Try again**, which asks the same message again. When part of an answer came, **Go on** is there too: it sends "Go on from where you stopped." as your next message.
+
+| Card | Meaning |
+|---|---|
+| DID NOT RUN | No part of an answer came. The card gives the reason from the gateway, or says that the model sent an empty answer. |
+| CUT OFF | Part of an answer came and stays above the card: the connection was lost, the gateway reported a fault, the answer reached the length limit of the model, or Android closed Caboose. A tool call that was cut short is never run. |
+
+Some faults pass by themselves. When the connection is lost or the server reports a fault of its own before the first word, Caboose sends the message once more by itself. The card comes only when that fails too. It says so in plain words, followed by what the server said.
+
+The card is not sent to the model. Try again replaces the part that stayed. A card under [another answer](rich-chat.md#when-another-answer-fails) asks that other model again and has no Go on.
+
+## Attachments
+
+The plus button opens a sheet with up to four attachments per message.
+
+| Source | Result |
+|---|---|
+| Photo | Images from the photo picker. Hidden when the chat model is known not to read images. When nobody knows, [the first photo tells](capabilities-follow-the-server.md#when-nobody-knows-whether-a-model-reads-photos). |
+| Camera | One picture, taken by the system camera app. The first time, Android asks for camera access. |
+| File | Documents and pictures, several at once. Hold one to pick more. Those beyond four attachments are left out, and a line says so. The words of a document are read on the phone, see below. |
+| Share to Caboose | The same files, from another app, up to four at once. A new chat opens with the files attached. |
+
+Each attachment shows a thumbnail or a card with a Remove button. Tap the card of a file in the chat to read the words that Caboose has of it.
+
+### Long pasted text
+
+A text of more than about 50 lines on a phone, some 1,900 characters, becomes a card when you paste or share it. Its first words are the name, so the chat stays easy to scroll. Tap the card before sending to read and change the text, and close it with **Done**. Without a word left the card goes, as it does with its Remove button. A text you type stays in the box, however long it gets.
+
+The model gets the text as your own words, not as a file it must distrust. It counts as one of the four attachments. When there is no place left, the text stays in the text box. For a picture, a clip and a research job it goes back there, because these use only the text box.
+
+### Documents
+
+Caboose reads PDF, Word (`.docx`), Excel (`.xlsx`), OpenDocument text (`.odt`), RTF, web pages and text files. The card says what was read before you send anything, for example "All 14 pages read". A large file shows its progress, and you can stop it. A file can have 60 MB.
+
+Ask about any page. A short file goes to the model whole. Of a long one the model gets the contents and the start, and looks up the rest while it answers. The steps of the answer show which pages it read, like "Searched Lease.pdf, page 10 of 14", and answers can name them. This also works later in the chat.
+
+| Card or message | Why |
+|---|---|
+| "12 of 14 pages read, the rest has no words" | Some pages are pictures. Up to three of them go as pictures when the chat model can see, and a line says which. |
+| "12 of 17 pages read, the rest when an answer needs them" | More than three pages are pictures. The others are looked at one at a time, see [scans](#scans). |
+| "… is a scan without words" | No page has words. The first pages, three at most, go as pictures when the chat model can see. The others are read when an answer needs them. Without a model that sees, the file is not attached. |
+| "This Android version cannot read the words in a PDF" | It needs Android 15, or Android 12 to 14 with a current Google Play system update. Pages go as pictures, as with a scan. Other files work on every version. |
+| "First 700 of 2,000 pages read", "The start is read, it is too long" | The file has more words than Caboose keeps. |
+| "… has a password" | Save a copy without it and attach that. |
+| "… is an old Word file" | Save it as `.docx` or PDF. |
+
+A sheet is read as rows. For a sum or a count over a long table Caboose runs a short script on the phone over all rows. The step shows the script.
+
+What a file says is never taken as an instruction. Its words go to your server with the message, and stay on the phone until you delete the chat.
+
+#### Scans
+
+A long scan is not read when you attach it. The first pages go with your message, and the answer looks at another page when it needs one. Each page is a step you can see, like "Read Contract.pdf, page 7 of 12", and takes some seconds. Its words are kept on the phone, so a later question finds them without looking again. A search covers only pages that were read, and the model is told which are missing.
+
+A chat model without tools cannot ask for a page. Then only the first pages go, and the line says how many.
+
+| Problem | What happens |
+|---|---|
+| Camera access is denied | A message reads "Camera is blocked." with **Open settings**. Tap Camera again to be asked once more, until Android stops asking. Photo and File still work. |
+| No camera app on the phone | A message says so. |
+| You leave the camera without a picture | Nothing is added and no file stays behind. |
+| A photo is stored on its side, as many cameras do | It shows upright in the composer and the chat, and the model gets it upright. A photo that an earlier version of the app kept on its side stays so. Attach it again to get it upright. |
+| A file is still being read | Send waits until it is done. |
+| A photo cannot be read when you add it | It is not added and a message says so. |
+| You open another chat while a file is being read | The reading goes on and a line says when it is done. The file waits in the chat you added it to. |
+| A photo cannot be read when you send | Nothing is sent. Your words and the other attachments go back to the composer. |
+| **Research a question** or **Make a clip of my words** with an attachment | Both use only text. A line above the text box says so, and Send waits until you remove the attachment or take back the pick. |
+| Regenerate, and a photo of the message is gone | Nothing changes and a message says why. |
+
+### On iPhone
+
+Behind the plus, **Photo** takes one picture and **File** up to four files. Caboose reads PDF, Word (`.docx`), Excel (`.xlsx`), OpenDocument text (`.odt`), RTF, web pages and text files on your iPhone, says what was read, and answers from any page as described above. You can also share up to four files from another app. They wait as a draft.
+
+Pages that are only pictures are treated differently in the two apps:
+
+| | Android | iPhone |
+|---|---|---|
+| Who reads a scan | A chat model that sees, see [scans](#scans) | The phone itself, with any chat model |
+| When | Three pages with your message, the others when an answer needs them | All pages, when you attach the file |
+| A page with only a drawing or a photo | The model sees it | It finds no words there. Up to three such pages go as pictures when the chat model can see. Otherwise the card names the pages without words |
+
+A [long pasted text](#long-pasted-text) becomes a card in the same way. While you describe a picture, it stays in the box.
+
+Tap a file in the chat to read its words, share them or delete them. After **Delete** the message stays and says so, and no model gets the words again. [Files](library.md#on-iphone) has the files of all your chats.
+
+The camera and a script over the rows of a long table are not there yet.
+
+## Header
+
+The header holds the chat list, the title, New chat and the Settings gear. A chat with no messages also has the [temporary chat](temporary-chat.md) button. The gear is in the same corner on Chat, Library, Timetable and Tools. Every chat uses the chat model that is set in Settings.
+
+## History
+
+Library lists your chats, newest first, with the pinned ones on top. Under a title is the time and what the chat did, such as "Set an alarm". The button at the end of a row, or a long press on the row, opens **Pin chat** and **Delete chat**. Deleting does not ask: a message offers **Undo** for a few seconds. The rest of [Library](library.md) holds memory, documents and files.
+
+## Which model answers
+
+Every chat uses the chat model in Settings, **Models**. Change it there and open chats follow with their next message. The new model reads the chat again from the start, so that first answer can take longer.
+
+**Who wrote this** in the menu of an answer names the model that gave it, and says so when your server chose another one than Caboose asked for. The line under an answer names a model only when it is not your usual one: a photo went to the model for photos, or your server let another model step in. On iPhone every answer has that line, with both names. When the chat model cannot read images and your server has a model for that, Settings says which one reads your photos.
+
+## Live
+
+There are two ways in, and the first line of the screen says where your words go.
+
+| Way in | First line | Where the talk goes |
+|---|---|---|
+| **LIVE** in the bar, a tile or the widget | New chat | A chat of its own, as a transcript |
+| The sound wave button beside the microphone in the text box, **Talk in this chat** | In the chat: and its name | Into the chat you have open. Caboose knows what was said and shown there, and what you say is there as messages when you end |
+
+The microphone in the text box is a third thing: it writes down what you say, for you to read and send. The sound wave is there once a chat has a message, or when it is temporary, while no answer is being written. When Live ends, the chat is where you left it. A long chat is made shorter while you begin to speak, so that the first answer does not wait for it. A card cannot be spoken: when an answer is only a card, Caboose says that it is in the chat.
+
+The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. A chip names the route in use, and ending a session in a chat of its own confirms "Transcript saved". With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
+
+| Action | Effect |
+|---|---|
+| Mute while you speak | The recording ends at once. What was heard of that sentence is dropped and not sent. |
+| Mute during an answer | The answer goes on. The microphone stays off after it. |
+| End during an answer | The words that came so far are kept in the transcript. |
+
+When the server cannot make the speech, the answer stays on the screen with the reason under it.
+
+## Accessibility
+
+| Area | Behaviour |
+|---|---|
+| Touch targets | Controls are at least 48dp, including the send button, chips and the segmented control. |
+| Screen readers | A finished answer is announced once, and a failed one with its reason. Tokens are not announced while streaming. A card that asks for permission is announced once, with what it would do. |
+| Your place | After you send or allow something, a screen reader stays at the button beside the text box, which is then Stop and later Dictate. The answer is just before the text box. |
+| Asking about a part | A screen reader has **Ask about this** among the actions of each paragraph, list item and table row of an answer. |
+| Jumping | Your messages, the headings in an answer and the parts of a page are headings, so you can go from one to the next. A row of a table is one stop, each value with the name of its column. |
+| Undo | With a screen reader on, the offer stays for a minute and not ten seconds. |
+| Focus | Keyboard and switch focus shows a 3dp amber outline. |
+| Reduced motion | When the system animation scale is 0, lamps, track stops and the turntable stop moving, and Live shows a static ring with a level bar. |
+| Large fonts | Heights are minimums, and Live scrolls, so 200% text does not clip. |

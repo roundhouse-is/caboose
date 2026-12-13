@@ -1,0 +1,45 @@
+---
+type: Guide
+title: Build and run
+description: Build the debug app, install it and connect it to a gateway.
+status: stable
+tags: [build, android]
+---
+
+# Build and run
+
+| Need | Detail |
+|---|---|
+| JDK | 17 or newer |
+| Android SDK | platform 35; set `sdk.dir` in `android/local.properties` |
+| Device | Android 10 (API 29) or newer |
+
+```sh
+cd android
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew :app:assembleFullDebug
+adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk   # or: make android/install
+```
+
+There are two flavors, `play` and `full`; see [Build flavors](../architecture/build-flavors.md). `make android/install FLAVOR=play` installs the other one, which can also be opened as a file on the phone. Play Protect stops the `full` APK there.
+
+First launch asks for a Roundhouse URL and key. Another OpenAI-compatible server works too, also without a key; see [model servers](model-servers.md). The key is sealed with the Android Keystore and is never written to a backup. The phone must be able to reach the gateway, for example over a VPN.
+
+The app allows cleartext `http://` so a gateway on a private network works without a certificate. Over `http` the key travels unencrypted, so use it only on a network you trust, or put the gateway behind HTTPS.
+
+## Address for reports
+
+[Report this answer](chat.md#report-an-answer) offers a mail draft to the makers of Caboose, `hello@caboose.roundhouse.is`. A build of your own can name another address:
+
+```sh
+./gradlew :app:assemblePlayDebug -Pcaboose.reportTo=reports@example.org   # or CABOOSE_REPORT_TO in the environment
+```
+
+Set it empty and the app offers only the share sheet. A value that is not a mail address stops the build.
+
+## Known limits
+
+- Backup writes to a folder chosen in the system picker, which can be a cloud drive folder. There is no cloud API sign-in.
+- Timetable runs use WorkManager, so they can land minutes late.
+- Live is a voice-activity loop (record, transcribe, chat, streamed speech), not the realtime WebSocket.
+- Speech-to-text accepts WAV, MP3 and FLAC; Caboose records 16 kHz WAV.

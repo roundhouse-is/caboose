@@ -1,0 +1,179 @@
+---
+type: Design
+title: Caboose on iPhone
+description: What the iPhone app holds and what it does not yet, what iOS does not allow and what takes its place, the screens, and how the look meets iOS conventions.
+status: draft
+tags: [design, ios, ux]
+---
+
+# Caboose on iPhone
+
+The same assistant on the same kind of server, in a native app of its own. [Design foundations](foundations.md) holds for both apps. This page says where the iPhone differs. The choice of SwiftUI is in [the decision record](../adr/0005-the-iphone-app-is-native-swiftui.md), and how to build it in [build the iPhone app](../contribution/iphone-app.md).
+
+One rule settles most questions: **the frame is Apple's, the content is ours.** Bars, sheets, the back gesture and permission questions are the ones every iPhone app has. Inside them the thread, the track, the gate and the type are Caboose.
+
+## What is built
+
+| Part | Built | Not built |
+|---|---|---|
+| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when nothing can pick one | More than one server, QR code |
+| Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, one photo and four files per message, why a service said no, what an answer cost, a message that waits for the server, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone) | Summary of a long chat |
+| History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone) | Backup to Files |
+| Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
+| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, reminder, alarm, timer | Code, research, mail, Nowledge Mem |
+| Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
+| Temporary chat | A button in the bar of a chat that has not started | |
+| Sharing to Caboose | Text, one link, one picture or four files, as a draft | Several pictures |
+| Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat | Running a Shortcut from a chat |
+| Live | Record, transcribe, answer, speak, with the turntable and captions | Camera, background, Live Activity |
+
+## Compared with Android
+
+Read on 12 December 2026 from the log and the usage pages. "Next" is work that is planned in this order. "Later" has no date.
+
+| Android has | On iPhone | |
+|---|---|---|
+| A first page that asks whether there is an AI server, sign-in with OpenRouter, known plans, an example chat | The same, without a link to a page that sells credit | Built |
+| A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
+| Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
+| Photos turned upright, and a line when a server cannot edit photos | Photos are upright and carry no place. The app never edits a photo, whatever the server can do, and says so | Built |
+| Changing a photo or a picture on a server that can | A new picture is drawn from words | Later |
+| Ask another model, and a model set for second opinions | The same, on the one server there is. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
+| Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
+| Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
+| Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
+| Pages that are pictures, read by a chat model that sees | Read by the iPhone itself, with any chat model. Up to three pages without words go as pictures to a model that sees | Built |
+| Long pasted text as a card | The same | Built |
+| A question about a part of an answer | Copy, Read aloud | Next, 4 |
+| Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Next, 5 |
+| An answer goes on after leaving, with a notification | About half a minute more, then the answer is cut off | Next, 6 |
+| More than one server, and a server per job | One server. Connecting to another one replaces it | Later |
+| What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
+| What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
+| A long web page in parts, with its headings and a search in it | The same. There is no browser in the app that could read a page drawn by its scripts | Built |
+| Summary of a long chat, a window that is learned from a refusal | The chat ends with the error of the server | Later |
+| Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
+| Several pictures at once | Not there | Later |
+| Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
+| A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research and changes to a picture | Built |
+| Research, skills, code, mail, backup to a folder, location | Not there | Later |
+| Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Later, in part |
+| Look in Live, Live in the open chat | Live opens from a chat and writes into it, without a camera | Later |
+| Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
+| Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
+| Tools chosen by a decision model, a larger set on a large window | The same short list for every chat | Later |
+
+| Android has | Why it makes no sense here |
+|---|---|
+| Screen control, the overlay with Stop | No iPhone app may use another app |
+| Reply help in other chat apps, the private message check before a reply | No app reads the notifications of another. The share sheet is the way in |
+| Calls: a card after a missed call, notes for a caller | No app sees calls |
+| SMS that Caboose sends by itself | iOS sends only what the user sends from its own sheet |
+| The browser that the agent uses with the user's sign-ins | Possible in a web view, but a second browser without the passwords of Safari. Connected services do the same job better |
+| Widget with a text field, skill icons on the home screen | Widgets have no text field. Siri, Shortcuts and a button in a widget do this |
+| A permanent notice while work goes on | iOS has no such service. A Live Activity is the nearest thing |
+| Rail, sidebar, two panes, shortcuts for a keyboard | The app is for iPhone. They are for an iPad version |
+| Two builds, one for the store and one with everything | There is one way to an iPhone, the App Store. What its rules do not allow is left out |
+| The Python download | Code from the web may run only inside a web view. It comes with code, if at all |
+
+## What iOS does not allow
+
+| On Android | On iPhone | What takes its place |
+|---|---|---|
+| Use other apps through accessibility | Not possible for any app | App Intents: Caboose offers its own actions to Siri and Shortcuts, and runs a Shortcut the user names |
+| Read notifications, draft and send replies in other chat apps | Not possible | Share extension: share a message to Caboose, ask for a reply and copy it |
+| Send an SMS, or reply by itself | Only a message sheet that the user sends | The message sheet with the draft filled in |
+| A card after a missed call, a note while someone rings | No app sees calls or the call log | Nothing. The feature is not offered |
+| Scheduled runs at a set time | Background time is short and the system picks the moment | A Shortcuts automation starts a Caboose action at a set time |
+| Live with the screen off | Allowed only while sound plays or records | Audio background mode with a Live Activity that shows ON AIR |
+| Home screen widget with text entry | Widgets have buttons but no text field | Widget and Control Center buttons that open a new chat or Live |
+| Alarms and timers in the clock app | The clock app takes no orders | AlarmKit: Caboose sets its own alarm, which rings through Silent mode |
+| Calendar editor of another app | EventKit | Caboose writes the event itself after the approval. Access that can only add is enough for it, and reading asks for full access |
+
+An answer that is being written when the app leaves the screen gets about half a minute more from the system. After that it is cut off and the chat offers Try again.
+
+## Screens
+
+```
+Setup ── Welcome, Do you have an AI server?
+  ├─ No, or I am not sure ── OpenRouter: cost, limit, sign-in page   pushed, then the sheet of iOS
+  ├─ Yes, Roundhouse; Type an address ── address and key             pushed
+  ├─ Yes, on my computer ── let the iPhone in, its address           pushed
+  ├─ I have an AI plan already ── a plan, its key                    pushed
+  ├─ See an example ── a fixed chat                                  pushed
+  └─ Ready ── what works with this server                            pushed
+Chats ── search, Pinned / Today / This week / Earlier, Memory        root
+  └─ Chat ── thread, approval, composer                              pushed, open at launch
+       ├─ Live ── turntable, captions, Mute, End                     full screen
+       ├─ Picture ── zoom, Delete with Undo, Share                   sheet
+       └─ Report this answer ── the whole report, mail, Share        sheet
+Share sheet of iOS ── New draft: what is shared, Add               sheet
+Settings ── server, models, tools, instructions, look, last answer   sheet
+  ├─ Web search ── who answers, key and address, Save and check      pushed
+  ├─ Services ── a lamp and a line for each service                  pushed
+  │    ├─ Add a service ── suggestions, address, sign-in or key      sheet
+  │    └─ A service ── sign-in, a level for each tool, Remove         pushed
+  └─ What Caboose may do ── a level for each tool, Calendars         pushed
+```
+
+- **No tab bar.** A chat already has a composer at the thumb, and a second bar under it costs a line of text on a small phone. Chats is the root and the app opens on a new chat pushed over it, so the swipe back leads to the history, as in Messages.
+- **The bar of a chat** holds Back, the title, Temporary chat while the chat is empty, and New chat.
+- **The composer** holds plus, the text and one round button. The button is Live while the box is empty, Send while there is text and Stop while an answer is written. Behind the plus are **Photo**, **Search the web**, **Make a picture**, **Auto mode** and **Read answers aloud**, at every text size, and only those that can work. Nobody has to pick a search or a picture: Caboose [finds that in the words](no-modes.md#on-iphone). Nothing stands over the box until one of them is on. Then its button stands there and one tap turns it off. Auto mode is filled in amber and says `Auto on`, so nobody has to open anything to see that nothing asks first. Read answers aloud is green and says `Aloud on`.
+- **Live is an arch**, the one shape in the app that is an entrance. Mute and End stand in the middle as a pair. A camera button makes it three when there is a camera.
+
+## The look on iOS
+
+| Caboose | On iPhone |
+|---|---|
+| Coal and paper | The grounds of Android, by the light or dark setting of the phone, or fixed in Settings. No pure black or white |
+| Red `#E23A22` | The arch and lamps. Send and the main button are `#D6341D`, so that their words have 4.5 to 1. Links and destructive rows are `#FF6A54` on coal and `#B82914` on paper |
+| Archivo, width 68, weight 900 | Screen titles and the Live caption, in capitals |
+| Archivo, width 100 | Everything that is read |
+| JetBrains Mono | Addresses, model names, code |
+| 2px rules | In the content: under a title, around cards and fields. The bars get no rule |
+| Track with ties | The steps of a turn. Closed it is one line, open it shows each stop |
+| Lamps | Always beside a word |
+| Own icons | SF Symbols, because they follow the text size and weight and VoiceOver knows them. The arch stays ours |
+| Switches filled with the text colour | The system switch in lamp green. Its white knob would vanish on paper |
+
+### Conventions that win over our own
+
+- **Touch targets** are 44pt or larger, the size iOS uses.
+- **Dynamic Type** scales every text, the display type too. At the accessibility sizes rows stack: the two answers of an approval stand under each other.
+- **VoiceOver** reads a finished answer once and never token by token. An approval takes the focus when it appears. A step reads its name and its state.
+- **Reduce Motion** stops the lamps and the turntable. The level then shows as a bar.
+- **Sheets** are the system's, with the swipe down. Swiping an approval away in Live means Not now.
+- **Nothing shows through.** Bars are paper or coal, not glass, so a title never stands on the words that scroll under it. What iOS would put into a menu or an alert is a small sheet of our own, as high as its rows: what can be done with an answer or a chat, a question before something is deleted, a choice in Settings. The search field is our own too, at the thumb, because the one of iOS has pale words that do not grow with the text.
+- **Contrast**: every text has at least 4.5 to 1 on what is behind it, light and dark, the placeholder and the label of a button too. With Increase Contrast it is 7 to 1, and every line has 3 to 1. The edge round what can be tapped always has it. `InkTests` measures the colours.
+- **Back to the end**: a round button over the box, while the end is out of sight. It never stands on the thread.
+- **Wide tables and code**: they scroll sideways. An edge with more behind it fades, with an arrow beside the first line.
+- **Keyboard**: the thread scrolls with it and a drag puts it away.
+
+## What is saved with an answer
+
+The steps under an answer are stored in the database of the app, which is in no backup of the iPhone. `Kept` is the only way in, and it follows the rules in [context engine](../architecture/context-engine.md#what-is-not-kept). What the model is sent again follows the same rules. Both apps run the cases in `kept.json` and `kept-asked.json`.
+
+| From | Saved |
+|---|---|
+| Any tool of a connected server, what it was asked and what it said | Without codes, passwords, keys and the addresses of sign-in links. It may be a mailbox or a password store, and nothing says which |
+| The tools of the app: web, memory, calendar, reminders, alarms, pictures | As it was, without private keys and the tokens of well-known services |
+| Where the user is, the text of another app, the state of the phone | No tool on iPhone reads these. A test fails for a new tool until somebody decides what may stay of it |
+
+The words of the chat are never changed. What earlier versions saved is gone over once, at the first start after an update whose rules find more. Rules find most secrets and not all: a password in plain words can stay.
+
+## Approval
+
+The card is the one from Android: an amber frame, a lamp, what will happen in one line, then Not now and Allow once side by side and Always for this tool below. iOS adds its own question the first time a tool needs the calendar, reminders or alarms. It comes after the approval, so the user knows what it is for. Reading the calendar has no card of its own: it changes nothing, and the question of iOS is the consent. When iOS access was refused, the tool says so and names the place in Settings. It does not look like an answer.
+
+## Words
+
+The same as on Android: "server", short sentences, no emoji. "This phone" becomes "this iPhone" only where the place of storage matters. The rules are in [plain words](plain-words.md), and these are kept in code:
+
+| Rule | How |
+|---|---|
+| The words of an exception never reach a screen | `Told` marks the errors whose words were written for a person. Every other one gets the line of the screen it happens on |
+| A server is quoted only with a sentence | `Reason` drops a page, JSON, the text of an exception and the names of fields. A refusal about credit is never quoted, because it often asks to buy more |
+| A tool of a connected server that fails | The step says "It did not work." The model reads the reason and answers with it |
+| Which model wrote an answer | The line under it has the name and the cost. When the server chose another model than the one asked for, **Who wrote this** under More says so. An added answer has the name of the model that was asked above it |
+| A model name | Only one that a person chose or the server stated is sent. When there is none, the app asks for it and sends nothing |
+| Tokens | Counted in one place, the last answer in Settings |

@@ -1,0 +1,51 @@
+---
+type: Reference
+title: Debug launch flags
+description: What debug builds of both apps accept at launch, for test devices.
+status: stable
+tags: [debug, testing]
+---
+
+# Debug launch flags
+
+## Android
+
+Debug builds read these `am start` extras. Release builds ignore them. They are read at cold start only, so force-stop the app first.
+
+| Extra | Type | Effect |
+|---|---|---|
+| `rh_url`, `rh_key` | string | Preload the gateway and skip onboarding. The key travels in adb arguments, so use it on test devices only. |
+| `rh_compact` | boolean | On cold start, compact the newest chat as if it ran on an 8k model, to exercise the summary path. |
+| `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
+| `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service. Kept until it is set to blank or the app's data is cleared. |
+| `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
+| `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. |
+
+Debug builds also log a per-message hash and length for each request under the tag `CabooseReq`, never message text, so prompt-prefix stability can be checked.
+
+In the `full` flavor, debug builds log one line per notification from the phone app or WhatsApp under the tag `CabooseCall`, while Calls is on. It holds the package, category, channel id, call type, flags, whether a person and a number are present, the verdict, and where a picked name was found (`title`, `text`, `people`, `part`, `none`, or `unread` when the verdict was not a missed call). It never holds a name, a number or text. Digit runs of five or more in a channel id become `#`.
+
+```sh
+adb logcat -s CabooseCall
+```
+
+```sh
+adb shell am start -n is.roundhouse.caboose/app.caboose.MainActivity --es rh_drop image_generation,audio,speech
+```
+
+## iPhone
+
+Debug builds read these from the launch environment. Release builds do not have the code. `simctl` passes a variable on when its name starts with `SIMCTL_CHILD_`.
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
+| `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
+| `CABOOSE_FRESH` | Start as after an install: chats, memory, settings and keys are deleted |
+| `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
+| `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service |
+| `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
+
+```sh
+SIMCTL_CHILD_CABOOSE_SERVER_URL="$SERVER_URL" SIMCTL_CHILD_CABOOSE_SERVER_KEY="$SERVER_KEY" xcrun simctl launch booted is.roundhouse.caboose
+```

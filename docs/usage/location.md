@@ -1,0 +1,63 @@
+---
+type: Guide
+title: Location
+description: Ask where you are, what is near, how far or how to get there, follow a trip, how to allow it, and where your position goes.
+status: stable
+tags: [location, tools, permissions, privacy]
+---
+
+# Location
+
+Caboose can look up where you are when a question needs it.
+
+| Ask, for example | What happens |
+|---|---|
+| "Where am I?" | The address, how exact the position is and how old |
+| "What is the weather here?" "Is there a pharmacy near me?" | It finds the town or area and searches the web with that |
+| "How far is it to the main station?" | The distance in a straight line and the direction. By road it is longer |
+| "How do I get to the main station on foot?" | It asks, then opens your maps app with the way there |
+| "Remember where I parked" | It saves the address, the coordinates and the time to memory. Ask "where did I park?" later |
+| "Text Sam where I am" | A draft with the address and a map link. You send it |
+| "Tell me when I am close to the station" | It follows the trip, see below |
+
+## Allow it
+
+The first question that needs your position brings up why, and then Android's own question. **Allow** for Location, in Tools under **Android access**, does the same ahead of time. If you said no, **Allow location** stands under the answer.
+
+| State | What you see |
+|---|---|
+| Allowed | A green lamp on the Location row |
+| Approximate only | Caboose knows the area to about 2 km, names no street and says so. Android renews that position every 10 minutes at most. **Use exact** on the row changes it |
+| Location is off in Android | An amber lamp and **Turn on**. A question that needs it offers the same |
+| Not allowed | A grey lamp and **Allow** |
+| Android no longer asks, after you said no twice | The same question leads to the app settings. Allow Location there under Permissions and go back: the answer goes on |
+
+**Find where you are** runs by itself once Android allows it. In Tools it is in **Look at this phone**, with a level of its own behind **More**: you can set it to ask first each time, or switch it off.
+
+## How exact and how fresh
+
+Caboose asks for a new position each time and waits at most 20 seconds. Outdoors that takes a few seconds. Indoors there may be none: then you get the last position the phone had, with its age, or the advice to go near a window.
+
+The address comes from Android's own lookup, which needs the internet. Without it you still get the coordinates and distances between coordinates.
+
+## Follow a trip
+
+"Tell me when I am 500 m from the station" starts a notification with the distance that is left and **Stop**. You hear a second one when you are close, 300 m when you named no distance. It works with the screen off.
+
+It ends when you are there, when you tap **Stop**, when you ask Caboose to stop, or after two hours. It needs the exact position and leave to show notifications. It knows the straight line only, not streets or turns: for those, open the maps app.
+
+## Where your position goes
+
+| To | What |
+|---|---|
+| Your server | The position and the address, as part of the answer to your question |
+| The address lookup of your phone | The coordinates or the place you asked about. On most phones Google runs this service |
+| Web searches and pages | The town or area. The assistant is told not to send coordinates unless your question needs them |
+| The maps app | The place you want to go to, not where you are |
+| Logs | Nothing |
+
+What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes to memory only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip is compared on the phone, kept nowhere and sent nowhere.
+
+## In a scheduled run
+
+Android does not give a [run](timetable.md) your position. Name the town in its instruction. The draft of a run that needs a place reminds you.

@@ -1,0 +1,127 @@
+---
+type: Guide
+title: Model servers
+description: Use one server for everything, or give chats, images, speech or decisions a server of their own, and what happens when a server is away.
+status: stable
+tags: [models, setup, settings]
+---
+
+# Model servers
+
+One server does everything: an address, a key if it needs one, and a model for each job. Any server with OpenAI-compatible paths will do. Settings, **Models** holds all of it.
+
+Any single job can have a server of its own. The others stay where they are.
+
+| Job | Used for |
+|---|---|
+| Chat model | All chats, also open ones |
+| Image model | **Make a picture** and the draw tool |
+| Speech to text | The microphone and what you say in Live |
+| Text to speech | Read aloud, clips and Live's voice |
+| Second opinion | The model that [Ask another model](rich-chat.md#a-model-for-second-opinions) asks. Not set until you choose one |
+| Decisions | Quick yes-or-no checks, like whether a mail fits a rule. Shown when a server lists a decision model or you have two servers |
+
+Tap a job to pick its model. With one server no server name appears anywhere. With two or more, a job that runs on another server than chats shows its name, and errors say which server they mean.
+
+## Give a job its own server
+
+1. Settings, Models, tap the job, then **Server and path**. For second opinions it says **Another server**.
+2. Pick a server from the list. `Same server` is the one that does every job without its own. A server that lists no model for the job cannot be picked.
+3. If the server is not there yet, tap **Add a server for this**. The form is the one below and asks about this job only.
+
+The job keeps its model name when the new server has it too, else it takes the usual one. For chats Caboose asks when there is more than one to pick from. Messages that wait in a chat go to the new server.
+
+## A server with unusual paths
+
+**Advanced** on the same page holds the path of that job on that server. It starts with the standard one:
+
+| Job | Standard path |
+|---|---|
+| Chat model | `/v1/chat/completions` |
+| Image model | `/v1/images/generations` to draw, `/v1/images/edits` to change an image |
+| Speech to text | `/v1/audio/transcriptions` |
+| Text to speech | `/v1/audio/speech` |
+| Decisions | `/v1/systemone` |
+
+Second opinions use the path of the chat model.
+
+**Test and save** does the job once for real and keeps the path only if it works. The page says what the test costs, for example one picture. A path has no `?` or `#`, and a whole address is taken only when it starts with the address of the server. The test for changing an image sends no picture. Without that path a changed image is [drawn again](rich-chat.md#change-an-image) from a new description. **Use the standard path** goes back.
+
+A server with no model list cannot be asked for its models, so there you type the name, and the path beside it.
+
+## Add a server
+
+1. Settings, Models, **Add another server**, or **Add a server for this** on a job's page.
+2. Type the address, and a key if it needs one. **Check** looks at the server and saves nothing. A final `/v1` is dropped. Without `http://` or `https://` the app tries `https` and then offers **Use http instead**.
+3. Read what the server lists, give it a name and tick the jobs it should do. A job that nothing does yet is ticked already. Each row says who does it now.
+4. **Add**.
+
+| The server | What you do |
+|---|---|
+| Says what each model does | Tick jobs |
+| Gives only names | Pick a model for each job you want. Caboose does not guess from a name |
+| Has no model list | Type the model names, and a path if it is not the standard one |
+
+A chat model you typed gets "Reply with OK", and a decision model that the list does not mark as one gets one fixed question. Neither holds text of yours. The name is kept only if the answer has the right form.
+
+A service has no address to type. The form names OpenRouter and the plans first, with the pages below.
+
+## First server
+
+Setup asks whether you have an AI server, which is what runs the models that answer you.
+
+| Choice | What you do |
+|---|---|
+| **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back |
+| **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
+| **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
+| **I have an AI plan already** | Mammouth, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
+| **Type an address** | Any other server |
+| **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
+
+**Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server does not list `auto`, setup asks for a chat model before it goes on. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
+
+### What a service costs
+
+Caboose takes nothing. Your account pays, and one message can take several requests. The line under an answer shows the cost when the service reports it, and nothing when it does not.
+
+- **OpenRouter** starts with a model it picks for each message. The limit you chose is a limit of Caboose's key there.
+- **Mammouth** plans include a small credit for other apps, apart from the Mammouth app, and a limit for every three hours. Only chat is offered, because their documentation gives no usual path for pictures and speech.
+
+### When a service says no
+
+| The card | Means |
+|---|---|
+| **Caboose reached its limit** | The limit of Caboose's key. The account may still have credit. Raise it on the website |
+| **No credit left** | The account is empty |
+| **A limit is reached** | A plan takes no more for now. The card quotes what the service said |
+| **Signed out** | The key is gone there. Tap **Sign in again** or **Paste a new key** |
+
+Your message is kept. **Try again** sends it once more, and **Use another server** lets you pick a chat model of another one. Links to change a limit or add credit are in the `full` build. The `play` build says where to go.
+
+## Change, remove, sign out
+
+| Action | Result |
+|---|---|
+| New name | Saved without a check. Chats are not touched |
+| New address or key | Checked first. If the check fails, the old one stays. A saved key is never shown again |
+| **Remove this server** | The sheet names the new place of each job and lets you change it. The key is deleted |
+| **Sign out**, with one server | Deletes the key and goes back to setup. Chats and memory stay |
+| **Sign in again**, or **Use another key**, for a service | Replaces the key. Jobs and models stay. The old key works at the service until you delete it there |
+
+When the server that does every job without its own goes, the next one in the list takes that place. A server cannot be removed while chats run on it and no other one lists a chat model.
+
+## When a server is away
+
+Only what needs that server waits. Its buttons are dimmed and say `Studio is not answering.`, its row in Settings says `Not answering. Images need it.`, and the rest goes on. Live needs three jobs and names the server that is missing. The app looks again every 15 seconds while a chat, the Models list or a server is open, and never sends a request to another server instead.
+
+Model lists are kept on the phone, so what the app offers does not change when a server goes away or the app starts without a network.
+
+## When a model is gone
+
+| Job | What happens |
+|---|---|
+| Images, speech, decisions | The first model of that kind on the same server does it, and Settings says so: `local-draw is not listed. Using image for now.` Your choice is kept for when it comes back |
+| Chats | Nothing is changed for you. Chats say `Your server does not list local-large.` with a way to Settings |
+
+There is no model per chat. [Ask another model](rich-chat.md#ask-another-model), Research, Live and the Timetable may use another model for their own work.

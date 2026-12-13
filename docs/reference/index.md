@@ -1,0 +1,5 @@
+# Reference
+
+- [App Store rules for servers and services](app-store-policy.md) - What Apple says about services that sell credit, and what Caboose leaves out on iPhone because of it.
+- [Debug launch flags](debug-flags.md) - What debug builds of both apps accept at launch, for test devices.
+- [Google Play policy by feature](play-policy.md) - What Play says about each sensitive permission and API, with a verdict and the flavor it belongs in.

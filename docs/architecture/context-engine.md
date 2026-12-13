@@ -1,0 +1,278 @@
+---
+type: Architecture
+title: Context engine
+description: How each turn is kept small and its prompt prefix stable for KV-cache reuse.
+status: stable
+tags: [context, cache, compaction]
+---
+
+# Context engine
+
+Prefix-cache reuse is a cliff, not a gradient. One changed token early in a prompt re-prefills everything after it, and a rewritten prefix costs more than any compression saves. A long prompt also takes longer to read and costs more, whatever the model. Caboose therefore keeps every turn small and keeps the front of the prompt byte-identical from turn to turn.
+
+Code: `agent/Context.kt` (engine), `agent/Plan.kt` (tool plan, tail, result cap), `agent/Replay.kt` (history replay), `agent/KeptTurn.kt` and `agent/KeptLog.kt` (what tools said), `agent/Budget.kt` (sizes, catalog, telemetry), `agent/Router.kt` (model per action), `agent/Sensor.kt` (tools a message needs), `agent/MoreTools.kt` (tools the model asks for), `agent/Agent.kt` (turn loop). Routing is described in [model routing](model-routing.md).
+
+## Rules
+
+| Rule | Implementation |
+|---|---|
+| The system prompt is written once per chat and stored | `Conversation.sys`, built by `ContextEngine.freeze`. No clock and no live memory list; the date appears once, at chat start. |
+| Volatile facts ride at the tail | `ContextEngine.tail` adds the current time with its zone and offset, the next six days with their weekdays, and up to three matching memories to the newest user message only. [The language to write in](#the-language-of-the-answer) stands last. What was added is stored with the turn and replayed, so the message keeps its bytes. |
+| The tool set of a chat only grows | See [which tools a chat carries](#which-tools-a-chat-carries). It is returned in registry order and never filtered per turn. It changes only when a tool is added to the chat, or when the user connects, removes or switches off a tool, a server or an account. |
+| The tool block is trimmed by tier, never reordered | `ToolRegistry.spec`: full, compact (120-character descriptions) or minimal (first sentence, no parameter docs). |
+| History is append-only | No sliding window. Everything since the last summary is sent as it was, with the tool calls and results of each turn. See [what tools said](#what-tools-said-stays-in-the-chat). |
+| Reasoning is never replayed | Reasoning text is not stored and an answer is replayed as `role` and `content` only, from the first turn, so a model that thinks cannot change the prefix. This also holds for [thinking that comes as text](#thinking-that-comes-as-text). |
+| Two answers to one message replay as one | Ask another model adds an answer after the first. `replayMessages` joins both into one assistant message with a fixed line between them. See [two answers in the history](queue-and-ladder.md#two-answers-in-the-history). |
+| A photo replays as it was sent | `replayMessages` rebuilds a user photo message from the saved file with the same builder that sent it, whenever the chat model can read images or nobody knows. A text-only model gets the caption or a fixed placeholder on every turn. |
+| The window is the server's, else learned | `ContextWindow.resolve`: `context_min`, `context_length` or `context_window` from `/v1/models` when the gateway reports one. A model that does not say gets what its last overflow showed (the limit the error named, else 75% of what was sent), kept 7 days, and never above the server's figure. The window of a model the list says is loaded is what it really got, so it wins over an older overflow. With neither, the budget is the 8k default. |
+| Compaction is late and happens once | At 70% of the window, earlier where the model [reads slowly](#how-fast-a-model-reads), after the answer is out, on the model for short jobs with `x-roundhouse-intent: background`. The summary goes into the system message and the last 4 to 12 messages stay verbatim. Before anybody's words are summarized, the tool results of all turns but the newest go, and when that is enough there is no summary. A hard fallback does the same first if a turn would pass 85% of the window. After a switch to a model with a smaller window, the first turn compacts before sending once the chat is past the new working point. [Live in an open chat](background-answers.md#live-in-an-open-chat) does the same when it opens, so that nobody waits for it with the first spoken answer. |
+| Only compaction and a cut of tool results rewrite the prefix | `composeSystem(frozen, summary)` is a pure function of the stored text, so the system message and the replayed history only extend until the summary changes. After it changes they are stable again from the new cut. `CompactionTest` pins both halves. |
+| An overflow compacts once and retries | A 400, 413 or 422 whose message says the context length was exceeded (`Overflow.parse`, checked before the "no tools" rule) records the learned window and sends the turn again without older tool results. If it is refused again, it compacts keeping two messages, rebuilds the front of the request and sends the turn again. In-turn tool rounds are kept. Another refusal, or a chat with nothing to cut, ends the turn with a plain error. There is no loop. |
+| What compaction must not paraphrase is kept below a fixed line | `Survivors`: loaded skills (name and version), the names of attached files and an unfinished research brief are written under "Kept as it was:" in the same `summary` column, rebuilt at each compaction. The summarizer sees only the text above the line, so it cannot rewrite them. Pinned memories, the standing instructions and Nowledge Mem sit in the frozen prompt and tail, outside the history, so they are never cut. Tool permissions, "always allow" choices and auto mode are settings, not chat text, and are never summarized. |
+| The skill ledger follows the cut | `SkillSessions.sync` rebuilds when `summaryUpTo` moves or tool results are cut. A skill counts as loaded only while its text is replayed or is a part of the frozen prompt, so one whose text was cut can load again, and the kept line names it. |
+| Tool results are capped deterministically | `capResult` keeps the head and tail with a fixed marker, 1.5k to 16k characters by window. |
+| A turn ends with words | When the tool rounds are used up, or the model says nothing after its tools, `Closing` sends one last request that asks for an answer saying what was and was not done. The tool block stays in it with `tool_choice: none`, because the tools are at the head of the prompt. Without words even then, the app names the steps that ran and those that did not. |
+| A task of many small steps gets more rounds | An ordinary turn has 3 to 6 tool rounds by window. Once it uses the browser or the screen, or reads on in a file or a long web page, it has 4 to 30: half the window divided by the size of one step (`stepRounds`). |
+| A temporary chat fixes its tool set and prompt at creation | The prompt has no memory sentence and the tool block no memory tool, for the whole chat. See [temporary chat](temporary-chat.md). |
+| One model for all chats | `Conversation.model` holds the chat model of the last turn. When Settings names another one, `Router.follow` raises `epoch` at the next turn, which changes the `x-roundhouse-session` id. |
+| Tool support is learned, not guessed | A streamed tool call proves support for 7 days. A 400 with no output rules it out for 24 hours. Pool aliases are assumed to support tools until a request says otherwise. |
+| Marks for Claude are not stored | Claude models at OpenRouter reuse a prefix only where a mark says so. `CacheMarks` adds it while the request is written. See [service sign-in](service-sign-in.md#requests-that-differ). |
+| Cache reuse is visible | `Telemetry` reads `usage.prompt_tokens_details.cached_tokens` or llama.cpp `timings.cache_n`. Settings, About shows tokens in and their share of the window, percent cached, tool count and tier for the last answer. |
+
+## The language of the answer
+
+The answer, a card and a document are written in the language of the newest message. The system prompt says so, and so does the end of that message, unless it has no words, as a photo alone.
+
+The rule in the system prompt is not enough for a short message such as "Plot my weight Jan 82.4 Feb 81.9". Its language is hard to see, and the model then takes the one that fits the user. The phone sends neither its language nor its region. Measured with one model on 2026-12-13, 3 tries each:
+
+| What the request held | German in the answer or on the card |
+|---|---|
+| The time zone of Vienna alone | 0 of 3 |
+| Also four memories in English, one of them "Lives in Vienna" | 1 of 3 |
+| Also four memories in German | 3 of 3 |
+| The same, with a stronger rule in the system prompt | 3 of 3 |
+| Three short English messages, one with a refused card, four German memories | 7 of 9 |
+| The same, with the rule right behind the message | 1 of 9 |
+
+A message without a word of any language, such as "BMI 78.6 kg 1.80 m", still gets the language that fits the user. A message that asks for another language gets it, and so does one when the user's instructions ask for it.
+
+## What tools said stays in the chat
+
+A follow-up question is often about the second mail or the other page. The calls of a finished turn and their results are therefore stored and sent again, so the model answers from them and the prompt only grows.
+
+| Part | How |
+|---|---|
+| Store | Table `turn_log` (`data/TurnLog.kt`), one row for each turn, keyed by its user message: the tail of that message and the rounds before the answer, as they were sent. A row goes with its message by a foreign key. |
+| Write | `KeptLog` collects the rounds during the turn and writes the row at its end, however it ends. A call that never ran gets a fixed line, because a call without a result is refused. While the answer is unfinished, the rounds are in the file of the [journal](background-answers.md), which writes the row when the process was killed. |
+| Replay | `replayMessages` sends the user message with its tail, the rounds, then the rest of the answer. The thread stores all words of a turn in one, so those that a round carries are taken off the front. Between the words of two rounds the thread has a paragraph break (`Said`), which the model never wrote and is not sent back to it; a row marked `apart` is matched without blank signs. A turn without words ends with "[This answer was cut off.]", because some templates need an answer between a tool result and the next message. |
+| Ask again | Try again deletes the message and its row and starts new. An added answer does not see the rounds of the first one. |
+| A chat from before | It has no rows and replays its words, as it did. |
+| A scheduled run | It is kept the same way, so a question about a briefing can use what the run read. |
+
+### Size
+
+Results have a part of their own (`Budget.part`), the same as the files of one message: about 1.4k estimated tokens in a window of 8k, 2.8k up to 16k, 5.6k up to 32k, 15k up to 128k and 22k above. Nothing about it is shown or can be set.
+
+| When | What goes |
+|---|---|
+| A turn starts and the results are over their share | The oldest rows, down to half of the share. Each cut makes the server read the chat again from there, so it is one large step and not a small one each turn. |
+| The newest turn alone is over the share | Its first rounds. A round is kept or cut as a whole. |
+| The chat reaches its compaction point | The rows of all turns but the newest, then, if that was not enough, the summary. |
+| The server says the request is too long | All rows, then the summary. |
+| A summary is written | The rows of the turns it covers. |
+
+What **Ask another model** says about reading the chat again counts the rows.
+
+### What is not kept
+
+Text from mail, pages and files stays inside its markers, such as `<email_data trust="untrusted">`, because a row holds what the model was shown. `KeepRules` sorts every tool, and a test fails for one that is not sorted. Where a result is not kept, a fixed line says so and tells the model to call the tool again.
+
+| Tool | Kept | Why |
+|---|---|---|
+| `email_verification_code` | no | It is for one use. The result is only a reference, and the code never reaches the model. |
+| `location_read`, `trip_follow` | no | Where the user is should not stay, and it is wrong a moment later. The words of the answer stay. |
+| `screen` | no | It shows other apps, and the numbers of its elements are dead after the turn. |
+| `device_info` | no | Battery, network and the like are old a minute later. |
+| `email_search`, `email_read`, `email_draft`, `email_send`, `email_watch`, `delegate` | blanked | Codes, passwords, keys and the address of a sign-in link are taken out (`Codes` finds the codes). The rest stays. A part of a job may have read a mail. |
+| Any tool of a connected server | blanked | It may be a mailbox or a password store, and nothing says which. |
+| `web_search`, `web_fetch`, `browser_open`, `browser_read`, `browser_click`, `browser_type` | yes | |
+| `document_read`, `chats_search`, `calendar_read`, `memory_search`, `memory_save`, the two Mem tools | yes | It is the user's own data, in the user's own chat. |
+| `document_write` | yes | The call is the text of the document. While it stands there, the model need not read it again. |
+| `code_run`, `research`, `skill`, `ui_show`, `image_generate`, `more_tools` | yes | |
+| `calendar_add`, `alarm_set`, `timer_set`, `message_draft`, `open_url`, `maps_open` | yes | The result says what was done, so the model does not do it twice. |
+
+Private keys and the tokens of well-known services are blanked in every result. In JSON the whole value of a field such as `password`, `db_password` or `accessToken` goes, also where the JSON stands inside a string.
+
+The arguments of a call follow the same rules. For a connected server a field named `code`, `otp` or `token` goes as well. They stay JSON, and a call without a secret keeps its bytes. The cleaned form is written once and is the same in every later turn. A reference to a code is replaced. A skipped call that lost a value has no **Ask again**, because it could not be made as it was.
+
+Rules find most secrets and not all: a password in plain words in a mail can stay, as it can in an answer. `kept.json` and `kept-asked.json` in the test resources hold cases for results and for arguments. Both apps run them.
+
+The steps that the thread shows under an answer follow the same rules. The first 400 characters of a result are on the screen while the answer runs, and `SavedSteps` (`data/SavedSteps.kt`) is the only way from there to `messages.toolJson`, to the file of an unfinished answer and to a backup. In place of a result that is not kept stands a line for the person, such as "Position read. Not kept.". A failure keeps its first line. Steps and rows that earlier versions saved are gone over once after the update, and again when the rules find more than before. Steps in an older backup are when it is restored. The words of the thread are never touched.
+
+### Privacy
+
+The rows are in the database of the chat: in memory for a temporary chat, and gone with the message or the chat. A backup, a shared chat and Nowledge Mem sync name the tables or fields they take, so the rows are in none of them. A restored chat replays its words. A memory in a tail stays in the chat where it was used, like one in the frozen prompt.
+
+### Other models and servers
+
+| Case | What is sent |
+|---|---|
+| No tools in the request: the model has none or all are off | The words only, with the tails. A server may refuse a tool message without a tool block. |
+| A 400, 422 or 500 before the first word, with earlier calls in the history | The same turn once more with the words only. Servers differ in which call ids they take, and some chat templates fail. If that helps, the pair of server and model gets words only until the app starts again (`PlainHistory`). After a 500 that takes two times, since it can be a bad moment of the server. If not, the rule about tools below applies. |
+| Ask another model | The kept rows, cut to the window of that model for this one request. The stored rows stay. |
+
+### Measurements
+
+Before, with a 4B model on a local server: two pages read in turn 1, then two short questions about the second page. The time runs from sending the message to the first word of the answer, as the server saw it.
+
+| Turn | Calls it made again | Prompt tokens, cached | First word |
+|---|---|---|---|
+| 2 | 1 page | 3545, 3477 then 3916, 3541 | 6.6 s |
+| 3 | 2 pages | 3573, 3541 then 4322, 3569 | 10.9 s |
+
+The end of turn 1 had 4230 prompt tokens, so turn 2 started from a shorter prompt and read a page a second time.
+
+Now, with a scripted server that compares each request with the one before: every message of a request is, byte for byte, the start of the next request, also after a turn with tools, after a message with the time in its tail, after an answer that was stopped, and in a temporary chat. Nothing is read twice. The times and the share of cached tokens with a real model are not measured yet.
+
+### On iPhone
+
+The iPhone app keeps the same things with its own code: `Agent/KeptTurn.swift` (the rounds and their size), `Agent/Said.swift` (breaks between rounds) and `Prompt.replay`. `Prompt.tail` ends with [the language to write in](#the-language-of-the-answer). `answer-rounds.json` holds the cases that both apps run.
+
+| Part | What differs |
+|---|---|
+| Store | Two fields of the question in the thread, `Entry.tail` and `Entry.kept`, so they go with it. The iPhone app has no backup and no way to share a whole chat that could carry them |
+| Size | The share is the same. There is no summary, so a chat that passes its working size keeps the results of the newest turn only |
+| A tail | Stays when the results of its turn are cut. It is short, and the message keeps its bytes |
+| Too long | The server gets the words of the chat only, once, and the results are dropped. If it is still too long, the chat says so |
+| An app that iOS ends | What the unfinished answer had found is lost with it |
+
+## Visibility
+
+A thin rule with "Earlier messages summarized" is drawn after the last message folded into the summary (`summaryUpTo`), so the position needs no stored marker. Nothing else about the size of a chat is shown in it. About has the figures of the last answer, also as a share of the window.
+
+## Temporary chats and server-side compaction
+
+A temporary chat compacts in its own in-memory database (see [temporary chat](temporary-chat.md)), so the summary and the carried lines are never written to the saved database or to a backup. A provider's opaque server-side compaction blocks are not handled: the stream parser reads text, reasoning, tool calls and usage only, and nothing is stored that could be passed back. That rule does not apply until such a block is parsed.
+
+## Which tools a chat carries
+
+| Step | What happens |
+|---|---|
+| Base set | With a window above 32k and a model known to call tools, every built-in tool, the browser tools included (`baseTools`). Elsewhere a fixed core of four or seven. |
+| Decision model | Before the first round of a message, `Sensor` asks it which of the missing tools the message needs, in one batch of at most 24 questions and at most 3 seconds. Nothing is asked when nothing is missing, so a chat on a large window without connected servers or mail never waits. |
+| Words | Only when there is no decision model, or it does not answer, `ruleHits` adds tools by intent words and word overlap for that one message. The words are mostly English. |
+| `more_tools` | The chat model gets a tool it lacks by itself. The description names every tool outside the base set, and tells the model to call it before it says that something cannot be done. The turn loop answers it: the tools are in the block of the next round of the same turn. One such round per turn does not count against the round limit. The tool is left out when nothing is missing. |
+
+What was added is kept per chat in the order it arrived (`Sensor.Memo`: preferences, or memory for a temporary chat). A chat from before these notes were kept starts with the tools the words of its earlier messages give it, so it loses none.
+
+Each tool is taken or left by what came before it, so a later one never pushes out an earlier one. Two limits hold, however a tool was added: the number in the table below and an eighth of the window in estimated tokens, at most 16k. When a chat is full, `more_tools` says so and the model tells the user that a new chat has room. Browser tools are added together, and so are mail search and mail read.
+
+A tool that the user switched off, that the server cannot serve or that a run may not use is removed before all this. It is neither named nor added.
+
+The description of `more_tools` depends on what is on offer and on the window, not on what was added, so its bytes do not change when the set grows. A group whose names do not fit is named with its size, and asking for the group returns the names.
+
+### Measurements
+
+Requests in 12 languages against the gateway, with the 28 tools of the app and six invented server tools. Calls were recorded, not run. "Before" is the plan of at most 12 tools picked by words. Set 1 has 62 messages, 12 of them plain chat, and was in view while the design, the prompt line and the limits of the decision model were chosen. Set 2 has 56 new messages, 12 of them plain chat, and was run afterwards. More than half of the messages follow one or two unrelated turns. "Right" counts the messages where the right tool was called within five rounds.
+
+Set 2, with the prompt and the `more_tools` text taken from the app:
+
+| Model, window | Plan | Right, of 44 | Says it cannot | Claims it without a call | Needless calls | Plain chat without a call, of 12 | Prompt tokens, median |
+|---|---|---|---|---|---|---|---|
+| `auto`, large | before | 12 | 18 | 9 | 34 | 12 | 1313 |
+| `auto`, large | now | 44 | 0 | 0 | 1 | 11 | 2287 |
+| `fast`, large | before | 12 | 23 | 7 | 30 | 12 | 1510 |
+| `fast`, large | now | 40 | 2 | 1 | 0 | 12 | 2753 |
+| a 9B model, large | before | 4 | 19 | 11 | 10 | 12 | 1508 |
+| a 9B model, large | now | 27 | 3 | 9 | 0 | 12 | 2753 |
+| `auto`, held to 8k | before | 4 | 21 | 16 | 50 | 12 | 671 |
+| `auto`, held to 8k | now | 43 | 0 | 0 | 4 | 12 | 986 |
+| a 9B model, held to 8k | now | 30 | 7 | 5 | 12 | 12 | 1162 |
+
+A decision model sorted the answers without the right call into the two columns after "Right".
+
+Set 1, the parts compared, right calls of 50. The decision model still had its first limits here, 0.3 and 0.75 instead of 0.1 and 0.6:
+
+| Plan | `auto` | `fast` | a 9B model |
+|---|---|---|---|
+| Before | 9 | 7 | 2 |
+| Core and `more_tools` | 45 | 21 | 11 |
+| Core, decision model and `more_tools` | not run | not run | 33 |
+| All built-in tools and `more_tools` | 45 | 39 | 29 |
+| All built-in tools, decision model and `more_tools` | 49 | 47 | 32 |
+| All 34 tools | 46 | not run | 31 |
+| All 34 tools, without the line about acting in the prompt | not run | not run | 20 |
+
+So the models tried here seldom ask for tools by themselves, which is why the decision model asks first. Sending all tools was about as good and costs about 1100 to 1450 prompt tokens more here; with a server of many tools it would not fit.
+
+The decision model took a median of 0.7 seconds for 14 questions and 0.9 seconds for 21, one request at a time. `more_tools` costs one more round when it is used.
+
+Aliases are served by more than one model and each row is one run, so differences of a few messages say little.
+
+## Limits by context window
+
+Estimated tokens. The chat is compacted at 70% of the window it has, so the third column is for the largest window of each row, as long as nobody knows how fast the model reads. What tools said and the files of one message have limits of their own and do not grow with the chat: a file can still be read page by page, and a tool can be asked again.
+
+| Window | Files and results | Compacted at | Base set | Most tools |
+|---|---|---|---|---|
+| up to 8k | 1.4k each | 5.7k | 4 | 10 |
+| up to 16k | 2.8k each | 11k | 4 | 12 |
+| up to 32k | 5.6k each | 23k | 7 | 16 |
+| up to 128k | 15k each | 92k | all built-in | 40 |
+| larger | 22k each | 92k | all built-in | 40 |
+
+### How fast a model reads
+
+A server keeps the start of a chat in its cache, so most turns read only what is new. Now and then the cache is gone, and the whole chat is read before the first word. How long that takes is measured and never guessed from the name, the window or the kind of server.
+
+`ReadSpeed` notes for each request the time to the first word and the tokens that were not in the cache. It keeps the last four for each model of a server, for a week after the last one, with no words of a chat. The warm-up while somebody types counts too. A request with fewer than 4,000 new tokens says nothing, and at least two are needed.
+
+| What was measured | The chat is compacted at |
+|---|---|
+| Nothing yet, or the model is neither slow nor quick enough | 70% of the window, and at 92,000 tokens in a window above 128k |
+| It reads more than that in a minute | What it reads in a minute, up to 70% of the window |
+| It reads less in a minute, and every wait was 20 seconds or more | What it reads in a minute, and never below three times the part for files and results (4.2k, 8.4k, 17k, 45k, 66k) |
+
+The quickest of the four counts, because a queue or the loading of a model can only make an answer late. Thinking that a server does not send looks like slow reading; below 20 seconds it changes nothing, and above that the chat is summarized somewhat early. Some servers do not say how much came out of the cache. Their answers can show that a model is slow and not that it is quick.
+
+A summary is written in as many pieces as the model for short jobs needs to read the chat, each with the summary so far.
+
+While it is unknown whether a model can call tools, a large window starts with the core of seven and carries at most 12.
+
+## Thinking that comes as text
+
+Most servers send thinking in a field of its own. Some leave it in the text of the answer, before a `</think>` tag. `Thinking` in `net/` reads the text as it comes in, once for every user of the stream, and turns that part into reasoning.
+
+| What comes | What happens |
+|---|---|
+| `<think>` first | Nothing up to the closing tag is shown. |
+| Only `</think>`, because the opening tag was a part of the prompt | The words show as they come. At the tag they are taken back (`ChatEvent.Unsaid`, then `AgentEvent.Unsay`) and the answer starts in their place. |
+| A tag in code, in quotes, inside a sentence or later in the answer | It is text. Only the first tag counts. |
+| `<think>` that never ends | Thinking when it starts a line of its own, text otherwise. |
+
+Until a lone closing tag comes, such thinking looks like any answer. The app could only hide it by holding back every answer of every model to its end, so it shows the words. If the answer is stopped or cut before the tag, they stay. The app keeps no list of models that do this.
+
+Live is different, because a spoken word cannot be taken back. The answer is read without waiting for the voice, so the tag stops the voice early. After the first time in a Live screen, the voice waits for the whole answer.
+
+The iPhone app does the same with `Thinking` and `LiveVoice` in `ios/`, and runs the same test cases. It takes words back by their length in bytes, because in Swift a letter and a mark that comes after it count as one.
+
+## Reasoning and photos on replay
+
+Measured on a cloud reasoning model through the gateway, three turns with a 2.5k-token prefix, twice per variant, `cached_tokens` from the usage block:
+
+| Variant | Turn 2 cached | Turn 3 cached |
+|---|---|---|
+| Reasoning dropped from every replayed turn | 2560 | 3584 |
+| Reasoning re-sent on every replayed turn | 2560 | 3584 |
+| Re-sent on turn 2, dropped on turn 3 | 2560 | 3584 |
+
+The provider ignored `reasoning_content` on earlier assistant turns (prompt tokens grew by a few tokens, not by the reasoning length), so the hit rate did not depend on it. Dropping it always is the byte-stable choice and costs nothing, so the app does that. Local models in the gateway returned no reasoning by default, so no local figure exists.
+
+A photo keeps its image part on replay instead of becoming text. The saved JPEG is 85% quality and at most the size the app already sends, so the bytes are the same every turn and the cached prefix does not shorten. The cost is that the image is sent again and counted as about 1000 tokens each turn until compaction folds it into the summary. A placeholder from the first turn is not possible, since the model must see the photo once.
+
+## Known gaps
+
+- The results of an added answer (Ask another model) are not kept. The first answer keeps its own.
+- A result from which something was blanked, or that is not kept at all, is not what was sent, so the next turn reads the chat again from there, once.
+- The app trims blank lines around an answer and drops thinking, so the last words of the newest answer are read again on the next turn.
+- The smallest model measured sometimes writes that it will do a thing, or that it is done, without calling the tool it has. The prompt forbids that, and it still happens.

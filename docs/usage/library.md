@@ -1,0 +1,46 @@
+---
+type: Usage
+title: Library
+description: Where chats, memory, documents, pictures and files are kept, how to open the chat something came from, how to share or delete it, and how to turn a photo that lies on its side.
+status: stable
+tags: [library, files, documents, search]
+---
+
+# Library
+
+This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has three parts: **History** for your [chats](chat.md#history), **Memory** for what Caboose remembers, and **Files**. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
+
+## Files
+
+[Documents](documents.md) stand first, then pictures, clips and the files you attached. The newest is on top, and from thirteen on there is a heading for each month. Under each name is the chat it comes from and when. A picture shows this when you open it.
+
+| What you want | How |
+|---|---|
+| See it | Tap it. On a wide screen it opens beside the list |
+| Go to its chat | **Open chat**, in the menu of a row or under an open picture. The chat opens at that place |
+| Send it to another app | **Share** |
+| Turn a photo | Open it and tap **Turn**. Each tap is a quarter to the right. Photos added before 12 December 2026 may lie on their side, and nothing in them says so |
+| Delete it | **Delete**, in the same places. **Undo** is there for a few seconds |
+| Choose several | Tap **Select**, or press one for a moment. Then **Share** or **Delete** them together |
+
+## What stays after deleting
+
+The message stays in its chat, with a line such as "Picture deleted". The picture, clip or file leaves your phone, is not sent to a model again and is in no later backup. A summary of a long chat, an older backup and a chat you shared before can still have it or speak of it.
+
+A picture that one of your documents shows says so before it goes. The document then has a gap there.
+
+## On iPhone
+
+**Files** stands above your chats, below **Memory**. It has your documents, the files you attached and the pictures of your chats, with **Open chat**, **Share** and **Delete**: under the three dots of a document or file, or when you press a picture for a moment. An open one has them too. **Share** gives the words of an attached file, because the file itself is not kept. **Undo** is there for a few seconds, or for a minute with VoiceOver. **Select** and **Turn** are not there yet.
+
+In a chat, tap a photo or a picture and then **Delete**. For a picture that Caboose drew it is also under **More**. The message stays, with "Photo deleted" or "Picture deleted" and an **Undo** for a few seconds, or for a minute with VoiceOver. After that it leaves your iPhone and is not sent to a model again.
+
+## Search
+
+Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, memory by its words, and files by their name. A document that is found only by its words shows the place.
+
+If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two chats, two documents or files and two memories that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
+
+On iPhone the search is above your chats and works the same way. It also finds attached files by their words, and pictures by what was said with them. Without such a model it finds words only. The switch is **Search past chats** in Settings, **What Caboose may do**.
+
+You can also ask in a chat, such as "what did the report say about the rent". Caboose [looks in past chats](chat.md) and in your documents.
