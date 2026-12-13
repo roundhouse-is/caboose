@@ -20,6 +20,9 @@ val signing = (findProperty("caboose.signing") as String? ?: System.getenv("CABO
     f to Properties().apply { f.inputStream().use(::load) }
 }
 
+/** Only the release pull request changes it. */
+val version = "0.1.0" // x-release-please-version
+
 android {
     namespace = "app.caboose"
     compileSdk = 35
@@ -27,8 +30,9 @@ android {
         applicationId = "is.roundhouse.caboose"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // 1.2.3 becomes 1002003: Android takes an update only when this number is higher.
+        versionCode = version.split(".").fold(0) { sum, part -> sum * 1000 + part.toInt() }
+        versionName = version
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "REPORT_TO", "\"$reportTo\"")
     }
