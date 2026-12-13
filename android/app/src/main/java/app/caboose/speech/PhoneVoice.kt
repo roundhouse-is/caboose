@@ -1,0 +1,195 @@
+package app.caboose.speech
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import app.caboose.net.NamedVoice
+import app.caboose.net.Told
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** A voice of the phone that needs no network. [tag] is its language and region, [usual] marks the one the speech engine takes by itself. */
+@Serializable data class LocalVoice(val id: String, val tag: String, val usual: Boolean = false) {
+    val locale: Locale get() = Locale.forLanguageTag(tag)
+    val language: String get() = locale.language
+}
+
+/** Why the phone did not speak, in words for a person. */
+class PhoneSilent(message: String) : IOException(message), Told
+
+/** Which voice of the phone reads a text, and what its voices are called. */
+object PhoneVoices {
+    /** Some engines name a language with three letters. */
+    private val short by lazy { Locale.getISOLanguages().associateBy { runCatching { Locale(it).isO3Language }.getOrDefault("") } }
+    private val places by lazy { Locale.getISOCountries().associateBy { runCatching { Locale("", it).isO3Country }.getOrDefault("") } }
+    fun tag(l: Locale): String = Locale(short[l.language.lowercase()] ?: l.language, places[l.country.uppercase()] ?: l.country).toLanguageTag()
+
+    /** The languages that have a voice, those of the phone first. */
+    fun languages(all: List<LocalVoice>, own: List<Locale>): List<String> =
+        all.map { it.language }.distinct().sortedWith(compareBy({ l -> own.indexOfFirst { it.language == l }.let { if (it < 0) own.size else it } }, { Locale(it).getDisplayLanguage(Locale.ENGLISH) }))
+
+    /** The voices of one language in the order to show them: the region of the phone, then the engine's own choice. Their ids say nothing a person could use, so they count for the order only. */
+    fun of(all: List<LocalVoice>, language: String, own: List<Locale>): List<LocalVoice> =
+        all.filter { it.language == language }.sortedWith(compareBy({ v -> own.indexOfFirst { it.language == language && it.country == v.locale.country }.let { if (it < 0) own.size else it } }, { it.tag }, { !it.usual }, { it.id }))
+
+    /** The voice for a text in [language], or null when the phone has none for it. [chosen] is by language. Without a known language it is that of the phone. */
+    fun pick(all: List<LocalVoice>, language: Locale?, own: List<Locale>, chosen: Map<String, String>): LocalVoice? {
+        val l = language?.language ?: languages(all, own).firstOrNull() ?: return null
+        return of(all, l, own).let { v -> v.firstOrNull { it.id == chosen[l] } ?: v.firstOrNull { it.usual } ?: v.firstOrNull() }
+    }
+
+    /** The engine gives codes and no names, so they are counted: "German 2". The region is added where it differs. */
+    fun named(all: List<LocalVoice>, language: String, own: List<Locale>): List<NamedVoice> = of(all, language, own).let { l ->
+        val regions = l.map { it.locale.country }.distinct().size > 1
+        l.mapIndexed { i, v -> NamedVoice(v.id, "${Locale(language).getDisplayLanguage(Locale.ENGLISH)} ${i + 1}", if (regions) v.locale.getDisplayCountry(Locale.ENGLISH) else "", language) }
+    }
+
+    /** The samples of a WAV file as 16-bit mono, and its rate. The sizes in it can be missing, because an engine writes them last. */
+    fun sound(wav: ByteArray): Pair<ByteArray, Int> {
+        fun int(at: Int) = (0..3).sumOf { (wav[at + it].toInt() and 0xFF) shl (8 * it) }
+        fun word(at: Int) = (wav[at].toInt() and 0xFF) or ((wav[at + 1].toInt() and 0xFF) shl 8)
+        fun name(at: Int) = String(wav, at, 4, Charsets.US_ASCII)
+        if (wav.size < 12 || name(0) != "RIFF" || name(8) != "WAVE") throw PhoneSilent(FAILED)
+        var at = 12; var rate = 0; var channels = 1
+        while (at + 8 <= wav.size) {
+            val size = int(at + 4); val from = at + 8
+            if (name(at) == "fmt " && from + 16 <= wav.size) {
+                if (word(from + 14) != 16) throw PhoneSilent(FAILED)
+                channels = word(from + 2).coerceAtLeast(1); rate = int(from + 4)
+            }
+            if (name(at) == "data" && rate > 0) {
+                val end = if (size <= 0 || size > wav.size - from) wav.size else from + size
+                val frame = 2 * channels; val n = (end - from) / frame
+                if (n == 0) throw PhoneSilent(FAILED)
+                if (channels == 1) return wav.copyOfRange(from, from + n * 2) to rate
+                return ByteArray(n * 2) { i -> wav[from + i / 2 * frame + i % 2] } to rate
+            }
+            if (size < 0) break
+            at = from + size + size % 2
+        }
+        throw PhoneSilent(FAILED)
+    }
+    const val FAILED = "This phone could not read it aloud. Try again."
+    fun missing(language: Locale?) = PhoneSilent(if (language == null) "This phone has no voice that works without a connection." else "This phone has no ${language.getDisplayLanguage(Locale.ENGLISH)} voice that works without a connection.")
+}
+
+/**
+ * The voice of the phone's own speech engine, as sound like that of a server, so that everything behind it is the same for both. Only
+ * voices that need no network are known here: what is read aloud does not leave the phone.
+ */
+object PhoneVoice {
+    private val found = MutableStateFlow<List<LocalVoice>>(emptyList())
+    val voices: StateFlow<List<LocalVoice>> = found
+    val ready get() = found.value.isNotEmpty()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val turn = Mutex()
+    private var ctx: Context? = null
+    private var disk: SharedPreferences? = null
+    private var engine: TextToSpeech? = null
+    private var closing: Job? = null
+    private const val IDLE_MS = 60_000L
+    private const val START_MS = 10_000L
+    private const val MAKE_MS = 60_000L
+
+    /** The languages of the phone, its first one first. */
+    fun own(): List<Locale> = android.os.LocaleList.getDefault().let { l -> List(l.size()) { l[it] } }
+
+    /** Brings back what was found last, so that Live opens from a shortcut before the engine has started. */
+    @Synchronized fun attach(c: Context) {
+        if (ctx != null) return
+        ctx = c.applicationContext
+        disk = c.getSharedPreferences("phone_voice", Context.MODE_PRIVATE)
+        found.value = runCatching { Json.decodeFromString<List<LocalVoice>>(disk!!.getString("voices", "").orEmpty()) }.getOrDefault(emptyList())
+        scope.launch { dir(c).listFiles()?.forEach { it.delete() } }
+    }
+
+    /** Asks the engine what it has now. The person can add and remove voices in the settings of the phone. */
+    fun look() = scope.launch { turn.withLock { runCatching { read(open()) } }; rest() }
+
+    private fun read(t: TextToSpeech) {
+        val all = runCatching { t.voices }.getOrNull().orEmpty()
+            .filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            .map { LocalVoice(it.name, PhoneVoices.tag(it.locale)) }.distinctBy { it.id }
+        val own = own()
+        // Asking for a language makes the engine take its own voice for it.
+        val usual = PhoneVoices.languages(all, own).mapNotNull { l ->
+            val at = PhoneVoices.of(all, l, own).first().locale
+            runCatching { t.language = at; t.voice?.name }.getOrNull()
+        }.toSet()
+        val now = all.map { it.copy(usual = it.id in usual) }
+        if (now == found.value) return
+        found.value = now
+        disk?.edit()?.putString("voices", Json.encodeToString(now))?.apply()
+    }
+
+    /** Speech for [text]: 16-bit mono PCM and its rate. */
+    suspend fun speech(text: String, language: Locale?, chosen: Map<String, String>): Pair<ByteArray, Int> =
+        speech(text, PhoneVoices.pick(found.value, language, own(), chosen) ?: throw PhoneVoices.missing(language))
+
+    /** The same in one voice, to try it. */
+    suspend fun speech(text: String, voice: LocalVoice): Pair<ByteArray, Int> = try {
+        turn.withLock {
+            withContext(Dispatchers.IO) {
+                // The engine is another app, which the system may have ended since the last time.
+                make(open(), text, voice) ?: run { close(); make(open(), text, voice) } ?: throw PhoneSilent(PhoneVoices.FAILED)
+            }
+        }
+    } finally { rest() }
+
+    private fun dir(c: Context) = File(c.cacheDir, "phone_voice").apply { mkdirs() }
+
+    /** Null when the engine did not take or finish the text. */
+    private suspend fun make(t: TextToSpeech, text: String, voice: LocalVoice): Pair<ByteArray, Int>? {
+        val v = runCatching { t.voices }.getOrNull()?.firstOrNull { it.name == voice.id }
+        if (v == null || t.setVoice(v) != TextToSpeech.SUCCESS) return null
+        // The speed is the player's, so that of the phone's settings would count twice.
+        t.setSpeechRate(1f); t.setPitch(1f)
+        val done = CompletableDeferred<Boolean>()
+        val f = File.createTempFile("say", ".wav", dir(ctx!!))
+        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            private fun end(id: String?, ok: Boolean) { if (id == f.name) done.complete(ok) }
+            override fun onStart(id: String?) {}
+            override fun onDone(id: String?) = end(id, true)
+            @Deprecated("Deprecated in Java") override fun onError(id: String?) = end(id, false)
+            override fun onError(id: String?, code: Int) = end(id, false)
+            override fun onStop(id: String?, interrupted: Boolean) = end(id, false)
+        })
+        try {
+            if (t.synthesizeToFile(text, Bundle(), f, f.name) != TextToSpeech.SUCCESS) return null
+            if (withTimeoutOrNull(MAKE_MS) { done.await() } != true) { t.stop(); return null }
+            return runCatching { PhoneVoices.sound(f.readBytes()) }.getOrNull()
+        } catch (e: CancellationException) { t.stop(); throw e } finally { f.delete() }
+    }
+
+    /** Only with [turn]. */
+    private suspend fun open(): TextToSpeech {
+        closing?.cancel()
+        engine?.let { return it }
+        val c = ctx ?: throw PhoneSilent(PhoneVoices.FAILED)
+        val up = CompletableDeferred<Boolean>()
+        val t = TextToSpeech(c) { up.complete(it == TextToSpeech.SUCCESS) }
+        val ok = try { withTimeoutOrNull(START_MS) { up.await() } == true } catch (e: CancellationException) { t.shutdown(); throw e }
+        if (!ok) { t.shutdown(); throw PhoneSilent("The speech engine of this phone did not start.") }
+        engine = t
+        return t
+    }
+    private fun close() { runCatching { engine?.shutdown() }; engine = null }
+
+    /** Lets go of the engine when nothing was said for a while. */
+    private fun rest() {
+        closing?.cancel()
+        closing = scope.launch { delay(IDLE_MS); turn.withLock { close() } }
+    }
+}

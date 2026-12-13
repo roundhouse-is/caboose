@@ -61,6 +61,7 @@ class CabooseApp : Application() {
         ServiceBuild.attach(this)
         app.caboose.turns.Away.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
+        app.caboose.speech.PhoneVoice.attach(this)
         app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)

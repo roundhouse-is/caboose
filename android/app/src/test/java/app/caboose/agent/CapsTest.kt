@@ -62,6 +62,13 @@ class CapsTest {
         val c = Caps.of(Catalog.models, Settings())
         assertTrue(c.stt); assertFalse(c.tts); assertFalse(c.live)
     }
+    @Test fun thePhoneSpeaksForAServerThatCannotAndMakesNoClips() {
+        val lists = mapOf("first" to SavedList(Fixtures.models().filter { it.modality != "speech" }))
+        val with = Caps.of(one(), lists, phone = true); val without = Caps.of(one(), lists, phone = false)
+        assertTrue(with.tts); assertTrue(with.live); assertFalse(with.clips); assertFalse(without.tts)
+        assertEquals("the model gets the same tools with and without it", without.offers(ClipTool.NAME), with.offers(ClipTool.NAME))
+        assertFalse("hearing stays the server's", Caps.of(one(), mapOf("first" to SavedList(Fixtures.models().filter { it.modality == "text" })), phone = true).live)
+    }
     @Test fun visionIsHiddenWhenNeitherTheChatModelNorAVisionAliasCanSee() {
         Catalog.models = Fixtures.models()
         assertTrue(Caps.of(Catalog.models, one(chatModel = "local-think")).vision)

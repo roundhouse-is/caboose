@@ -8,7 +8,7 @@ tags: [design, voice, live, on-device, privacy]
 
 # Speech on the phone
 
-Nothing on this page is built. It says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
+Slice 1, the voice of the phone on Android, is built: see [Who speaks](../architecture/speech.md#who-speaks). The rest of this page is not. It says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
 
 Marks: **[M]** measured on 2026-12-13 on one Android 15 phone with a Snapdragon 8 Gen 2, **[S]** from a source listed at the end, **[I]** inferred, **[T]** still to be measured.
 
@@ -221,7 +221,7 @@ Each slice is useful alone.
 
 | Slice | What | After it |
 |---|---|---|
-| 1 | The phone's voice, Android | Read aloud on every server, and Live where the server only hears |
+| 1, built | The phone's voice, Android | Read aloud on every server, and Live where the server only hears |
 | 2 | Measuring plan on the test phone | We know whether German works |
 | 3 | The phone hears, with download, check and language button: dictation first, then Live | Live on a server that only chats |
 | 4 | Both on the iPhone | The same there |

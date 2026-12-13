@@ -15,12 +15,16 @@ interface NumberWords {
     fun cardinal(n: BigDecimal): String
     fun year(n: Int): String
     fun ordinal(n: Int): String?
+    /** The day of a date. Its ending can follow from the word [before] it: "am fünften Mai". */
+    fun day(n: Int, before: String): String? = ordinal(n)
     /** "dollars" for the sign "$", in the form that goes with [n]. */
     fun currency(sign: String, n: BigDecimal): String?
     /** "kilometers" for "km", in the form that goes with [n]. */
     fun unit(symbol: String, n: BigDecimal): String?
     /** The mark of a decimal, as it is said: "point". */
     val point: String
+    /** The word between the two ends of a range: "to". */
+    val to: String? get() = null
     /** The word for a million and the like, as it starts in this language. */
     val large: List<String>
 }
@@ -47,7 +51,7 @@ object SpokenNumbers {
     private val dotted = Regex("$START(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$END")
     private val slashed = Regex("$START(\\d{1,4})/(\\d{1,2})/(\\d{1,4})$END")
     private val colons = Regex("$START\\d{1,3}(?::\\d{1,3}){1,2}$END(\\s*(?:Uhr|h)(?!\\p{L}))?")
-    private val money = Regex("(?<![\\p{L}\\p{N}_])($SIGNS)\\s?($N)(?:\\s(\\p{L}+))?$END|$START($N)(?:\\s(\\p{L}+))?\\s?($SIGNS)")
+    private val money = Regex("(?<![\\p{L}\\p{N}_])($SIGNS)\\s?($N)(?:\\s(\\p{L}+))?$END|$START($N)(?:\\s(\\p{L}+))?\\s?($SIGNS)(?!\\d)")
     private val measured = Regex("(?:(?<![\\p{L}\\p{N})])([-\u2212])|$START)($N)\\s?($UNIT)(?![\\p{L}\\p{N}/])")
     private val range = Regex("$START($N)\\s?[-\u2013]\\s?($N)(?:\\s?($UNIT))?$END")
     private val nth = Regex("$START(\\d{1,6})(st|nd|rd|th)(?!\\p{L})")
@@ -80,14 +84,14 @@ object SpokenNumbers {
             rule(marker) { it.value }
             if (!english) rule(dot) { it.value }
             rule(phone) { m -> m.value.takeIf { v -> v.count(Char::isDigit) >= 7 && (v.first() in "+(0" || '-' in v || v.trim().split(' ').size > 2) }?.let { v -> (if (v[0] == '+') "+" else "") + Regex("\\d+").findAll(v).joinToString(", ") { digits(it.value) } } }
-            rule(iso) { m -> date(m, 1, 2, 3) }
-            if (point == ',') rule(dotted) { m -> date(m, 3, 2, 1) }
+            rule(iso) { m -> date(s, m, 1, 2, 3) }
+            if (point == ',') rule(dotted) { m -> date(s, m, 3, 2, 1) }
             // Which of the first two is the month depends on the country, so they are said in their order.
             rule(slashed) { m -> m.groupValues.drop(1).takeIf { g -> g.any { it.length == 4 } }?.joinToString(", ") { whole(it) } }
             rule(colons) { m -> colons(m) }
             rule(money) { m -> money(m) }
             rule(range) { m -> range(m) }
-            rule(measured) { m -> number(m.groupValues[2])?.let { n -> w.unit(m.groupValues[3], n)?.let { sign(m.groupValues[1], n) + " " + it } } }
+            rule(measured) { m -> number(m.groupValues[2])?.let { n -> w.unit(m.groupValues[3], n)?.let { (if (m.groupValues[1].isEmpty()) count(n) else sign(m.groupValues[1], n)) + " " + it } } }
             if (english) { rule(nth) { m -> w.ordinal(m.groupValues[1].toInt()) }; rule(decade) { m -> (if (m.groupValues[1].isEmpty()) w.cardinal(m.groupValues[2].toBigDecimal()) else w.year((m.groupValues[1] + m.groupValues[2]).toInt())).let { if (it.endsWith("y")) it.dropLast(1) + "ies" else it + "s" } } }
             rule(plain) { m -> plain(m) }
             rule(named) { m -> listOf(m.groupValues[1].trimEnd('-'), digits(m.groupValues[2]), m.groupValues[3]).filter { it.isNotEmpty() }.joinToString(" ") }
@@ -119,6 +123,9 @@ object SpokenNumbers {
 
         private fun sign(mark: String, n: BigDecimal) = w.cardinal(if (mark.isEmpty()) n else n.negate())
 
+        /** A number before what it counts. One has an ending there in many languages, which a voice knows for the digit: "1 Euro". */
+        private fun count(n: BigDecimal) = if (n.scale() <= 0 && n == BigDecimal.ONE) "1" else w.cardinal(n)
+
         private fun plain(m: MatchResult): String? {
             val (mark, s) = m.destructured
             if (s.all { it.isDigit() }) return when {
@@ -129,16 +136,19 @@ object SpokenNumbers {
             return number(s)?.let { sign(mark, it) } ?: s.split(Regex("\\D")).joinToString(if (point == '.' && s.all { it.isDigit() || it == '.' }) " ${w.point} " else ", ") { whole(it) }
         }
 
-        private fun date(m: MatchResult, y: Int, mo: Int, d: Int): String? {
+        private fun date(text: String, m: MatchResult, y: Int, mo: Int, d: Int): String? {
+            val before = Regex("(\\p{L}+)\\s$").find(text.substring(0, m.range.first))?.groupValues?.get(1).orEmpty()
             val (year, month, day) = listOf(y, mo, d).map { m.groupValues[it].toInt() }
             val at = runCatching { LocalDate.of(year, month, day) }.getOrNull() ?: return null
-            return "${(if (english || w.locale.language == "de") w.ordinal(day) else null) ?: w.cardinal(day.toBigDecimal())} ${DateFormatSymbols.getInstance(w.locale).months[month - 1]} ${w.year(at.year)}"
+            return "${(if (english || w.locale.language == "de") w.day(day, before) else null) ?: w.cardinal(day.toBigDecimal())} ${DateFormatSymbols.getInstance(w.locale).months[month - 1]} ${w.year(at.year)}"
         }
 
         private fun colons(m: MatchResult): String {
             val parts = m.value.removeSuffix(m.groupValues[1]).split(':'); val after = m.groupValues[1].trim()
             val clock = parts.size == 2 && parts[1].length == 2 && parts[0].toInt() < 24 && parts[1].toInt() < 60
             val hour = w.cardinal(parts[0].toBigDecimal())
+            if (parts.size == 3 && after.isEmpty() && parts.drop(1).all { it.length == 2 && it.toInt() < 60 })
+                listOf("h", "min", "s").zip(parts) { u, p -> w.unit(u, p.toBigDecimal())?.let { "${count(p.toBigDecimal())} $it" } }.let { l -> if (null !in l) return l.joinToString(" ") }
             if (clock && parts[1] == "00" && (after.isNotEmpty() || parts[0].toInt() in 1..12)) return "$hour $after".trim()
             // "Um sieben Uhr vierzig": the word stands between the two.
             if (clock && after == "Uhr") return "$hour $after ${w.cardinal(parts[1].toBigDecimal())}"
@@ -155,18 +165,22 @@ object SpokenNumbers {
             if (large(next)) return "${w.cardinal(n)} $next ${w.currency(sign, BigDecimal("1000000")) ?: return null}"
             // "5 for 3 $" is not five of them.
             if (!before && next.isNotEmpty()) return null
-            val name = w.currency(sign, n) ?: return null
+            // "One dollar fifty": with cents the word goes with the whole part.
+            val full = if (n.scale() == 2) n.toBigInteger().toBigDecimal() else n
+            val name = w.currency(sign, full) ?: return null
             val after = if (next.isEmpty()) "" else " $next"
-            if (n.scale() != 2) return "${w.cardinal(n)} $name$after"
+            if (n.scale() != 2) return "${count(full)} $name$after"
             val cents = n.remainder(BigDecimal.ONE).unscaledValue().toInt()
-            return "${w.cardinal(n.toBigInteger().toBigDecimal())} $name" + (if (cents == 0) "" else if (cents < 10) " " + digits("0$cents") else " " + w.cardinal(cents.toBigDecimal())) + after
+            return "${count(full)} $name" + (if (cents == 0) "" else if (cents < 10) " " + digits("0$cents") else " " + w.cardinal(cents.toBigDecimal())) + after
         }
 
         private fun range(m: MatchResult): String? {
             val (a, b, unit) = m.destructured
             fun say(s: String) = if (s.all { it.isDigit() }) whole(s) else number(s)?.let(w::cardinal)
             val end = if (unit.isEmpty()) "" else " " + (number(b)?.let { w.unit(unit, it) } ?: return null)
-            return "${say(a) ?: return null} \u2013 ${say(b) ?: return null}$end"
+            // A score also has a line between two numbers, and one that falls is no range.
+            val between = w.to?.takeIf { number(a)?.let { x -> number(b)?.let { x < it } } == true } ?: "\u2013"
+            return "${say(a) ?: return null} $between ${say(b) ?: return null}$end"
         }
     }
 

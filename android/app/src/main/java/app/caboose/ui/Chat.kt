@@ -425,8 +425,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val toolOn = { n: String -> s.toolOn[n] != false && s.toolPerm[n] != "off" }
     val canSearch = caps.tools && toolOn("web_search")
     val canPhone = caps.tools && Modes.phoneTools.any(toolOn)
-    LaunchedEffect(caps.image, caps.tts, canSearch, canPhone, caps.research) {
-        if ((!caps.image && mode == "Image") || (!caps.tts && mode == "Audio") || (!canSearch && mode == "Search") || (!canPhone && mode == "Phone") || (!caps.research && mode == "Research")) mode = "Text"
+    LaunchedEffect(caps.image, caps.clips, canSearch, canPhone, caps.research) {
+        if ((!caps.image && mode == "Image") || (!caps.clips && mode == "Audio") || (!canSearch && mode == "Search") || (!canPhone && mode == "Phone") || (!caps.research && mode == "Research")) mode = "Text"
     }
     // Research runs as a background job with its own notifications and saved report, which a temporary chat cannot have.
     LaunchedEffect(temporary) { if (temporary && mode == "Research") mode = "Text" }
@@ -454,7 +454,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun needs(job: ModelJob) = SendQueue.needs(s.label(job))
     // The app decides this by itself. Here it can be told.
     val menu = listOfNotNull(Todo("Search", Ic.Search, "Search the web").takeIf { canSearch }, Todo("Image", Ic.Palette, "Make a picture", needs(ModelJob.Images).takeIf { away(ModelJob.Images) }).takeIf { caps.image },
-        Todo("Research", Ic.Library, "Research a question", needs(ModelJob.Chat).takeIf { offline }).takeIf { caps.research && !temporary }, Todo("Audio", Ic.Wave, "Make a clip of my words", needs(ModelJob.Tts).takeIf { away(ModelJob.Tts) }).takeIf { caps.tts },
+        Todo("Research", Ic.Library, "Research a question", needs(ModelJob.Chat).takeIf { offline }).takeIf { caps.research && !temporary }, Todo("Audio", Ic.Wave, "Make a clip of my words", needs(ModelJob.Tts).takeIf { away(ModelJob.Tts) }).takeIf { caps.clips },
         Todo("Phone", Ic.Tool, "Do something on this phone").takeIf { canPhone })
     fun blocked(job: ModelJob) { vm.notice.tryEmit(needs(job)) }
     QueueRunner(vm, app)

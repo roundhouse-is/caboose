@@ -12,7 +12,7 @@
 - [Chat, approvals and attachments](chat.md) - Approval cards, message actions, sharing and saving, asking about a part of an answer, attachments, Live cues and accessibility.
 - [Library](library.md) - Documents, pictures and files: open their chat, share, delete, and search.
 - [Documents](documents.md) - Reports, plans, lists and tables to keep: read them, ask for a change, go back to an earlier version.
-- [Voice](voice.md) - Choose the voice and the speed for Read aloud and Live, and hear a voice before you need it.
+- [Voice](voice.md) - Who reads your answers aloud, your server or the phone, in which voice and how fast.
 - [Look in Live](live-vision.md) - Show Caboose what the camera sees in Live, when a frame is sent and when the camera turns off.
 - [Screen control](screen-control.md) - Let Caboose use other apps in the full build: setup, the app list, approvals, pause and stop.
 - [Temporary chat](temporary-chat.md) - A chat that saves and syncs nothing: how to start one, what it keeps and when it is discarded.

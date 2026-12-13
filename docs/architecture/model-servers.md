@@ -73,7 +73,7 @@ A model flagged as a decision model that states no kind gets the kind `decision`
 
 ## Features
 
-`Caps.of(settings)` asks `Jobs.use` for images, both speech jobs and decisions, each on its own server. The rest comes from the chat server's list.
+`Caps.of(settings)` asks `Jobs.use` for images, both speech jobs and decisions, each on its own server. `tts` is also true when the [phone has a voice](speech.md#who-speaks), and `clips` only when the server has one. So the tools a model is offered never depend on the phone. The rest comes from the chat server's list.
 
 **Photos** have three answers, `Tri` from `Router.vision`. Not known counts as maybe: the photo is sent, and `Caps.visionKnown` keeps the app from claiming that it works. When the server refuses it, `PhotoRefusal` reads the error, `SavedList.noPhotos` keeps the model for a day, and that beats the list. It lives with the list, so it belongs to one server and address, is saved, and ends early when the list says something new about the model. A refusal by one member of a pool is told but not kept. When only an older message of the chat has a photo, the turn is sent again at once with the placeholder in its place, so the prompt changes once and then stays.
 

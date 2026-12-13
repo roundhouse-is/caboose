@@ -121,7 +121,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
-            if (caps.tts) Section("Voice", remember(s, models) { Voices.name(s, s.ttsVoice) }) { VoiceSettings(app) }
+            if (caps.tts) Section("Voice", voiceState(s, models)) { VoiceSettings(app) }
 
             Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
                 Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)

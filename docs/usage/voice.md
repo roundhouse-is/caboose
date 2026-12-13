@@ -1,20 +1,40 @@
 ---
 type: Guide
 title: Voice
-description: "Choose the voice and the speed for Read aloud and Live, and hear a voice before you need it."
+description: "Who reads your answers aloud, your server or the phone, in which voice and how fast."
 status: stable
 tags: [usage, voice, settings]
 ---
 
 # Voice
 
-Settings has a **Voice** section when a server has a speech model. There is one voice for Read aloud, clips and Live.
+Your server reads answers aloud when it has a voice. When it has none, an Android phone does it with a voice of its own, so **Read aloud** works on every server. Settings has a **Voice** section when one of them can speak.
+
+## Who speaks
+
+| Who can speak | What Settings shows |
+|---|---|
+| Only the phone | **This phone**, and that your server has no voice |
+| Only the server | **Your server** |
+| Both | A choice. Your server speaks until you pick **This phone** |
+
+- The phone uses only voices that work without a connection, so what it reads does not leave the phone.
+- When the server's voice fails in the middle of an answer, the phone reads the rest and a line says so. The next answer asks the server again. While the server cannot be reached, the phone begins at once.
+- An answer is read in its own language. When the phone has no voice for that language, the server reads it, or the app says which voice is missing. You add voices in the settings of Android, under text-to-speech.
+- Clips are made by the server only.
+
+The iPhone app has the server's voice only.
+
+## Voice and speed
+
+The server has one voice for Read aloud, clips and Live. The phone has one for each language.
 
 | What you do | What happens |
 |---|---|
 | Pick a speed | 0.8x, 1x, 1.25x or 1.5x, above the voices. The phone changes the speed and keeps the pitch, so it works with every server. Clips play at normal speed. |
 | Tap a voice | Caboose uses it from now on and plays one sentence in it. Tap it again to stop. Only one plays at a time, and leaving the screen stops it. |
-| Type a name | Shown when the server does not list its voices. The name is kept only after the server has spoken in it. |
+| Pick a language | Shown when the phone speaks and has several. First come the languages the phone is set to, and a button opens the rest. Android gives its voices codes and no names, so they are counted: German 1, German 2. |
+| Type a name | Shown when the server speaks and does not list its voices. The name is kept only after the server has spoken in it. |
 
 A list of more than 12 voices starts with the voice in use and the ones that speak the language of the phone. A button opens the rest, and a search field finds a voice by its name or language.
 

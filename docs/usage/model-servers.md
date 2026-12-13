@@ -113,7 +113,7 @@ When the server that does every job without its own goes, the next one in the li
 
 ## When a server is away
 
-Only what needs that server waits. Its buttons are dimmed and say `Studio is not answering.`, its row in Settings says `Not answering. Images need it.`, and the rest goes on. Live needs three jobs and names the server that is missing. The app looks again every 15 seconds while a chat, the Models list or a server is open, and never sends a request to another server instead.
+Only what needs that server waits. Its buttons are dimmed and say `Studio is not answering.`, its row in Settings says `Not answering. Images need it.`, and the rest goes on. Live needs a server that hears and one that answers, and one that speaks when the [phone has no voice](voice.md#who-speaks). It names the server that is missing. The app looks again every 15 seconds while a chat, the Models list or a server is open, and never sends a request to another server instead.
 
 Model lists are kept on the phone, so what the app offers does not change when a server goes away or the app starts without a network.
 

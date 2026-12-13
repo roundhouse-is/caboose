@@ -48,6 +48,8 @@ import app.caboose.agent.Action
 import app.caboose.agent.Catalog
 import app.caboose.agent.Router
 import app.caboose.agent.SendQueue
+import app.caboose.speech.Who
+import app.caboose.speech.WhoSpeaks
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,6 +131,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
     val into by vm.into.collectAsStateWithLifecycle()
     // Kept while the screen closes, when the session has already let go of its chat.
     val where = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
+    val firstTime = remember { if (!vm.prefs.value.phoneSpeaksTold && WhoSpeaks.now(vm.prefs.value).firstOrNull() == Who.Phone) WhoSpeaks.LIVE else "" }
+    LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true) } }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
@@ -218,6 +222,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
                 else -> Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
             }
+            if (firstTime.isNotEmpty() && !denied && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             // Beside the words, which are then the only answer there is.
             if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))

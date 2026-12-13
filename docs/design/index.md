@@ -18,7 +18,7 @@
 - [Location](location.md) - Where a position comes from, how exact it is, following a trip, scheduled runs without background location, and what was left out.
 - [Backup to Google Drive](drive-backup.md) - Which Drive permission and why, sign-in, upload, what is kept, restore on a new phone and what goes wrong.
 - [On-device models](on-device-models.md) - Whether a small model on the phone is worth it, job by job, with runtimes and models compared, one slice for private messages and a spike plan (draft).
-- [Speech on the phone](speech-on-the-phone.md) - Who hears and who speaks when the server cannot: the phone's own speech, measured, with screens, a measuring plan and the order to build (draft). Mock at `design/mocks/speech-on-the-phone.html`.
+- [Speech on the phone](speech-on-the-phone.md) - Who hears and who speaks when the server cannot: the phone's own speech, measured, with screens, a measuring plan and the order to build (draft, the voice on Android is built). Mock at `design/mocks/speech-on-the-phone.html`.
 - [Model servers](providers.md) - More than one model server: one server for everything, a server and path for a single job, decisions, failure, keys, migration and slices (first slice built). Mock at `design/mocks/providers.html`.
 - [Hosted and home servers](hosted-providers.md) - How someone who never heard of an API powers Caboose: which services and plans may be used, sign-in, cost, home servers, model-list quirks and a build plan (draft). Mock at `design/mocks/hosted-providers.html`.
 - [No modes](no-modes.md) - How Caboose decides between an answer, a search, an action, a picture, a report and a clip by itself, with what was measured and what gets worse.

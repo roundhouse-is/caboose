@@ -36,6 +36,7 @@ import app.caboose.net.ModelSignIn
 import app.caboose.net.OpenRouter
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
+import app.caboose.speech.PhoneVoice
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -260,7 +261,8 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
     val s by app.settings.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val account by ModelSignIn.account.collectAsStateWithLifecycle()
-    val caps = remember(s, lists) { Caps.of(s, lists) }
+    val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+    val caps = remember(s, lists, voices) { Caps.of(s, lists, voices.isNotEmpty()) }
     val sv = s.main
     SetupPage("Ready", null, foot = {
         Spacer(Modifier.height(8.dp))
@@ -275,7 +277,7 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
             Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else s.chatModel, true)
             Rule(); Works("Photos you send", if (!caps.vision) "This model cannot see photos." else if (caps.visionKnown) "" else "${sv.name} does not say. Try one.", caps.vision, sure = caps.visionKnown)
             Rule(); Works("Making pictures", if (caps.image) "" else ServerLogic.none(lists[sv.id], ModelJob.Images), caps.image)
-            Rule(); Works("Speaking and listening", if (caps.stt && caps.tts) "" else if (caps.stt) "It listens, but cannot speak." else if (caps.tts) "It speaks, but cannot listen." else ServerLogic.none(lists[sv.id], ModelJob.Stt), caps.stt && caps.tts)
+            Rule(); Works("Speaking and listening", ServerLogic.speech(caps, lists[sv.id]), caps.live)
         }
         acc?.limit?.let { Text("OpenRouter stops Caboose at ${OpenRouter.dollars(it)}. You can change that on its website.", style = T.small, color = C.text2) }
         Text("You can add another server or change models in Settings.", style = T.small, color = C.text2)

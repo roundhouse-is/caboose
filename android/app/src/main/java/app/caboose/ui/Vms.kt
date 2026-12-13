@@ -24,7 +24,6 @@ import app.caboose.audio.AudioStore
 import app.caboose.audio.IcuNumbers
 import app.caboose.audio.ReadAloud
 import app.caboose.audio.Speakable
-import app.caboose.audio.SpeechMaker
 import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
@@ -33,6 +32,9 @@ import app.caboose.skills.SkillFull
 import app.caboose.skills.SkillOpen
 import app.caboose.skills.SkillStart
 import app.caboose.skills.SkillsBridge
+import app.caboose.speech.LanguageSoFar
+import app.caboose.speech.PhoneVoice
+import app.caboose.speech.WhoSpeaks
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.LiveCmd
@@ -86,7 +88,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val models: StateFlow<List<RhModel>> = combine(Catalog.lists, Catalog.chat) { l, id -> l[id]?.models.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, Catalog.models)
     val link: StateFlow<Link> = GatewayLink.chat().map { it.link }.stateIn(viewModelScope, SharingStarted.Eagerly, Link.Unknown)
     val linkNote: StateFlow<String> = GatewayLink.chat().map { it.note }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow) { lists, st -> Caps.of(st, lists) }
+    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow, PhoneVoice.voices) { lists, st, voices -> Caps.of(st, lists, voices.isNotEmpty()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Caps.of(prefs.value))
     val watch = ServerWatch(viewModelScope, prefs)
     val forms = ServerForms()
@@ -105,6 +107,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     init {
         watch.start()
+        PhoneVoice.look()
         // The default network: a VPN that comes up counts as a new one, which is when a gateway behind it can be reached.
         runCatching { net.registerDefaultNetworkCallback(netWatch) }
         // A request asks for NOT_VPN unless told otherwise.
@@ -1107,8 +1110,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         speakingId.value = m.id
         reading = viewModelScope.launch {
             try {
-                val s = prefs.value; val now = use(ModelJob.Tts)
-                ReadAloud.read(m.content, s.ttsVoice, { Voices.speech(prefs, it, now.model) }, { IcuNumbers.of(ctx, it) }) { (pcm, rate) -> speaker.play(pcm, rate, prefs.value.ttsSpeed) }
+                val question = withContext(Dispatchers.IO) { dao.messagesOnce(m.conversationId) }.takeWhile { it.id != m.id }.lastOrNull { it.role == "user" }?.content.orEmpty()
+                val language = IcuNumbers.language(ctx, Speakable.of(m.content), question)
+                val maker = WhoSpeaks.maker(prefs, { language }) { e -> if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(WhoSpeaks.STEPPED_IN) }
+                ReadAloud.read(m.content, maker, { language?.let { IcuNumbers.of(it) } }) { (pcm, rate) -> speaker.play(pcm, rate, prefs.value.ttsSpeed) }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(ReadAloud.why(e, prefs.value.ttsVoice)) }
             // Not when the same message was started again meanwhile.
@@ -1185,7 +1190,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); seconds.value = 0; wait.value = ""; waitTold = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); seconds.value = 0; wait.value = ""; waitTold = false; stepped = false
         clock = viewModelScope.launch { while (true) { delay(1000); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
         into.value?.turn?.talk = loop
@@ -1206,6 +1211,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     /** That the last answer was slow to begin, see [liveWait]. Said once in a session. */
     val wait = MutableStateFlow("")
     private var waitTold = false
+    /** That the phone took over from the voice of the server. Said once in a session. */
+    @Volatile private var stepped = false
 
     private suspend fun runLoop() {
         val rh = Rh(prefs.value, ModelJob.Stt)
@@ -1243,7 +1250,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val cards = mutableListOf<AgentEvent.Card>()
         val docs = mutableListOf<DocCard>()
         val full = StringBuilder()
-        val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, SpeechMaker(prefs.value.ttsVoice) { Voices.speech(prefs, it, Jobs.use(prefs.value, ModelJob.Tts)?.model.orEmpty()) },
+        val language = LanguageSoFar { IcuNumbers.language(ctx, it, text) }
+        val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.maker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
             play = { words, sound -> phase.value = LivePhase.Speaking; saying.value = words; speaker.play(sound.first, sound.second, prefs.value.ttsSpeed) },
             failed = { if (fault == null) error.value = ReadAloud.why(it, prefs.value.ttsVoice) })
         voice.patient = thinksAloud

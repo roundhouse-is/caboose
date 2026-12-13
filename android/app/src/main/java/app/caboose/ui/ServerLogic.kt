@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.agent.Caps
 import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
@@ -13,6 +14,7 @@ import app.caboose.data.Settings
 import app.caboose.net.Checked
 import app.caboose.net.HomeProgram
 import app.caboose.net.Service
+import app.caboose.speech.PhoneVoice
 
 /** The words and rules of the server screens, apart from how they are drawn. */
 object ServerLogic {
@@ -162,9 +164,18 @@ object ServerLogic {
         ModelJob.Chat, ModelJob.Second -> "The test sends one short message."; ModelJob.Images -> "The test makes one picture."; ModelJob.Stt -> "The test sends half a second of silence."
         ModelJob.Tts -> "The test speaks one word."; ModelJob.Decisions -> "The test asks one yes or no question." }
 
-    /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. */
-    fun liveNeeds(s: Settings, links: Map<String, LinkNote>): String =
-        listOf(ModelJob.Stt, ModelJob.Chat, ModelJob.Tts).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
+    /** What setup says about speaking and listening. Blank when the server does both. */
+    fun speech(caps: Caps, list: SavedList?): String = when {
+        caps.stt && caps.clips -> ""
+        caps.stt -> if (caps.tts) "Your server listens. This phone speaks." else "It listens, but cannot speak."
+        caps.clips -> "It speaks, but cannot listen."
+        caps.tts -> "This phone reads answers aloud. Your server cannot listen."
+        else -> none(list, ModelJob.Stt)
+    }
+
+    /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. With a voice of the [phone] no server has to speak. */
+    fun liveNeeds(s: Settings, links: Map<String, LinkNote>, phone: Boolean = PhoneVoice.ready): String =
+        listOfNotNull(ModelJob.Stt, ModelJob.Chat, ModelJob.Tts.takeIf { !phone }).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
 
     /** Who does [job] now, for the rows that offer it to another server. */
     fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)

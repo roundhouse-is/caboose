@@ -21,7 +21,7 @@ class MediaToolsTest {
     @Test fun nothingElseAsksBecauseOfIt() = Builtins.all.filter { it != draw }.forEach { assertEquals(it.defaultPerm, ToolLevels.of(paid, it)) }
 
     @Test fun aClipIsOfferedOnlyWithAModelForSpeech() {
-        assertTrue(Caps(tts = true).offers(ClipTool.NAME)); assertFalse(Caps(tts = false).offers(ClipTool.NAME))
+        assertTrue(Caps(tts = true).offers(ClipTool.NAME)); assertFalse("the voice of the phone makes no clips", Caps(clips = false).offers(ClipTool.NAME))
         assertFalse(Caps(image = false).offers("image_generate")); assertFalse(Caps(research = false).offers("research")); assertTrue(Caps(image = false, tts = false).offers("web_search"))
     }
     @Test fun theNewToolStandsAfterTheOlderOnes() { val n = Builtins.all.map { it.name }; assertTrue(n.indexOf(ClipTool.NAME) > n.indexOf("research")) }

@@ -2,8 +2,10 @@ package app.caboose.audio
 
 import app.caboose.net.RhException
 import app.caboose.net.Unreachable
+import app.caboose.speech.PhoneSilent
 import java.io.IOException
 import java.text.BreakIterator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -116,9 +118,11 @@ object ReadAloud {
     private suspend fun words(markdown: String, language: suspend (String) -> NumberWords?) = Speakable.of(markdown, if (markdown.any { it.isDigit() }) language(markdown) else null)
 
     /** Reads a whole answer. It fails when nothing of it could be read; [why] has the words for that. */
-    suspend fun <T> read(markdown: String, voice: String, ask: suspend (String) -> T, language: suspend (String) -> NumberWords? = { null }, play: suspend (T) -> Unit) {
+    suspend fun <T> read(markdown: String, voice: String, ask: suspend (String) -> T, language: suspend (String) -> NumberWords? = { null }, play: suspend (T) -> Unit) = read(markdown, SpeechMaker(voice, ask = ask), language, play)
+
+    /** The same with a [maker] that knows who speaks. */
+    suspend fun <T> read(markdown: String, maker: SpeechMaker<T>, language: suspend (String) -> NumberWords? = { null }, play: suspend (T) -> Unit) {
         val parts = parts(words(markdown, language)).ifEmpty { throw NoWords() }
-        val maker = SpeechMaker(voice, ask)
         run(parts, maker::make) { it.forEach { sound -> play(sound) } }
         maker.check()
     }
@@ -127,7 +131,7 @@ object ReadAloud {
 
     /** One clip of 16-bit PCM and its rate. Nobody waits for a first part here, so there are fewer and larger ones. */
     suspend fun clip(markdown: String, voice: String, language: suspend (String) -> NumberWords? = { null }, ask: suspend (String) -> Pair<ByteArray, Int>): Clip {
-        val maker = SpeechMaker(voice, ask)
+        val maker = SpeechMaker(voice, ask = ask)
         val made = parts(words(markdown, language), PART, PART).ifEmpty { throw NoWords() }.flatMap { maker.make(it) }
         maker.check()
         val pcm = java.io.ByteArrayOutputStream(); made.forEach { pcm.write(it.first) }
@@ -139,7 +143,7 @@ object ReadAloud {
 
     /** What went wrong in plain words. The text of a speech engine is never among them. */
     fun why(e: Throwable, voice: String): String = when {
-        e is Unreachable || e is NoWords -> e.message!!
+        e is Unreachable || e is NoWords || e is PhoneSilent -> e.message!!
         e is RhException && aboutVoice(e, voice) -> "The server does not have the voice $voice. Pick another one in Settings."
         // These are the app's own words. Only the one about credit goes on to quote the server.
         e is RhException && e.code in setOf(0, 401, 402, 403, 404, 429) -> e.message.orEmpty().substringBefore(" It said:").ifBlank { UNREADABLE }
@@ -157,8 +161,10 @@ object ReadAloud {
 /**
  * Asks for speech, and when the server refuses a text as invalid or too long, asks again with more places to breathe and then in
  * smaller pieces. What worked is kept for the next text, so a limit is met once. A text that is still refused is skipped.
+ * With a [spare] nothing is skipped: the first failure of any kind hands it this text and all that follow, and [fell] hears about it.
  */
-class SpeechMaker<T>(private val voice: String, private val ask: suspend (String) -> T) {
+class SpeechMaker<T>(private val voice: String, private val spare: (suspend (String) -> T)? = null, private val fell: (Exception) -> Unit = {}, private val ask: suspend (String) -> T) {
+    private var moved = false
     private var breath = ReadAloud.Breath()
     private var size = Int.MAX_VALUE
     private var last: RhException? = null
@@ -167,7 +173,15 @@ class SpeechMaker<T>(private val voice: String, private val ask: suspend (String
     var skipped = 0; private set
 
     suspend fun make(text: String): List<T> {
-        val out = mutableListOf<T>(); var left = REFUSALS
+        val out = mutableListOf<T>()
+        if (moved) { out += spare!!(text); made++; return out }
+        var left = REFUSALS
+        /** What could not be said so far. Only called with a spare. */
+        suspend fun move(rest: List<String>, e: Exception): List<T> {
+            val more = try { rest.map { spare!!(it) } } catch (stop: CancellationException) { throw stop } catch (other: Exception) { e.addSuppressed(other); throw e }
+            moved = true; made += more.size; fell(e)
+            return out + more
+        }
         val todo = ArrayDeque(listOf(text to false)); var whole = true
         while (todo.isNotEmpty()) {
             val (t, piece) = todo.removeFirst()
@@ -179,14 +193,15 @@ class SpeechMaker<T>(private val voice: String, private val ask: suspend (String
                 val words = ReadAloud.breaths(t, b)
                 if (!seen.add(words)) continue
                 try { sound = ask(words); breath = b; break } catch (e: RhException) {
-                    if (e.code !in INVALID || ReadAloud.aboutVoice(e, voice, t)) throw e
+                    if (e.code !in INVALID || ReadAloud.aboutVoice(e, voice, t)) { if (spare == null) throw e; return move(listOf(t) + todo.map { it.first }, e) }
                     last = e; if (--left <= 0) break
-                }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { if (spare == null) throw e; return move(listOf(t) + todo.map { it.first }, e) }
             }
             val cost = ReadAloud.cost(t)
             when {
                 sound != null -> { out += sound; made++; if (piece) size = minOf(size, maxOf(cost, SMALL)) }
                 left > 0 && cost > SMALL -> split(cost / 2)
+                spare != null -> return move(listOf(t) + todo.map { it.first }, last!!)
                 else -> { whole = false; if (left <= 0) todo.clear() }
             }
         }

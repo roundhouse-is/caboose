@@ -80,7 +80,7 @@ object Backup {
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
-                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed,
+                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed, phoneSpeaks = s.phoneSpeaks,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url },
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
@@ -135,7 +135,7 @@ object Backup {
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
-            it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed,
+            it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
                 theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm,
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins))
         }

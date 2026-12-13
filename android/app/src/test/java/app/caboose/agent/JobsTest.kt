@@ -126,6 +126,15 @@ class JobsTest {
         assertEquals("", ServerLogic.liveNeeds(st, mapOf("b" to LinkNote(Link.Ok)))); assertEquals("Live needs Studio. It is not answering.", ServerLogic.liveNeeds(st, mapOf("b" to LinkNote(Link.Down))))
         assertEquals("", ServerLogic.liveNeeds(s, mapOf("b" to LinkNote(Link.Down)))); assertEquals(SendQueue.NEEDS, ServerLogic.liveNeeds(one("http://h"), mapOf("first" to LinkNote(Link.Down))))
     }
+    @Test fun liveDoesNotWaitForTheServerThatSpeaksWhenThePhoneCan() {
+        val st = s.choose(ModelJob.Tts, "say", "b"); val down = mapOf("b" to LinkNote(Link.Down))
+        assertEquals("", ServerLogic.liveNeeds(st, down, phone = true)); assertEquals("Live needs Studio. It is not answering.", ServerLogic.liveNeeds(st, down, phone = false))
+    }
+    @Test fun setupSaysWhoSpeaks() {
+        fun said(stt: Boolean, server: Boolean, phone: Boolean) = ServerLogic.speech(Caps(stt = stt, tts = server || phone, clips = server), home)
+        assertEquals("", said(true, true, true)); assertEquals("Your server listens. This phone speaks.", said(true, false, true)); assertEquals("It listens, but cannot speak.", said(true, false, false))
+        assertEquals("This phone reads answers aloud. Your server cannot listen.", said(false, false, true)); assertEquals("It speaks, but cannot listen.", said(false, true, true)); assertEquals("Not from this server.", said(false, false, false))
+    }
     @Test fun removingNamesTheNewPlaceOfEachJob() {
         val st = s.choose(ModelJob.Images, "draw", "b").choose(ModelJob.Decisions, "d", "b")
         val moves = ServerLogic.moves(st, "b", mapOf("first" to home, "b" to full(m("draw", "image_generation"), m("d", "decision", true))))

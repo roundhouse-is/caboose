@@ -66,7 +66,7 @@ The newest answer shows Copy, Read aloud and Regenerate on one line. Everything 
 | Action | On | Effect |
 |---|---|---|
 | Copy | every message | Copies the text, without attached file bodies. |
-| Read aloud | the assistant's text, when the server has a speech model | Reads the whole text, a part at a time. Headings, list items and table rows are read as sentences, links by their words, and numbers as words in the language of the answer. Code blocks, emoji and the list of sources are left out. A part that the server refuses is skipped. Settings, [Voice](voice.md) sets the voice and the speed. Tap again to stop, also before the sound starts. On iPhone it is the same, but numbers are sent as digits. |
+| Read aloud | the assistant's text, when the server or the [phone](voice.md#who-speaks) has a voice | Reads the whole text, a part at a time. Headings, list items and table rows are read as sentences, links by their words, and numbers as words in the language of the answer. Code blocks, emoji and the list of sources are left out. A part that the server refuses is read by the phone, or skipped when the phone has no voice. Settings, [Voice](voice.md) sets the voice and the speed. Tap again to stop, also before the sound starts. On iPhone it is the same, but numbers are sent as digits. |
 | Regenerate from here | assistant messages, except an image and an answer added after the first one | Drops everything after the preceding user message and runs it again. Needs the gateway. |
 | Regenerate | an image the assistant drew, when the server has an image model | Adds a new image message at the end with the same prompt, model and number of images. Nothing is dropped. Needs the gateway. |
 | Change | the same images | Puts the image in a chip above the text box and picks **Make a picture**. What you send next changes it. See [Change an image](rich-chat.md#change-an-image). |
@@ -293,7 +293,9 @@ The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a mic
 | Mute during an answer | The answer goes on. The microphone stays off after it. |
 | End during an answer | The words that came so far are kept in the transcript. |
 
-When the server cannot make the speech, the answer stays on the screen with the reason under it.
+The server hears you and answers. It also speaks when it has a voice, and otherwise the phone does. The first time Live says so.
+
+When nobody can make the speech, the answer stays on the screen with the reason under it.
 
 ## Accessibility
 

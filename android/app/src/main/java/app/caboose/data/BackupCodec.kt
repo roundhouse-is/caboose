@@ -51,6 +51,8 @@ data class BackupDoc(
     val searchUrls: Map<String, String> = emptyMap(),
     /** Null in a file from before there was a choice. */
     val ttsSpeed: Float? = null,
+    /** Null in a file from before the phone could speak. */
+    val phoneSpeaks: Boolean? = null,
     /** Documents of the chats with their last versions. Empty in a file from before there were any. */
     val documents: List<Document> = emptyList(),
     val documentVersions: List<DocVersion> = emptyList(),

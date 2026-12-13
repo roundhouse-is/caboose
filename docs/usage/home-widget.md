@@ -25,7 +25,7 @@ Add "Caboose" from the launcher's widget list. The default size is 4x2. It follo
 | No runs | `No runs scheduled`, `Add one` (opens Timetable) | entry and voice |
 | All runs paused | `Automations are off` | entry and voice |
 | Not set up | `Set up Caboose` | one `Open Caboose` button |
-| Server has no speech or voice model | as above | entry only, full width |
+| Nobody can hear, or nobody can speak | as above | entry only, full width |
 
 The voice button follows the same rule as the Live tab: it is drawn only when the server has what Live needs. Nothing is hidden until the model list has loaded.
 
