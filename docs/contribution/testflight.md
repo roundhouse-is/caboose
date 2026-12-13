@@ -8,38 +8,44 @@ tags: [contribution, ios, release]
 
 # Send the iPhone app to TestFlight
 
-No build has been uploaded yet. An archive without a signature builds. Signing, the upload and what Apple checks afterwards have not been tried.
+The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboose" alone was taken. Nobody has installed a build from TestFlight on a real iPhone yet.
+
+| Build | Sent | Made from | What Apple said |
+|---|---|---|---|
+| 0.1.0 (1) | 13 December 2026 | `32e95de0` | No errors and no warnings. Ready for testing |
 
 ## Once, at Apple
 
-These steps need a person with an account. Nothing in this repository holds a credential or a team id.
+These steps needed a person with an account, and are done. Nothing in this repository holds a credential, a team id or a key id.
 
 | Step | Where |
 |---|---|
 | A membership in the Apple Developer Program, with the latest agreement signed. Without the signature no app can be added [1] | developer.apple.com, App Store Connect under Business |
-| Sign in to Xcode with that account | On the Mac: Xcode, Settings, Accounts |
-| Register `is.roundhouse.caboose` as an explicit App ID with App Groups. App Store Connect offers only bundle ids that are registered | developer.apple.com, Identifiers |
-| Add the app: iOS, a name that nobody else has, the main language, the bundle id above, and an SKU, any text of your own such as `caboose-ios`. The role has to be Account Holder, Admin or App Manager [1] | App Store Connect, Apps, plus button |
-| Give `make` the team id, ten letters and digits | See below |
+| The group `group.is.roundhouse.caboose`, and the App IDs `is.roundhouse.caboose` and `is.roundhouse.caboose.share` with App Groups, both linked to the group | developer.apple.com, Identifiers |
+| The app: iOS, a name that nobody else has, the main language, the bundle id and an SKU [1] | App Store Connect, Apps, plus button |
+| An API key for `make`. Its role has to be Admin, because Apple lets no lesser key sign with a certificate that it manages itself | App Store Connect, Users and Access, Integrations |
 
-The second bundle id, `is.roundhouse.caboose.share`, the group `group.is.roundhouse.caboose`, the certificates and the profiles are for Xcode to make during the first signed archive.
-
-The team id is in the membership details at developer.apple.com. Put it in the environment as `DEVELOPMENT_TEAM`, or in `ios/signing.mk`, which git ignores:
+The file of the API key belongs in `~/.appstoreconnect/private_keys/` on the Mac, readable only by you. The other values come from the environment or from `ios/signing.mk`, which git ignores:
 
 ```make
 DEVELOPMENT_TEAM ?= <team id>
+ASC_KEY_ID ?= <key id>
+ASC_KEY_ISSUER ?= <issuer id>
 ```
+
+Nobody signs in to Xcode, and no certificate has to be in a keychain. So it also works over `ssh`.
 
 ## Each build
 
 | Command | What it does |
 |---|---|
-| `make ios/archive` | Builds `ios/build/Caboose.xcarchive` for a real iPhone. Signed when `DEVELOPMENT_TEAM` is set, otherwise without a signature, as a check |
-| `make ios/upload` | Archives, signs for the store and **sends the build to App Store Connect**. It stops when `DEVELOPMENT_TEAM` is not set |
+| `make ios/archive` | Builds `ios/build/Caboose.xcarchive` for a real iPhone, without a signature of the store |
+| `make ios/export` | Archives, lets Apple sign it and writes `ios/build/export/Caboose.ipa`. Nothing is sent for testing |
+| `make ios/upload` | **Sends the archive of the last `make ios/export` to App Store Connect** |
 
-Run `make ios/upload` in Terminal on the Mac itself. Over `ssh` the keychain with the signing key can be locked, and signing then fails.
+Look at the exported file before the upload. `codesign -d --entitlements -` has to show the app group for the app and for `PlugIns/Share.appex`.
 
-The version comes from `ios/project.yml` and is raised by the [release pull request](releases.md). The build number in the project stays 1. `ios/upload.plist` leaves it to Xcode, which manages the number at each upload. To know later which commit a build came from, note it next to the number that App Store Connect shows.
+The version comes from `ios/project.yml` and is raised by the [release pull request](releases.md). The build number in the project stays 1. `ios/store.plist` leaves it to Xcode, which manages the number at each upload. Add each build to the table at the top, with its commit.
 
 After some minutes the build is under TestFlight.
 
@@ -91,7 +97,7 @@ Apple puts the responsibility for the answer on the maker of the app [7].
 
 ## Texts for TestFlight
 
-They go to App Store Connect under TestFlight, Test Information. They are drafts, change them with the build.
+They are in App Store Connect under TestFlight, Test Information. Change them there and here together.
 
 **Beta App Description**
 
@@ -119,31 +125,42 @@ They go to App Store Connect under TestFlight, Test Information. They are drafts
 
 ## Notes for the review
 
-Apple wants a sign-in for an app that needs one, and it must not expire during the review [8]. Caboose has no account of its own, but without a server only the built-in example works, and its words are fixed. So the reviewer needs a server. One of these has to be chosen and made before the first external build:
+Apple wants a sign-in for an app that needs one, and it must not expire during the review [8]. Caboose has no account of its own, so the reviewer gets a key for OpenRouter that was made only for this and stops at a small limit. The key is entered only in App Store Connect and never in this repository. Delete it after the review.
 
-| Way | What the reviewer does | What the maintainer provides | Against it |
-|---|---|---|---|
-| A key for an AI plan, such as Gemini, Mistral or Mammouth | **I have an AI plan already**, pick it, paste the key | A key made only for this, with a limit where the service has one | Free use of Gemini lets Google read the messages in some countries. Not every plan has pictures or voice |
-| OpenRouter | **No, or I am not sure**, then sign in | A separate account with a little credit, its name and password | The sign-in may ask for more than a password. Its page also leads to a shop, see [open points](../reference/app-store-policy.md#open-before-a-release) |
-| A server of your own | **Type an address** | An address on the internet and a key | It has to run during the whole review |
+| Without a server | With a server or a key |
+|---|---|
+| **See an example**, a chat with fixed words and an approval to try. The pages that say what a service costs and what leaves the iPhone | Every question, pictures, documents, Live, and all that Caboose does on the iPhone |
 
-Never put the key or the password in this repository. Enter them only in App Store Connect, and delete them after the review.
-
-Draft, to be completed with the way that was chosen. The field holds 4000 bytes [8]:
+The steps were walked on a simulator. The field holds 4000 bytes [8]:
 
 > Caboose is a chat app for an AI server that the user chooses. There is no account with us and we run no server. Nothing is sold in the app.
 >
-> To look around without a server: on the first page tap "See an example". Its words are fixed.
+> WITHOUT A SERVER
+> Tap "Get started", then "See an example". Its words are fixed and nothing is sent.
 >
-> To use the app: [the steps and the key or the sign-in].
+> WITH A SERVER
+> Please use this OpenRouter key. It was made for this review and has a small limit: [KEY]
+> 1. Copy the key. Open Caboose and tap "Get started".
+> 2. Tap "No, or I am not sure". The page says what it costs and what leaves the iPhone.
+> 3. At the bottom tap "I have a key", then "Paste". "The key works" appears.
+> 4. Tap "Continue", then "Send a first message".
 >
-> Then you can try: "What is on my calendar tomorrow?" (iOS asks for calendar access), "Set a timer for five minutes" (Caboose asks before it sets it), and the round button at the right of the text box for Live (microphone).
+> THINGS TO TRY
+> - Type "Write two short lines about a red train." and tap the arrow.
+> - Tap "Draw a small red train at dusk". A picture can take a minute.
+> - Type "Write a short packing list for a weekend by the sea as a document." Tap the card under the answer to open it.
+> - Tap +, then "Photo", pick one and ask "What is in this picture?"
+> - Tap "Set a 20 minute timer". Caboose asks before it sets it, and iOS asks about alarms.
+> - Tap "What is on my calendar today?". iOS asks for access to the calendar.
+> - The red round button at the right of the text box starts Live, a spoken chat. iOS asks for the microphone.
 >
-> The pages for OpenRouter and the AI plans say what leaves the iPhone and to whom, and their button begins with "Agree". Where the user types the address of a server, the page says what goes to it.
+> The suggestions stand in an empty chat. The button at the top right starts one.
 >
 > Any http address is allowed (NSAllowsArbitraryLoads), because many people run their server at home without a certificate.
 >
 > "Report this answer", under More at each answer, shows a report that the user can send to us by mail.
+
+An answer can say that it wrote a document when the model never called the tool for it. Then there is no card. It happened once in three tries through OpenRouter, although the instructions forbid it. Asking again helps.
 
 Apple also asks for a contact: name, mail and a phone number that begins with + and the country code [8].
 
