@@ -70,13 +70,18 @@ site/build: ## Assemble the landing page into site/dist
 	cp -r site/assets site/dist/assets
 	chmod -R a+rX site/dist
 
-site/brand: ## Render the PNG icons and the social card in the Playwright container
+site/brand: ## Draw the brand files, the icons and the social cards (needs uv and the Playwright container)
+	./site/brand/brand.py
 	$(PODMAN) run --rm --network=none --security-opt label=disable \
 		-v "$(CURDIR)/site:/site" -w /site $(PLAYWRIGHT_IMAGE) sh -ec '\
 		chrome=$$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome | head -n1); \
 		shot() { "$$chrome" --headless --no-sandbox --disable-gpu --hide-scrollbars --allow-file-access-from-files \
 			--default-background-color=00000000 --force-device-scale-factor=1 --window-size="$$1" --screenshot="$$2" "file:///site/brand/$$3"; }; \
-		shot 1200,630 assets/img/og.png card.html; \
+		shot 1200,630 assets/img/share-card.png card.html; \
+		shot 1280,640 brand/github-social.png card.html; \
+		shot 1180,240 brand/lockup-on-light.png "icon.html#lockup-on-light.svg"; \
+		shot 1180,240 brand/lockup-on-dark.png "icon.html#lockup-on-dark.svg"; \
+		shot 512,512 brand/avatar.png "icon.html#avatar.svg"; \
 		shot 32,32 brand/favicon-32.png "icon.html#../favicon.svg"; \
 		shot 180,180 brand/apple-touch-icon.png "icon.html#touch-icon.svg"'
 
