@@ -15,6 +15,10 @@ import SwiftData
     var summed = -1
     /// The tools of servers this chat carries, in the order they came, with a comma between two.
     var carries = ""
+    /// What is there of an answer that is being written, and the other model that writes it. It is nil when none is, so one that is found at a
+    /// start was cut off by the end of the app. See `Store.keepHalves`.
+    var half: String?
+    var halfBy: String?
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []
@@ -214,6 +218,20 @@ final class Store {
     func delete(_ w: Waiting) {
         removeMedia(w.photos + w.files.flatMap(\.shots))
         context.delete(w)
+    }
+    /// Puts answers that the app did not live to finish into their chats, with the card that says so.
+    func keepHalves() {
+        for c in (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.half != nil }))) ?? [] {
+            let words = (c.half ?? "").trimmingCharacters(in: .whitespacesAndNewlines), why = Entry(order: 0, role: .system, kind: .fault, text: "Caboose was closed before the answer was finished.")
+            why.cut = !words.isEmpty; why.asked = c.halfBy
+            for e in (words.isEmpty ? [] : [Entry(order: 0, role: .assistant, text: words)]) + [why] {
+                e.order = (c.ordered.last?.order ?? -1) + 1; e.another = c.halfBy
+                context.insert(e)
+                e.chat = c
+            }
+            c.half = nil; c.halfBy = nil
+        }
+        try? context.save()
     }
     /// How many messages wait, in all chats.
     var waiting: Int { (try? context.fetchCount(FetchDescriptor<Waiting>())) ?? 0 }

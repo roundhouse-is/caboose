@@ -54,6 +54,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The built-in search. A test puts its own here, so it does not reach the web.
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
 
+    @ObservationIgnored var away = Away()
+
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }

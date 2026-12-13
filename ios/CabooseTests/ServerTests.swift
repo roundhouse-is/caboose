@@ -65,10 +65,6 @@ struct LookTests {
 
 /// The turn loop against a stand-in, with the screen's side of it played by the test.
 @MainActor struct AgentTests {
-    private func until(_ what: () -> Bool) async throws {
-        for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
-        Issue.record("waited too long")
-    }
 
     /// The words of PhotoRefusalTest on Android and of the recorded answers in `servers/*/error-photo.json`.
     @Test func aRefusalOfAPhotoIsToldFromOtherFaults() {

@@ -89,7 +89,7 @@ No clock ends a part. Its rounds and the person do. The numbers under the answer
 | Temporary chat | The same list. A part has no memory, past chats or mail, as the chat has none. Nothing is kept and the notice has no name |
 | Scheduled run | A part may use only what the run may use. No list is seen while it works. The chat of the run has the folded line |
 | Live | One quiet line, "1 of 3 parts done". Stop ends all of them. The list is in the chat afterwards |
-| iPhone | It has no helpers yet. It should get the list with shared test cases. iOS gives an answer about half a minute after leaving, so parts work only with the app open |
+| iPhone | It has no helpers yet. It should get the list with shared test cases. iOS lets an answer go on after leaving but names no time, so parts have to keep what they found |
 | Ask another model | The answer comes from the other model. Its parts stay on the usual chat server, as helpers do today |
 | No model that can use tools | No parts, and no word about it |
 

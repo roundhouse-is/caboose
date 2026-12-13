@@ -177,6 +177,7 @@ struct EntryView: View {
                 if newest, !chat.busy {
                     Wrap(gap: 18) {
                         if entry.service == .signedOut, let s = chat.app.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = PowerSheet(start: .again(s.api)) }.buttonStyle(WordButton()) }
+                        if entry.cut, entry.another == nil { Button("Go on") { chat.submit("Go on from where you stopped.") }.buttonStyle(WordButton()) }
                         Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
                         if let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
                         if let why = entry.service, why != .busy, why != .message { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }

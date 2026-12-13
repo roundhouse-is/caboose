@@ -102,10 +102,6 @@ struct ThinkingTests {
     private func voice(_ h: Heard, play: ((String) async throws -> Void)? = nil) -> LiveVoice<String> {
         LiveVoice(SpeechMaker(voice: "v") { $0 }, play: { w, _ in h.words.append(w); try await play?(w) }, failed: { _ in h.faults += 1 })
     }
-    private func until(_ what: () -> Bool) async throws {
-        for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
-        Issue.record("waited too long")
-    }
 
     @Test func itSaysTheSentencesInOrder() async {
         let h = Heard(), v = voice(h)
@@ -137,10 +133,6 @@ struct ThinkingTests {
 
 /// What a chat makes of such an answer.
 @MainActor struct ThinkingInAChatTests {
-    private func until(_ what: () -> Bool) async throws {
-        for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
-        Issue.record("waited too long")
-    }
 
     @Test func itIsNotKeptAndNotSentAgain() async throws {
         for p in [Recorded.closing, Recorded.both] {

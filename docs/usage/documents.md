@@ -73,7 +73,7 @@ The iPhone app writes documents too. The card, the changes, the checklists and t
 
 - The document opens over its chat. **Ask for a change** stands at the bottom, and **Versions** and **Delete** are under the dots at the top.
 - With VoiceOver on, **Undo** stays for a minute. This is so for a deleted chat and a deleted picture too.
-- What was written stays also when the answer stops or the connection is lost. When iOS closes the app in the middle of an answer, it is lost.
+- What was written stays also when the answer stops or the connection is lost. When iOS closes the app in the middle of an answer, a document that was not finished is lost, and the words of the answer stay.
 - **Make it a document** is under **More** below an answer. Sharing is the same too, and a PDF lists the addresses of its links at the end, where they can be tapped. A very wide table on its own gets a page on its side or smaller letters, and one in a text only smaller letters, before each row becomes a list.
 - All documents are under [**Files**](library.md#on-iphone), above your chats.
 - [Web pages](#web-pages) and [pictures](#pictures) are the same.

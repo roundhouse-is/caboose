@@ -189,12 +189,16 @@ import SwiftData
         let meter = CostMeter()
         self.meter = meter
         work = Task {
-            // Leaving the app ends an answer unless iOS is asked for a little more time.
-            let grace = UIApplication.shared.beginBackgroundTask { self.stop() }
+            let stay = Stay(app.away, now: { self.keepHalf(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.cutOff = true; self.stop() })
+            keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
-            UIApplication.shared.endBackgroundTask(grace)
+            let done = !Task.isCancelled && !held && entries.last?.kind != .fault
+            if done, !temporary, !app.away.open(), let chat { await app.away.tell(chat.id) }
+            stay.end(done: done)
+            chat?.half = nil; chat?.halfBy = nil
+            try? store.context.save()
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = false; asking = nil; waitsFor = nil
+            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = false; asking = nil; waitsFor = nil; cutOff = false
             work = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -202,6 +206,23 @@ import SwiftData
         }
     }
 
+    /// The time that iOS gives was over, or the person ended it outside the app.
+    @ObservationIgnored private var cutOff = false
+    /// So that the words are still there when iOS closes the app.
+    private func keepHalf() {
+        guard !temporary, let chat else { return }
+        let now = seen
+        guard chat.half != now else { return }
+        chat.half = now; chat.halfBy = asking
+        try? store.context.save()
+    }
+    /// What the answer does, without a word of it, because it can be read on a locked phone.
+    private var doing: String {
+        if approval != nil { return "Waiting for your OK" }
+        if drawing { return "Drawing" }
+        if let s = steps.last(where: { $0.state == .running }) { return s.label }
+        return waitsFor ?? (full.isEmpty ? "Working" : "Writing")
+    }
     func stop() { work?.cancel(); tidying?.cancel() }
     func wait() async { await work?.value }
 
@@ -294,6 +315,7 @@ import SwiftData
             if another == nil { room = (app.budget(of: model), block) }
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
+            if cutOff { why = Self.ended }
         } catch {
             if (error as? ServerError)?.kind == .unreachable {
                 app.connections.tools.offline()
@@ -474,6 +496,7 @@ import SwiftData
         return !SearchCheck.searched(e.steps)
     }
 
+    private static let ended = "The answer was ended while Caboose was not on the screen."
     private static let unknown = "Something went wrong. Try again."
     private func fault(_ why: String, cut: Bool, _ reason: ServiceFault? = nil, asked: String? = nil) {
         let e = Entry(order: 0, role: .system, kind: .fault, text: why)
@@ -620,7 +643,7 @@ import SwiftData
         do {
             _ = try await draw(entries.last { $0.role == .user }?.text ?? "")
             if let e = entries.last(where: { $0.kind == .picture }) { e.cost = meter.total; try? store.context.save() }
-        } catch is CancellationError {} catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
+        } catch is CancellationError { if cutOff { fault(Self.ended, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
     }
 
     // MARK: Approvals

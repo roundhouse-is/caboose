@@ -175,7 +175,6 @@ import Testing
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         return (s, a)
     }
-    private func until(_ ok: () -> Bool) async throws { for _ in 0..<300 where !ok() { try await Task.sleep(for: .milliseconds(10)) }; #expect(ok()) }
 
     @Test func aToolIsFetchedAskedForAndRunAndTheFrontStays() async throws {
         let (s, a) = try model(.call(MoreTools.name, #"{"names":["home__lights_set"]}"#), .call("home__lights_set", #"{"room":"Hall"}"#), .words("The light is on."), .words("You are welcome."))

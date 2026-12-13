@@ -49,6 +49,8 @@ targets:
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
+        # An answer that goes on after Caboose is left, one name for each.
+        BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*]
         ITSAppUsesNonExemptEncryption: false
   Share:
     type: app-extension

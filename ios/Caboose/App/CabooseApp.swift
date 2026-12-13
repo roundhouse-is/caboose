@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 extension ChatModel: Hashable {
     static func == (a: ChatModel, b: ChatModel) -> Bool { a === b }
@@ -38,6 +39,10 @@ extension ChatModel: Hashable {
         guard let r = current, r.app.ready else { throw IntentFault.notSetUp }
         try r.grant(w)
     }
+    /// From a notice.
+    static func show(_ chat: String) { if current?.open(ref: chat) == true { current?.granted += 1 } }
+    /// An answer is on its way that somebody can be told about.
+    var answers: Bool { (running + [now].compactMap(\.self)).contains { $0.busy && !$0.temporary } }
     func grant(_ w: Wish) throws {
         if w == .live, !app.caps.live { throw IntentFault.noLive }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
@@ -117,6 +122,8 @@ extension ChatModel: Hashable {
         #endif
         // Without its store the app has nowhere to keep a chat, so it starts with one that is not saved and not at all only when that fails too.
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
+        store.keepHalves()
+        UNUserNotificationCenter.current().delegate = Bell.shared
         let app = AppModel(store: store)
         _app = State(initialValue: app)
         let router = Router(app)
@@ -158,9 +165,10 @@ struct RootView: View {
         }
         .modifier(NetworkWatch())
         .onChange(of: phase) { _, now in
-            if now == .active { router.receive() }
+            if now == .active { router.receive(); Bell.clear() }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
+            if now == .background, router.answers { Task { await Bell.ask() } }
         }
     }
 }

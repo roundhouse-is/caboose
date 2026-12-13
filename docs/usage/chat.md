@@ -169,6 +169,19 @@ Several chats can have an answer on its way at the same time. Each says when it 
 
 The first time you come back from leaving an answer, the chat asks once whether Caboose shall tell you. Without that permission answers go on just the same, and no notification comes. [Temporary chats](temporary-chat.md) are never named in a notification.
 
+### On iPhone
+
+You can leave there too. Every answer gets about half a minute more from iOS. An answer that has already run for some seconds while Caboose was open can take longer: iOS then shows a Live Activity, "Answering", with what is being done and a way to end it. It never shows words of the chat.
+
+| When | What you see |
+|---|---|
+| The answer ends while you are elsewhere | A notification, "Your answer is ready", and nothing of the chat. A tap opens the chat. iOS asks for it the first time you leave during an answer. |
+| A tool needs your OK | The Live Activity says "Waiting for your OK". Open the chat to answer. There is no notification for it. |
+| iOS ends the answer, or you end it in the Live Activity | What came is in the chat, with **Go on** and **Try again**. |
+| You close Caboose in the app switcher | The answer ends. What was written up to the last seconds is there when you open Caboose again. |
+
+Switching to another chat never ends an answer.
+
 ## A message you have not sent
 
 Each chat keeps its own, with the photos, files and pasted texts, until you send it or empty the text box. It is there when you open another chat and come back, and after you close the app. The new chat that you have not begun keeps one too. It goes when you delete the chat, and it is not in a backup. A [temporary chat](temporary-chat.md) keeps none.

@@ -100,3 +100,18 @@ A question is `Approvals.ask` with a wait of one hour. Without permission to pos
 ## Tests
 
 `TurnsTest` covers two chats at once, which ends are told, the second of grace, and what a locked screen shows. `JournalTest` covers a killed process, unfinished files, steps that were running, and when Go on is offered, and the mark of a second answer. `AskAnotherTest` covers what Try again takes away. `LiveWhereTest` covers the first line in Live. The service, the notices and the time limit need a device and are checked by hand: `adb shell device_config put activity_manager data_sync_fgs_timeout_duration 15000` makes the limit 15 seconds.
+
+## On iPhone
+
+`ios/Caboose/App/Away.swift` holds all of it.
+
+| Part | Role |
+|---|---|
+| `Stay` | Carries one answer, from its first moment to its last. It takes the half minute that every app gets, and asks for longer work once the answer has run for `Away.after`, so a short one never shows a Live Activity. iOS takes the request only from an open app. |
+| `LongerTask` | A `BGContinuedProcessingTask`, which iOS has since version 26 for work that a person started. iOS draws its Live Activity from a title, a line and a progress. The progress moves with every word and finished step and never reaches its end, because nobody knows how long an answer gets. iOS ends first what does not move. |
+| `Bell` | The notice that an answer is ready, the one question for it, and the tap on it. |
+| `Chat.half` | The words so far, written every two seconds. A start of the app that finds some puts them into the chat with the red card, see `Store.keepHalves`. |
+
+When the time is up the answer is stopped, its words stay and the card offers Go on. If that happens while Caboose is on the screen, the answer goes on, because it needs no leave then. The only thing to declare is the name of the work under `BGTaskSchedulerPermittedIdentifiers` in Info.plist.
+
+What Apple's documentation leaves open, and what only a real iPhone can show, is in [the design](../design/iphone.md#an-answer-after-leaving). `AwayTests` covers our side with a stand-in for iOS, because the simulator has no longer work.
