@@ -87,7 +87,7 @@ class JobsTest {
     @Test fun aMoveKeepsTheModelWhereItCan() {
         val studio = s.server("b")!!; fun on(st: Settings, l: SavedList?, job: ModelJob) = ServerLogic.modelOn(st, studio, l, job)
         assertEquals("sonnet", on(s.choose(ModelJob.Chat, "sonnet"), full(m("auto"), m("sonnet")), ModelJob.Chat)); assertEquals("the usual one", "", on(s.choose(ModelJob.Chat, "sonnet"), full(m("auto"), m("x")), ModelJob.Chat))
-        assertNull("chats never get a model nobody picked", on(s, full(m("x"), m("y")), ModelJob.Chat)); assertEquals("there is only one", "x", on(s, full(m("x")), ModelJob.Chat))
+        assertNull("chats never get a model nobody picked", on(s, full(m("x"), m("y")), ModelJob.Chat)); assertEquals("there is only one", "", on(s, full(m("x")), ModelJob.Chat))
         assertEquals("", on(s, full(m("draw", "image_generation"), m("paint", "image_generation")), ModelJob.Images)); assertNull(on(s, SavedList(listOf(m("a"), m("b")), ListState.Names), ModelJob.Images))
         assertNull(on(s, SavedList(state = ListState.None), ModelJob.Tts)); assertEquals("not asked yet", "sonnet", on(s.choose(ModelJob.Chat, "sonnet"), null, ModelJob.Chat))
     }
@@ -142,7 +142,7 @@ class JobsTest {
     }
     /** A server without `auto` must not fail the first chat. */
     @Test fun aServerWithoutTheChatModelAsksForOne() {
-        assertTrue(ServerLogic.asksChat("auto", null, full(m("local-large")))); assertFalse(ServerLogic.asksChat("auto", null, home)); assertTrue(ServerLogic.asksChat("auto", null, SavedList(state = ListState.None)))
+        assertTrue(ServerLogic.asksChat("auto", null, full(m("local-large"), m("local-small")))); assertFalse("there is only one", ServerLogic.asksChat("auto", null, full(m("local-large")))); assertFalse(ServerLogic.asksChat("auto", null, home)); assertTrue(ServerLogic.asksChat("auto", null, SavedList(state = ListState.None)))
         assertTrue("a model of another kind is no chat model", ServerLogic.asksChat("image", null, home))
         assertFalse(ServerLogic.asksChat("mine", ModelServer("first", "http://h").type("mine", ModelJob.Chat), SavedList(state = ListState.None)))
     }

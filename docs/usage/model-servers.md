@@ -81,7 +81,7 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 | **Type an address** | Any other server |
 | **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
 
-**Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server does not list `auto`, setup asks for a chat model before it goes on. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
+**Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server has no model named `auto` and several for chats, setup asks for one before it goes on. With only one, Caboose uses that. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
 
 ### What a service costs
 
@@ -125,5 +125,7 @@ Model lists are kept on the phone, so what the app offers does not change when a
 |---|---|
 | Images, speech, decisions | The first model of that kind on the same server does it, and Settings says so: `local-draw is not listed. Using image for now.` Your choice is kept for when it comes back |
 | Chats | Nothing is changed for you. Chats say `Your server does not list local-large.` with a way to Settings |
+
+That is about a model you chose. While you chose none, a server with one chat model uses it. With several, chats say `Choose a chat model for your server.`, and **Choose** opens the list. Nothing is sent until you did.
 
 There is no model per chat. [Ask another model](rich-chat.md#ask-another-model), Research, Live and the Timetable may use another model for their own work.

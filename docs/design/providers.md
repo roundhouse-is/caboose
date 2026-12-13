@@ -39,7 +39,7 @@ Read in the code for this page.
 | Choices | Chat, image, speech to text, text to speech and voice. A model picked inside a chat also became the default for new chats |
 | Kinds | `parseModels` reads `modality`. Since [step 1 of hosted servers](hosted-providers.md#9-build-plan) it reads the fields of other servers too. A missing value counts as text, so on a list with names only every model is a chat model and images and speech are hidden |
 | Decision models | Aliases that state no kind count as text too. On the gateway read for this page, five decision aliases state no kind, so the chat pickers would offer them |
-| Default `auto` | It is a model name, not a feature of Caboose. A server without it fails the first chat until another model is picked |
+| Default `auto` | It is a model name, not a feature of Caboose. Not every server has it, so it counts as a guess until a person types it. Without it the only chat model there is used, and with several a person chooses |
 | Missing model | A saved image or speech model that is gone is replaced by the first of its kind, with no message |
 | Model list | Kept in memory only. Until it loads, nothing is hidden, so the tools offered to a chat may differ before and after |
 | Wrong address | A page that answers but is not a model server reads as "Cannot reach" |
@@ -52,7 +52,7 @@ Every place in the app that asks a model for something.
 
 | Job | What uses it now | Model today | Own choice? | If not chosen |
 |---|---|---|---|---|
-| Chat | Chat turns | One model for all chats | **Yes, in Settings** | `auto`, or asked for when the server does not list it |
+| Chat | Chat turns | One model for all chats | **Yes, in Settings** | `auto`. Without it the only chat model of the server, or asked for when there are several |
 | Images | Image mode, the draw tool, new takes | `imageModel` | **Yes, in Settings** | First image model on its server |
 | Speech to text | Dictation, Live | `sttModel` | **Yes, in Settings** | First of its kind on its server |
 | Text to speech, with voice | Read aloud, Audio mode, Live | `ttsModel`, `ttsVoice` | **Yes, in Settings** | First of its kind on its server |
@@ -116,7 +116,7 @@ Removing the second server brings back the simple view.
 4. **Use it for**: a tick per job the server can do. Ticked at the start: jobs no other server does. Each row says who does it now.
 5. **Add**.
 
-Opened from a job's page, the form asks about that job only. If the server does not list `auto`, first-run setup asks for a chat model before it goes on.
+Opened from a job's page, the form asks about that job only. If the server does not list `auto` and has several chat models, first-run setup asks for one before it goes on.
 
 | Check result | Text |
 |---|---|
@@ -166,6 +166,7 @@ Not built. Small jobs, Reading pictures, Live voice. Each row shows the model in
 | Shown | The name alone with one server; name and server with more |
 | Stored | Two fields, never one joined string. Model names may hold any character |
 | `auto` | A name its server offers. Caboose never chooses between servers. `auto` on Home stays on Home |
+| The server has answered without `auto`, and nobody typed it | `Jobs.use`: the service's own word for "pick one for me", else the only chat model, and nothing is said or kept as a choice. With several nothing is sent, because no name is better than another. Setup, a restored backup and a changed address go the same way. The cases are in `chat-models.json`, for both apps |
 | Ask another model | The server of the job Second opinion, else the one of the model that is picked |
 | A picked model is gone from the list | The job uses the first of its kind on the **same** server and says so: "local-draw is not listed. Using image for now." The choice is kept. A missing chat model is not replaced: "Your server does not list local-large." |
 
@@ -189,6 +190,7 @@ What keeps the prefix stable:
 | New address | Next turn goes to the new address. Its cache may be cold, and what was learned per address starts again |
 | Chat job moved to another server | Next turn goes there. Messages that wait go there too |
 | The chosen model is not listed | "Your server does not list local-large." with a way to Settings |
+| Nobody chose a model and the server has several, without `auto` | "Choose a chat model for your server." with **Choose**, which opens the list. Settings says "Not chosen" |
 | A reply is running | It ends with the details it started with |
 
 ## 7. Decisions

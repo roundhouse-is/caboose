@@ -188,7 +188,7 @@ fun AskChatModel(f: ServerForm, key: String) {
 fun chatReady(f: ServerForm, s: Settings, id: String = s.main.id): Boolean {
     val list = f.list ?: return false
     if (list.state == ListState.Full && list.models.isEmpty()) return false
-    if (!ServerLogic.asksChat(s.chatModel, s.server(id)?.takeIf { it.url == f.at }, list)) return true
+    if (!ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, list)) return true
     return f.chat.isNotBlank() && (list.models.isNotEmpty() || f.test == "")
 }
 
@@ -436,7 +436,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
 
     val typedKey = f.key.trim()
     val problem = ServerLogic.nameProblem(f.name, s, id)
-    val asks = chats && f.list?.let { l -> ServerLogic.asksChat(s.chatModel, sv.takeIf { it.url == f.at }, l) } == true && !f.saved
+    val asks = chats && f.list?.let { l -> ServerLogic.asksChat(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, l) } == true && !f.saved
 
     fun keep() {
         if (f.list == null) return

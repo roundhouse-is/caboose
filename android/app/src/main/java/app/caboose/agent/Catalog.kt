@@ -169,9 +169,10 @@ object Jobs {
     fun use(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Use? {
         val pick = s.pick(job); val server = s.of(job); val list = lists[pick.server]
         fun of(model: String, gone: String = "") = Use(server, model, gone, usual = pick.model.isBlank())
-        if (job == ModelJob.Chat && unnamed(server, list, s.chatModel)) return Use(server, "")
+        val named = s.named(ModelJob.Chat)
+        if (job == ModelJob.Chat && unnamed(server, list, named)) return Use(server, stand(server, list).orEmpty(), usual = true)
         // A chat says that its model is gone. It is never moved to another one.
-        if (job == ModelJob.Chat) return of(s.chatModel, if (lists(server, list, s.chatModel)) "" else s.chatModel)
+        if (job == ModelJob.Chat) return of(named, if (lists(server, list, named)) "" else named)
         // Nobody is asked for a second opinion until somebody was chosen, and then nobody else is.
         if (job == ModelJob.Second) return if (pick.model.isEmpty()) null else of(pick.model, if (lists(server, list, pick.model)) "" else pick.model)
         if (!server.does(job)) return null
@@ -187,8 +188,16 @@ object Jobs {
         }
     }
 
-    /** Nobody has said which model chats use on a server without a list: [model] is only the usual name, and no person typed it. */
-    fun unnamed(server: ModelServer, list: SavedList?, model: String) = list?.unlisted == true && model == ModelJob.Chat.usual && model !in server.typedFor(ModelJob.Chat)
+    /** Nobody has said which model chats use: [model] is only the usual name, no person typed it, and the server has answered without it. */
+    fun unnamed(server: ModelServer, list: SavedList?, model: String) =
+        list != null && model == ModelJob.Chat.usual && model !in server.typedFor(ModelJob.Chat) && (list.unlisted || list.models.none { it.id == model })
+
+    /** What chats use there instead: the service's own word for "pick one for me", or the only model there is. Null when a person has to say, because no name is better than another. */
+    fun stand(server: ModelServer, list: SavedList?): String? = if (list == null || list.unlisted) null else
+        (list.forJob(ModelJob.Chat).map { it.id } + server.typedFor(ModelJob.Chat)).distinct().let { ids -> server.service?.auto?.takeIf { it in ids } ?: ids.singleOrNull() }
+
+    /** The model chats use now. While nobody chose one and several are there it is the usual name, which [Rh.chat] does not send. */
+    fun chat(s: Settings): String = use(s, ModelJob.Chat)?.model.orEmpty().ifEmpty { s.named(ModelJob.Chat) }
 
     /** The model taken when nothing was chosen. */
     fun usual(job: ModelJob, list: SavedList): String? = if (job == ModelJob.Second) null else list.forJob(job).map { it.id }.let { ids ->

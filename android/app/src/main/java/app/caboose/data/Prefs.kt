@@ -148,7 +148,8 @@ data class Settings(
     fun label(job: ModelJob): String = label(of(job))
     fun label(s: ModelServer): String = if (servers.size > 1) s.name else ""
 
-    val chatModel: String get() = named(ModelJob.Chat)
+    /** The model chats use now. [named] is what was chosen. */
+    val chatModel: String get() = app.caboose.agent.Jobs.chat(this)
     /** The chosen model name, or the usual one when nothing was chosen. What is really used also depends on the server's list. */
     fun named(job: ModelJob): String = pick(job).model.ifBlank { job.usual }
     /** Address and key of the server chats run on. */
@@ -201,7 +202,7 @@ data class Settings(
     }
 
     /** A data class prints every field. The keys and the passphrase must never reach a log or a crash report that way. */
-    override fun toString() = "Settings(servers=$servers, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=$chatModel)"
+    override fun toString() = "Settings(servers=$servers, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=${named(ModelJob.Chat)})"
 }
 
 class Prefs(private val sp: SharedPreferences, private val box: SecretBox = VaultBox) {

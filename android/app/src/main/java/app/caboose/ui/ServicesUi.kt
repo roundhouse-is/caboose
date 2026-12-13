@@ -151,7 +151,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     val page = ServicePages.keys(sv)
     val was = s.servers.firstOrNull { Address.same(it.url, sv.api) }
     // A server that keeps its place needs no new model, and neither does one that has a word for "pick one for me".
-    fun asks() = !s.onboarded && f.list?.let { l -> ServerLogic.asksChat(sv.auto.ifEmpty { s.chatModel }, was, l) } == true
+    fun asks() = !s.onboarded && f.list?.let { l -> ServerLogic.asksChat(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, l) } == true
     fun check(key: String) {
         focus.clearFocus(); f.edited(); f.key = key.trim(); f.at = sv.api
         scope.launch { f.busy = true; try { f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused) f.key = "" } } finally { f.busy = false } }

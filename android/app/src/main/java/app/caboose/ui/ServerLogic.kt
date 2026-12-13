@@ -152,7 +152,7 @@ object ServerLogic {
         return when {
             now.isNotEmpty() && (now in there || list.has(job, now)) -> now
             job == ModelJob.Second -> null
-            job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there) "" else there.singleOrNull()
+            job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there || Jobs.stand(sv, list) != null) "" else there.singleOrNull()
             list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""
             else -> there.singleOrNull()
         }
@@ -186,9 +186,9 @@ object ServerLogic {
     fun nobody(job: ModelJob) = if (job == ModelJob.Second) "No model is set" else "No other server lists " + when (job) {
         ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat, ModelJob.Second -> "a chat model" }
 
-    /** The chat model has to be asked for when [list] does not have the one in use: a server without `auto` would fail the first chat. */
+    /** The chat model has to be asked for when [list] does not have the one in use: a server without `auto` would fail the first chat. Not when there is only one it can be. */
     fun asksChat(model: String, sv: ModelServer?, list: SavedList?): Boolean =
-        list != null && (list.models.isNotEmpty() || list.state == ListState.None) && list.models.none { it.id == model && it.modality == ModelJob.Chat.kind } && model !in sv?.typedFor(ModelJob.Chat).orEmpty()
+        list != null && !(model == ModelJob.Chat.usual && Jobs.stand(sv ?: ModelServer.None, list) != null) && (list.models.isNotEmpty() || list.state == ListState.None) && list.models.none { it.id == model && it.modality == ModelJob.Chat.kind } && model !in sv?.typedFor(ModelJob.Chat).orEmpty()
 
     /** Where a removed server's jobs go: the first other server that lists one, the main one before the rest. Null when there is none. */
     data class Move(val job: ModelJob, val to: JobPick?)

@@ -226,7 +226,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                     else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
                 }) {
                     HomeComputer(f, others) { f.url = it; find() }
-                    if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.server(id)?.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+                    if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
                 }
             }
             step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { connected(it) } }
@@ -278,7 +278,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key, if it needs one" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
         f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
-        if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.server(id)?.takeIf { it.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+        if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
         if (f.list == null) {
             if (roundhouse) Text(buildAnnotatedString { append("The address is the one you open Roundhouse with from another device. To make a key, run "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(" on a computer that runs it.") }, style = T.small, color = C.text2)
             Text("The key stays on this phone, locked by Android.", style = T.small, color = C.text2)

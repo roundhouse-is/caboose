@@ -81,7 +81,7 @@ object Backup {
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
-                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed, phoneSpeaks = s.phoneSpeaks,
+                chatModel = s.named(ModelJob.Chat), imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed, phoneSpeaks = s.phoneSpeaks,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url },
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,

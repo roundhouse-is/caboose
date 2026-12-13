@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import app.caboose.agent.Jobs
 import app.caboose.agent.Modes
 import app.caboose.data.AppDb
 import app.caboose.agent.AnswerTag
@@ -614,7 +615,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // Never moved to another model without a word: chats keep the chosen one until somebody picks.
         // The question who answers comes first, and needs the room.
         if (link != Link.Refused && spareAsk == null) ServerLogic.chatGone(s, lists)?.let { why ->
-            Notice(C.amberBg, C.amber, { Text(why, style = T.small, color = C.text) }) { TextAction("Settings", onClick = onModels) }
+            val sv = s.of(ModelJob.Chat); var choosing by remember { mutableStateOf(false) }
+            // There are models to choose from, so the choice is one tap away.
+            val here = Jobs.use(s, ModelJob.Chat, lists)?.model?.isEmpty() == true && lists[sv.id]?.unlisted == false
+            Notice(C.amberBg, C.amber, { Text(why, style = T.small, color = C.text) }) { if (here) TextAction("Choose") { choosing = true } else TextAction("Settings", onClick = onModels) }
+            if (choosing) JobPicker(app, ModelJob.Chat, sv, say = { if (it.isNotBlank()) vm.notice.tryEmit(it) }) { choosing = false }
         }
 
         // The keyboard and large text leave no room for it.
