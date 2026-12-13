@@ -126,7 +126,9 @@ nonisolated struct Server: ChatBackend, Sendable {
                 guard let list = await Self.read(data, url) else { return .notAServer }
                 if list.models.isEmpty { return .empty }
                 if service?.openList == true, try await !keyIsGood() { return key.isEmpty ? .needsKey : .refused }
-                return .listed(service != nil ? list : await HomeReader.read(list) { await page($0, $1) })
+                guard let service else { return .listed(await HomeReader.read(list) { await page($0, $1) }) }
+                if let p = service.pictures, let said = await page(p, nil) { return .listed(list.drawing(said)) }
+                return .listed(list)
             default: return .trouble(code)
             }
         } catch {

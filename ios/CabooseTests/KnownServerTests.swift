@@ -36,6 +36,14 @@ struct KnownServerTests {
         #expect(try list("lemonade").models(for: .chat).map(\.id) == ["K2-Horizon-0.9B-GGUF", "Qwen3-0.6B-GGUF", "Qwen3.5-4B-GGUF"])
         #expect(try list("mistral").models(for: .chat).map(\.id) == ["example-chat", "open-mistral-7b"])
     }
+    /// The case is shared with Android.
+    @Test func aModelThatOnlyChangesPicturesDoesNotDraw() throws {
+        let c = try #require(JSON.parse(served("openrouter/pictures.json"))), rows = try #require(c["list"]), pictures = try #require(c["pictures"])
+        let l = try #require(ModelList.parse(Data(rows.encoded.utf8), url: "http://x"))
+        #expect(l.models(for: .images).map(\.id).first == "krea/k3-edit", "the list alone does not say it")
+        #expect(l.drawing(pictures.encoded).models(for: .images).map(\.id) == c["draw"]?.items?.compactMap(\.text))
+        #expect(l.drawing("<html>") == l)
+    }
     /// The list of Mammouth gives names and prices only, and its first name draws.
     @Test func aNameDecidesOnlyWhereTheListSaysNothing() throws {
         let l = try list("mammouth"), chat = l.models(for: .chat).map(\.id)

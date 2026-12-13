@@ -46,6 +46,15 @@ nonisolated struct ModelList: Codable, Equatable {
     /// What a Roundhouse has for short jobs on the side, such as a summary. Nil when the list declares nothing for them: then the chat model does it.
     var helper: String? { ["fast", "background"].first { name in models.contains { $0.id == name && $0.alias && $0.kind == Job.chat.kind } } }
 
+    /// The same list after `pictures`, where a service says how many pictures each model that draws has to be given. One that cannot do without
+    /// only changes pictures, so it is not for the job of drawing.
+    func drawing(_ pictures: String) -> ModelList {
+        let changers = Set((JSON.parse(pictures)?["data"]?.items ?? []).filter { ($0["supported_parameters"]?["input_references"]?.number("min") ?? 0) > 0 }.compactMap { $0["id"]?.text })
+        var l = self
+        for i in l.models.indices where l.models[i].kind == Job.images.kind && changers.contains(l.models[i].id) { l.models[i].kind = ModelRow.other }
+        return l
+    }
+
     /// Nil when the body is no model list, as when a web page answers.
     static func parse(_ body: Data, url: String = "") -> ModelList? {
         guard let o = JSON.parse(String(decoding: body, as: UTF8.self)) else { return nil }
@@ -172,7 +181,8 @@ nonisolated private struct ModelRow {
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"))
     }
 
-    private static let chat = Job.chat.kind, decide = "decision", other = "other"
+    private static let chat = Job.chat.kind, decide = "decision"
+    static let other = "other"
     private static let states = ["loaded": true, "unloaded": false, "not-loaded": false]
     /// The words servers have for a kind of model. One with several is for chat when chat is among them.
     private static let kinds: [String: String] = {

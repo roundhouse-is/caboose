@@ -127,7 +127,7 @@ struct ServiceTests {
     @Test func anOpenListDoesNotHideABadKey() async throws {
         let ok = try await look("openrouter", Self.list, then: 200)
         guard case .listed = ok.0 else { Issue.record("\(ok.0)"); return }
-        #expect(ok.1 == ["/openrouter/v1/models?output_modalities=all", "/openrouter/v1/key"])
+        #expect(ok.1 == ["/openrouter/v1/models?output_modalities=all", "/openrouter/v1/key", "/openrouter/v1/images/models"])
         #expect(try await [look("openrouter", Self.list, then: 401).0, look("ollama", Self.list, then: 401).0] == [.refused, .refused])
         #expect(try await look("ollama", Self.list, key: "").0 == .needsKey)
         for (id, fault) in [("openrouter", 500), ("ollama", 400)] {
