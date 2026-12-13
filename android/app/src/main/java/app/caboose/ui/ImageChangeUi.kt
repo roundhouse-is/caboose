@@ -33,14 +33,18 @@ private fun ChangeChip(s: Source, onDrop: () -> Unit) {
     }
 }
 
-/** Where a changed image came from, as a link to it, and the way out when the words may not have been a change. */
+/** Where a changed image came from, as a link to it, what the server could not do with a photo and where to change that, and the way out when the words may not have been a change. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MadeLine(m: Message, canDraw: Boolean, onSource: (Long) -> Unit, onNew: () -> Unit) {
+fun MadeLine(m: Message, canDraw: Boolean, onSource: (Long) -> Unit, onModels: () -> Unit, onNew: () -> Unit) {
     val made = remember(m.made) { ImageChange.decode(m.made) }
-    val label = ImageChange.label(made) ?: return
+    val label = ImageChange.label(made)
+    val note = ImageChange.note(made)
+    if (label == null && note == null) return
+    note?.let { Text(it, style = T.small, color = C.text2) }
     FlowRow(verticalArrangement = Arrangement.Center) {
-        TextAction(label, C.text2) { onSource(made!!.from) }
+        label?.let { TextAction(it, C.text2) { onSource(made!!.from) } }
+        if (note != null) TextAction("Use another server", onClick = onModels)
         if (made!!.unsure && canDraw) TextAction("New picture", onClick = onNew)
     }
 }

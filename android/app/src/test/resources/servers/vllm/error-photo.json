@@ -1,0 +1,15 @@
+{
+  "source": "https://github.com/vllm-project/vllm/blob/main/rust/src/chat/src/multimodal.rs (text) and vllm/entrypoints/serve/engine/protocol.py (ErrorResponse)",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 400,
+  "body": {
+    "error": {
+      "message": "At most 0 image(s) may be provided in one prompt.",
+      "type": "BadRequestError",
+      "param": null,
+      "code": 400
+    }
+  },
+  "message": "This model could not read the photo."
+}

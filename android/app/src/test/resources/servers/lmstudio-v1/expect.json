@@ -1,0 +1,5 @@
+{"source": "https://lmstudio.ai/docs/developer/rest/list", "origin": "from documentation", "read": "2026-12-12", "note": "Trimmed. Caboose does not ask for this list yet.", "state": "Full", "models": [
+  {"id": "google/gemma-4-26b-a4b", "kind": "text", "photos": true, "tools": true, "ctx": 4096, "loaded": true},
+  {"id": "deepseek-r1", "kind": "text", "photos": false, "tools": true, "ctx": 0, "loaded": false},
+  {"id": "text-embedding-nomic-embed-text-v1.5-embedding", "kind": "embedding", "photos": null, "tools": null, "ctx": 0, "loaded": false}
+]}

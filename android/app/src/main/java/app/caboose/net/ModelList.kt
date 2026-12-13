@@ -1,0 +1,165 @@
+package app.caboose.net
+
+import app.caboose.agent.ListState
+import app.caboose.agent.SavedList
+import app.caboose.data.ModelJob
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+@Serializable
+data class RhModel(
+    val id: String, val modality: String, val name: String, val alias: Boolean,
+    /** Usable prompt window in tokens, 0 when the server does not say. */
+    val ctx: Int = 0,
+    /** Whether it can call tools, null when the list does not say. */
+    val tools: Boolean? = null,
+    /** Whether it can read images, null when the list does not say. */
+    val vision: Boolean? = null,
+    val local: Boolean? = null,
+    val reasoning: Boolean = false,
+    /** An alias that fans out to a pool of models; its caps are the gateway's promise, not a fact about one model. */
+    val pool: Boolean = false,
+    /** The gateway flags it as a decision model (System One wire), not a chat model. */
+    val decision: Boolean = false,
+    /** An image model that takes a seed, so several takes of one prompt are sure to differ. */
+    val seed: Boolean = false,
+    /** False when the first message has to wait until the server has loaded it, null when the list does not say. */
+    val loaded: Boolean? = null,
+    /** The voices of a speech model, when the list names them. */
+    val voices: List<String> = emptyList(),
+)
+
+/** Parses a `/v1/models` body. Pure, so the payload shape can be pinned by a fixture. */
+fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw RhException("That is not a model list.")
+
+/** The same, with how much the list says. Null when the body is no model list, as when a web page answers. */
+fun parseList(body: String): SavedList? {
+    val o = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+    // llama.cpp sends both, and `data` says more there.
+    val data = (o?.get("data") ?: o?.get("models")) as? JsonArray ?: return null
+    val rows = data.mapNotNull { it as? JsonObject }.map(::ModelRow)
+    val models = rows.mapNotNull { it.model() }
+    if (models.isEmpty() && data.isNotEmpty()) return null
+    return SavedList(models, if (models.isNotEmpty() && rows.none { it.kind != null }) ListState.Names else ListState.Full,
+        roundhouse = rows.isEmpty() || rows.any { it.roundhouse })
+}
+
+/**
+ * One entry of a model list. Every server describes its models in fields of its own, and this is the only place that knows them:
+ * where a fact can stand, in order of trust. What no field says stays null. Names are never read for a fact.
+ */
+private class ModelRow(private val o: JsonObject) {
+    private val rhx = o.obj("roundhouse")
+    private val arch = o.obj("architecture")
+    private val params = o.texts("supported_parameters")
+    /** OpenRouter, Poe, Hugging Face and llama.cpp keep these in `architecture`, LocalAI in the row. */
+    private val reads = arch?.texts("input_modalities") ?: o.texts("input_modalities")
+    private val writes = arch?.texts("output_modalities") ?: o.texts("output_modalities")
+    /** Mistral and LM Studio: a name and whether it holds. */
+    private val flags = o.obj("capabilities")
+    /** Ollama, LocalAI and Lemonade: the abilities it has. Where they say that it chats, they also say whether it reads photos. */
+    private val words = o.texts("capabilities") ?: o.texts("labels")
+    private val complete = words?.any { KINDS[it] == CHAT } == true
+    /** Hugging Face: the same model at several companies. */
+    private val hosts = (o["providers"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+
+    val roundhouse get() = rhx != null || o.text("owned_by").orEmpty().startsWith("roundhouse")
+
+    /** What the row says the model is for. */
+    val kind: String? by lazy {
+        val said = listOfNotNull(o.text("type")) + words.orEmpty() + flags?.keys.orEmpty().filter { flags?.bool(it) == true }
+        val found = kindIn(said) ?: writes?.let { kindIn(it) ?: OTHER }
+            // It says whether the model chats, and that was not a yes.
+            ?: OTHER.takeIf { flags?.keys.orEmpty().any { KINDS[it] == CHAT } }
+        o.text("modality") ?: found?.let { if (reachable(it)) it else OTHER }
+    }
+    private fun kindIn(said: List<String>) = said.mapNotNull { KINDS[it] }.let { k -> CHAT.takeIf { it in k } ?: DECIDE.takeIf { it in k } ?: k.firstOrNull() }
+
+    /** Poe and OpenRouter name the paths that serve a model. One that is only served in batches cannot do a job here. */
+    private val paths = o.texts("supported_endpoints") ?: o.texts("endpoints")
+    private fun reachable(kind: String): Boolean {
+        val job = ModelJob.entries.firstOrNull { it.kind == kind } ?: return true
+        return paths == null || paths.any { it.endsWith(job.path) || it.endsWith(Service.OpenRouter.paths[job.key] ?: job.path) } || job == ModelJob.Chat && paths.isEmpty()
+    }
+
+    private val decision get() = if (rhx != null) rhx.obj("caps")?.bool("decision") == true else kind == DECIDE
+
+    private val tools: Boolean? get() = when {
+        // A Roundhouse alias that lists only encoding_format says nothing about tools.
+        params != null && params.any { it != "encoding_format" } -> "tools" in params
+        !o.texts("supported_features").isNullOrEmpty() -> "tools" in o.texts("supported_features")!!
+        hosts.isNotEmpty() -> hosts.map { it.bool("supports_tools") }.distinct().singleOrNull()
+        flags?.bool("function_calling") != null -> flags.bool("function_calling")
+        // LM Studio hands tools to the other models as well, so only the yes counts.
+        flags?.bool("trained_for_tool_use") == true -> true
+        words != null && ("tools" in words || "tool-calling" in words) -> true
+        // Lemonade calls its tool label informational, so one that is missing is no answer.
+        complete && o["labels"] == null -> false
+        else -> null
+    }
+
+    private val vision: Boolean? get() = when {
+        reads != null -> "image" in reads
+        // It names what each model reads, so one without has none.
+        rhx != null -> false
+        flags?.bool("vision") != null -> flags.bool("vision")
+        o.text("type") == "vlm" -> true
+        complete -> "vision" in words.orEmpty()
+        else -> null
+    }
+
+    private val instances = (o["loaded_instances"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+    private val loaded: Boolean? get() = (o.obj("status")?.text("value") ?: o.text("state"))?.let { LOADED[it] } ?: instances?.isNotEmpty() ?: o.bool("loaded")
+
+    /** The window in use comes before the largest the model could have. A server that loads models on demand may pick a smaller one, so there the largest says nothing. */
+    private val ctx: Int get() = sequenceOf(
+        // A pool alias reports its largest member; what every member can take is context_min.
+        rhx?.int("context_min"), instances?.firstOrNull()?.obj("config")?.int("context_length"),
+        // Lemonade repeats the largest here until the model is loaded.
+        o.int("context_length").takeIf { it != o.int("max_context_window") }, o.int("context_window"), o.int("max_model_len"), o.int("context_size"), o.obj("meta")?.int("n_ctx"),
+        hosts.mapNotNull { it.int("context_length") }.minOrNull(), o.int("max_context_length").takeIf { loaded == null },
+    ).firstOrNull { it != null && it > 0 } ?: 0
+
+    fun model(): RhModel? {
+        val id = IDS.firstNotNullOfOrNull { o.text(it) } ?: return null
+        return RhModel(
+            id = id,
+            // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
+            modality = o.text("modality") ?: if (decision) DECIDE else kind ?: CHAT,
+            name = o.text("name") ?: o.text("display_name") ?: id,
+            alias = o.text("owned_by") == "roundhouse-alias",
+            ctx = ctx, tools = tools, vision = vision, loaded = loaded, decision = decision,
+            pool = rhx?.obj("target")?.text("kind") == "pool",
+            local = rhx?.text("runs")?.let { it == "local" },
+            reasoning = o["reasoning"] != null,
+            seed = params?.contains("seed") == true,
+            voices = o.texts("supported_voices").orEmpty(),
+        )
+    }
+
+    private companion object {
+        val CHAT = ModelJob.Chat.kind
+        val DECIDE = ModelJob.Decisions.kind
+        const val OTHER = "other"
+        val IDS = listOf("id", "key", "slug", "model")
+        val LOADED = mapOf("loaded" to true, "unloaded" to false, "not-loaded" to false)
+        /** The words servers have for a kind of model. One with several is for chat when chat is among them. */
+        val KINDS = buildMap {
+            fun all(kind: String, vararg said: String) = said.forEach { put(it, kind) }
+            all(CHAT, "text", "chat", "completion", "completion_chat", "llm", "vlm")
+            all(ModelJob.Images.kind, "image")
+            all(ModelJob.Stt.kind, "transcription", "transcript", "audio_transcription")
+            all(ModelJob.Tts.kind, "speech", "tts", "audio_speech")
+            all(DECIDE, "decision", "decisions", "systemone")
+            all("embedding", "embedding", "embeddings")
+            all("rerank", "rerank", "reranking")
+            all("safety", "moderation", "classification")
+        }
+    }
+}
+
+private fun JsonObject.obj(k: String) = this[k] as? JsonObject
+private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
+private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
+private fun JsonObject.texts(k: String) = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

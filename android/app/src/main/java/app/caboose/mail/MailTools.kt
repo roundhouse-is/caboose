@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
 /**
  * The six mail tools. Their text is fixed: nothing here changes between turns, and they join or leave the
  * tool block only when an account is connected or removed, or a switch for them is changed in settings.
- * Every tool asks by default; the user may allow one for good or turn on auto mode.
+ * The ones that only read run by themselves, because connecting the mailbox is the consent to read it. The rest ask by default.
  */
 object MailTools {
     const val GROUP = "Email"
@@ -27,6 +27,10 @@ object MailTools {
 
     private fun s(d: String) = "string" to d
 
+    // Fixed words on purpose: the addresses are learned from results, so adding an account does not change the tool block.
+    private const val WHICH = "Only this mail account: its address or a part of it. Leave out for all accounts"
+    private const val FROM = "Address of the mail account to write from. Needed with several accounts, unless this is a reply"
+
     private suspend fun <T> io(block: suspend () -> T): T = try { withContext(Dispatchers.IO) { block() } } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
 
     /** One rule for offering a mail tool to a run: the model must be able to call tools, and a run with nobody to ask gets no tool that writes. */
@@ -39,24 +43,26 @@ object MailTools {
         ToolDef("email_search", "email.search", "Search the user's mailbox. Returns up to 10 messages: id, sender, subject, date and a short snippet." + UNTRUSTED,
             schema(emptyList(), "from" to s("Sender contains"), "to" to s("Recipient contains"), "subject" to s("Subject words"), "text" to s("Words anywhere in the message"),
                 "after" to s("From this date, like 2026-12-01"), "before" to s("Before this date"), "unread" to ("boolean" to "Only unread"), "has_attachment" to ("boolean" to "Only with an attachment"),
-                "all" to ("boolean" to "Search all mail, not only the inbox"), "limit" to ("number" to "How many, at most 10")),
-            "read", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).search(a) } },
+                "all" to ("boolean" to "Search all mail, not only the inbox"), "limit" to ("number" to "How many, at most 10"), "account" to s(WHICH)),
+            "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).search(a) } },
         ToolDef("email_read", "email.read", "Read one message by id from email.search: capped plain text, the links it holds by host and the attachment names." + UNTRUSTED,
-            schema(listOf("id"), "id" to s("Message id from email.search")), "read", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).read(a) } },
+            schema(listOf("id"), "id" to s("Message id from email.search")), "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).read(a) } },
         ToolDef("email_verification_code", "email.verification_code", "Find a one-time code or sign-in link in recent mail. Returns only where it came from and a reference, never the code. To use it, pass \"mailref:\" plus the reference as the text of browser_type or the url of browser_open.",
-            schema(emptyList(), "sender_hint" to s("Part of the sender's domain, like the site name"), "within_s" to ("number" to "How recent, in seconds, at most 600"), "wait_s" to ("number" to "Wait for it to arrive, at most 60 seconds")),
-            "read", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).code(a) } },
+            schema(emptyList(), "sender_hint" to s("Part of the sender's domain, like the site name"), "within_s" to ("number" to "How recent, in seconds, at most 600"), "wait_s" to ("number" to "Wait for it to arrive, at most 60 seconds"), "account" to s(WHICH)),
+            "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).code(a) } },
         ToolDef("email_draft", "email.draft", "Prepare an email for the user to review. mode app opens their mail app on the draft. mode drafts saves it to the Drafts folder. It does not send.",
-            schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "mode" to s("app or drafts")),
+            schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "mode" to s("app or drafts"),
+                "reply_to_id" to s("Message id from email.search when this is a reply"), "account" to s(FROM)),
             "phone", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).draft(a) } },
         ToolDef("email_send", "email.send", "Send a plain text email from the user's account. The user is shown the whole message first. Up to 5 recipients, no attachments.",
-            schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "reply_to_id" to s("Message id from email.search when this is a reply")),
+            schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "reply_to_id" to s("Message id from email.search when this is a reply. It goes out from the account that got the message"), "account" to s(FROM)),
             "remote", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).send(a) } },
         ToolDef("email_watch", "email.watch", "Add, list or remove a rule that tells the user when matching mail arrives, or a reminder when nobody has replied. A rule never sends mail.",
             buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("action", buildJsonObject { put("type", "string"); put("description", "add, list or remove") })
+                    put("account", buildJsonObject { put("type", "string"); put("description", WHICH) })
                     put("rule", buildJsonObject {
                         put("type", "object")
                         put("description", "For add: label, from, domain, subject_words (list), has_attachment, text_condition in plain words. For a reply reminder: remind_message_id (an id from email.search, or the message_id email.send returned), person, days. For remove: id.")
@@ -67,28 +73,44 @@ object MailTools {
             }, "local", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).watch(a) } },
     )
 
-    /** The tools an account with these switches carries. The order is the registry order, so the block is the same every time. */
-    fun offered(p: MailPrefs): List<ToolDef> = all.filter { t ->
+    /** The tools that accounts with these switches carry: one account that allows a tool is enough. The order is the registry order, so the block is the same every time. */
+    fun offered(accounts: List<MailPrefs>): List<ToolDef> = all.filter { t ->
         when (t.name) {
-            "email_send" -> p.send
-            "email_watch" -> p.watch
-            else -> p.read
+            "email_send" -> accounts.any { it.send }
+            "email_watch" -> accounts.any { it.watch }
+            else -> accounts.any { it.read }
         }
     }
 }
 
 /** What the gate shows for the mail tools. The app draws it from the real call, so a sender name cannot style or fake it. */
 object MailGate {
-    fun summary(label: String, a: JsonObject, from: String): String {
+    /**
+     * Settles the account of a draft or a send before anybody is asked, so that the From the user reads is the one that is used.
+     * Throws [MailToolException] when the call does not say which. Every other call is returned as it is.
+     */
+    fun pin(name: String, a: JsonObject, accounts: () -> List<Linked>): JsonObject =
+        if (name != "email_send" && name != "email_draft") a else JsonObject(a + ("account" to JsonPrimitive(MailRoute.sender(a, accounts(), send = name == "email_send").address)))
+
+    /** [a] is a pinned call, so its account is the sender. [others]: there is another account it could have been. */
+    fun summary(label: String, a: JsonObject, others: Boolean = false): String {
         fun s(k: String) = a[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val from = MailText.header(s("account"))
         return when (label) {
             "email.send" -> "Send this email?\nFrom: $from\nTo: ${MailText.header(s("to"))}\nSubject: ${MailText.header(s("subject"))}\n\n${MailText.clean(s("body")).take(MailBuilder.MAX_BODY)}"
-            "email.draft" -> "Draft an email to ${MailText.header(s("to"))}, subject: ${MailText.header(s("subject"))}. It is not sent."
-            "email.watch" -> "Mail rule: ${s("action")}"
+            "email.draft" -> "Draft an email to ${MailText.header(s("to"))}, subject: ${MailText.header(s("subject"))}. It is not sent.\nFrom: $from" +
+                if (others && s("mode") != "drafts") "\nYour mail app picks the sender, so check it there." else ""
+            "email.watch" -> {
+                // Read the way MailOps.watch reads it, so that the card and the call mean the same mailboxes.
+                val rule = a["rule"] as? JsonObject
+                fun r(k: String) = (rule?.get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val where = from.ifBlank { MailText.header(r("account")) }.ifBlank { if (r("remind_message_id").isBlank()) "all mail accounts" else "the one with that message" }
+                "Mail rule: ${s("action")}" + if (others) "\nIn: $where" else ""
+            }
             else -> label
         }
     }
 
-    /** True when auto mode may not grant this call: a send to an address that appeared only in mail text. */
+    /** True when auto mode may not grant this call: a send to an address that appeared only in mail text. [enabled] is the switch of the account that sends. */
     fun forced(name: String, a: JsonObject, enabled: Boolean): Boolean = name == "email_send" && MailTaint.forcesGate(MailTools.recipients(a), enabled)
 }

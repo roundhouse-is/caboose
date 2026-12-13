@@ -1,0 +1,4 @@
+{"source": "https://github.com/mudler/LocalAI/blob/master/core/schema/openai.go (ModelCapabilities) and core/http/endpoints/openai/list_capabilities_test.go", "origin": "from documentation", "read": "2026-12-12", "note": "Caboose does not ask for this list yet.", "state": "Full", "models": [
+  {"id": "vlm", "kind": "text", "photos": true, "tools": false, "ctx": 4096, "loaded": true},
+  {"id": "parakeet", "kind": "audio", "photos": false, "tools": null, "ctx": 0, "loaded": null}
+]}

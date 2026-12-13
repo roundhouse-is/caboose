@@ -58,10 +58,8 @@ object MailOAuth {
      */
     const val GOOGLE_CLIENT = ""
     const val MS_CLIENT = "ee3b6c4f-d821-41f8-8e34-1bc81ae32870"
-    fun clientId(p: OAuthProvider, s: MailPrefs): String = when (p) {
-        OAuthProvider.Google -> s.googleClientId.ifBlank { GOOGLE_CLIENT }
-        OAuthProvider.Microsoft -> s.microsoftClientId.ifBlank { MS_CLIENT }
-    }
+    fun clientId(p: OAuthProvider, own: String): String = own.ifBlank { if (p == OAuthProvider.Google) GOOGLE_CLIENT else MS_CLIENT }
+    fun clientId(p: OAuthProvider, s: MailPrefs): String = clientId(p, if (p == OAuthProvider.Google) s.googleClientId else s.microsoftClientId)
     fun redirect(p: OAuthProvider) = if (p == OAuthProvider.Microsoft) REDIRECT_MS else REDIRECT
     const val GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     const val GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
@@ -186,7 +184,9 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
     fun clientFor(p: OAuthProvider): OAuthClient = core.store.value.let { OAuthClient(p, MailOAuth.clientId(p, it), it.microsoftTenant) }
 
     /** Blocking. Throws [MailException]: [Fault.SignInAgain] when the sign-in is over, [Fault.Offline] for a transient failure. */
-    @Synchronized fun fresh(): MailAccount {
+    fun fresh(): MailAccount = synchronized(core) { renewed() }
+
+    private fun renewed(): MailAccount {
         val a = core.auth.get() ?: throw MailException(Fault.PasswordRefused, "Mail is not connected.")
         if (a.kind != AccountKind.imap_oauth) return a
         val p = OAuthProvider.of(a.oauth) ?: throw signInAgain(OAuthProvider.Google, "This account has no sign-in to renew.")
@@ -198,7 +198,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
         }
         val client = clientFor(p)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
-            is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { core.auth.put(it) }
+            is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.PasswordRefused, "Mail is not connected.") }
             TokenOutcome.SignInAgain -> throw signInAgain(p, MailOAuth.explain(p))
             is TokenOutcome.Config -> throw signInAgain(p, o.line)
             is TokenOutcome.Transient -> throw MailException(Fault.Offline, o.line)

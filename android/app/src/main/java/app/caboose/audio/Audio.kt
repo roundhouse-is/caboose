@@ -63,7 +63,8 @@ class Speaker {
     val level = MutableStateFlow(0f)
     @Volatile private var track: AudioTrack? = null
 
-    suspend fun play(pcm: ByteArray, rate: Int) = withContext(Dispatchers.IO) {
+    /** [speed] changes how fast it is, not how high it sounds. */
+    suspend fun play(pcm: ByteArray, rate: Int, speed: Float = 1f) = withContext(Dispatchers.IO) {
         val t = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -71,6 +72,8 @@ class Speaker {
             .setTransferMode(AudioTrack.MODE_STREAM).build()
         track = t
         try {
+            // Some phones refuse a speed they cannot play. Normal speed is better than silence.
+            if (speed != 1f) runCatching { t.playbackParams = android.media.PlaybackParams().setSpeed(speed).setPitch(1f) }
             t.play()
             var off = 0
             val chunk = rate / 20 * 2

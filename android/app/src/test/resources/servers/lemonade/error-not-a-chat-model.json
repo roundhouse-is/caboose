@@ -1,0 +1,16 @@
+{
+ "source": "https://github.com/lemonade-sdk/lemonade",
+ "recorded_from": "Lemonade Server 2026.50.10 in its container, llama.cpp b12973 on Vulkan",
+ "origin": "recorded",
+ "read": "2026-12-12",
+ "note": "Chat with an embedding model. It loads that model first, then refuses.",
+ "status": 400,
+ "in_stream": false,
+ "message": "This model does not support chat completion. Only LLM models support this endpoint.",
+ "body": {
+  "error": {
+   "message": "This model does not support chat completion. Only LLM models support this endpoint.",
+   "type": "invalid_request_error"
+  }
+ }
+}

@@ -11,6 +11,7 @@ import app.caboose.data.Settings
 import app.caboose.net.Checked
 import app.caboose.net.Rh
 import app.caboose.net.Unreachable
+import app.caboose.net.Voices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -48,15 +49,18 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
 
     /** Checks each server with a job when it gets one, and again when its address or key changes. */
     fun start() = scope.launch {
-        var seen = emptyMap<String, ModelServer>(); var spoke = ""
-        prefs.flow.map { s -> s.inUse to s.of(ModelJob.Tts).id }.distinctUntilChanged().collect { (now, speaks) ->
+        launch { keepVoice() }
+        var seen = emptyMap<String, ModelServer>()
+        prefs.flow.map { it.inUse }.distinctUntilChanged().collect { now ->
             val due = now.filter { !it.sameLogin(seen[it.id]) }
             due.forEach { check(it.id, quiet = GatewayLink.of(it.id) == Link.Ok) }
             seen = now.associateBy { it.id }
-            // Speech moved to a server that is known already: its check is not due, but its voices are.
-            if (speaks != spoke && due.none { it.id == speaks } && GatewayLink.of(speaks) == Link.Ok) launch { voice() }
-            spoke = speaks
         }
+    }
+
+    /** Speech moved to another model or to a server that is known already, or a backup brought a voice from another one: none of these makes a check due. */
+    private suspend fun keepVoice() = prefs.flow.map { s -> Triple(s.of(ModelJob.Tts), s.pick(ModelJob.Tts).model, s.ttsVoice) }.distinctUntilChanged { a, b -> a.first.id == b.first.id && a.second == b.second && a.third == b.third }.collect { (sv, model, _) ->
+        if (GatewayLink.of(sv.id) == Link.Ok) Voices.settle(prefs, Voices.known(sv, model).ifEmpty { null })
     }
 
     /** [again] also restarts a check that is running, for when its connection may be gone. */
@@ -113,15 +117,8 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Server error ${found.code}" else "${sv.name} error ${found.code}")
             Checked.NotAServer, Checked.NoAnswer, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
         }
-        if (GatewayLink.of(sv.id) == Link.Ok && s.of(ModelJob.Tts).id == sv.id) voice()
+        if (GatewayLink.of(sv.id) == Link.Ok && s.of(ModelJob.Tts).id == sv.id) Voices.settle(prefs)
     }
 
     private fun cannot(s: Settings, sv: ModelServer) = "Cannot reach ${s.label(sv).ifBlank { "the server" }}."
-
-    /** A saved voice the server does not have would fail every read-aloud and Live turn. Fall back to its first one. */
-    private suspend fun voice() {
-        val sv = prefs.value.of(ModelJob.Tts)
-        val v = Rh(sv).voices().ifEmpty { return }
-        prefs.update { if (it.ttsVoice !in v && sv.sameLogin(it.of(ModelJob.Tts))) it.copy(ttsVoice = v.first()) else it }
-    }
 }

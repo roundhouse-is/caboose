@@ -1,0 +1,13 @@
+{"source": "https://openrouter.ai/api/v1/models?output_modalities=all", "origin": "recorded", "read": "2026-12-12", "note": "Trimmed. The list without output_modalities=all holds only the rows that write text.", "state": "Full", "models": [
+  {"id": "openai/gpt-6.3-astra", "kind": "text", "photos": true, "tools": true, "ctx": 1050000, "loaded": null},
+  {"id": "ricursiveai/ripple-65b-preview", "kind": "text", "photos": false, "tools": false, "ctx": 131072, "loaded": null},
+  {"id": "openai/gpt-6.3-astra:batch", "kind": "other", "photos": true, "tools": true, "ctx": 1050000, "loaded": null},
+  {"id": "google/gemini-nano-banana-3", "kind": "text", "photos": true, "tools": true, "ctx": 131072, "loaded": null},
+  {"id": "recraft/recraft-v2", "kind": "image_generation", "photos": false, "tools": null, "ctx": 65536, "loaded": null},
+  {"id": "qwen/qwen-audio-3.1-tts-next", "kind": "speech", "photos": false, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "cohere/transcribe-2-nano", "kind": "audio", "photos": false, "tools": null, "ctx": 0, "loaded": null},
+  {"id": "cohere/embed-multilingual-v3.0", "kind": "embedding", "photos": false, "tools": null, "ctx": 512, "loaded": null},
+  {"id": "amazon/rerank-v1", "kind": "rerank", "photos": false, "tools": null, "ctx": 512, "loaded": null},
+  {"id": "cloudflare/clef-2", "kind": "other", "photos": true, "tools": null, "ctx": 65536, "loaded": null},
+  {"id": "black-forest-labs/flux-3-1-video", "kind": "other", "photos": true, "tools": null, "ctx": 0, "loaded": null}
+]}

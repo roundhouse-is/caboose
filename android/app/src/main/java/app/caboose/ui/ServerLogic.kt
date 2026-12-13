@@ -11,6 +11,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
+import app.caboose.net.Service
 
 /** The words and rules of the server screens, apart from how they are drawn. */
 object ServerLogic {
@@ -59,6 +60,7 @@ object ServerLogic {
         val jobs = jobsOf(s, sv.id, lists); val list = lists[sv.id]
         val why = if (s.servers.size > 1 && jobs.isNotEmpty()) " " + needs(jobs) else ""
         return when {
+            (sv.needsKey || link?.link == Link.Refused) && sv.service == Service.OpenRouter -> LampTone.Red to "Signed out.$why"
             sv.needsKey -> LampTone.Red to "Needs its key.$why"
             link == null || link.link == Link.Unknown -> LampTone.Grey to if (jobs.isEmpty()) "Not used" else "Not checked"
             link.link == Link.Checking -> LampTone.Amber to "Checking"
@@ -80,13 +82,12 @@ object ServerLogic {
 
     /** The models a server offers for a job: from its list, or every name when the list does not say what they do. Typed ones come last. */
     fun options(sv: ModelServer, list: SavedList?, job: ModelJob): List<String> {
+        if (!sv.does(job)) return sv.typedFor(job)
         val listed = when { list == null -> emptyList(); list.state == ListState.Names && job != ModelJob.Decisions -> list.models.map { it.id }; else -> list.forJob(job).map { it.id } }
         return (listed + sv.typedFor(job)).distinct()
     }
-    /** A name can be typed where the server does not say what it has. */
-    fun mayType(list: SavedList?) = list != null && list.state != ListState.Full
     /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out. */
-    fun can(sv: ModelServer, list: SavedList?, job: ModelJob) = list == null || mayType(list) || options(sv, list, job).isNotEmpty()
+    fun can(sv: ModelServer, list: SavedList?, job: ModelJob) = sv.does(job) && (list == null || list.open(job)) || options(sv, list, job).isNotEmpty()
 
     /** Whether Settings shows a row for [job]. */
     fun shown(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Boolean = when (job) {
@@ -118,7 +119,7 @@ object ServerLogic {
         val there = options(sv, list, job)
         return when {
             now.isNotEmpty() && now in there -> now
-            job == ModelJob.Chat -> if (job.usual in there) "" else there.singleOrNull()
+            job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there) "" else there.singleOrNull()
             list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""
             else -> there.singleOrNull()
         }

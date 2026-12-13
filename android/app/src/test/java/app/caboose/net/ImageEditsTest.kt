@@ -2,6 +2,7 @@ package app.caboose.net
 
 import app.caboose.data.ModelServer
 import kotlinx.coroutines.runBlocking
+import app.caboose.MockWebServer
 import okhttp3.mockwebserver.*
 import org.junit.After
 import org.junit.Assert.*

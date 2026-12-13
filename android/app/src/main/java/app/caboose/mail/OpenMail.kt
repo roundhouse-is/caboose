@@ -24,8 +24,8 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-/** What a mail notification is about. [uid] counts only when the mail has no Message-ID. */
-data class MailRef(val messageId: String, val uid: Long = 0)
+/** What a mail notification is about. [uid] counts only when the mail has no Message-ID. [account] is the mailbox it came to. */
+data class MailRef(val messageId: String, val uid: Long = 0, val account: String = MailKeys.FIRST)
 
 object OpenMail {
     /** The message, wherever it was filed since. Null when the server no longer has it. */
@@ -36,7 +36,7 @@ object OpenMail {
     }
 
     fun pending(ctx: Context, code: Int, r: MailRef): PendingIntent = PendingIntent.getActivity(ctx, code,
-        Intent(ctx, MailActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(X_MESSAGE, r.messageId).putExtra(X_UID, r.uid),
+        Intent(ctx, MailActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(X_MESSAGE, r.messageId).putExtra(X_UID, r.uid).putExtra(MailNotif.X_ACCOUNT, r.account),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     const val X_MESSAGE = "message"
@@ -48,7 +48,7 @@ class MailActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val ref = MailRef(intent.getStringExtra(OpenMail.X_MESSAGE).orEmpty(), intent.getLongExtra(OpenMail.X_UID, 0))
+        val ref = MailRef(intent.getStringExtra(OpenMail.X_MESSAGE).orEmpty(), intent.getLongExtra(OpenMail.X_UID, 0), intent.getStringExtra(MailNotif.X_ACCOUNT) ?: MailKeys.FIRST)
         setContent {
             val s by Prefs.get(this).flow.collectAsStateWithLifecycle()
             CabooseTheme(s.theme) { MailScreen(ref) { finish() } }
@@ -59,11 +59,13 @@ class MailActivity : ComponentActivity() {
 @Composable
 private fun MailScreen(ref: MailRef, onBack: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val core = remember { MailHub.accounts(ctx).get(ref.account) }
+    val box = remember { MailHub.accounts(ctx).nameOf(ref.account) }
     var tries by remember { mutableIntStateOf(0) }
     var mail by remember { mutableStateOf<Result<Full?>?>(null) }
     LaunchedEffect(tries) {
         mail = null
-        mail = withContext(Dispatchers.IO) { runCatching { OpenMail.find(MailHub.backend(ctx), ref) } }
+        mail = withContext(Dispatchers.IO) { runCatching { OpenMail.find(MailHub.backend(core ?: throw MailException(Fault.Other, "The account of this mail is no longer on this phone.")), ref) } }
     }
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Mail", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
@@ -73,7 +75,7 @@ private fun MailScreen(ref: MailRef, onBack: () -> Unit) {
                 r == null -> Text("Reading the mail.", style = T.body, color = C.text2)
                 f != null -> SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(MailText.clean(f.header.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
-                    Text(listOf(f.header.fromName, f.header.from).filter { it.isNotBlank() }.distinct().joinToString(", ") + "\n" + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.header.dateMs)), style = T.small, color = C.text2)
+                    Text(listOf(f.header.fromName, f.header.from).filter { it.isNotBlank() }.distinct().joinToString(", ") + "\n" + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.header.dateMs)) + box?.let { "\nIn $it" }.orEmpty(), style = T.small, color = C.text2)
                     Rule()
                     Text(MailText.clean(f.parsed.text).ifBlank { "This mail has no text." }, style = T.body, color = C.text)
                 } }

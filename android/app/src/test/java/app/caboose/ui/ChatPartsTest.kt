@@ -53,6 +53,8 @@ class ChatPartsTest {
         }
         assertEquals(listOf("It has around 1.6 million people.", "That is a lot."), speak("It has around 1", ".", "6 million people", ".", " That is", " a lot."))
         assertEquals(listOf("**Yes.**", "Go"), speak("**Yes", ".", "**", " Go"))
+        assertEquals(listOf("1. Pack the bag.", "2. Go."), speak("1", ". ", "Pack the bag.", "\n2. ", "Go."))
+        assertEquals(listOf("\u4ECA\u5929\u3002", "\u597D"), speak("\u4ECA\u5929\u3002\u597D"))
         assertTrue(speak("word ".repeat(100)).size > 1)
         assertEquals(emptyList<String>(), speak(" "))
     }

@@ -58,7 +58,7 @@ class ToolDef(
     val run: suspend (JsonObject, ToolEnv) -> String,
 )
 
-private fun obj(vararg props: Pair<String, String>, required: List<String> = props.map { it.first }): JsonObject = buildJsonObject {
+internal fun obj(vararg props: Pair<String, String>, required: List<String> = props.map { it.first }): JsonObject = buildJsonObject {
     put("type", "object")
     put("properties", buildJsonObject {
         props.forEach { (k, d) -> put(k, buildJsonObject { put("type", if (k.endsWith("_n")) "number" else "string"); put("description", d) }) }
@@ -156,7 +156,7 @@ object Builtins {
         },
         ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model, or change the last one. The image is shown to the user.",
             obj("prompt" to "A detailed description of the image, or only what to change in the last one"), "remote", "auto", "Built in") { a, env ->
-            val maker = ImageMaker(env.prefs.value)
+            val maker = ImageMaker(env.prefs.value, note = env.progress)
             val d = maker.one(maker.plan(maker.meant(env.db.dao().messagesOnce(env.chat), a.str("prompt")), env.model), env.model)
             val f = env.mediaDir().resolve("img_${System.currentTimeMillis()}.png")
             f.writeBytes(d.bytes)
@@ -221,6 +221,7 @@ object Builtins {
                 "to" to "Last day, written the same way and read to its end. When left out: only the day or week in from",
                 "words" to "Only events with these words in the title, place or notes, such as dentist. Looks a year ahead when to is left out", required = emptyList()),
             "read", "auto", "Phone") { a, env -> app.caboose.calendar.CalendarRead.run(a, env) },
+        *app.caboose.place.PlaceTools.all.toTypedArray(),
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.
         app.caboose.skills.SkillRuntime.def,
         ToolDef("delegate", "delegate", "Run 1 to 3 read-only helpers in parallel on separate tasks. Returns each short answer.",
@@ -271,7 +272,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             }
         }
         if (TempChat.memActive(prefs.value, temporary)) list += MemTools.defs()
-        if (!temporary && app.caboose.mail.MailHub.offered(ctx)) list += app.caboose.mail.MailTools.offered(app.caboose.mail.MailHub.get(ctx).store.value)
+        if (!temporary) list += app.caboose.mail.MailHub.tools(ctx)
         return TempChat.offer(list, temporary)
     }
 

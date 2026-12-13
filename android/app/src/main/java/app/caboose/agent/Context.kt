@@ -88,7 +88,7 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
         val transcript = cut.joinToString("\n") { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }
         val s = prefs.value
         val sb = StringBuilder()
-        Rh(s).chat(Catalog.small(s.chatModel), JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { if (it is ChatEvent.Delta) sb.append(it.text) }
+        Rh(s).chat(Catalog.small(s.chatModel), JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { sb.collect(it) }
         val text = sb.toString().trim()
         if (text.isBlank()) return false
         val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->

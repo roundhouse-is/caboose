@@ -1,13 +1,13 @@
 package app.caboose.mail
 
-/** The few facts about one message that code and link extraction need. [dateMs] is epoch millis. */
-data class CodeMail(val fromDomain: String, val subject: String, val text: String, val dateMs: Long, val links: List<String> = emptyList())
+/** The few facts about one message that code and link extraction need. [dateMs] is epoch millis, [account] the mailbox it is in. */
+data class CodeMail(val fromDomain: String, val subject: String, val text: String, val dateMs: Long, val links: List<String> = emptyList(), val account: String = "")
 
 sealed interface CodeResult {
     data object None : CodeResult
     data object Ambiguous : CodeResult
     /** [value] is a code or a link. It goes to [MailSecrets] and never into a tool result. */
-    data class Found(val kind: String, val value: String, val fromDomain: String, val ageS: Long) : CodeResult
+    data class Found(val kind: String, val value: String, val fromDomain: String, val ageS: Long, val account: String = "") : CodeResult
 }
 
 /** One-time code and magic link extraction. Code only, no model. */
@@ -75,7 +75,7 @@ object Codes {
                 val c = if (kind == "code") ofMail(m) else linkOf(m)
                 if (c.isEmpty()) continue
                 if (c.size > 1) return CodeResult.Ambiguous
-                return CodeResult.Found(kind, c.first(), m.fromDomain, (nowMs - m.dateMs) / 1000)
+                return CodeResult.Found(kind, c.first(), m.fromDomain, (nowMs - m.dateMs) / 1000, m.account)
             }
         }
         return CodeResult.None
@@ -104,14 +104,14 @@ class MailSecretException(message: String) : Exception(message)
  * A reference ends 10 minutes after it was made, at the first take, on [clear], or when the process dies.
  */
 class MailSecrets(private val clock: () -> Long = System::currentTimeMillis) {
-    private class Entry(val value: String, val kind: String, val at: Long)
+    private class Entry(val value: String, val kind: String, val at: Long, val account: String)
     private val map = HashMap<String, Entry>()
     private var next = 0
 
-    @Synchronized fun put(value: String, kind: String): String {
+    @Synchronized fun put(value: String, kind: String, account: String = MailKeys.FIRST): String {
         prune()
         val ref = "c${++next}"
-        map[ref] = Entry(value, kind, clock())
+        map[ref] = Entry(value, kind, clock(), account)
         return ref
     }
 
@@ -123,7 +123,8 @@ class MailSecrets(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     @Synchronized fun kindOf(ref: String): String? = map[ref.trim()]?.kind
-    @Synchronized fun clear() { map.clear() }
+    /** Forgets what came from the mail of one account. */
+    @Synchronized fun clear(account: String) { map.entries.removeAll { it.value.account == account } }
     @Synchronized private fun prune() { val t = clock(); map.entries.removeAll { t - it.value.at > TTL_MS } }
 
     companion object {

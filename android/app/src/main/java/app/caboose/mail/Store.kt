@@ -1,8 +1,8 @@
 package app.caboose.mail
 
-import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -45,7 +45,7 @@ data class MailPrefs(
     val askMailRecipients: Boolean = true,
     /** The cause of the last fault notification, so one cause raises one notification. */
     val faultNotified: String = "",
-    /** The user's own OAuth client for each provider, an id and no secret. Blank means the one built into the app. */
+    /** The OAuth client this account signed in with, an id and no secret. Blank means the one built into the app. A token is renewed only by the client that got it. */
     val googleClientId: String = "",
     val microsoftClientId: String = "",
     /** Blank means `common`. */
@@ -56,18 +56,21 @@ data class MailPrefs(
     val signInNote: String = "",
 )
 
-class MailStore(private val kv: Kv) {
-    constructor(ctx: Context) : this(PrefsKv(ctx, FILE))
+class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
+    private val key = MailKeys.state(id)
+    private var gone = false
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _flow = MutableStateFlow(load())
     val flow: StateFlow<MailPrefs> get() = _flow
     val value: MailPrefs get() = _flow.value
 
-    private fun load() = kv.get(KEY)?.let { runCatching { json.decodeFromString<MailPrefs>(it) }.getOrNull() } ?: MailPrefs()
+    private fun load() = kv.get(key)?.let { runCatching { json.decodeFromString<MailPrefs>(it) }.getOrNull() } ?: MailPrefs()
 
     @Synchronized fun update(f: (MailPrefs) -> MailPrefs) {
+        // A pass that was running when the account was removed still reports here.
+        if (gone) return
         val n = f(_flow.value)
-        kv.put(KEY, json.encodeToString(n)); _flow.value = n
+        kv.put(key, json.encodeToString(n)); _flow.value = n
     }
 
     /** Logs an event. The label is the rule's name or an account label, never sender text or a subject. */
@@ -76,30 +79,35 @@ class MailStore(private val kv: Kv) {
         p.copy(activity = (p.activity + Activity(now, label.take(60), event.take(60))).filter { it.at >= keep }.takeLast(200))
     }
 
-    fun clear() { kv.clear(); _flow.value = MailPrefs() }
+    /** For good: the account this belongs to is removed. */
+    @Synchronized fun clear() { gone = true; kv.remove(key); _flow.value = MailPrefs() }
 
     companion object {
         /** Named in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val FILE = "mail_state"
-        private const val KEY = "prefs"
     }
 }
 
-/** The account and its state, as the rest of the app sees them. */
-class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared) {
-    /** Null when no account was ever added. A record this phone cannot open reads as NeedsSignIn. */
+/** One account and its state, as the rest of the app sees them. */
+class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared, val id: String = MailKeys.FIRST) {
+    /** One pass at a time, so the poller and the open connection do not both read past the same watermark. */
+    val turn = Mutex()
+
+    /** Null when the account is not there any more. A record this phone cannot open reads as NeedsSignIn. */
     fun state(): MailState? {
         if (!auth.present()) return null
-        if (auth.get() == null) return MailState.NeedsSignIn
+        if (auth.who() == null) return MailState.NeedsSignIn
         return MailState.parse(store.value.state)
     }
 
-    fun account(): MailAccount? = if (state()?.hasCredentials == true) auth.get() else null
+    fun ready(): Boolean = state()?.hasCredentials == true
+    fun account(): MailAccount? = if (ready()) auth.get() else null
+    /** Blank when the record cannot be opened. */
+    val address: String get() = auth.who()?.address.orEmpty()
 
-    fun connect(a: MailAccount) {
+    fun connect(a: MailAccount, clients: MailClients = MailClients()) {
         auth.put(a)
-        // The client ids belong to the user, not to the account, so a new account keeps them.
-        store.update { MailPrefs(state = MailState.write(MailState.Connected), googleClientId = it.googleClientId, microsoftClientId = it.microsoftClientId, microsoftTenant = it.microsoftTenant) }
+        store.update { MailPrefs(state = MailState.write(MailState.Connected), googleClientId = clients.google, microsoftClientId = clients.microsoft, microsoftTenant = clients.tenant) }
     }
 
     /** A new password or token for the same account: rules and reminders stay. */
@@ -110,9 +118,9 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
 
     fun setState(s: MailState, now: Long) = store.update { it.copy(state = MailState.write(s), checkedAt = now) }
 
-    /** Removes credentials, rules, reminders and handles. Nothing in the mailbox is touched. */
-    fun remove() {
-        auth.remove(); store.clear(); secrets.clear(); MailTaint.clear(); CodeCards.shared.clear()
+    /** Use [MailAccounts.remove], which also takes the account off the list. */
+    internal fun remove() {
+        auth.remove(); store.clear(); secrets.clear(id); CodeCards.shared.clearOf(id)
     }
 }
 

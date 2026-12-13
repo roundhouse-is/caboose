@@ -107,7 +107,8 @@ fun lastWords(text: String, max: Int): String {
     return "… " + (if (text[text.length - max - 1].isWhitespace()) tail else tail.substringAfter(' ', tail)).trimStart()
 }
 
-private val SentenceEnd = Regex("""[.!?…]+["')\]*_]*\s|\n""")
+// "1." at the start of a line is a list item, not a sentence. A Chinese or Japanese stop has no space after it.
+private val SentenceEnd = Regex("""(?<!^\s{0,8}\d{1,3})[.!?…]+["')\]*_]*\s|[\u3002\uFF01\uFF1F]["')\]*_\u300D\u300F]*|\n""")
 
 /**
  * How much of [text] the voice can take now, or 0 to wait for more. While an answer is still coming in, a full stop at its end says
@@ -115,7 +116,7 @@ private val SentenceEnd = Regex("""[.!?…]+["')\]*_]*\s|\n""")
  */
 internal fun breath(text: CharSequence, done: Boolean): Int =
     SentenceEnd.find(text)?.let { it.range.last + 1 } ?: when {
-        text.length > 220 -> text.lastIndexOf(' ', 220).takeIf { it > 40 } ?: 220
+        text.length > 220 -> text.lastIndexOf(' ', 220).takeIf { it > 40 } ?: if (text[219].isHighSurrogate()) 219 else 220
         done && text.isNotBlank() -> text.length
         else -> 0
     }
@@ -138,6 +139,7 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
         "alarm.set" -> "Alarm handed to the clock app"
         "timer.set" -> "Timer handed to the clock app"
         "message.draft" -> "Text drafted"
+        "maps.open" -> "Maps app opened"
         "phone.open" -> "Opened link"
         else -> app.caboose.agent.ToolNames.plain(label) + ": done"
     }

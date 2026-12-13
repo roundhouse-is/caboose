@@ -1,0 +1,7 @@
+{"models": [
+  {"name": "deepseek-r1:latest", "model": "deepseek-r1:latest", "modified_at": "2025-05-10T08:06:48.639712648-07:00", "size": 4683075271, "details": {"parent_model": "", "format": "gguf"}, "capabilities": ["completion", "tools", "thinking"]},
+  {"name": "llama3.2:latest", "model": "llama3.2:latest", "modified_at": "2025-05-10T08:06:48.639712648-07:00", "size": 4683075271, "details": {"parent_model": "", "format": "gguf"}, "capabilities": ["completion"]},
+  {"name": "example-vision:latest", "model": "example-vision:latest", "modified_at": "2025-05-10T08:06:48.639712648-07:00", "size": 4683075271, "details": {"parent_model": "", "format": "gguf"}, "capabilities": ["completion", "vision"]},
+  {"name": "example-embed:latest", "model": "example-embed:latest", "modified_at": "2025-05-10T08:06:48.639712648-07:00", "size": 4683075271, "details": {"parent_model": "", "format": "gguf"}, "capabilities": ["embedding"]},
+  {"name": "example-draw:latest", "model": "example-draw:latest", "modified_at": "2025-05-10T08:06:48.639712648-07:00", "size": 4683075271, "details": {"parent_model": "", "format": "gguf"}, "capabilities": ["image"]}
+]}

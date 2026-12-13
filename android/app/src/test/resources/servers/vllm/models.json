@@ -1,0 +1,3 @@
+{"object": "list", "data": [
+  {"id": "example", "object": "model", "created": 1735142223, "owned_by": "vllm", "root": "example", "parent": null, "max_model_len": 32768, "permission": []}
+]}

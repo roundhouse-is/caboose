@@ -1,0 +1,14 @@
+{
+  "source": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-common.cpp and tests/unit/test_compat_anthropic.py",
+  "origin": "from documentation",
+  "read": "2026-12-12",
+  "status": 500,
+  "body": {
+    "error": {
+      "code": 500,
+      "message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj",
+      "type": "server_error"
+    }
+  },
+  "message": "This model could not read the photo."
+}

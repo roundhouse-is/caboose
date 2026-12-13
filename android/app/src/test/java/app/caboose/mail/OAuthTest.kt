@@ -169,10 +169,10 @@ class OAuthTest {
     }
 
     @Test fun oauthAccountSurvivesTheSealedStoreAndPendingIsOneUse() {
-        val s = MailAuthStore(MapKv(), PlainBox())
+        val kv = MapKv(); val s = MailAuthStore(kv, PlainBox()); val p = MailPending(kv, PlainBox())
         s.put(acct(5)); assertEquals("R", s.get()!!.refresh); assertEquals(AccountKind.imap_oauth, s.get()!!.kind)
-        s.putPending(PendingSignIn("st", "v", "google", "me@example.test", true, 1))
-        assertNull(s.takePending("other")); assertEquals("v", s.takePending("st")!!.verifier); assertNull(s.takePending("st"))
+        p.put(PendingSignIn("st", "v", "google", "me@example.test", true, 1))
+        assertNull(p.take("other")); assertEquals("v", p.take("st")!!.verifier); assertNull(p.take("st"))
     }
 
     @Test fun oauthRefusalIsSignInAgain() {

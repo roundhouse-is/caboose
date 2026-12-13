@@ -59,7 +59,8 @@ object Backup {
         return msgs to ChatFiles.used(msgs, emptyList(), kept)
     }
 
-    suspend fun build(ctx: Context, pass: String?): ByteArray = ChatFiles.lock.withLock {
+    /** Writes a backup of the phone as it is now to [to]. A half-written file is not left behind. */
+    suspend fun build(ctx: Context, pass: String?, to: File): BackupHeader = ChatFiles.lock.withLock {
         val s = Prefs.get(ctx).value
         requireKey(s.backupEncrypt, pass)
         _progress.value = 0
@@ -74,7 +75,7 @@ object Backup {
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
-                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice,
+                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url },
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
@@ -84,18 +85,22 @@ object Backup {
                 runs = AppDb.get(ctx).runs().allOnce(),
                 runTools = db.automationsOnce().mapNotNull { a -> app.caboose.surfaces.RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(),
             )
-            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
+            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.inputStream() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
-            BackupCodec.pack(doc, header, media, pass) { _progress.value = it }
+            to.parentFile?.mkdirs()
+            to.outputStream().buffered().use { BackupCodec.pack(doc, header, media, pass, it) { p -> _progress.value = p } }
+            header
+        } catch (e: Throwable) {
+            to.delete()
+            throw if (noSpace(e)) IllegalStateException("This phone has too little free space to make the backup.", e) else e
         } finally { _progress.value = null }
     }
 
-    fun isSealed(bytes: ByteArray) = BackupCodec.isSealed(bytes)
-    fun header(bytes: ByteArray): BackupHeader? = BackupCodec.parseHeader(bytes)
-
-    suspend fun restore(ctx: Context, bytes: ByteArray, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport = ChatFiles.lock.withLock {
+    suspend fun restore(ctx: Context, file: File, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport = ChatFiles.lock.withLock {
         onStage(RestoreStage.Unlock)
-        val opened = BackupCodec.open(bytes, pass)
+        // Opened to the end before anything on the phone is cleared.
+        val staged = File(ctx.cacheDir, "restore-media")
+        val opened = BackupCodec.open(file, pass, staged)
         val d = opened.doc
         val dao = AppDb.get(ctx).dao()
         val tokens = dao.serversOnce().associate { it.url to it.token }
@@ -106,7 +111,8 @@ object Backup {
         d.conversations.forEach { dao.upsert(it) }
         dao.insertAll(d.messages)
         val dir = mediaDir(ctx).apply { mkdirs() }
-        opened.media.forEach { (n, b) -> File(dir, n).writeBytes(b) }
+        opened.media.forEach { n -> File(staged, n).let { f -> if (!f.renameTo(File(dir, n))) f.copyTo(File(dir, n), overwrite = true) } }
+        staged.deleteRecursively()
         d.files.forEach { dao.insert(it) }
         onStage(RestoreStage.Memories)
         dao.clearMemories()
@@ -118,29 +124,49 @@ object Backup {
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
-            it.withServersFrom(d).copy(ttsVoice = d.ttsVoice,
+            it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed,
                 theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm,
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins))
         }
-        val hdr = BackupCodec.parseHeader(bytes)
+        val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
                 searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() }?.label.orEmpty() }))
     }
 
-    /** Writes into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
-    fun writeToFolder(ctx: Context, treeUri: Uri, bytes: ByteArray): String {
+    /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
+    suspend fun toFolder(ctx: Context): Saved {
+        val s = Prefs.get(ctx).value
+        val file = File(ctx.noBackupFilesDir, "backup/folder.cbk")
+        try {
+            val header = build(ctx, if (s.backupEncrypt) s.backupPass else null, file)
+            return Saved(writeToFolder(ctx, Uri.parse(s.backupUri), file), file.length(), header.counts()).also { saved(ctx, it, "") }
+        } finally { file.delete() }
+    }
+
+    data class Saved(val name: String, val size: Long, val counts: String)
+
+    /** Notes the last backup. [to]: blank for the folder, or the name of the place. [at]: the time of what is in it, which a slow upload can be far behind. */
+    fun saved(ctx: Context, b: Saved, to: String, at: Long = System.currentTimeMillis()) = Prefs.get(ctx).update { it.copy(lastBackup = at, lastBackupSize = b.size, lastBackupCounts = b.counts, lastBackupTo = to) }
+
+    fun name(at: Long) = "caboose-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(at)) + ".cbk"
+
+    private fun writeToFolder(ctx: Context, treeUri: Uri, file: File): String {
         val dir = DocumentFile.fromTreeUri(ctx, treeUri) ?: throw IllegalStateException("The backup folder is not available.")
         if (!dir.canWrite()) throw IllegalStateException("Caboose can no longer write to that folder. Choose it again.")
-        val name = "caboose-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".cbk"
+        val name = name(System.currentTimeMillis())
         val f = dir.createFile("application/octet-stream", name) ?: throw IllegalStateException("Could not create the backup file.")
-        ctx.contentResolver.openOutputStream(f.uri)!!.use { it.write(bytes) }
+        ctx.contentResolver.openOutputStream(f.uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         dir.listFiles().filter { it.name?.startsWith("caboose-") == true && it.name?.endsWith(".cbk") == true }
-            .sortedByDescending { it.name }.drop(3).forEach { it.delete() }
-        val counts = runCatching { BackupCodec.parseHeader(bytes)?.counts() }.getOrNull().orEmpty()
-        Prefs.get(ctx).update { it.copy(lastBackupSize = bytes.size.toLong(), lastBackupCounts = counts) }
+            .sortedByDescending { it.name }.drop(KEEP).forEach { it.delete() }
         return name
     }
 
-    fun readFile(ctx: Context, uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+    /** How many backups stay in the folder, or in Google Drive for each phone. */
+    const val KEEP = 3
+
+    /** The one place a file to restore waits in. It is in the cache, so one that was left behind goes by itself. */
+    fun incoming(ctx: Context) = File(ctx.cacheDir, "restore.cbk")
+
+    fun readFile(ctx: Context, uri: Uri): File = incoming(ctx).also { f -> ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } }
 }

@@ -1,0 +1,9 @@
+{"source": "https://docs.mistral.ai/openapi.yaml (ModelList, BaseModelCard, ModelCapabilities)", "origin": "from documentation", "read": "2026-12-12", "note": "The first row is the example of the page. The others set its documented flags, and their names are made up.", "state": "Full", "models": [
+  {"id": "open-mistral-7b", "kind": "text", "photos": false, "tools": false, "ctx": 32768, "loaded": null},
+  {"id": "example-chat", "kind": "text", "photos": true, "tools": true, "ctx": 32768, "loaded": null},
+  {"id": "example-embed", "kind": "embedding", "photos": false, "tools": false, "ctx": 32768, "loaded": null},
+  {"id": "example-moderation", "kind": "safety", "photos": false, "tools": false, "ctx": 32768, "loaded": null},
+  {"id": "example-ocr", "kind": "other", "photos": true, "tools": false, "ctx": 32768, "loaded": null},
+  {"id": "example-transcribe", "kind": "audio", "photos": false, "tools": false, "ctx": 32768, "loaded": null},
+  {"id": "example-speech", "kind": "speech", "photos": false, "tools": false, "ctx": 32768, "loaded": null}
+]}

@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Test
@@ -43,7 +43,8 @@ class UnreachableTest {
         val srv = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); val held = mutableListOf<java.net.Socket>()
         val t = kotlin.concurrent.thread(isDaemon = true) {
             runCatching {
-                val c = srv.accept(); held += c; c.getInputStream().read(ByteArray(4096))
+                fun next() = srv.accept().also { held += it }.let { it to it.getInputStream().bufferedReader().readLine() }
+                val c = generateSequence(::next).first { (_, line) -> line?.startsWith("GET / ") != true }.first // another program on the machine may ask first
                 c.getOutputStream().apply { write(answer.toByteArray()); flush() }
                 if (gone) srv.close() else while (true) held += srv.accept()
             }

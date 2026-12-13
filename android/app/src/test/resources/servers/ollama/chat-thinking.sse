@@ -1,0 +1,9 @@
+: from documentation, read 2026-12-12: https://github.com/ollama/ollama/blob/main/openai/openai.go (ChatCompletionChunk, Delta)
+
+data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 1735142223, "model": "deepseek-r1:latest", "system_fingerprint": "fp_ollama", "choices": [{"index": 0, "delta": {"role": "assistant", "reasoning": "Two plus two."}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 1735142223, "model": "deepseek-r1:latest", "system_fingerprint": "fp_ollama", "choices": [{"index": 0, "delta": {"content": "Four."}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 1735142223, "model": "deepseek-r1:latest", "system_fingerprint": "fp_ollama", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: [DONE]

@@ -30,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
+import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.Links
@@ -49,12 +50,14 @@ class CabooseApp : Application() {
         // First: Python and Settings also reach the web engine, and whoever comes first fixes the cookie folder.
         app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
+        ServiceBuild.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
         app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
         app.caboose.mem.MemSync.watch(this)
         app.caboose.agent.TempChat.sweep(this)
+        app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) } }
     }
 }
@@ -104,6 +107,8 @@ class MainActivity : ComponentActivity() {
         app.caboose.skills.SkillMem.open(this)
         // Debug builds only: preload a gateway from adb so a test device skips typing.
         if (BuildConfig.DEBUG) intent?.let { i ->
+            app.caboose.drive.DriveBuild.read(this, i)
+            ServiceBuild.read(this, i)
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }
@@ -133,7 +138,8 @@ class MainActivity : ComponentActivity() {
                 // Surfaces (share, tiles, notification links) arrive as new intents on the single top activity.
                 LaunchedEffect(caps.live) { WidgetSync.setLive(this@MainActivity, caps.live) }
                 DisposableEffect(nav) {
-                    val l = androidx.core.util.Consumer<Intent> { WidgetSync.handle(it); Links.handle(it); nav.handleDeepLink(it) }
+                    // During setup there are no screens to go to yet, and the controller would throw.
+                    val l = androidx.core.util.Consumer<Intent> { WidgetSync.handle(it); Links.handle(it); if (nav.currentDestination != null) nav.handleDeepLink(it) }
                     addOnNewIntentListener(l); onDispose { removeOnNewIntentListener(l) }
                 }
                 LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
@@ -162,7 +168,7 @@ class MainActivity : ComponentActivity() {
                     val newChat = { chat.newChat(); chat.clearDraft(); goChat() }
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
-                            when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; Place.Mail -> goDest(Dest.Tools) }
+                            when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools) }
                         }
                     }
                     val panel = rememberSaveable(saver = PanelState.Saver) { PanelState() }

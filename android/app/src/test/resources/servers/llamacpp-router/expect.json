@@ -1,0 +1,4 @@
+{"source": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md (GET /models)", "origin": "from documentation", "read": "2026-12-12", "state": "Full", "models": [
+  {"id": "ggml-org/gemma-3-4b-it-GGUF:Q4_K_M", "kind": "text", "photos": true, "tools": null, "ctx": 0, "loaded": true},
+  {"id": "my-decision-model", "kind": "decision", "photos": false, "tools": null, "ctx": 0, "loaded": false}
+]}

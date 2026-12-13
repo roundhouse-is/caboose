@@ -5,7 +5,7 @@ import app.caboose.ui.MemSyncText
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File

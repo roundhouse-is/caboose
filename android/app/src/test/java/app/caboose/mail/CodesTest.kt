@@ -92,7 +92,7 @@ class CodesTest {
 
     @Test fun clearEndsHandles() {
         val s = MailSecrets { 0L }
-        val ref = s.put("1", "code"); s.clear()
+        val ref = s.put("1", "code"); s.clear(MailKeys.FIRST)
         assertThrows(MailSecretException::class.java) { s.take(ref) }
     }
 }

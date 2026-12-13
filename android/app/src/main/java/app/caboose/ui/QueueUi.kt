@@ -85,7 +85,7 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
         q.photoPaths.forEach { FileImage(it, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") }
         files.forEach { FileChip(it) }
         if (typed.isNotBlank()) Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(typed, style = T.body, color = C.onInv)
+            SentWords(typed)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(C.amber)
@@ -95,7 +95,7 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
             TextAction("Cancel", C.text2) { vm.cancelQueued(q) }
         }
     }
-    if (editing == q.id) EditQueued(typed, onSave = { vm.editQueued(q, it) }) { vm.editing.value = null }
+    if (editing == q.id) EditQueued(Quote.split(typed).second, onSave = { vm.editQueued(q, it) }) { vm.editing.value = null }
 }
 
 @Composable

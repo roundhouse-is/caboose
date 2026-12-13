@@ -11,7 +11,7 @@ import app.caboose.ui.ServerWatch
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonArray
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test

@@ -16,12 +16,12 @@ class BackupCodecTest {
         chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "",
         toolOn = emptyMap(), toolPerm = emptyMap(),
     )
-    private fun media() = listOf(BackupCodec.Media("img_1.png", 4) { byteArrayOf(1, 2, 3, 4) })
+    private fun media() = listOf(BackupCodec.Media("img_1.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() })
     private fun pack(pass: String?, d: BackupDoc = doc()) =
-        BackupCodec.pack(d, BackupCodec.headerOf(d, 1, 4, true, !pass.isNullOrEmpty(), "Test phone"), media(), pass)
+        BackupFiles.pack(d, BackupCodec.headerOf(d, 1, 4, true, !pass.isNullOrEmpty(), "Test phone"), media(), pass)
 
     @Test fun lockedBackupRoundTrips() {
-        val o = BackupCodec.open(pack("a good passphrase"), "a good passphrase")
+        val o = BackupFiles.open(pack("a good passphrase"), "a good passphrase")
         assertEquals(2, o.doc.conversations.size)
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), o.media["img_1.png"])
     }
@@ -37,16 +37,16 @@ class BackupCodecTest {
     }
 
     @Test fun wrongPassphraseIsRefused() {
-        val e = assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(pack("a good passphrase"), "another passphrase") }
+        val e = assertThrows(IllegalArgumentException::class.java) { BackupFiles.open(pack("a good passphrase"), "another passphrase") }
         assertTrue(e.message!!.contains("passphrase"))
     }
 
     @Test fun lockedFileAsksForAPassphrase() {
-        assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(pack("a good passphrase"), null) }
+        assertThrows(IllegalArgumentException::class.java) { BackupFiles.open(pack("a good passphrase"), null) }
     }
 
     @Test fun headerReadsWithoutThePassphrase() {
-        val h = BackupCodec.parseHeader(pack("a good passphrase"))!!
+        val h = BackupFiles.header(pack("a good passphrase"))!!
         assertTrue(h.encrypted)
         assertEquals(2, h.chats); assertEquals(1, h.memories); assertEquals(0, h.automations)
         assertEquals(1, h.mediaFiles); assertEquals("Test phone", h.device)
@@ -60,49 +60,70 @@ class BackupCodecTest {
         val forged = h.replace("\"chats\":2", "\"chats\":9").toByteArray()
         assertEquals(n, forged.size)
         System.arraycopy(forged, 0, b, 8, n)
-        assertEquals(9, BackupCodec.parseHeader(b)!!.chats)
-        assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(b, "a good passphrase") }
+        assertEquals(9, BackupFiles.header(b)!!.chats)
+        assertThrows(IllegalArgumentException::class.java) { BackupFiles.open(b, "a good passphrase") }
     }
 
     @Test fun unlockedFileHasAReadableHeaderToo() {
         val b = pack(null)
-        assertFalse(BackupCodec.isSealed(b))
-        assertEquals(2, BackupCodec.parseHeader(b)!!.chats)
-        assertEquals(2, BackupCodec.open(b, null).doc.conversations.size)
+        assertFalse(BackupFiles.isSealed(b))
+        assertEquals(2, BackupFiles.header(b)!!.chats)
+        assertEquals(2, BackupFiles.open(b, null).doc.conversations.size)
     }
 
     @Test fun anOldUnlockedFileWithoutAHeaderStillGivesCounts() {
         val d = doc()
         val zip = java.io.ByteArrayOutputStream()
         ZipOutputStream(zip).use { z -> z.putNextEntry(ZipEntry("backup.json")); z.write(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupDoc.serializer(), d).toByteArray()); z.closeEntry() }
-        assertEquals(2, BackupCodec.parseHeader(zip.toByteArray())!!.chats)
+        assertEquals(2, BackupFiles.header(zip.toByteArray())!!.chats)
+    }
+
+    @Test fun aFileFromBeforeStreamingOpens() {
+        val zip = pack(null); val d = doc()
+        val header = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupHeader.serializer(), BackupCodec.headerOf(d, 1, 4, true, true)).toByteArray()
+        listOf(header, null).forEach { h ->
+            val o = BackupFiles.open(BackupFiles.sealedByPlatform(zip, h, "a good passphrase"), "a good passphrase")
+            assertEquals(2, o.doc.conversations.size); assertArrayEquals(byteArrayOf(1, 2, 3, 4), o.media["img_1.png"])
+        }
+    }
+
+    @Test fun anOlderAppOpensAFileMadeNow() {
+        val names = mutableListOf<String>()
+        java.util.zip.ZipInputStream(BackupFiles.openedByPlatform(pack("a good passphrase"), "a good passphrase").inputStream()).use { z -> generateSequence { z.nextEntry }.forEach { names += it.name } }
+        assertEquals(listOf("backup.json", "media/img_1.png"), names)
+    }
+
+    @Test fun oneChangedOrMissingByteStopsTheBackupOpening() {
+        val b = pack("a good passphrase")
+        val changed = b.copyOf().also { it[it.size - 40] = (it[it.size - 40] + 1).toByte() }
+        listOf(changed, b.copyOf(b.size - 1), b.copyOf(60)).forEach { assertThrows(IllegalArgumentException::class.java) { BackupFiles.open(it, "a good passphrase") } }
     }
 
     @Test fun anOldLockedFileHasNoHeader() {
-        assertNull(BackupCodec.parseHeader("CBK1".toByteArray() + ByteArray(64)))
+        assertNull(BackupFiles.header("CBK1".toByteArray() + ByteArray(64)))
     }
 
     @Test fun somethingElseIsNotABackup() {
-        assertThrows(IllegalArgumentException::class.java) { BackupCodec.parseHeader("hello".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { BackupFiles.header("hello".toByteArray()) }
     }
 
     @Test fun aGeneratedKeyOpensWhenTypedBackWithSpacesAndCapitals() {
         val key = BackupKey.generate()
         val b = pack(key)
-        assertEquals(2, BackupCodec.open(b, BackupKey.format(key).uppercase()).doc.conversations.size)
+        assertEquals(2, BackupFiles.open(b, BackupKey.format(key).uppercase()).doc.conversations.size)
     }
 
     @Test fun mediaNamesThatEscapeAreDropped() {
         val d = doc()
-        val evil = listOf(BackupCodec.Media("../evil.png", 1) { byteArrayOf(1) }, BackupCodec.Media("ok.png", 1) { byteArrayOf(2) })
-        val o = BackupCodec.open(BackupCodec.pack(d, BackupCodec.headerOf(d, 2, 2, true, false), evil, null), null)
+        val evil = listOf(BackupCodec.Media("../evil.png", 1) { byteArrayOf(1).inputStream() }, BackupCodec.Media("ok.png", 1) { byteArrayOf(2).inputStream() })
+        val o = BackupFiles.open(BackupFiles.pack(d, BackupCodec.headerOf(d, 2, 2, true, false), evil, null), null)
         assertEquals(setOf("ok.png"), o.media.keys)
     }
 
     @Test fun progressRisesAndEndsAtOneHundred() {
         val seen = mutableListOf<Int>()
         val d = doc()
-        BackupCodec.pack(d, BackupCodec.headerOf(d, 1, 4, true, true), media(), "a good passphrase") { seen += it }
+        BackupFiles.pack(d, BackupCodec.headerOf(d, 1, 4, true, true), media(), "a good passphrase") { seen += it }
         assertEquals(100, seen.last()); assertEquals(seen.sorted(), seen); assertTrue(seen.size > 3)
     }
 

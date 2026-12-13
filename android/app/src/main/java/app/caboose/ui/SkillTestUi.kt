@@ -88,6 +88,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
                 r.agent.run(r.chat, dao.messagesOnce(r.chat), null, useTools = true, model = model.value) { ev ->
                     when (ev) {
                         is AgentEvent.Text -> { out.append(ev.delta); live.update { (it ?: LiveTurn()).copy(text = out.toString(), working = "") } }
+                        is AgentEvent.Unsay -> { ev.from(out); live.update { it?.copy(text = out.toString()) } }
                         is AgentEvent.Steps -> { steps = ev.steps; live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                         is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool)) }
                         else -> Unit

@@ -205,7 +205,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
                 Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
                     steps.takeLast(3).forEach { st ->
                         val col = when (st.status) { "done" -> DarkC.green; "failed" -> DarkC.accent; "denied" -> DarkC.text3; else -> DarkC.amber }
-                        TrackStop(col, pulse = st.status == "running") { Text(ToolNames.full(st.name) + " · " + when (st.status) { "waiting" -> "needs approval"; "denied" -> "skipped"; else -> st.status }, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1) }
+                        TrackStop(col, pulse = st.status == "running") { Column { Text(ToolNames.full(st.name) + " · " + when (st.status) { "waiting" -> "needs approval"; "denied" -> "skipped"; else -> st.status }, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1)
+                            if (st.status == "running" && st.result.isNotBlank()) Text(st.result, style = T.small, color = Color(0xFFF6F3EA)) } }
                     }
                 }
             }

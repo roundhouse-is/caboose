@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Where a notification leads inside the app. */
 sealed interface Place {
     data class Chat(val id: String) : Place
-    /** The mail account page under Tools. */
-    data object Mail : Place
+    /** The page of a mail account under Tools, or of the first one when [account] is blank. */
+    data class Mail(val account: String = "") : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -23,10 +23,11 @@ object Links {
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; Place.Mail -> MAIL }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}" }
 
     fun place(uri: String?): Place? = when {
-        uri == MAIL -> Place.Mail
+        uri == MAIL -> Place.Mail()
+        uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         else -> null
     }
@@ -45,6 +46,6 @@ object Links {
     /** The app as it was left. */
     fun app(ctx: Context, code: Int): PendingIntent = pending(ctx, code, Intent())
     fun chat(ctx: Context, code: Int, conv: String): PendingIntent = pending(ctx, code, view(of(Place.Chat(conv))))
-    fun mail(ctx: Context, code: Int): PendingIntent = pending(ctx, code, view(MAIL))
+    fun mail(ctx: Context, code: Int, account: String): PendingIntent = pending(ctx, code, view(of(Place.Mail(account))))
     fun timetable(ctx: Context, code: Int): PendingIntent = pending(ctx, code, view(ROOT + "timetable"))
 }

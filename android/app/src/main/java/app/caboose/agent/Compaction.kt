@@ -44,8 +44,8 @@ object ContextWindow {
 /** A gateway error that says the prompt did not fit. [limit] is the window the error names, when it names one. */
 data class Overflow(val limit: Int?) {
     companion object {
-        private val phrases = listOf("context length", "context_length", "context window", "maximum context", "prompt is too long", "too many tokens", "reduce the length", "exceeds the model")
-        private val named = Regex("(?:maximum|max|limit|window)[^0-9]{0,40}(\\d{3,7})", RegexOption.IGNORE_CASE)
+        private val phrases = listOf("context length", "context_length", "context window", "context size", "maximum context", "prompt is too long", "too many tokens", "reduce the length", "exceeds the model")
+        private val named = Regex("(?:maximum|max|limit|window|context size)[^0-9]{0,40}(\\d{3,7})", RegexOption.IGNORE_CASE)
 
         fun parse(code: Int, message: String?): Overflow? {
             if (code != 400 && code != 413 && code != 422) return null
@@ -54,6 +54,14 @@ data class Overflow(val limit: Int?) {
             return Overflow(named.find(message)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it >= ContextWindow.MIN })
         }
     }
+}
+
+/** An error that says the model takes no photos. One about the size or format of a picture says nothing about the model. */
+object PhotoRefusal {
+    private val about = Regex("image|vision|multi-?modal", RegexOption.IGNORE_CASE)
+    private val cannot = Regex("(not|n.t) support(ed)?\\b|no endpoints found that support|not enabled|not a multi-?modal|at most 0 image|unknown variant", RegexOption.IGNORE_CASE)
+    private val file = Regex("format|too large|size|resolution|mime|media type|webp|corrupt", RegexOption.IGNORE_CASE)
+    fun told(code: Int, said: String) = code !in setOf(401, 402, 403, 408, 429) && about.containsMatchIn(said) && cannot.containsMatchIn(said) && !file.containsMatchIn(said)
 }
 
 /**

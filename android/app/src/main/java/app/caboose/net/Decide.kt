@@ -92,7 +92,7 @@ class Decide(private val address: String, private val key: String, private val m
         val sb = StringBuilder()
         return try {
             withTimeoutOrNull(limitMs) {
-                Rh(server).chat(small, messages, null, session, intent, 8) { if (it is ChatEvent.Delta) sb.append(it.text) }
+                Rh(server).chat(small, messages, null, session, intent, 8) { sb.collect(it) }
                 readWord(sb.toString())
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }

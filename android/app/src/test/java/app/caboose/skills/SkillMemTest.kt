@@ -5,7 +5,7 @@ import app.caboose.data.Settings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before

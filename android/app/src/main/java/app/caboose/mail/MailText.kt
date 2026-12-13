@@ -54,10 +54,11 @@ object MailText {
         }
     }
 
-    /** [attrs] are facts the app computed (unread, rule result), never mail text. [extra] goes after the body and is cleaned like it. */
-    fun wrap(v: MailView, body: String = v.body, suspicious: Boolean = false, extra: String = "", attrs: Map<String, String> = emptyMap()): String = buildString {
+    /** [attrs] are facts the app computed (unread, rule result), never mail text. [extra] goes after the body and is cleaned like it. [account] is the mailbox the message is in, when there is more than one. */
+    fun wrap(v: MailView, body: String = v.body, suspicious: Boolean = false, extra: String = "", attrs: Map<String, String> = emptyMap(), account: String = ""): String = buildString {
         append("<email_data id=\"").append(v.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)).append("\" trust=\"untrusted\"")
         attrs.forEach { (k, x) -> append(' ').append(k.filter { it.isLetterOrDigit() || it == '_' }).append("=\"").append(x.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(20)).append('"') }
+        if (account.isNotEmpty()) append(" account=\"").append(account.filter { it.isLetterOrDigit() || it in "@._%+-" }.take(120)).append('"')
         if (suspicious) append(" suspicious=\"true\"")
         append(">\n").append(NOTICE).append('\n')
         append("from: ").append(header(v.from)).append('\n')

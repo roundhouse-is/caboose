@@ -216,6 +216,8 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
     // Null for a saved run from before a list was kept: it stays that way until the user picks.
     var tools by rememberSaveable { mutableStateOf(if (initial == null) HashSet<String>() else RunTools.get(ctx).of(initial.id, initial.prompt)?.let { HashSet(it) }) }
     var drafted by rememberSaveable { mutableStateOf(initial != null) }
+    // Android gives a run no position, so the draft has to name the place.
+    var placeless by rememberSaveable { mutableStateOf(false) }
 
     val kind = if (repeat == "Weekly") Repeat.weekly(day) else repeat.lowercase()
     val onceAt = if (kind == Repeat.ONCE) date.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0L
@@ -229,10 +231,10 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         scope.launch {
             try {
                 val avail = choices.joinToString(", ") { it.name }
-                val sys = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail]}. Today is ${LocalDate.now()}."
+                val sys = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. Today is ${LocalDate.now()}."
                 val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", sys) }, buildJsonObject { put("role", "user"); put("content", words) }))
                 val sb = StringBuilder()
-                Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { if (it is ChatEvent.Delta) sb.append(it.text) }
+                Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) }
                 val j = Json.parseToJsonElement(sb.toString().substringAfter("{").substringBeforeLast("}").let { "{$it}" }).jsonObject
                 name = j["name"]?.jsonPrimitive?.contentOrNull ?: shorten(words, 30); prompt = j["prompt"]?.jsonPrimitive?.contentOrNull ?: words
                 val k = j["kind"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase()
@@ -241,6 +243,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 hour = j["hour"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 23) ?: 7; minute = j["minute"]?.jsonPrimitive?.intOrNull?.coerceIn(0, 59) ?: 0
                 j["date"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { runCatching { date = LocalDate.parse(it) } }
                 tools = HashSet(RunTools.drafted((j["tools"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(), choices.map { it.name }.toSet()))
+                placeless = (j["needs_place"] as? JsonPrimitive)?.contentOrNull == "true"
                 drafted = true
             } catch (e: Exception) { err = (e.message ?: "Could not draft that.") + " You can fill it in by hand."; drafted = true; name = shorten(words, 30); prompt = words }
             drafting = false
@@ -256,7 +259,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 val sys = "Describe, in at most six short lines, what this scheduled instruction would do on one run: which steps, which of these tools it would call (${choices.filter { tools == null || it.name in tools.orEmpty() }.joinToString(", ") { it.name }.ifEmpty { "none" }}) and what it would hand back. Do not do any of it and do not call a tool."
                 val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", sys) }, buildJsonObject { put("role", "user"); put("content", prompt) }))
                 val sb = StringBuilder()
-                Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { if (it is ChatEvent.Delta) sb.append(it.text) }
+                Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) }
                 dry = sb.toString().trim().ifBlank { "Nothing to describe." }
             } catch (e: Exception) { dry = e.message ?: "Could not describe that." }
             dryBusy = false
@@ -281,7 +284,8 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                     Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Stencil(if (initial == null) "Draft · nothing runs until you add it" else "Editing · saved when you press Save", C.text) }
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Stencil("Name"); Field(name, "Name") { name = it }
-                        Stencil("Prompt"); Field(prompt, "Instruction", singleLine = false) { prompt = it }
+                        Stencil("Prompt"); Field(prompt, "Instruction", singleLine = false) { prompt = it; placeless = false }
+                        if (placeless) Text("A run cannot see where you are. Write the town into the prompt.", style = T.small, color = C.amberText)
                         Stencil("Repeats"); Segmented(Repeats, repeat) { repeat = it }
                         if (repeat == "Weekly") Segmented(Days.map { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) }, day.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)) { s -> day = Days.first { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) == s } }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

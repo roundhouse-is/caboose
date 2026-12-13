@@ -1,0 +1,5 @@
+{"source": "https://router.huggingface.co/v1/models", "origin": "recorded", "read": "2026-12-12", "note": "Trimmed.", "state": "Full", "models": [
+  {"id": "tencent/Hy4-flash", "kind": "text", "photos": true, "tools": true, "ctx": 524288, "loaded": null},
+  {"id": "Qwen/Qwen3.8-Flash-Next", "kind": "text", "photos": true, "tools": false, "ctx": 262144, "loaded": null},
+  {"id": "meta-llama/Llama-3.1-8B-Instruct", "kind": "text", "photos": false, "tools": null, "ctx": 131072, "loaded": null}
+]}

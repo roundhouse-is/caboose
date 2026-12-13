@@ -9,7 +9,7 @@ class ModelsParseTest {
 
     @Test fun poolAliasUsesContextMinAndIsMarked() {
         val a = m.getValue("auto")
-        assertEquals(60_000, a.ctx); assertTrue(a.alias); assertTrue(a.pool); assertTrue(a.vision)
+        assertEquals(60_000, a.ctx); assertTrue(a.alias); assertTrue(a.pool); assertEquals(true, a.vision)
     }
     @Test fun encodingFormatOnlyMeansToolsUnknown() = assertNull(m.getValue("auto").tools)
     @Test fun listedParametersDecideTools() {

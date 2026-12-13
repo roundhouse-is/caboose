@@ -56,6 +56,9 @@ private val Paper = Color(0xFFF6F3EA)
 private val Dim = Color(0xFFB9B7A9)
 private val CameraRed = Color(0xFFE23A22)
 
+/** Where a permission can still be allowed after Android stops asking. */
+internal fun openAppSettings(ctx: android.content.Context) = ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
 /**
  * The camera controls of the Live screen. Live calls the pieces where they sit; each one draws nothing while
  * the camera is off or the server has no vision model, so a hidden feature leaves no trace.
@@ -77,7 +80,7 @@ class LookUi(val session: LookSession, private val ctx: android.content.Context,
     fun accept() { sheet = false; askPermission() }
     fun decline() { sheet = false; declined = true }
     fun granted(ok: Boolean) { if (ok) session.cameraOn() else { blocked = true; declined = true } }
-    fun openSettings() = ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openSettings() = openAppSettings(ctx)
 }
 
 @Composable

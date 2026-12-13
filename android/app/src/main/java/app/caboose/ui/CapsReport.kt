@@ -14,7 +14,7 @@ fun capsReport(models: List<RhModel>, caps: Caps): CapsReport {
     val offers = buildList {
         add("chat")
         if (caps.image) add("images")
-        if (caps.vision) add("pictures in chat")
+        if (caps.vision) add(if (caps.visionKnown) "pictures in chat" else "pictures in chat (your server does not say, so try one)")
         if (caps.stt) add("dictation")
         if (caps.tts) add("read aloud")
         if (caps.live) add("Live voice")

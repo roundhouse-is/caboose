@@ -24,7 +24,8 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val no
     suspend fun can(model: RhModel): Boolean = when (LearnedRule.read(Decide.memory.read(key(model.id)), now())) {
         Tri.Yes -> true
         Tri.No -> false
-        Tri.Unknown -> if (model.vision) true else {
+        // The list of OpenRouter says which models take a picture, and its path is not asked with a form.
+        Tri.Unknown -> if (model.vision == true) true else if (sv.service == Service.OpenRouter) false else {
             val code = try { rh.editProbe(model.id) } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
             // Only a complaint about the request shows that the path is there. A busy or failing server shows nothing either way.
             when (code) { in Decide.GONE -> { learn(model.id, false); false }; 400, 413, 415, 422 -> { learn(model.id, true); true }; else -> false }
@@ -45,7 +46,7 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val no
     suspend fun edit(model: RhModel, picture: ByteArray, words: String, seed: Long?): ByteArray = try { rh.edit(model.id, picture, words, seed) } catch (e: RhException) {
         if (e.code in Decide.GONE) { learn(model.id, false); throw NoEdits() }
         // The path is there, but a model that never said it takes pictures may still refuse one.
-        if (!model.vision && e.code in setOf(400, 415, 422)) throw NoEdits()
+        if (model.vision != true && e.code in setOf(400, 415, 422)) throw NoEdits()
         throw e
     }
 }

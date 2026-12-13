@@ -6,7 +6,7 @@ import app.caboose.mail.PlainBox
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,7 +14,8 @@ import java.time.ZonedDateTime
 
 /**
  * `chat-bodies.txt` was written by this same turn on the last version with a single server. An update, and anything done to the servers
- * afterwards, must send the same bytes, or every open chat is read again from the start.
+ * afterwards, must send the same bytes, or every open chat is read again from the start. One thing changed since: on a server that
+ * gives names only, a photo in the chat is sent and not left out, because nobody knows that its model cannot read it.
  */
 class ChatBodyTest {
     @After fun reset() { Catalog.lists.value.keys.forEach { Catalog.forget(it) }; Catalog.chat.value = ModelServer.FIRST }

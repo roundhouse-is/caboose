@@ -36,7 +36,7 @@ suspend fun Rh.converse(
     var used: ChatEvent.Usage? = null
     chat(model, msgs, tools, session, intent, maxTokens) { ev ->
         when (ev) {
-            is ChatEvent.Delta -> sb.append(ev.text)
+            is ChatEvent.Delta, ChatEvent.Unsaid -> sb.collect(ev)
             is ChatEvent.Calls -> calls = ev.calls
             is ChatEvent.Usage -> used = ev
             else -> {}

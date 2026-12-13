@@ -1,0 +1,4 @@
+{"object": "list", "data": [
+  {"id": "vlm", "object": "model", "capabilities": ["chat", "completion", "vision"], "input_modalities": ["text", "image"], "output_modalities": ["text"], "context_size": 4096, "loaded": true},
+  {"id": "parakeet", "object": "model", "capabilities": ["transcript"], "input_modalities": ["audio"], "output_modalities": ["text"]}
+]}

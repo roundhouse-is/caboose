@@ -23,6 +23,7 @@ object ToolNames {
         "web.search" to "Search the web", "web.fetch" to "Read a web page", "code.run" to "Run code", "research" to "Research a question",
         "delegate" to "Work on several tasks at once", "memory.save" to "Save to memory", "memory.search" to "Search memory",
         "image.generate" to "Draw an image", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
+        "location.read" to "Find where you are", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
         "alarm.set" to "Set an alarm", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Open a link",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",
         "email.draft" to "Draft an email", "email.send" to "Send an email", "email.watch" to "Watch for mail",

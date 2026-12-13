@@ -122,14 +122,14 @@ class StoreTest {
     @Test fun removalDeletesCredentialsRulesAndReminders() {
         val authKv = MapKv(); val stateKv = MapKv()
         val secrets = MailSecrets { 0L }
-        val core = MailCore(MailAuthStore(authKv, PlainBox()), MailStore(stateKv), secrets)
-        core.connect(acct)
+        val all = MailAccounts(authKv, stateKv, PlainBox(), secrets)
+        val core = all.save(acct, "", 1)
         core.store.update { it.copy(rules = listOf(WatchRule("r", "x", from = "a")), reminders = listOf(Reminder("m", "r", "a@b.example", 1)), lastUid = 7) }
-        val ref = secrets.put("123456", "code")
+        val ref = secrets.put("123456", "code", core.id)
         MailTaint.note("x@y.example")
-        core.remove()
-        assertTrue(authKv.m.isEmpty()); assertTrue(stateKv.m.isEmpty())
-        assertNull(core.state()); assertNull(core.account())
+        all.remove(core.id)
+        assertTrue(authKv.m.isEmpty()); assertEquals("only the number of the next account is left", setOf("next"), stateKv.m.keys)
+        assertNull(core.state()); assertNull(core.account()); assertTrue(all.all.isEmpty())
         assertTrue(core.store.value.rules.isEmpty() && core.store.value.reminders.isEmpty())
         assertThrows(MailSecretException::class.java) { secrets.take(ref) }
         assertFalse(MailTaint.tainted("x@y.example"))

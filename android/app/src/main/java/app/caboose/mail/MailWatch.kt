@@ -23,6 +23,10 @@ import app.caboose.surfaces.Links
 import app.caboose.work.Notif
 import app.caboose.work.Reach
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.util.concurrent.TimeUnit
@@ -47,6 +51,8 @@ object MailNotif {
     const val A_SNOOZE = "app.caboose.mail.SNOOZE"
     const val A_DONE = "app.caboose.mail.DONE"
     const val X_ID = "reminder"
+    /** The account. Missing on a notification of the version that had one, which is the first. */
+    const val X_ACCOUNT = "account"
     const val PUBLIC = "Mail matched a rule"
 
     fun channel(ctx: Context) {
@@ -60,41 +66,50 @@ object MailNotif {
         try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { }
     }
 
-    /** Sender, subject and 140 characters. The lock screen shows only [PUBLIC]. */
-    fun match(ctx: Context, h: Header, preview: String) {
-        val id = ("m" + h.uid + h.from).hashCode()
+    private fun faultId(account: String) = "mail-fault-$account".hashCode()
+
+    /** Drops the fault notice of an account that is removed. */
+    fun forget(ctx: Context, account: String) = NotificationManagerCompat.from(ctx).cancel(faultId(account))
+
+    /** Sender, subject and 140 characters, and the mailbox when there are several. The lock screen shows only [PUBLIC]. */
+    fun match(ctx: Context, h: Header, preview: String, account: String) {
+        val id = "m$account/${h.uid}${h.from}".hashCode()
         val pub = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(PUBLIC).build()
         post(ctx, id, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle(MailText.header(h.fromName.ifBlank { h.from }).take(60)).setContentText(MailText.header(h.subject).take(80))
             .setStyle(NotificationCompat.BigTextStyle().bigText(MailText.header(h.subject) + "\n" + MailText.clean(preview).replace('\n', ' ').take(140)))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(h.messageId, h.uid))).setAutoCancel(true))
+            .setSubText(MailHub.accounts(ctx).nameOf(account))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(h.messageId, h.uid, account))).setAutoCancel(true))
     }
 
-    fun reminder(ctx: Context, r: Reminder) {
-        val id = r.id.hashCode()
-        fun act(a: String, n: Int) = PendingIntent.getBroadcast(ctx, id + n, Intent(ctx, MailActionReceiver::class.java).setAction(a).putExtra(X_ID, r.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    fun reminderId(account: String, reminder: String) = "$account/$reminder".hashCode()
+
+    fun reminder(ctx: Context, r: Reminder, account: String) {
+        val id = reminderId(account, r.id)
+        fun act(a: String, n: Int) = PendingIntent.getBroadcast(ctx, id + n, Intent(ctx, MailActionReceiver::class.java).setAction(a).putExtra(X_ID, r.id).putExtra(X_ACCOUNT, account), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val nudge = PendingIntent.getActivity(ctx, id + 1, Intent(Intent.ACTION_SENDTO, Uri.parse(MailBuilder.mailto(listOf(r.person), "Re: following up", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val pub = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail reminder").build()
-        post(ctx, id, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(r.label.ifBlank { "No reply yet" })
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(r.threadRef))).setAutoCancel(true)
+        post(ctx, id, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(r.label.ifBlank { "No reply yet" }).setSubText(MailHub.accounts(ctx).nameOf(account))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(r.threadRef, account = account))).setAutoCancel(true)
             .addAction(0, "Nudge", nudge).addAction(0, "Snooze 1 day", act(A_SNOOZE, 2)).addAction(0, "Done", act(A_DONE, 3)))
     }
 
-    /** One line, once per cause. */
-    fun fault(ctx: Context, line: String) {
-        post(ctx, "mail-fault".hashCode(), NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail needs you").setContentText(line).setContentIntent(Links.mail(ctx, 77)).setAutoCancel(true))
+    /** One line, once per cause and account. */
+    fun fault(ctx: Context, line: String, account: String) {
+        post(ctx, faultId(account), NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Mail needs you").setContentText(line).setSubText(MailHub.accounts(ctx).nameOf(account)).setContentIntent(Links.mail(ctx, faultId(account), account)).setAutoCancel(true))
     }
 }
 
 class MailActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val id = i.getStringExtra(MailNotif.X_ID) ?: return
-        val store = MailHub.get(ctx).store
+        val account = i.getStringExtra(MailNotif.X_ACCOUNT)
+        val store = MailHub.accounts(ctx).get(account ?: MailKeys.FIRST)?.store
         when (i.action) {
-            MailNotif.A_DONE -> store.update { it.copy(reminders = it.reminders.filter { r -> r.id != id }) }
-            MailNotif.A_SNOOZE -> store.update { p -> p.copy(reminders = p.reminders.map { r -> if (r.id == id) r.copy(due = System.currentTimeMillis() + 86_400_000L) else r }) }
+            MailNotif.A_DONE -> store?.update { it.copy(reminders = it.reminders.filter { r -> r.id != id }) }
+            MailNotif.A_SNOOZE -> store?.update { p -> p.copy(reminders = p.reminders.map { r -> if (r.id == id) r.copy(due = System.currentTimeMillis() + 86_400_000L) else r }) }
         }
-        NotificationManagerCompat.from(ctx).cancel(id.hashCode())
+        NotificationManagerCompat.from(ctx).cancel(if (account == null) id.hashCode() else MailNotif.reminderId(account, id))
     }
 }
 
@@ -121,8 +136,7 @@ object MailWatch {
      */
     fun wake(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
         if (!isMailApp(pkg) || now - lastWake < 60_000) return
-        val hub = MailHub.get(ctx)
-        if (hub.account() == null || !hub.store.value.watch) return
+        if (MailHub.accounts(ctx).ready().none { it.store.value.watch }) return
         lastWake = now
         WorkManager.getInstance(ctx).enqueueUniqueWork(WAKE, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<MailWatchWorker>().setInputData(workDataOf("wake" to true)).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
@@ -131,21 +145,35 @@ object MailWatch {
                 .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }.build())
     }
 
+    enum class Reached { Yes, No, Skipped }
+
     /**
-     * One pass. Reads new mail past the watermark, runs the rules, answers due reminders.
-     * False when the server could not be reached: nothing was looked at, so "nothing new" was not the answer.
+     * Asks every account with [one], all at the same time so that the phone opens its radio once.
+     * False when no server could be reached: the network is most likely not open yet and the pass is worth making again.
+     * When one did answer the network is fine, so the others are tried once more and then wait for the next job.
      */
-    suspend fun pass(ctx: Context, wake: Boolean): Boolean = withContext(Dispatchers.IO) {
-        val hub = MailHub.get(ctx)
-        hub.account() ?: return@withContext true
+    internal suspend fun <T> each(accounts: List<T>, one: suspend (T) -> Reached): Boolean = coroutineScope {
+        suspend fun ask(l: List<T>) = l.map { async { it to one(it) } }.awaitAll()
+        val first = ask(accounts)
+        val lost = first.filter { it.second == Reached.No }.map { it.first }
+        if (lost.isEmpty()) return@coroutineScope true
+        if (first.none { it.second == Reached.Yes }) return@coroutineScope false
+        ask(lost); true
+    }
+
+    /** One pass over every account. False when the mail servers could not be reached: nothing was looked at, so "nothing new" was not the answer. */
+    suspend fun pass(ctx: Context, wake: Boolean): Boolean = each(MailHub.accounts(ctx).ready()) { pass(ctx, it, wake) }
+
+    /** One pass over one account. Reads new mail past the watermark, runs the rules, answers due reminders. */
+    suspend fun pass(ctx: Context, hub: MailCore, wake: Boolean): Reached = withContext(Dispatchers.IO) { hub.turn.withLock {
         val p0 = hub.store.value
         val now = System.currentTimeMillis()
-        if (!p0.watch || (!wake && !Sync.due(p0.nextAt, now))) return@withContext true
+        if (!hub.ready() || !p0.watch || (!wake && !Sync.due(p0.nextAt, now))) return@withLock Reached.Skipped
         Catalog.load(Prefs.get(ctx).value)
-        if (!app.caboose.agent.Caps.of(Catalog.models, Prefs.get(ctx).value).email) return@withContext true
+        if (!app.caboose.agent.Caps.of(Catalog.models, Prefs.get(ctx).value).email) return@withLock Reached.Skipped
         val judge = GatewayJudge(ctx)
         try {
-            val acct = MailHub.tokens(ctx).fresh()
+            val acct = MailTokens(hub).fresh()
             ImapClient.open(acct).use { c ->
                 val box = c.examine("INBOX")
                 val plan = Sync.plan(Watermark(p0.uidValidity, p0.lastUid).takeIf { p0.uidValidity != 0L }, box)
@@ -158,22 +186,23 @@ object MailWatch {
                     last = Sync.advance(plan.afterUid, uids)
                 }
                 retries(ctx, hub, c, judge, now)
-                reminders(hub, c, acct.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it) }
+                reminders(hub, c, acct.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
                 hub.store.update { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
             }
-            true
+            Reached.Yes
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e
-        } catch (e: Exception) { Faults.classify(e).let { fail(ctx, hub, it, now); it.fault != Fault.Offline } }
-    }
+        } catch (e: Exception) { Faults.classify(e).let { fail(ctx, hub, it, now); if (it.fault == Fault.Offline) Reached.No else Reached.Yes } }
+    } }
 
     internal fun fail(ctx: Context, hub: MailCore, f: MailException, now: Long) {
+        if (hub.state() == null) return   // removed meanwhile
         val cause = f.fault.name
         val notify = Sync.shouldNotifyFault(hub.store.value.faultNotified, cause) && f.fault != Fault.Offline
         hub.store.update {
             val back = if (f.fault == Fault.Slow || f.fault == Fault.Other) Sync.backoff(it.backoffMin) else it.backoffMin
             it.copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now, backoffMin = back, nextAt = if (back > 0) now + back * 60_000L else 0, faultNotified = if (notify) cause else it.faultNotified)
         }
-        if (notify) MailNotif.fault(ctx, f.message.orEmpty())
+        if (notify) MailNotif.fault(ctx, f.message.orEmpty(), hub.id)
     }
 
     /** "No model" is only an answer once the model list is known. Until then the message is looked at again, as after a late answer. */
@@ -183,7 +212,7 @@ object MailWatch {
         for (r in hub.store.value.rules) {
             val wrapped = { MailText.wrap(MailView("i${f.header.uid}", f.header.from, f.header.subject, "", f.parsed.text.take(1500))) }
             when (settled(Rules.evaluate(r, f.header, wrapped, judge), Catalog.known)) {
-                RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text); hub.store.log(now, r.label, "Matched") }
+                RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text, hub.id); hub.store.log(now, r.label, "Matched") }
                 RuleOutcome.Late -> hub.store.update { it.copy(retries = (it.retries + Retry(f.header.uid, r.id, now)).distinctBy { x -> x.uid to x.ruleId }.takeLast(50)) }
                 RuleOutcome.NeedsModel -> hub.store.log(now, r.label, "Needs a model")
                 RuleOutcome.NoMatch -> {}
@@ -199,7 +228,7 @@ object MailWatch {
             val wrapped = { MailText.wrap(MailView("i${f.header.uid}", f.header.from, f.header.subject, "", f.parsed.text.take(1500))) }
             when (settled(Rules.evaluate(rule, f.header, wrapped, judge), Catalog.known)) {
                 RuleOutcome.Late -> continue
-                RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text); hub.store.log(now, rule.label, "Matched") }
+                RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text, hub.id); hub.store.log(now, rule.label, "Matched") }
                 else -> {}
             }
             hub.store.update { it.copy(retries = it.retries.filter { x -> !(x.uid == t.uid && x.ruleId == t.ruleId) }) }

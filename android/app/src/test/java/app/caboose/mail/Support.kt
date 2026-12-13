@@ -9,7 +9,7 @@ class MapKv : Kv {
     override fun get(k: String) = m[k]
     override fun put(k: String, v: String) { m[k] = v }
     override fun remove(k: String) { m.remove(k) }
-    override fun clear() { m.clear() }
+    override fun keys(): Set<String> = m.keys.toSet()
 }
 
 class PlainBox : SecretBox {
@@ -56,3 +56,6 @@ class FakeBackend(var items: List<Full> = emptyList(), override val own: String 
     override fun send(to: List<String>, raw: ByteArray) { sent += to to String(raw, Charsets.ISO_8859_1) }
     override fun replies(messageId: String): List<Header> = emptyList()
 }
+
+/** One account of the tools, as the first and only one unless [id] says otherwise. */
+fun linked(b: FakeBackend, store: MailStore = MailStore(MapKv()), id: String = "1", trouble: String? = null) = Linked(id, b.own, store, trouble) { b }
