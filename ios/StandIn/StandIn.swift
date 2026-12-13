@@ -15,9 +15,15 @@ nonisolated final class StandIn: @unchecked Sendable {
         var drops = false
 
         static func words(_ text: String, gap: Double = 0, chunk: Int = 12) -> Reply {
-            var rest = Substring(text), pieces: [Data] = []
-            while !rest.isEmpty { pieces.append(event(#"{"choices":[{"delta":{"content":\#(quoted(String(rest.prefix(chunk))))}}]}"#)); rest = rest.dropFirst(chunk) }
-            return Reply(pieces: pieces + [event(#"{"model":"stand-in-9b","choices":[{"delta":{},"finish_reason":"stop"}]}"#), event(#"{"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":40,"prompt_tokens_details":{"cached_tokens":900}}}"#), done], gap: gap)
+            var rest = Substring(text), cut: [String] = []
+            while !rest.isEmpty { cut.append(String(rest.prefix(chunk))); rest = rest.dropFirst(chunk) }
+            return tokens(cut, gap: gap)
+        }
+        /// The text in the pieces that a model made of it, with a tool call after them or not.
+        static func tokens(_ text: [String], call: String? = nil, finish: String = "stop", gap: Double = 0) -> Reply {
+            let words = text.map { event(#"{"choices":[{"delta":{"content":\#(quoted($0))}}]}"#) }
+            let calls = call.map { [event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"\#($0)","arguments":"{}"}}]}}]}"#)] } ?? []
+            return Reply(pieces: words + calls + [event(#"{"model":"stand-in-9b","choices":[{"delta":{},"finish_reason":"\#(finish)"}]}"#), event(#"{"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":40,"prompt_tokens_details":{"cached_tokens":900}}}"#), done], gap: gap)
         }
         static func call(_ name: String, _ arguments: String, id: String = "c1") -> Reply {
             Reply(pieces: [event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"\#(id)","function":{"name":"\#(name)","arguments":\#(quoted(arguments))}}]}}]}"#), event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#), done])
@@ -39,6 +45,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var kept: [Request] = []
     private var list = StandIn.models
     private var own: [String: @Sendable (Request) -> Reply] = [:]
+    private var held: [String: [@Sendable () -> Void]] = [:]
     var url: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
     var requests: [Request] { lock.withLock { kept } }
@@ -58,6 +65,10 @@ nonisolated final class StandIn: @unchecked Sendable {
     /// Answers a path, without its query, in a way of the test's own.
     func on(_ path: String, _ answer: @escaping @Sendable (Request) -> Reply) { lock.withLock { own[path] = answer } }
 
+    /// Keeps requests to a path waiting, so that a test can look at what the app shows in the meantime.
+    func hold(_ path: String) { lock.withLock { held[path] = [] } }
+    func release(_ path: String) { lock.withLock { held.removeValue(forKey: path) ?? [] }.forEach { queue.async(execute: $0) } }
+
     private func read(_ c: NWConnection, _ had: Data) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, _ in
             guard let self else { return }
@@ -69,9 +80,14 @@ nonisolated final class StandIn: @unchecked Sendable {
             let body = all[head.upperBound...]
             guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if !end { read(c, all) }; return }
             let first = lines[0].split(separator: " ").map(String.init)
-            send(answer(Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self))), c)
+            let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self))
+            let go: @Sendable () -> Void = { [weak self] in guard let self else { return }; send(answer(request), c) }
+            if !lock.withLock({ held[request.path]?.append(go) != nil }) { go() }
         }
     }
+
+    /// The words of a request for speech.
+    static func input(_ r: Request) -> String { (try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any])?["input"] as? String ?? "" }
 
     private func answer(_ r: Request) -> Reply {
         lock.withLock {
@@ -81,6 +97,8 @@ nonisolated final class StandIn: @unchecked Sendable {
             case "/v1/models": return .json(200, list)
             case "/v1/audio/voices": return .json(200, #"{"voices":["anna","ben"]}"#)
             case "/v1/audio/transcriptions": return .json(200, #"{"text":"How long is the platform?"}"#)
+            // As the engine that was measured: a long stretch without a mark is refused.
+            case "/v1/audio/speech" where Self.input(r).split(whereSeparator: { ",.;:!?".contains($0) }).contains { $0.count > 215 }: return .json(400, #"{"error":{"message":"Pocket sentence exceeds chunk capacity"}}"#)
             case "/v1/audio/speech": return Reply(type: "audio/pcm", pieces: [Data(count: 24_000)])
             case "/v1/images/generations": return .json(200, #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#)
             case "/v1/chat/completions": return replies.isEmpty ? .words("Nothing more to say.") : replies.removeFirst()

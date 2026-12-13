@@ -3,13 +3,16 @@ import Foundation
 nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
 
-    var body: String {
+    var body: String { body(marks: false) }
+    /// `marks` asks the prompt cache of a Claude model to keep what the next turn sends again.
+    func body(marks: Bool) -> String {
         var f: [JSON.Field] = [
-            .init("model", .string(model)), .init("messages", .array(messages)), .init("stream", .bool(true)),
+            .init("model", .string(model)), .init("messages", .array(marks ? CacheMarks.mark(messages) : messages)), .init("stream", .bool(true)),
             .init("stream_options", .obj(("include_usage", .bool(true)))),
         ]
         if let maxOut { f.append(.init("max_tokens", .int(maxOut))) }
         if !tools.isEmpty { f += [.init("tools", .array(tools)), .init("tool_choice", .string(toolChoice))] }
+        if marks, CacheMarks.rounds(messages) { f.append(CacheMarks.field) }
         return JSON.object(f).encoded
     }
 }
@@ -21,12 +24,15 @@ nonisolated protocol ChatBackend {
 
 /// Typed addresses. The app adds `/v1` to every path itself.
 nonisolated enum Address {
+    /// What was typed, without its scheme.
+    static func bare(_ raw: String) -> String { raw.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/^[A-Za-z]+:\/\//, with: "") }
     /// `guessed` is true when no scheme was typed, so `https` may be wrong.
     static func clean(_ raw: String) -> (url: String, guessed: Bool)? {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let guessed = !t.contains("://")
         guard !t.isEmpty, var c = URLComponents(string: guessed ? "https://\(t)" : t),
-              c.scheme == "http" || c.scheme == "https", let host = c.host, !host.isEmpty else { return nil }
+              ["http", "https"].contains(c.scheme?.lowercased()), let host = c.host, !host.isEmpty else { return nil }
+        c.scheme = c.scheme?.lowercased()
         // A password or a token in the address is not sent as a login, so it is not kept either.
         c.user = nil; c.password = nil; c.query = nil; c.fragment = nil
         guard var s = c.string else { return nil }
@@ -46,13 +52,24 @@ nonisolated enum Address {
 /// What one look at an address found.
 nonisolated enum Checked: Equatable {
     case listed(ModelList), noList, empty, refused, needsKey, notAServer, trouble(Int), noAnswer, noName
+    /// The computer is there and no program listens, or one answers only its own computer.
+    case shut
 }
 
 /// Client for one server with OpenAI-compatible paths.
 nonisolated struct Server: ChatBackend, Sendable {
     let url: String, key: String
     /// Whether the headers only a Roundhouse reads are sent.
-    var roundhouse = true
+    var roundhouse: Bool
+    /// The known service at this address.
+    let service: Service?
+
+    init(url: String, key: String, roundhouse: Bool = true) {
+        self.url = url; self.key = key
+        service = Service.at(url)
+        self.roundhouse = roundhouse && service == nil
+    }
+    private func path(_ job: Job) -> String { service?.paths[job] ?? job.paths[0] }
 
     /// Nothing of a request or an answer is written to the disk.
     private static let session: URLSession = {
@@ -73,6 +90,12 @@ nonisolated struct Server: ChatBackend, Sendable {
         return r
     }
 
+    /// A known service has reasons of its own.
+    private func explained(_ e: ServerError) async -> ServerError {
+        guard let service else { return e }
+        return await ServiceFault.explain(e, service) { await OpenRouter.account(url, key: key) }
+    }
+
     private func send(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await Self.session.data(for: r) } catch {
@@ -80,7 +103,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             throw ServerError.unreachable
         }
         guard let http = resp as? HTTPURLResponse else { throw ServerError.unreachable }
-        guard (200..<300).contains(http.statusCode) else { throw ServerError.refused(http.statusCode, ServerError.words(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw await explained(.refused(http.statusCode, body: data)) }
         return (data, http)
     }
 
@@ -88,17 +111,68 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     func look() async -> Checked {
         do {
-            let (data, resp) = try await Self.session.data(for: request("/v1/models", timeout: 15))
+            let (data, resp) = try await Self.session.data(for: request(service?.list ?? "/v1/models", timeout: 15))
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             switch code {
+            // Google says this about a key it does not know.
+            case 400 where String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("API key not valid"): return .refused
+            // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
+            case 403 where key.isEmpty && data.allSatisfy { [0x20, 0x0A, 0x0D].contains($0) }: return .shut
             case 401, 403: return key.isEmpty ? .needsKey : .refused
             case 404, 405: return .noList
             case 200..<300:
-                guard let list = ModelList.parse(data, url: url) else { return .notAServer }
-                return list.models.isEmpty ? .empty : .listed(list)
+                guard let list = await Self.read(data, url) else { return .notAServer }
+                if list.models.isEmpty { return .empty }
+                if service?.openList == true, try await !keyIsGood() { return key.isEmpty ? .needsKey : .refused }
+                return .listed(service != nil ? list : await HomeReader.read(list) { await page($0, $1) })
             default: return .trouble(code)
             }
-        } catch { return (error as? URLError)?.code == .cannotFindHost ? .noName : .noAnswer }
+        } catch {
+            let e = error as? URLError
+            if e?.code == .cannotFindHost { return .noName }
+            // Nothing listens at this port, or it took the call and hung up, as a container does whose program only answers itself. A firewall
+            // or a computer that is off says nothing at all.
+            return e?.code == .networkConnectionLost || e?.userInfo["_kCFStreamErrorCodeKey"] as? Int == Int(ECONNREFUSED) ? .shut : .noAnswer
+        }
+    }
+
+    // MARK: A program on one's own computer
+
+    /// A page beside the API, or nil when it is not there.
+    private func page(_ path: String, _ ask: JSON?) async -> String? {
+        guard var r = try? request(path, timeout: 10) else { return nil }
+        if let ask { r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = Data(ask.encoded.utf8) }
+        return (try? await send(r)).map { String(decoding: $0.0, as: UTF8.self) }
+    }
+    /// The program behind a server that lists no models yet.
+    func program() async -> HomeProgram? { await HomeReader.empty { await page($0, $1) } }
+    /// The models a program has loaded and the window of each, or nil when it does not say.
+    func running(_ p: HomeProgram) async -> [String: Int]? { await page(HomeReader.status(p), nil).flatMap(HomeReader.loaded) }
+    /// Loads a model. It is sent only as a part of a message, because it can take minutes and all the memory of the computer.
+    func start(_ p: HomeProgram, _ model: String) async throws {
+        let (path, body) = HomeReader.load(p, model)
+        do { _ = try await post(path, body, timeout: 600) } catch let e as ServerError where e.kind == .refused && ![401, 403].contains(e.code) {
+            throw ServerError(kind: .refused, code: e.code, message: "\(p.label) could not start \(model). It said: \(e.said)", said: e.said)
+        }
+    }
+    /// Throws when Ollama has no room for this chat. Any other trouble is left to the request that follows.
+    func fits(_ ask: ChatRequest) async throws {
+        let (path, body) = HomeReader.fits(ask)
+        do { _ = try await post(path, body, timeout: 600) } catch let e as ServerError { if e.tooLong { throw e } }
+    }
+
+    /// A long list takes a moment, so it is read beside the screen.
+    @concurrent private static func read(_ data: Data, _ url: String) async -> ModelList? { ModelList.parse(data, url: url) }
+
+    /// For a service whose list says nothing about the key. It asks for what costs nothing: the account at OpenRouter, elsewhere an answer
+    /// from no model at all. Only a clear no counts.
+    private func keyIsGood() async throws -> Bool {
+        if key.isEmpty { return false }
+        if service == .openRouter { return await !OpenRouter.account(url, key: key).signedOut }
+        var r = try request(path(.chat), timeout: 15)
+        r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data(#"{"model":"","messages":[]}"#.utf8)
+        return (try await Self.session.data(for: r).1 as? HTTPURLResponse)?.statusCode != 401
     }
 
     /// Sends one fixed line to a model whose name was typed. Nil when it answered, else why not.
@@ -106,7 +180,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         let ask = ChatRequest(model: model, messages: [.obj(("role", .string("user")), ("content", .string("Reply with OK")))], session: "test", maxOut: 16)
         var said = false
         do {
-            for try await e in chat(ask) { if case .text = e { said = true } else if e == .reasoning { said = true } }
+            for try await e in chat(ask) { switch e { case .text, .reasoning: said = true; default: break } }
             return said ? nil : "Its answer was not a chat reply."
         } catch { return said ? nil : error.localizedDescription }
     }
@@ -117,7 +191,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         return await withTaskGroup(of: String?.self) { g in
             g.addTask {
                 var said = ""
-                do { for try await e in chat(ask) { if case .text(let t) = e { said += t } } } catch { return nil }
+                do { for try await e in chat(ask) { said.collect(e) } } catch { return nil }
                 return said
             }
             g.addTask { try? await Task.sleep(for: .seconds(seconds)); return nil }
@@ -128,7 +202,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     func voices() async -> [String] {
-        guard let r = try? request("/v1/audio/voices", timeout: 15), let (data, _) = try? await send(r),
+        guard service == nil, let r = try? request("/v1/audio/voices", timeout: 15), let (data, _) = try? await send(r),
               let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let o = root as? [String: Any]
         let rows = (o?["voices"] ?? o?["data"] ?? root) as? [Any] ?? []
@@ -154,12 +228,12 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
-        var r = try request("/v1/chat/completions")
+        var r = try request(path(.chat))
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if roundhouse { r.setValue(ask.session, forHTTPHeaderField: "x-roundhouse-session") }
-        r.httpBody = Data(ask.body.utf8)
+        r.httpBody = Data(ask.body(marks: CacheMarks.wanted(service, ask.model)).utf8)
         let bytes: URLSession.AsyncBytes, resp: URLResponse
         do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
             try Task.checkCancellation()
@@ -170,18 +244,20 @@ nonisolated struct Server: ChatBackend, Sendable {
         if !(200..<300).contains(code) {
             var body = Data()
             for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
-            throw ServerError.refused(code, ServerError.words(body))
+            throw await explained(.refused(code, body: body))
         }
         var stream = ChatStream(served: http?.value(forHTTPHeaderField: "x-roundhouse-served-model"))
         do {
             for try await line in bytes.lines {
-                try stream.read(line).forEach(emit)
+                for e in try stream.read(line) { if case .usage(let u) = e { CostMeter.current?.add(u.cost) }; emit(e) }
                 if stream.ended { break }
             }
-        } catch let e as ServerError { throw e } catch {
+        } catch {
             try Task.checkCancellation()
-            throw ServerError.lost
+            stream.rest(lost: true).forEach(emit)
+            throw await explained(error as? ServerError ?? .lost)
         }
+        stream.rest().forEach(emit)
         try stream.close().forEach(emit)
     }
 
@@ -196,19 +272,23 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     func image(_ prompt: String, model: String) async throws -> Data {
-        let (data, _) = try await post("/v1/images/generations", .obj(
-            ("model", .string(model)), ("prompt", .string(prompt)), ("size", .string("1024x1024")), ("n", .int(1)), ("response_format", .string("b64_json"))), timeout: 600)
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let b64 = (o["data"] as? [[String: Any]])?.first?["b64_json"] as? String,
+        // The sizes differ from model to model there.
+        let ask: JSON = service == .openRouter ? .obj(("model", .string(model)), ("prompt", .string(prompt)))
+            : .obj(("model", .string(model)), ("prompt", .string(prompt)), ("size", .string("1024x1024")), ("n", .int(1)), ("response_format", .string("b64_json")))
+        let (data, _) = try await post(path(.images), ask, timeout: 600)
+        let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        CostMeter.current?.add(((o?["usage"] as? [String: Any])?["cost"] as? NSNumber)?.doubleValue)
+        guard let o, let b64 = (o["data"] as? [[String: Any]])?.first?["b64_json"] as? String,
               let picture = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), !picture.isEmpty else {
             throw ServerError(kind: .refused, message: "The server sent no picture.")
         }
         return picture
     }
 
-    /// 16-bit mono PCM and its sample rate.
+    /// 16-bit mono PCM and its sample rate. A voice without a name is left to the server.
     func speech(_ text: String, model: String, voice: String) async throws -> (pcm: Data, rate: Double) {
-        let (data, http) = try await post("/v1/audio/speech", .obj(
-            ("model", .string(model)), ("input", .string(text)), ("voice", .string(voice)), ("response_format", .string("pcm"))), timeout: 120)
+        let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
+        let (data, http) = try await post(path(.speak), .object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]), timeout: 120)
         return (data, http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000)
     }
 
@@ -221,7 +301,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         body.append(Data("--\(mark)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(wav)
         body.append(Data("\r\n--\(mark)--\r\n".utf8))
-        var r = try request("/v1/audio/transcriptions", timeout: 120)
+        var r = try request(path(.hear), timeout: 120)
         r.httpMethod = "POST"
         r.setValue("multipart/form-data; boundary=\(mark)", forHTTPHeaderField: "Content-Type")
         r.httpBody = body

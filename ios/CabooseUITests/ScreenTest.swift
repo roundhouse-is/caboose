@@ -36,6 +36,12 @@ import XCTest
         XCTAssert(b.waitForExistence(timeout: 10), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
+    /// The system asks before it shows the page. The stand-in says yes on that page at once.
+    func allowTheBrowser() {
+        let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"].firstMatch
+        XCTAssert(go.waitForExistence(timeout: 15))
+        go.tap()
+    }
     func openSettings() {
         app.navigationBars.buttons.firstMatch.tap()
         tap("Settings")

@@ -1,0 +1,181 @@
+import Foundation
+
+nonisolated struct ServerModel: Codable, Equatable, Identifiable {
+    var id: String
+    var kind = "text"
+    var alias = false
+    /// Usable prompt window in tokens, 0 when the server does not say.
+    var window = 0
+    /// Nil when the list does not say.
+    var tools: Bool?
+    /// Nil when the list does not say. The photo is then sent, and a refusal is remembered, see `PhotoRefusal`.
+    var vision: Bool?
+    var decision = false
+    /// False when the first message has to wait until the server has loaded it, nil when the list does not say.
+    var loaded: Bool?
+    /// The voices of a speech model, when the list names them.
+    var voices: [String]?
+}
+
+/// A server's model list, kept on the phone with the address it came from, so it never speaks for another one.
+nonisolated struct ModelList: Codable, Equatable {
+    var models: [ServerModel] = []
+    /// False when the server gives names but not what each model does.
+    var kinds = true
+    var roundhouse = true
+    var url = ""
+    /// The program on one's own computer that this list is from, when it is a known one.
+    var program: HomeProgram?
+
+    var service: Service? { Service.at(url) }
+
+    func models(for job: Job) -> [ServerModel] {
+        guard kinds || job == .chat, service?.jobs.contains(job) != false else { return [] }
+        return models.filter { $0.kind == job.kind }.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
+    }
+
+    /// Nil when the body is no model list, as when a web page answers.
+    static func parse(_ body: Data, url: String = "") -> ModelList? {
+        guard let o = JSON.parse(String(decoding: body, as: UTF8.self)) else { return nil }
+        // llama.cpp sends both, and `data` says more there.
+        guard let data = (o["data"] ?? o["models"])?.items else { return nil }
+        let rows = data.filter { $0.fields != nil }.map(ModelRow.init)
+        let models = rows.compactMap(\.model)
+        if models.isEmpty && !data.isEmpty { return nil }
+        return ModelList(models: models, kinds: models.isEmpty || rows.contains { $0.kind != nil }, roundhouse: rows.isEmpty || rows.contains(where: \.roundhouse), url: url, program: rows.contains { $0.lemonade } ? .lemonade : nil)
+    }
+}
+
+/// One entry of a model list. Every server describes its models in fields of its own, and this is the only place that knows them: where a
+/// fact can stand, in order of trust. What no field says stays nil. Only a kind that no field states is read from the name, see `named`. The same
+/// rules as `ModelRow` on Android, held to the same recorded lists.
+nonisolated private struct ModelRow {
+    private let o: JSON
+    private let own: JSON?, reads: [String]?, writes: [String]?, params: [String]?, features: [String]?
+    /// Mistral and LM Studio: a name and whether it holds.
+    private let flags: [JSON.Field]
+    /// Ollama, LocalAI and Lemonade: the abilities it has. Where they say that it chats, they also say whether it reads photos.
+    private let words: [String]?
+    private let complete: Bool
+    /// Hugging Face: the same model at several companies.
+    private let hosts: [JSON]
+    /// Poe and OpenRouter name the paths that serve a model. One that is only served in batches cannot do a job here.
+    private let paths: [String]?
+    private let instances: [JSON]?
+    /// What the row says the model is for.
+    let kind: String?
+
+    init(_ o: JSON) {
+        self.o = o
+        own = o.object("roundhouse")
+        let arch = o.object("architecture")
+        params = o.texts("supported_parameters"); features = o.texts("supported_features")
+        // OpenRouter, Poe, Hugging Face and llama.cpp keep these in `architecture`, LocalAI in the row.
+        reads = arch?.texts("input_modalities") ?? o.texts("input_modalities")
+        writes = arch?.texts("output_modalities") ?? o.texts("output_modalities")
+        flags = o["capabilities"]?.fields ?? []
+        words = o.texts("capabilities") ?? o.texts("labels")
+        complete = words?.contains { Self.kinds[$0] == Self.chat } == true
+        hosts = o["providers"]?.items?.filter { $0.fields != nil } ?? []
+        paths = o.texts("supported_endpoints") ?? o.texts("endpoints")
+        instances = o["loaded_instances"]?.items?.filter { $0.fields != nil }
+
+        let said = [o["type"]?.text].compactMap(\.self) + (words ?? []) + flags.filter { $0.value.flag == true }.map(\.key)
+        let found = Self.kind(in: said) ?? writes.map { Self.kind(in: $0) ?? Self.other }
+            // It says whether the model chats, and that was not a yes.
+            ?? (flags.contains { Self.kinds[$0.key] == Self.chat } ? Self.other : nil)
+        kind = o["modality"]?.text ?? found.map { [paths] in Self.reachable($0, paths) ? $0 : Self.other }
+    }
+
+    var roundhouse: Bool { own != nil || (o["owned_by"]?.text ?? "").hasPrefix("roundhouse") }
+
+    var lemonade: Bool { o["owned_by"]?.text == "lemonade" }
+
+    private static func kind(in said: [String]) -> String? {
+        let k = said.compactMap { kinds[$0] }
+        return k.contains(chat) ? chat : k.contains(decide) ? decide : k.first
+    }
+    /// The last resort for a list that says nothing about kinds: words that stand only in names of models that cannot chat. "image" alone is
+    /// not one, because some models draw and also answer.
+    private static func named(_ id: String) -> String? {
+        let n = id.lowercased()
+        if n.contains(/(^|[^a-z])(gpt-image|dall-e)/) { return Job.images.kind }
+        if n.contains(/(^|[^a-z])embed(ding|dings)?([^a-z]|$)/) { return "embedding" }
+        if n.contains(/(^|[^a-z])rerank(er)?([^a-z]|$)/) { return "rerank" }
+        if n.contains(/(^|[^a-z])tts([^a-z]|$)/) { return Job.speak.kind }
+        if n.contains(/(^|[^a-z])(whisper|transcribe|asr)([^a-z]|$)/) { return Job.hear.kind }
+        return nil
+    }
+    private static func reachable(_ kind: String, _ paths: [String]?) -> Bool {
+        let job = Job.allCases.first { $0.kind == kind }
+        guard let paths, let own = job?.paths ?? (kind == decide ? ["/v1/systemone"] : nil) else { return true }
+        return paths.contains { p in own.contains { p.hasSuffix($0) } } || (job == .chat && paths.isEmpty)
+    }
+
+    private var decision: Bool { own != nil ? own?["caps"]?["decision"]?.flag == true : kind == Self.decide }
+
+    private var tools: Bool? {
+        // An alias that lists only encoding_format says nothing about tools: unknown, not no.
+        if let params, params.contains(where: { $0 != "encoding_format" }) { return params.contains("tools") }
+        if let features, !features.isEmpty { return features.contains("tools") }
+        if !hosts.isEmpty { let said = Set(hosts.map { $0["supports_tools"]?.flag }); return said.count == 1 ? said.first! : nil }
+        if let f = flag("function_calling") { return f }
+        // LM Studio hands tools to the other models as well, so only the yes counts.
+        if flag("trained_for_tool_use") == true { return true }
+        if let words, !Set(words).isDisjoint(with: ["tools", "tool-calling", "tool_use"]) { return true }
+        // Lemonade calls its tool label informational, so one that is missing is no answer.
+        return complete && o["labels"] == nil ? false : nil
+    }
+
+    private var vision: Bool? {
+        if let reads { return reads.contains("image") }
+        if let f = flag("vision") { return f }
+        if o["type"]?.text == "vlm" { return true }
+        return complete ? words?.contains("vision") == true : nil
+    }
+    private func flag(_ key: String) -> Bool? { flags.first { $0.key == key }?.value.flag }
+
+    private var loaded: Bool? { (o["status"]?["value"]?.text ?? o["state"]?.text).flatMap { Self.states[$0] } ?? instances.map { !$0.isEmpty } ?? o["loaded"]?.flag }
+
+    /// The window in use comes before the largest the model could have. A server that loads models on demand may pick a smaller one, so there
+    /// the largest says nothing.
+    private var window: Int {
+        let usual = o.number("context_length"), most = o.number("max_context_window")
+        let all = [
+            // A pool reports its largest member; what every member can take is context_min.
+            own?.number("context_min"), instances?.first?["config"]?.number("context_length"), o.number("loaded_context_length"),
+            // Lemonade repeats the largest here until the model is loaded.
+            usual == most ? nil : usual, o.number("context_window"), o.number("max_model_len"), o.number("context_size"), o["meta"]?.number("n_ctx"),
+            hosts.compactMap { $0.number("context_length") }.min(), loaded == nil ? o.number("max_context_length") : nil,
+        ]
+        return all.compactMap(\.self).first { $0 > 0 } ?? 0
+    }
+
+    var model: ServerModel? {
+        guard let id = ["id", "key", "slug", "model"].lazy.compactMap({ o[$0]?.text }).first else { return nil }
+        return ServerModel(
+            id: id,
+            // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
+            kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, voices: o.texts("supported_voices"))
+    }
+
+    private static let chat = Job.chat.kind, decide = "decision", other = "other"
+    private static let states = ["loaded": true, "unloaded": false, "not-loaded": false]
+    /// The words servers have for a kind of model. One with several is for chat when chat is among them.
+    private static let kinds: [String: String] = {
+        let all = [
+            chat: ["text", "chat", "completion", "completion_chat", "llm", "vlm"], Job.images.kind: ["image"],
+            Job.hear.kind: ["transcription", "transcript", "audio_transcription"], Job.speak.kind: ["speech", "tts", "audio_speech"],
+            decide: ["decision", "decisions", "systemone"], "embedding": ["embedding", "embeddings"],
+            "rerank": ["rerank", "reranking"], "safety": ["moderation", "classification"],
+        ]
+        return Dictionary(uniqueKeysWithValues: all.flatMap { k, said in said.map { ($0, k) } })
+    }()
+}
+
+nonisolated private extension JSON {
+    func object(_ key: String) -> JSON? { self[key].flatMap { $0.fields == nil ? nil : $0 } }
+    func texts(_ key: String) -> [String]? { self[key]?.items?.compactMap(\.text) }
+    func number(_ key: String) -> Int? { self[key]?.count }
+}

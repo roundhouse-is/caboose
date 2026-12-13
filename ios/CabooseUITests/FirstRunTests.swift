@@ -5,12 +5,15 @@ final class FirstRunTests: ScreenTest {
     private func connect() {
         app.launch()
         app.buttons["Get started"].tap()
+        tap("Type an address")
         let address = app.textFields["Server address"]
         XCTAssert(address.waitForExistence(timeout: 5))
         address.tap(); address.typeText(server.url)
         app.buttons["Connect"].tap()
         seen("Connected, 5 models")
         app.buttons["Continue"].tap()
+        seen("Caboose uses your server at 127.0.0.1.")
+        app.buttons["Send a first message"].tap()
         seen("What are we working on?")
     }
 

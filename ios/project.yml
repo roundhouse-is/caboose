@@ -21,9 +21,12 @@ targets:
       # One copy of the fonts for both apps.
       - path: ../android/app/src/main/res/font
         buildPhase: resources
+    dependencies:
+      - target: Share
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose
+        CODE_SIGN_ENTITLEMENTS: Groups.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Set by the Makefile for simulator builds without a signature, which would have no Keychain otherwise.
         OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
@@ -44,6 +47,36 @@ targets:
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         ITSAppUsesNonExemptEncryption: false
+  Share:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+      # What both programs need, and nothing that reaches the server or the chats.
+      - path: Caboose/Core/Inbox.swift
+      - path: Caboose/Core/Pictures.swift
+      - path: Caboose/UI/Theme.swift
+      - path: ../android/app/src/main/res/font
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose.share
+        CODE_SIGN_ENTITLEMENTS: Groups.entitlements
+        OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
+    info:
+      path: Generated/Share.plist
+      properties:
+        CFBundleDisplayName: Caboose
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 1
   CabooseTests:
     type: bundle.unit-test
     platform: iOS
@@ -52,6 +85,11 @@ targets:
       - path: StandIn
       # The contract vectors of both apps.
       - path: ../android/app/src/test/resources
+        buildPhase: resources
+        excludes: [servers]
+      # As a folder, because the names repeat from one server to the next.
+      - path: ../android/app/src/test/resources/servers
+        type: folder
         buildPhase: resources
     dependencies:
       - target: Caboose

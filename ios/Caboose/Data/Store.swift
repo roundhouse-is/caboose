@@ -37,6 +37,10 @@ import SwiftData
     var search = false
     /// On a fault: part of an answer stands above it.
     var cut = false
+    /// On a fault of a known service: which `ServiceFault` it was.
+    var reason: String?
+    /// What the answer cost in dollars, when the service said it.
+    var cost: Double?
     var chat: Chat?
 
     init(order: Int, role: Turn.Role, kind: Kind = .text, text: String, file: String? = nil) {
@@ -44,6 +48,14 @@ import SwiftData
     }
     var role: Turn.Role { Turn.Role(rawValue: roleName) ?? .system }
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
+    var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
+    /// What stands under an answer: the model the server named, what it was asked for when that is another name, and the price.
+    var foot: String {
+        var parts = [model].compactMap(\.self)
+        if let model, let asked, asked != model, !Service.all.contains(where: { $0.auto == asked }) { parts = ["\(model), asked for \(asked)"] }
+        if let cost, cost > 0 { parts.append(Money.cost(cost)) }
+        return parts.joined(separator: " · ")
+    }
     var steps: [Step] {
         get { stepData.flatMap { try? JSONDecoder().decode([Step].self, from: $0) } ?? [] }
         set { stepData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }

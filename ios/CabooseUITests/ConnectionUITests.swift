@@ -2,13 +2,6 @@ import XCTest
 
 /// Adding a server that wants a sign-in, using its tool in a chat, and signing in again when that has ended.
 final class ConnectionUITests: ScreenTest {
-    /// The system asks before it shows the page. The stand-in says yes on that page at once.
-    private func allowTheBrowser() {
-        let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"].firstMatch
-        XCTAssert(go.waitForExistence(timeout: 15))
-        go.tap()
-    }
-
     func testAServerIsAddedUsedAndSignedInToAgain() throws {
         let home = try ToolServer(on: server)
         home.tools = [#"{"name":"lights_set","title":"Set the lights","description":"Turns lights on or off.","inputSchema":{"type":"object","properties":{"room":{"type":"string"}}}}"#,

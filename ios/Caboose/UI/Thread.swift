@@ -21,7 +21,7 @@ extension Step {
 struct TrackView: View {
     let steps: [Step]
     var live = false
-    @State private var open = false
+    @State var open = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
@@ -124,6 +124,7 @@ struct EntryView: View {
     let entry: Entry, chat: ChatModel, aloud: ReadAloud
     let newest: Bool
     let show: (Entry) -> Void
+    @State private var power: PowerSheet?
     var body: some View {
         switch entry.kind {
         case .memory:
@@ -135,16 +136,24 @@ struct EntryView: View {
             .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
         case .fault:
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) { Lamp(color: Ink.red); Stencil(entry.cut ? "Cut off" : "Did not run", Ink.redText) }
+                HStack(spacing: 8) { Lamp(color: Ink.red); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
                 Text(entry.text).voice(.small)
-                if newest, !chat.busy { Button("Try again") { chat.regenerate() }.buttonStyle(WordButton()).padding(.bottom, -12) }
+                if newest, !chat.busy {
+                    Wrap(gap: 18) {
+                        if entry.service == .signedOut, let s = chat.app.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = PowerSheet(start: .again(s.api)) }.buttonStyle(WordButton()) }
+                        Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
+                        if let why = entry.service, why != .busy, why != .message { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }
+                    }
+                    .padding(.bottom, -12)
+                    .sheet(item: $power) { $0 }
+                }
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.red, fill: .clear)
         case .picture:
             VStack(alignment: .leading, spacing: 6) {
                 if let f = entry.file { Button { show(entry) } label: { PictureView(store: chat.store, file: f, label: entry.text) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
-                if let m = entry.model { Text(m).voice(.monoSmall, Ink.faint) }
+                if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
                 if newest, !chat.busy { HStack { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }.padding(.leading, -10) }
             }
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
@@ -169,7 +178,7 @@ struct EntryView: View {
             ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
             if !entry.text.isEmpty { MarkdownView(text: entry.text) }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
-            if let m = entry.model, !entry.text.isEmpty { Text(m == entry.asked ? m : "\(m), asked for \(entry.asked ?? "")").voice(.monoSmall, Ink.faint) }
+            if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.monoSmall, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
                     CopyButton(text: entry.text)

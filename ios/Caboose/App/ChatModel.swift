@@ -13,19 +13,29 @@ import SwiftData
     var draft = ""
     var photo: Data?
     var mode = Mode.text
+    /// One line over the message box, such as why a shared picture is not in it.
+    var hint: String?
+    /// Set when a Shortcut asked for Live. The screen of the chat takes it once.
+    @ObservationIgnored var startsLive = false
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
     private(set) var steps: [Step] = []
     private(set) var approval: Approval?
     private(set) var drawing = false
+    /// What an answer that has not begun waits for, when it is worth a line.
+    private(set) var waitsFor: String?
     /// Read out once by VoiceOver when an answer is whole.
     private(set) var finished = 0
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
     @ObservationIgnored private var full = ""
+    /// What this turn has cost so far.
+    @ObservationIgnored private var meter = CostMeter()
     @ObservationIgnored private var flush: Task<Void, Never>?
     /// Live listens to the words as they come.
     @ObservationIgnored var heard: ((String) -> Void)?
+    /// The words it heard in this turn were thinking.
+    @ObservationIgnored var unheard: (() -> Void)?
 
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
         self.app = app; self.store = store ?? app.store; self.chat = chat
@@ -44,7 +54,7 @@ import SwiftData
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let file = mode == .image ? nil : photo.flatMap { try? store.keep($0, as: "jpg") }
-        draft = ""; photo = nil; self.mode = .text
+        draft = ""; photo = nil; hint = nil; self.mode = .text
         submit(text, file: file, mode: mode)
     }
 
@@ -71,12 +81,15 @@ import SwiftData
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
     private func begin(_ first: String) {
         guard chat == nil else { return }
-        let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
-        let new = Chat(title: chatTitle(first), system: Prompt.system(
-            tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
-            instructions: app.settings.instructions, memories: Array(known), now: .now))
+        let new = Chat(title: chatTitle(first), system: system())
         store.context.insert(new)
         chat = new
+    }
+    private func system() -> String {
+        let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
+        return Prompt.system(
+            tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
+            instructions: app.settings.instructions, memories: Array(known), now: .now)
     }
 
     private func add(_ e: Entry) {
@@ -90,10 +103,12 @@ import SwiftData
 
     private func start(_ mode: Mode) {
         streaming = ""; full = ""; steps = []
+        let meter = CostMeter()
+        self.meter = meter
         work = Task {
             // Leaving the app ends an answer unless iOS is asked for a little more time.
             let grace = UIApplication.shared.beginBackgroundTask { self.stop() }
-            mode == .image ? await drawOnly() : await answer(search: mode == .search)
+            await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search) }
             UIApplication.shared.endBackgroundTask(grace)
             flush?.cancel(); flush = nil
             streaming = ""; full = ""; steps = []; drawing = false
@@ -107,27 +122,36 @@ import SwiftData
 
     private func answer(search: Bool) async {
         guard let chat else { return }
-        var served: String?, why: String?
+        var served: String?, why: String?, reason: ServiceFault?
         let caps = app.caps, model = app.model(.chat)
         do {
+            let before = app.budget.tier
+            try await app.startModel { waitsFor = $0 }
+            // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now.
+            if entries.count == 1, app.budget.tier != before { chat.system = system() }
+            try Task.checkCancellation()
             let question = entries.last { $0.role == .user }?.text ?? ""
-            var front = [Prompt.message(.system, chat.system)] + Prompt.replay(entries.compactMap(\.turn)) { [store] file in caps.vision ? store.data(file)?.base64EncodedString() : nil }
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
             let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
             let searches = search && tools.contains { $0.name == "web_search" }
             let tail = Prompt.tail(question, system: chat.system, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
-            front[front.count - 1] = Prompt.adding(tail + (searches ? Prompt.searchHint : ""), to: front[front.count - 1])
+            func front(_ photos: Bool) -> [JSON] {
+                var m = [Prompt.message(.system, chat.system)] + Prompt.replay(entries.compactMap(\.turn)) { [store] file in photos ? store.data(file)?.base64EncodedString() : nil }
+                m[m.count - 1] = Prompt.adding(tail + (searches ? Prompt.searchHint : ""), to: m[m.count - 1])
+                return m
+            }
             let searching = app.searching()
             let agent = Agent(
-                backend: app.server, model: model, session: id, budget: app.budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init),
+                backend: app.chatBackend, model: model, session: id, budget: app.budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init),
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, calendarsOff: app.settings.calendarsOff) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
-            try await agent.run(front, mustSearch: searches ? { [unowned self] in await query(model) } : nil) { e in
+            func run(photos: Bool) async throws { try await agent.run(front(photos), mustSearch: searches ? { [unowned self] in await query(model) } : nil) { e in
                 // Everything but this comes after the server has read the prompt.
                 if case .added = e {} else { app.connections.tools.sent(id) }
                 switch e {
                 case .text(let t): say(t)
+                case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
                 case .steps(let s): steps = s
                 case .remembered(let t): remembered.append(t)
                 case .added(let names):
@@ -136,22 +160,28 @@ import SwiftData
                 case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                 case .finished(let m, let cut): served = m; why = cut
                 }
+            } }
+            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && $0.file != nil }) {
+                app.refusedPhoto(model)
+                if entries.last(where: { $0.role == .user })?.file != nil { throw ServerError(kind: .refused, code: e.code, message: "This model could not read the photo. Pick another chat model in Settings and try again.") }
+                // Only an older message has a photo, so the chat goes on without it.
+                try await run(photos: false)
             }
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
         } catch {
             if (error as? ServerError)?.kind == .unreachable { app.connections.tools.offline() }
-            why = error.localizedDescription
+            why = error.localizedDescription; reason = (error as? ServerError)?.service
         }
         let words = full.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty || !steps.isEmpty {
             let e = Entry(order: 0, role: .assistant, text: words)
-            e.steps = steps; e.model = served; e.asked = model
+            e.steps = steps; e.model = served; e.asked = model; e.cost = meter.total
             add(e)
         }
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
-        if let why { fault(why, cut: !words.isEmpty) }
+        if let why { fault(why, cut: !words.isEmpty, reason) }
     }
     @ObservationIgnored private var remembered: [String] = []
 
@@ -170,9 +200,9 @@ import SwiftData
         return !SearchCheck.searched(e.steps)
     }
 
-    private func fault(_ why: String, cut: Bool) {
+    private func fault(_ why: String, cut: Bool, _ reason: ServiceFault? = nil) {
         let e = Entry(order: 0, role: .system, kind: .fault, text: why)
-        e.cut = cut
+        e.cut = cut; e.reason = reason?.rawValue
         add(e)
     }
 
@@ -203,7 +233,10 @@ import SwiftData
     }
 
     private func drawOnly() async {
-        do { _ = try await draw(entries.last { $0.role == .user }?.text ?? "") } catch is CancellationError {} catch { fault(error.localizedDescription, cut: false) }
+        do {
+            _ = try await draw(entries.last { $0.role == .user }?.text ?? "")
+            if let e = entries.last(where: { $0.kind == .picture }) { e.cost = meter.total; try? store.context.save() }
+        } catch is CancellationError {} catch { fault(error.localizedDescription, cut: false, (error as? ServerError)?.service) }
     }
 
     // MARK: Approvals

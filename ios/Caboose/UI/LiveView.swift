@@ -87,7 +87,8 @@ struct LiveView: View {
         }
         .sensoryFeedback(trigger: live.phase) { _, now in switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil } }
         .onAppear { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        // Also when a Shortcut opens another chat while this one is on.
+        .onDisappear { live.end(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: scene) { if scene == .background { live.muted = true } }
     }
 

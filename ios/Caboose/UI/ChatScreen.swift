@@ -38,6 +38,7 @@ struct ChatScreen: View {
             .fullScreenCover(item: $live) { LiveView(live: $0) }
             .sheet(item: $picture) { PictureSheet(store: chat.store, entry: $0) }
             .sheet(isPresented: $settings) { SettingsView() }
+            .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
             .onDisappear { aloud.stop() }
             .onChange(of: chat.finished) { if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() } }
     }
@@ -50,6 +51,7 @@ struct ChatScreen: View {
             if app.link == .refused { notice(Ink.red, "The server refused this key.", settings: true) }
             else if app.link == .down { notice(Ink.red, "Cannot reach the server.", retry: true) }
             else if let gone = app.chatModelGone { notice(Ink.amber, gone, settings: true) }
+            else if app.showsTight { room }
             else if let c = app.connections.ended, app.caps.tools { ended(c) }
         }
     }
@@ -61,6 +63,19 @@ struct ChatScreen: View {
             if retry { Button("Retry") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
         }
         .padding(.horizontal, 16).padding(.vertical, settings || retry ? 2 : 10).background(Ink.raised)
+    }
+
+    private var room: some View {
+        HStack(spacing: 10) {
+            Lamp(color: Ink.amber)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(HomeWords.tight).voice(.small).padding(.top, 10)
+                Button("What to do") { app.closeTight(); settings = true }.buttonStyle(WordButton())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Close", systemImage: "xmark") { app.closeTight() }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target().accessibilityLabel("Close the line about long chats")
+        }
+        .padding(.leading, 16).padding(.trailing, 4).background(Ink.raised)
     }
 
     /// One server at a time, so that the chat is not covered with lines.
@@ -142,7 +157,7 @@ struct ChatScreen: View {
             ForEach(chat.steps.filter { $0.decision != nil && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
-            if chat.drawing { working("Drawing") } else if chat.streaming.isEmpty && chat.steps.isEmpty { working("Working") }
+            if chat.drawing { working("Drawing") } else if chat.streaming.isEmpty && chat.steps.isEmpty { working(chat.waitsFor ?? "Working") }
         }
     }
     private func working(_ word: String) -> some View { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
@@ -181,7 +196,7 @@ private struct Composer: View {
                 }
                 .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
-            if let note { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
+            if let note = note ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             HStack(alignment: .bottom, spacing: 0) {
                 if caps.vision, chat.mode != .image {
                     PhotosPicker(selection: $pick, matching: .images) { [side] in Self.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.tint(Ink.text).accessibilityLabel("Attach a photo")

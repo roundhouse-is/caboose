@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var signOut = false
+    @State private var power: PowerSheet?
 
     var body: some View {
         @Bindable var app = app
@@ -13,20 +14,21 @@ struct SettingsView: View {
                     Section {
                         HStack(spacing: 12) {
                             Lamp(color: state.0, pulse: app.link == .checking, size: 10)
-                            VStack(alignment: .leading, spacing: 2) { Text(Address.host(app.settings.url)).voice(.mono); Text(state.1).voice(.small, Ink.faint) }
+                            VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
                         }
                         .accessibilityElement(children: .combine)
-                        NavigationLink { ConnectView(change: true) } label: { Text("Change address or key").voice(.body) }
+                        Button(app.service == .openRouter ? "Sign in again" : app.service != nil ? "Change the key" : "Change address or key") { power = PowerSheet(start: .again(app.settings.url)) }.voice(.body)
+                        Button("Use another server") { power = PowerSheet(start: .choose) }.voice(.body).sheet(item: $power) { $0 }
                         Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
                             .confirmationDialog("Sign out?", isPresented: $signOut, titleVisibility: .visible) { Button("Sign out", role: .destructive) { dismiss(); app.signOut() } } message: { Text("The key is deleted from this iPhone. Chats, memory and connections stay.") }
-                    } header: { head("Server") }
+                    } header: { head("Server") } footer: { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }
 
                     Section {
                         ForEach(Job.allCases.filter(shown)) { job in
                             NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job)) }
                         }
-                        if app.caps.speak, app.voices.count > 1 {
-                            Picker(selection: $app.settings.voice) { ForEach(app.voices, id: \.self) { Text($0).tag($0) } } label: { Text("Voice").voice(.body) }.onAppear { if !app.voices.contains(app.settings.voice) { app.settings.voice = app.voice } }
+                        if app.caps.speak, app.allVoices.count > 1 {
+                            Picker(selection: $app.settings.voice) { ForEach(app.allVoices, id: \.self) { Text($0).tag($0) } } label: { Text("Voice").voice(.body) }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
                         }
                     } header: { head("Models") } footer: { foot("Every chat uses the chat model, also chats that are open.") }
 
@@ -68,7 +70,7 @@ struct SettingsView: View {
 
     private var state: (Color, String) {
         switch app.link {
-        case .ok: (Ink.green, app.list.map { $0.models.isEmpty ? "Connected, no model list" : "Connected, \($0.models.count) models" } ?? "Connected")
+        case .ok: (Ink.green, app.list.map { $0.models.isEmpty ? "Connected, no model list" : $0.models.count == 1 ? "Connected, 1 model" : "Connected, \($0.models.count) models" } ?? "Connected")
         case .checking: (Ink.amber, "Checking")
         case .down: (Ink.red, "Not answering")
         case .refused: (Ink.red, "Refused its key")
@@ -126,7 +128,7 @@ private struct ModelPicker: View {
     private func pick(_ id: String) { app.settings.models[job.rawValue] = id; dismiss() }
     private func detail(_ m: ServerModel) -> String? {
         guard job == .chat else { return nil }
-        let parts = [m.window > 0 ? "\(m.window / 1000)k tokens" : nil, m.vision ? "reads photos" : nil, m.tools == false ? "no tools" : nil].compactMap(\.self)
+        let parts = [m.window > 0 ? "\(m.window / 1000)k tokens" : nil, m.vision == true ? "reads photos" : nil, m.tools == false ? "no tools" : nil, m.loaded == false ? "not loaded yet" : nil].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
