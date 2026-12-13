@@ -4,27 +4,28 @@ import Foundation
 /// a tag that says the words so far were thinking has to stop the first of them. See `Thinking`.
 final class LiveVoice<T: Sendable> {
     private let maker: SpeechMaker<T>, play: (String, T) async throws -> Void, failed: (Error) -> Void
-    private var rest = "", clean = Speakable.Stream()
-    private var queue: AsyncStream<String>.Continuation?
+    private let words: () -> Speakable.Stream
+    private var rest = "", clean: Speakable.Stream
+    private var queue: AsyncStream<(shown: String, said: String)>.Continuation?
     private var line: Task<Void, Never>?
     /// Speak only once the answer is whole. For a model that has already written its thinking as if it were an answer.
     var patient = false
 
-    init(_ maker: SpeechMaker<T>, play: @escaping (String, T) async throws -> Void, failed: @escaping (Error) -> Void) {
-        self.maker = maker; self.play = play; self.failed = failed
+    init(_ maker: SpeechMaker<T>, words: @escaping () -> Speakable.Stream = { .init() }, play: @escaping (String, T) async throws -> Void, failed: @escaping (Error) -> Void) {
+        self.maker = maker; self.words = words; clean = words(); self.play = play; self.failed = failed
         begin(after: nil)
     }
 
     private func begin(after old: Task<Void, Never>?) {
-        let (sentences, queue) = AsyncStream<String>.makeStream()
-        self.queue = queue; clean = Speakable.Stream()
+        let (sentences, queue) = AsyncStream<(shown: String, said: String)>.makeStream()
+        self.queue = queue; clean = words()
         line = Task { [maker, play, failed] in
             await old?.value
             do {
-                for await words in sentences {
-                    for sound in try await maker.make(words) {
+                for await (shown, said) in sentences {
+                    for sound in try await maker.make(said) {
                         try Task.checkCancellation()
-                        try await play(words, sound)
+                        try await play(shown, sound)
                     }
                 }
                 try Task.checkCancellation()
@@ -44,9 +45,9 @@ final class LiveVoice<T: Sendable> {
         rest = (text as NSString).substring(from: free)
         defer { rest = open + rest }
         while case let n = breath(open, done: done), n > 0 {
-            let words = clean.of(String(open.prefix(n)))
+            let next = clean.of(String(open.prefix(n)))
             open = String(open.dropFirst(n))
-            if !words.isEmpty { queue?.yield(words) }
+            if !next.said.isEmpty { queue?.yield(next) }
         }
     }
 

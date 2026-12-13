@@ -15,6 +15,12 @@ nonisolated struct Pattern: Sendable {
     }
     func matches(_ s: String) -> Bool { re.firstMatch(in: s, range: all(s)) != nil }
     func isWhole(_ s: String) -> Bool { re.firstMatch(in: s, range: all(s)).map { $0.range == all(s) } ?? false }
+    /// Each match replaced by what `f` makes of it.
+    func replacing(_ s: String, _ f: ((range: NSRange, groups: [String])) -> String) -> String {
+        var out = "", at = 0
+        for m in each(s) { out += (s as NSString).substring(with: NSRange(location: at, length: m.range.location - at)) + f(m); at = m.range.upperBound }
+        return out + (s as NSString).substring(from: at)
+    }
     func replacing(_ s: String, with t: String) -> String { re.stringByReplacingMatches(in: s, range: all(s), withTemplate: t) }
     func split(_ s: String) -> [String] {
         var out: [String] = [], at = 0

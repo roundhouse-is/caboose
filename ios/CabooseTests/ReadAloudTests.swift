@@ -142,7 +142,7 @@ import Testing
     }
     @Test func anAnswerInPiecesLeavesItsCodeOut() {
         var s = Speakable.Stream()
-        let said = ["## Steps\n", "Run **this**:\n", "```sh\n", "rm x\n", "```\n", "| Mon | 7:40 |\n", "|---|---|\n", "Done."].map { s.of($0) }
+        let said = ["## Steps\n", "Run **this**:\n", "```sh\n", "rm x\n", "```\n", "| Mon | 7:40 |\n", "|---|---|\n", "Done."].map { s.of($0).said }
         #expect(said == ["Steps.", "Run this:", "", "", "", "Mon, 7:40.", "", "Done."])
     }
     @Test func aNumberIsNotSplitWhileItComesIn() {

@@ -121,15 +121,16 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     private(set) var level = 0.0
 
     /// Plays as iOS plays a podcast, also while the iPhone is set to silent.
-    func play(aloud s: Sound) async throws {
+    func play(aloud s: Sound, speed: Double) async throws {
         try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try AVAudioSession.sharedInstance().setActive(true)
-        try await play(s.pcm, rate: s.rate)
+        try await play(s, speed: speed)
     }
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
-    func play(_ pcm: Data, rate: Double) async throws {
-        let player = try AVAudioPlayer(data: Wave.wav(pcm, rate: rate))
-        player.isMeteringEnabled = true
+    /// The player has the speed and keeps the pitch, because a server may refuse every speed but its own.
+    func play(_ s: Sound, speed: Double) async throws {
+        let player = try AVAudioPlayer(data: Wave.wav(s.pcm, rate: s.rate))
+        player.isMeteringEnabled = true; player.enableRate = true; player.rate = Float(speed)
         guard player.play() else { throw ToolFault("The sound could not be played.") }
         defer { player.stop(); level = 0 }
         while player.isPlaying {
@@ -174,7 +175,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
         work = Task {
             do {
-                try await Speech.read(text, by: app.voiceMaker({ _ in language }) { self.steppedIn = e.id }) { try await speaker.play(aloud: $0) }
+                try await Speech.read(text, numbers: LocalNumbers.of(language, own: app.phone.own), by: app.voiceMaker({ _ in language }) { self.steppedIn = e.id }) { try await speaker.play(aloud: $0, speed: app.settings.speed) }
             } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
             reading = nil
         }

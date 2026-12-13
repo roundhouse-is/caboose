@@ -15,7 +15,7 @@ import UIKit
     private func doc() -> BackupDoc {
         BackupDoc(createdAt: 1_700_000_000_000, conversations: [.init(id: "c1", title: "Visa renewal plan", createdAt: 1, updatedAt: 2, pinned: false, summary: "", summaryUpTo: 0), .init(id: "c2", title: "Second", createdAt: 1, updatedAt: 2, pinned: false, summary: "", summaryUpTo: 0)],
                   messages: [.init(id: 1, conversationId: "c1", role: "user", content: "my passport number is X123", createdAt: 1)], memories: [.init(id: 1, text: "Allergic to shellfish", source: "you", createdAt: 1)],
-                  automations: [], servers: [], chatModel: "auto", imageModel: "image", sttModel: "t", ttsModel: "s", ttsVoice: "v", theme: "system", instructions: "", toolOn: [:], toolPerm: [:])
+                  automations: [], servers: [], chatModel: "auto", imageModel: "image", sttModel: "t", ttsModel: "s", ttsVoice: "v", ttsSpeed: nil, theme: "system", instructions: "", toolOn: [:], toolPerm: [:])
     }
     private func write(_ pass: String, _ media: [BackupFile.Media]? = nil) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -126,7 +126,7 @@ import UIKit
         c.summary = "They look at a flat."; c.summed = 2; c.pinned = true
         a.memories.save("Likes trains", learned: true); a.memories.save("Lives in Bern", learned: false)
         _ = try a.connections.add(name: "Notes", url: "https://notes.example/mcp", key: "note-key")
-        a.settings.instructions = "Be brief."; a.settings.look = .dark; a.settings.levels = ["calendar_add": .auto, "web_search": .off]; a.settings.models = ["images": "draw", "speak": "say"]
+        a.settings.instructions = "Be brief."; a.settings.speed = 1.25; a.settings.look = .dark; a.settings.levels = ["calendar_add": .auto, "web_search": .off]; a.settings.models = ["images": "draw", "speak": "say"]
         try store.context.save()
         return a
     }
@@ -153,7 +153,7 @@ import UIKit
         #expect(files == want)
         #expect(b.store.data(old.ordered[1].file!) == Data("two".utf8))
         #expect(b.memories.all.map(\.text) == ["Lives in Bern", "Likes trains"] && b.memories.all.map(\.learned) == [false, true])
-        #expect(b.settings.instructions == "Be brief." && b.settings.look == .dark && b.settings.levels == a.settings.levels && b.settings.models == a.settings.models && b.settings.lastURL == "https://one.example")
+        #expect(b.settings.instructions == "Be brief." && b.settings.speed == 1.25 && b.settings.look == .dark && b.settings.levels == a.settings.levels && b.settings.models == a.settings.models && b.settings.lastURL == "https://one.example")
         #expect(b.connections.all.map(\.name) == ["Notes"] && b.connections.key(b.connections.all[0]) == "note-key")
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appending(path: "media").path))
     }

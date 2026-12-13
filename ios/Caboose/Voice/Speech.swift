@@ -143,8 +143,8 @@ nonisolated enum Speech {
         }
     }
     /// Reads a whole answer. It fails when nothing of it could be read; `why` has the words for that.
-    @MainActor static func read<T: Sendable>(_ markdown: String, by maker: SpeechMaker<T>, play: @MainActor (T) async throws -> Void) async throws {
-        let parts = parts(Speakable.of(markdown))
+    @MainActor static func read<T: Sendable>(_ markdown: String, numbers: (any NumberWords)? = nil, by maker: SpeechMaker<T>, play: @MainActor (T) async throws -> Void) async throws {
+        let parts = parts(Speakable.of(markdown, numbers))
         if parts.isEmpty { throw nothing }
         try await run(parts, make: { try await maker.make($0) }) { for sound in $0 { try await play(sound) } }
         try maker.check()

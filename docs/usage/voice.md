@@ -23,7 +23,7 @@ Your server reads answers aloud when it has a voice. When it has none, the phone
 - An answer is read in its own language. When the phone has no voice for that language, the server reads it, or the app says which voice is missing. You add voices in the settings of Android, under text-to-speech.
 - Clips are made by the server only.
 
-On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**. There is no speed yet.
+On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**.
 
 ## Voice and speed
 
@@ -31,7 +31,7 @@ The server has one voice for Read aloud, clips and Live. The phone has one for e
 
 | What you do | What happens |
 |---|---|
-| Pick a speed | 0.8x, 1x, 1.25x or 1.5x, above the voices. The phone changes the speed and keeps the pitch, so it works with every server. Clips play at normal speed. |
+| Pick a speed | 0.8x, 1x, 1.25x or 1.5x, above the voices. The phone changes the speed and keeps the pitch, so it works with every server. Clips play at normal speed. On iPhone it is the row **Speed**. |
 | Tap a voice | Caboose uses it from now on and plays one sentence in it. Tap it again to stop. Only one plays at a time, and leaving the screen stops it. |
 | Pick a language | Shown when the phone speaks and has several. First come the languages the phone is set to, and a button opens the rest. Android gives its voices codes and no names, so they are counted: German 1, German 2. On iPhone they have names. |
 | Type a name | Shown when the server speaks and does not list its voices. The name is kept only after the server has spoken in it. |

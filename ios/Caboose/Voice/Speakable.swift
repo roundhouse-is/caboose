@@ -9,6 +9,9 @@ nonisolated enum Speakable {
     private static let cite = #"\s+\[\d{1,3}\](?=[\s.,;:!?)\[]|$)|(?<=[.,;:!?)\]])\[\d{1,3}\]"#
     private static let underscore = #"(?<![\p{L}\p{N}_])_{1,2}(?=[^\s_])|(?<=[^\s_])_{1,2}(?![\p{L}\p{N}_])"#
 
+    /// `numbers` writes them as words. Nil when the language is not known.
+    static func of(_ markdown: String, _ numbers: (any NumberWords)?) -> String { of(markdown).components(separatedBy: "\n").map { SpokenNumbers.of($0, numbers) }.joined(separator: "\n") }
+    /// As it is written, also for the eye.
     static func of(_ markdown: String) -> String {
         withoutSources(markdown, Markdown.blocks(markdown)).flatMap { b -> [String?] in
             switch b {
@@ -72,13 +75,21 @@ nonisolated enum Speakable {
         return String(out)
     }
 
-    /// For an answer that comes in pieces: a code block is left out from its first fence to its last.
+    /// For an answer that comes in pieces: a code block is left out from its first fence to its last, and the language of the numbers is told
+    /// from all that was said so far, because one sentence is little to go by. `before` is what was said before the answer.
     struct Stream {
-        private var code = false
-        mutating func of(_ piece: String) -> String {
+        private var code = false, heard: String, numbers: (any NumberWords)?
+        private let words: (String) -> (any NumberWords)?
+        init(before: String = "", _ words: @escaping (String) -> (any NumberWords)? = { _ in nil }) { heard = before; self.words = words }
+
+        /// What is shown while it is heard, and what the voice gets.
+        mutating func of(_ piece: String) -> (shown: String, said: String) {
             let fence = piece.drop(while: \.isWhitespace).hasPrefix("```")
             if fence { code.toggle() }
-            return fence || code ? "" : Speakable.of(piece)
+            if fence || code { return ("", "") }
+            heard += " " + piece
+            if numbers == nil, piece.contains(where: \.isNumber) { numbers = words(heard) }
+            return (Speakable.of(piece), Speakable.of(piece, numbers))
         }
     }
 }

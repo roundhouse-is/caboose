@@ -92,7 +92,7 @@ struct BackupMake {
         let address = s.url.isEmpty ? s.lastURL : s.url
         return BackupDoc(
             createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: [], servers: services,
-            chatModel: app.model(.chat), imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, theme: s.look.rawValue, instructions: s.instructions,
+            chatModel: app.model(.chat), imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
             modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty)],
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.models[j.rawValue].map { (j.saved, .init(server: "", model: $0)) } }),

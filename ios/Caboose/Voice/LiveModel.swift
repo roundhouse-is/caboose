@@ -80,9 +80,11 @@ import SwiftUI
     private func turn(_ text: String) async {
         let name = chat.app.voice, own = chat.app.phone.own
         let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
-        let voice = LiveVoice(chat.app.voiceMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }) { [unowned self] words, sound in
+        let voice = LiveVoice(chat.app.voiceMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }, words: {
+            Speakable.Stream(before: text) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) }
+        }) { [unowned self] words, sound in
             phase = .speaking; caption = words
-            try await speaker.play(sound.pcm, rate: sound.rate)
+            try await speaker.play(sound, speed: chat.app.settings.speed)
         } failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }
         voice.patient = thinksAloud
         chat.heard = { voice.add($0) }

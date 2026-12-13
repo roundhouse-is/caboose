@@ -10,6 +10,7 @@ struct VoiceSection: View {
             Section {
                 if both { ChoiceRow("Who speaks", [(false, "Your server"), (true, "This iPhone")], phone) { app.settings.phoneSpeaks = $0 } }
                 else { valueRow("Who speaks", phone ? "This iPhone" : "Your server") }
+                ChoiceRow("Speed", SpeechSpeed.all.map { ($0, SpeechSpeed.name($0)) }, SpeechSpeed.nearest(app.settings.speed)) { app.settings.speed = $0 }
                 if phone { NavigationLink { PhoneVoicesView() } label: { valueRow("Voice", PhoneVoices.pick(app.phone.voices ?? [], nil, own: app.phone.own, chosen: app.settings.phoneVoices)?.name ?? "") } }
                 else if app.allVoices.count > 1 {
                     ChoiceRow("Voice", app.allVoices.map { ($0, $0) }, app.settings.voice) { app.settings.voice = $0 }.onAppear { if !app.allVoices.contains(app.settings.voice) { app.settings.voice = app.voice } }
@@ -19,6 +20,14 @@ struct VoiceSection: View {
             } header: { head("Voice") } footer: { if !app.caps.speak { foot("Your server has no voice.") } }
         }
     }
+}
+
+/// How fast an answer is read, as on Android.
+nonisolated enum SpeechSpeed {
+    static let all = [0.8, 1, 1.25, 1.5]
+    static func name(_ s: Double) -> String { "\(s.formatted(.number.locale(Locale(identifier: "en_US_POSIX"))))x" }
+    /// A backup can have another one.
+    static func nearest(_ s: Double) -> Double { all.min { abs($0 - s) < abs($1 - s) } ?? 1 }
 }
 
 /// The voices of the iPhone by language. A tap picks one and plays it, so it is heard before it is needed.
@@ -45,7 +54,7 @@ private struct PhoneVoicesView: View {
                         let detail = [PhoneVoices.about(v, among: there), trial.id == v.id ? trial.playing ? "Playing" : "Getting the sound" : nil].compactMap(\.self).joined(separator: ", ")
                         ModelChoice(name: v.name, detail: detail.isEmpty ? nil : detail, plain: true, on: v.id == used) {
                             app.settings.phoneVoices[language] = v.id
-                            trial.hear(v, app.phone)
+                            trial.hear(v, app.phone, app.settings.speed)
                         }
                     }
                     if there.count > few, !whole.contains(language) { Button("All \(there.count) \(PhoneVoices.name(language)) voices") { whole.insert(language) }.voice(.body, Ink.redText).listRowBackground(Ink.surface) }
@@ -67,7 +76,7 @@ private struct PhoneVoicesView: View {
     private var work: Task<Void, Never>?
 
     /// Plays `v`, or stops it when it is the one that plays.
-    func hear(_ v: LocalVoice, _ phone: PhoneVoice) {
+    func hear(_ v: LocalVoice, _ phone: PhoneVoice, _ speed: Double) {
         let again = id == v.id
         stop(); fault = nil
         guard !again else { return }
@@ -76,7 +85,7 @@ private struct PhoneVoicesView: View {
             do {
                 let sound = try await phone.make(PhoneVoices.sample(v.tag), v)
                 playing = true
-                try await speaker.play(aloud: sound)
+                try await speaker.play(aloud: sound, speed: speed)
             } catch { if Task.isCancelled { return }; fault = Speech.why(error, voice: "") }
             id = nil; playing = false
         }

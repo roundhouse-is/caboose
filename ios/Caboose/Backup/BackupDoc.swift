@@ -26,7 +26,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
 
     var version = 1, createdAt: Int
     var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Other], servers: [Service]
-    var chatModel: String, imageModel: String, sttModel: String, ttsModel: String, ttsVoice: String
+    var chatModel: String, imageModel: String, sttModel: String, ttsModel: String, ttsVoice: String, ttsSpeed: Double?
     var theme: String, instructions: String
     var toolOn: [String: Bool], toolPerm: [String: String]
     var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, phoneSpeaks: Bool?

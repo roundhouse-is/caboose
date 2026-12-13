@@ -85,7 +85,11 @@ Only the answers 400, 413 and 422 can change with a shorter text. A wrong key, a
 
 ## iPhone
 
-The iPhone app has the same rules and tests for cutting the text. It does not say numbers as words yet, and it has no speed. `Speakable.swift` holds the words, `Speech.swift` the rest. Read aloud and Live use them, and it makes no clips.
+The iPhone app has the same rules and tests for cutting the text. `Speakable.swift` holds the words, `Speech.swift` the rest. Read aloud and Live use them, and it makes no clips.
+
+Numbers follow the same rules, in `SpokenNumbers.swift`. Both apps run the cases of `spoken-numbers.json`. `NumberWords.swift` gets the words from `NumberFormatter`, `MeasurementFormatter` and the currency names of iOS. Their interface has no years, ordinals and percent sign, so those are built from its numbers for English and German. In other languages a year is said like any other number, and the voice reads the sign itself.
+
+The speed is that of `AVAudioPlayer`, which keeps the pitch. A backup takes it along.
 
 Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is the voice of the iPhone:
 

@@ -1,0 +1,67 @@
+[
+  {"rule": "each form is read for what it is", "language": "en-US", "cases": [
+    ["1.6 million, 694,000 and 12,345,678.", "<1.6> million, <694000> and <12345678>."],
+    ["42 of 250 and 100.", "<42> of <250> and <100>."],
+    ["In 1962 and 2005.", "In y1962 and y2005."],
+    ["The 1980s, the 90s, the 21st.", "The y1980s, the <90>s, the nth21."],
+    ["At 7:40, 8:00, 9:05 and 0:00.", "At <7> <40>, <8>, <9> <0> <5> and <0> <0> <0>."],
+    ["It was 3:2 in 16:9.", "It was <3> <2> in <16> <9>."],
+    ["$2.50, $5, €1,250, $1.6 million and 3 €.", "<2> dollars <50>, <5> dollars, <1250> euros, <1.6> million dollars and <3> euros."],
+    ["$2.05 now", "<2> dollars <0> <5> now"],
+    ["12.5%, 42 km, 16GB, -5 °C.", "<12.5> u(%), <42> u(km), <16> u(GB), <-5> u(°C)."],
+    ["10-15 or 1939–1945, 10-15 cm", "<10> to <15> or y1939 to y1945, <10> to <15> u(cm)"],
+    ["On 2026-12-05 or 12/05/2026", "On nth5(On) December y2026 or <12>, <5>, y2026"]
+  ]},
+  {"rule": "a price after another number keeps its currency", "language": "en-US", "cases": [
+    ["Sold in 2005 for $1.6 million.", "Sold in y2005 for <1.6> million dollars."],
+    ["10 for $20 or 12 to €15", "<10> for <20> dollars or <12> to <15> euros"],
+    ["12 million €", "<12> million euros"]
+  ]},
+  {"rule": "a range is said with its word and a score is not", "language": "en-US", "cases": [
+    ["Open 10-17, it was 21-14.", "Open <10> to <17>, it was <21> – <14>."]
+  ]},
+  {"rule": "a range is said with its word and a score is not", "language": "fr-FR", "cases": [
+    ["10-17", "<10> – <17>"]
+  ]},
+  {"rule": "one before a thing stays a digit", "language": "en-US", "cases": [
+    ["$1.50, $1, 1 km, 1.5 km and 101 km", "1 dollar <50>, 1 dollar, 1 u(km), <1.5> u(km) and <101> u(km)"]
+  ]},
+  {"rule": "a time with seconds says what is what", "language": "en-US", "cases": [
+    ["It took 3:58:07, then 1:00:30.", "It took <3> u(h) <58> u(min) <7> u(s), then 1 u(h) <0> u(min) <30> u(s)."],
+    ["99:99:99", "<99> <99> <99>"]
+  ]},
+  {"rule": "what is not an amount is read digit by digit", "language": "en-US", "cases": [
+    ["Code 0042.", "Code <0> <0> <4> <2>."],
+    ["Order 48217933.", "Order <4> <8> <2>, <1> <7> <9>, <3> <3>."],
+    ["Call 030 1234567 or +49 170 5551234.", "Call <0> <3> <0>, <1> <2> <3>, <4> <5> <6> <7> or +<4> <9>, <1> <7> <0>, <5> <5> <5>, <1> <2> <3> <4>."],
+    ["An RTX4090 at 1080p", "An RTX <4> <0> <9> <0> at <1> <0> <8> <0> p"],
+    ["Version 1.2.3", "Version <1> point <2> point <3>"]
+  ]},
+  {"rule": "what is heard right or is no number stays", "language": "en-US", "cases": [
+    ["1. Pack 3 cats and 2 dogs.", "1. Pack 3 cats and 2 dogs."],
+    ["12. Go.", "12. Go."],
+    ["It ran 24/7.", "It ran 24/7."],
+    ["MP3, H2O, B12 and covid-19", "MP3, H2O, B12 and covid-19"],
+    ["a1962@example.org, a_2024.txt", "a1962@example.org, a_2024.txt"],
+    ["No numbers.", "No numbers."],
+    ["Half is 1/2.", "Half is 1/2."]
+  ]},
+  {"rule": "the marks follow the language", "language": "de-DE", "cases": [
+    ["1.600 und 1,6 und 1.6", "<1600> und <1.6> und <1.6>"],
+    ["am 12. Dezember, 42 Leute", "am 12. Dezember, <42> Leute"],
+    ["am 12.05.2026 um 7:40 Uhr", "am nth12(am) Mai y2026 um <7> Uhr <40>"],
+    ["1.234,50", "<1234.50>"]
+  ]},
+  {"rule": "the marks follow the language", "language": "en-US", "cases": [
+    ["1,600 and 1.600 and 1,6", "<1600> and <1.600> and <1.6>"]
+  ]},
+  {"rule": "the marks follow the language", "language": "fr-FR", "cases": [
+    ["694 000 et 1,6", "<694000> et <1.6>"]
+  ]},
+  {"rule": "the marks follow the language", "language": "en-US", "cases": [
+    ["694 000 or 12 345", "<694000> or <12> <345>"]
+  ]},
+  {"rule": "without a language only long runs change and keep their digits", "language": null, "cases": [
+    ["1962, 694000, 1.6 and 250", "1 9 6 2, 6 9 4, 0 0 0, 1.6 and 250"]
+  ]}
+]

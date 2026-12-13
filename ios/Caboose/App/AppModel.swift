@@ -18,6 +18,8 @@ nonisolated struct Settings: Codable, Equatable {
     var searchURLs: [String: String] = [:]
     /// The iPhone reads aloud although the server has a voice too. When only one of them can, nobody is asked.
     var phoneSpeaks = false
+    /// How fast an answer is read, see `SpeechSpeed`.
+    var speed = 1.0
     /// The voice of the iPhone by language. Another phone has other voices.
     var phoneVoices: [String: String] = [:]
     /// Live has said once that the iPhone speaks.
@@ -35,7 +37,7 @@ nonisolated struct Settings: Codable, Equatable {
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
-        lastURL = read(.lastURL, usual.lastURL)
+        speed = read(.speed, usual.speed); lastURL = read(.lastURL, usual.lastURL)
     }
 
     var search: SearchKind { SearchKind(rawValue: searchBy) ?? .builtIn }
