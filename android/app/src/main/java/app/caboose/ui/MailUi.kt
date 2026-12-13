@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.ToolNames
 import app.caboose.data.Prefs
 import app.caboose.mail.*
 import kotlinx.coroutines.launch
@@ -166,6 +167,7 @@ fun MailAddScreen(onClose: () -> Unit) {
 /** The three switches. Read is on, Watch is on, Send is off. */
 @Composable
 private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail: Boolean = false) {
+    val send by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val p by core.store.flow.collectAsStateWithLifecycle()
     var note by remember { mutableStateOf("") }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -173,10 +175,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
     }
     Display("What Caboose may do", 24)
     @Composable fun row(title: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(title, style = T.bold, color = C.text); Text(line, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
-            CabooseSwitch(on, title, onChange)
-        }
+        SwitchRow(title, on, line, strong = true, onChange = onChange)
         Rule()
     }
     row("Read and search", "Codes, rules, digests", p.read) { v -> core.store.update { it.copy(read = v) } }
@@ -184,7 +183,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
         core.store.update { it.copy(watch = v, watchContinuously = it.watchContinuously && v) }
         if (v) MailWatch.schedule(ctx) else { MailWatch.cancel(ctx); MailIdle.stop(ctx) }
     }
-    row("Send", "Always asks first", p.send) { v ->
+    row("Send", MailLogic.sendLine(send.toolPerm["email_send"] ?: "ask", send.autoMode, p.askMailRecipients), p.send) { v ->
         val a = core.auth.get()
         val op = a?.takeIf { it.kind == AccountKind.imap_oauth }?.let { OAuthProvider.of(it.oauth) }
         // Microsoft grants sending as its own scope, so turning it on later means one more sign-in.
@@ -225,6 +224,7 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
                 if (on) { core.setState(MailState.Connected, System.currentTimeMillis()); MailWatch.schedule(ctx); scope.launch { runCatching { MailHub.check(ctx) } } }
                 else { core.setState(MailState.Disabled, System.currentTimeMillis()); MailWatch.cancel(ctx); MailIdle.stop(ctx) }
             }
+            Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Mail, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -254,7 +254,7 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
                     val perm = s.toolPerm[t.name] ?: t.defaultPerm
                     val on = s.toolOn[t.name] ?: true
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(t.label, style = T.monoB, color = C.text); Text(t.description.substringBefore(". ").take(80), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2) }
+                        Text(ToolNames.plain(t.label), style = T.body, color = C.text, modifier = Modifier.weight(1f))
                         PermTag(if (on) perm else "off") {
                             val n = listOf("auto", "ask", "off").let { l -> l[(l.indexOf(if (on) perm else "off") + 1) % l.size] }
                             app.prefs.update { it.copy(toolPerm = it.toolPerm + (t.name to (if (n == "off") perm else n)), toolOn = it.toolOn + (t.name to (n != "off"))) }
@@ -263,10 +263,7 @@ fun MailDetailScreen(app: AppVm, onBack: () -> Unit, onAdd: () -> Unit) {
                     Rule()
                 }
                 Text("ASK checks with you each time. AUTO is Always for that tool. Auto mode in chat also grants these, except a send to an address found only in mail text.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Ask about addresses from mail", style = T.bold, color = C.text); Text("In auto mode, still ask before sending to an address that appeared only in mail text.", style = T.small.copy(fontSize = 13.sp), color = C.text2) }
-                    CabooseSwitch(p.askMailRecipients, "Ask about addresses from mail") { on -> core.store.update { it.copy(askMailRecipients = on) } }
-                }
+                SwitchRow("Ask about addresses from mail", p.askMailRecipients, "In auto mode, still ask before sending to an address that appeared only in mail text.", strong = true) { on -> core.store.update { it.copy(askMailRecipients = on) } }
             }
 
             Stencil("Rules", modifier = Modifier.padding(top = 12.dp))

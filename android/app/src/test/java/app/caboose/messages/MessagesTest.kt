@@ -11,8 +11,8 @@ class MessagesTest {
     private val good = Verdict(true, needsReply = true, sensitive = false, covered = true, confidence = 0.9, draft = "Yes, 6 works.")
 
     private fun decide(c: Contact = sam, v: Verdict? = good, ctr: Counters = Counters(), hour: Int = 12, app: MsgApp = MsgApp.WhatsApp,
-                       local: Boolean = false, reply: Boolean = true, paused: Boolean = false) =
-        Gate.decide(c, app, v, ctr, t0, hour, day, local, reply, paused)
+                       judged: Boolean = true, reply: Boolean = true, paused: Boolean = false) =
+        Gate.decide(c, app, v, ctr, t0, hour, day, judged, reply, paused)
 
     // Rule matching
     @Test fun ruleKeywordMatchesCaseInsensitively() {
@@ -53,7 +53,7 @@ class MessagesTest {
         assertEquals(Decision.Ask, decide(v = Verdict(false)))
         assertEquals(Decision.Ask, decide(v = good.copy(confidence = 0.5)))
         assertEquals(Decision.Ask, decide(v = good.copy(sensitive = true)))
-        assertEquals(Decision.Ask, decide(local = true))
+        assertEquals(Decision.Ask, decide(judged = false))
         assertEquals(Decision.Ask, decide(v = good.copy(covered = false)))
         assertEquals(Decision.Ask, decide(reply = false))
     }
@@ -80,7 +80,7 @@ class MessagesTest {
     @Test fun tenQuickMessagesNeverExceedTheCap() {
         var ctr = Counters(); var sent = 0; var now = t0
         repeat(10) {
-            if (Gate.decide(sam, MsgApp.WhatsApp, good, ctr, now, 12, day, false, true) == Decision.SendAfterUndo) {
+            if (Gate.decide(sam, MsgApp.WhatsApp, good, ctr, now, 12, day, true, true) == Decision.SendAfterUndo) {
                 sent++; ctr = ctr.copy(contactToday = ctr.contactToday + 1, globalToday = ctr.globalToday + 1, lastAutoAt = now)
             }
             now += 5_000

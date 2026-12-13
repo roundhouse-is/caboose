@@ -105,14 +105,6 @@ class ScheduleTest {
         assertEquals(0L, Plan.snoozeDelayMs(5_000L, 1_000L))
     }
 
-    @Test fun accessNamesWhatARunMayTouch() {
-        assertEquals("Read only. No sending.", Plan.access(emptyList()))
-        assertEquals("Read only. No sending.", Plan.access(listOf("read", "read")))
-        assertTrue(Plan.access(listOf("read", "phone")).contains("asks first"))
-        assertTrue(Plan.access(listOf("remote")).contains("asks first"))
-        assertTrue(Plan.access(listOf("read", "local")).contains("saves"))
-    }
-
     @Test fun statusMarksOnlyTheNextRunQueued() {
         assertEquals("QUEUED", Plan.status(enabled = true, fault = false, done = false, isNext = true))
         assertEquals("READY", Plan.status(true, false, false, false))

@@ -50,13 +50,7 @@ object MemSyncText {
 fun MemSyncRows(prefs: Prefs, s: Settings) {
     val ctx = LocalContext.current
     val st by remember { MemSyncStore.get(ctx) }.flow.collectAsStateWithLifecycle()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Sync chats after they go quiet", style = T.body, color = C.text)
-            Text("Sends the words of a chat to your Mem after ${MemSyncPlan.QUIET_MS / 60_000} quiet minutes. Older chats are sent only if you continue them. Temporary chats are never sent.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
-        }
-        CabooseSwitch(s.memSync, "Sync chats after they go quiet") { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memSync = on) } }
-    }
+    SwitchRow("Sync chats after they go quiet", s.memSync, "Sends the words of a chat to your Mem after ${MemSyncPlan.QUIET_MS / 60_000} quiet minutes. Older chats are sent only if you continue them. Temporary chats are never sent.") { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memSync = on) } }
     if (s.memSync) Text(MemSyncText.settings(st, System.currentTimeMillis()), style = T.small, color = if (st.error.isBlank()) C.text2 else C.accentText)
 }
 

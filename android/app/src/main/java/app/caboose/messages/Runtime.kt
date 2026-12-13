@@ -19,11 +19,14 @@ import androidx.core.app.NotificationManagerCompat
 import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.agent.Caps
+import app.caboose.agent.Catalog
 import app.caboose.data.Prefs
 import app.caboose.net.ChatEvent
 import app.caboose.net.Rh
-import app.caboose.net.RhModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.ZoneId
 
@@ -39,11 +42,13 @@ object Apps {
         if (readsSms) contacts else contacts.mapNotNull { c -> (c.apps - MsgApp.Sms).takeIf { it.isNotEmpty() }?.let { c.copy(apps = it) } }
 }
 
-/** A draft that is waiting for the user. Held in memory only: it ends with the process or after 30 minutes. */
+/** A draft that is waiting for the user, for 30 minutes at most. The incoming text ends with the process; the draft itself is also in its buttons, see [Kept]. */
 class Pending(
     val id: Int, val contact: Contact, val app: MsgApp, val key: String,
     var reply: Notification.Action?, val open: PendingIntent?, val incoming: String,
     var draft: String, val verdict: Verdict?, val createdAt: Long,
+    /** A decision model found the message fit for a reply. Without that a draft waits for the user. */
+    val judged: Boolean = false,
 ) {
     var window: UndoWindow? = null
     var undoSecs = 0
@@ -53,7 +58,8 @@ object Drafts {
     private val map = java.util.concurrent.ConcurrentHashMap<Int, Pending>()
     private val seen = object : LinkedHashMap<String, Long>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Long>?) = size > 64 }
     private val arrivals = HashMap<String, ArrayDeque<Long>>()
-    private var next = 7000
+    // A notice from before a restart keeps its id, so a new process must not hand the same one to another person.
+    private var next = 1_000_000 + ((System.currentTimeMillis() / 1000) % 10_000_000).toInt()
     @Synchronized fun nextId() = ++next
     fun put(p: Pending) { map[p.id] = p }
     fun get(id: Int): Pending? = map[id]
@@ -88,7 +94,7 @@ object Drafter {
             Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.contact.auto.instruction.takeIf { p.contact.auto.on }.orEmpty(), p.incoming), null, "messages", intent = "background", maxTokens = 400) { if (it is ChatEvent.Delta) sb.append(it.text) }
         }
         if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft in=${Redact.tag(p.incoming)} out=${Redact.tag(sb.toString())}")
-        Prompt.parse(sb.toString())
+        Prompt.parse(sb.toString()).let { if (Echo.of(p.incoming, it.draft)) it.copy(sensitive = true, draft = "") else it }
     } catch (e: CancellationException) { throw e } catch (e: Exception) {
         if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft failed ${Redact.throwable(e, listOf(p.incoming, p.contact.name))}")
         Verdict(false)
@@ -104,10 +110,10 @@ object MsgNotif {
     const val A_EDIT = "app.caboose.msg.EDIT"
     const val A_UNDO = "app.caboose.msg.UNDO"
     const val A_NOW = "app.caboose.msg.NOW"
-    const val A_OPEN = "app.caboose.msg.OPEN"
     const val A_ANYWAY = "app.caboose.msg.ANYWAY"
     const val A_FIRE = "app.caboose.msg.FIRE"
     const val X_ID = "id"
+    const val X_KEPT = "kept"
     const val K_EDIT = "edit"
     const val EXPIRE_MS = 30 * 60_000L
     private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT
@@ -120,7 +126,7 @@ object MsgNotif {
     }
 
     private fun act(ctx: Context, action: String, p: Pending, mutable: Boolean = false): PendingIntent =
-        PendingIntent.getBroadcast(ctx, p.id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, p.id),
+        PendingIntent.getBroadcast(ctx, p.id * 10 + action.hashCode().and(7), Intent(ctx, MessageActionReceiver::class.java).setAction(action).putExtra(X_ID, p.id).putExtra(X_KEPT, Kept.of(p).encode()),
             FLAGS or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
 
     private fun openLog(ctx: Context, id: Int) = PendingIntent.getActivity(ctx, id, Intent(ctx, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS or PendingIntent.FLAG_IMMUTABLE)
@@ -138,9 +144,9 @@ object MsgNotif {
         try { NotificationManagerCompat.from(ctx).notify(p.id, b.build()) } catch (_: SecurityException) { }
     }
 
-    fun draft(ctx: Context, p: Pending) {
+    fun draft(ctx: Context, p: Pending, note: String = "") {
         val name = p.contact.name
-        val text = "$name: ${p.incoming.take(300)}\nDraft: ${p.draft}\nSource: ${p.app.name}. Needs your tap."
+        val text = (if (note.isBlank()) "" else note + "\n") + (if (p.incoming.isBlank()) "" else "$name: ${p.incoming.take(300)}\n") + "Draft: ${p.draft}\nSource: ${p.app.name}. Needs your tap."
         val edit = NotificationCompat.Action.Builder(0, "Edit", act(ctx, A_EDIT, p, mutable = true))
             .addRemoteInput(androidx.core.app.RemoteInput.Builder(K_EDIT).setLabel("Edit and send").build()).setAllowGeneratedReplies(false).build()
         val b = base(ctx, CH_DRAFT, "Reply to $name", text, "Draft ready", p)
@@ -151,7 +157,7 @@ object MsgNotif {
 
     fun needsYou(ctx: Context, p: Pending, why: String) {
         val b = base(ctx, CH_NEEDS, "Needs you: ${p.contact.name}", why, "Needs you", p)
-            .addAction(0, "Open chat", act(ctx, A_OPEN, p)).addAction(0, "Draft anyway", act(ctx, A_ANYWAY, p)).addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
+            .addAction(0, "Open chat", OpenChatActivity.pending(ctx, p.id * 10 + 9, p.app, p.open)).addAction(0, "Draft anyway", act(ctx, A_ANYWAY, p)).addAction(0, "Dismiss", act(ctx, A_DISMISS, p))
             .setTimeoutAfter(EXPIRE_MS)
         post(ctx, p, b)
     }
@@ -173,6 +179,9 @@ object MsgNotif {
         post(ctx, p, base(ctx, CH_DRAFT, title, text, title, p).setTimeoutAfter(5_000))
     }
 
+    /** A send that did not happen. It stays up as long as a draft does, and holds the words. */
+    fun notSent(ctx: Context, p: Pending, why: String) = post(ctx, p, base(ctx, CH_DRAFT, "Not sent to ${p.contact.name}", why, "Not sent", p).setTimeoutAfter(EXPIRE_MS))
+
     fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
 
     fun alarm(ctx: Context, p: Pending, at: Long): Boolean {
@@ -190,10 +199,12 @@ private fun hourNow(now: Long) = Instant.ofEpochMilli(now).atZone(ZoneId.systemD
 class MessageListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val limiter = RateLimit()
+    private val checks = RateLimit(Limits.CHECKS_PER_MINUTE)
     private val store by lazy { MsgStore.get(this) }
 
-    override fun onListenerConnected() { store.prune(System.currentTimeMillis()) }
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onListenerConnected() { connected.value = this; store.prune(System.currentTimeMillis()) }
+    override fun onListenerDisconnected() { connected.value = null }
+    override fun onDestroy() { connected.value = null; scope.cancel(); super.onDestroy() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // A mail app posted: wake one mail sync. Only the package name is read here.
@@ -213,15 +224,25 @@ class MessageListener : NotificationListenerService() {
         if (c.convId.isBlank() && parsed.conv.isNotBlank()) store.update { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(convId = parsed.conv) else it }) }
         MsgNotif.channels(this)
         store.add(LogEntry(now, c.name, app, Event.Read))
-        val reply = n.actions?.firstOrNull { a -> a.remoteInputs?.isNotEmpty() == true }
+        val reply = replyOf(n)
         val p = Pending(Drafts.nextId(), c, app, sbn.key, reply, n.contentIntent, parsed.text, "", null, now)
         Drafts.put(p)
-        if (parsed.group || c.group) { if (Sniff.sensitive(parsed.text)) needs(p, "Looks sensitive. Caboose will not draft this.") else Drafts.drop(p.id); return }
-        if (Sniff.sensitive(parsed.text)) { needs(p, if (Sniff.injection(parsed.text)) "Tries to give orders. Caboose will not draft this." else "Looks sensitive. Caboose will not draft this."); return }
-        when (Rules.action(c, st.rules, parsed.text)) {
-            null -> Drafts.drop(p.id)
-            RuleAction.TellMe -> { MsgNotif.tellMe(this, p); store.add(LogEntry(now, c.name, app, Event.NeedsYou, note = "rule")) }
-            RuleAction.Draft -> scope.launch { work(p) }
+        val action = if (parsed.group) null else Rules.action(c, st.rules, parsed.text)
+        scope.launch { arrived(p, action) }
+    }
+
+    /** The model is asked before anything is drafted. Where nothing would be drafted, only a clear yes is worth telling the user. */
+    private suspend fun arrived(p: Pending, action: RuleAction?) {
+        val now = System.currentTimeMillis(); val s = Prefs.get(this).value
+        Catalog.load(s)
+        val j = if (checks.allow(now)) PrivacyCheck.judge(s, p.incoming) else PrivacyCheck.words(p.incoming)
+        val by = if (j.by == By.Words) "code" else "gateway"
+        when {
+            j.private == Private.Yes -> needs(p, if (j.by == By.Words && Sniff.injection(p.incoming)) "Tries to give orders. Caboose will not draft this." else "Looks sensitive. Caboose will not draft this.", by)
+            action == null -> Drafts.drop(p.id)
+            action == RuleAction.TellMe -> { MsgNotif.tellMe(this, p); store.add(LogEntry(now, p.contact.name, p.app, Event.NeedsYou, note = "rule")) }
+            j.private == Private.Unsure -> needs(p, "May be sensitive. Caboose will not draft this.", by)
+            else -> work(p, j.mayAutoSend)
         }
     }
 
@@ -255,28 +276,27 @@ class MessageListener : NotificationListenerService() {
         return Parsed(name, n.shortcutId.orEmpty(), text, group)
     }
 
-    private fun needs(p: Pending, why: String) {
+    private fun needs(p: Pending, why: String, layer: String) {
         MsgNotif.needsYou(this, p, why)
-        store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.NeedsYou, layer = "code"))
+        store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.NeedsYou, layer = layer))
     }
 
-    private suspend fun work(p: Pending) {
+    private suspend fun work(p: Pending, judged: Boolean) {
         val now = System.currentTimeMillis()
         val s = Prefs.get(this).value
-        if (cachedModels.isEmpty() && s.url.isNotBlank()) cachedModels = runCatching { Rh(s).models() }.getOrDefault(emptyList())
-        val models = cachedModels
+        val models = Catalog.models
         if (models.isNotEmpty() && !Caps.of(models, s).drafting) return
         val verdict = if (!limiter.allow(now) || s.url.isBlank()) null else Drafter.ask(s, p)
         val c = store.state().contacts.firstOrNull { it.id == p.contact.id } ?: p.contact
         val recent = Drafts.arrived(c.id, now)
         val ctr = store.counters(c.id, now, recent, replied = false)
-        val d = Gate.decide(c, p.app, verdict, ctr, now, hourNow(now), store.today(now), localSensitive = false, replyAvailable = p.reply != null)
-        val shown = Pending(p.id, c, p.app, p.key, p.reply, p.open, p.incoming, verdict?.draft.orEmpty(), verdict, p.createdAt)
+        val d = Gate.decide(c, p.app, verdict, ctr, now, hourNow(now), store.today(now), judged = judged, replyAvailable = p.reply != null)
+        val shown = Pending(p.id, c, p.app, p.key, p.reply, p.open, p.incoming, verdict?.draft.orEmpty(), verdict, p.createdAt, judged)
         Drafts.put(shown)
         when {
             d == Decision.SendAfterUndo && startUndo(shown, now) -> {}
             verdict?.ok != true -> { store.add(LogEntry(now, c.name, p.app, Event.Fault, note = "no draft")); MsgNotif.needsYou(this, shown, "Could not draft this one. Open the chat.") }
-            verdict.sensitive -> needs(shown, "Looks sensitive. Caboose will not draft this.")
+            verdict.sensitive -> needs(shown, "Looks sensitive. Caboose will not draft this.", "gateway")
             d == Decision.Notify || shown.draft.isBlank() -> { MsgNotif.tellMe(this, shown); store.add(LogEntry(now, c.name, p.app, Event.Read, note = "no reply needed", layer = "gateway")) }
             else -> { MsgNotif.draft(this, shown); store.add(LogEntry(now, c.name, p.app, Event.Drafted, layer = "gateway", note = s.chatModel)) }
         }
@@ -298,25 +318,63 @@ class MessageListener : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile var cachedModels: List<RhModel> = emptyList()
+        private val connected = MutableStateFlow<MessageListener?>(null)
+
+        /** The notification a draft answers. In a new process the system takes a moment to connect the listener again. */
+        suspend fun look(key: String): Look = try {
+            val l = withTimeoutOrNull(5_000) { connected.filterNotNull().first() }
+            val n = l?.getActiveNotifications(arrayOf(key))
+            if (n == null) Look.Unsure else n.firstOrNull()?.notification?.let { Look.Found(Original(replyOf(it), l.parse(it)?.text.orEmpty())) } ?: Look.Gone
+        } catch (_: SecurityException) { Look.Unsure }
+
+        private fun replyOf(n: Notification) = n.actions?.firstOrNull { a -> a.remoteInputs?.isNotEmpty() == true }
     }
 }
 
 /** Handles the buttons on Caboose's own notifications. Each send here is backed by a [Consent]. */
 class MessageActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
-        val store = MsgStore.get(ctx)
         val id = i.getIntExtra(MsgNotif.X_ID, -1)
-        val p = Drafts.get(id)
-        val now = System.currentTimeMillis()
-        if (p == null) {
-            // The process ended since the draft was made. Nothing is resumed or sent.
-            MsgNotif.cancel(ctx, id); return
+        val live = Drafts.get(id)
+        if (live != null && i.action != MsgNotif.A_ANYWAY) { act(ctx, i, live); return }
+        // No draft in memory: the process ended since it was made. A tap still counts, so the button brings what it needs.
+        val kept = if (live == null) Kept.decode(i.getStringExtra(MsgNotif.X_KEPT)) ?: run { MsgNotif.cancel(ctx, id); return } else null
+        val pr = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val look = if (kept == null || i.action == MsgNotif.A_DISMISS || i.action == MsgNotif.A_UNDO) Look.Unsure else MessageListener.look(kept.key)
+                val p = live ?: kept!!.pending(id, MsgStore.get(ctx).state().contacts.firstOrNull { it.id == kept.contactId }, (look as? Look.Found)?.original, System.currentTimeMillis())
+                when {
+                    i.action == MsgNotif.A_ANYWAY -> redraft(ctx, p)
+                    i.action == MsgNotif.A_FIRE -> hold(ctx, p, look)
+                    else -> act(ctx, i, p)
+                }
+            } finally { pr.finish() }
         }
+    }
+
+    /** "Draft anyway". Drafts only. It never sends. */
+    private suspend fun redraft(ctx: Context, p: Pending) {
+        val v = if (p.incoming.isBlank()) null else Drafter.ask(Prefs.get(ctx).value, p)
+        if (v?.ok == true && v.draft.isNotBlank()) {
+            p.draft = v.draft; Drafts.put(p); MsgNotif.draft(ctx, p)
+            MsgStore.get(ctx).add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Drafted, note = "asked by you", layer = "gateway"))
+        } else MsgNotif.receipt(ctx, p, "No draft", "Could not draft this one. Open the chat.")
+    }
+
+    /** The undo window ran out, but the checks that allowed the send ended with the old process. The draft goes back to the user. */
+    private fun hold(ctx: Context, p: Pending, look: Look) {
+        MsgStore.get(ctx).add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Cancelled, note = "Caboose restarted, not sent"))
+        if (Restart.offersAgain(look)) { Drafts.put(p); MsgNotif.draft(ctx, p, Restart.HELD) } else MsgNotif.cancel(ctx, p.id)
+    }
+
+    private fun act(ctx: Context, i: Intent, p: Pending) {
+        val store = MsgStore.get(ctx)
+        val now = System.currentTimeMillis()
         val out = Outbox { text -> p.reply?.let { Replier.fire(it, text, ctx) } ?: false }
-        fun fail() { Replier.copy(ctx, p.draft); store.add(LogEntry(now, p.contact.name, p.app, Event.Expired, note = "reply gone, draft copied")); MsgNotif.receipt(ctx, p, "Reply gone", "${p.contact.name}'s notification is gone, so Caboose cannot reply from here. Open ${p.app.name}. The draft is copied.") }
         fun sent(text: String, by: Event) {
-            if (out.send(text, Consent.UserTap, now)) { store.add(LogEntry(now, p.contact.name, p.app, by)); MsgNotif.receipt(ctx, p, "Sent to ${p.contact.name}", "Sent."); Drafts.drop(p.id) } else fail()
+            if (out.send(text, Consent.UserTap, now)) { store.add(LogEntry(now, p.contact.name, p.app, by)); MsgNotif.receipt(ctx, p, "Sent to ${p.contact.name}", "Sent."); Drafts.drop(p.id) }
+            else { Replier.copy(ctx, text); store.add(LogEntry(now, p.contact.name, p.app, Event.Expired, note = "reply gone, draft copied")); MsgNotif.notSent(ctx, p, Restart.notSent(p.contact.name, p.app.name, text)) }
         }
         when (i.action) {
             MsgNotif.A_SEND -> sent(p.draft, Event.SentByYou)
@@ -326,18 +384,6 @@ class MessageActionReceiver : BroadcastReceiver() {
                 if (typed.isNotBlank()) sent(typed, Event.SentByYou)
             }
             MsgNotif.A_DISMISS -> { store.add(LogEntry(now, p.contact.name, p.app, Event.Dismissed)); MsgNotif.cancel(ctx, p.id); Drafts.drop(p.id) }
-            MsgNotif.A_OPEN -> runCatching { p.open?.send() }
-            MsgNotif.A_ANYWAY -> {
-                // Drafts only. It never sends.
-                val pr = goAsync()
-                CoroutineScope(Dispatchers.Default).launch {
-                    try {
-                        val v = Drafter.ask(Prefs.get(ctx).value, p)
-                        if (v.ok && v.draft.isNotBlank()) { p.draft = v.draft; MsgNotif.draft(ctx, p); store.add(LogEntry(now, p.contact.name, p.app, Event.Drafted, note = "asked by you", layer = "gateway")) }
-                        else MsgNotif.receipt(ctx, p, "No draft", "Could not draft this one. Open the chat.")
-                    } finally { pr.finish() }
-                }
-            }
             MsgNotif.A_UNDO -> {
                 p.window?.cancel(); MsgNotif.unalarm(ctx, p)
                 val (streak, pause) = Gate.afterUndo(store.state().undoStreak[p.contact.id] ?: 0)
@@ -353,14 +399,14 @@ class MessageActionReceiver : BroadcastReceiver() {
                 val st = store.state()
                 val c = st.contacts.firstOrNull { it.id == p.contact.id } ?: return
                 // Re-run the gate at fire time: a switch turned off or a cap hit since the countdown began stops the send.
-                val d = Gate.decide(c, p.app, p.verdict, store.counters(c.id, now, emptyList(), false), now, hourNow(now), store.today(now), localSensitive = false, replyAvailable = p.reply != null, paused = st.pausedUntil > now)
+                val d = Gate.decide(c, p.app, p.verdict, store.counters(c.id, now, emptyList(), false), now, hourNow(now), store.today(now), judged = p.judged, replyAvailable = p.reply != null, paused = st.pausedUntil > now)
                 if (out.send(p.draft, Consent.UndoElapsed(w, d), now)) {
                     store.countAuto(c.id, now); store.update { it.copy(undoStreak = it.undoStreak - c.id) }
                     store.add(LogEntry(now, c.name, p.app, Event.SentByCaboose, note = c.auto.instruction.take(80), layer = "gateway", undoSecs = p.undoSecs))
                     MsgNotif.receipt(ctx, p, "Sent to ${c.name}", "Sent. Caboose cannot take it back."); Drafts.drop(p.id)
                 } else {
                     store.add(LogEntry(now, c.name, p.app, Event.Cancelled, note = "not sent"))
-                    MsgNotif.receipt(ctx, p, "Not sent", "Caboose did not send to ${c.name}. The draft is copied."); Replier.copy(ctx, p.draft); Drafts.drop(p.id)
+                    MsgNotif.notSent(ctx, p, "Something changed since the countdown began, so Caboose did not send this. It is copied.\n\n${p.draft}"); Replier.copy(ctx, p.draft); Drafts.drop(p.id)
                 }
             }
         }

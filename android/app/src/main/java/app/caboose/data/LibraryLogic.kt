@@ -1,6 +1,7 @@
 package app.caboose.data
 
 import app.caboose.agent.Tiles
+import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -22,15 +23,11 @@ fun historyGroup(updatedAt: Long, pinned: Boolean, now: Long = System.currentTim
 
 private val stepsJson = Json { ignoreUnknownKeys = true }
 
-/** "Web search, Calendar · 3 tools, 2 images": what a chat did, from its stored tool steps and image messages. Blank when it did neither. */
+/** "Set an alarm, Used the browser, 2 images": what a chat did, from its stored tool steps and image messages. Blank when it did neither. */
 fun rowSubtitle(steps: List<ToolStep>, images: Int): String {
-    val names = steps.map { it.name }.filter { it.isNotBlank() }.distinct()
-    val shown = names.take(2).joinToString(", ") + if (names.size > 2) " +${names.size - 2}" else ""
-    val counts = listOfNotNull(
-        if (steps.isNotEmpty()) "${steps.size} ${if (steps.size == 1) "tool" else "tools"}" else null,
-        if (images > 0) "$images ${if (images == 1) "image" else "images"}" else null,
-    ).joinToString(", ")
-    return listOf(shown, counts).filter { it.isNotBlank() }.joinToString(" · ")
+    val did = steps.map { ToolNames.did(it.name) }.filter { it.isNotBlank() }.distinct()
+    val more = if (did.size > 2) "${did.size - 2} more" else ""
+    return (did.take(2) + more + (if (images > 0) "$images ${if (images == 1) "image" else "images"}" else "")).filter { it.isNotBlank() }.joinToString(", ")
 }
 
 /** One subtitle per chat that has any. */

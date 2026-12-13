@@ -1,0 +1,138 @@
+package app.caboose.agent
+
+import android.content.Context
+import android.content.SharedPreferences
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Settings
+import app.caboose.net.Checked
+import app.caboose.net.Rh
+import app.caboose.net.RhModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** How much a server says: what each model does, only names, or no list at all. */
+enum class ListState { Full, Names, None }
+
+/** The last good model list of a server: names and abilities, and the address it came from, so it never speaks for another one. */
+@Serializable
+data class SavedList(
+    val models: List<RhModel> = emptyList(), val state: ListState = ListState.Full,
+    /** False once a list shows that the server is not a Roundhouse. */
+    val roundhouse: Boolean = true, val at: Long = 0, val url: String = "",
+) {
+    /** The models listed for [job]. A list of names says nothing about kinds, so it answers only for chat. */
+    fun forJob(job: ModelJob): List<RhModel> = when {
+        job == ModelJob.Decisions -> models.filter { it.decision }
+        job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind }
+        else -> emptyList()
+    }.sortedWith(compareBy({ !it.alias }, { it.id }))
+}
+
+/**
+ * The model lists, shared so the agent can size a turn without asking the network again. They are kept on the phone: what a chat may use
+ * comes from the last good list, so a server that goes away or a fresh start changes nothing in a prompt.
+ */
+object Catalog {
+    private val _lists = MutableStateFlow<Map<String, SavedList>>(emptyMap())
+    /** By server id. A server with no entry has never answered. */
+    val lists: StateFlow<Map<String, SavedList>> = _lists
+    private var disk: SharedPreferences? = null
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** The id of the server chats run on, kept in step with the settings. */
+    val chat = MutableStateFlow(ModelServer.FIRST)
+    /** The list of that server. */
+    var models: List<RhModel>
+        get() = _lists.value[chat.value]?.models.orEmpty()
+        set(v) { val id = chat.value; _lists.update { if (v.isEmpty()) it - id else it + (id to (it[id] ?: SavedList()).copy(models = v)) } }
+
+    /** Reads the saved lists, once per process and before any turn. One from an address the server no longer has is left out. */
+    fun attach(ctx: Context, servers: List<ModelServer>) = attach(ctx.getSharedPreferences("model_lists", Context.MODE_PRIVATE), servers)
+    @Synchronized fun attach(sp: SharedPreferences, servers: List<ModelServer>) {
+        disk = sp
+        val saved = servers.mapNotNull { s -> sp.getString(s.id, null)?.let { runCatching { json.decodeFromString(SavedList.serializer(), it) }.getOrNull() }?.takeIf { it.url == s.url }?.let { s.id to it } }
+        _lists.update { saved.toMap() + it }
+    }
+
+    /** An empty list never replaces one with models: the server may only be starting. [keep] false leaves the saved copy alone. */
+    @Synchronized fun put(id: String, list: SavedList, keep: Boolean = true) {
+        val was = _lists.value[id]
+        if (list.models.isEmpty() && was != null && was.url == list.url && was.models.isNotEmpty()) return
+        _lists.update { it + (id to list) }
+        if (keep) disk?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), list))?.apply()
+    }
+    @Synchronized fun forget(id: String) { _lists.update { it - id }; disk?.edit()?.remove(id)?.apply() }
+
+    /** False when a list showed that the server at [url] is not a Roundhouse. */
+    fun roundhouse(url: String) = _lists.value.values.none { it.url == url && !it.roundhouse }
+
+    /** True once the server chats run on has answered, also when it has no model list. */
+    val known get() = chat.value in _lists.value
+    private val loading = Mutex()
+
+    /**
+     * Fetches the lists that nothing has loaded yet. Background work calls this first: Android may have started the process for that
+     * work, and only a screen loads a list otherwise. False when the one of the server chats run on is still unknown.
+     */
+    suspend fun load(s: Settings, look: suspend (ModelServer) -> Checked = { Rh(it).look() }): Boolean {
+        fun missing() = s.inUse.filter { it.ready && it.id !in _lists.value }
+        if (missing().isNotEmpty()) loading.withLock {
+            coroutineScope {
+                missing().map { sv -> async {
+                    val list = when (val c = look(sv)) { is Checked.Listed -> c.list; Checked.NoList -> SavedList(state = ListState.None); else -> null }
+                    if (list != null && sv.id !in _lists.value) put(sv.id, list.copy(url = sv.url, at = System.currentTimeMillis()))
+                } }.awaitAll()
+            }
+        }
+        return known
+    }
+
+    fun find(id: String) = models.firstOrNull { it.id == id }
+    /** A cheap text model for background work (summaries). Falls back to [fallback]. */
+    fun small(fallback: String): String =
+        listOf("fast", "haiku", "mini").firstOrNull { id -> models.any { it.id == id && it.modality == "text" } } ?: fallback
+}
+
+/** What does a job now. [gone] is the chosen model when its server no longer lists it and [model] stands in for it. */
+data class Use(val server: ModelServer, val model: String, val gone: String = "", /** Nothing was chosen. */ val usual: Boolean = false)
+
+object Jobs {
+    fun use(s: Settings, job: ModelJob): Use? = use(s, job, Catalog.lists.value)
+
+    /**
+     * The server and model for [job], or null when its server has none, which hides the feature. Nothing here ever looks at a second server.
+     * A server whose list has not loaded, or is empty, hides nothing.
+     */
+    fun use(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Use? {
+        val pick = s.pick(job); val server = s.of(job); val list = lists[pick.server]
+        fun of(model: String, gone: String = "") = Use(server, model, gone, usual = pick.model.isBlank())
+        // A chat says that its model is gone. It is never moved to another one.
+        if (job == ModelJob.Chat) return of(s.chatModel, if (lists(server, list, s.chatModel)) "" else s.chatModel)
+        if (list == null || list.state == ListState.Full && list.models.isEmpty()) return of(pick.model.ifBlank { job.usual })
+        if (pick.model in server.typedFor(job)) return of(pick.model)
+        if (list.state != ListState.Full && job != ModelJob.Decisions) return if (list.models.any { it.id == pick.model }) of(pick.model) else null
+        val ids = list.forJob(job).map { it.id }
+        return when {
+            pick.model in ids -> of(pick.model)
+            ids.isEmpty() -> null
+            else -> of(usual(job, list)!!, pick.model)
+        }
+    }
+
+    /** The model taken when nothing was chosen. */
+    fun usual(job: ModelJob, list: SavedList): String? = list.forJob(job).map { it.id }.let { ids ->
+        if (job == ModelJob.Decisions) Sensor.model(list.models) else job.usual.takeIf { it in ids } ?: ids.firstOrNull()
+    }
+
+    private fun lists(server: ModelServer, list: SavedList?, model: String) =
+        list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat)
+}

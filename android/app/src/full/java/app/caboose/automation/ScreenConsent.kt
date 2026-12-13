@@ -3,6 +3,7 @@ package app.caboose.automation
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -75,10 +76,10 @@ class ScreenConsentActivity : ComponentActivity() {
 private class Step(val title: String, val body: String)
 
 private val steps = listOf(
-    Step("Screen control, in plain words", "Caboose can use other apps for you by looking at the screen and tapping and typing. It is slower than apps that offer a direct link, and it can make mistakes. A ten-step task takes about 1 to 2 minutes."),
-    Step("What it can see", "While it works, it can read text and buttons on the screen of an app you allow. That text is sent to your gateway as part of the task. It does not read password fields. It does not watch apps you have not allowed."),
-    Step("What it will not do", "It never submits, buys, posts or sends without your OK, unless you choose Always for an app or turn on auto mode. It never opens Settings, password or banking apps, or Caboose itself. It stops when you tap Stop."),
-    Step("Turn it on in Android", "Android asks you to switch this on yourself. On Android 13 and later, open Caboose in App info, tap the menu, and choose Allow restricted settings first. Then open Accessibility, choose Caboose, and switch it on."),
+    Step("Let Caboose use other apps", "It looks at the screen, taps and types for you. It is slow and can make mistakes."),
+    Step("What it can see", "Text and buttons in the apps you allow, only while it works. That text goes to your gateway. It does not read password fields."),
+    Step("When it asks", "Before it submits, buys, posts, sends or deletes, unless you choose Always for an app or turn on auto mode. A model judges what a button does, and it can be wrong.\n\nIt never opens Settings, password or banking apps. While it works, Stop stays on the screen."),
+    Step("Turn it on in Android", if (Build.VERSION.SDK_INT >= 33) "1. App info, menu, Allow restricted settings.\n2. Accessibility, Caboose screen control, switch it on." else "Accessibility, Caboose screen control, switch it on."),
 )
 
 @Composable
@@ -111,7 +112,7 @@ private fun Onboarding(on: Boolean, done: () -> Unit) {
     if (at == 0) Honesty()
     if (at < steps.lastIndex) PrimaryButton("Next", Modifier.fillMaxWidth()) { at++ }
     else {
-        OutlineButton("Open App info", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
+        if (Build.VERSION.SDK_INT >= 33) OutlineButton("Open App info", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
         OutlineButton("Open Accessibility settings", Modifier.fillMaxWidth()) { accessibility(ctx) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(if (on) C.green else C.amber); Text(if (on) "On in Android" else "Off in Android", style = T.monoB, color = C.text) }
         PrimaryButton("Finish", Modifier.fillMaxWidth(), enabled = on, onClick = done)
@@ -124,11 +125,8 @@ private fun accessibility(ctx: Context) = ctx.startActivity(Intent(Settings.ACTI
 @Composable
 private fun Honesty() = Panel {
     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Android does not let Caboose control Chrome or Firefox directly.", style = T.bold, color = C.text)
-        Text("There is no connection for it. Here is what Caboose does instead.", style = T.small, color = C.text2)
-        Text("1. For most web tasks it uses its own browser. That is faster and shows exactly what it does.", style = T.small, color = C.text2)
-        Text("2. If you need your own Chrome or Firefox, for your open tabs or your sign-ins there, it can use screen control: it looks at the screen and taps and types like a person would. This is slower and can miss.", style = T.small, color = C.text2)
-        Text("3. Your Chrome and Firefox sign-ins and cookies are not shared with Caboose's browser.", style = T.small, color = C.text2)
+        Text("Chrome and Firefox", style = T.bold, color = C.text)
+        Text("For the web Caboose has its own browser. It is faster, but your sign-ins from Chrome or Firefox are not in it. When you need those or your open tabs, it uses the app by its screen, because Android offers no direct way in.", style = T.small, color = C.text2)
     }
 }
 

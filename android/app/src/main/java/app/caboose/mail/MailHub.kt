@@ -104,9 +104,9 @@ object MailHub {
 
     fun ops(ctx: Context): MailOps {
         val c = get(ctx)
-        return MailOps({ backend(ctx) }, c.store, openMailApp = { uri -> withContext(Dispatchers.Main) {
-            ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } }, judge = { GatewayJudge(ctx) }, onCode = { CodeCards.shared.show(it) })
+        return MailOps({ backend(ctx) }, c.store, openMailApp = { uri, done ->
+            app.caboose.surfaces.PhoneStart.open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse(uri)), "open the email draft", done)
+        }, judge = { GatewayJudge(ctx) }, onCode = { CodeCards.shared.show(it) })
     }
 
     fun address(ctx: Context): String = get(ctx).auth.get()?.address.orEmpty()
@@ -122,7 +122,8 @@ object MailLinks {
             MagicLink.Verdict.Open -> link
             MagicLink.Verdict.Ask -> {
                 val host = MagicLink.hostOf(link)
-                if (!Approvals.ask(ctx, "Mail link", "A link in your mail goes to $host, which is not the site you are on. Open it?")) throw RhException("The user declined to open the link.")
+                val r = Approvals.ask(ctx, "Mail link", "A link in your mail goes to $host, which is not the site you are on. Open it?")
+                if (r != app.caboose.agent.Answer.Yes) throw RhException(r.told)
                 link
             }
         }

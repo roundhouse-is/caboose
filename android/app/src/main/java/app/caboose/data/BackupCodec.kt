@@ -37,6 +37,13 @@ data class BackupDoc(
     val skillFiles: List<app.caboose.skills.SkillFileRow> = emptyList(),
     /** Ids of chats set to "do not sync" with Mem, so a restore does not send one. */
     val memSkip: Set<String> = emptySet(),
+    /** The kept runs of every schedule. Empty in a backup made before they were kept. */
+    val runs: List<AutomationRun> = emptyList(),
+    /** The tools each automation may use, by its id. One that is missing had no list. */
+    val runTools: Map<Long, Set<String>> = emptyMap(),
+    /** Absent in files from before there could be several. The single model names above are still written, for an app that old. */
+    val modelServers: List<ServerCopy> = emptyList(),
+    val jobs: Map<String, JobPick> = emptyMap(),
 )
 
 /**
@@ -84,6 +91,11 @@ object BackupKey {
         val t = input.filter { !it.isWhitespace() && it != '-' }.lowercase()
         return if (isKey(t)) t else input
     }
+
+    /** Why the two fields cannot be saved yet, or null when they can. */
+    fun saveProblem(p1: String, p2: String): String? = if (p1.isEmpty()) "Type a passphrase first." else passphraseProblem(p1)
+        ?: if (p2.isEmpty()) "Type it again in the second field." else if (p1 != p2) "The two do not match." else null
+
     fun passphraseProblem(p: String): String? = if (p.length < 8) "Use at least 8 characters." else null
 }
 

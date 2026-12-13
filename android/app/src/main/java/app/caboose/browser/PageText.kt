@@ -50,12 +50,19 @@ object PageText {
 private data class RawEl(
     val i: Int = 0, val tag: String = "", val type: String = "", val text: String = "", val name: String = "",
     val href: String = "", val form: String? = null, val formText: String = "",
+    val ac: String = "", val label: String = "", val max: Int = -1,
 )
 
 @Serializable
-private data class RawSnap(val title: String = "", val url: String = "", val text: String = "", val els: List<RawEl> = emptyList())
+private data class RawFrame(val t: String = "", val n: String = "", val s: String = "")
 
-data class Snapshot(val title: String, val url: String, val text: String, val els: List<El>)
+@Serializable
+private data class RawSnap(val title: String = "", val url: String = "", val text: String = "", val els: List<RawEl> = emptyList(),
+    val frames: List<RawFrame> = emptyList(), val solved: Boolean = false, val gate: Boolean = false,
+)
+
+/** [turn]: what on this page is the user's to do, if anything. */
+data class Snapshot(val title: String, val url: String, val text: String, val els: List<El>, val turn: YourTurn? = null)
 
 object Snapshots {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -65,7 +72,12 @@ object Snapshots {
         val t = raw.trim()
         val inner = if (t.startsWith("\"")) json.parseToJsonElement(t).jsonPrimitive.contentOrNull ?: return null else t
         val s = json.decodeFromString<RawSnap>(inner)
-        Snapshot(s.title, s.url, s.text, s.els.map { toEl(it) })
+        // Four or more one-character boxes are a code entry, whatever they are called.
+        val boxes = s.els.count { it.max == 1 && it.tag == "input" } >= 4
+        val els = s.els.map { r -> toEl(r).let { if (boxes && r.max == 1 && r.tag == "input") it.copy(text = "", secret = true, kind = Secret.Code) else it } }
+        val frames = s.frames.map { Frame(it.t, it.n, it.s) }
+        val asks = s.els.any { it.tag == "input" && it.type !in setOf("submit", "button") && Regex("(?i)\\bcaptcha\\b").containsMatchIn(Secrets.words(it.name) + " " + it.text + " " + it.label) }
+        Snapshot(s.title, s.url, s.text, els, PageTurns.of(els, frames, !s.solved && (s.gate || asks || frames.any(PageTurns::isCaptcha))))
     }.getOrNull()
 
     fun parseEl(raw: String): El? = runCatching {
@@ -78,8 +90,9 @@ object Snapshots {
     private val secretName = Regex("(?i)(passw|passcode|otp|one.?time|verification|2fa|cvv|cvc|card.?num|cc-num|security.?code|pin\\b)")
 
     private fun toEl(r: RawEl): El {
-        val secret = r.type == "password" || (r.tag in setOf("input", "textarea") && secretName.containsMatchIn(r.name + " " + r.text))
-        return El(r.i, r.tag, r.type, if (secret) "" else r.text, r.name, r.href, r.form != null, r.formText, secret)
+        val kind = PageTurns.secret(r.tag, r.type, r.name, r.text + " " + r.label, r.ac)
+        val secret = kind != null || r.type == "password" || (r.tag in setOf("input", "textarea") && secretName.containsMatchIn(r.name + " " + r.text))
+        return El(r.i, r.tag, r.type, if (secret) "" else r.text, r.name, r.href, r.form != null, r.formText, secret, kind)
     }
 }
 
@@ -88,14 +101,23 @@ object PageJs {
     private const val DESCRIBE = """function d(e,n){var f=e.form;var t=(e.type||'').toLowerCase();var tg=e.tagName.toLowerCase();
 var v=(tg==='input'&&/^(submit|button|reset)$/.test(t))?e.value:(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.title||'');
 if(t==='password')v='';
-return {i:n,tag:tg,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):''};}"""
+var lb=(e.labels&&e.labels[0])?String(e.labels[0].innerText||'').trim().slice(0,80):'';
+return {i:n,tag:tg,ac:String(e.getAttribute('autocomplete')||'').slice(0,60),label:lb,max:(typeof e.maxLength==='number')?e.maxLength:-1,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):''};}"""
 
+    /**
+     * Also lists the visible frames, whether a captcha answer is already there (never the answer), and Cloudflare's own
+     * waiting page. Fields are listed past the limit for other elements, so a sign-in form low on a long page is seen.
+     */
     val LIST = """(function(){$DESCRIBE
+function vis(e){var r=e.getBoundingClientRect();var cs=getComputedStyle(e);return !(cs.visibility==='hidden'||cs.display==='none'||(r.width===0&&r.height===0));}
 var els=document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[onclick]');var out=[];var n=0;
-for(var k=0;k<els.length&&n<200;k++){var e=els[k];var r=e.getBoundingClientRect();var cs=getComputedStyle(e);
-if(cs.visibility==='hidden'||cs.display==='none'||(r.width===0&&r.height===0)||(e.type||'')==='hidden')continue;
+for(var k=0;k<els.length&&k<5000&&n<300;k++){var e=els[k];if(n>=200&&!/^(input|textarea)$/i.test(e.tagName))continue;
+if((e.type||'')==='hidden'||!vis(e))continue;
 e.setAttribute('data-cab-i',String(n));out.push(d(e,n));n++;}
-return JSON.stringify({title:document.title,url:location.href,text:(document.body?document.body.innerText:'').slice(0,40000),els:out});})()"""
+var fr=[];var ifs=document.querySelectorAll('iframe');for(var q=0;q<ifs.length&&fr.length<40;q++){var f=ifs[q];var b=f.getBoundingClientRect();
+if(b.width<20||b.height<15||!vis(f))continue;fr.push({t:String(f.title||'').slice(0,120),n:String(f.name||'').slice(0,120),s:String(f.src||'').slice(0,1500)});}
+var so=false;document.querySelectorAll('[name$="captcha-response"],[name="cf-turnstile-response"]').forEach(function(x){if(x.value)so=true;});
+return JSON.stringify({frames:fr,solved:so,gate:typeof window._cf_chl_opt!=='undefined',title:document.title,url:location.href,text:(document.body?document.body.innerText:'').slice(0,40000),els:out});})()"""
 
     fun ring(i: Int) = "(function(){var e=document.querySelector('[data-cab-i=\"$i\"]');if(e){e.style.outline='2px solid #e5484d';setTimeout(function(){e.style.outline=''},800);}return 'ok';})()"
 

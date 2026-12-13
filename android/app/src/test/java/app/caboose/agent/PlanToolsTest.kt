@@ -6,8 +6,10 @@ import org.junit.Test
 class PlanToolsTest {
     private val all = Builtins.all
     private val full = Budget.forCtx(131_072)
+    /** A window where the base set is small, so that what a message adds can be seen. */
+    private val mid = Budget.forCtx(32_768)
     private val minimal = Budget.forCtx(4_096)
-    private fun plan(b: Budget, vararg texts: String) = planTools(all, texts.toList(), b).map { it.name }
+    private fun plan(b: Budget, vararg texts: String) = Fixtures.byWords(all, texts.toList(), b).map { it.name }
 
     @Test fun newToolsAreRegisteredLastAndBuiltIn() {
         // ui_show and the four browser tools come after them.
@@ -19,48 +21,64 @@ class PlanToolsTest {
     }
 
     @Test fun plainChatDoesNotCarryThem() {
-        val p = plan(full, "what is the capital of France")
+        val p = plan(mid, "what is the capital of France")
         assertFalse("research" in p); assertFalse("delegate" in p)
     }
 
     @Test fun researchIntentAddsResearch() {
-        assertTrue("research" in plan(full, "please research heat pumps"))
-        assertTrue("research" in plan(full, "compare these two phones"))
-        assertTrue("research" in plan(full, "give me sources and citations"))
+        assertTrue("research" in plan(mid, "please research heat pumps"))
+        assertTrue("research" in plan(mid, "compare these two phones"))
+        assertTrue("research" in plan(mid, "give me sources and citations"))
     }
 
     @Test fun delegateIntentAddsDelegate() {
-        assertTrue("delegate" in plan(full, "check these three things in parallel"))
-        assertTrue("delegate" in plan(full, "please delegate this"))
-        assertTrue("delegate" in plan(full, "use sub-agents"))
-        assertTrue("delegate" in plan(full, "ask two helpers"))
+        assertTrue("delegate" in plan(mid, "check these three things in parallel"))
+        assertTrue("delegate" in plan(mid, "please delegate this"))
+        assertTrue("delegate" in plan(mid, "use sub-agents"))
+        assertTrue("delegate" in plan(mid, "ask two helpers"))
     }
 
     @Test fun urlIntentAddsFetchEvenOnSmallTier() {
-        assertTrue("web_fetch" in plan(full, "summarise https://example.com/post"))
+        assertTrue("web_fetch" in plan(mid, "summarise https://example.com/post"))
         assertFalse("web_fetch" in plan(minimal, "hello"))
         assertTrue("web_fetch" in plan(Budget.forCtx(16_384).copy(maxTools = 8), "read https://example.com"))
     }
 
     @Test fun orderIsStableAndOnlyGrows() {
-        val first = plan(full, "hi")
-        val later = plan(full, "hi", "now research this", "and draw a logo")
+        val first = plan(mid, "hi")
+        val later = plan(mid, "hi", "now research this", "and draw a logo")
         assertTrue(later.containsAll(first))
         assertEquals(later, later.sortedBy { n -> all.indexOfFirst { it.name == n } })
-        assertEquals(later, plan(full, "hi", "now research this", "and draw a logo"))
+        assertEquals(later, plan(mid, "hi", "now research this", "and draw a logo"))
         // Bytes of the existing tools do not move when the new ones join.
         assertEquals(first, later.filter { it in first })
     }
 
     @Test fun capStillHoldsAndCoreWins() {
-        val p = plan(Budget.forCtx(8_192), "research in parallel https://x.org draw an alarm timer")
-        assertEquals(4, p.size)
-        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), p)
+        val b = Budget.forCtx(8_192)
+        val p = plan(b, "research in parallel https://x.org draw an alarm timer", "browse to my calendar, text mom about the battery")
+        assertEquals(b.maxTools, p.size)
+        assertTrue(p.containsAll(listOf("web_search", "code_run", "memory_save", "ui_show")))
     }
 
     @Test fun browseWordsAddTheBrowserTools() {
-        val p = plan(full, "browse to my bank and log in to it")
+        val p = plan(mid, "browse to my bank and log in to it")
         assertTrue(listOf("browser_open", "browser_read", "browser_click", "browser_type").all { it in p })
-        assertFalse("browser_open" in plan(full, "what is the capital of France"))
+        assertFalse("browser_open" in plan(mid, "what is the capital of France"))
+    }
+
+    @Test fun aRequestAfterABrowserTaskStillFindsItsTool() {
+        // 128k window: both messages of the report, and the same wish in German, with no help from words.
+        val have = planTools(all, full).map { it.name }
+        assertTrue(listOf("alarm_set", "timer_set", "calendar_add", "browser_open", "image_generate").all { it in have })
+        // 8k window: the browser tools are in, and there is still room for the alarm.
+        val browser = listOf("browser_open", "browser_read", "browser_click", "browser_type")
+        val small = planTools(all, Budget.forCtx(8_192), browser + "alarm_set").map { it.name }
+        assertTrue(small.toString(), small.containsAll(browser + "alarm_set"))
+    }
+
+    @Test fun wordsFindThePhoneTools() {
+        // With the groups the app gives them, not those of a fixture.
+        assertTrue("alarm_set" in ruleHits(all, "wake me at 7")); assertTrue("open_url" in ruleHits(all, "launch example.com"))
     }
 }

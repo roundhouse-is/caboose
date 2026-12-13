@@ -32,8 +32,9 @@ class BrowserStore private constructor(ctx: Context) {
         val cm = CookieManager.getInstance()
         val raw = cm.getCookie("https://$host").orEmpty()
         raw.split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { n ->
-            cm.setCookie("https://$host", "$n=; Max-Age=0; Path=/")
-            cm.setCookie("https://$host", "$n=; Max-Age=0; Path=/; Domain=$host")
+            // Without Secure the engine refuses to touch a __Host- or __Secure- cookie.
+            cm.setCookie("https://$host", "$n=; Max-Age=0; Path=/; Secure")
+            cm.setCookie("https://$host", "$n=; Max-Age=0; Path=/; Domain=$host; Secure")
         }
         cm.flush()
     }
@@ -42,15 +43,14 @@ class BrowserStore private constructor(ctx: Context) {
 
     companion object {
         @Volatile private var inst: BrowserStore? = null
-        private var dirSet = false
 
         fun get(ctx: Context): BrowserStore = inst ?: synchronized(this) { inst ?: BrowserStore(ctx).also { inst = it } }
 
-        /** Must run before the first WebView or CookieManager call of the process. */
-        @Synchronized fun prepareJar() {
-            if (dirSet) return
-            dirSet = true
-            try { WebView.setDataDirectorySuffix("browser") } catch (_: IllegalStateException) { }
-        }
+        /**
+         * Names the folder of the cookie jar. Android takes the name only before the first WebView or CookieManager call of
+         * the process, and Python and Settings make such calls too, so the app does this before anything else. It throws
+         * when it comes too late: a jar in the wrong folder is not covered by the backup rules.
+         */
+        fun prepareJar() = WebView.setDataDirectorySuffix("browser")
     }
 }

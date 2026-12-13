@@ -4,30 +4,32 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caboose.data.AppDb
 
 enum class SizeClass { Compact, Medium, Expanded }
 enum class NavKind { Bar, Rail, Sidebar }
@@ -44,6 +46,9 @@ object Adaptive {
     const val CONTENT_MAX_DP = 720
     const val RAIL_DP = 80
     const val SIDEBAR_DP = 264
+    /** The narrowest a thread or a detail pane is allowed to get beside something else. */
+    const val DETAIL_MIN_DP = 320
+    private const val LIST_MIN_DP = 240
     private const val BIG_FONT = 1.3f
 
     fun widthClass(widthDp: Int) = when { widthDp >= EXPANDED_DP -> SizeClass.Expanded; widthDp >= MEDIUM_DP -> SizeClass.Medium; else -> SizeClass.Compact }
@@ -56,11 +61,19 @@ object Adaptive {
 
     fun nav(c: SizeClass) = when (c) { SizeClass.Compact -> NavKind.Bar; SizeClass.Medium -> NavKind.Rail; SizeClass.Expanded -> NavKind.Sidebar }
 
-    /** Two panes need room: at a big font scale a Medium window keeps one pane. */
-    fun split(c: SizeClass, widthDp: Int, fontScale: Float): Boolean =
-        c != SizeClass.Compact && widthDp >= if (fontScale > BIG_FONT) EXPANDED_DP else MEDIUM_DP
+    fun navDp(c: SizeClass) = when (nav(c)) { NavKind.Bar -> 0; NavKind.Rail -> RAIL_DP; NavKind.Sidebar -> SIDEBAR_DP }
 
-    fun listPaneDp(c: SizeClass) = if (c == SizeClass.Expanded) 360 else 320
+    fun bigFont(fontScale: Float) = fontScale > BIG_FONT
+    /** Big text needs half as much width again before a second pane is worth having. */
+    private fun room(dp: Int, fontScale: Float) = if (bigFont(fontScale)) dp * 3 / 2 else dp
+
+    /** Two panes fit when the space beside the navigation holds a list and a readable detail. */
+    fun split(c: SizeClass, widthDp: Int, fontScale: Float): Boolean =
+        c != SizeClass.Compact && widthDp - navDp(c) >= room(LIST_MIN_DP + DETAIL_MIN_DP, fontScale)
+
+    /** The list gives up width before the detail does. */
+    fun listPaneDp(c: SizeClass, widthDp: Int): Int =
+        (widthDp - navDp(c) - DETAIL_MIN_DP).coerceIn(LIST_MIN_DP, if (c == SizeClass.Expanded) 360 else 320)
 
     /** Navigation labels are chrome with a fixed slot, so their growth stops at 130%. Content scales fully. */
     fun navFontScale(fontScale: Float) = minOf(fontScale, BIG_FONT)
@@ -70,6 +83,9 @@ data class Win(val widthDp: Int, val heightDp: Int, val fontScale: Float) {
     val size get() = Adaptive.effective(widthDp, heightDp)
     val nav get() = Adaptive.nav(size)
     val split get() = Adaptive.split(size, widthDp, fontScale)
+    val listDp get() = Adaptive.listPaneDp(size, widthDp)
+    val short get() = size != SizeClass.Compact && Adaptive.heightClass(heightDp) == SizeClass.Compact
+    val bigFont get() = Adaptive.bigFont(fontScale)
 }
 
 @Composable
@@ -78,23 +94,40 @@ fun rememberWin(): Win {
     return remember(c.screenWidthDp, c.screenHeightDp, c.fontScale) { Win(c.screenWidthDp, c.screenHeightDp, c.fontScale) }
 }
 
-/** Centres a single-column screen in a readable width on large windows. Compact is untouched. */
+/**
+ * Centres a single-column screen in a readable width on large windows. Compact is untouched.
+ * One call site for [content] at every size: saved state is keyed by position, so a branch here would lose it on rotation.
+ */
 @Composable
 fun Constrained(win: Win, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (win.size == SizeClass.Compact) { Box(modifier.fillMaxSize()) { content() }; return }
-    Box(modifier.fillMaxSize().background(C.bg), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = Adaptive.CONTENT_MAX_DP.dp).fillMaxSize()) { content() }
+    val wide = win.size != SizeClass.Compact
+    Box(modifier.fillMaxSize().then(if (wide) Modifier.background(C.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = if (wide) Adaptive.CONTENT_MAX_DP.dp else Dp.Infinity).fillMaxSize()) { content() }
     }
 }
 
-/** List pane beside a detail pane. Both are named for screen readers. */
+/**
+ * A list, with its detail beside it when [split]. Both are named for screen readers. [list] has one call site, so its
+ * state survives a change between one pane and two.
+ */
 @Composable
-fun TwoPane(win: Win, listName: String, detailName: String, list: @Composable () -> Unit, detail: @Composable () -> Unit) {
+fun ListDetail(win: Win, split: Boolean, listName: String, detailName: String, listDp: Int = win.listDp, detail: @Composable () -> Unit, list: @Composable () -> Unit) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(Adaptive.listPaneDp(win.size).dp).fillMaxHeight().semantics { paneTitle = listName }) { list() }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-        Box(Modifier.weight(1f).fillMaxHeight().semantics { paneTitle = detailName }) { Constrained(win) { detail() } }
+        Box((if (split) Modifier.width(listDp.dp).semantics { paneTitle = listName } else Modifier.weight(1f)).fillMaxHeight()) { Constrained(win) { list() } }
+        if (split) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
+            Box(Modifier.weight(1f).fillMaxHeight().semantics { paneTitle = detailName }) { Constrained(win) { detail() } }
+        }
     }
+}
+
+/** A one-line label for a fixed slot: it gets smaller rather than losing its last letters. */
+@Composable
+internal fun FitLabel(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val conf = LocalConfiguration.current
+    var k by remember(text, conf.fontScale, conf.screenWidthDp) { mutableFloatStateOf(1f) }
+    Text(text, modifier, color, style = style.copy(fontSize = style.fontSize * k, letterSpacing = if (k < 1f) 0.sp else style.letterSpacing),
+        maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k > 0.5f) k -= 0.06f })
 }
 
 @Composable
@@ -107,7 +140,7 @@ internal fun CappedFont(content: @Composable () -> Unit) {
 fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
     CappedFont {
         Row(Modifier.fillMaxHeight().background(C.bg).semantics { paneTitle = "Navigation" }) {
-            Column(Modifier.width(Adaptive.RAIL_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 8.dp),
+            Column(Modifier.width(Adaptive.RAIL_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Dest.entries.filter { live || it != Dest.Live }.forEach { d ->
                     val on = d.route == current
@@ -123,47 +156,11 @@ fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
                             Box(Modifier.width(32.dp).height(4.dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
                             Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp).padding(top = 2.dp))
                         }
-                        Text(d.label.uppercase(), style = T.label.copy(letterSpacing = 0.sp), color = if (d == Dest.Live) C.accentText else if (on) C.text else C.text3, maxLines = 1)
+                        FitLabel(d.label.uppercase(), T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
                     }
                 }
             }
             Box(Modifier.width(2.dp).fillMaxHeight().background(C.text))
         }
-    }
-}
-
-@Composable
-fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val dao = remember { AppDb.get(ctx).dao() }
-    val convs by dao.conversations().collectAsStateWithLifecycle(emptyList())
-    Row(Modifier.fillMaxHeight().background(C.bg)) {
-        Column(Modifier.width(Adaptive.SIDEBAR_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().semantics { paneTitle = "Conversations" }) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "New chat") { onNewChat() }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Image(rememberVectorPainter(Ic.Chat), null, colorFilter = ColorFilter.tint(C.accentText), modifier = Modifier.size(24.dp))
-                Text("New chat", style = T.bold, color = C.accentText)
-            }
-            Rule()
-            Dest.entries.filter { live || it != Dest.Live }.forEach { d ->
-                val on = d.route == current
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { role = Role.Tab; selected = on }.clickable { onGo(d) }
-                    .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
-                    Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (d == Dest.Live) C.accentText else if (on) C.text else C.text3), modifier = Modifier.size(24.dp))
-                    Text(d.label, style = T.bold, color = if (on) C.text else C.text2, maxLines = 1)
-                }
-            }
-            Rule()
-            Stencil("Chats", modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
-            LazyColumn(Modifier.weight(1f)) {
-                items(convs, key = { it.id }) { c ->
-                    val on = c.id == openId
-                    Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = 1,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.clickable { onOpen(c.id) }.padding(horizontal = 16.dp, vertical = 12.dp))
-                }
-            }
-        }
-        Box(Modifier.width(2.dp).fillMaxHeight().background(C.text))
     }
 }

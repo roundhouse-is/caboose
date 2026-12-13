@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.data.Settings
+import app.caboose.data.one
 import app.caboose.net.RhModel
 import org.junit.After
 import org.junit.Assert.*
@@ -48,7 +49,7 @@ class CapsTest {
     }
     @Test fun aLoadedListWithEveryModalityHidesNothing() {
         Catalog.models = Fixtures.models()
-        val c = Caps.of(Catalog.models, Settings(chatModel = "cloud-see"))
+        val c = Caps.of(Catalog.models, one(chatModel = "cloud-see"))
         assertTrue(c.image && c.stt && c.tts && c.vision && c.live && c.decision)
     }
     @Test fun aFeatureIsHiddenOnlyWhenTheLoadedListLacksIt() {
@@ -63,10 +64,10 @@ class CapsTest {
     }
     @Test fun visionIsHiddenWhenNeitherTheChatModelNorAVisionAliasCanSee() {
         Catalog.models = Fixtures.models()
-        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
+        assertTrue(Caps.of(Catalog.models, one(chatModel = "local-think")).vision)
         Catalog.models = Catalog.models.filter { it.id != "vision" }
-        assertFalse(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
-        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "auto")).vision)
+        assertFalse(Caps.of(Catalog.models, one(chatModel = "local-think")).vision)
+        assertTrue(Caps.of(Catalog.models, one(chatModel = "auto")).vision)
     }
     @Test fun theSensorIsHiddenWithoutADecisionModel() {
         Catalog.models = Fixtures.models().filter { !it.decision }

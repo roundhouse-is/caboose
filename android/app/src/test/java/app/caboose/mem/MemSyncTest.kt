@@ -151,7 +151,9 @@ class MemSyncTest {
             assertEquals(MemException.Kind.Failed, (runCatching { c.importThread(push) }.exceptionOrNull() as MemException).kind)
             // A redirect must not carry the chat to another host.
             srv.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/elsewhere"))
-            assertTrue(runCatching { c.importThread(push) }.isFailure); assertEquals(3, srv.requestCount)
+            assertTrue(runCatching { c.importThread(push) }.isFailure)
+            val rest = generateSequence { srv.takeRequest(50, java.util.concurrent.TimeUnit.MILLISECONDS) }.map { it.requestLine }.toList()
+            assertFalse("$rest", rest.any { "/elsewhere" in it }); assertEquals("$rest", 2, rest.count { it.startsWith("POST /threads/import ") })
         } finally { srv.shutdown() }
     }
 

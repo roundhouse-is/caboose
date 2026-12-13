@@ -30,19 +30,26 @@ class TilesTest {
     }
     @Test fun copyFollowsTheDesign() {
         assertEquals("MAKING 2 OF 4", Tiles.label(1, 4))
-        assertEquals("4 images. Costs about 4 times as much as one.", Tiles.cost(4)); assertNull(Tiles.cost(1))
+        assertEquals("3 images", Tiles.spoken(3)); assertEquals("1 image", Tiles.spoken(1))
     }
 
     @Test fun theModelSeesTheSameBytesBeforeAndAfterATakeArrives() {
         val a = replayMessages(listOf(msg(Tiles.start(4))), true) { null }
         val b = replayMessages(listOf(msg(mixed)), true) { null }
         assertEquals(a, b)
-        assertEquals("[an image was shown, prompt: \"a red train\"]", a.single()["content"]!!.jsonPrimitive.content)
-        assertEquals(160, replayMessages(listOf(msg(mixed, "x".repeat(500))), true) { null }.single()["content"]!!.jsonPrimitive.content.count { it == 'x' })
+        assertTrue("a red train" in a.first().toString())
     }
-    @Test fun aSingleImageReplaysAsItAlwaysDid() {
-        val one = Message(conversationId = "c", role = "assistant", content = "a red train", createdAt = 0, kind = "image", mediaPath = "/1.png")
-        assertEquals("a red train", replayMessages(listOf(one), true) { null }.single()["content"]!!.jsonPrimitive.content)
+
+    private fun model(id: String) = app.caboose.net.RhModel(id, "image_generation", id, false)
+    @Test fun drawingAgainKeepsThePromptTheModelAndTheNumber() {
+        val one = Message(conversationId = "c", role = "assistant", content = "a red train", createdAt = 0, kind = "image", mediaPath = "/1.png", model = "flux")
+        assertEquals(Redraw("a red train", "flux", 1), Tiles.again(one, listOf(model("flux"), model("image")), "image"))
+        assertEquals(Redraw("a red train", "flux", 4), Tiles.again(msg(mixed).copy(model = "flux"), emptyList(), "image"))
+        assertEquals("image", Tiles.again(one, listOf(model("image")), "image")!!.model)
+    }
+    @Test fun onlyADrawnImageCanBeDrawnAgain() {
+        assertNull(Tiles.again(Message(conversationId = "c", role = "user", content = "what is this", createdAt = 0, kind = "image", mediaPath = "/up.jpg"), emptyList(), "image"))
+        assertNull(Tiles.again(Message(conversationId = "c", role = "assistant", content = "hello", createdAt = 0), emptyList(), "image"))
     }
 
     @Test fun everyFinishedTakeIsInFiles() {
@@ -51,4 +58,11 @@ class TilesTest {
     }
     @Test fun historyCountsTakesNotMessages() =
         assertEquals("3 images", subtitles(listOf(MsgFacts("c", "image", null, Tiles.encode(mixed)), MsgFacts("c", "image", null)))["c"])
+
+    @Test fun aDamagedListIsNotTakenForAnEmptyOne() {
+        assertTrue(Tiles.readable(null))
+        assertTrue(Tiles.readable(Tiles.encode(Tiles.start(2))))
+        assertTrue(Tiles.readable("""[{"state":"ready","path":"/a.png","later":1}]"""))
+        assertFalse(Tiles.readable("""[{"state":"ready","path":"/a.p"""))
+    }
 }

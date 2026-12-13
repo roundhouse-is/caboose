@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import android.content.Context
+import app.caboose.data.Conversation
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
 
@@ -41,7 +42,7 @@ object Learned {
 
 /**
  * Chooses a model per action from what the gateway says each model can do. Rules only, no model call.
- * The main turn stays on the chat's pinned model: switching mid-chat is a cold prefill.
+ * The main turn always runs on the chat model in Settings. Only a feature may ask for another one.
  */
 object Router {
     /** Roundhouse's agent and coding pools. Harnesses send tools to these, so tools are assumed until a request says otherwise. */
@@ -76,19 +77,25 @@ object Router {
     private fun has(id: String) = Catalog.models.any { it.id == id && it.modality == "text" }
     private fun slow(id: String) = Regex("opus|research|long|1m|pro|reason").containsMatchIn(id)
 
-    /** [pinned] is the chat's own model, or blank for a new chat. */
-    fun pick(a: Action, s: Settings, pinned: String): Pick {
-        val main = pinned.ifBlank { s.chatModel }
+    /** A chat as it is when [model] answers its next turn. Another model starts with a cold prefill, so it gets its own session. */
+    fun follow(c: Conversation, model: String) = if (c.model == model) c else c.copy(model = model, epoch = if (c.model.isBlank()) c.epoch else c.epoch + 1)
+
+    /** Said under the chat model when photos go to another one, and why. */
+    fun photos(s: Settings): String? = pick(Action.Vision, s).takeIf { it.model != s.chatModel }?.let { "Photos go to ${it.model}, ${it.reason}." }
+
+    /** [asked] is a model that a feature names for this call. Blank is the one in Settings. */
+    fun pick(a: Action, s: Settings, asked: String = ""): Pick {
+        val main = asked.ifBlank { s.chatModel }
         return when (a) {
-            Action.Main -> Pick(main, if (pinned.isBlank()) "your default" else "this chat's model")
+            Action.Main -> Pick(main, "your chat model")
             Action.Harder -> Pick(main, "one step up")
             Action.Vision ->
                 if (vision(main) != Tri.No) Pick(main, "can read images")
-                else if (has("vision")) Pick("vision", "$main cannot read images, so this photo goes to vision")
+                else if (has("vision")) Pick("vision", "because $main cannot read images")
                 else Pick(main, "no vision model available")
             Action.Live ->
                 if (slow(main) && has("fast")) Pick("fast", "voice needs quick answers")
-                else Pick(main, "this chat's model")
+                else Pick(main, "your chat model")
             Action.Background -> Pick(Catalog.small(main), "small model for housekeeping", "background")
             Action.Scheduled -> if (has("background")) Pick("background", "unattended run", "batch") else Pick(main, "unattended run", "batch")
         }

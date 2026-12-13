@@ -21,7 +21,7 @@ fun pcmToWav(pcm: ByteArray, rate: Int): ByteArray {
     return out.toByteArray()
 }
 
-private fun rms(buf: ByteArray, n: Int): Float {
+internal fun rms(buf: ByteArray, n: Int): Float {
     var sum = 0.0
     var i = 0
     while (i + 1 < n) {
@@ -39,45 +39,22 @@ class Recorder {
 
     /**
      * Records 16 kHz mono PCM and returns a WAV, or null if nothing was said.
-     * With [vad] it ends on silence after speech; otherwise it ends when [stop] completes.
+     * With [vad] it ends on silence after speech; otherwise it ends when [stop] completes. It ends at once when [muted] turns true.
      */
     @SuppressLint("MissingPermission")
-    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
         val minBuf = AudioRecord.getMinBufferSize(REC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, REC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8192))
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException("The microphone is not available.") }
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(1600) // 50 ms
-        var spoke = false
-        var quietMs = 0
-        var totalMs = 0
-        var floor = 0.01f
-        var calib = 0
-        try {
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw MicException("The microphone is not available.") }
+        val pcm = try {
             rec.startRecording()
-            while (isActive) {
-                val n = rec.read(buf, 0, buf.size)
-                if (n <= 0) continue
-                out.write(buf, 0, n)
-                val l = rms(buf, n)
-                level.value = (l * 14f).coerceIn(0f, 1f)
-                totalMs += 50
-                if (vad) {
-                    if (calib < 6) { floor = maxOf(floor, l); calib++; continue }
-                    val thr = maxOf(0.02f, floor * 2.2f)
-                    if (l > thr) { spoke = true; quietMs = 0 } else if (spoke) quietMs += 50
-                    if (spoke && quietMs >= 1100) break
-                    if (!spoke && totalMs > 12000) { return@withContext null }
-                } else if (stop?.isCompleted == true) break
-                if (totalMs >= maxSeconds * 1000) break
-            }
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicException("The microphone is in use by another app.")
+            capture({ rec.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds) { level.value = it }
         } finally {
             level.value = 0f
             runCatching { rec.stop() }; rec.release()
         }
-        if (vad && !spoke) return@withContext null
-        val pcm = out.toByteArray()
-        if (pcm.size < REC_RATE * 2 / 5) null else pcmToWav(pcm, REC_RATE)
+        if (pcm == null || pcm.size < REC_RATE * 2 / 5) null else pcmToWav(pcm, REC_RATE)
     }
 }
 

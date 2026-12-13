@@ -5,7 +5,11 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.annotation.SuppressLint
 import android.os.IBinder
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,6 +17,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -27,22 +32,29 @@ import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.ui.*
 import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.Links
 import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.LiveCmd
+import app.caboose.surfaces.Place
 import app.caboose.widget.WidgetSync
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class CabooseApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // First: Python and Settings also reach the web engine, and whoever comes first fixes the cookie folder.
+        app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
+        app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
         app.caboose.mem.MemSync.watch(this)
         app.caboose.agent.TempChat.sweep(this)
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) } }
     }
 }
 
@@ -58,7 +70,7 @@ class LiveService : Service() {
             LiveBus.ACTION_END -> { LiveBus.commands.tryEmit(LiveCmd.End); stopSelf(); return START_NOT_STICKY }
         }
         LiveBus.startedAt = System.currentTimeMillis()
-        val n = LiveBus.build(this, LiveBus.muted.value)
+        val n = LiveBus.build(this, LiveBus.mic.value)
         if (Build.VERSION.SDK_INT >= 29) startForeground(LiveBus.NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(LiveBus.NOTIF_ID, n)
         watch?.cancel(); watch = LiveBus.watch(this)
         return START_NOT_STICKY
@@ -67,19 +79,33 @@ class LiveService : Service() {
 }
 
 class MainActivity : ComponentActivity() {
+    /** Set while the app shows its screens. Returns whether the shortcut did something. */
+    private var shortcuts: ((Shortcut) -> Boolean)? = null
+
+    // Here and not on a composable: key events reach a composable only while something in it has focus.
+    // A public call of Activity. Lint objects only because ComponentActivity marks its own override as internal.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        Shortcut.of(event)?.let { shortcuts?.invoke(it) } == true || super.dispatchKeyEvent(event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data.add(Shortcut.group())
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) WidgetSync.handle(intent)
+        if (savedInstanceState == null) { WidgetSync.handle(intent); Links.handle(intent) }
         app.caboose.mail.MailIdle.resume(this)
         app.caboose.skills.SkillMem.open(this)
         // Debug builds only: preload a gateway from adb so a test device skips typing.
         if (BuildConfig.DEBUG) intent?.let { i ->
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
-            if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.copy(url = u, key = k, onboarded = true) }
+            if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }
         }
         // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("rh_compact", false) == true) {
@@ -106,12 +132,12 @@ class MainActivity : ComponentActivity() {
                 // Surfaces (share, tiles, notification links) arrive as new intents on the single top activity.
                 LaunchedEffect(caps.live) { WidgetSync.setLive(this@MainActivity, caps.live) }
                 DisposableEffect(nav) {
-                    val l = androidx.core.util.Consumer<Intent> { WidgetSync.handle(it); nav.handleDeepLink(it) }
+                    val l = androidx.core.util.Consumer<Intent> { WidgetSync.handle(it); Links.handle(it); nav.handleDeepLink(it) }
                     addOnNewIntentListener(l); onDispose { removeOnNewIntentListener(l) }
                 }
                 LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
                 LaunchedEffect(live) {
-                    launch { live.muted.collect { LiveBus.muted.value = it } }
+                    launch { live.mic.collect { LiveBus.mic.value = it } }
                     LiveBus.commands.collect { c ->
                         when (c) {
                             LiveCmd.Mute -> live.toggleMute()
@@ -122,29 +148,59 @@ class MainActivity : ComponentActivity() {
                 BrowserPanelHost()
                 if (!settings.onboarded) {
                     SetupScreen(app) { }
-                } else Row(Modifier.fillMaxSize().background(C.bg)) {
+                } else Row(Modifier.fillMaxSize().background(C.bg).then(if (route == "live") Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)))) {
                     val win = rememberWin()
-                    val goDest = { d: Dest -> nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true } }
-                    val chrome = route != "live" && route != "settings"
+                    val goChat = { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
+                    val goDest = { d: Dest ->
+                        // Chat is the bottom of the stack: pop down to it. Restoring it instead would bring back whatever was open above it.
+                        if (d != Dest.Chat) nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true }
+                        else if (nav.currentDestination?.route != "chat" && !nav.popBackStack("chat", inclusive = false, saveState = true)) goChat()
+                    }
+                    val sidebar = win.nav == NavKind.Sidebar
+                    val chrome = route != "live" && ((route != "settings" && route != SERVER_ROUTE) || sidebar)
+                    val newChat = { chat.newChat(); chat.clearDraft(); goChat() }
+                    LaunchedEffect(Unit) {
+                        Links.wanted.filterNotNull().collect { p ->
+                            when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; Place.Mail -> goDest(Dest.Tools) }
+                        }
+                    }
+                    val panel = rememberSaveable(saver = PanelState.Saver) { PanelState() }
+                    val palette = rememberSaveable { mutableStateOf(false) }
+                    var settingsAt by rememberSaveable { mutableStateOf("") }
+                    val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
                     val convId by chat.convId.collectAsStateWithLifecycle()
+                    KeyHost(win, route, caps, chat, live, panel, palette, nav, newChat, goChat, goDest) { shortcuts = it }
                     if (chrome && win.nav == NavKind.Rail) NavRail(route, caps.live, goDest)
-                    if (chrome && win.nav == NavKind.Sidebar) NavSidebar(route, caps.live, convId, goDest,
-                        onNewChat = { chat.newChat(); nav.navigate("chat") { popUpTo("chat") { inclusive = true } } },
-                        onOpen = { id -> chat.open(id); nav.navigate("chat") { popUpTo("chat") { inclusive = true } } })
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (chrome && sidebar) NavSidebar(route, caps.live, convId, goDest,
+                        onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onDelete = { chat.deleteChat(it) })
+                    // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
+                    Column(Modifier.weight(1f).fillMaxHeight().then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { Constrained(win) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { nav.navigate("library") { launchSingleTop = true } } } }
+                        composable("chat") { ThreadWithPanel(win, chat, panel) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) })) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
-                            @Composable fun library(onOpen: () -> Unit) = LibraryScreen(chat, onOpenChat = onOpen, onSettings = { nav.navigate("settings") })
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
-                            if (win.split) TwoPane(win, "Library", "Thread", { library {} }, { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { } })
-                            else Constrained(win) { library { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
+                            var image by rememberSaveable(stateSaver = MediaSaver) { mutableStateOf(null) }
+                            var full by rememberSaveable { mutableStateOf(false) }
+                            ListDetail(win, win.split, "Library", if (image == null) "Thread" else "Image", detail = {
+                                image?.let { m -> MediaPane(m, onFull = { full = true }) { image = null } } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, gear = false, onLibrary = null)
+                            }) {
+                                LibraryScreen(chat, history = !sidebar, onImage = if (win.split) ({ image = it }) else null,
+                                    onOpenChat = { if (win.split) image = null else goChat() }, onSettings = goSettings)
+                            }
+                            image?.let { if (full) ImageViewer(Viewing(listOf(it.path))) { full = false } }
                         }
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
-                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { Constrained(win) { TimetableScreen(app) } }
-                        composable("tools") { Constrained(win) { ToolsScreen(app, { nav.navigate("settings") }, { nav.navigate("skills") }) } }
+                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
+                        composable("tools") { ToolsScreen(app, win, goSettings, { nav.navigate("skills") }) }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
-                        composable("settings") { Constrained(win) { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) } }
+                        composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }); LaunchedEffect(Unit) { settingsAt = "" } }
+                        composable(SERVER_ROUTE) { e ->
+                            val id = e.arguments?.getString("id").orEmpty()
+                            val back = { nav.popBackStack(); Unit }
+                            val open = { to: String -> nav.navigate("server/$to") { popUpTo("settings") } }
+                            val on = { to: String -> nav.navigate("server/$to") { launchSingleTop = true } }
+                            Constrained(win) { when { id.startsWith(ADD_SERVER) -> AddServerScreen(app, id, back, open); id.startsWith(JOB_PAGE) -> JobScreen(app, id.removePrefix(JOB_PAGE), back, on); else -> ServerScreen(app, id, back, open) } }
+                        }
                     }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }

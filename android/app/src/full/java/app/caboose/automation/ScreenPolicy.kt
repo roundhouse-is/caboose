@@ -3,16 +3,20 @@ package app.caboose.automation
 import app.caboose.browser.Act
 import app.caboose.browser.BrowserPolicy
 import app.caboose.browser.El
+import app.caboose.browser.Secret
+import app.caboose.browser.YourTurn
 
 /** Moments when the agent stops and the user acts. The text is the app's own, never the other app's. */
 enum class Attention(val title: String, val copy: String, val retry: Boolean = false) {
-    Captcha("YOUR TURN: CAPTCHA", "This screen wants to check you are a person. Solve it, then hand back."),
-    SignIn("YOUR TURN: SIGN IN", "Sign in yourself. Caboose will not see your password."),
-    Code("YOUR TURN: CODE", "Enter the code, then hand back."),
-    Payment("YOUR TURN: PAYMENT", "Caboose does not enter card details. Enter them yourself."),
+    Captcha(YourTurn.Captcha),
+    SignIn(YourTurn.SignIn),
+    Code(YourTurn.Code),
+    Payment(YourTurn.Payment),
     AndroidAsks("YOUR TURN: ANDROID ASKS", "Android is asking about a permission. Decide it yourself."),
     Unreadable("NOT READABLE", "This screen cannot be read by Caboose."),
-    Stuck("STUCK", "The screen did not change. Choose what to do.", retry = true),
+    Stuck("STUCK", "The screen did not change. Choose what to do.", retry = true);
+
+    constructor(t: YourTurn) : this(t.title, t.copy("screen", "hand back"))
 }
 
 object ScreenPolicy {
@@ -49,7 +53,7 @@ object ScreenPolicy {
     fun isSearch(e: ScreenEl) = searchField.containsMatchIn(e.label + " " + e.id.substringAfterLast('/').replace('_', ' '))
 
     /**
-     * Null when a tap only opens, reads or moves. The words come from the other app and lean towards asking.
+     * The word list: the last fallback, when no model answers. Null when a tap only opens, reads or moves. The words come from the other app and lean towards asking.
      * A long row is judged by its opening words, so that a mail about a payment is not itself a payment.
      */
     fun classify(e: ScreenEl, s: Shot): Act? {
@@ -69,11 +73,12 @@ object ScreenPolicy {
         Act.Send -> "This will send a message."
         Act.Post -> "This will publish it."
         Act.Submit -> "This sends the values to the app."
+        Act.Unsure -> a.consequence
     }
 
     fun mayType(e: ScreenEl) = e.kind == "field" && e.secret == null && e.enabled
 
-    private val money = Regex("(?i)([€$£¥₹] ?\\d[\\d.,]*|\\d[\\d.,]* ?([€$£¥₹]|\\b(eur|usd|gbp|chf|inr|jpy|cad|aud)\\b))")
+    internal val money = Regex("(?i)([€$£¥₹] ?\\d[\\d.,]*|\\d[\\d.,]* ?([€$£¥₹]|\\b(eur|usd|gbp|chf|inr|jpy|cad|aud)\\b))")
 
     /** Every value an approval is about: the card shows these, and any change to them cancels it. */
     fun facts(e: ScreenEl, s: Shot, a: Act): List<String> = buildList {

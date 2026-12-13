@@ -9,7 +9,7 @@ import java.io.File
 class SkillAgentTest {
     private val b = Budget.forCtx(131_072)
     private val all = Fixtures.builtins + Fixtures.tool("skill") + Fixtures.tool("delegate") + Fixtures.tool("research")
-    private fun plan(budget: Budget, vararg t: String) = planTools(all, t.toList(), budget).map { it.name }
+    private fun plan(budget: Budget, vararg t: String) = Fixtures.byWords(all, t.toList(), budget).map { it.name }
 
     @Test fun theFrozenDescriptionIsExactly281Characters() {
         assertEquals(281, SkillTool.DESCRIPTION.length)
@@ -42,19 +42,16 @@ class SkillAgentTest {
         assertEquals(plan(b, "hello"), plan(b, "hello", "and another one"))
     }
 
-    @Test fun inThe3ToolTierItJoinsOnlyByAnIntentWordInTheFirstMessage() {
+    @Test fun inTheSmallestTierItJoinsWhenAskedForAndStays() {
         val tiny = Budget.forCtx(4_096)
-        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), plan(tiny, "hello"))
-        assertEquals(listOf("web_search", "code_run", "memory_save", "skill"), plan(tiny, "save this as a procedure"))
-        assertEquals(plan(tiny, "remember how I do this"), plan(tiny, "remember how I do this", "thanks"))      // stays for the chat
-        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), plan(tiny, "hello", "make this a skill"))  // later: the block never shrinks
-        val mid = Budget.forCtx(16_384)
-        assertTrue("skill" in plan(mid, "hello", "what is the workflow")); assertEquals(6, mid.maxTools)
+        assertFalse("skill" in plan(tiny, "hello"))
+        assertTrue("skill" in plan(tiny, "save this as a procedure")); assertTrue("skill" in plan(tiny, "hello", "make this a skill"))
+        assertEquals(plan(tiny, "remember how I do this"), plan(tiny, "remember how I do this", "thanks"))
     }
 
     @Test fun skillIsAbsentWhenNotOffered() {
-        assertFalse("skill" in planTools(Fixtures.builtins, listOf("save this as a skill"), b).map { it.name })
-        assertFalse("skill" in planTools(Fixtures.builtins, listOf("hello"), Budget.forCtx(4_096)).map { it.name })
+        assertFalse("skill" in Fixtures.byWords(Fixtures.builtins, listOf("save this as a skill"), b).map { it.name })
+        assertFalse("skill" in Fixtures.byWords(Fixtures.builtins, listOf("hello"), Budget.forCtx(4_096)).map { it.name })
     }
 
     @Test fun capsHideSkillsOnlyWhenTheLoadedListHasNoToolModel() {

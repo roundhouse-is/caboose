@@ -32,12 +32,21 @@ import java.util.Locale
 fun listenerGranted(ctx: Context) = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
 
 /** The Settings entry. Shown only when the gateway lists a model that can draft. */
+/** False in a build that does not declare the notification listener, where reply help could only fail. */
+fun canListen(ctx: android.content.Context): Boolean =
+    runCatching { ctx.packageManager.getServiceInfo(android.content.ComponentName(ctx, MessageListener::class.java), 0) }.isSuccess
+fun messagesState(ctx: Context): String {
+    val st = MsgStore.get(ctx).state()
+    return when { !st.on -> "Off"; !listenerGranted(ctx) -> "Needs access"; st.pausedUntil > System.currentTimeMillis() -> "Paused"; else -> "Listening" }
+}
+
+fun openMessages(ctx: Context) = ctx.startActivity(Intent(ctx, MessagesActivity::class.java))
+
 @Composable
 fun MessagesEntry() {
     val ctx = LocalContext.current
-    val st = remember { MsgStore.get(ctx).state() }
-    val label = when { !st.on -> "OFF"; !listenerGranted(ctx) -> "NEEDS ACCESS"; st.pausedUntil > System.currentTimeMillis() -> "PAUSED"; else -> "LISTENING" }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { ctx.startActivity(Intent(ctx, MessagesActivity::class.java)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val label = messagesState(ctx).uppercase()
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { openMessages(ctx) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(when (label) { "LISTENING" -> C.green; "OFF" -> C.line; else -> C.amber })
         Text("Reply help", style = T.body, color = C.text, modifier = Modifier.weight(1f))
         Text(label, style = T.monoB, color = C.text2)
@@ -89,7 +98,7 @@ fun MessagesScreen(onBack: () -> Unit) {
                             else -> "Reading ${Apps.readable(st.contacts).size} senders. Everyone else is ignored."
                         }, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
                     }
-                    CabooseSwitch(st.on, "Read messages from allowed senders") { v -> edit { it.copy(on = v) } }
+                    SwitchRow("Read messages from allowed senders", st.on) { v -> edit { it.copy(on = v) } }
                     if (!granted) OutlineButton("Open system settings", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                     if (st.on && st.pausedUntil <= now) Segmented(listOf("1 hour", "Until tomorrow"), "") { o ->
                         edit { it.copy(pausedUntil = now + if (o == "1 hour") 3_600_000L else 86_400_000L) }; Drafts.all().forEach { it.window?.cancel() }
@@ -149,7 +158,7 @@ private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: (
                 Stencil("CABOOSE CAN SEE")
                 Text("Notifications from ${if (Apps.readsSms) "WhatsApp and SMS apps" else "WhatsApp"}, with sender name and preview. Whether a notification has a reply action.", style = T.small, color = C.text2)
                 Stencil("CABOOSE CANNOT SEE")
-                Text("Your chats, history or media. Messages that never made a notification. ${if (CallLane.available) "Calls, unless you turn on Calls. Contacts." else "Calls and contacts."} Other apps: their notifications are dropped on arrival. Codes are never drafted.", style = T.small, color = C.text2)
+                Text("Your chats, history or media. Messages that never made a notification. ${if (CallLane.available) "Calls, unless you turn on Calls. Contacts." else "Calls and contacts."} Other apps: their notifications are dropped on arrival. A code never goes into a draft.", style = T.small, color = C.text2)
                 Text("Android gives this permission as all or nothing. Caboose reads only the senders you allow. You can switch it off here or in system settings at any time.", style = T.small, color = C.text3)
             }
             else -> {
@@ -206,20 +215,14 @@ private fun ContactPage(c: Contact, edit: ((MsgState) -> MsgState) -> Unit) {
         if (c.group) Text("Groups get no drafts and no auto-send.", style = T.small, color = C.text3)
         else if (MsgApp.Sms in c.apps) Text("Not yet. Auto-send for SMS needs the default SMS role. Caboose can draft an SMS reply. You send it from the notification.", style = T.small, color = C.text3)
         else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Send replies to ${c.name} without asking", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                CabooseSwitch(c.auto.on, "Auto-send to ${c.name}") { v -> if (!v) setAuto { it.copy(on = false, enabledAt = 0) } else if (instr.isNotBlank()) gate = true }
-            }
+            SwitchRow("Send replies to ${c.name} without asking", c.auto.on, "Needs a server with decision models. Without one, drafts wait for you.") { v -> if (!v) setAuto { it.copy(on = false, enabledAt = 0) } else if (instr.isNotBlank()) gate = true }
             Text("What it may reply to, in plain words. Required.", style = T.small, color = C.text3)
             Field(instr, "Confirm pickup times and say thanks. Nothing about money.", singleLine = false) { instr = it.take(Limits.INSTRUCTION_MAX); setAuto { a -> a.copy(instruction = instr, on = a.on && instr.isNotBlank()) } }
             Text("Daily cap ${c.auto.dailyCap}. Also 20 a day across everyone.", style = T.small, color = C.text2)
             Segmented(listOf("1", "3", "5", "10"), c.auto.dailyCap.toString()) { o -> setAuto { it.copy(dailyCap = o.toInt()) } }
             Text("Undo window", style = T.small, color = C.text2)
             Segmented(listOf("10 s", "30 s", "2 min", "10 min"), when (c.auto.undoSecs) { 10 -> "10 s"; 120 -> "2 min"; 600 -> "10 min"; else -> "30 s" }) { o -> setAuto { it.copy(undoSecs = when (o) { "10 s" -> 10; "2 min" -> 120; "10 min" -> 600; else -> 30 }) } }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("No auto-send 22:00 to 07:00", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                CabooseSwitch(c.auto.quiet != null, "Quiet hours") { v -> setAuto { it.copy(quiet = if (v) Quiet() else null) } }
-            }
+            SwitchRow("No auto-send 22:00 to 07:00", c.auto.quiet != null) { v -> setAuto { it.copy(quiet = if (v) Quiet() else null) } }
             if (c.auto.on && c.auto.pausedDay.isNotBlank()) Text("Auto-send is paused after two undos. It resumes tomorrow.", style = T.small, color = C.text3)
             Text("Drafts only for the first 24 hours after you turn this on.", style = T.small, color = C.text3)
         }

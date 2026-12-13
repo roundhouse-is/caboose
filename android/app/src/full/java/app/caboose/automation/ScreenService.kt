@@ -11,8 +11,13 @@ import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.caboose.MainActivity
+import app.caboose.browser.ControlJudge
 import app.caboose.data.Prefs
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -35,7 +40,7 @@ class ScreenService : AccessibilityService() {
         if (ScreenHub.live.value !== this) return
         ScreenHub.live.value = null
         ScreenHub.engine(this).revoked()
-        overlay?.hide(); overlay = null
+        overlay?.hide(); overlay?.dropEnd(); overlay = null
     }
 }
 
@@ -44,8 +49,11 @@ object ScreenHub {
     val live = MutableStateFlow<ScreenService?>(null)
     @Volatile private var inst: ScreenEngine? = null
 
+    /** The engine if a task has ever needed it. */
+    fun running(): ScreenEngine? = inst
+
     fun engine(ctx: Context): ScreenEngine = inst ?: synchronized(this) {
-        inst ?: ctx.applicationContext.let { app -> ScreenEngine(ServiceDevice(app), ScreenStore.get(app), { Prefs.get(app).value.autoMode }) }.also { inst = it }
+        inst ?: ctx.applicationContext.let { app -> ScreenEngine(ServiceDevice(app), ScreenStore.get(app), { Prefs.get(app).value.autoMode }, { e, s, enter -> ScreenControl.act(ControlJudge.get(app), e, s, enter) }) }.also { inst = it }
     }
 }
 
@@ -107,7 +115,10 @@ class ServiceDevice(private val ctx: Context) : ScreenDevice {
         return start(i)
     }
 
-    override fun toApp() { start(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+    override fun ended(e: Ending) { service?.overlay?.end(e) }
+    override fun inFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    override fun toApp(chat: String) { if (chat.isNotBlank()) Links.wanted.value = Place.Chat(chat); start(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
 
     /** Started from the service, because Android lets an accessibility service open an app from the background. */
     private fun start(i: Intent) = runCatching { (service ?: ctx).startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

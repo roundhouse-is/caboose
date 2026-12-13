@@ -27,18 +27,20 @@ import app.caboose.agent.SendQueue
 import app.caboose.data.QueuedMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val RECHECK_MS = 15_000L
 
-/** Runs while the chat is on screen: looks for the gateway again while it is away, and sends what waits once it answers. */
+/** Runs while the chat is on screen: looks again for each server in use that is away, and sends what waits once it answers. */
 @Composable
 fun QueueRunner(vm: ChatVm, app: AppVm) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(vm, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (app.link.value == Link.Down) app.refresh(quiet = true)
-            launch { app.link.collectLatest { while (it == Link.Down) { delay(RECHECK_MS); app.refresh(quiet = true) } } }
+            app.recheck()
+            launch { GatewayLink.all.map { l -> l.values.any { it.link == Link.Down } }.distinctUntilChanged().collectLatest { while (it) { delay(RECHECK_MS); app.recheck() } } }
             vm.runQueue()
         }
     }
@@ -46,14 +48,14 @@ fun QueueRunner(vm: ChatVm, app: AppVm) {
 
 /** The one line above the composer while the gateway is away, or while another chat holds waiting messages. */
 @Composable
-fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, onRetry: () -> Unit, onOpen: (String) -> Unit) {
+fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val offline = link == Link.Down
-    val b = SendQueue.banner(offline, all, chat) ?: return
+    val b = SendQueue.banner(offline, all, chat, server) ?: return
     Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(C.amber)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(b.text, style = T.small, color = C.text)
-            if (offline && note.isNotBlank()) Text(note, style = T.small, color = C.text2, maxLines = 2)
+            if (offline && server.isBlank() && note.isNotBlank()) Text(note, style = T.small, color = C.text2, maxLines = 2)
         }
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
         if (offline) TextAction("Retry now", onClick = onRetry)
@@ -94,5 +96,5 @@ private fun EditQueued(text: String, onSave: (String) -> Unit, onClose: () -> Un
 
 /** A mode chip that stays in place but says why it cannot be used while the gateway is away. */
 @Composable
-fun GatewayChip(text: String, on: Boolean, offline: Boolean, onBlocked: () -> Unit, onClick: () -> Unit) =
-    Chip(text, on, if (offline) Modifier.alpha(0.5f).semantics { stateDescription = SendQueue.NEEDS } else Modifier) { if (offline) onBlocked() else onClick() }
+fun GatewayChip(text: String, on: Boolean, offline: Boolean, needs: String, onBlocked: () -> Unit, onClick: () -> Unit) =
+    Chip(text, on, if (offline) Modifier.alpha(0.5f).semantics { stateDescription = needs } else Modifier) { if (offline) onBlocked() else onClick() }

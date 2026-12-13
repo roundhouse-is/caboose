@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.work.*
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
+import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
-import app.caboose.net.Rh
 import java.util.concurrent.TimeUnit
 
 /** Runs once a chat that used a skill has been quiet for two minutes. Every later turn of it starts the wait again. */
@@ -14,12 +14,12 @@ class SkillCheckWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         val prefs = SkillPrefs.get(ctx)
         val s = Prefs.get(ctx).value
         val every = prefs.suggestEvery.value
-        if (every <= 0 || !prefs.on.value || s.url.isBlank() || s.key.isBlank()) return Result.success()
+        if (every <= 0 || !prefs.on.value || !s.of(ModelJob.Chat).ready) return Result.success()
         val job = SkillSuggest(SkillRuntime.repo(ctx), prefs, every)
         val due = job.due()
         if (due.isEmpty()) return Result.success()
-        // The process may have been started for this work, before any screen loaded the model list.
-        if (Catalog.models.isEmpty()) runCatching { Catalog.models = Rh(s).models() }
+        if (!app.caboose.work.Reach.gateway(s)) return if (runAttemptCount < app.caboose.work.Reach.TRIES) Result.retry() else Result.success()
+        Catalog.load(s)
         val pick = SkillImprove.autoPick(s)
         if (pick == null || !Caps.of(Catalog.models, s).skills) return Result.success()
         job.improve(due) { f, uses -> SkillImprove.ask(s, pick, f, uses, "") }

@@ -33,4 +33,9 @@ class ModelsParseTest {
         assertEquals("image_generation", m.getValue("paint").modality)
         assertEquals("audio", m.getValue("hear").modality); assertEquals("speech", m.getValue("speak").modality)
     }
+
+    @Test fun aDecisionModelThatStatesNoKindIsNotAChatModel() {
+        val m = parseModels("""{"data":[{"id":"decision","roundhouse":{"caps":{"decision":true}}},{"id":"both","modality":"text","roundhouse":{"caps":{"decision":true}}},{"id":"plain"}]}""")
+        assertEquals(listOf("both", "plain"), m.filter { it.modality == "text" }.map { it.id }); assertEquals(listOf("decision", "both"), m.filter { it.decision }.map { it.id })
+    }
 }

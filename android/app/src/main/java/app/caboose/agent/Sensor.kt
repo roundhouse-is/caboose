@@ -1,37 +1,39 @@
 package app.caboose.agent
 
 import android.content.Context
+import app.caboose.data.ModelJob
 import app.caboose.data.Settings
-import app.caboose.net.Http
+import app.caboose.net.Decide
 import app.caboose.net.RhModel
-import app.caboose.net.await
+import app.caboose.net.Scored
 import kotlinx.serialization.json.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /** What the sensor decided for one message: P(tools needed at all) and the tools it adds. */
 data class Verdict(val needsTools: Double?, val add: List<String>)
 
-/** What the sensor contributed to a chat's tool set so far. */
-data class SensorPlan(val extra: Set<String>) {
-    companion object { val None = SensorPlan(emptySet()) }
+/** What a chat was given beyond its base set, oldest first, and what chose the newest of it. */
+data class SensorPlan(val extra: Set<String>, val by: String = WINDOW) {
+    companion object {
+        const val WINDOW = "window size"; const val DECISION = "decision model"; const val WORDS = "words"; const val MODEL = "the chat model"
+        val None = SensorPlan(emptySet())
+    }
 }
 
 /**
- * An optional decision-model check for tool choice, used only when keyword scoring found nothing.
- * Off by default and never part of the prompt: it runs before the tool plan is made, on the newest user
- * message only, and what it adds is remembered per chat and only ever grows, so the tool block keeps the
- * prefix guarantee. Questions follow the System One rules: one property each, a fixed code-side
- * threshold, and an unanswered or low question counts as "no".
+ * Which tools a new message needs that its chat does not carry yet, asked of the decision model before the first round. It is
+ * never part of the prompt, and what it adds is remembered per chat and only ever grows, so the tool block keeps the prefix
+ * guarantee. Word rules answer only when the decision model does not. What both miss, the chat model gets itself with [MoreTools].
+ * Questions follow the System One rules: one property each, a fixed code-side threshold, and an unanswered or low question
+ * counts as "no".
  */
 object Sensor {
-    const val ADD_AT = 0.75
-    /** Below this the message is read as plain chat and no tool question is asked. */
-    const val NEEDS_AT = 0.3
-    const val MAX_CANDIDATES = 12
-    private const val MIN_CHARS = 12
+    const val ADD_AT = 0.6
+    /** Below this the message is read as plain chat and nothing is added. */
+    const val NEEDS_AT = 0.1
+    /** Each question costs time, so a long list is not asked about in full. [MoreTools] reaches the rest. */
+    const val MAX_CANDIDATES = 24
+    const val WAIT_MS = 3_000L
+    private const val MIN_CHARS = 4
     private val preferred = listOf("decision", "decision-small")
 
     /** The decision model to ask, or null when the gateway has none. Same pick every time. */
@@ -40,28 +42,18 @@ object Sensor {
         return preferred.firstOrNull { p -> d.any { it.id == p } } ?: d.minByOrNull { it.id }?.id
     }
 
-    /** Rules found nothing in the message beyond the core set, so keywords cannot say. */
-    fun ambiguous(all: List<ToolDef>, userText: String): Boolean =
-        userText.trim().length >= MIN_CHARS && ruleHits(all, userText).isEmpty()
-
     /** Tools worth a question: not already planned, in the registry's fixed order, capped. */
     fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> =
         all.filter { t -> planned.none { it.name == t.name } }.take(MAX_CANDIDATES)
 
     fun questions(candidates: List<ToolDef>): JsonObject = buildJsonObject {
-        put("needs_tools", buildJsonObject {
-            put("type", "noul")
-            put("instructions", "Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool.")
-        })
+        put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))
         candidates.forEach { t ->
-            put("tool:" + t.name, buildJsonObject {
-                put("type", "noul")
-                put("instructions", "Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}")
-            })
+            put("tool:" + t.name, Decide.noul("Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}"))
         }
     }
 
-    /** Reads System One answers. A missing, malformed or low answer is "no": the sensor only ever adds. */
+    /** Reads System One answers. A missing, malformed or low answer is "no": it only ever adds. */
     fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
@@ -69,65 +61,62 @@ object Sensor {
         return Verdict(needs, candidates.filter { (p("tool:" + it.name) ?: 0.0) >= ADD_AT }.map { it.name }.take(room))
     }
 
-    /** One batched call. Null on any failure or timeout: the sensor never blocks or fails a turn. */
-    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>): Verdict? = runCatching {
-        val body = buildJsonObject {
-            put("model", model)
-            put("state", buildJsonObject { put("message", userText.take(1_500)) })
-            put("questions", questions(candidates))
-        }
-        val rq = Request.Builder().url(s.url.trimEnd('/') + "/v1/systemone")
-            .header("Authorization", "Bearer ${s.key}").header("x-roundhouse-intent", "interactive")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        Http.client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build().newCall(rq).await().use { r ->
-            if (!r.isSuccessful) return@runCatching null
-            val root = Json.parseToJsonElement(r.body!!.string()).jsonObject
-            verdict(root["answers"]!!.jsonObject, candidates)
-        }
-    }.getOrNull()
+    /** One batched call. Null when it got no answer, for whatever reason: it never fails a turn. */
+    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>): Verdict? {
+        val state = buildJsonObject { put("message", userText.take(1_500)) }
+        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates), state, WAIT_MS, "interactive")
+        return (r as? Scored.Of)?.let { verdict(it.answers, candidates) }
+    }
 
-    /** Per chat: which messages were already asked about, and what the sensor added. */
+    /** Per chat: which messages were already asked about, and every tool it was given beyond its base set, oldest first. */
     interface Memo {
-        fun extras(conv: String): Set<String>
+        /** Null when nothing was ever saved for this chat. */
+        fun extras(conv: String): Set<String>?
         fun seen(conv: String, hash: String): Boolean
         fun save(conv: String, hash: String, extras: Set<String>)
     }
 
     class PrefsMemo(ctx: Context) : Memo {
         private val sp = ctx.getSharedPreferences("sensor", Context.MODE_PRIVATE)
-        override fun extras(conv: String) = sp.getString("x:$conv", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        override fun extras(conv: String) = sp.getString("x:$conv", null)?.split(',')?.filter { it.isNotBlank() }?.toSet()
         override fun seen(conv: String, hash: String) = hash in sp.getString("s:$conv", "").orEmpty().split(',')
         override fun save(conv: String, hash: String, extras: Set<String>) {
             val seen = (sp.getString("s:$conv", "").orEmpty().split(',').filter { it.isNotBlank() } + hash).takeLast(50)
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(",")).apply()
         }
+        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").apply()
     }
 
     /** A hash of the text, so the memo never stores message content. */
     fun hash(text: String) = Integer.toHexString(text.hashCode())
 
+    /** The chat model asked for [names] itself. They stay for the chat. */
+    fun keep(memo: Memo, conv: String, userTexts: List<String>, names: Collection<String>) =
+        memo.save(conv, hash(userTexts.lastOrNull().orEmpty()), memo.extras(conv).orEmpty() + names)
+
     /**
-     * The sensor's standing contribution to this chat's tool set. Asks at most once per user message and
-     * only when keywords found nothing; replays and retries of a message reuse what was remembered.
+     * What this chat carries beyond its base set. Asks at most once per user message and only about tools that are missing;
+     * retries of a message reuse what was remembered. A chat that is [started] but has no notes is from before they were kept:
+     * it had its tools by the words of its messages and keeps those. [given] is what the app adds without asking, such as the
+     * tools of a mode. It takes its place in the order too, or a later tool could push it out.
      */
     suspend fun plan(
         memo: Memo, s: Settings, models: List<RhModel>, conv: String,
-        all: List<ToolDef>, userTexts: List<String>, b: Budget,
+        all: List<ToolDef>, userTexts: List<String>, started: Boolean, b: Budget, given: Set<String> = emptySet(), decider: String? = model(models),
         askFn: suspend (String, String, List<ToolDef>) -> Verdict? = { m, t, c -> ask(s, m, t, c) },
     ): SensorPlan {
-        val known = memo.extras(conv)
-        val model = model(models) ?: return SensorPlan(known)
+        val known = (memo.extras(conv) ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
-        if (memo.seen(conv, h) || !ambiguous(all, text)) return SensorPlan(known)
-        // Only free slots are used: a tool added later must never push out one already carried.
-        val planned = planTools(all, userTexts, b, known)
-        val room = b.maxTools - planned.size
-        val cands = candidates(all, planned)
-        if (room <= 0 || cands.isEmpty()) return SensorPlan(known)
-        val v = askFn(model, text, cands)?.let { it.copy(add = it.add.take(room)) } ?: return SensorPlan(known)
-        val next = known + v.add
+        if (memo.seen(conv, h)) return SensorPlan(known)
+        val cands = candidates(all, planTools(all, b, known))
+        var by = SensorPlan.WINDOW
+        val add = if (cands.isEmpty() || text.trim().length < MIN_CHARS) emptyList() else {
+            val v = decider?.let { askFn(it, text, cands) }
+            if (v != null) v.add.also { by = SensorPlan.DECISION } else ruleHits(all, text).also { by = SensorPlan.WORDS }
+        }
+        val next = known + withPartners(add)
         memo.save(conv, h, next)
-        return SensorPlan(next)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW)
     }
 }

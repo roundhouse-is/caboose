@@ -3,22 +3,31 @@ package app.caboose.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import app.caboose.agent.Answer
+import app.caboose.data.Prefs
 import app.caboose.net.RhException
 import app.caboose.surfaces.Approvals
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -30,32 +39,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import kotlin.coroutines.resume
 
-enum class Mode(val tag: String) {
-    Idle("READY"), Running("WORKING"), Waiting("NEEDS OK"), Yours("YOUR TURN"), Stopped("STOPPED")
-}
-
-/** The card the app draws from the real call. [act] is null for a site approval. */
-data class Approval(val title: String, val host: String, val lines: List<String>, val consequence: String, val act: Act?, val always: Boolean)
-
-data class TraceStep(val verb: String, val target: String, val state: String)
-
-data class BrowserUi(
-    val visible: Boolean = false, val mode: Mode = Mode.Idle, val url: String = "", val title: String = "",
-    val step: Int = 0, val trace: List<TraceStep> = emptyList(), val approval: Approval? = null,
-)
-
 /**
  * The agent's browser: one WebView in a dedicated cookie jar, driven by the browser tools and watched by the panel.
- * Stop and takeover are plain methods the panel calls; nothing the page or the model says can reach them.
+ * Stop and takeover are plain methods the panel, the chat card and the notification call; nothing the page or the model
+ * says can reach them. A reply owns the browser from its first browser tool until it ends, however it ends.
  */
 object Browser {
     private val _ui = MutableStateFlow(BrowserUi())
     val ui: StateFlow<BrowserUi> get() = _ui
 
     /** True while a resumed panel can show an approval. Otherwise approvals go to a notification. */
-    @Volatile var panelResumed = false
+    private val resumed = MutableStateFlow(false)
+    var panelResumed: Boolean get() = resumed.value; set(v) { resumed.value = v }
 
-    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The reply that uses the browser now. */
+    @Volatile private var owner: Job? = null
+    private var notice: Job? = null
+    private val handOver = HandOver()
     private val lock = Mutex()
     private var web: WebView? = null
     private var snap: Snapshot? = null
@@ -63,30 +64,63 @@ object Browser {
     @Volatile private var blockedNote: String? = null
     @Volatile private var driving = false
     @Volatile private var stopSignal = CompletableDeferred<Unit>()
-    private var pending: CompletableDeferred<String>? = null
-    /** Sites the user allowed once; they last until the panel is closed. */
+    @Volatile private var pending: CompletableDeferred<String>? = null
+    /** Sites the user allowed once; they last until the panel is closed and no reply is using them. */
     private val oneShot = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    private fun update(f: (BrowserUi) -> BrowserUi) { _ui.value = f(_ui.value) }
+    private fun update(f: (BrowserUi) -> BrowserUi) = _ui.update(f)
 
     fun stopped() = _ui.value.mode == Mode.Stopped
 
-    // ---- user controls (panel) ----
+    // ---- whose browser it is ----
+
+    /** The first browser call of a reply takes the browser. A Stop holds for the reply it stopped and ends here. */
+    @Synchronized internal fun begin(job: Job, ctx: Context? = null) {
+        if (owner?.isActive == true) return
+        owner = job
+        stopSignal = CompletableDeferred(); handOver.reset(); driving = true
+        update { it.begin() }
+        if (ctx != null) notice = scope.launch { keepStopInReach(ctx) }
+        job.invokeOnCompletion { finish(job) }
+    }
+
+    /** The reply is over. Without this the browser would say WORKING for good and an open card would keep buttons that do nothing. */
+    @Synchronized private fun finish(job: Job) {
+        if (owner !== job) return
+        owner = null; driving = false
+        notice?.cancel(); notice = null
+        pending?.complete("no"); pending = null
+        update { it.finish() }
+        forget()
+    }
+
+    /** While a reply browses and the panel is not on screen, a notification carries Stop. */
+    private suspend fun keepStopInReach(ctx: Context) {
+        try {
+            combine(_ui, resumed) { u, r -> u.mode.active && !r }.distinctUntilChanged().collectLatest {
+                // The panel takes a moment to come up, and a notice for that moment would only flash.
+                if (it) { delay(1_500); BrowserNotice.ongoing(ctx) } else BrowserNotice.clear(ctx)
+            }
+        } finally { BrowserNotice.clear(ctx); BrowserNotice.told(ctx) }
+    }
+
+    private fun forget() { if (!_ui.value.visible && !_ui.value.mode.active) oneShot.clear() }
+
+    // ---- user controls (panel, chat card, notification) ----
 
     fun stop() {
         driving = false
-        update { it.copy(mode = Mode.Stopped, approval = null, trace = it.trace.map { s -> if (s.state == "running") s.copy(state = "stopped") else s }) }
+        update { it.stop() }
         stopSignal.complete(Unit)
         pending?.complete("no")
     }
 
-    fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; update { it.copy(mode = Mode.Yours) } } }
-    fun handBack() { if (_ui.value.mode == Mode.Yours) { driving = true; update { it.copy(mode = Mode.Running) } } }
+    fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; update { it.touched() } } }
+    /** After a sign-in the page may still be on its way through other sites, so the site list holds again only once it has settled. */
+    fun handBack() { if (_ui.value.mode == Mode.Yours) { driving = _ui.value.turn == null; update { it.handedBack() } } }
 
-    /** After a stop, the user may let the browser be used again. */
-    fun rearm() { if (stopped()) { stopSignal = CompletableDeferred(); update { it.copy(mode = Mode.Idle) } } }
-    fun show() = update { it.copy(visible = true) }
-    fun hide() { oneShot.clear(); update { it.copy(visible = false) } }
+    fun show() = update { it.opened() }
+    fun hide() { update { it.closed() }; forget() }
     fun answer(r: String) { pending?.complete(r) }
 
     // ---- WebView ----
@@ -94,7 +128,6 @@ object Browser {
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private suspend fun webView(ctx: Context): WebView = withContext(Dispatchers.Main) {
         web ?: run {
-            BrowserStore.prepareJar()
             WebView(ctx.applicationContext).also { w ->
                 w.settings.apply {
                     javaScriptEnabled = true; domStorageEnabled = true
@@ -146,17 +179,54 @@ object Browser {
     // ---- agent operations ----
 
     private fun need(): Unit {
-        if (stopped()) throw RhException("The user stopped the browser. Do not use it again unless the user asks.")
+        if (stopped()) throw RhException("The user stopped the browser. Do not use it again in this reply.")
     }
 
     private suspend fun active() {
         need()
         if (_ui.value.mode == Mode.Yours) {
-            update { it.copy(approval = null) }
-            _ui.first { it.mode != Mode.Yours }
-            need()
+            untilHandedBack()
             snap = null
         }
+    }
+
+    /** Waits for the user. When the app asked for them and the panel is not on screen it gives up after the time an approval gets. */
+    private suspend fun untilHandedBack() {
+        while (true) {
+            val back = withTimeoutOrNull(Approvals.TIMEOUT_MS) { _ui.first { it.mode != Mode.Yours } }
+            need()
+            if (back != null) break
+            _ui.value.turn?.let { if (!panelResumed) throw RhException(HandOver.waiting(it)) }
+        }
+        web?.let { settle(it) }
+        driving = true
+    }
+
+    /** Until the page has finished loading and stays where it is, for at most ten seconds. */
+    private suspend fun settle(w: WebView) {
+        withTimeoutOrNull(10_000) {
+            var last = ""
+            while (true) {
+                delay(400)
+                val now = js(w, "document.readyState+' '+location.href")
+                if (now == last && "complete" in now) break
+                last = now
+            }
+        }
+    }
+
+    /** Stops for something only the user can do, and comes back when they tap Continue. */
+    private suspend fun yours(ctx: Context, t: YourTurn) {
+        driving = false
+        update { it.need(t) }
+        if (!onScreen()) BrowserNotice.tell(ctx, t)
+        try { untilHandedBack() } finally { BrowserNotice.told(ctx) }
+    }
+
+    /** The panel reports it is on screen a frame after it is made visible, so give it a moment. */
+    private suspend fun onScreen(): Boolean {
+        if (!panelResumed) withTimeoutOrNull(1_500) { while (!panelResumed) delay(40) }
+        return panelResumed
     }
 
     private fun step(verb: String, target: String): Int {
@@ -167,14 +237,19 @@ object Browser {
     private fun done(state: String) = update { u -> u.copy(trace = u.trace.mapIndexed { i, s -> if (i == u.trace.lastIndex && s.state == "running") s.copy(state = state) else s }) }
 
     /** Runs [block] and abandons it the moment the user taps Stop. */
-    private suspend fun <T> guarded(block: suspend () -> T): T = lock.withLock {
+    private suspend fun <T> guarded(ctx: Context, block: suspend () -> T): T {
+        currentCoroutineContext()[Job]?.let { begin(it, ctx.applicationContext) }
+        return lock.withLock { run(block) }
+    }
+
+    private suspend fun <T> run(block: suspend () -> T): T {
         active()
-        if (_ui.value.mode == Mode.Idle) { driving = true; update { it.copy(mode = Mode.Running) } }
-        coroutineScope {
+        return coroutineScope {
             val j = async { block() }
             val h = stopSignal.invokeOnCompletion { j.cancel(CancellationException("stopped")) }
             try { j.await() }
             catch (e: CancellationException) { if (stopped()) throw RhException("The user stopped the browser. Nothing more was done.") else throw e }
+            catch (e: RhException) { done("failed"); throw e }
             finally { h.dispose() }
         }
     }
@@ -182,19 +257,19 @@ object Browser {
     private suspend fun ask(ctx: Context, a: Approval): String {
         val d = CompletableDeferred<String>()
         pending = d
-        update { it.copy(visible = true, mode = Mode.Waiting, approval = a) }
-        // The panel reports it is on screen a frame after it is made visible, so give it a moment before falling back to a notification.
-        if (!panelResumed) withTimeoutOrNull(1_500) { while (!panelResumed) kotlinx.coroutines.delay(40) }
-        val r = if (panelResumed) d.await() else {
+        update { it.ask(a) }
+        val r = if (onScreen()) d.await() else {
             val ok = Approvals.ask(ctx, "Browser: ${a.host}", a.title + ". " + a.lines.joinToString(" ") + " " + a.consequence)
-            if (ok) "once" else "no"
+            // No answer is not the user's no, so the agent is told what happened.
+            if (ok == Answer.Yes) "once" else if (ok == Answer.No) "no" else { pending = null; update { it.answered() }; done("not asked"); throw RhException(ok.told) }
         }
         pending = null
-        update { if (it.mode == Mode.Waiting) it.copy(mode = Mode.Running, approval = null) else it.copy(approval = null) }
+        update { it.answered() }
         return r
     }
 
-    suspend fun open(ctx: Context, raw: String): String = guarded {
+    /** [mail]: the agent can look for a one-time code in the user's mail, so a code field is not at once the user's turn. */
+    suspend fun open(ctx: Context, raw: String, mail: Boolean = false): String = guarded(ctx) {
         val url = BrowserUrl.check(raw)
         val store = BrowserStore.get(ctx)
         val host = url.host.lowercase()
@@ -202,44 +277,63 @@ object Browser {
         // The panel draws only once the view exists, so make it before any approval card needs the panel.
         val w = webView(ctx)
         if (!SiteList.allows(store.sites.value, host)) {
-            val r = ask(ctx, Approval("OPEN A SITE", host, listOf("The task wants to browse $host."), "It is not on your list. You can take over at any time.", null, true))
+            val r = if (app.caboose.data.Prefs.get(ctx).value.autoMode) "once" else ask(ctx, Approval("OPEN A SITE", host, listOf("Open $host in the browser?"), "Caboose reads the page and can use it. It asks again before it buys, sends, posts or deletes.", null, true))
             if (r == "no") { done("declined"); throw RhException("The user declined to open $host.") }
             if (r == "always") store.add(SiteList.host(host) ?: host) else oneShot.add(host)
         }
-        show()
+        update { it.paged() }
         blockedNote = null
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
         withContext(Dispatchers.Main) { driving = true; snap = null; w.loadUrl(url.toString()) }
         withTimeoutOrNull(20_000) { signal.await() }
-        val out = readNow(w)
+        val out = readNow(ctx, w, mail)
         done("done")
         blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
     }
 
-    suspend fun read(ctx: Context): String = guarded {
+    suspend fun read(ctx: Context, mail: Boolean = false): String = guarded(ctx) {
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         step("Read page", _ui.value.url.substringAfter("://").substringBefore('/'))
-        readNow(w).also { done("done") }
+        readNow(ctx, w, mail).also { done("done") }
     }
 
-    private suspend fun readNow(w: WebView): String {
-        val s = Snapshots.parse(js(w, PageJs.LIST)) ?: throw RhException("The page could not be read.")
-        snap = s
-        return PageText.wrap(s.url, s.title, s.text, s.els)
+    private suspend fun look(w: WebView) = Snapshots.parse(js(w, PageJs.LIST)) ?: throw RhException("The page could not be read.")
+
+    /** Reads the page for the agent. A page with something only the user can do is handed to them first and read again after. */
+    private suspend fun readNow(ctx: Context, w: WebView, mail: Boolean): String {
+        var note = ""
+        var gave = false
+        while (true) {
+            val s = look(w)
+            val t = s.turn
+            val host = s.url.substringAfter("://").substringBefore('/')
+            when (handOver.meet(t, host, mail)) {
+                Meet.Go -> { snap = s; return note + (if (t != null) HandOver.still(t) else "") + PageText.wrap(s.url, s.title, s.text, s.els) }
+                Meet.Mail -> { snap = s; return note + HandOver.MAIL + PageText.wrap(s.url, s.title, s.text, s.els) }
+                // Some checks let the browser through by themselves after a moment.
+                Meet.Stop -> if (t == YourTurn.Captcha && !gave) { gave = true; delay(3_000) } else {
+                    yours(ctx, t!!)
+                    handOver.done(t, host)
+                    note = HandOver.after(t)
+                }
+            }
+        }
     }
 
     private suspend fun described(w: WebView, i: Int): El? = Snapshots.parseEl(js(w, PageJs.describe(i)))
 
-    suspend fun click(ctx: Context, index: Int): String = guarded {
+    suspend fun click(ctx: Context, index: Int, mail: Boolean = false): String = guarded(ctx) {
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         val store = BrowserStore.get(ctx)
         val shown = snap?.els?.firstOrNull { it.i == index } ?: throw RhException("Read the page first, then use an element number from it.")
         var now = described(w, index)
         if (now == null || BrowserPolicy.fingerprint(now) != BrowserPolicy.fingerprint(shown)) throw RhException("The page changed. Read it again.")
-        val act = BrowserPolicy.classify(now)
         val label = PageText.line(now).substringAfter(": ")
         step("Click", label)
-        if (act != null && !store.trusted(hostOf())) {
+        // Judging takes a moment, so a press without a card looks at the element once more too.
+        val act = if (store.trusted(hostOf()) || Prefs.get(ctx).value.autoMode) null else PageControl.act(ctx, now, hostOf(), _ui.value.title) { js(w, it) }
+        if (act == null && described(w, index)?.let { BrowserPolicy.fingerprint(it) } != BrowserPolicy.fingerprint(now)) throw RhException("The page changed. Read it again.")
+        if (act != null) {
             var tries = 0
             while (true) {
                 val card = Approval(act.tag + " - NEEDS YOUR OK", Browser.hostOf(), listOf("Button: $label") + (if (now!!.form) listOf("Form: " + PageText.clean(now.formText).replace(Regex("\\s+"), " ").take(160)) else emptyList()), act.consequence, act, true)
@@ -257,20 +351,20 @@ object Browser {
         if (js(w, PageJs.click(index)).contains("missing")) throw RhException("The page changed. Read it again.")
         withTimeoutOrNull(4_000) { signal.await() }
         delay(500)
-        val out = readNow(w)
+        val out = readNow(ctx, w, mail)
         done("done")
         "Clicked [$index].\n" + blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
     }
 
-    suspend fun type(ctx: Context, index: Int, text: String): String = typeInto(index, text, null)
+    suspend fun type(ctx: Context, index: Int, text: String): String = typeInto(ctx, index, text, null)
 
     /**
      * Types a one-time code held by the mail connection. The value is taken from [resolve] at the moment of typing,
      * so it is never in the transcript. Password fields stay the user's: only a code field is filled this way.
      */
-    suspend fun typeCode(index: Int, resolve: () -> String): String = typeInto(index, "", resolve)
+    suspend fun typeCode(ctx: Context, index: Int, resolve: () -> String): String = typeInto(ctx, index, "", resolve)
 
-    private suspend fun typeInto(index: Int, text: String, resolve: (() -> String)?): String = guarded {
+    private suspend fun typeInto(ctx: Context, index: Int, text: String, resolve: (() -> String)?): String = guarded(ctx) {
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         val shown = snap?.els?.firstOrNull { it.i == index } ?: throw RhException("Read the page first, then use an element number from it.")
         val ok = { e: El -> if (resolve == null) BrowserPolicy.mayType(e) else BrowserPolicy.mayTypeCode(e) }
@@ -282,11 +376,12 @@ object Browser {
         val value = resolve?.invoke() ?: text
         if (js(w, PageJs.type(index, value)).contains("missing")) throw RhException("The page changed. Read it again.")
         done("done")
+        if (resolve != null) handOver.done(YourTurn.Code, hostOf())
         if (resolve == null) "Typed ${value.length} characters into [$index]." else "Typed the code from the mail into [$index]. It was used once."
     }
 
     /** The host of the page now open, or blank. */
     fun currentHost(): String = hostOf().substringBefore(':')
 
-    private fun hostOf(): String = _ui.value.url.substringAfter("://").substringBefore('/').substringBefore('?')
+    private fun hostOf(): String = _ui.value.host
 }

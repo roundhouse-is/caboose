@@ -1,5 +1,8 @@
 package app.caboose.automation
 
+import app.caboose.browser.Act
+import app.caboose.browser.Control
+import app.caboose.browser.ControlJudge
 import app.caboose.net.RhException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +39,11 @@ class ScreenEngineTest {
         override fun scroll(key: Int, down: Boolean) = true
         override fun back(): Boolean { did += "back"; return true }
         override fun tell(title: String, text: String) { told += "$title: $text" }
-        override fun toApp() { did += "app" }
+        override fun toApp(chat: String) { did += "app $chat".trim() }
+        val endings = mutableListOf<Ending>()
+        var own = false
+        override fun ended(e: Ending) { endings += e }
+        override fun inFront() = own
     }
     private class Book(d: ScreenData = ScreenData()) : AppBook {
         override val data = MutableStateFlow(d)
@@ -46,7 +53,11 @@ class ScreenEngineTest {
     private val phone = Phone()
     private val book = Book(ScreenData(apps = listOf(AppRule("chat", "Chat", AppMode.Allowed), AppRule("com.android.chrome", "Chrome"), AppRule("hidden", "Hidden", AppMode.Off))))
     private var auto = false
-    private val eng = ScreenEngine(phone, book, { auto }, now = { 0 })
+    private val eng = ScreenEngine(phone, book, { auto }, { e, s, enter -> judging(); ScreenControl.act(judge, e, s, enter) }, now = { 0 })
+    private var judging: () -> Unit = {}
+    /** Stands for the decision model. Null: no model answers, and the word lists are all there is. */
+    private var model: ((Control) -> Act?)? = { c -> mapOf("Send" to Act.Send, "Senden" to Act.Send)[c.label] }
+    private val judge = ControlJudge { c -> model?.let { ControlJudge.Ruling(it(c)) } }
     private var body = "hello"
     private fun btn(t: String) = ScreenNode(cls = "android.widget.Button", text = t, click = true)
     private fun field(hint: String, text: String = "") = ScreenNode(text = text, hint = hint, edit = true)
@@ -127,6 +138,36 @@ class ScreenEngineTest {
         assertTrue(phone.did.contains("tap Send")); assertEquals(listOf("send in Chat"), eng.ui.value.sent)
     }
 
+    @Test fun aSendButtonInAnotherLanguageAsks() = turn {
+        phone.screens["chat"] = { listOf(field("Nachricht", "hallo"), btn("Senden"), btn("Zurück")) }
+        val out = open("Chat")
+        tap(num(out, "Zurück")); assertNull(eng.ui.value.card)
+        val r = later(ScreenCall("tap", element = num(out, "Senden")))
+        assertEquals("SEND - NEEDS YOUR OK", card().title); assertFalse(phone.did.contains("tap Senden"))
+        eng.answer("no"); r.await()
+    }
+
+    @Test fun withoutAModelAnUnknownButtonAsksAndAKnownOneKeepsItsName() = turn {
+        model = null
+        val out = open("Chat")
+        var r = later(ScreenCall("tap", element = num(out, "Menu")))
+        assertEquals("UNCLEAR CONTROL - NEEDS YOUR OK", card().title); eng.answer("once"); assertTrue(r.await().isSuccess)
+        r = later(ScreenCall("tap", element = num(out, "Send")))
+        assertEquals("SEND - NEEDS YOUR OK", card().title); eng.answer("no"); r.await()
+    }
+
+    @Test fun aScreenThatChangedWhileItWasJudgedIsNotPressed() = turn {
+        val n = num(open("Chat"), "Menu")
+        judging = { body = "something else" }
+        assertTrue(tap(n).startsWith("Error: the screen changed")); assertFalse(phone.did.contains("tap Menu"))
+    }
+
+    @Test fun autoModeNeedsNoAnswerFromTheUserAndStillSaysWhatWasDone() = turn {
+        auto = true; model = null; phone.onTap = { body = "" }
+        val out = open("Chat"); tap(num(out, "Send")); tap(num(out, "More"))
+        assertNull(eng.ui.value.card); assertEquals(listOf("send in Chat", "an unclear tap in Chat"), eng.ui.value.sent)
+    }
+
     @Test fun aChangedValueIsAskedAgainAndThenDropped() = turn {
         val n = num(open("Chat"), "Send")
         val r = later(ScreenCall("tap", element = n))
@@ -195,6 +236,34 @@ class ScreenEngineTest {
     @Test fun aCancelledTurnIsAStop() = turn { open("Chat"); job.cancel(); assertEquals(ScreenMode.Stopped, eng.ui.value.mode); assertFalse(phone.overlay) }
 
     @Test fun aTemporaryChatLeavesNoNotice() = turn(ScreenTask(quiet = true)) { open("Chat"); eng.stop(); assertTrue(phone.told.isEmpty()) }
+
+    @Test fun theEndIsSaidOverTheOtherApp() {
+        turn(ScreenTask(chat = "c1")) { open("Chat"); eng.answered("another chat"); eng.answered("c1") }
+        assertEquals(listOf(Ending.Answer), phone.endings); assertFalse(phone.overlay)
+        eng.openChat(); assertEquals("app c1", phone.did.last())
+    }
+
+    @Test fun aTurnWithoutAnAnswerDoesNotPromiseOne() {
+        turn(ScreenTask(chat = "c1")) { open("Chat") }
+        assertEquals(listOf(Ending.NoAnswer), phone.endings); assertTrue(phone.told.single().contains("no answer"))
+    }
+
+    @Test fun aCancelledTurnSaysStopped() = turn { open("Chat"); job.cancel(); assertEquals(listOf(Ending.Stopped), phone.endings) }
+
+    @Test fun nothingIsSaidOverCabooseItself() {
+        turn { open("Chat"); phone.own = true; eng.answered("") }
+        assertTrue(phone.endings.isEmpty())
+        phone.own = false; turn { open("Chat"); eng.stop(); assertTrue(phone.endings.isEmpty()); assertTrue("app" in phone.did) }
+    }
+
+    @Test fun aQuestionInTheChatShowsOverTheOtherApp() = turn(ScreenTask(chat = "c1")) {
+        open("Chat"); eng.question("another chat", true); assertFalse(eng.ui.value.question)
+        eng.question("c1", true); assertTrue(eng.ui.value.question); assertTrue(phone.told.single().startsWith("Caboose needs you"))
+        eng.touched(); assertEquals(ScreenMode.Running, eng.ui.value.mode)
+        eng.question("c1", false); eng.touched(); assertEquals(ScreenMode.Yours, eng.ui.value.mode)
+    }
+
+    @Test fun aTemporaryChatIsNotOpenedById() { turn(ScreenTask(quiet = true, chat = "t1")) { open("Chat") }; eng.openChat(); assertEquals("app", phone.did.last()) }
 
     @Test fun oneChatAtATime() = turn { open("Chat"); fails("Another chat") { eng.act(Job(), task, ScreenCall("open", "Chat")) } }
 

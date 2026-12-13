@@ -1,6 +1,8 @@
 package app.caboose.net
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,9 +19,11 @@ class McpClient(
     private val auth: McpBearer? = null,
     private val http: okhttp3.OkHttpClient = Http.client,
 ) {
-    private var session: String? = null
+    @Volatile private var session: String? = null
     private val ids = AtomicInteger(1)
-    private var ready = false
+    @Volatile private var ready = false
+    /** Calls from several chats share one session, so only one of them may open it. */
+    private val opening = Mutex()
 
     private suspend fun post(body: JsonObject, wantReply: Boolean): JsonObject? {
         var rejected: String? = null
@@ -36,11 +40,11 @@ class McpClient(
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
             // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.
             val custom = key != null && !key.header.equals("Authorization", true)
-            val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).await().use { r ->
+            val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).whole { r ->
                 if (r.code == 401 && auth != null && signedIn != null) {
                     if (attempt == 1) { auth.refused(); throw NeedsSignInException() }
                     rejected = signedIn
-                    return@use RETRY
+                    return@whole RETRY
                 }
                 read(r, body, wantReply)
             }
@@ -50,30 +54,49 @@ class McpClient(
     }
 
     private suspend fun read(r: okhttp3.Response, body: JsonObject, wantReply: Boolean): JsonObject? {
+        if (!r.isSuccessful) {
+            // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
+            if (session != null && (r.code == 404 || r.code == 400 && withContext(Dispatchers.IO) { r.peekBody(2_000).string() }.contains("session", true))) throw SessionGone(r.code)
+            throw RhException("MCP server answered ${r.code}", r.code)
+        }
         r.header("Mcp-Session-Id")?.let { session = it }
-        if (!r.isSuccessful) throw RhException("MCP server answered ${r.code}", r.code)
         if (!wantReply) return null
         val ct = r.header("Content-Type").orEmpty()
-        val text = withContext(Dispatchers.IO) { r.body!!.string() }
         val want = body["id"]?.jsonPrimitive?.intOrNull
-        val candidates = if (ct.contains("event-stream")) {
-            text.split("\n").filter { it.startsWith("data:") }.mapNotNull { runCatching { Json.parseToJsonElement(it.removePrefix("data:").trim()).jsonObject }.getOrNull() }
-        } else listOfNotNull(runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull())
-        val hit = candidates.firstOrNull { it["id"]?.jsonPrimitive?.intOrNull == want } ?: candidates.lastOrNull()
-            ?: throw RhException("MCP server sent no reply")
+        fun parse(t: String) = runCatching { Json.parseToJsonElement(t.trim()).jsonObject }.getOrNull()
+        val hit = withContext(Dispatchers.IO) {
+            if (!ct.contains("event-stream")) return@withContext parse(r.body!!.string())
+            // Stops at the reply: a server may keep the stream open after it.
+            val src = r.body!!.source(); var last: JsonObject? = null
+            while (true) {
+                val o = parse((src.readUtf8Line() ?: break).takeIf { it.startsWith("data:") }?.removePrefix("data:") ?: continue) ?: continue
+                last = o
+                if (o["id"]?.jsonPrimitive?.intOrNull == want) break
+            }
+            last
+        } ?: throw RhException("MCP server sent no reply")
         hit["error"]?.let { throw RhException(it.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "MCP error") }
         return hit["result"]?.jsonObject
     }
 
-    private companion object { val RETRY = JsonObject(emptyMap()) }
+    private companion object { val RETRY = JsonObject(emptyMap()); const val MAX_PAGES = 50 }
+    private class SessionGone(val code: Int) : java.io.IOException()
 
     private suspend fun rpc(method: String, params: JsonObject = buildJsonObject { }): JsonObject {
         val id = ids.getAndIncrement()
         return post(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params) }, true) ?: buildJsonObject { }
     }
 
-    private suspend fun init() {
-        if (ready) return
+    /** Runs [block] in an open session. A server that restarted has lost ours, so it gets a new one and the request once more. */
+    private suspend fun <T> inSession(block: suspend () -> T): T {
+        init()
+        val mine = session
+        try { return block() } catch (e: SessionGone) { opening.withLock { if (session == mine) { session = null; ready = false } } }
+        try { init(); return block() } catch (e: SessionGone) { throw RhException("MCP server answered ${e.code}", e.code) }
+    }
+
+    private suspend fun init() = opening.withLock {
+        if (ready) return@withLock
         rpc("initialize", buildJsonObject {
             put("protocolVersion", "2025-03-26")
             put("capabilities", buildJsonObject { })
@@ -84,9 +107,14 @@ class McpClient(
     }
 
     suspend fun tools(): List<McpTool> {
-        init()
-        val r = rpc("tools/list")
-        return r["tools"]?.jsonArray?.map {
+        val all = mutableListOf<JsonElement>()
+        var next: String? = null; val seen = mutableSetOf<String>()
+        do {
+            val r = inSession { rpc("tools/list", buildJsonObject { next?.let { put("cursor", it) } }) }
+            r["tools"]?.jsonArray?.let { all.addAll(it) }
+            next = r["nextCursor"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
+        } while (next != null && seen.add(next) && seen.size < MAX_PAGES)
+        return all.map {
             val o = it.jsonObject
             McpTool(
                 o["name"]!!.jsonPrimitive.content,
@@ -95,12 +123,11 @@ class McpClient(
                 readOnly = o["annotations"]?.jsonObject?.get("readOnlyHint")?.jsonPrimitive?.booleanOrNull == true,
                 destructive = o["annotations"]?.jsonObject?.get("destructiveHint")?.jsonPrimitive?.booleanOrNull == true,
             )
-        } ?: emptyList()
+        }
     }
 
     suspend fun call(name: String, args: JsonObject): String {
-        init()
-        val r = rpc("tools/call", buildJsonObject { put("name", name); put("arguments", args) })
+        val r = inSession { rpc("tools/call", buildJsonObject { put("name", name); put("arguments", args) }) }
         val parts = r["content"]?.jsonArray?.mapNotNull { c ->
             val o = c.jsonObject
             if (o["type"]?.jsonPrimitive?.contentOrNull == "text") o["text"]?.jsonPrimitive?.contentOrNull else "[${o["type"]?.jsonPrimitive?.contentOrNull}]"

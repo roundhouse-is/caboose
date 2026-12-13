@@ -1,0 +1,166 @@
+package app.caboose.ui
+
+import app.caboose.agent.Jobs
+import app.caboose.agent.ListState
+import app.caboose.agent.SavedList
+import app.caboose.agent.SendQueue
+import app.caboose.agent.Use
+import app.caboose.data.Address
+import app.caboose.data.JobPick
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Settings
+import app.caboose.net.Checked
+
+/** The words and rules of the server screens, apart from how they are drawn. */
+object ServerLogic {
+    data class Card(val tone: LampTone, val title: String, val body: String = "")
+
+    private fun count(n: Int) = if (n == 1) "1 model" else "$n models"
+    /** "a, b and c". */
+    fun join(l: List<String>) = if (l.size < 2) l.firstOrNull().orEmpty() else l.dropLast(1).joinToString(", ") + " and " + l.last()
+    private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+
+    fun card(c: Checked): Card = when (c) {
+        is Checked.Listed -> if (c.list.state == ListState.Names) Card(LampTone.Amber, "Connected, ${count(c.list.models.size)}", "This server gives names but not what each model does. Pick a model for each job you want it to do.")
+            else Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list))
+        Checked.NoList -> Card(LampTone.Amber, "It answers, but has no model list", "Type the name of a model, then test it.")
+        Checked.Empty -> Card(LampTone.Amber, "Connected, no models", "Add a model on the server, then check again.")
+        Checked.Refused -> Card(LampTone.Red, "The server refused this key")
+        Checked.NeedsKey -> Card(LampTone.Red, "This server needs a key")
+        Checked.NotAServer -> Card(LampTone.Red, "No model server at this address", "Something answered, but not with a model list.")
+        is Checked.Trouble -> Card(LampTone.Red, "The server has a fault", "It answered with error ${c.code}. Check again in a moment.")
+        Checked.NoAnswer -> Card(LampTone.Red, "Cannot reach this address")
+        Checked.NoName -> Card(LampTone.Red, "Cannot reach this address", "That address does not resolve. Is this phone on the right network?")
+        Checked.BadAddress -> Card(LampTone.Red, "This is not a valid address")
+    }
+
+    /** What the server says it has. It is not proof that a model works, so the word is "lists". */
+    fun offers(l: SavedList): String {
+        if (l.state != ListState.Full) return if (l.state == ListState.None) "It has no model list." else "It gives names but not what each model does."
+        val (yes, no) = ModelJob.entries.partition { l.forJob(it).isNotEmpty() }
+        return listOfNotNull(yes.takeIf { it.isNotEmpty() }?.let { "Lists: " + it.joinToString(", ") { j -> j.noun } + "." },
+            no.takeIf { it.isNotEmpty() }?.let { "Does not list: " + it.joinToString(", ") { j -> j.noun } + "." }).joinToString("\n")
+    }
+
+    /** The jobs [id] does now. One that falls to it only because nothing was chosen counts when the server can do it. */
+    fun jobsOf(s: Settings, id: String, lists: Map<String, SavedList>): List<ModelJob> = ModelJob.entries.filter { s.of(it).id == id && Jobs.use(s, it, lists) != null }
+
+    /** "Images need it." */
+    fun needs(jobs: List<ModelJob>): String {
+        if (jobs.isEmpty()) return ""
+        val one = jobs.size == 1 && jobs[0] in setOf(ModelJob.Stt, ModelJob.Tts)
+        return cap(join(jobs.map { if (it == ModelJob.Chat) "chats" else it.noun })) + if (one) " needs it." else " need it."
+    }
+
+    /** The line under a server's name. */
+    fun status(s: Settings, sv: ModelServer, link: LinkNote?, network: Boolean, lists: Map<String, SavedList>): Pair<LampTone, String> {
+        val jobs = jobsOf(s, sv.id, lists); val list = lists[sv.id]
+        val why = if (s.servers.size > 1 && jobs.isNotEmpty()) " " + needs(jobs) else ""
+        return when {
+            sv.needsKey -> LampTone.Red to "Needs its key.$why"
+            link == null || link.link == Link.Unknown -> LampTone.Grey to if (jobs.isEmpty()) "Not used" else "Not checked"
+            link.link == Link.Checking -> LampTone.Amber to "Checking"
+            link.link == Link.Refused -> LampTone.Red to "Refused its key.$why"
+            link.link == Link.Down -> LampTone.Red to (if (network) "Not answering." else "No network.") + why
+            list == null || list.state == ListState.None -> LampTone.Green to "Connected, no model list"
+            else -> LampTone.Green to "Connected, " + if (list.models.isEmpty()) "no models" else count(list.models.size)
+        }
+    }
+
+    /** One word for all servers with a job, and whether one of them needs attention. */
+    fun summary(s: Settings, links: Map<String, LinkNote>): Pair<String, Boolean> {
+        val all = s.inUse.map { (if (it.needsKey) Link.Refused else links[it.id]?.link ?: Link.Unknown) to s.label(it) }
+        fun first(l: Link) = all.firstOrNull { it.first == l }?.second
+        return first(Link.Refused)?.let { (if (it.isBlank()) "Key refused" else "$it: key refused") to true }
+            ?: first(Link.Down)?.let { (if (it.isBlank()) "Unreachable" else "$it: unreachable") to true }
+            ?: ((if (all.all { it.first == Link.Ok } && all.isNotEmpty()) "Connected" else "Checking") to false)
+    }
+
+    /** The models a server offers for a job: from its list, or every name when the list does not say what they do. Typed ones come last. */
+    fun options(sv: ModelServer, list: SavedList?, job: ModelJob): List<String> {
+        val listed = when { list == null -> emptyList(); list.state == ListState.Names && job != ModelJob.Decisions -> list.models.map { it.id }; else -> list.forJob(job).map { it.id } }
+        return (listed + sv.typedFor(job)).distinct()
+    }
+    /** A name can be typed where the server does not say what it has. */
+    fun mayType(list: SavedList?) = list != null && list.state != ListState.Full
+    /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out. */
+    fun can(sv: ModelServer, list: SavedList?, job: ModelJob) = list == null || mayType(list) || options(sv, list, job).isNotEmpty()
+
+    /** Whether Settings shows a row for [job]. */
+    fun shown(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Boolean = when (job) {
+        ModelJob.Chat -> true
+        ModelJob.Decisions -> s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false
+        else -> s.servers.isEmpty() || s.servers.any { can(it, lists[it.id], job) }
+    }
+
+    /** Said under a job whose chosen model is gone. */
+    fun gone(s: Settings, job: ModelJob, use: Use?): String = when {
+        use == null || use.gone.isEmpty() -> ""
+        job == ModelJob.Chat -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}."
+        else -> "${use.gone} is not listed. Using ${use.model} for now."
+    }
+
+    /** Said over a chat when the server does not list the chosen chat model. */
+    fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = gone(s, ModelJob.Chat, Jobs.use(s, ModelJob.Chat, lists)).ifBlank { null }
+
+    /** Where a job is done, or blank while there is only one server. */
+    fun where(s: Settings, job: ModelJob): String = s.label(job).let { if (it.isBlank() || s.of(job).id != s.main.id) it else "Same server, $it" }
+
+    /**
+     * The model [job] gets when it moves to [sv]: the chosen one if it is there too, else the usual one, which is blank. Null when somebody has to pick.
+     * A list that has not loaded says nothing, so the choice stays.
+     */
+    fun modelOn(s: Settings, sv: ModelServer, list: SavedList?, job: ModelJob): String? {
+        val now = s.pick(job).model
+        if (list == null) return now
+        val there = options(sv, list, job)
+        return when {
+            now.isNotEmpty() && now in there -> now
+            job == ModelJob.Chat -> if (job.usual in there) "" else there.singleOrNull()
+            list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""
+            else -> there.singleOrNull()
+        }
+    }
+
+    /** A name the list does not vouch for is tried before it is kept, where one short request can tell. */
+    fun tryFirst(sv: ModelServer, list: SavedList?, job: ModelJob, model: String): Boolean =
+        job in setOf(ModelJob.Chat, ModelJob.Decisions) && model.isNotBlank() && list != null && list.forJob(job).none { it.id == model } && model !in sv.typedFor(job)
+
+    const val BAD_PATH = "This is not a path. It starts with / and has no ? or #. For another address, add a server."
+    /** What testing a path does, said before it is done. */
+    fun testCost(job: ModelJob): String = when (job) {
+        ModelJob.Chat -> "The test sends one short message."; ModelJob.Images -> "The test makes one picture."; ModelJob.Stt -> "The test sends half a second of silence."
+        ModelJob.Tts -> "The test speaks one word."; ModelJob.Decisions -> "The test asks one yes or no question." }
+
+    /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. */
+    fun liveNeeds(s: Settings, links: Map<String, LinkNote>): String =
+        listOf(ModelJob.Stt, ModelJob.Chat, ModelJob.Tts).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
+
+    /** Who does [job] now, for the rows that offer it to another server. */
+    fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
+    fun nobody(job: ModelJob) = "No other server lists " + when (job) {
+        ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat -> "a chat model" }
+
+    /** The chat model has to be asked for when [list] does not have the one in use: a server without `auto` would fail the first chat. */
+    fun asksChat(model: String, sv: ModelServer?, list: SavedList?): Boolean =
+        list != null && (list.models.isNotEmpty() || list.state == ListState.None) && list.models.none { it.id == model && it.modality == ModelJob.Chat.kind } && model !in sv?.typedFor(ModelJob.Chat).orEmpty()
+
+    /** Where a removed server's jobs go: the first other server that lists one, the main one before the rest. Null when there is none. */
+    data class Move(val job: ModelJob, val to: JobPick?)
+    fun moves(s: Settings, id: String, lists: Map<String, SavedList>): List<Move> {
+        val others = s.servers.filter { it.id != id }
+        return jobsOf(s, id, lists).map { job ->
+            Move(job, others.firstNotNullOfOrNull { o -> lists[o.id]?.let { l -> if (l.state == ListState.Full) Jobs.usual(job, l) else o.typedFor(job).firstOrNull() }?.let { JobPick(o.id, it) } })
+        }
+    }
+
+    /** Null when [name] will do for a server, else why not. */
+    fun nameProblem(name: String, s: Settings, id: String?): String? = when {
+        name.isBlank() -> "Give it a name."
+        s.servers.any { it.id != id && it.name.equals(name.trim(), true) } -> "Another server has this name."
+        else -> null
+    }
+    /** The host, with its port when another server has that host too. */
+    fun nameFor(url: String, s: Settings): String = Address.host(url).let { h -> if (s.servers.none { it.name.equals(h, true) }) h else url.substringAfter("://").substringBefore('/') }
+}

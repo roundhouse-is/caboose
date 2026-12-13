@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -17,11 +18,14 @@ data class RestoreReport(val chats: Int, val memories: Int, val automations: Int
     fun counts() = countsLine(chats, memories, automations)
 }
 
-/** What a backup cannot hold, said plainly. The gateway key and Android permissions never travel in a file. */
-fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean): List<String> = buildList {
+/**
+ * What a backup cannot hold, said plainly. Keys of model servers and Android permissions never travel in a file.
+ * [servers]: how many MCP servers came back with neither a key from the file nor one already on this phone.
+ */
+fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false): List<String> = buildList {
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
-    add("Your Roundhouse key. It is never written to a backup, so it stays as you entered it on this phone.")
-    if (servers > 0) add("MCP server sign-ins. Servers come back, and you sign in to each again.")
+    add(if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
+    if (servers > 0) add("MCP server sign-ins, and keys when the backup was not encrypted. Servers without a key: $servers. If one shows SIGN IN, sign in again or enter its key.")
     if (!mediaIncluded && hasImages) add("Generated images and files. This backup was made without them.")
 }
 
@@ -30,7 +34,7 @@ fun backupPeriodDays(freq: String): Long = when (freq) { "weekly" -> 7L; "monthl
 
 /**
  * One file: a header with counts, then a zip of backup.json and media/, sealed with AES-GCM under a key derived from a
- * passphrase or a generated 64-character key. The Roundhouse key, the backup passphrase and OAuth sign-ins are never included; a static MCP bearer key is included only when the backup is encrypted.
+ * passphrase or a generated 64-character key. The keys of model servers, the backup passphrase and OAuth sign-ins are never included; a static MCP bearer key is included only when the backup is encrypted.
  * The file format lives in [BackupCodec].
  */
 object Backup {
@@ -47,35 +51,47 @@ object Backup {
         if (encrypt && pass.isNullOrEmpty()) throw IllegalStateException("Set a passphrase or a key first, or turn encryption off.")
     }
 
-    suspend fun build(ctx: Context, pass: String?): ByteArray {
+    /** What a backup carries: the messages of chats that exist, and the files that those and Library name. */
+    internal fun carried(chats: List<Conversation>, messages: List<Message>, kept: List<StoredFile>): Pair<List<Message>, Set<String>> {
+        val ids = chats.map { it.id }.toSet()
+        val msgs = messages.filter { it.conversationId in ids }
+        return msgs to ChatFiles.used(msgs, emptyList(), kept)
+    }
+
+    suspend fun build(ctx: Context, pass: String?): ByteArray = ChatFiles.lock.withLock {
         val s = Prefs.get(ctx).value
         requireKey(s.backupEncrypt, pass)
         _progress.value = 0
         try {
             val db = AppDb.get(ctx).dao()
             val lib = app.caboose.skills.SkillRuntime.repo(ctx).snapshot()
+            val chats = db.allConversations()
+            val (messages, named) = carried(chats, db.allMessages(), db.filesOnce())
             val doc = BackupDoc(
                 createdAt = System.currentTimeMillis(),
-                conversations = db.allConversations(), messages = db.allMessages(), memories = db.memoriesOnce(),
+                conversations = chats, messages = messages, memories = db.memoriesOnce(),
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
-                chatModel = s.chatModel, imageModel = s.imageModel, sttModel = s.sttModel, ttsModel = s.ttsModel, ttsVoice = s.ttsVoice,
+                chatModel = s.chatModel, imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice,
+                modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
                 memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
+                runs = AppDb.get(ctx).runs().allOnce(),
+                runTools = db.automationsOnce().mapNotNull { a -> app.caboose.surfaces.RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(),
             )
-            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
+            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
-            return BackupCodec.pack(doc, header, media, pass) { _progress.value = it }
+            BackupCodec.pack(doc, header, media, pass) { _progress.value = it }
         } finally { _progress.value = null }
     }
 
     fun isSealed(bytes: ByteArray) = BackupCodec.isSealed(bytes)
     fun header(bytes: ByteArray): BackupHeader? = BackupCodec.parseHeader(bytes)
 
-    suspend fun restore(ctx: Context, bytes: ByteArray, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport {
+    suspend fun restore(ctx: Context, bytes: ByteArray, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport = ChatFiles.lock.withLock {
         onStage(RestoreStage.Unlock)
         val opened = BackupCodec.open(bytes, pass)
         val d = opened.doc
@@ -96,15 +112,16 @@ object Backup {
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
-        d.automations.forEach { dao.insert(it) }
+        d.automations.forEach { dao.insert(it); app.caboose.surfaces.RunTools.get(ctx).set(it.id, it.prompt, d.runTools[it.id]) }
+        AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
-            it.copy(chatModel = d.chatModel, imageModel = d.imageModel, sttModel = d.sttModel, ttsModel = d.ttsModel, ttsVoice = d.ttsVoice,
+            it.withServersFrom(d).copy(ttsVoice = d.ttsVoice,
                 theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm)
         }
         val hdr = BackupCodec.parseHeader(bytes)
-        return RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
-            notRestored(d.servers.size, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }))
+        RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
+            notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey }))
     }
 
     /** Writes into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */

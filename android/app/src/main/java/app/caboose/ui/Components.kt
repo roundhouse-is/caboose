@@ -114,21 +114,60 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     }
 }
 
+/** The answers on an approval card: no and yes side by side at the same size, the lasting yes below and quieter. */
+@Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
+    Column(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (always == null) 14.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlineButton("Not now", Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), onClick = onNo)
+            PrimaryButton("Allow once", Modifier.weight(1f).fillMaxHeight(), onClick = onYes)
+        }
+        if (always != null) TextAction(always, C.text, onClick = onAlways)
+    }
+
 @Composable fun TextAction(text: String, color: Color = C.accentText, onClick: () -> Unit) =
     Box(Modifier.heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp), color = color)
     }
 
-@Composable fun CabooseSwitch(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
-    val x by animateDpAsState(if (checked) 25.dp else 3.dp, tween(200), label = "x")
-    val border by animateColorAsState(if (checked) C.accent else C.text3, label = "b")
-    Box(Modifier.size(width = 60.dp, height = 48.dp).semantics { contentDescription = label; role = Role.Switch; stateDescription = if (checked) "On" else "Off" }
-        .toggleable(checked, role = Role.Switch, onValueChange = onChange), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(52.dp, 30.dp).clip(PillShape).background(if (checked) C.accent else Color.Transparent).border(2.dp, border, PillShape)) {
-            Box(Modifier.offset(x, 3.dp).size(20.dp).clip(CircleShape).background(if (checked) C.onAccent else C.text3))
-        }
+/**
+ * The one switch of the app. On is a filled track with the knob at the end, like the picked part of [Segmented]. Off is an
+ * outline with a smaller knob at the start. Red stays with the main action, and the two states differ without colour.
+ */
+@Composable fun SwitchMark(checked: Boolean) {
+    val at by animateFloatAsState(if (checked) 1f else 0f, if (reducedMotion()) snap() else tween(160), label = "switch")
+    val knob = 14.dp + 6.dp * at
+    Box(Modifier.size(52.dp, 30.dp).clip(PillShape).background(C.text.copy(alpha = at)).border(2.dp, androidx.compose.ui.graphics.lerp(C.text3, C.text, at), PillShape), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.offset(x = 8.dp + 19.dp * at).size(knob).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(C.text3, C.bg, at)))
     }
 }
+
+@Composable fun CabooseSwitch(checked: Boolean, label: String, onChange: (Boolean) -> Unit) =
+    Box(Modifier.size(width = 60.dp, height = 48.dp).focusRing().semantics { contentDescription = label; stateDescription = if (checked) "On" else "Off" }
+        .toggleable(checked, role = Role.Switch, onValueChange = onChange), contentAlignment = Alignment.Center) { SwitchMark(checked) }
+
+/** A setting on one line: its name, what it does, and the switch. The whole line is the target. */
+@Composable fun SwitchRow(title: String, checked: Boolean, detail: String = "", strong: Boolean = false, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).toggleable(checked, role = Role.Switch, onValueChange = onChange).semantics { stateDescription = if (checked) "On" else "Off" }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        TitleAndDetail(title, detail, Modifier.weight(1f), strong)
+        SwitchMark(checked)
+    }
+
+/** A button that checks something, with the result centred beside it, or under it when the text needs the room. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun ButtonWithStatus(button: String, status: String, lamp: Color, enabled: Boolean = true, pulse: Boolean = false, onClick: () -> Unit) =
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlineButton(button, enabled = enabled, onClick = onClick)
+        if (status.isNotEmpty()) Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Lamp(lamp, pulse = pulse); Text(status, style = T.small, color = C.text2)
+        }
+    }
+
+@Composable fun TitleAndDetail(title: String, detail: String, modifier: Modifier = Modifier, strong: Boolean = false, alert: Boolean = false) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = if (strong) T.bold else T.body, color = C.text)
+        if (detail.isNotEmpty()) Text(detail, style = T.small, color = if (alert) C.accentText else C.text3)
+    }
 
 @Composable fun Segmented(options: List<String>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     Row(modifier.fillMaxWidth().clip(PillShape).border(2.dp, C.text, PillShape)) {
@@ -136,7 +175,7 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
             val on = o == selected
             Box(Modifier.weight(1f).heightIn(min = 48.dp).background(if (on) C.text else Color.Transparent)
                 .semantics { this.selected = on }.focusRing(RoundedCornerShape(0.dp)).clickable(role = Role.Tab) { onSelect(o) }, contentAlignment = Alignment.Center) {
-                Text(o.uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = if (on) C.bg else C.text)
+                FitLabel(o.uppercase(), T.label.copy(letterSpacing = 1.sp), if (on) C.bg else C.text)
             }
         }
     }
@@ -144,7 +183,8 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 
 @Composable fun ScreenBar(title: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().background(C.bg).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = if (leading != null) 4.dp else 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A bar with no buttons is as tall as one with, so the bars of two panes line up.
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = if (leading != null) 4.dp else 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             leading?.invoke()
             Display(title, 30, modifier = Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp), maxLines = 1)
             actions()
@@ -168,10 +208,13 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 @Composable fun Panel(modifier: Modifier = Modifier, border: Color = C.line, fill: Color = C.surface, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().clip(CardShape).background(fill).border(2.dp, border, CardShape), content = content)
 
-@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 48.dp).clip(PillShape).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.line, PillShape)
-        .semantics { selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) C.bg else C.text, maxLines = 1, softWrap = false)
+@Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, lines: Int = 1, onClick: () -> Unit) {
+    val shape = if (lines == 1) PillShape else RoundedCornerShape(20.dp)
+    // 40dp to look at, 48dp to touch.
+    Box(modifier.heightIn(min = 48.dp).clip(shape).semantics { selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.heightIn(min = 40.dp).clip(shape).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.line, shape).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) C.bg else C.text, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

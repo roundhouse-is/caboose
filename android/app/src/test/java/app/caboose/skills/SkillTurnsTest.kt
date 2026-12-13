@@ -16,15 +16,22 @@ class SkillTurnsTest {
 
     @Test fun stoppingATurnRecordsStoppedAndStillCancels() = runBlocking {
         val id = load("stop-1"); var told = 0; val started = CompletableDeferred<Unit>()
-        val job = launch { SkillTurns.guard("stop-1", { repo }, { told++ }) { started.complete(Unit); awaitCancellation() } }
-        started.await(); job.cancelAndJoin()
+        val job = launch { SkillTurns.guard("stop-1", { repo }, { told++ }) { started.complete(Unit); coroutineScope { withContext(Dispatchers.IO) { awaitCancellation() } } } }
+        started.await(); job.cancel(UserStop()); job.join()
         assertTrue(job.isCancelled); assertEquals("STOPPED", dao.use(id)!!.outcome); assertEquals(1, told)
+    }
+
+    @Test fun leavingAChatSaysNothingAboutTheSkill() = runBlocking {
+        val id = load("leave-1"); var told = 0; val started = CompletableDeferred<Unit>()
+        val job = launch { SkillTurns.guard("leave-1", { repo }, { told++ }) { started.complete(Unit); coroutineScope { withContext(Dispatchers.IO) { awaitCancellation() } } } }
+        started.await(); job.cancelAndJoin()
+        assertTrue(job.isCancelled); assertEquals("UNKNOWN", dao.use(id)!!.outcome); assertFalse(SuggestRule.bad(dao.use(id)!!)); assertEquals(0, told)
     }
 
     @Test fun stoppingAChatWithNoSkillInUseWritesNothing() = runBlocking {
         val id = load("other"); var told = 0; val started = CompletableDeferred<Unit>()
         val job = launch { SkillTurns.guard("stop-2", { repo }, { told++ }) { started.complete(Unit); awaitCancellation() } }
-        started.await(); job.cancelAndJoin()
+        started.await(); job.cancel(UserStop()); job.join()
         assertEquals("UNKNOWN", dao.use(id)!!.outcome); assertEquals(0, told)
     }
 

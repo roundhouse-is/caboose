@@ -105,7 +105,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     suspend fun finish(sv: McpServer) {
         registry.forget(sv.id)
         runCatching { registry.mcpTools(sv, refresh = true) }.onSuccess { model.tools[sv.id] = it; onOpen(sv) }
-            .onFailure { e -> stage = if ((e as? RhException)?.code == 401) AddStage.Confirm(sv) else AddStage.Done("Cannot connect. " + (e.message ?: "No reason given.")) }
+            .onFailure { e -> stage = if ((e as? RhException)?.code == 401) AddStage.Confirm(sv) else AddStage.Done("Cannot connect. " + ConnectionsLogic.why(e.message.orEmpty())) }
     }
     suspend fun signIn(sv: McpServer, id: String? = null, secret: String = "") {
         stage = AddStage.Working("Opening sign-in")
@@ -129,8 +129,9 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
+        val scroll = rememberScrollState()
         ScreenBar("Add a server", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = stage) {
                 AddStage.Form -> {
                     Text("Paste the address of an MCP server.", style = T.small, color = C.text2)
@@ -152,6 +153,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                     ConnectionsLogic.catalogue.forEach { e ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
                             url = e.url; name = e.name; token = ""; header = ""
+                            scope.launch { scroll.animateScrollTo(0) }
                             val wantsKey = e.kind == CatalogueKind.Key
                             advanced = wantsKey; keyHint = if (wantsKey) "Paste your key for ${e.name}. It stays on this phone." else ""
                         }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,27 +201,41 @@ fun ServerDetailScreen(
     var query by remember { mutableStateOf("") }
     BackHandler(onBack = onBack)
     LaunchedEffect(server.id, status.state) { if (tools == null && server.enabled && status.state != McpState.NeedsSignIn) model.load(server) }
+    val signedIn = remember(server.url, status.state) { server.token.isBlank() && auth.signedIn(server.url) }
     val v = ConnectionsLogic.rowView(status, tools?.size, model.busy[server.id] == true)
+    var began by remember(server.id) { mutableStateOf<BeginResult?>(null) }
+    var clientId by remember(server.id) { mutableStateOf("") }
+    var clientSecret by remember(server.id) { mutableStateOf("") }
+    fun signIn(id: String? = null, secret: String = "") { scope.launch { began = null; began = auth.begin(server.url, id, secret); if (began == BeginResult.NoAuthRequired) model.load(server, refresh = true) } }
     val names = tools.orEmpty().map { ToolLevels.toolName(server.name, it.name) }
     val all = ToolLevels.uniform(settings, names, server.permission)
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(server.name, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             CabooseSwitch(server.enabled, "${server.name} on") { on -> onChange(server.copy(enabled = on)) }
+            Spacer(Modifier.width(8.dp))
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${server.name}, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(tone(v.tone), 10.dp, pulse = v.pulse); Text(v.tag, style = T.label, color = C.text); Text(v.line, style = T.small, color = C.text2)
             }
             Text(ConnectionsLogic.host(server.url), style = T.mono, color = C.text3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextAction("Refresh tools", C.text2) { model.load(server, refresh = true) }
-                if (status.state == McpState.NeedsSignIn) TextAction(if (v.line.contains("expired")) "Sign in again" else "Sign in") { scope.launch { auth.begin(server.url) } }
-                else if (server.token.isBlank()) TextAction("Sign out", C.accentText) { scope.launch { auth.signOut(server); auth.report(server.url, NeedsSignInException()); registry.forget(server.id); model.tools.remove(server.id) } }
+                if (status.state == McpState.NeedsSignIn) TextAction(if (v.line.contains("expired")) "Sign in again" else "Sign in") { signIn() }
+                else if (signedIn) TextAction("Sign out", C.accentText) { scope.launch { auth.signOut(server); auth.report(server.url, NeedsSignInException()); registry.forget(server.id); model.tools.remove(server.id) } }
+            }
+            val open = began.takeIf { status.state == McpState.NeedsSignIn || status.state == McpState.Failed }
+            ConnectionsLogic.signInLine(open)?.let { Text(it, style = T.small, color = if (open is BeginResult.Failed) C.accentText else C.text2) }
+            if (open is BeginResult.NeedsClientId) {
+                Field(clientId, "Client id", mono = true) { clientId = it }
+                Field(clientSecret, "Client secret (if it has one)", secret = true, mono = true) { clientSecret = it }
+                PrimaryButton("Continue to sign in", Modifier.fillMaxWidth(), enabled = clientId.isNotBlank()) { signIn(clientId, clientSecret) }
             }
             Rule()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Stencil("All tools", modifier = Modifier.weight(1f))
+            // Nothing to set until there are tools. A server that is off can still be turned back on here.
+            if (names.isNotEmpty() || server.permission == "off") Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                Stencil("All tools")
                 Segmented(listOf("Auto", "Ask", "Off"), all?.replaceFirstChar { it.uppercase() } ?: "") { l ->
                     if (l == "Off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l.lowercase()) } }
                 }
@@ -239,7 +255,7 @@ fun ServerDetailScreen(
                 }
                 Rule()
             }
-            Text("Tokens and keys are sealed on this phone and left out of backups.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
+            Text("Sign-ins and keys are sealed on this phone. A sign-in is never in a backup. A key you pasted is only in an encrypted one.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
             TextAction("Remove server", C.accentText) { confirm = true }
         }
     }

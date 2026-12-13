@@ -1,6 +1,8 @@
 package app.caboose.automation
 
 import app.caboose.browser.PageText
+import app.caboose.browser.Secret
+import app.caboose.browser.Secrets
 
 /**
  * One node of another app's screen, copied out of Android's tree so that everything after the copy is plain Kotlin.
@@ -14,8 +16,6 @@ data class ScreenNode(
 
 /** The app in front and what it shows. */
 data class Front(val pkg: String, val label: String, val title: String, val root: ScreenNode)
-
-enum class Secret { Password, Code, Card }
 
 /**
  * One thing the agent may act on. [near] is the line above it and [nth] of [twins] its place among look-alikes,
@@ -47,22 +47,10 @@ object Screens {
 
     private fun tidy(s: String, max: Int) = PageText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length > max) it.take(max - 3) + "..." else it }
 
-    private fun words(id: String) = id.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[^A-Za-z0-9]+"), " ").trim()
-
-    private val code = Regex("(?i)(passcode|\\botp\\b|one.?time|verification|\\b2fa\\b|two.?factor|security code|auth(entication)? code|\\bpin( ?code)?\\b|sms code|\\b\\d.?digit code)")
-    private val card = Regex("(?i)(\\bcvv\\b|\\bcvc\\b|card.?(num|no\\b)|credit card|debit card|\\biban\\b|expir(y|ation) date|\\bmm ?/ ?yy)")
-    private val pass = Regex("(?i)(passw|pass ?phrase|\\bpwd\\b)")
-
     /** What kind of secret a field holds, from Android's password flag first and then from what the app calls it. */
     fun secret(n: ScreenNode): Secret? {
         if (!n.edit && !n.password) return null
-        val name = listOf(n.hint, n.desc, words(n.id)).joinToString(" ")
-        return when {
-            card.containsMatchIn(name) -> Secret.Card
-            code.containsMatchIn(name) -> Secret.Code
-            n.password || pass.containsMatchIn(name) -> Secret.Password
-            else -> null
-        }
+        return Secrets.of(listOf(n.hint, n.desc, Secrets.words(n.id)).joinToString(" "), n.password)
     }
 
     /** Four or more one-character boxes are a code entry, whatever they are called. */
@@ -98,7 +86,7 @@ object Screens {
             val sec = if (n.key in boxes && n.edit) Secret.Code else secret(n)
             when {
                 sec != null -> items += ScreenEl(n.key, "field", when (sec) { Secret.Password -> "password, hidden"; Secret.Code -> "code, hidden"; Secret.Card -> "card detail, hidden" }, secret = sec, enabled = n.enabled, near = near)
-                n.edit -> items += ScreenEl(n.key, "field", tidy(n.hint.ifBlank { n.desc }.ifBlank { words(n.id) }, 80), tidy(n.text, MAX_VALUE), n.id, enabled = n.enabled, near = near)
+                n.edit -> items += ScreenEl(n.key, "field", tidy(n.hint.ifBlank { n.desc }.ifBlank { Secrets.words(n.id) }, 80), tidy(n.text, MAX_VALUE), n.id, enabled = n.enabled, near = near)
                 n.click || n.check -> {
                     val own = n.text.ifBlank { n.desc }
                     val parts = ArrayList<String>()
@@ -113,7 +101,7 @@ object Screens {
                             c.contains("Button") || c == "Chip" -> "button"
                             else -> "item"
                         }
-                        items += ScreenEl(n.key, kind, label.ifEmpty { words(n.id).ifEmpty { "no label" } }, id = n.id, enabled = n.enabled, near = near)
+                        items += ScreenEl(n.key, kind, label.ifEmpty { Secrets.words(n.id).ifEmpty { "no label" } }, id = n.id, enabled = n.enabled, near = near)
                         if (label.isNotEmpty()) near = label.take(80)
                     }
                     if (wraps) { fun inner(k: ScreenNode) { if (acts(k)) go(k) else { if (k.scroll && k.area > (scroll?.area ?: -1)) scroll = k; k.kids.forEach(::inner) } }; n.kids.forEach(::inner) }

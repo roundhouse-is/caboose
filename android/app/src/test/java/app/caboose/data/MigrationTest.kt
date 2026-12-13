@@ -1,5 +1,6 @@
 package app.caboose.data
 
+import app.caboose.agent.MIGRATION_6_7
 import androidx.room.RoomOpenHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import org.junit.Assert.*
@@ -13,7 +14,7 @@ class MigrationTest {
         val sql = mutableListOf<String>()
         val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SupportSQLiteDatabase::class.java)) { _, m, a -> if (m.name == "execSQL") sql += a[0] as String; null } as SupportSQLiteDatabase
         val c = Class.forName("app.caboose.data.AppDb_Impl\$1").declaredConstructors.single().apply { isAccessible = true }
-        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 5 else null }.toTypedArray()) as RoomOpenHelper.Delegate
+        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 7 else null }.toTypedArray()) as RoomOpenHelper.Delegate
         d.createAllTables(db)
         return sql
     }
@@ -23,10 +24,17 @@ class MigrationTest {
         assertEquals(2, want.size)
         assertEquals(want, MIGRATION_4_5.filter { it.startsWith("CREATE") }.toSet())
     }
-    @Test fun theTilesColumnIsTheOneRoomExpects() {
+    @Test fun theImageColumnsAreTheOnesRoomExpects() {
         val messages = created().single { it.startsWith("CREATE TABLE") && "`messages`" in it }
-        assertTrue(messages.endsWith(", `tiles` TEXT)"))
+        assertTrue(messages.endsWith(", `tiles` TEXT, `made` TEXT)"))
         assertTrue("ALTER TABLE `messages` ADD COLUMN `tiles` TEXT" in MIGRATION_4_5)
+        assertEquals(listOf("ALTER TABLE `messages` ADD COLUMN `made` TEXT"), MIGRATION_6_7)
     }
-    @Test fun nothingExistingIsDropped() = assertTrue(MIGRATION_4_5.none { "DROP" in it || "DELETE FROM" in it })
+    @Test fun theRunsTableIsTheOneRoomExpects() {
+        val want = created().filter { "automation_runs" in it }.toSet()
+        assertEquals(2, want.size)
+        assertEquals(want, MIGRATION_5_6.filter { it.startsWith("CREATE") }.toSet())
+    }
+    @Test fun runsGoWithTheirSchedule() = assertTrue("REFERENCES `automations`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_5_6.first())
+    @Test fun nothingExistingIsDropped() = assertTrue((MIGRATION_4_5 + MIGRATION_5_6 + MIGRATION_6_7).none { "DROP" in it || "DELETE FROM" in it })
 }

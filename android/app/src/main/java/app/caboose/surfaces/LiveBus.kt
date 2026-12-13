@@ -19,29 +19,39 @@ import kotlinx.coroutines.launch
 
 enum class LiveCmd { Mute, End }
 
-/** Carries the Live notification's buttons to the screen that owns the session, and the mute state back. */
+/** What the microphone does in a Live session. The notification repeats it, so it must be what is so. */
+enum class Mic(val line: String) {
+    Off("Starting. The microphone is off."),
+    Listening("Listening. The microphone is in use."),
+    Answering("Answering. The microphone is off."),
+    Muted("Muted. The microphone is off."),
+    Failed("The microphone stopped. Open Live to try again."),
+}
+
+/** Carries the Live notification's buttons to the screen that owns the session, and the state of the microphone back. */
 object LiveBus {
     const val ACTION_MUTE = "app.caboose.LIVE_MUTE"
     const val ACTION_END = "app.caboose.LIVE_END"
     const val NOTIF_ID = 77
 
     val commands = MutableSharedFlow<LiveCmd>(extraBufferCapacity = 4)
-    val muted = MutableStateFlow(false)
+    val mic = MutableStateFlow(Mic.Off)
     @Volatile var startedAt = 0L
 
-    fun build(ctx: Context, muted: Boolean): android.app.Notification {
+    fun build(ctx: Context, mic: Mic): android.app.Notification {
+        val muted = mic == Mic.Muted
         fun act(action: String, code: Int) = PendingIntent.getService(ctx, code, Intent(ctx, LiveService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(ctx, Notif.CH_LIVE).setSmallIcon(R.drawable.ic_stat_caboose)
-            .setContentTitle("On air").setContentText(if (muted) "Muted. The microphone is not being heard." else "Listening. The microphone is in use.")
+            .setContentTitle("On air").setContentText(mic.line)
             .setUsesChronometer(true).setShowWhen(true).setWhen(startedAt).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(open)
             .addAction(0, if (muted) "Unmute" else "Mute", act(ACTION_MUTE, 1)).addAction(0, "End", act(ACTION_END, 2)).build()
     }
 
-    /** Re-posts the notification when the mute state changes. Cancel the returned job when the service stops. */
+    /** Re-posts the notification when the state of the microphone changes. Cancel the returned job when the service stops. */
     fun watch(service: Service): Job = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-        muted.collect { m ->
+        mic.collect { m ->
             runCatching { service.getSystemService(android.app.NotificationManager::class.java).notify(NOTIF_ID, build(service, m)) }
         }
     }

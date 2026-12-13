@@ -6,13 +6,14 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.caboose.R
+import app.caboose.agent.Answer
 import app.caboose.work.Notif
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Open approvals for background runs. A request that nobody answers is a no. */
+/** Open approvals for background runs. A request that nobody answers is not done. */
 class ApprovalBook {
     private val open = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
     private val next = AtomicInteger(20_000)
@@ -22,13 +23,16 @@ class ApprovalBook {
         return id to CompletableDeferred<Boolean>().also { open[id] = it }
     }
 
+    fun waiting(id: Int) = open.containsKey(id)
+
     /** True when a run was still waiting on this request. */
     fun resolve(id: Int, allow: Boolean): Boolean = open.remove(id)?.complete(allow) == true
 
-    suspend fun await(id: Int, d: CompletableDeferred<Boolean>, timeoutMs: Long): Boolean {
-        val r = withTimeoutOrNull(timeoutMs) { d.await() } ?: false
+    /** Silence is not a yes, and it is not reported as a no either. */
+    suspend fun await(id: Int, d: CompletableDeferred<Boolean>, timeoutMs: Long): Answer {
+        val r = withTimeoutOrNull(timeoutMs) { d.await() }
         open.remove(id)
-        return r
+        return when (r) { true -> Answer.Yes; false -> Answer.No; null -> Answer.Late }
     }
 }
 
@@ -39,21 +43,23 @@ object Approvals {
     const val TIMEOUT_MS = 5L * 60 * 1000
     val book = ApprovalBook()
 
-    /** Heads-up notification with Allow once and Not now. Returns the answer, or false when it times out or cannot be shown. */
-    suspend fun ask(ctx: Context, run: String, summary: String): Boolean {
+    /** Heads-up notification with Allow once and Not now. Says whether it was answered, timed out or could not be shown. */
+    suspend fun ask(ctx: Context, run: String, summary: String): Answer {
         val (id, d) = book.open()
-        if (!Notif.canPost(ctx)) { book.resolve(id, false); return false }
+        if (!Notif.canPost(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) { book.resolve(id, false); return Answer.Unseen }
         fun act(action: String) = PendingIntent.getBroadcast(ctx, id * 2 + (if (action == ACTION_ALLOW) 0 else 1),
             Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle("Caboose needs your OK").setContentText(summary).setSubText(run)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setTimeoutAfter(TIMEOUT_MS).setDeleteIntent(act(ACTION_DENY))
+            .setContentIntent(ApprovalActivity.pending(ctx, id, run, summary))
+            // Later than the wait below: Android reports its own timeout through the delete intent, which would count as "Not now".
+            .setTimeoutAfter(TIMEOUT_MS + 30_000).setDeleteIntent(act(ACTION_DENY))
             .addAction(0, "Allow once", act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY)).build()
-        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) { book.resolve(id, false); return false }
-        val ok = book.await(id, d, TIMEOUT_MS)
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) { book.resolve(id, false); return Answer.Unseen }
+        val r = book.await(id, d, TIMEOUT_MS)
         NotificationManagerCompat.from(ctx).cancel(id)
-        return ok
+        return r
     }
 }

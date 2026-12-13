@@ -43,7 +43,7 @@ class SealerTest {
     }
 
     @Test fun settingsNeverPrintTheKeyOrPassphrase() {
-        val text = Settings(key = "rh_topsecret", backupPass = "hunter2hunter2").toString()
+        val text = one(key = "rh_topsecret").copy(backupPass = "hunter2hunter2").toString()
         assertFalse(text.contains("rh_topsecret")); assertFalse(text.contains("hunter2"))
     }
 }

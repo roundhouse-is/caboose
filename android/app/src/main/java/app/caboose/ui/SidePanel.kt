@@ -1,0 +1,220 @@
+package app.caboose.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.ToolNames
+import app.caboose.agent.ToolStep
+import app.caboose.data.AppDb
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** What the user chose about the side panel. Saved, so it survives rotation, folding and resizing. */
+@Stable
+class PanelState(docked: Boolean? = null, sheet: Boolean = false, tab: String = PanelLogic.STEPS, step: String = "") {
+    var docked by mutableStateOf(docked)
+    var sheet by mutableStateOf(sheet)
+    var tab by mutableStateOf(tab)
+    /** The picked step, see [PanelLogic.key]. Empty follows the newest turn. */
+    var step by mutableStateOf(step)
+
+    fun toggle(win: Win, hasMessages: Boolean) {
+        if (PanelRules.docks(win)) docked = !PanelRules.shown(win, docked, hasMessages) else sheet = !sheet
+    }
+    fun pick(win: Win, s: ToolStep) {
+        step = PanelLogic.key(s); tab = PanelLogic.STEPS
+        if (PanelRules.docks(win)) docked = true else sheet = true
+    }
+
+    companion object {
+        val Saver: Saver<PanelState, Any> = androidx.compose.runtime.saveable.listSaver(
+            save = { listOf(it.docked, it.sheet, it.tab, it.step) },
+            restore = { PanelState(it[0] as Boolean?, it[1] as Boolean, it[2] as String, it[3] as String) })
+    }
+}
+
+/** How the thread reaches the panel: [pick] opens a step, [toggle] is null where the window has no room to advertise it. */
+class PanelLink(val open: Boolean, val toggle: (() -> Unit)?, val pick: (ToolStep) -> Unit)
+val LocalPanel = staticCompositionLocalOf<PanelLink?> { null }
+
+@Composable
+fun PanelToggle() {
+    val p = LocalPanel.current ?: return
+    p.toggle?.let { IconBtn(Ic.Panel, if (p.open) "Hide details" else "Show details", if (p.open) C.accentText else C.text, it) }
+}
+
+/** The thread with its details: beside it when there is room, over it as a sheet when there is not. [thread] has one call site at every size. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, thread: @Composable () -> Unit) {
+    val messages by chat.messages.collectAsStateWithLifecycle()
+    val docked = PanelRules.shown(win, state.docked, messages.isNotEmpty())
+    val toggle: (() -> Unit)? = if (win.size == SizeClass.Compact) null else ({ state.toggle(win, messages.isNotEmpty()) })
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight().semantics { if (docked) paneTitle = "Thread" }) {
+            CompositionLocalProvider(LocalPanel provides PanelLink(docked || state.sheet, toggle) { state.pick(win, it) }) { Constrained(win) { thread() } }
+        }
+        if (docked) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
+            Column(Modifier.width(PanelRules.widthDp(win.size).dp).fillMaxHeight().background(C.bg).statusBarsPadding().semantics { paneTitle = "Details" }) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Display("Details", 24, modifier = Modifier.weight(1f), maxLines = 1)
+                    IconBtn(Ic.Close, "Close details") { state.docked = false }
+                }
+                PanelBody(chat, state)
+            }
+        }
+    }
+    if (state.sheet && !PanelRules.docks(win)) ModalBottomSheet(onDismissRequest = { state.sheet = false }, containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().closeOnKeys(Shortcut.Escape, Shortcut.Details) { state.sheet = false }.semantics { paneTitle = "Details" }) { PanelBody(chat, state) }
+    }
+}
+
+@Composable
+private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
+    val messages by chat.messages.collectAsStateWithLifecycle()
+    val live by chat.live.collectAsStateWithLifecycle()
+    val running = live?.steps.orEmpty()
+    Segmented(PanelLogic.tabs, state.tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { state.tab = it }
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when (state.tab) {
+            PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state)
+            PanelLogic.MEMORY -> MemoryTab(chat)
+            else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) })
+        }
+    }
+}
+
+@Composable private fun Note(text: String) = Text(text, style = T.small, color = C.text2)
+
+@Composable
+private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState) {
+    if (turns.isEmpty()) { Note("No tools used in this chat yet. Each call shows here with what was sent and what came back."); return }
+    val at = PanelLogic.turnOf(turns, state.step)
+    val turn = turns[at]
+    if (turns.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Turn ${at + 1} of ${turns.size}", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+        fun go(i: Int) { state.step = turns.getOrNull(i)?.steps?.firstOrNull()?.let { PanelLogic.key(it) } ?: state.step }
+        IconBtn(Ic.Back, "Earlier turn", if (at > 0) C.text else C.line) { go(at - 1) }
+        IconBtn(Ic.Chevron, "Later turn", if (at < turns.lastIndex) C.text else C.line) { go(at + 1) }
+    }
+    Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step) } } }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun StepStop(s: ToolStep, picked: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(picked) { if (picked) { open = true; view.bringIntoView() } }
+    val (color, word) = when (s.status) {
+        "done" -> C.green to "done"; "failed" -> C.accent to "failed"; "denied" -> C.text3 to "declined"
+        "waiting" -> C.amber to "needs approval"; else -> C.amber to "running"
+    }
+    TrackStop(color, pulse = s.status == "running" || s.status == "waiting") {
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(8.dp)).background(if (picked) C.surface2 else C.bg).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (open) "Hide the call" else "Show the call") { open = !open }
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }) {
+                Text(ToolNames.plain(s.name), style = T.bold, color = C.text)
+                if (ToolNames.known(s.name)) Text(s.name, style = T.mono, color = C.text3)
+                Text(listOfNotNull(word, if (s.ms > 0) "${s.ms} ms" else null, s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!open && s.result.isNotBlank()) Text(s.result, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (open) SelectionContainer {
+                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Stencil("Call"); Text(s.args.ifBlank { "{}" }, style = T.mono.copy(fontSize = 12.sp), color = C.text)
+                    if (s.result.isNotBlank()) { Stencil("Result", modifier = Modifier.padding(top = 4.dp)); Text(s.result, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTab(chat: ChatVm) {
+    val ctx = LocalContext.current
+    val temporary by chat.temporary.collectAsStateWithLifecycle()
+    if (temporary) { Note("A temporary chat neither reads nor writes memory."); return }
+    val dao = remember { AppDb.get(ctx).dao() }
+    val scope = rememberCoroutineScope()
+    val mems by dao.memories().collectAsStateWithLifecycle(emptyList())
+    val messages by chat.messages.collectAsStateWithLifecycle()
+    val live by chat.live.collectAsStateWithLifecycle()
+    val conv by chat.conv.collectAsStateWithLifecycle()
+    val use = remember(messages, live?.steps, mems, conv?.sys) { PanelLogic.memoryUse(messages, live?.steps.orEmpty(), mems, conv?.sys.orEmpty()) }
+    @Composable fun row(m: app.caboose.data.Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { scope.launch { dao.deleteMemory(m.id) } }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
+    if (use.isEmpty) { Note("No memory used or written in this chat. Everything remembered is in Library."); return }
+    if (use.written.isNotEmpty()) {
+        Stencil("Written in this chat")
+        use.written.forEach { (text, m) -> key("w$text") { if (m != null) row(m) else Text("$text (forgotten)", style = T.small, color = C.text3) } }
+    }
+    if (use.used.isNotEmpty()) { Stencil("Used in this chat"); use.used.forEach { m -> key(m.id) { row(m) } } }
+    if (use.remote.isNotEmpty()) { Stencil("From Nowledge Mem"); use.remote.forEach { Text(it, style = T.small, color = C.text) } }
+}
+
+@Composable
+private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>) {
+    val ctx = LocalContext.current
+    val temporary by chat.temporary.collectAsStateWithLifecycle()
+    var view by remember { mutableStateOf<String?>(null) }
+    if (files.isEmpty()) { Note("No files in this chat. Photos, text files, images and clips show here."); return }
+    files.forEach { f ->
+        key(f.key) {
+            var open by rememberSaveable { mutableStateOf(false) }
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (f.kind == "Image" && f.path != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) { FileImage(f.path, Modifier.fillMaxSize(), 200, desc = f.name) { view = f.path } }
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("${f.kind} · ${f.from}", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                    }
+                }
+                Row {
+                    if (f.kind == "Image") TextAction("Open") { view = f.path }
+                    if (f.kind == "Text") TextAction(if (open) "Close" else "Open") { open = !open }
+                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { share(ctx, f) }
+                }
+                if (open) SelectionContainer { Text(f.text, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+            }
+            Rule()
+        }
+    }
+    view?.let { ImageViewer(Viewing(listOf(it)), canSave = !temporary) { view = null } }
+}
+
+/** Null when the file is gone or lies outside the folders the app shares from. */
+private fun uriOf(ctx: Context, path: String) = runCatching { File(path).takeIf { it.exists() }?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } }.getOrNull()
+
+private fun share(ctx: Context, f: PanelLogic.ChatFile) {
+    val send = Intent(Intent.ACTION_SEND)
+    if (f.path == null) send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, f.text).putExtra(Intent.EXTRA_SUBJECT, f.name)
+    else send.setType(if (f.kind == "Image") "image/*" else "audio/*").putExtra(Intent.EXTRA_STREAM, uriOf(ctx, f.path) ?: return).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(Intent.createChooser(send, "Share ${f.kind.lowercase()}"))
+}

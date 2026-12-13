@@ -35,8 +35,11 @@ class ChatPartsTest {
     }
 
     @Test fun receiptReadsAsOneLine() {
-        assertEquals("Added to calendar, once", receiptText("calendar.add", "once"))
-        assertEquals("Alarm set, always allowed", receiptText("alarm.set", "always"))
+        assertEquals("Event opened in your calendar app to save, once", receiptText("calendar.add", "once"))
+        assertEquals("Alarm handed to the clock app, always allowed", receiptText("alarm.set", "always"))
         assertEquals("acme/tool done, once", receiptText("acme/tool", "once"))
     }
+
+    @Test fun aReceiptForAnActionThatNeedsATapSaysSo() =
+        assertEquals("Not done yet. Tap the notification to set an alarm for 07:30.", receiptText("alarm.set", "once", app.caboose.surfaces.PhoneStart.pending("set an alarm for 07:30")))
 }

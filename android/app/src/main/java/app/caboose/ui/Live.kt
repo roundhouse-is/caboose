@@ -91,6 +91,8 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
     }
 }
 
+private const val BACKGROUND_NOTE = "Runs with the screen off. A notification stays up while you are on air."
+
 private fun hapticFor(phase: LivePhase): Int? = when (phase) {
     LivePhase.Listening -> HapticFeedbackConstants.CLOCK_TICK
     LivePhase.Thinking -> HapticFeedbackConstants.VIRTUAL_KEY
@@ -132,16 +134,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
         onDispose { c.isAppearanceLightStatusBars = prev }
     }
 
-    val link by GatewayLink.state.collectAsStateWithLifecycle()
-    var needsGateway by remember { mutableStateOf(false) }
+    val links by GatewayLink.all.collectAsStateWithLifecycle()
+    var needs by remember { mutableStateOf("") }
     fun begin() {
-        needsGateway = GatewayLink.state.value == Link.Down
-        if (needsGateway) return
+        needs = ServerLogic.liveNeeds(vm.prefs.value, GatewayLink.all.value)
+        if (needs.isNotEmpty()) return
         ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)); vm.start()
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) begin() else denied = true }
-    // Live cannot wait in a queue, so it starts by itself once the gateway answers.
-    LaunchedEffect(link) { if (needsGateway && link == Link.Ok) begin() }
+    // Live cannot wait in a queue, so it starts by itself once its servers answer.
+    LaunchedEffect(links) { if (needs.isNotEmpty() && links.values.none { it.link == Link.Checking } && ServerLogic.liveNeeds(vm.prefs.value, links).isEmpty()) begin() }
     LaunchedEffect(Unit) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -152,13 +154,15 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
     }
     androidx.activity.compose.BackHandler { finish() }
 
-    val label = when { muted -> "MUTED"; phase == LivePhase.Error -> "ERROR"; phase == LivePhase.Idle -> "READY"; else -> "ON AIR" }
+    val short = rememberWin().short
+    val failed = phase == LivePhase.Error
+    val label = when { failed -> "MIC OFF"; muted -> "MUTED"; phase == LivePhase.Idle -> "READY"; else -> "ON AIR" }
     val phaseWord = if (muted) "" else when (phase) { LivePhase.Listening -> "LISTENING"; LivePhase.Thinking -> "THINKING"; LivePhase.Speaking -> "SPEAKING"; else -> "" }
     val clock = "%d:%02d".format(secs / 60, secs % 60)
-    Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding().displayCutoutPadding().padding(horizontal = 20.dp, vertical = if (short) 0.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Lamp(if (muted) DarkC.amber else Color(0xFFE23A22), pulse = !muted)
+                Lamp(if (muted) DarkC.amber else Color(0xFFE23A22), pulse = !muted && !failed)
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else Color(0xFFF6F3EA))
             }
             Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Route $route" }, verticalAlignment = Alignment.CenterVertically) {
@@ -167,20 +171,27 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
         }
         if (look) lookUi.IndicatorPill()
         if (look) lookUi.Preview()
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit.
+        if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(280.dp).scale(minOf(1f, maxHeight / 280.dp, maxWidth / 280.dp))) { Turntable(level, phase, muted, still) }
+        }
         // Scrolls so a large font size never pushes the controls off screen.
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
-            Turntable(level, phase, muted, still)
-            Spacer(Modifier.height(20.dp))
+            if (!short) { Turntable(level, phase, muted, still); Spacer(Modifier.height(20.dp)) }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = Color(0xFF8B8B7F), modifier = Modifier.padding(bottom = 8.dp))
             when {
                 denied -> { Text("MICROPHONE OFF", style = T.display(36), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center); Text("Allow microphone access in Android settings to talk with Caboose.", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
-                needsGateway -> Text(SendQueue.NEEDS, style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
-                err.isNotBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
+                needs.isNotEmpty() -> Text(needs, style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
+                err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
                 said.isNotBlank() -> Text(said.takeLast(180).uppercase(), style = T.display(26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center, maxLines = 5)
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
                 else -> Text("Say something", style = T.display(40), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
             }
+            // Beside the words, which are then the only answer there is.
+            if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = Color(0xFFFF5A42), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            if (failed) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
             if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 14.dp))
             if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
                 // The last three calls, oldest first, so the newest sits nearest the caption.
@@ -192,7 +203,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
                 }
             }
             if (look) lookUi.Receipt()
+            if (short) Text(BACKGROUND_NOTE, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
+        }
         }
         if (look) lookUi.Sheet()
         gate?.let { g ->
@@ -213,6 +226,6 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
             }
             if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
-        Text("Runs with the screen off. A notification stays up while you are on air.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center)
+        if (!short) Text(BACKGROUND_NOTE, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center)
     }
 }

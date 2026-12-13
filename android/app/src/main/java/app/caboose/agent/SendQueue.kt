@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.data.ModelJob
 import app.caboose.data.QueuedMessage
 
 /** When a typed message waits, and which one goes next. Pure: the view model does the sending. */
@@ -8,9 +9,14 @@ object SendQueue {
     const val STALE_MS = 24 * 3_600_000L
     const val FULL = "5 messages are waiting. Send or cancel one first."
     const val NEEDS = "Needs the gateway."
+    /** [server] is blank while there is only one. */
+    fun needs(server: String) = if (server.isBlank()) NEEDS else "Needs $server."
 
     /** These spend money or need you present, so they never queue. */
     val needsGateway = setOf("Image", "Audio", "Research")
+
+    /** The job whose server a mode needs. */
+    fun job(mode: String) = when (mode) { "Image" -> ModelJob.Images; "Audio" -> ModelJob.Tts; else -> ModelJob.Chat }
 
     fun stale(q: QueuedMessage, now: Long) = !q.agreed && now - q.typedAt > STALE_MS
 
@@ -23,12 +29,12 @@ object SendQueue {
 
     data class Banner(val text: String, val open: String? = null)
 
-    /** The line above the composer, or null. [open] names another chat that holds waiting messages. */
-    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?): Banner? {
+    /** The line above the composer, or null. [open] names another chat that holds waiting messages. [server] is set when one of several does not answer. */
+    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?, server: String = ""): Banner? {
         val other = all.firstOrNull { it.conversationId != chat }?.conversationId
         val away = all.count { it.conversationId != chat }
         return when {
-            offline -> Banner(if (all.isEmpty()) "OFFLINE" else "OFFLINE. ${all.size} queued.", other)
+            offline -> Banner((if (server.isBlank()) "OFFLINE" else "$server is not answering.") + if (all.isEmpty()) "" else (if (server.isBlank()) "." else "") + " ${all.size} queued.", other)
             away > 0 -> Banner("$away queued in another chat.", other)
             else -> null
         }

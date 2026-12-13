@@ -120,14 +120,19 @@ object CallLane {
     private const val EXTRA_CALL_TYPE = "android.callType"
     private const val EXTRA_CALL_PERSON = "android.callPerson"
 
+    private fun label(ctx: Context) = CallStore.get(ctx).state().label(listenerGranted(ctx), dialerOf(ctx), System.currentTimeMillis())
+    /** The state in words, for the Settings list. */
+    fun state(ctx: Context): String = label(ctx).word.lowercase().replaceFirstChar { it.uppercase() }
+    fun open(ctx: Context) = ctx.startActivity(Intent(ctx, CallsActivity::class.java))
+
     @Composable
     fun SettingsRow() {
         val ctx = LocalContext.current
-        fun read() = CallStore.get(ctx).state().label(listenerGranted(ctx), dialerOf(ctx), System.currentTimeMillis())
+        fun read() = label(ctx)
         var label by remember { mutableStateOf(read()) }
         // Read again after coming back from the Calls screen or Android's settings.
         LifecycleResumeEffect(Unit) { label = read(); onPauseOrDispose { } }
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { ctx.startActivity(Intent(ctx, CallsActivity::class.java)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { open(ctx) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(lamp(label))
             Text("Calls", style = T.body, color = C.text, modifier = Modifier.weight(1f))
             Text(label.word, style = T.monoB, color = C.text2)

@@ -93,13 +93,6 @@ object Plan {
     /** Delay for the one-off snooze work, never negative. */
     fun snoozeDelayMs(nowMs: Long, at: Long) = (at - nowMs).coerceAtLeast(0)
 
-    /** The label for what a run may touch, from the risk of each tool it may use. */
-    fun access(risks: Collection<String>): String = when {
-        risks.all { it == "read" } -> "Read only. No sending."
-        risks.any { it == "phone" || it == "remote" } -> "May touch the phone or another service. Each action asks first."
-        else -> "Reads, and saves to this phone."
-    }
-
     /** Design status for a row. QUEUED marks the single next run on the board. */
     fun status(enabled: Boolean, fault: Boolean, done: Boolean, isNext: Boolean): String = when {
         fault -> "FAULT"

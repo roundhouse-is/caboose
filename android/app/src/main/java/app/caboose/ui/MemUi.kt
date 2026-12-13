@@ -32,40 +32,28 @@ fun MemSection(prefs: Prefs, s: Settings) {
     val (tone, line) = ConnectionsLogic.memLine(if (s.memOn || status != MemStatus.NotChecked) status else MemStatus.NotChecked)
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Use Nowledge Mem", style = T.bold, color = C.text)
-                    Text("Memory and context come from your Mem. When off, Caboose uses its own memory.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
-                }
-                CabooseSwitch(s.memOn, "Use Nowledge Mem") { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
-            }
+            SwitchRow("Use Nowledge Mem", s.memOn, "Memory and context come from your Mem. When off, Caboose uses its own memory.", strong = true) { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true) { url = it }
             Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true) { key = it }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlineButton("Save and check") {
-                    prefs.update { it.copy(memUrl = url, memKey = key.ifBlank { it.memKey }) }; key = ""
-                    scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
-                }
-                Lamp(tone(tone), 10.dp, pulse = status == MemStatus.Checking)
-                Text(line, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+            ButtonWithStatus("Save and check", line, tone(tone), pulse = status == MemStatus.Checking) {
+                prefs.update { it.copy(memUrl = url, memKey = key.ifBlank { it.memKey }) }; key = ""
+                scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
             }
             Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem. Nothing goes to Roundhouse for this.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
             if (s.memOn) {
                 Rule()
+                Column {
                 MemSyncRows(prefs, s)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Show Working Memory in new chats", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                    CabooseSwitch(s.memCard, "Show Working Memory in new chats") { on -> prefs.update { it.copy(memCard = on) } }
-                }
+                SwitchRow("Show Working Memory in new chats", s.memCard) { on -> prefs.update { it.copy(memCard = on) } }
                 MemTools.names.forEach { n ->
                     val lv = if (s.toolOn[n] == false) "off" else s.toolPerm[n] ?: MemTools.defs().first { d -> d.name == n }.defaultPerm
                     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (n == MemTools.SEARCH) "Search memory" else "Save memory", style = T.monoB, color = C.text, modifier = Modifier.weight(1f))
+                        Text(if (n == MemTools.SEARCH) "Search memory" else "Save memory", style = T.body, color = C.text, modifier = Modifier.weight(1f))
                         PermTag(lv) { prefs.update { st -> ToolLevels.set(st, n, ToolLevels.next(lv)) } }
                     }
                 }
-                Text("Space: Default", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                }
             }
         }
     }

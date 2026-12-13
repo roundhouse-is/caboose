@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -100,7 +99,7 @@ fun rememberLookUi(session: LookSession): LookUi {
     }
     LaunchedEffect(notice) {
         when (notice) {
-            LookNotice.AutoOff -> android.widget.Toast.makeText(ctx, "Camera off. Nothing was sent.", android.widget.Toast.LENGTH_SHORT).show()
+            LookNotice.AutoOff -> android.widget.Toast.makeText(ctx, Look.autoOffLine(session.state.value), android.widget.Toast.LENGTH_SHORT).show()
             LookNotice.FrameDropped -> ui.note = "Frame dropped, not sent"
             LookNotice.Unavailable -> ui.note = "Camera unavailable"
             null -> {}
@@ -178,7 +177,7 @@ fun LookUi.Bar() {
                 Text("Send a frame with every turn", style = T.small, color = Paper)
                 Text("Each time you finish speaking, one frame goes with it.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F))
             }
-            Switch(s.everyTurn, null)
+            SwitchMark(s.everyTurn)
         }
         val ready = s.frameAt != null
         val enabled = Look.canLook(s)

@@ -50,18 +50,18 @@ class LibraryLogicTest {
     private fun steps(vararg names: String) = names.mapIndexed { i, n -> app.caboose.agent.ToolStep("$i", n) }
 
     @Test fun subtitleNamesToolsAndCounts() {
-        assertEquals("Web search, Calendar · 3 tools, 2 images", rowSubtitle(steps("Web search", "Calendar", "Web search"), 2))
-        assertEquals("Web search · 1 tool", rowSubtitle(steps("Web search"), 0))
+        assertEquals("Search the web, Set an alarm, 2 images", rowSubtitle(steps("web.search", "alarm_set", "web.search"), 2))
+        assertEquals("Used the browser", rowSubtitle(steps("browser.open", "browser.click", "ui.show"), 0))
         assertEquals("2 images", rowSubtitle(emptyList(), 2))
         assertEquals("1 image", rowSubtitle(emptyList(), 1))
-        assertEquals("A, B +1 · 3 tools", rowSubtitle(steps("A", "B", "C"), 0))
+        assertEquals("Used Notes, Run code, 1 more", rowSubtitle(steps("Notes/search_pages", "Notes/create_page", "code.run", "screen"), 0))
         assertEquals("", rowSubtitle(emptyList(), 0))
     }
 
     @Test fun subtitlesComeFromStoredSteps() {
         val json = """[{"id":"1","name":"Web search"},{"id":"2","name":"Calendar"}]"""
         val m = subtitles(listOf(MsgFacts("a", "text", json), MsgFacts("a", "image", null), MsgFacts("a", "image", null), MsgFacts("b", "text", "not json")))
-        assertEquals("Web search, Calendar · 2 tools, 2 images", m["a"])
+        assertEquals("Web search, Calendar, 2 images", m["a"])
         assertNull(m["b"])
     }
 
@@ -77,15 +77,6 @@ class LibraryLogicTest {
 class CapsReportTest {
     private fun m(id: String, mod: String) = RhModel(id, mod, id, false)
     private val s = Settings()
-
-    @Test fun voiceReadyNeedsBothSpeechModels() {
-        val both = listOf(m("t", "text"), m("a", "audio"), m("s", "speech"))
-        assertEquals("CONNECTED · 3 models · voice ready", connectedLine(both, Caps.of(both, s)))
-        val one = listOf(m("t", "text"), m("a", "audio"))
-        assertEquals("CONNECTED · 2 models", connectedLine(one, Caps.of(one, s)))
-    }
-
-    @Test fun anEmptyListIsNotVoiceReady() { assertEquals("CONNECTED · 0 models", connectedLine(emptyList(), Caps.of(emptyList(), s))) }
 
     @Test fun hiddenFeaturesGiveTheirReason() {
         val ms = listOf(m("t", "text"))

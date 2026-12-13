@@ -1,5 +1,8 @@
 package app.caboose.mail
 
+import app.caboose.net.Scored
+import app.caboose.net.Word
+
 /** The headers of one message that a rule's code predicate can see. */
 data class Header(
     val uid: Long, val from: String, val fromName: String = "", val subject: String, val dateMs: Long,
@@ -22,10 +25,9 @@ sealed interface RuleOutcome {
 interface Judge {
     val hasDecision: Boolean
     val hasSmall: Boolean
-    /** A score from 0 to 1 within the time limit, or null when the model was late or its answer unreadable. */
-    suspend fun decide(condition: String, wrapped: String): Double?
-    /** Yes or no, or null when unreadable. */
-    suspend fun small(condition: String, wrapped: String): Boolean?
+    suspend fun decide(condition: String, wrapped: String): Scored
+    /** Null when late or unreadable. */
+    suspend fun small(condition: String, wrapped: String): Word?
 }
 
 object Rules {
@@ -50,14 +52,16 @@ object Rules {
         if (r.textCondition.isBlank()) return RuleOutcome.Match
         if (!judge.hasDecision && !judge.hasSmall) return RuleOutcome.NeedsModel
         val text = wrapped()
-        if (judge.hasDecision) {
-            val p = judge.decide(r.textCondition, text) ?: return RuleOutcome.Late
-            if (p >= MATCH_AT) return RuleOutcome.Match
-            if (p < ASK_SMALL_AT) return RuleOutcome.NoMatch
-            if (!judge.hasSmall) return RuleOutcome.NoMatch
+        if (judge.hasDecision) when (val d = judge.decide(r.textCondition, text)) {
+            is Scored.Of -> {
+                val p = d.p() ?: return RuleOutcome.Late
+                if (p >= MATCH_AT) return RuleOutcome.Match
+                if (p < ASK_SMALL_AT || !judge.hasSmall) return RuleOutcome.NoMatch
+            }
+            Scored.Missing -> if (!judge.hasSmall) return RuleOutcome.NeedsModel
+            Scored.Silent -> return RuleOutcome.Late
         }
-        val yes = judge.small(r.textCondition, text) ?: return RuleOutcome.Late
-        return if (yes) RuleOutcome.Match else RuleOutcome.NoMatch
+        return when (judge.small(r.textCondition, text)) { null, Word.Unclear -> RuleOutcome.Late; Word.Yes -> RuleOutcome.Match; else -> RuleOutcome.NoMatch }
     }
 
     /** A reminder is answered when a message that names the thread comes from someone other than the user. */

@@ -113,8 +113,9 @@ class BackupCodecTest {
 
     @Test fun whatDoesNotComeBackIsSaid() {
         val n = notRestored(servers = 2, mediaIncluded = false, hasImages = true).joinToString("\n")
-        assertTrue(n.contains("Android permissions")); assertTrue(n.contains("Roundhouse key"))
+        assertTrue(n.contains("Android permissions")); assertTrue(n.contains("Keys for model servers"))
         assertTrue(n.contains("MCP server sign-ins")); assertTrue(n.contains("Generated images"))
+        assertTrue(n.contains("Servers without a key: 2")); assertFalse(n.contains("sign in to each"))
         assertFalse(notRestored(0, true, true).joinToString().contains("MCP"))
     }
 
@@ -149,5 +150,13 @@ class BackupKeyTest {
     }
     @Test fun pluralAgreesWithTheCount() {
         assertEquals("1 step", plural(1, "step")); assertEquals("0 steps", plural(0, "step")); assertEquals("2 memories", plural(2, "memory", "memories"))
+    }
+
+    @Test fun savingAPassphraseSaysWhatIsMissing() {
+        assertEquals("Type a passphrase first.", BackupKey.saveProblem("", ""))
+        assertEquals("Use at least 8 characters.", BackupKey.saveProblem("short", "short"))
+        assertEquals("Type it again in the second field.", BackupKey.saveProblem("long enough", ""))
+        assertEquals("The two do not match.", BackupKey.saveProblem("long enough", "long enouhg"))
+        assertNull(BackupKey.saveProblem("long enough", "long enough"))
     }
 }

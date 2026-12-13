@@ -16,6 +16,8 @@ data class ScreenStep(val verb: String, val target: String, val state: String = 
 data class ScreenUi(
     val mode: ScreenMode = ScreenMode.Idle, val app: String = "", val step: Int = 0, val trace: List<ScreenStep> = emptyList(),
     val card: ScreenCard? = null, val attention: Attention? = null, val sent: List<String> = emptyList(), val startedAt: Long = 0,
+    /** The chat waits for an answer from the user, for a tool that has nothing to do with the screen. */
+    val question: Boolean = false,
 ) {
     /** The last line of a task says what did and did not happen. */
     fun endLine(): String {
@@ -27,6 +29,14 @@ data class ScreenUi(
             else -> "Done in $n."
         }
     }
+}
+
+/** What stays on the glass for a moment when a task is over and the user is still in another app. */
+enum class Ending(val text: String) {
+    Answer("Done. See the answer"),
+    /** The turn ended, for example because the gateway was lost, and wrote no answer. */
+    NoAnswer("Ended without an answer. See why"),
+    Stopped("Stopped. Open Caboose"),
 }
 
 sealed interface ScreenEvent {
@@ -42,6 +52,7 @@ sealed interface ScreenEvent {
     /** The user closed the "your turn" card to act. The agent stays paused. */
     data object TakeOver : ScreenEvent
     data object HandBack : ScreenEvent
+    data class Question(val open: Boolean) : ScreenEvent
     data class Acted(val what: String) : ScreenEvent
     data object Stop : ScreenEvent
     data object Revoked : ScreenEvent
@@ -52,7 +63,7 @@ private const val MAX_TRACE = 60
 
 /** The whole life of a task. An event that makes no sense in the present mode changes nothing. */
 fun ScreenUi.on(e: ScreenEvent): ScreenUi {
-    fun end(m: ScreenMode, left: String) = if (!mode.active) this else copy(mode = m, card = null, attention = null, trace = trace.map { if (it.state == "running") it.copy(state = left) else it })
+    fun end(m: ScreenMode, left: String) = if (!mode.active) this else copy(mode = m, card = null, attention = null, question = false, trace = trace.map { if (it.state == "running") it.copy(state = left) else it })
     return when (e) {
         is ScreenEvent.Begin -> if (mode.active) this else ScreenUi(ScreenMode.Running, startedAt = e.at)
         is ScreenEvent.Using -> copy(app = e.app)
@@ -60,10 +71,12 @@ fun ScreenUi.on(e: ScreenEvent): ScreenUi {
         is ScreenEvent.StepEnd -> copy(trace = trace.mapIndexed { i, s -> if (i == trace.lastIndex && s.state == "running") s.copy(state = e.state, ms = e.ms) else s })
         is ScreenEvent.Ask -> if (mode == ScreenMode.Running) copy(mode = ScreenMode.Waiting, card = e.card) else this
         ScreenEvent.Answered -> if (mode == ScreenMode.Waiting) copy(mode = ScreenMode.Running, card = null) else this
-        ScreenEvent.Touched -> if (mode == ScreenMode.Running) copy(mode = ScreenMode.Yours) else this
+        // While the chat asks, nothing is being driven, and the user has to touch the phone to answer.
+        ScreenEvent.Touched -> if (mode == ScreenMode.Running && !question) copy(mode = ScreenMode.Yours) else this
         is ScreenEvent.Need -> if (mode == ScreenMode.Running || mode == ScreenMode.Yours) copy(mode = ScreenMode.Yours, attention = e.what) else this
         ScreenEvent.TakeOver -> copy(attention = null)
         ScreenEvent.HandBack -> if (mode == ScreenMode.Yours) copy(mode = ScreenMode.Running, attention = null) else this
+        is ScreenEvent.Question -> if (mode.active) copy(question = e.open) else this
         is ScreenEvent.Acted -> copy(sent = sent + e.what)
         ScreenEvent.Stop -> end(ScreenMode.Stopped, "stopped")
         ScreenEvent.Revoked -> end(ScreenMode.Off, "stopped")

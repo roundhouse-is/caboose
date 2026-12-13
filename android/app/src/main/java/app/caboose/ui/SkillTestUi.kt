@@ -57,7 +57,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
         val session = TempChat.start(ctx)
         val agent = Agent(ctx, session.db, temporary = false, tempDir = session.files.dir)
         AppDb.get(ctx).dao().serversOnce().forEach { session.db.dao().insert(it) }
-        val env = agent.registry().env(tools = agent.registry().all()) { _, _ -> }
+        val env = agent.registry().env(tools = agent.registry().all()) { }
         val p = SkillTest.prompt(t.content, t.v, SkillTest.source(t.source), SkillRuntime.engine(env).needs(t.content), b, s.instructions,
             LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)))
         val chat = "test-" + UUID.randomUUID()

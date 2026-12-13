@@ -4,6 +4,7 @@ import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.agent.Fixtures
 import app.caboose.data.Settings
+import app.caboose.data.one
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -128,12 +129,21 @@ class LookTest {
 
     @Test fun lookIsHiddenWhenNoModelReadsImages() {
         Catalog.models = Fixtures.models().filter { it.id != "vision" }
-        assertFalse(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
+        assertFalse(Caps.of(Catalog.models, one(chatModel = "local-think")).vision)
     }
 
     @Test fun lookIsShownWithAVisionAliasOrAVisionChatModel() {
         Catalog.models = Fixtures.models()
-        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
-        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "cloud-see")).vision)
+        assertTrue(Caps.of(Catalog.models, one(chatModel = "local-think")).vision)
+        assertTrue(Caps.of(Catalog.models, one(chatModel = "cloud-see")).vision)
+    }
+
+    @Test fun autoOffCountsTheFramesThatWereSent() {
+        val on = Look.cameraOn(0)
+        val sent = Look.endSend(Look.beginSend(on, 1_000), true)
+        val (off, n) = Look.tick(sent, 1_000 + Look.AUTO_OFF_MS)
+        assertEquals(LookNotice.AutoOff, n)
+        assertEquals("Camera off after 5 minutes without a look. 1 frame was sent before that.", Look.autoOffLine(off))
+        assertEquals("Camera off after 5 minutes without a look.", Look.autoOffLine(Look.tick(on, Look.AUTO_OFF_MS).first))
     }
 }

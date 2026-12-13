@@ -62,6 +62,10 @@ object Look {
         return s to null
     }
 
+    /** Said when the camera turned itself off. It names the frames that went out since the camera came on and never claims that none did. */
+    fun autoOffLine(s: LookState) = "Camera off after ${AUTO_OFF_MS / 60_000} minutes without a look." +
+        when (s.sent) { 0 -> ""; 1 -> " 1 frame was sent before that."; else -> " ${s.sent} frames were sent before that." }
+
     /** The line under the frame chip, or null when no frame waits. */
     fun chip(s: LookState) = if (s.camera && s.frameAt != null) "Frame ready. Sent with your next words." else null
 

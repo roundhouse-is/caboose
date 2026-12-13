@@ -1,11 +1,14 @@
 package app.caboose.ui
 
+import app.caboose.agent.PyRuntime
+import app.caboose.browser.BrowserStore
+import app.caboose.mem.MemHub
+import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
 import app.caboose.automation.ScreenLane
 import app.caboose.calls.CallLane
 import app.caboose.browser.BrowserSettings
 import app.caboose.agent.Tri
-import app.caboose.agent.Telemetry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.drawBehind
@@ -37,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
 import app.caboose.messages.MessagesEntry
+import app.caboose.messages.canListen
+import app.caboose.messages.messagesState
+import app.caboose.messages.openMessages
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,39 +51,26 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(title); content() }
+private fun Section(title: String, state: String = "", alert: Boolean = false, open: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (!sectionShown(title, SectionInfo(state, alert, open))) return
+    // The bar above names the section.
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+}
+
+/** A state read from outside Compose, read again when the user comes back from the screen that changes it. */
+@Composable
+private fun onReturn(read: () -> String): String {
+    var v by remember { mutableStateOf(read()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { v = read(); onPauseOrDispose { } }
+    return v
 }
 
 @Composable
-private fun ModelPick(label: String, current: String, options: List<String>, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = T.body, color = C.text, modifier = Modifier.weight(1f))
-        Text(current, style = T.monoB, color = C.text2)
-        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Chevron), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text3), modifier = Modifier.padding(start = 6.dp).size(18.dp))
-    }
-    if (open) AlertDialog(onDismissRequest = { open = false }, containerColor = C.surface, title = { Text(label, style = T.bold, color = C.text) },
-        text = { Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-            (if (options.isEmpty()) listOf(current) else options).forEach { o ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onPick(o); open = false }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lamp(if (o == current) C.accent else C.line, 10.dp); Text(o, style = T.mono.copy(fontSize = 14.sp), color = C.text)
-                }
-            }
-        } }, confirmButton = { TextAction("Close", C.text2) { open = false } })
-}
-
-@Composable
-fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
+fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, onPick: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by app.settings.collectAsStateWithLifecycle()
     val models by app.models.collectAsStateWithLifecycle()
-    val link by app.link.collectAsStateWithLifecycle()
-    var url by remember(s.url) { mutableStateOf(s.url) }
-    var key by remember { mutableStateOf("") }
-    var verifyMsg by remember { mutableStateOf("") }
-    var verifying by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -86,7 +79,6 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
     val caps by app.caps.collectAsStateWithLifecycle()
     var mediaBytes by remember { mutableStateOf(0L) }
     LaunchedEffect(s.lastBackup) { mediaBytes = withContext(Dispatchers.IO) { Backup.mediaSize(ctx) } }
-    var confirmSignOut by remember { mutableStateOf(false) }
     var instr by remember(s.instructions) { mutableStateOf(s.instructions) }
 
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -114,75 +106,42 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
     val folderName = remember(s.backupUri) { runCatching { Uri.decode(Uri.parse(s.backupUri).lastPathSegment.orEmpty()).substringAfterLast(':').ifBlank { "Chosen folder" } }.getOrDefault("") }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Settings", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding()) {
-            Section("Account") {
-                Text("Caboose talks to one Roundhouse gateway. There is no other account.", style = T.small, color = C.text3)
-                Field(url, "https://your-gateway", mono = true) { url = it }
-                Field(key, if (s.key.isNotBlank()) "Key saved. Paste a new one to replace." else "Gateway key", secret = true, mono = true) { key = it }
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlineButton(if (verifying) "Checking" else "Save and check", enabled = !verifying && url.isNotBlank()) {
-                        verifying = true; verifyMsg = ""
-                        scope.launch {
-                            val k = key.ifBlank { s.key }
-                            app.verify(url, k).onSuccess { app.prefs.update { it.copy(url = url, key = k) }; app.refresh(); key = ""; verifyMsg = "Connected · ${it.size} models" }.onFailure { verifyMsg = it.message ?: "Failed" }
-                            verifying = false
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Lamp(when (link) { Link.Ok -> C.green; Link.Checking -> C.amber; Link.Unknown -> C.text3; else -> C.accent })
-                        Text(verifyMsg.ifBlank { when (link) { Link.Ok -> "Connected"; Link.Down -> "Unreachable"; Link.Refused -> "Key refused"; else -> "" } }, style = T.small, color = C.text2)
-                    }
-                }
-                val stats by Telemetry.last.collectAsStateWithLifecycle()
-                stats?.let { t ->
-                    val pct = if (t.prompt > 0) t.cached * 100 / t.prompt else 0
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Lamp(if (pct >= 70) C.green else if (t.cached > 0) C.amber else C.text3)
-                        Text("Last turn · ${t.model} · ${t.prompt} in, $pct% cached · ${t.tools} tools · ${t.tier.name.lowercase()} · ${t.plan}", style = T.mono.copy(fontSize = 11.5.sp), color = C.text2)
-                    }
-                }
-                Rule()
-                ModelPick("Chat model", s.chatModel, models.filter { it.modality == "text" }.sortedWith(compareBy({ !it.alias }, { it.id })).map { it.id }) { v -> app.prefs.update { it.copy(chatModel = v) } }
-                val imageIds = models.filter { it.modality == "image_generation" }.map { it.id }
-                val sttIds = models.filter { it.modality == "audio" }.map { it.id }
-                val ttsIds = models.filter { it.modality == "speech" }.map { it.id }
-                // Only offer what this server actually has. Before the list loads (or if it fails) show everything so settings stay reachable.
-                val loaded = models.isNotEmpty()
-                if (!loaded || imageIds.isNotEmpty()) { Rule(); ModelPick("Image model", s.imageModel, imageIds) { v -> app.prefs.update { it.copy(imageModel = v) } } }
-                if (!loaded || sttIds.isNotEmpty()) { Rule(); ModelPick("Speech to text", s.sttModel, sttIds) { v -> app.prefs.update { it.copy(sttModel = v) } } }
-                if (!loaded || ttsIds.isNotEmpty()) { Rule(); ModelPick("Text to speech", s.ttsModel, ttsIds) { v -> app.prefs.update { it.copy(ttsModel = v) } } }
-                var voices by remember { mutableStateOf(listOf<String>()) }
-                LaunchedEffect(s.url, s.key) { if (s.key.isNotBlank()) voices = runCatching { app.voices() }.getOrDefault(emptyList()) }
-                if (!loaded || ttsIds.isNotEmpty()) { Rule(); ModelPick("Voice", s.ttsVoice, voices) { v -> app.prefs.update { it.copy(ttsVoice = v) } } }
-                Rule()
-                OutlineButton("Sign out", Modifier.fillMaxWidth(), color = C.accentText) { confirmSignOut = true }
-            }
+        // Beside the section list the bar names the section, and the list has the way back.
+        val ix = LocalSettingsIndex.current
+        val only = ix?.shown.orEmpty()
+        val listScroll = rememberScrollState()
+        ScreenBar(only.ifEmpty { "Settings" }, leading = if (ix?.beside == true) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) }))
+        Column(Modifier.weight(1f).verticalScroll(if (only.isEmpty()) listScroll else key(only) { rememberScrollState() }).padding(horizontal = 16.dp).navigationBarsPadding().imePadding()) {
+            if (ix != null && only.isEmpty()) SettingsList(ix, onPick)
+            val links by GatewayLink.all.collectAsStateWithLifecycle()
+            val (modelsState, modelsFault) = ServerLogic.summary(s, links)
+            Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
-            Section("Capabilities") {
-                capsReport(models, caps).lines().forEach { Text(it, style = T.small, color = C.text2) }
-            }
-
-            if (caps.drafting) Section("Messages") { MessagesEntry() }
-            if (CallLane.available) Section("Calls") { CallLane.SettingsRow() }
-            if (caps.research) Section("Browser") {
-                BrowserSettings()
-                ScreenLane.SettingsRow()
-            }
-            SkillsSettings(caps)
-            Section("Python") { PythonSettings() }
-
-            Section("Look") { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
-
-            Section("Your instructions") {
+            Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
+                Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)
                 Field(instr, "How should Caboose talk to you? What should it always know?", singleLine = false) { instr = it }
                 if (instr != s.instructions) PrimaryButton("Save instructions", Modifier.fillMaxWidth()) { app.prefs.update { it.copy(instructions = instr) } }
             }
 
-            Section("Nowledge Mem") { MemSection(app.prefs, s) }
+            val skills by remember { SkillPrefs.get(ctx) }.on.collectAsStateWithLifecycle()
+            Section("Skills", if (caps.skills && skills) "On" else "Off") { SkillsSettings(caps) }
 
-            Section("Backup") {
+            val mem by MemHub.status.collectAsStateWithLifecycle()
+            val memFault = s.memOn && ConnectionsLogic.memLine(mem).first == LampTone.Red
+            Section("Nowledge Mem", if (!s.memOn) "Off" else if (memFault) "Not working" else "On", alert = memFault) { MemSection(app.prefs, s) }
+
+            if (caps.drafting && canListen(ctx)) Section("Messages", onReturn { messagesState(ctx) }, open = { openMessages(ctx) }) { MessagesEntry() }
+            if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }
+            if (caps.research) {
+                val sites by remember { BrowserStore.get(ctx) }.sites.collectAsStateWithLifecycle()
+                Section("Browser", if (sites.isEmpty()) "No sites" else plural(sites.size, "site")) { BrowserSettings() }
+                if (ScreenLane.available) Section("Screen control", onReturn { ScreenLane.state(ctx) }, open = { ScreenLane.open(ctx) }) { ScreenLane.SettingsRow() }
+            }
+            Section("Python", onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" }) { PythonSettings() }
+
+            Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
+
+            Section("Backup", if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up") {
                 Panel {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -198,41 +157,13 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
                         Text(if (s.backupUri.isBlank()) "Choose a backup folder" else if (busy.isNotBlank()) "Backing up" else "Back up now", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                     }
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { folder.launch(null) }, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Backup to a folder you pick", style = T.body, color = C.text); Text(if (s.backupUri.isBlank()) "Any folder on this phone, or one a cloud drive app shows. Caboose never signs in to anything." else folderName, style = T.small, color = C.text3, maxLines = 2) }
-                    Text(if (s.backupUri.isBlank()) "Choose" else "Change", style = T.bold, color = C.accentText)
-                }
-                Stencil("Automatically")
-                Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), s.backupFreq.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
-                Text(when (s.backupFreq) { "daily" -> "Runs about once a day, while charging."; "weekly" -> "Runs about once a week, while charging."; "monthly" -> "Runs about once a month, while charging."; else -> "Only when you tap Back up now." } + if (s.backupUri.isBlank() && s.backupFreq != "off") " Choose a folder first." else "", style = T.small.copy(fontSize = 13.sp), color = C.text3)
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Wi-Fi only", style = T.body, color = C.text); Text("Skip mobile data for automatic backups", style = T.small, color = C.text3) }
-                    CabooseSwitch(s.backupWifiOnly, "Wi-Fi only") { v -> app.prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
-                }
-                Rule()
-                Stencil("Include")
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Generated images and files", style = T.body, color = C.text); Text("Chats, memory and automations always back up · ${humanSize(mediaBytes)}", style = T.small, color = C.text3) }
-                    CabooseSwitch(s.backupMedia, "Include generated images and files") { v -> app.prefs.update { it.copy(backupMedia = v) } }
-                }
-                Rule()
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Encrypt the backup", style = T.body, color = C.text); Text("Recommended. Only your passphrase or key opens it.", style = T.small, color = C.text3) }
-                    CabooseSwitch(s.backupEncrypt, "Encrypt backup") { v -> app.prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) passDialog = true }
-                }
-                if (s.backupEncrypt) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { passDialog = true }, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("Change passphrase", style = T.body, color = C.text); Text(if (s.backupPass.isEmpty()) "Not set. Backups need one." else "Set. It is kept on this phone, sealed by Android's keystore, and is never in a backup.", style = T.small, color = if (s.backupPass.isEmpty()) C.accentText else C.text3) }
-                        Text(if (s.backupPass.isEmpty()) "Set" else "Change", style = T.bold, color = C.accentText)
-                    }
-                    Text("If you lose the passphrase or key nobody can restore the backup, including us. Your Roundhouse key is never included.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
-                } else Panel(border = C.amber) { Text("Without encryption, anyone who can open this folder can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
+                // Nothing below means anything until there is a folder to write to.
+                if (s.backupUri.isBlank()) Text("Any folder on this phone, or one a cloud drive app shows. Caboose never signs in to anything.", style = T.small, color = C.text3)
+                else BackupOptions(ctx, app.prefs, s, folderName, mediaBytes, onFolder = { folder.launch(null) }, onPassphrase = { passDialog = true })
                 OutlineButton("Restore from a backup file", Modifier.fillMaxWidth()) { pickFile.launch(arrayOf("*/*")) }
             }
 
-            Section("This phone") {
-                Text("Caboose 0.1.0 · Chats, memory and files are stored on this phone only.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(bottom = 32.dp))
-            }
+            Section("About") { AboutSection(capsReport(models, caps)) }
         }
     }
 
@@ -240,30 +171,53 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
         AlertDialog(onDismissRequest = { restoreBytes = null }, containerColor = C.surface, title = {}, confirmButton = {},
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { RestorePanel(bytes, finishLabel = "Done", cancelLabel = "Cancel", onCancel = { restoreBytes = null }, onFinish = { restoreBytes = null }) } })
     }
-    if (passDialog) PassphraseDialog(onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; passDialog = false }, onClose = { passDialog = false })
-    if (confirmSignOut) AlertDialog(onDismissRequest = { confirmSignOut = false }, containerColor = C.surface, title = { Text("Sign out?", style = T.bold, color = C.text) },
-        text = { Text("The Roundhouse key is removed from this phone. Chats and memory stay.", style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Sign out", C.accentText) { app.prefs.update { it.copy(key = "", onboarded = false) }; confirmSignOut = false; onSignedOut() } },
-        dismissButton = { TextAction("Cancel", C.text2) { confirmSignOut = false } })
+    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; passDialog = false }, onClose = { passDialog = false })
 }
 
 /** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
 @Composable
-private fun PassphraseDialog(onSave: (String) -> Unit, onClose: () -> Unit) {
+private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.Prefs, s: app.caboose.data.Settings, folderName: String, mediaBytes: Long, onFolder: () -> Unit, onPassphrase: () -> Unit) {
+    ActionRow("Folder", folderName, "Change", onClick = onFolder)
+    Stencil("Automatically", modifier = Modifier.padding(top = 10.dp))
+    Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), s.backupFreq.replaceFirstChar { it.uppercase() }) { v -> prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
+    if (s.backupFreq != "off") {
+        Text("While the phone is charging.", style = T.small, color = C.text3)
+        SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
+    }
+    Stencil("What is saved", modifier = Modifier.padding(top = 10.dp))
+    SwitchRow("Generated images and files", s.backupMedia, "Chats, memory and automations are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
+    SwitchRow("Encrypt the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) onPassphrase() }
+    if (s.backupEncrypt) {
+        val set = s.backupPass.isNotEmpty()
+        ActionRow("Passphrase", if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
+    } else Panel(border = C.amber) { Text("Without encryption, anyone who can open this folder can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
+}
+
+@Composable
+private fun ActionRow(title: String, detail: String, action: String, alert: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        TitleAndDetail(title, detail, Modifier.weight(1f), alert = alert)
+        Text(action, style = T.bold, color = C.accentText)
+    }
+
+@Composable
+private fun PassphraseDialog(set: Boolean, onSave: (String) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("Passphrase") }
     var p1 by remember { mutableStateOf("") }
     var p2 by remember { mutableStateOf("") }
     val gen = remember { BackupKey.generate() }
     var copied by remember { mutableStateOf(false) }
-    val problem = BackupKey.passphraseProblem(p1)
-    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Change passphrase", style = T.bold, color = C.text) },
+    val problem = BackupKey.saveProblem(p1, p2)
+    var tried by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(if (set) "Change passphrase" else "Set a passphrase", style = T.bold, color = C.text) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segmented(listOf("Passphrase", "Generated key"), mode) { mode = it }
             if (mode == "Passphrase") {
                 Field(p1, "New passphrase", secret = true) { p1 = it }
                 Field(p2, "Type it again", secret = true) { p2 = it }
-                Text(if (p1.isNotEmpty() && problem != null) problem else if (p2.isNotEmpty() && p1 != p2) "The two do not match." else "New backups use it. Older backups still need the passphrase they were made with.", style = T.small, color = if (p1.isNotEmpty() && problem != null || p2.isNotEmpty() && p1 != p2) C.accentText else C.text3)
+                val why = problem.takeIf { tried || (p1.isNotEmpty() && BackupKey.passphraseProblem(p1) != null) || (p2.isNotEmpty() && p1 != p2) }
+                Text(why ?: if (set) "New backups use it. Older backups still need the passphrase they were made with." else "You need it to restore on another phone.", style = T.small, color = if (why != null) C.accentText else C.text3)
             } else {
                 Panel { Text(BackupKey.format(gen), style = T.monoB, color = C.text, modifier = Modifier.padding(12.dp)) }
                 OutlineButton(if (copied) "Copied" else "Copy key") {
@@ -277,7 +231,7 @@ private fun PassphraseDialog(onSave: (String) -> Unit, onClose: () -> Unit) {
             }
         } },
         confirmButton = { TextAction(if (mode == "Passphrase") "Save passphrase" else "I saved the key") {
-            if (mode == "Passphrase") { if (problem == null && p1 == p2) onSave(p1) } else if (copied) onSave(gen)
+            if (mode != "Passphrase") onSave(gen) else if (problem == null) onSave(p1) else tried = true
         } },
         dismissButton = { TextAction("Cancel", C.text2, onClose) })
 }

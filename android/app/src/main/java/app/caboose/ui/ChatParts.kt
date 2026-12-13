@@ -51,7 +51,7 @@ fun splitDocs(content: String): Pair<String, List<String>> {
     return content.substring(0, i) to names
 }
 
-/** The header chip names the route when the model is an alias, the concrete id otherwise. */
+/** The chip in Live names the route when the model is an alias, the concrete id otherwise. */
 fun routeLabel(alias: Boolean?, id: String): String = if (alias == true) "auto" else id
 
 sealed interface Loaded {
@@ -63,8 +63,8 @@ private fun displayName(ctx: Context, uri: Uri): String =
     runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
         ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 
-/** Reads a picked file. [room] is how many more attachments fit, [vision] whether the chat model can see. */
-suspend fun loadFile(ctx: Context, uri: Uri, room: Int, vision: Boolean): Loaded = withContext(Dispatchers.IO) {
+/** Reads a picked file. [room] is how many more attachments fit, [vision] whether the chat model can see. [page] names the file for each PDF page. */
+suspend fun loadFile(ctx: Context, uri: Uri, room: Int, vision: Boolean, page: () -> File): Loaded = withContext(Dispatchers.IO) {
     val name = displayName(ctx, uri)
     when (classify(ctx.contentResolver.getType(uri), name)) {
         FileKind.Image -> if (vision) Loaded.Ok(listOf(Attachment.Image(uri, name))) else Loaded.No("This model cannot read images.")
@@ -75,15 +75,14 @@ suspend fun loadFile(ctx: Context, uri: Uri, room: Int, vision: Boolean): Loaded
         }.getOrElse { Loaded.No("Could not read $name.") }
         FileKind.Pdf -> if (!vision) Loaded.No("PDFs are read as page images, and this model cannot read images.") else runCatching {
             val out = mutableListOf<Attachment>()
-            val dir = File(ctx.cacheDir, "pdf").apply { mkdirs() }
             ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd: ParcelFileDescriptor ->
                 PdfRenderer(pfd).use { r ->
-                    for (p in 0 until minOf(r.pageCount, PDF_PAGES, room)) r.openPage(p).use { page ->
-                        val s = 1400f / maxOf(page.width, page.height)
-                        val bmp = Bitmap.createBitmap((page.width * s).toInt().coerceAtLeast(1), (page.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    for (p in 0 until minOf(r.pageCount, PDF_PAGES, room)) r.openPage(p).use { sheet ->
+                        val s = 1400f / maxOf(sheet.width, sheet.height)
+                        val bmp = Bitmap.createBitmap((sheet.width * s).toInt().coerceAtLeast(1), (sheet.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(android.graphics.Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        val f = File(dir, "p_${System.nanoTime()}.jpg")
+                        sheet.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val f = page()
                         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
                         out += Attachment.Image(Uri.fromFile(f), "$name p${p + 1}")
                     }
@@ -101,15 +100,16 @@ fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {
     if (g.tool.isNotBlank() && app.caboose.agent.GateRule.canAlways(g.step.risk)) prefs.update { it.copy(toolPerm = it.toolPerm + (g.tool to "auto")) }
 }
 
-/** One line for a decided gate, e.g. "Added to calendar, once". */
-fun receiptText(label: String, decision: String): String {
+/** One line for a decided gate, e.g. "Text drafted, once". It says only what is known: the calendar and clock apps do not tell whether the event was saved or the alarm set. */
+fun receiptText(label: String, decision: String, result: String = ""): String {
+    app.caboose.surfaces.PhoneStart.waiting(result)?.let { return "Not done yet. Tap the notification to $it." }
     val what = when (label) {
-        "calendar.add" -> "Added to calendar"
-        "alarm.set" -> "Alarm set"
-        "timer.set" -> "Timer started"
+        "calendar.add" -> "Event opened in your calendar app to save"
+        "alarm.set" -> "Alarm handed to the clock app"
+        "timer.set" -> "Timer handed to the clock app"
         "message.draft" -> "Text drafted"
         "phone.open" -> "Opened link"
-        else -> "$label done"
+        else -> app.caboose.agent.ToolNames.let { if (it.known(label)) "${it.plain(label)}: done" else "$label done" }
     }
     return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> ", once" }
 }

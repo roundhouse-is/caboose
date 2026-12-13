@@ -25,5 +25,5 @@ fun CompactionMarker() {
 @Composable
 fun UsageMeter(m: Meter) {
     Text("Context ~${m.label}", style = T.small, color = if (m.over) C.accentText else C.text3,
-        modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = m.spoken + ", estimated" })
+        modifier = Modifier.clearAndSetSemantics { contentDescription = m.spoken + ", estimated" })
 }

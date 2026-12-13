@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.*
 import app.caboose.R
 
@@ -61,11 +62,13 @@ val DisplayFont = FontFamily(archivo(900, 68f))
 val Mono = FontFamily(mono(400), mono(600))
 
 object T {
-    val body = TextStyle(fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp)
-    val small = TextStyle(fontFamily = Body, fontSize = 14.sp, lineHeight = 20.sp)
+    /** The default trims the first and last line, which made two texts above each other touch and sat text high in a field. */
+    private val fullLine = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+    val body = TextStyle(fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp, lineHeightStyle = fullLine)
+    val small = TextStyle(fontFamily = Body, fontSize = 14.sp, lineHeight = 20.sp, lineHeightStyle = fullLine)
     val bold = body.copy(fontWeight = FontWeight.Bold)
     val label = TextStyle(fontFamily = Body, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, letterSpacing = 1.3.sp, lineHeight = 14.sp)
-    val mono = TextStyle(fontFamily = Mono, fontSize = 13.sp, lineHeight = 18.sp)
+    val mono = TextStyle(fontFamily = Mono, fontSize = 13.sp, lineHeight = 18.sp, lineHeightStyle = fullLine)
     val monoB = mono.copy(fontWeight = FontWeight.SemiBold)
     fun display(size: Int) = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = (size * 0.95f).sp)
 }
@@ -78,6 +81,8 @@ fun CabooseTheme(mode: String, content: @Composable () -> Unit) {
         primary = c.accent, onPrimary = c.onAccent, background = c.bg, onBackground = c.text,
         surface = c.surface, onSurface = c.text, surfaceVariant = c.surface2, onSurfaceVariant = c.text2,
         outline = c.line, secondary = c.text, error = c.accent,
+        // The message at the foot of the screen.
+        inverseSurface = c.inv, inverseOnSurface = c.onInv, inversePrimary = (if (dark) LightC else DarkC).accentText,
     )
     CompositionLocalProvider(LocalC provides c) {
         MaterialTheme(colorScheme = scheme, typography = Typography().copy(bodyLarge = T.body, bodyMedium = T.small), content = content)

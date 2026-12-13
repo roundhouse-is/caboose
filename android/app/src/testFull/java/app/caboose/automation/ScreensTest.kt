@@ -1,5 +1,6 @@
 package app.caboose.automation
 
+import app.caboose.browser.Secret
 import app.caboose.browser.PageText
 import org.junit.Assert.*
 import org.junit.Test

@@ -11,12 +11,14 @@ enum class Act(val tag: String, val consequence: String) {
     Send("SEND", "This will send a message."),
     Post("POST", "This will publish what you see on the page."),
     Submit("SUBMIT A FORM", "This sends the form values to the site."),
+    Unsure("UNCLEAR CONTROL", "Caboose cannot tell what this does."),
 }
 
-/** One element of the page the agent may act on. [secret] marks a password or code field. */
+/** One element of the page the agent may act on. [secret] marks a password or code field, [kind] says which where that is known. */
 data class El(
     val i: Int, val tag: String, val type: String = "", val text: String = "", val name: String = "",
     val href: String = "", val form: Boolean = false, val formText: String = "", val secret: Boolean = false,
+    val kind: Secret? = null,
 )
 
 object BrowserPolicy {
@@ -28,6 +30,7 @@ object BrowserPolicy {
     private val search = Regex("(?i)\\b(search|find|go|look ?up|filter)\\b")
 
     /**
+     * The word list: the last fallback of [ControlJudge], when no model answers.
      * Null when a click only reads or navigates. The text a page puts on a control is untrusted, so the
      * rules lean towards asking: a button inside a form always counts as a submit unless it is a search.
      */

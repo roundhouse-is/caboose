@@ -1,5 +1,6 @@
 package app.caboose.surfaces
 
+import app.caboose.agent.Answer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,21 +12,28 @@ class ApprovalBookTest {
         val b = ApprovalBook()
         val (id, d) = b.open()
         assertTrue(b.resolve(id, true))
-        assertTrue(b.await(id, d, 1_000))
+        assertEquals(Answer.Yes, b.await(id, d, 1_000))
     }
 
     @Test fun notNowSkipsIt() = runBlocking {
         val b = ApprovalBook()
         val (id, d) = b.open()
         b.resolve(id, false)
-        assertFalse(b.await(id, d, 1_000))
+        assertEquals(Answer.No, b.await(id, d, 1_000))
     }
 
-    @Test fun silenceIsNo() = runBlocking {
+    @Test fun silenceIsNeitherYesNorNo() = runBlocking {
         val b = ApprovalBook()
         val (id, d) = b.open()
-        assertFalse(b.await(id, d, 20))
+        assertEquals(Answer.Late, b.await(id, d, 20))
         assertFalse("a late tap finds nothing waiting", b.resolve(id, true))
+    }
+
+    @Test fun onlyARefusalIsCalledOne() {
+        assertEquals("You said no.", Answer.No.line)
+        listOf(Answer.Late, Answer.Unseen, Answer.CannotAsk).forEach {
+            assertFalse(it.line.contains("You said")); assertFalse(it.told.contains("declined")); assertTrue(it.told.contains("did not refuse"))
+        }
     }
 
     @Test fun eachRequestHasItsOwnId() {

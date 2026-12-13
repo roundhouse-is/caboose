@@ -8,6 +8,8 @@ object AnswerTag {
     fun think(model: String) = "think:$model"
     fun thought(ref: String?): String? = ref?.takeIf { it.startsWith("think:") }?.removePrefix("think:")?.ifBlank { null }
     fun model(ref: String?): String? = thought(ref) ?: ref?.takeIf { it.startsWith("by:") }?.removePrefix("by:")?.ifBlank { null }
+    /** Said under an answer: the model the server named, and what it was asked for when that is another name. */
+    fun line(ref: String?, served: String) = model(ref).let { if (it == null || it == served) served else "$served, asked for $it" }
 }
 
 /** Think harder: one step up from the model that gave the last answer. */

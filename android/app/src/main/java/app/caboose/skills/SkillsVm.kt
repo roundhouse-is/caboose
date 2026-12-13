@@ -250,7 +250,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
             val p = SkillImprove.ask(s, Router.pick(Action.Background, s, ""), f, repo.uses(id, 5), ask)
             if (p == null) say("No change suggested.") else { repo.propose(id, f.row.head, p, now()); go(SkillScreen.Diff(id)) }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { say("No connection.") }
+        } catch (e: Exception) { say("No suggestion. " + (e.message ?: "No reason given.")) }
         finally { busy.value = "" }
     }
 

@@ -104,10 +104,7 @@ private fun StateGroup(st: CallsState, granted: Boolean, dialer: String?, edit: 
             Text(label.word, style = T.monoB, color = C.text)
             Text(CallsCopy.state(label, st.watched, clock(st.pausedUntil)), style = T.small, color = C.text2, modifier = Modifier.weight(1f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Follow up missed calls", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-            CabooseSwitch(st.on, "Follow up missed calls") { v -> edit { it.copy(on = v) }; if (!v) FollowUps.clear(ctx) }
-        }
+        SwitchRow("Follow up missed calls", st.on) { v -> edit { it.copy(on = v) }; if (!v) FollowUps.clear(ctx) }
         if (!granted) {
             OutlineButton("Open system settings", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             Text("Android calls this notification access. If the switch is grey, open App info for Caboose, tap the three dots, then Allow restricted settings.", style = T.small, color = C.text3)

@@ -2,22 +2,22 @@ package app.caboose.work
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.*
-import app.caboose.MainActivity
 import app.caboose.R
+import app.caboose.agent.Catalog
 import app.caboose.agent.ResearchRun
 import app.caboose.agent.Research
 import app.caboose.agent.ResearchJob
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.Prefs
+import app.caboose.surfaces.Links
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -38,32 +38,42 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         val conv = inputData.getString(CONV).orEmpty()
         var m = message(msgId) ?: return Result.failure()
         var job = ResearchJob.decode(m.content) ?: return Result.failure()
-        val note = msgId.toInt() and 0x7fffff
+        val note = noteOf(msgId)
         val start = System.currentTimeMillis()
-        job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = start, endedAt = 0, reason = "")
-        write(m, job); ensureChannel(app); running(app, note, job, id)
+        suspend fun end(title: String, text: String): Result {
+            write(m, job); NotificationManagerCompat.from(app).cancel(note); finished(app, note, title, text, conv)
+            return if (job.status == ResearchRun.DONE) Result.success() else Result.failure()
+        }
+        fun failed(why: String) { job = job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why.take(120)) }
+        /** Null when the gateway answers. Otherwise the job waits for another try, or ends when there were enough. */
+        suspend fun unreachable(): Result? = when (Reach.start(Reach.gateway(Prefs.get(app).value), runAttemptCount, waited = false)) {
+            Reach.Start.GO -> null
+            Reach.Start.LATER -> { job = ResearchJob.waiting(job); write(m, job); NotificationManagerCompat.from(app).cancel(note); Result.retry() }
+            Reach.Start.GIVE_UP -> { failed("Cannot reach the gateway."); end("Research stopped", job.reason) }
+        }
+        ensureChannel(app)
         try {
+            job = ResearchJob.waiting(job); write(m, job)
+            unreachable()?.let { return it }
+            job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = start); write(m, job); running(app, note, job, id, conv)
+            Catalog.load(Prefs.get(app).value)
             val report = Research.run(app, conv, ResearchJob.asked(job), inputData.getString(MODEL).orEmpty(), job.subs.ifEmpty { null }) { line ->
                 job = job.copy(status = ResearchJob.statusOf(line), stage = line)
-                write(m, job); running(app, note, job, id)
+                write(m, job); running(app, note, job, id, conv)
             }
-            job = job.copy(status = ResearchRun.DONE, stage = "", endedAt = System.currentTimeMillis(), found = report.sources.size, gaps = report.partial)
-            write(m, job)
-            NotificationManagerCompat.from(app).cancel(note)
-            finished(app, note, ResearchJob.doneTitle(job), ResearchJob.doneText(job))
-            return Result.success()
+            // Nothing could be read because the connection went: that is not an answer about the sources.
+            if (report.sources.isEmpty()) unreachable()?.let { return it }
+            job = ResearchJob.ended(job, report.sources.size, report.partial, System.currentTimeMillis())
+            return if (job.status == ResearchRun.DONE) end(ResearchJob.doneTitle(job), ResearchJob.doneText(job)) else end("No report", job.reason)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                write(m, job.copy(status = ResearchRun.STOPPED, stage = "", endedAt = System.currentTimeMillis()))
+                val cancelled = WorkManager.getInstance(app).getWorkInfoByIdFlow(id).first()?.state.let { it == null || it == WorkInfo.State.CANCELLED }
+                write(m, ResearchJob.interrupted(job, cancelled, System.currentTimeMillis()))
                 NotificationManagerCompat.from(app).cancel(note)
             }
             throw e
         } catch (e: Exception) {
-            val why = (e.message ?: "Something went wrong.").take(120)
-            write(m, job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why))
-            NotificationManagerCompat.from(app).cancel(note)
-            finished(app, note, "Research stopped", why)
-            return Result.failure()
+            failed(e.message ?: "Something went wrong."); return end("Research stopped", job.reason)
         }
     }
 
@@ -76,33 +86,37 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         fun enqueue(ctx: Context, conv: String, messageId: Long, model: String) {
             val req = OneTimeWorkRequestBuilder<ResearchWorker>()
                 .setInputData(workDataOf(MSG to messageId, CONV to conv, MODEL to model))
-                .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build()
+                .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+                .setBackoffCriteria(BackoffPolicy.LINEAR, Reach.BACKOFF_S, java.util.concurrent.TimeUnit.SECONDS).build()
             WorkManager.getInstance(ctx).enqueueUniqueWork(ResearchJob.workName(messageId), ExistingWorkPolicy.KEEP, req)
         }
 
-        fun cancel(ctx: Context, messageId: Long) { WorkManager.getInstance(ctx).cancelUniqueWork(ResearchJob.workName(messageId)) }
+        fun cancel(ctx: Context, messageId: Long) {
+            WorkManager.getInstance(ctx).cancelUniqueWork(ResearchJob.workName(messageId))
+            noteOf(messageId).let { NotificationManagerCompat.from(ctx).run { cancel(it); cancel(it + 1) } }
+        }
+
+        private fun noteOf(messageId: Long) = messageId.toInt() and 0x7fffff
 
         private fun ensureChannel(ctx: Context) {
             ctx.getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel(CHANNEL, "Research", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Progress and results of research jobs" })
         }
 
-        private fun open(ctx: Context, id: Int) = PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         /** Ongoing and quiet. The text names the stage and never any report content. */
-        private fun running(ctx: Context, id: Int, j: ResearchRun, work: java.util.UUID) {
+        private fun running(ctx: Context, id: Int, j: ResearchRun, work: java.util.UUID, conv: String) {
             if (!Notif.canPost(ctx)) return
             val cancel = WorkManager.getInstance(ctx).createCancelPendingIntent(work)
             val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Researching")
-                .setContentText(j.stage.ifBlank { "Working" }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(ctx, id))
+                .setContentText(j.stage.ifBlank { "Working" }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.chat(ctx, id, conv))
                 .addAction(0, "Cancel", cancel)
             try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { /* permission refused */ }
         }
 
-        private fun finished(ctx: Context, id: Int, title: String, text: String) {
+        private fun finished(ctx: Context, id: Int, title: String, text: String, conv: String) {
             if (!Notif.canPost(ctx)) return
             val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text)
-                .setContentIntent(open(ctx, id)).setAutoCancel(true)
+                .setContentIntent(Links.chat(ctx, id, conv)).setAutoCancel(true)
             try { NotificationManagerCompat.from(ctx).notify(id + 1, b.build()) } catch (_: SecurityException) { /* permission refused */ }
         }
     }
