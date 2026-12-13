@@ -13,6 +13,7 @@ The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboos
 | Build | Sent | Made from | What Apple said |
 |---|---|---|---|
 | 0.1.0 (1) | 13 December 2026 | `32e95de0` | No errors and no warnings. Ready for testing |
+| 0.1.0 (2) | 13 December 2026 | `a0791220` | No errors and no warnings. Ready for testing |
 
 ## Once, at Apple
 
@@ -131,7 +132,7 @@ Apple wants a sign-in for an app that needs one, and it must not expire during t
 |---|---|
 | **See an example**, a chat with fixed words and an approval to try. The pages that say what a service costs and what leaves the iPhone | Every question, pictures, documents, Live, and all that Caboose does on the iPhone |
 
-The steps were walked on a simulator. The field holds 4000 bytes [8]:
+The steps were walked on a simulator with build 2. Not tried there are Live, which needs a microphone, and a timer that really starts, because the simulator of iOS 27.2 refuses alarms. The suggestion about the news searches the web. The field holds 4000 bytes [8]:
 
 > Caboose is a chat app for an AI server that the user chooses. There is no account with us and we run no server. Nothing is sold in the app.
 >
@@ -160,7 +161,7 @@ The steps were walked on a simulator. The field holds 4000 bytes [8]:
 >
 > "Report this answer", under More at each answer, shows a report that the user can send to us by mail.
 
-An answer can say that it wrote a document when the model never called the tool for it. Then there is no card. It happened once in three tries through OpenRouter, although the instructions forbid it. Asking again helps.
+An answer can say that it wrote a document when the model never called the tool for it. Then there is no card. It happened once in four tries through OpenRouter, although the instructions forbid it. Asking again helps.
 
 Apple also asks for a contact: name, mail and a phone number that begins with + and the country code [8].
 
