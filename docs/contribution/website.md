@@ -70,7 +70,7 @@ Look at 360, 400, 700 and 1280 px, light and dark, and at 360 px with a text siz
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
 - Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the page.
 - Mail names only the app password, and Google Drive backup is named with its limit. Google sign-in works for a test list of accounts.
-- The iPhone app is not on the page while nobody can download it.
+- While nobody can download the iPhone app, the page only says that it is being built. It gives no date, shows no iPhone screen and names none of its features.
 
 ## Fonts
 
