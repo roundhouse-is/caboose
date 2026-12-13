@@ -10,7 +10,7 @@ object SkillTest {
 
     data class Prompt(val sys: String, val tokens: Int)
 
-    /** The steps are cut to the window of [b] exactly as a load would cut them, so a small model is tested with what it would see. */
+    /** The steps are cut to the window of [b] exactly as a load would cut them, so a model with little room is tested with what it would see. */
     fun prompt(c: SkillContent, v: Int, source: String, needs: String, b: Budget, instructions: String, date: String): Prompt {
         val (text, tokens) = SkillText.envelope(c.name, v, null, source, c.body, needs, c.files.map { it.path }, SkillBudget.forCtx(b.ctx))
         return Prompt(buildString {

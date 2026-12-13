@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.agent.CardText
 import app.caboose.audio.Speakable
 import app.caboose.audio.SpeechMaker
 import kotlinx.coroutines.*
@@ -36,9 +37,13 @@ internal class LiveVoice<T>(
     fun add(text: String) { pending.append(text); if (!patient) flush(false) }
 
     private fun flush(done: Boolean) {
-        while (true) {
-            val cut = breath(pending, done)
+        val (text, free) = CardText.sayable(pending.toString(), done)
+        if (text.length != pending.length) { pending.setLength(0); pending.append(text) }
+        var left = free
+        while (left > 0) {
+            val cut = minOf(left, breath(pending.substring(0, left), done))
             if (cut <= 0) break
+            left -= cut
             line.todo.trySend(pending.substring(0, cut).trim()); pending.delete(0, cut)
         }
     }

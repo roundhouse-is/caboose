@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.documentfile.provider.DocumentFile
+import app.caboose.documents.DocKeep
+import app.caboose.documents.DocPictures
+import app.caboose.surfaces.RunTools
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
@@ -14,8 +17,8 @@ import java.util.*
 enum class RestoreStage(val label: String) { Unlock("Unlock backup"), Chats("Chats"), Memories("Memories"), Automations("Timetable and settings") }
 
 /** What a restore brought back and what a backup never carries. Shown on the "Welcome back" card. */
-data class RestoreReport(val chats: Int, val memories: Int, val automations: Int, val files: Int, val notRestored: List<String>) {
-    fun counts() = countsLine(chats, memories, automations)
+data class RestoreReport(val chats: Int, val memories: Int, val automations: Int, val files: Int, val notRestored: List<String>, val documents: Int = 0) {
+    fun counts() = countsLine(chats, memories, automations, documents)
 }
 
 /**
@@ -68,7 +71,9 @@ object Backup {
             val db = AppDb.get(ctx).dao()
             val lib = app.caboose.skills.SkillRuntime.repo(ctx).snapshot()
             val chats = db.allConversations()
-            val (messages, named) = carried(chats, db.allMessages(), db.filesOnce())
+            val (messages, files) = carried(chats, db.allMessages(), db.filesOnce())
+            val (documents, texts) = AppDb.get(ctx).documents().let { DocKeep.belonging(chats, it.allOnce(), it.allVersions()) }
+            val named = files + texts.flatMap { DocPictures.used(it.text) }
             val doc = BackupDoc(
                 createdAt = System.currentTimeMillis(),
                 conversations = chats, messages = messages, memories = db.memoriesOnce(),
@@ -83,7 +88,8 @@ object Backup {
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
                 memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
                 runs = AppDb.get(ctx).runs().allOnce(),
-                runTools = db.automationsOnce().mapNotNull { a -> app.caboose.surfaces.RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(),
+                runTools = db.automationsOnce().mapNotNull { a -> RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(), runToolsForHelpers = true,
+                documents = documents, documentVersions = texts,
             )
             val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.inputStream() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
@@ -111,6 +117,9 @@ object Backup {
         d.conversations.forEach { dao.upsert(it) }
         // A backup of an earlier version may hold more than is kept now.
         dao.insertAll(d.messages.map(SavedSteps::tidy))
+        val papers = AppDb.get(ctx).documents(); val (documents, texts) = DocKeep.belonging(d.conversations, d.documents, d.documentVersions)
+        // Those of the chats that are replaced go also when the file is from before there were documents.
+        papers.clear(); documents.forEach { papers.insert(it) }; texts.forEach { papers.insert(it) }
         val dir = mediaDir(ctx).apply { mkdirs() }
         opened.media.forEach { n -> File(staged, n).let { f -> if (!f.renameTo(File(dir, n))) f.copyTo(File(dir, n), overwrite = true) } }
         staged.deleteRecursively()
@@ -121,7 +130,7 @@ object Backup {
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
-        d.automations.forEach { dao.insert(it); app.caboose.surfaces.RunTools.get(ctx).set(it.id, it.prompt, d.runTools[it.id]) }
+        d.automations.forEach { dao.insert(it); RunTools.get(ctx).set(it.id, it.prompt, d.runTools[it.id]?.let { t -> if (d.runToolsForHelpers) t else RunTools.before(t) }) }
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
@@ -132,7 +141,7 @@ object Backup {
         val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
-                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() }?.label.orEmpty() }))
+                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() }?.label.orEmpty() }), documents.size)
     }
 
     /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
@@ -148,7 +157,10 @@ object Backup {
     data class Saved(val name: String, val size: Long, val counts: String)
 
     /** Notes the last backup. [to]: blank for the folder, or the name of the place. [at]: the time of what is in it, which a slow upload can be far behind. */
-    fun saved(ctx: Context, b: Saved, to: String, at: Long = System.currentTimeMillis()) = Prefs.get(ctx).update { it.copy(lastBackup = at, lastBackupSize = b.size, lastBackupCounts = b.counts, lastBackupTo = to) }
+    fun saved(ctx: Context, b: Saved, to: String, at: Long = System.currentTimeMillis()) = Prefs.get(ctx).update { it.copy(lastBackup = at, lastBackupSize = b.size, lastBackupCounts = b.counts, lastBackupTo = to, backupFailedAt = 0, backupFault = "") }
+
+    /** An automatic backup failed for good. The day of the first one stays until a backup works. */
+    fun failed(ctx: Context, why: String) = Prefs.get(ctx).update { it.copy(backupFailedAt = if (it.backupFailedAt > 0) it.backupFailedAt else System.currentTimeMillis(), backupFault = why) }
 
     fun name(at: Long) = "caboose-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(at)) + ".cbk"
 
@@ -158,8 +170,12 @@ object Backup {
         val name = name(System.currentTimeMillis())
         val f = dir.createFile("application/octet-stream", name) ?: throw BackupFault("Could not create the backup file.")
         ctx.contentResolver.openOutputStream(f.uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-        dir.listFiles().filter { it.name?.startsWith("caboose-") == true && it.name?.endsWith(".cbk") == true }
-            .sortedByDescending { it.name }.drop(KEEP).forEach { it.delete() }
+        val memo = ctx.getSharedPreferences("backup_folder", Context.MODE_PRIVATE)
+        val mine = memo.getStringSet("mine", null).orEmpty() + (f.name ?: name)
+        val there = dir.listFiles().filter { it.name != null }
+        val old = BackupPlan.old(there.map { it.name!! }, mine, KEEP).toSet()
+        there.filter { it.name in old }.forEach { it.delete() }
+        memo.edit().putStringSet("mine", mine - old).apply()
         return name
     }
 

@@ -13,6 +13,9 @@ object ToolLevels {
     /** A tool the user has not decided on asks. Auto is always the user's choice, never a default. */
     fun defaultPerm(serverPerm: String) = if (serverPerm == "off") "off" else "ask"
 
+    /** What a tool may do by itself. A picture that can cost money asks until it is always allowed. */
+    fun of(s: Settings, t: ToolDef): String = s.toolPerm[t.name] ?: if (t.name == Wish.Picture.tool && t.defaultPerm == "auto" && PictureCost.by(s) != null) "ask" else t.defaultPerm
+
     fun level(s: Settings, name: String, serverPerm: String = "ask"): String =
         if (s.toolOn[name] == false) "off" else s.toolPerm[name] ?: defaultPerm(serverPerm)
 
@@ -23,9 +26,10 @@ object ToolLevels {
 
     fun setAll(s: Settings, names: List<String>, level: String): Settings = names.fold(s) { acc, n -> set(acc, n, level) }
 
-    /** The level all of [names] share, or null when they differ or there are none. */
+    /** The level all of [names] share, or null when they differ or there are none. A server that is off offers nothing, whatever its tools are set to. */
     fun uniform(s: Settings, names: List<String>, serverPerm: String = "ask"): String? =
-        names.map { level(s, it, serverPerm) }.distinct().singleOrNull()
+        if (serverPerm == "off") "off" else one(names.map { level(s, it, serverPerm) })
+    fun one(levels: List<String>): String? = levels.distinct().singleOrNull()
 
     fun next(level: String) = levels[(levels.indexOf(level) + 1) % levels.size]
 }

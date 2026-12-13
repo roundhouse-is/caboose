@@ -67,9 +67,6 @@ class SkillSuggest(private val repo: SkillRepo, private val store: SuggestStore,
 
 /** The improvement request, shared by the Improve button and the check after use. */
 object SkillImprove {
-    /** The model for an unattended request, or null. Only a small model or a local one: without either, the pick falls back to the chat's model, which may be a costly one. */
-    fun autoPick(s: Settings): Pick? = Router.pick(Action.Background, s, "").takeIf { Catalog.small("").isNotEmpty() || Catalog.find(it.model)?.local == true }
-
     /** Null when the model suggests nothing usable or nothing new. */
     suspend fun ask(s: Settings, pick: Pick, f: SkillFull, uses: List<SkillUseRow>, want: String): Proposal? =
         usable(f.content, SkillDigest.parse(Rh(s).ask(pick.model, SkillDigest.SYSTEM, SkillDigest.request(SkillDigest.build(f.content, uses), want), "skill-improve", pick.intent, 2_000, Tally(20_000))))

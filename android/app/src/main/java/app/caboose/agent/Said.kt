@@ -5,6 +5,8 @@ package app.caboose.agent
  * stand in one answer. So a paragraph break goes between them. Only what is shown and stored has it: [KeptRound.text] stays as it came.
  */
 class Said {
+    /** All words so far, as they are shown. */
+    val text = StringBuilder()
     /** Whether there are words yet. */
     var any = false; private set
     /** Line ends that the words so far end with. */
@@ -26,9 +28,10 @@ class Said {
         if (t.isNotBlank()) { any = true; begun = true; ends = 0 }
         ends += t.takeLastWhile { it.isWhitespace() }.count { it == '\n' }
         out += t.length
+        text.append(t)
         return t
     }
 
     /** The words of this round were thinking. Returns how many characters to take back. */
-    fun unsay(): Int = out.also { any = anyBefore; ends = endsBefore; out = 0; begun = false }
+    fun unsay(): Int = out.also { text.setLength(text.length - out); any = anyBefore; ends = endsBefore; out = 0; begun = false }
 }

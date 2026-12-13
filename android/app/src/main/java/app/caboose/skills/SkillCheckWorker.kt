@@ -2,8 +2,10 @@ package app.caboose.skills
 
 import android.content.Context
 import androidx.work.*
+import app.caboose.agent.Action
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
+import app.caboose.agent.Router
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import java.util.concurrent.TimeUnit
@@ -20,8 +22,8 @@ class SkillCheckWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         if (due.isEmpty()) return Result.success()
         if (!app.caboose.work.Reach.gateway(s)) return if (runAttemptCount < app.caboose.work.Reach.TRIES) Result.retry() else Result.success()
         Catalog.load(s)
-        val pick = SkillImprove.autoPick(s)
-        if (pick == null || !Caps.of(Catalog.models, s).skills) return Result.success()
+        if (!Caps.of(Catalog.models, s).skills) return Result.success()
+        val pick = Router.pick(Action.Background, s)
         job.improve(due) { f, uses -> SkillImprove.ask(s, pick, f, uses, "") }
         return Result.success()
     }

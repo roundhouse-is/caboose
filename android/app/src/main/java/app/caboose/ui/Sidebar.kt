@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
+    val documents = remember { AppDb.get(ctx).documents() }
     val scope = rememberCoroutineScope()
     val convs by remember { dao.conversations() }.collectAsStateWithLifecycle(emptyList())
     val snack = remember { SnackbarHostState() }
@@ -50,7 +51,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
         if (open) onNewChat()
         snack.currentSnackbarData?.dismiss()
         var undo = false
-        try { undo = snack.showSnackbar("Deleted: " + app.caboose.agent.shorten(c.title, 40), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
+        try { undo = snack.showSnackbar(DocWords.deleted(c.title, documents.count(c.id)), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
         finally { if (undo) { going = going - c.id; if (open) onOpen(c.id) } else onDelete(c.id) }
     }
     // At a large font the words need the room more than the hints do.

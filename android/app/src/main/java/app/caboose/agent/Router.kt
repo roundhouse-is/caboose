@@ -6,8 +6,8 @@ import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
 
-/** Harder is one more answer from a model that was asked for by name, the next step up or any other: it never pins a model, compacts the chat or shares its session. */
-enum class Action { Main, Harder, Vision, Live, Background, Scheduled }
+/** Second is one more answer from a model that was asked for by name: it never pins a model, compacts the chat or shares its session. */
+enum class Action { Main, Second, Vision, Live, Background, Scheduled }
 enum class Tri { Yes, No, Unknown }
 
 data class Pick(val model: String, val reason: String, val intent: String = "interactive")
@@ -42,11 +42,11 @@ object Learned {
 }
 
 /**
- * Chooses a model per action from what the gateway says each model can do. Rules only, no model call.
- * The main turn always runs on the chat model in Settings. Only a feature may ask for another one.
+ * Chooses a model per action from what the person set and what the server states. Rules only, no model call. A name, a size, a price or a
+ * window never says how good or how quick a model is. Turns run on the chat model in Settings, and only a feature may ask for another one.
  */
 object Router {
-    /** Roundhouse's agent and coding pools. Harnesses send tools to these, so tools are assumed until a request says otherwise. */
+    /** What the aliases of a Roundhouse are for. Looked at only for an alias whose entry does not say whether it takes tools, and a request that showed it counts first. */
     private val agentPools = setOf("auto", "chat", "fast", "haiku", "sonnet", "opus", "coder", "long", "1m", "research", "task", "background", "bonsai", "inkling", "ainow")
     internal val noTools = setOf("embed", "extract", "vision", "ocr", "savant")
 
@@ -76,9 +76,6 @@ object Router {
         return list?.photos(id) ?: Tri.Unknown
     }
 
-    private fun has(id: String) = Catalog.models.any { it.id == id && it.modality == "text" }
-    private fun slow(id: String) = Regex("opus|research|long|1m|pro|reason").containsMatchIn(id)
-
     /** A chat as it is when [model] answers its next turn. Another model starts with a cold prefill, so it gets its own session. */
     fun follow(c: Conversation, model: String) = if (c.model == model) c else c.copy(model = model, epoch = if (c.model.isBlank()) c.epoch else c.epoch + 1)
 
@@ -90,16 +87,14 @@ object Router {
         val main = asked.ifBlank { s.chatModel }
         return when (a) {
             Action.Main -> Pick(main, "your chat model")
-            Action.Harder -> Pick(main, "one step up")
+            Action.Second -> Pick(main, "a second opinion")
             Action.Vision ->
                 if (vision(main) != Tri.No) Pick(main, "can read images")
-                else if (has("vision")) Pick("vision", "because $main cannot read images")
+                else if (Catalog.role("vision") != null) Pick("vision", "because $main cannot read images")
                 else Pick(main, "no vision model available")
-            Action.Live ->
-                if (slow(main) && has("fast")) Pick("fast", "voice needs quick answers")
-                else Pick(main, "your chat model")
-            Action.Background -> Pick(Catalog.small(main), "small model for housekeeping", "background")
-            Action.Scheduled -> if (has("background")) Pick("background", "unattended run", "batch") else Pick(main, "unattended run", "batch")
+            Action.Live -> Pick(main, "your chat model")
+            Action.Background -> Pick(Catalog.helper() ?: main, "a short job on the side", "background")
+            Action.Scheduled -> Pick(Catalog.role("background") ?: main, "unattended run", "batch")
         }
     }
 }

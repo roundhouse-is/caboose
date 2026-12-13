@@ -29,11 +29,16 @@ object SendQueue {
 
     data class Banner(val text: String, val open: String? = null)
 
-    /** The line above the composer, or null. [open] names another chat that holds waiting messages. [server] is set when one of several does not answer. */
-    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?, server: String = ""): Banner? {
+    /**
+     * The line above the composer, or null. [open] names another chat that holds waiting messages. [server] is set when one of several does not answer, [home] when it is
+     * somebody's own computer, and [by] names who answers in its place. A message
+     * that waits for it says so itself, and the line stays short: with large text on a small phone it would cover the chat.
+     */
+    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = ""): Banner? {
         val other = all.firstOrNull { it.conversationId != chat }?.conversationId
         val away = all.count { it.conversationId != chat }
         return when {
+            offline && home -> Banner(if (by.isBlank()) "Your computer is not answering." else "$by answers while your computer is away.", other)
             offline -> Banner((if (server.isBlank()) "OFFLINE" else "$server is not answering.") + if (all.isEmpty()) "" else (if (server.isBlank()) "." else "") + " ${all.size} queued.", other)
             away > 0 -> Banner("$away queued in another chat.", other)
             else -> null

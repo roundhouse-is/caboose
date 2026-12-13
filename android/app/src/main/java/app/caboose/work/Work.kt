@@ -136,13 +136,14 @@ object Scheduler {
 
     fun rescheduleAll(ctx: Context) = kotlinx.coroutines.runBlocking { reschedule(ctx) }
 
-    fun scheduleBackup(ctx: Context) {
+    /** [soon]: the place or the key is new, so the next one does not wait for the day the last one was planned for. */
+    fun scheduleBackup(ctx: Context, soon: Boolean = false) {
         val s = Prefs.get(ctx).value
         val wm = WorkManager.getInstance(ctx)
-        if (s.backupFreq == "off" || !s.backupPlace) { wm.cancelUniqueWork("backup"); return }
-        val days = backupPeriodDays(s.backupFreq)
+        if (!BackupPlan.runs(s)) { wm.cancelUniqueWork("backup"); return }
+        val days = backupPeriodDays(BackupPlan.every(s))
         val c = Constraints(requiredNetworkType = if (s.backupWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED, requiresCharging = true)
-        wm.enqueueUniquePeriodicWork("backup", ExistingPeriodicWorkPolicy.UPDATE,
+        wm.enqueueUniquePeriodicWork("backup", if (soon) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<BackupWorker>(days, TimeUnit.DAYS).setConstraints(c).build())
     }
 }
@@ -172,6 +173,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var status = "ok"
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
+        val made = mutableListOf<app.caboose.documents.DocCard>()
         try {
             val s = Prefs.get(ctx).value
             if (!s.of(ModelJob.Chat).ready) throw app.caboose.net.RhException("No server is set up. Open Settings, then Models.")
@@ -184,13 +186,15 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     is AgentEvent.Text -> out.append(ev.delta)
                     is AgentEvent.Unsay -> ev.from(out)
                     is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
-                    is AgentEvent.Gate -> Gates.outside(ev) { Approvals.ask(ctx, a.name, ev.summary) }
+                    is AgentEvent.Gate -> Gates.outside(ev) { Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
                     is AgentEvent.Steps -> steps = ev.steps
+                    is AgentEvent.Doc -> made += ev.card
                     else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }
                 }
             }
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis()))
+            made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
         } catch (e: CancellationException) {
             throw e
@@ -223,8 +227,8 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (runAttemptCount < 2) Result.retry()
-            else { Notif.post(ctx, 9001, "Backup did not run", e.told("Something went wrong. Open Settings, Backup, to try again.")); Result.failure() }
+            // A fault that says what to do does not pass by itself.
+            if (runAttemptCount < 2 && e !is BackupFault) Result.retry() else failed(e)
         }
     }
 
@@ -239,6 +243,12 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
         val passing = (e as? app.caboose.drive.DriveException)?.fault?.passing == true
         if (byHand) Result.failure()
         else if (passing && runAttemptCount < 8) Result.retry()
-        else { Notif.post(ctx, 9001, "Backup did not run", e.told("Something went wrong. Open Settings, Backup, to try again.")); Result.failure() }
+        else failed(e)
+    }
+
+    private fun failed(e: Exception): Result {
+        val why = e.told("Something went wrong. Open Settings, Backup, to try again.")
+        Backup.failed(ctx, why); Notif.post(ctx, 9001, "Backup did not run", why)
+        return Result.failure()
     }
 }

@@ -105,20 +105,6 @@ class HomeProgramTest {
     }
     @Test fun aServerThatDoesNotSayWhatIsLoadedIsLeftAlone() { val h = Home(lemonade); before(h, "Qwen3.5-4B-GGUF") { h.pages.remove("/v1/health") }; assertTrue(h.asked.none { it.startsWith("POST") }) }
 
-    /** Ollama cuts the start off without a word, so it is asked first, and only when the text may be too long. */
-    @Test fun aChatThatMayNotFitInOllamaIsAskedAboutFirst() {
-        fun messages(n: Int) = buildJsonArray { addJsonObject { put("role", "user"); putJsonArray("content") { addJsonObject { put("type", "text"); put("text", "word ".repeat(n)) } } }
-            addJsonObject { put("role", "assistant"); put("content", JsonNull); putJsonArray("tool_calls") { addJsonObject { put("id", "a") } } } }
-        fun ask(h: Home, model: String, n: Int) = on(h) { sv -> Catalog.put("first", (Rh(sv).look() as Checked.Listed).list.running(mapOf(model to 4_096)).copy(url = sv.url)); h.asked.clear(); runCatching { HomeStart.fits(sv, Rh(sv), model, messages(n), null) }.exceptionOrNull() }
-        val refuses = Json.parseToJsonElement(file("ollama/error-too-long-asked.json")).jsonObject.getValue("body").toString()
-        fun home() = Home(ollama).also { it.onLoad = { MockResponse().setResponseCode(400).setBody(refuses) } }
-        val h = home(); val e = ask(h, "qwen3:0.6b", 6_000) as RhException; assertEquals(Overflow(4_096), Overflow.parse(e.code, e.message)); assertEquals(listOf("POST /api/chat"), h.asked)
-        home().let { assertNull(ask(it, "qwen3:0.6b", 500)); assertTrue("short enough", it.asked.isEmpty()) }
-        home().let { assertNull(ask(it, "qwen3.5:4b", 6_000)); assertTrue("one that reads photos refuses by itself", it.asked.isEmpty()) }
-        val old = Home(ollama).also { it.onLoad = { MockResponse().setResponseCode(404) } }; assertNull("no answer is no refusal", ask(old, "qwen3:0.6b", 6_000))
-        val (path, body) = HomeReader.fits("m", messages(1), null); assertEquals("/api/chat", path); assertEquals(JsonPrimitive(false), body["truncate"]); assertTrue(body.getValue("messages").jsonArray.all { it.jsonObject["content"] is JsonPrimitive })
-    }
-
     // ---- recorded answers ----
     private fun stream(name: String) = MockWebServer().use { s -> val got = mutableListOf<ChatEvent>(); s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(file(name)))
         runBlocking { Rh(one(url = s.url("/").toString())).chat("m", JsonArray(emptyList()), null, "s") { got += it } }; got }

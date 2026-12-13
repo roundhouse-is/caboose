@@ -54,28 +54,34 @@ object HomeReader {
     /** The page that says what is loaded now. LM Studio has it in its list. */
     fun status(p: HomeProgram) = when (p) { HomeProgram.Lemonade -> "/v1/health"; HomeProgram.Ollama -> "/api/ps"; HomeProgram.LmStudio -> "/api/v1/models" }
 
-    /** The request that loads [model] and does as good as nothing else, as a path and a body. */
-    fun load(p: HomeProgram, model: String): Pair<String, JsonObject> = when (p) {
+    /** The request that loads [model] and does as good as nothing else, as a path and a body. Only Ollama is ever given a window, [ctx]. */
+    fun load(p: HomeProgram, model: String, ctx: Int = 0): Pair<String, JsonObject> = when (p) {
         HomeProgram.Lemonade -> "/v1/load" to buildJsonObject { put("model_name", model) }
-        HomeProgram.Ollama -> "/api/generate" to buildJsonObject { put("model", model); put("stream", false) }
+        HomeProgram.Ollama -> "/api/generate" to buildJsonObject { put("model", model); put("stream", false); if (ctx > 0) putJsonObject("options") { put("num_ctx", ctx) } }
         // What its own load request starts stays in memory for good, beside the next one. What a question starts leaves after an hour.
         HomeProgram.LmStudio -> "/v1/completions" to buildJsonObject { put("model", model); put("prompt", "Hi"); put("max_tokens", 1) }
     }
 
-    /** The question whether Ollama has room for [messages], as a path and a body. It answers with one token, and refuses at once when there is none. */
-    fun fits(model: String, messages: JsonArray, tools: JsonArray?): Pair<String, JsonObject> = "/api/chat" to buildJsonObject {
-        put("model", model); put("stream", false); put("truncate", false); putJsonObject("options") { put("num_predict", 1) }
-        putJsonArray("messages") {
-            // It wants text where the other path takes parts, and the arguments of a call in another shape.
-            messages.mapNotNull { it as? JsonObject }.forEach { m -> addJsonObject { put("role", m["role"] ?: JsonPrimitive("user")); put("content", listOfNotNull(words(m["content"]), m["tool_calls"]?.toString()).joinToString("\n")) } }
-        }
-        tools?.let { put("tools", it) }
+    /**
+     * The bytes [model] takes in Ollama, which counts what the engine has really set aside. Null when it does not say, when a part of the
+     * model is not in graphics memory, and when anything else is loaded.
+     */
+    fun weight(body: String, model: String): Long? = rows(body, "models").singleOrNull()
+        ?.takeIf { (it.word("model") ?: it.word("name")) == model && it.long("size") > 0 && it.long("size_vram") >= it.long("size") }?.long("size")
+
+    /** What Ollama says about the shape of a model: the bytes that each token of a window takes at most, and the longest window. Null when it leaves something out. */
+    fun shape(body: String): Shape? {
+        val i = page(body)?.get("model_info") as? JsonObject ?: return null
+        val arch = i.word("general.architecture") ?: return null
+        fun n(k: String) = i.long("$arch.$k")
+        val heads = n("attention.head_count"); if (heads <= 0) return null
+        val each = n("embedding_length") / heads
+        val kv = n("attention.head_count_kv").takeIf { it > 0 } ?: heads
+        val perToken = n("block_count") * kv * ((n("attention.key_length").takeIf { it > 0 } ?: each) + (n("attention.value_length").takeIf { it > 0 } ?: each)) * HALF_FLOAT
+        return Shape(perToken, n("context_length").toInt()).takeIf { perToken > 0 && it.longest > 0 }
     }
-    private fun words(c: JsonElement?): String? = when (c) {
-        is JsonPrimitive -> c.contentOrNull
-        is JsonArray -> c.mapNotNull { (it as? JsonObject)?.word("text") }.joinToString("\n")
-        else -> null
-    }
+    data class Shape(val perToken: Long, val longest: Int)
+    private const val HALF_FLOAT = 2
 
     /** Loaded models and the window each was given, 0 when that is not said. Null when [body] is not such a page. */
     fun loaded(body: String): Map<String, Int>? {
@@ -90,6 +96,7 @@ object HomeReader {
     private fun page(body: String) = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
     private fun rows(body: String, k: String) = (page(body)?.get(k) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
     private fun instances(m: JsonObject) = (m["loaded_instances"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+    private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.num(vararg at: String) = (at.dropLast(1).fold(this as JsonObject?) { o, k -> o?.get(k) as? JsonObject }?.get(at.last()) as? JsonPrimitive)?.intOrNull ?: 0
 }

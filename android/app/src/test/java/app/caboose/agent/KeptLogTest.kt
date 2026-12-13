@@ -19,6 +19,13 @@ class KeptLogTest {
         override fun size(id: String, upTo: Long) = flowOf(0)
     }
     private val b = Budget.forCtx(8_192)
+    @Test fun aCleanedCallIsTheSameInEveryLaterTurn() = kotlinx.coroutines.runBlocking {
+        val s = Store(); val l = log(s, 1)
+        l.round("", listOf(ToolCall("a", "bank__login", """{"user":"robin","password":"abc def"}""")), listOf("""{"token":"x","secret":"y z"}""")); l.save()
+        val sent = (2L..4L).map { n -> log(s, n).also { it.load(0) }.byId.getValue(1).rounds }
+        assertEquals(1, sent.distinct().size); assertFalse("abc def" in sent[0] || "y z" in sent[0])
+        assertNull("the clean-up leaves it alone", KeptTurn.tidy(sent[0]))
+    }
     private fun log(s: Store, asked: Long, keeps: Boolean = true) = KeptLog(s, "c", asked, b, keeps)
     private fun call(id: String) = ToolCall(id, "web_fetch", "{}")
 

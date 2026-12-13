@@ -1,6 +1,7 @@
 package app.caboose.net
 
 import app.caboose.agent.Catalog
+import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
 import app.caboose.agent.Overflow
 import app.caboose.agent.SavedList
@@ -71,6 +72,8 @@ sealed interface ChatEvent {
     /** All text of this answer so far was thinking. See [Thinking]. */
     data object Unsaid : ChatEvent
     data class Calls(val calls: List<ToolCall>) : ChatEvent
+    /** More of the arguments of a call that is being written. [index] is its place among those of this answer. */
+    data class Writing(val index: Int, val name: String, val delta: String) : ChatEvent
     data class Done(val finish: String?, val model: String?) : ChatEvent
     /** Prompt size, how much of it the engine served from its prefix cache, and tokens generated. */
     data class Usage(val prompt: Int, val cached: Int, val completion: Int) : ChatEvent
@@ -224,18 +227,16 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun running(p: HomeProgram): Map<String, Int>? = page(HomeReader.status(p))?.let(HomeReader::loaded)
 
     /** Loads [model]. It is sent only as part of a message, because it can take minutes and all the memory of the computer. */
-    suspend fun start(p: HomeProgram, model: String) {
-        val (path, body) = HomeReader.load(p, model)
+    suspend fun start(p: HomeProgram, model: String, ctx: Int = 0) {
+        val (path, body) = HomeReader.load(p, model, ctx)
         try { ask(path, body) } catch (e: RhException) {
             throw if (e.code in setOf(0, 401, 403)) e else RhException("${p.label} could not start $model. It said: ${e.said}", e.code, e.said)
         }
     }
 
-    /** Throws when Ollama has no room for [messages]. Any other trouble is left to the request that follows. */
-    suspend fun fits(model: String, messages: JsonArray, tools: JsonArray?) {
-        val (path, body) = HomeReader.fits(model, messages, tools)
-        try { ask(path, body) } catch (e: RhException) { if (Overflow.parse(e.code, e.said) != null) throw e }
-    }
+    /** See [HomeReader.weight]. */
+    suspend fun weight(model: String): Long? = page(HomeReader.status(HomeProgram.Ollama))?.let { HomeReader.weight(it, model) }
+    suspend fun shape(model: String): HomeReader.Shape? = page("/api/show", buildJsonObject { put("model", model) })?.let(HomeReader::shape)
 
     /** One of the questions above, which may have to wait for a model. */
     private suspend fun ask(path: String, body: JsonObject) {
@@ -256,7 +257,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      */
     suspend fun test(job: ModelJob, model: String, voice: String = ""): String? = try {
         when (job) {
-            ModelJob.Chat -> test(model)
+            ModelJob.Chat, ModelJob.Second -> test(model)
             ModelJob.Images -> if (image(model, "A red circle on a white background").isEmpty()) "Its answer held no picture." else null
             // Half a second of silence. Any transcript will do, also an empty one.
             ModelJob.Stt -> { transcribe(app.caboose.audio.AudioStore.wav(ByteArray(16_000), 16_000), model); null }
@@ -269,7 +270,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun test(model: String): String? {
         var said = false
         return try {
-            chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "Reply with OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
+            send(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "Reply with OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
             if (said) null else noReply
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { if (e is CutOff && !said) noReply else e.told("It did not answer.") }
@@ -287,6 +288,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         toolChoice: String = "auto",
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
+        if (Jobs.unnamed(sv, Catalog.lists.value[sv.id], model)) throw RhException("No model for chat is chosen. Choose one in Settings, Chat model.")
+        send(model, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
+    }
+
+    private suspend fun send(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String = "interactive", maxTokens: Int? = null, toolChoice: String = "auto", onEvent: suspend (ChatEvent) -> Unit) {
         // A dropped or stale connection before the first byte is retried once; after output starts it is the caller's to handle.
         var started = false
         try {
@@ -308,8 +314,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         toolChoice: String,
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
+        val ollama = Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url && it.program == HomeProgram.Ollama }
         val marks = CacheMarks.wanted(sv.service, model)
-        val body = buildJsonObject {
+        val body = if (ollama != null) OllamaChat.body(model, messages, tools, ollama.models.firstOrNull { it.id == model && it.loaded == true }?.ctx ?: 0, maxTokens) else buildJsonObject {
             put("model", model)
             put("messages", if (marks) CacheMarks.mark(messages) else messages)
             if (marks && CacheMarks.rounds(messages)) put("cache_control", CacheMarks.EPHEMERAL)
@@ -325,7 +332,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             android.util.Log.d("CabooseReq", "model=$model session=$session intent=$intent tools=${tools?.let { h(it) + "/" + it.size }} msgs=${parts.joinToString(" ")}")
         }
         val conn = Connected()
-        val rq = req(ModelJob.Chat).tag(Connected::class.java, conn).own("session", session)
+        val rq = (if (ollama != null) req(OllamaChat.PATH) else req(ModelJob.Chat)).tag(Connected::class.java, conn).own("session", session)
             .own("intent", intent)
             .header("Accept", "text/event-stream")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
@@ -348,10 +355,12 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                     catch (e: IOException) { think.end(false).forEach { onEvent(it) }; throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
                 heard()
                 if (line == null) break
-                if (!line.startsWith("data:")) continue
-                val data = line.removePrefix("data:").trim()
-                if (data == "[DONE]") { whole = true; break }
-                val o = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                val o = if (ollama != null) OllamaChat.chunk(line, acc.size) ?: continue else {
+                    if (!line.startsWith("data:")) continue
+                    val data = line.removePrefix("data:").trim()
+                    if (data == "[DONE]") { whole = true; break }
+                    runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                }
                 // Once the answer has begun, a fault can only come as a chunk of it.
                 o["error"]?.takeIf { it !is JsonNull }?.let { e -> throw refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e)) }
                 o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
@@ -377,7 +386,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                     val id = t["id"]?.jsonPrimitive?.contentOrNull ?: cur.first
                     val fn = t["function"]?.jsonObject
                     fn?.get("name")?.jsonPrimitive?.contentOrNull?.let { cur.second.append(it) }
-                    fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { cur.third.append(it) }
+                    fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { cur.third.append(it); if (it.isNotEmpty()) onEvent(ChatEvent.Writing(idx, cur.second.toString(), it)) }
                     acc[idx] = Triple(id, cur.second, cur.third)
                 }
             }

@@ -121,6 +121,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
     val gate by vm.gate.collectAsStateWithLifecycle()
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
+    val wait by vm.wait.collectAsStateWithLifecycle()
     val level by vm.level.collectAsStateWithLifecycle(0f)
     val into by vm.into.collectAsStateWithLifecycle()
     // Kept while the screen closes, when the session has already let go of its chat.
@@ -128,7 +129,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
-    val route = remember { Router.pick(Action.Live, vm.prefs.value, "").model.let { routeLabel(Catalog.find(it)?.alias, it) } }
+    val route = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
     var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
     LaunchedEffect(phase, muted) {
         // Cues for turns the user can feel without looking. Muting stops them.
@@ -206,6 +207,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
             }
             // Beside the words, which are then the only answer there is.
             if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = Color(0xFFFF5A42), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            if (wait.isNotBlank()) Text(wait, style = T.small, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             if (failed) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
             if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
             if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
@@ -218,6 +220,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
                     }
                 }
             }
+            CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
             if (short) Text(BACKGROUND_NOTE, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))

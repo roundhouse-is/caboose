@@ -51,8 +51,9 @@ fun splitDocs(content: String): Pair<String, List<Pair<String, String>>> {
     return content.substring(0, i) to now.ifEmpty { older.findAll(content, i).map { m -> m.groupValues[1].let { it.substringBefore(", cut") to if (it.endsWith(", cut")) "The start was read" else "" } }.toList() }
 }
 
-/** The chip in Live names the route when the model is an alias, the concrete id otherwise. */
-fun routeLabel(alias: Boolean?, id: String): String = if (alias == true) "auto" else id
+/** Said in Live when [model] let the person wait [ms] for its first words. Only what was measured is said, and nobody else is put in its place. [busy]: it used a tool first, or a photo went along, which another model may have read. */
+fun liveWait(model: String, ms: Long, busy: Boolean): String =
+    if (busy || ms < 8_000) "" else "$model took ${ms / 1_000} seconds to begin. You can pick another chat model in Settings, Models."
 
 /** "Always for this tool": only for classes [GateRule] allows. The caller has already checked the user's choice. */
 fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {
@@ -99,7 +100,7 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
         "timer.set" -> "Timer handed to the clock app"
         "message.draft" -> "Text drafted"
         "maps.open" -> "Maps app opened"
-        "phone.open" -> "Opened link"
+        "phone.open" -> if (result.startsWith(app.caboose.browser.QuietRead.BUTTON)) "Link offered" else "Opened link"
         else -> app.caboose.agent.ToolNames.plain(label) + ": done"
     }
     return what + when (decision) { "always" -> ", always allowed"; "auto" -> ", auto mode"; else -> ", once" }

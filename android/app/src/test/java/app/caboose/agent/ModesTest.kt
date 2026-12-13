@@ -41,6 +41,11 @@ class ModesTest {
         val p = plan(listOf(user("hi", Modes.ref(Modes.SEARCH))))
         assertTrue("web_fetch" in p); assertFalse("alarm_set" in p)
     }
+    @Test fun aSearchTheAppFoundChangesNeitherPromptNorTools() {
+        assertEquals("", Modes.hint(Modes.of(Modes.FOUND))); assertEquals(plan(listOf(user("hi"))), plan(listOf(user("hi", Modes.FOUND))))
+        assertTrue(Modes.searches(Modes.FOUND)); assertTrue(Modes.searches(Modes.ref(Modes.SEARCH))); assertFalse(Modes.searches(Modes.ref(Modes.PHONE))); assertFalse(Modes.searches(null))
+        val asked = listOf(user("q", Modes.FOUND), Message(id = 9, conversationId = "c", role = "assistant", content = "From memory", createdAt = 0)); assertEquals(setOf(9L), SearchCheck.missed(asked))
+    }
     @Test fun aPhotoMessageCarriesNoMode() = assertEquals(emptySet<String>(), Modes.extra(listOf(user("look", "/files/up_1.jpg"))))
     @Test fun theToolBlockIsStillInRegistryOrder() {
         val n = plan(listOf(user("hi", Modes.ref(Modes.PHONE))))

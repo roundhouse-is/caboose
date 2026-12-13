@@ -15,7 +15,7 @@ data class Header(
 sealed interface RuleOutcome {
     data object Match : RuleOutcome
     data object NoMatch : RuleOutcome
-    /** A plain-words condition and neither a decision model nor a small model. The rule does not run. */
+    /** A plain-words condition and neither a decision model nor a chat model. The rule does not run. */
     data object NeedsModel : RuleOutcome
     /** The model was late or unreadable. No match now, retried at the next job for 24 hours. */
     data object Late : RuleOutcome

@@ -25,7 +25,7 @@ import java.time.LocalDate
 
 /** A glance at Working Memory on an empty chat. It reads Mem once and draws nothing unless Mem is on, reachable and has content. */
 @Composable
-fun WorkingMemoryCard(prefs: Prefs, s: Settings, onShown: (Boolean) -> Unit, onUse: (String) -> Unit) {
+fun WorkingMemoryCard(prefs: Prefs, s: Settings, onShown: (Boolean) -> Unit) {
     val today = remember { LocalDate.now().toString() }
     var card by remember { mutableStateOf<MemHub.Card?>(null) }
     var open by remember { mutableStateOf(false) }
@@ -45,7 +45,7 @@ fun WorkingMemoryCard(prefs: Prefs, s: Settings, onShown: (Boolean) -> Unit, onU
             Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { c.lines.take(lines).forEach { OneLine(it) } }
         }
     }
-    if (open) MemSheet(s, c, onClose = { open = false }) { open = false; onUse(c.lines.first()) }
+    if (open) MemSheet(s, c, onClose = { open = false })
 }
 
 /** One line however large the text is, cut after a word. A screen reader gets all of it. */
@@ -59,13 +59,12 @@ private fun OneLine(text: String) = BoxWithConstraints(Modifier.fillMaxWidth()) 
 
 /** All of Working Memory. A memory it names opens in a sheet above this one, so going back leads here. */
 @Composable
-private fun MemSheet(s: Settings, c: MemHub.Card, onClose: () -> Unit, onUse: () -> Unit) {
+private fun MemSheet(s: Settings, c: MemHub.Card, onClose: () -> Unit) {
     var id by remember { mutableStateOf<String?>(null) }
     val links = remember { OwnLinks(MemText.MEMORY) { id = MemText.memoryId(it) } }
     Sheet(onClose) {
         Display("Working memory", 28)
         Markdown(c.text, own = links)
-        TextAction("Use as context", onClick = onUse)
     }
     id?.let { one ->
         Sheet({ id = null }) {

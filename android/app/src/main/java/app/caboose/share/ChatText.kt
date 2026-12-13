@@ -1,8 +1,11 @@
 package app.caboose.share
 
 import app.caboose.agent.AnswerTag
+import app.caboose.agent.ChartData
 import app.caboose.agent.Tiles
+import app.caboose.agent.UiShow
 import app.caboose.data.Message
+import app.caboose.documents.DocCard
 import app.caboose.ui.Block
 import app.caboose.ui.Quote
 import app.caboose.ui.parseBlocks
@@ -38,6 +41,16 @@ internal object ChatText {
                 if (files.isNotEmpty()) add(Said(false, "", model = m.model.orEmpty(), note = (if (files.size == 1) "Picture: " else "${files.size} pictures: ") + m.content.trim(), pictures = files))
             }
             m.role == "assistant" && m.kind == "text" && m.content.isNotBlank() -> add(answer(m))
+            // Its text is not in the chat, so only the name goes along.
+            m.kind == DocCard.KIND -> DocCard.of(m)?.let { c ->
+                val note = "Document: " + c.name
+                if (lastOrNull()?.you == false) last().let { set(lastIndex, it.copy(note = listOf(it.note, note).filter(String::isNotEmpty).joinToString(" "))) } else add(Said(false, "", note = note))
+            }
+            // A chart belongs to the answer above it. Outside the app it is its table.
+            m.kind == "ui" -> ((UiShow.load(m.content) as? UiShow.Loaded.Shown)?.card as? UiShow.Chart)?.let { c ->
+                val t = ChartData.markdown(c)
+                if (lastOrNull()?.you == false) last().let { set(lastIndex, it.copy(text = (it.text + "\n\n" + t).trim())) } else add(Said(false, t))
+            }
         } }
     }
 
@@ -65,9 +78,11 @@ internal object ChatText {
                 is Block.Code -> out.append(b.text)
                 is Block.Heading -> out.append(line(b.text))
                 is Block.Para -> out.append(line(b.text))
-                is Block.Bullet -> out.append("  ".repeat(b.depth)).append(b.marker).append(' ').append(line(b.text))
+                is Block.Bullet -> out.append("  ".repeat(b.depth)).append(b.mark).append(' ').append(line(b.text))
                 is Block.Quote -> out.append(b.text.lines().joinToString("\n") { "> " + line(it) })
                 is Block.Table -> out.append((listOf(b.cols) + b.rows).joinToString("\n") { r -> r.joinToString(" | ") { line(it).replace('\n', ' ') } })
+                is Block.Note -> out.append(b.mark).append(' ').append(line(b.text))
+                is Block.Picture -> out.append(if (b.src.startsWith("http")) line("[${b.alt}](${b.src})") else line(b.alt))
                 Block.Rule -> out.append("---")
             }
             last = b
@@ -84,11 +99,19 @@ internal object ChatText {
     /** A link that stands as its own address. */
     fun bare(text: String, url: String) = text == url || text == shownUrl(url)
 
-    /** The links of [md] that hide their address behind words, once each, for the end of a page that nobody can tap. */
-    fun links(md: String): List<Pair<String, String>> = parseBlocks(md).flatMap { b ->
+    /**
+     * The links of [texts] that hide their address behind words, once each, for the end of a page that nobody can tap. None when all of
+     * them are pictures from the web, whose place in the text is a link already.
+     */
+    fun links(texts: List<String>): List<Pair<String, String>> {
+        val all = texts.flatMap(::parseBlocks); val words = hidden(all.filter { it !is Block.Picture })
+        return if (words.isEmpty()) emptyList() else hidden(all)
+    }
+    private fun hidden(all: List<Block>): List<Pair<String, String>> = all.flatMap { b ->
         when (b) {
             is Block.Heading -> listOf(b.text); is Block.Para -> listOf(b.text); is Block.Bullet -> listOf(b.text); is Block.Quote -> listOf(b.text)
             is Block.Table -> b.cols + b.rows.flatten()
+            is Block.Note -> listOf(b.text); is Block.Picture -> listOf("[${b.alt.ifBlank { "Picture" }}](${b.src})")
             is Block.Code, Block.Rule -> emptyList()
         }
     }.flatMap { parseInline(it) }.mapNotNull { r -> r.url?.takeIf { !bare(r.text, it) }?.let { r.text to it } }.distinctBy { it.second }

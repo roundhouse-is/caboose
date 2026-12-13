@@ -1,12 +1,19 @@
 package app.caboose.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolNames
@@ -15,7 +22,7 @@ import app.caboose.data.McpServer
 import app.caboose.data.Settings
 
 /** Level of a built-in tool: the user's choice, or the tool's own default. */
-fun builtinLevel(s: Settings, t: ToolDef) = if (s.toolOn[t.name] == false) "off" else s.toolPerm[t.name] ?: t.defaultPerm
+fun builtinLevel(s: Settings, t: ToolDef) = if (s.toolOn[t.name] == false) "off" else app.caboose.agent.ToolLevels.of(s, t)
 
 /** Every tool by what it may do: label lists for auto, ask and off, in that order. Tools of a server are known only once it has answered. */
 fun permissionAudit(s: Settings, builtins: List<ToolDef>, servers: List<Pair<McpServer, List<String>>>): Map<String, List<String>> {
@@ -46,21 +53,64 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
     }
 }
 
-/** What a level means, in the words of the list and the detail page. */
-fun levelWord(level: String) = when (level) { "auto" -> "Runs by itself"; "ask" -> "Asks first"; else -> "Off" }
+/** What a level means, in the words of the list and the detail page. Null: the tools of a group differ. */
+fun levelWord(level: String?) = when (level) { null -> "Mixed"; "auto" -> "Runs by itself"; "ask" -> "Asks first"; else -> "Off" }
+
+/** One choice for [count] tools. With null nothing is picked, and each tool keeps what it has until something is. */
+@Composable
+fun LevelPicker(level: String?, count: Int, onLevel: (String) -> Unit) {
+    val them = if (count == 1) "it" else "them"
+    Segmented(ToolLevels.levels.map(::levelWord), level?.let(::levelWord).orEmpty()) { w -> onLevel(ToolLevels.levels.first { levelWord(it) == w }) }
+    Text(when (level) { null -> "Mixed. Each one keeps its own setting until you pick one here for all."; "auto" -> "Caboose uses $them without asking."; "ask" -> "Caboose asks in the chat each time."; else -> "Caboose does not use $them." }, style = T.small, color = C.text2)
+}
+
+/** What each single tool is set to, behind one line, for those who want them apart. */
+@Composable
+fun EachTool(state: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) }, content: @Composable ColumnScope.() -> Unit) {
+    var open by state
+    Box(Modifier.offset(x = (-8).dp)) { TextAction(if (open) "Less" else "More", C.text) { open = !open } }
+    if (open) Column(content = content)
+}
+
+/** A line for one tool or one group: what it is set to, and the way to its page. */
+@Composable
+fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (picked) C.surface2 else C.bg).focusRing(CardShape).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(when (level) { "auto" -> C.green; "off" -> C.text3; else -> C.amber }, 10.dp)
+        val large = LocalDensity.current.fontScale > 1.3f
+        Column(Modifier.weight(1f)) {
+            Text(name, style = T.body, color = if (level != "off") C.text else C.text3)
+            if (large) Text(levelWord(level), style = T.small, color = C.text2)
+        }
+        if (!large) Text(levelWord(level), style = T.small, color = C.text2)
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+    }
+    Rule()
+}
+
+/** Some built-in tools with one level. [more] is what else can be set for them. */
+@Composable
+fun GroupPane(name: String, tools: List<ToolDef>, s: Settings, beside: Boolean, each: MutableState<Boolean>, onLevel: (String) -> Unit, onTool: (ToolDef) -> Unit, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar(name, fit = true, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LevelPicker(ToolLevels.one(tools.map { builtinLevel(s, it) }), tools.size, onLevel)
+            Text(tools.joinToString(", ") { ToolNames.plain(it.label) } + ".", style = T.small, color = C.text2)
+            more()
+            EachTool(each) { tools.forEach { t -> LevelRow(ToolNames.plain(t.label), builtinLevel(s, t)) { onTool(t) } } }
+        }
+    }
+}
 
 /** One built-in tool: what it may do, and its level. Beside the list when there is room, else a page of its own. */
 @Composable
-fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) -> Unit, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
+fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) -> Unit, onBack: () -> Unit) {
     val name = ToolNames.plain(t.label)
-    val levels = listOf("auto", "ask", "off")
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(name, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Segmented(levels.map(::levelWord), levelWord(level)) { w -> onLevel(levels.first { levelWord(it) == w }) }
-            Text(when (level) { "auto" -> "Caboose uses it without asking."; "ask" -> "Caboose asks in the chat each time."; else -> "Caboose does not use it." }, style = T.small, color = C.text2)
+            LevelPicker(level, 1, onLevel)
             Text(when (t.risk) { "read" -> "It only reads."; "local" -> "It saves to this phone."; "phone" -> "It opens something on this phone."; else -> "It talks to another service." }, style = T.small, color = C.text2)
-            more()
             Stencil("What the model is told about it", modifier = Modifier.padding(top = 14.dp))
             Text(t.label, style = T.mono, color = C.text3)
             Text(t.description, style = T.small, color = C.text2)

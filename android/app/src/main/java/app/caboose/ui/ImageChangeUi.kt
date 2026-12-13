@@ -14,7 +14,7 @@ import app.caboose.agent.ImageChange
 import app.caboose.agent.Source
 import app.caboose.data.Message
 
-/** What an Image mode message starts from, above the text box: the attached photo if there is one, else the image it would change. */
+/** What Make a picture starts from, above the text box: the attached photo if there is one, else the image it would change. */
 @Composable
 fun ImageStart(vm: ChatVm, messages: List<Message>, photos: Int, sees: Boolean) {
     if (photos > 0) {

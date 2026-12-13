@@ -131,7 +131,7 @@ object Away {
         val w = CoroutineScope(currentCoroutineContext()).launch {
             away.collectLatest { gone ->
                 if (!gone) return@collectLatest
-                val a = if (temporary) quiet() else Approvals.ask(ctx, title(chat) ?: "Caboose", g.summary, ASK_MS)
+                val a = if (temporary) quiet() else Approvals.ask(ctx, title(chat) ?: "Caboose", g.summary, ASK_MS, g.yes)
                 // Nobody could be told, so nobody has answered: the card waits in the chat.
                 val end = if (a == Answer.Unseen) { delay(ASK_MS); Answer.Late } else a
                 if (!g.decide.isCompleted) { g.answer = end; g.decide.complete(end == Answer.Yes) }

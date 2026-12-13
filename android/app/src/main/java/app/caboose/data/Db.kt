@@ -115,9 +115,17 @@ interface ChatDao {
     fun conversationFlow(id: String): Flow<Conversation?>
     @Upsert suspend fun upsert(c: Conversation)
     @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id") suspend fun setPinned(id: String, pinned: Boolean)
+    /** The request that message [before] answers. */
+    @Query("SELECT SUBSTR(content, 1, 1000) FROM messages WHERE conversationId = :id AND role = 'user' AND id < :before ORDER BY id DESC LIMIT 1") suspend fun askedBefore(id: String, before: Long): String?
+    /** The newest requests of the other chats. */
+    @Query("SELECT SUBSTR(content, 1, 1000) FROM messages WHERE conversationId != :id AND role = 'user' ORDER BY id DESC LIMIT :max") suspend fun askedElsewhere(id: String, max: Int): List<String>
     @Query("SELECT id, toolJson FROM messages WHERE toolJson IS NOT NULL") suspend fun stepRows(): List<StepRow>
     /** Only when the row still says [was]. */
     @Query("UPDATE messages SET toolJson = :now WHERE id = :id AND toolJson = :was") suspend fun setSteps(id: Long, was: String, now: String)
+    @Query("SELECT messageId FROM turn_log") suspend fun turnIds(): List<Long>
+    @Query("SELECT rounds FROM turn_log WHERE messageId = :id") suspend fun turnRounds(id: Long): String?
+    /** Only when the row still says [was]. */
+    @Query("UPDATE turn_log SET rounds = :now WHERE messageId = :id AND rounds = :was") suspend fun setTurnRounds(id: Long, was: String, now: String)
     @Query("SELECT conversationId, kind, toolJson, tiles FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
     fun facts(): Flow<List<MsgFacts>>
     @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: String)
@@ -139,6 +147,12 @@ interface ChatDao {
     /** [q] must already be escaped with [likeEscape]. */
     @Query("SELECT DISTINCT conversationId FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\'")
     suspend fun searchConversationIds(q: String): List<String>
+    @Query("SELECT id, title, summaryUpTo FROM conversations ORDER BY updatedAt DESC") suspend fun pastChats(): List<app.caboose.agent.PastChat>
+    /** What was said in one chat from [from] up to [to]. A message can hold a whole file, and its start is enough. */
+    @Query("""SELECT id, role, SUBSTR(content, 1, 20000) AS content, createdAt, IFNULL(toolJson LIKE '%"name":"chats.search"%', 0) AS again FROM messages WHERE conversationId = :id AND createdAt >= :from AND createdAt < :to AND ((kind = 'text' AND role IN ('user', 'assistant')) OR (kind = 'image' AND role = 'user')) ORDER BY id""")
+    suspend fun pastLines(id: String, from: Long, to: Long): List<app.caboose.agent.PastLine>
+    /** [start] is checked by [app.caboose.surfaces.Links]: it has no wildcard. */
+    @Query("SELECT id FROM conversations WHERE id LIKE :start || '%' LIMIT 2") suspend fun chatsByStart(start: String): List<String>
     @Query("SELECT * FROM messages WHERE kind = 'image' ORDER BY id DESC")
     fun images(): Flow<List<Message>>
     /** Every message that may name a file, see [ChatFiles]. */
@@ -189,16 +203,17 @@ interface ChatDao {
 internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 9, exportSchema = false,
+    version = 10, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
     abstract fun queue(): QueueDao
     abstract fun runs(): RunDao
     abstract fun turns(): TurnLogDao
+    abstract fun documents(): DocumentDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -228,6 +243,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_7_8.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(8, 9) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_8_9.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(9, 10) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_9_10.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

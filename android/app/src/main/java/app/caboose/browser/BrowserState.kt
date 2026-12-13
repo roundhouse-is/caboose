@@ -11,11 +11,11 @@ data class Approval(val title: String, val host: String, val lines: List<String>
 
 data class TraceStep(val verb: String, val target: String, val state: String)
 
-/** [turn]: why it is the user's turn, or null when they took over by themselves. [tucked]: they closed the panel while the agent works. */
+/** [turn]: why it is the user's turn, or null when they took over by themselves. [tucked]: they closed the panel while the agent works. [drawn]: the view shows a page. */
 data class BrowserUi(
     val visible: Boolean = false, val mode: Mode = Mode.Idle, val url: String = "", val title: String = "",
     val step: Int = 0, val trace: List<TraceStep> = emptyList(), val approval: Approval? = null,
-    val turn: YourTurn? = null, val tucked: Boolean = false,
+    val turn: YourTurn? = null, val tucked: Boolean = false, val drawn: Boolean = false,
 ) {
     val host: String get() = url.substringAfter("://").substringBefore('/').substringBefore('?')
 
@@ -46,4 +46,6 @@ fun BrowserUi.answered() = if (mode == Mode.Waiting) copy(mode = Mode.Running, a
 fun BrowserUi.opened() = copy(visible = true, tucked = false)
 /** The agent opened a page. A panel the user closed stays closed. */
 fun BrowserUi.paged() = if (tucked) this else copy(visible = true)
+/** A page is there to see. Until the first one the view is empty, and white in a dark theme. */
+fun BrowserUi.drew() = copy(drawn = true)
 fun BrowserUi.closed() = copy(visible = false, tucked = mode.active)

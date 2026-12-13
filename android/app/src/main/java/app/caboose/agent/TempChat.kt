@@ -12,8 +12,8 @@ import java.io.File
  * here is a pure function of that one flag and the tool block stays byte-stable for the life of the chat.
  */
 object TempChat {
-    /** Every tool that reads or writes long-term memory, local or Nowledge Mem. */
-    val memoryTools: Set<String> = setOf("memory_save", "memory_search") + MemTools.names
+    /** Every tool that reads or writes long-term memory, local or Nowledge Mem, or reads the saved chats. */
+    val memoryTools: Set<String> = setOf("memory_save", "memory_search", PastChats.NAME) + MemTools.names
 
     /** A chat can change its kind until its first message makes it ([chat] is its id). After that its store and its prompt are fixed. */
     fun canSwitch(chat: String?, busy: Boolean) = chat == null && !busy

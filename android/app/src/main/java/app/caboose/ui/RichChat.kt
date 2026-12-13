@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.agent.ChartData
 import app.caboose.agent.ResearchRun
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.ResearchPlan
@@ -52,7 +53,6 @@ import java.io.File
 // Drawing for the cards of docs/architecture/generative-ui.md. Everything here is inert: no fetch, no markup, no run.
 
 private const val CODE_LINES = 12
-private const val TABLE_ROWS = 8
 
 @Composable
 private fun lampColor(l: CardLamp) = when (l) { CardLamp.Green -> C.green; CardLamp.Red -> C.accent; CardLamp.Amber -> C.amber; CardLamp.None -> Color.Transparent }
@@ -65,10 +65,13 @@ private fun StateLamp(l: CardLamp) {
 
 /** The card frame: neutral surface, grey rule, a fixed client label so the model cannot style itself as a gate. */
 @Composable
-private fun Frame(c: UiShow.Card, picked: List<Int>, content: @Composable ColumnScope.() -> Unit) {
+internal fun CardFrame(c: UiShow.Card, picked: List<Int>, actions: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp)
         .semantics { contentDescription = "Card: " + UiShow.summary(c, picked) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Stencil("From the assistant")
+        if (actions == null) Stencil("From the assistant")
+        // Large text leaves no room for both on one line.
+        else if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) { Stencil("From the assistant"); Row(content = actions) }
+        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stencil("From the assistant", modifier = Modifier.weight(1f)); actions() }
         if (c.title.isNotBlank()) Text(c.title, style = T.bold, color = C.text)
         content()
         if (c.more > 0) Text("+${c.more} more", style = T.small, color = C.text3)
@@ -77,7 +80,7 @@ private fun Frame(c: UiShow.Card, picked: List<Int>, content: @Composable Column
 
 /** A card in the thread. [picked] is null while open, and the chosen indexes once the user has answered. */
 @Composable
-fun UiCardView(m: Message, picked: List<Int>?, enabled: Boolean, onPick: (List<Int>) -> Unit) {
+fun UiCardView(m: Message, picked: List<Int>?, enabled: Boolean, files: () -> File? = { null }, onPick: (List<Int>) -> Unit) {
     val loaded = remember(m.content) { UiShow.load(m.content) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.width(30.dp))
@@ -89,11 +92,14 @@ fun UiCardView(m: Message, picked: List<Int>?, enabled: Boolean, onPick: (List<I
                 }
                 is UiShow.Loaded.Shown -> when (val c = loaded.card) {
                     is UiShow.Departures -> DeparturesView(c, picked, enabled, onPick)
-                    is UiShow.Table -> Frame(c, emptyList()) { TableBody(c.cols, c.rows, c.caption) }
-                    is UiShow.Code -> Frame(c, emptyList()) { CodeBody(c) }
-                    is UiShow.Chart -> ChartView(c)
+                    is UiShow.Table -> {
+                        CardFrame(c, emptyList()) { TableBody(c.cols, c.rows, c.caption) }
+                        remember(c) { ChartData.ofCard(c) }?.let { AsChart(it, files) }
+                    }
+                    is UiShow.Code -> CardFrame(c, emptyList()) { CodeBody(c) }
+                    is UiShow.Chart -> ChartView(c, files)
                     is UiShow.Note -> NoteView(c, picked, enabled, onPick)
-                    is UiShow.Receipt -> Frame(c, emptyList()) { ReceiptBody(c) }
+                    is UiShow.Receipt -> CardFrame(c, emptyList()) { ReceiptBody(c) }
                 }
             }
         }
@@ -104,7 +110,7 @@ fun UiCardView(m: Message, picked: List<Int>?, enabled: Boolean, onPick: (List<I
 private fun DeparturesView(c: UiShow.Departures, picked: List<Int>?, enabled: Boolean, onPick: (List<Int>) -> Unit) {
     var marks by remember { mutableStateOf(setOf<Int>()) }
     val locked = picked != null
-    Frame(c, picked.orEmpty()) {
+    CardFrame(c, picked.orEmpty()) {
         c.rows.forEachIndexed { i, r ->
             val chosen = picked?.contains(i) == true
             val on = !locked && i in marks
@@ -126,35 +132,6 @@ private fun DeparturesView(c: UiShow.Departures, picked: List<Int>?, enabled: Bo
             if (i < c.rows.lastIndex) Rule()
         }
         if (c.multi && !locked && marks.isNotEmpty()) PrimaryButton("Send ${marks.size}", enabled = enabled) { onPick(marks.sorted()) }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TableBody(cols: List<String>, rows: List<List<UiShow.Cell>>, caption: String) {
-    var all by remember { mutableStateOf(false) }
-    val clip = LocalClipboardManager.current
-    val shown = if (all) rows else rows.take(TABLE_ROWS)
-    // The first column stays put while the rest scroll sideways.
-    Row(Modifier.fillMaxWidth()) {
-        Column {
-            Text(cols[0].uppercase(), style = T.label, color = C.text3, modifier = Modifier.width(104.dp).height(36.dp).padding(end = 8.dp))
-            shown.forEach { r -> Cell(r[0], Modifier.width(104.dp), clip) }
-        }
-        Column(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-            Row { cols.drop(1).forEach { Text(it.uppercase(), style = T.label, color = C.text3, textAlign = TextAlign.End, modifier = Modifier.width(88.dp).height(36.dp).padding(end = 8.dp)) } }
-            shown.forEach { r -> Row { r.drop(1).forEach { Cell(it, Modifier.width(88.dp), clip) } } }
-        }
-    }
-    if (rows.size > TABLE_ROWS && !all) TextAction("Show all ${rows.size} rows") { all = true }
-    if (caption.isNotBlank()) Text(caption, style = T.small, color = C.text2)
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Cell(c: UiShow.Cell, modifier: Modifier, clip: androidx.compose.ui.platform.ClipboardManager) {
-    Box(modifier.height(40.dp).combinedClickable(onClick = {}, onLongClick = { clip.setText(AnnotatedString(c.text)) }).padding(end = 8.dp), contentAlignment = if (c.num) Alignment.CenterEnd else Alignment.CenterStart) {
-        Text(c.text, style = if (c.num) T.mono else T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -225,7 +202,7 @@ internal fun inlineLimited(src: String, code: Color): AnnotatedString = buildAnn
 @Composable
 private fun NoteView(c: UiShow.Note, picked: List<Int>?, enabled: Boolean, onPick: (List<Int>) -> Unit) {
     val locked = picked != null
-    Frame(c, picked.orEmpty()) {
+    CardFrame(c, picked.orEmpty()) {
         if (c.text.isNotBlank()) Text(inlineLimited(c.text, C.text), style = T.body, color = C.text)
         c.facts.forEach { (k, v) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -240,57 +217,6 @@ private fun NoteView(c: UiShow.Note, picked: List<Int>?, enabled: Boolean, onPic
             }
         }
         c.link?.let { LinkLine(it) }
-    }
-}
-
-// ---- chart -----------------------------------------------------------------------------------------
-
-@Composable
-private fun ChartView(c: UiShow.Chart) {
-    var table by remember { mutableStateOf(false) }
-    var sel by remember { mutableStateOf<Int?>(null) }
-    Frame(c, emptyList()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(c.kind.uppercase() + " CHART", style = T.label, color = C.text3, modifier = Modifier.weight(1f))
-            TextAction(if (table) "Chart" else "Table", C.text) { table = !table }
-        }
-        if (table) {
-            val cols = listOf("") + c.series.mapIndexed { i, s -> s.name.ifBlank { "Series ${i + 1}" } }
-            val rows = c.x.indices.map { i -> listOf(UiShow.Cell(c.x[i], false)) + c.series.map { s -> UiShow.Cell(s.y[i]?.let { d -> if (d == Math.floor(d) && Math.abs(d) < 1e15) d.toLong().toString() else d.toString() } ?: "", true) } }
-            TableBody(cols, rows, "")
-        } else {
-            val series = c.series
-            val all = series.flatMap { it.y.filterNotNull() }
-            val lo = minOf(0.0, all.minOrNull() ?: 0.0); val hi = (all.maxOrNull() ?: 1.0).let { if (it <= lo) lo + 1 else it }
-            val colors = listOf(C.accent, C.text2, C.text3)
-            val axis = C.line
-            Canvas(Modifier.fillMaxWidth().height(180.dp).pointerInput(c) { detectTapGestures { p -> sel = (p.x / (size.width.toFloat() / c.x.size)).toInt().coerceIn(0, c.x.lastIndex) } }) {
-                val w = size.width; val h = size.height; val n = c.x.size
-                fun y(v: Double) = (h - ((v - lo) / (hi - lo) * h)).toFloat()
-                drawLine(axis, Offset(0f, y(0.0)), Offset(w, y(0.0)), 2f)
-                sel?.let { i -> drawRect(axis.copy(alpha = 0.3f), Offset(i * w / n, 0f), androidx.compose.ui.geometry.Size(w / n, h)) }
-                if (c.kind == "line") series.forEachIndexed { si, s ->
-                    val dash = when (si) { 1 -> PathEffect.dashPathEffect(floatArrayOf(18f, 10f)); 2 -> PathEffect.dashPathEffect(floatArrayOf(4f, 8f)); else -> null }
-                    var prev: Offset? = null
-                    s.y.forEachIndexed { i, v ->
-                        if (v == null) { prev = null; return@forEachIndexed }
-                        val o = Offset((i + 0.5f) * w / n, y(v)); prev?.let { drawLine(colors[si], it, o, 5f, pathEffect = dash) }; drawCircle(colors[si], 6f, o); prev = o
-                    }
-                } else {
-                    val band = w / n / (series.size + 1)
-                    series.forEachIndexed { si, s -> s.y.forEachIndexed { i, v ->
-                        if (v != null) drawRect(colors[si], Offset(i * w / n + band * (si + 0.5f), minOf(y(v), y(0.0))), androidx.compose.ui.geometry.Size(band, Math.abs(y(v) - y(0.0))))
-                    } }
-                }
-            }
-            Row(Modifier.fillMaxWidth()) {
-                Text(c.x.first(), style = T.mono.copy(fontSize = 11.sp), color = C.text3, modifier = Modifier.weight(1f))
-                Text(c.x.last(), style = T.mono.copy(fontSize = 11.sp), color = C.text3)
-            }
-            val i = sel
-            if (i != null) Text(c.x[i] + ": " + series.mapIndexed { si, s -> (s.name.ifBlank { "Series ${si + 1}" }) + " " + (s.y[i]?.let { d -> if (d == Math.floor(d)) d.toLong().toString() else d.toString() } ?: "no value") + c.unit }.joinToString(", "), style = T.mono, color = C.text)
-            else Text("Tap the chart to read a value.", style = T.small, color = C.text3)
-        }
     }
 }
 
@@ -372,13 +298,20 @@ private object Clip { var stop: (() -> Unit)? = null }
 
 private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
-/** An audio message made in Audio mode: the text it was made from, and a player. */
+/** A clip: the text it speaks, and a player. */
 @Composable
-fun AudioRow(m: Message, making: Boolean, onRemake: () -> Unit) {
+fun AudioRow(m: Message, making: Boolean, onRemake: () -> Unit) = if (m.role == "user") AudioClip(m, making, onRemake) else
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { ArchMark(30.dp); Box(Modifier.weight(1f)) { AudioClip(m, making, onRemake) } }
+
+@Composable
+private fun AudioClip(m: Message, making: Boolean, onRemake: () -> Unit) {
     val path = m.mediaPath.orEmpty()
     val failed = path == AudioStore.FAILED || (path == AudioStore.MAKING && !making)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.widthIn(max = 320.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(m.content, style = T.body, color = C.onInv) }
+    val own = m.role == "user"
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // A clip that Caboose made: its words are in the answer or come from it, so a few of them are enough to know it by.
+        if (!own) Text(m.content, style = T.small, color = C.text2, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (own) Box(Modifier.widthIn(max = 320.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(m.content, style = T.body, color = C.onInv) }
         Column(Modifier.widthIn(max = 320.dp).fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(12.dp)) {
             when {
                 path == AudioStore.MAKING && making -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }

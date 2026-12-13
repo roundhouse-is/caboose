@@ -73,8 +73,8 @@ class PyRuntime(private val appCtx: Context) {
             s to withTimeoutOrNull(RUN_MS) { done.await() }
         }
         lastRunMs = (System.nanoTime() - t0) / 1_000_000
-        if (raw == null) { stop(); return "Stopped: the script ran longer than ${RUN_MS / 1000} seconds." }
-        if (s.dead) { stop(); return "Stopped: the script used too much memory." }
+        if (raw == null) { stop(); return "Error: stopped, the script ran longer than ${RUN_MS / 1000} seconds." }
+        if (s.dead) { stop(); return "Error: stopped, the script used too much memory." }
         log("run ${lastRunMs}ms")
         idle = scope.launch { delay(IDLE_MS); mutex.withLock { stop() } }
         return shape(raw)
@@ -85,7 +85,7 @@ class PyRuntime(private val appCtx: Context) {
         val j = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return "Error: the runtime sent an unreadable reply."
         val out = j.str("out"); val err = j.str("err")
         return if (j["ok"]?.jsonPrimitive?.boolean == true) CodeRun.shape(out, err, j.str("res"))
-        else CodeRun.shape(out, err + (if (err.isEmpty()) "" else "\n") + j.str("msg").takeLast(1200), "")
+        else CodeRun.failed(out, err, j.str("msg").takeLast(1200))
     }
 
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -100,7 +100,7 @@ class PyRuntime(private val appCtx: Context) {
 
     // --- download ---------------------------------------------------------------------------------------------------------
 
-    /** Runs only from the button in Settings. A script never starts a download. */
+    /** Runs only after a tap on a button that states the size, in Settings or on the card of [PyOffer]. A script never starts a download. */
     suspend fun install() = withContext(Dispatchers.IO) {
         dir.mkdirs()
         for (it in PyPins.items) {

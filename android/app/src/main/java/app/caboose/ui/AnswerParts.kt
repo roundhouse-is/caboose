@@ -16,8 +16,10 @@ internal fun pieces(blocks: List<Block>): List<Piece> {
             is Block.Heading -> out += Piece(shown(b.text), gap)
             is Block.Para -> out += Piece(shown(b.text), gap)
             is Block.Quote -> out += Piece(shown(b.text), gap)
-            is Block.Bullet -> out += Piece(shown(b.text), gap + "  ".repeat(b.depth) + b.marker + " ")
+            is Block.Bullet -> out += Piece(shown(b.text), gap + "  ".repeat(b.depth) + b.mark + " ")
             is Block.Table -> (listOf(b.cols) + b.rows).forEachIndexed { r, row -> row.forEachIndexed { i, c -> out += Piece(shown(c), if (i > 0) "\t" else if (r > 0) "\n" else gap) } }
+            is Block.Note -> out += Piece(shown(b.text), gap + b.mark + " ")
+            is Block.Picture -> if (b.alt.isNotBlank()) out += Piece(shown(b.alt), gap)
             Block.Rule -> {}
         }
         last = b

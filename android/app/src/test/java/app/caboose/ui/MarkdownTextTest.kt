@@ -75,4 +75,6 @@ class MarkdownTextTest {
         assertEquals(listOf(Run("a "), Run("**b** https://a.example", code = true)), parseInline("a `**b** https://a.example`"))
         assertEquals(listOf(Run("2 * 3 ** 4 [x](https://a")), parseInline("2 * 3 ** 4 [x](https://a").let { r -> listOf(Run(r.joinToString("") { it.url?.let { u -> u } ?: it.text })) })
     }
+
+    @Test fun aNoteBehindAnAddressIsNoPartOfIt() = assertEquals(listOf("https://e.org/b"), parseInline("See https://e.org/b.[^1]").mapNotNull { it.url })
 }

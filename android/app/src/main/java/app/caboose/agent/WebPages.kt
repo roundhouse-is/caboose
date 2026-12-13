@@ -4,6 +4,7 @@ import app.caboose.docs.DocMessage
 import app.caboose.docs.DocSearch
 import app.caboose.docs.DocText
 import app.caboose.docs.DocTool
+import app.caboose.net.RhException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -32,6 +33,10 @@ object WebPages {
         while (seen.size > 2 && seen.values.map { it.page }.distinct().sumOf { it.text.length } > KEEP_CHARS) seen.remove(seen.keys.first())
     }
 
+    /** A page drawn by its scripts, or one that lets only browsers in. */
+    private const val BROWSER = "If you have browser_open, it can read this page."
+    internal val shut = setOf(401, 403, 429, 503)
+
     /** Characters of one result. */
     fun room(env: ToolEnv) = if (env.chars > 0) env.chars else DocTool.cap(Budget.forCtx(env.window))
     /** Reading on is many steps of one size. A first look at a page is not. */
@@ -42,11 +47,16 @@ object WebPages {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val url = s("url").substringBefore('#'); val search = s("search"); val parts = s("parts")
         // Without a place to look for, the page is wanted as it is now.
-        val p = (if (search.isEmpty() && parts.isEmpty()) null else known(url)) ?: Web.page(url).also { keep(url, it) }
+        val p = (if (search.isEmpty() && parts.isEmpty()) null else known(url)) ?: fetch(url)
         return show(p, search, parts, room)
     }
 
+    /** The page as it is now. It stays for the passages a model asks for next. */
+    internal suspend fun page(url: String): Web.Page = url.substringBefore('#').let { u -> Web.page(u).also { keep(u, it) } }
+    private suspend fun fetch(url: String) = try { page(url) } catch (e: PageAnswered) { throw if (e.status in shut) RhException("${e.message} $BROWSER") else e }
+
     internal fun show(p: Web.Page, search: String, parts: String, room: Int): String {
+        if (p.text.isBlank() && !p.cut) return Web.render(p) + "\n\nThis page has no text of its own. $BROWSER"
         Web.render(p).let { if (!p.cut && it.length <= room) return it }
         val d = DocText.ofLines(p.text, p.cut, PART)
         val head = (if (p.title.isBlank()) "" else "Title: ${p.title.take(200)}\n") + "URL: ${p.url}\n\n"

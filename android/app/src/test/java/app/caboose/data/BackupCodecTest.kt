@@ -1,5 +1,6 @@
 package app.caboose.data
 
+import app.caboose.agent.UiShow
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -24,6 +25,15 @@ class BackupCodecTest {
         val o = BackupFiles.open(pack("a good passphrase"), "a good passphrase")
         assertEquals(2, o.doc.conversations.size)
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), o.media["img_1.png"])
+    }
+
+    @Test fun aChartComesBackAsItWas() {
+        val stored = UiShow.Turn().handle("""{"type":"chart","title":"Weight","x":["Jan","Feb"],"y":[82.4,81.9],"unit":"kg"}""", emptyList()).stored!!
+        val d = doc().let { it.copy(messages = it.messages + Message(2, "c1", "system", stored, 2, kind = "ui")) }
+        val m = BackupFiles.open(pack("a good passphrase", d), "a good passphrase").doc.messages.last()
+        assertEquals("ui", m.kind)
+        val c = (UiShow.load(m.content) as UiShow.Loaded.Shown).card as UiShow.Chart
+        assertEquals(listOf("Jan", "Feb"), c.x); assertEquals(listOf(82.4, 81.9), c.series[0].y); assertEquals("kg", c.unit); assertEquals("Weight", c.title)
     }
 
     @Test fun lockedFileHoldsNoReadableContent() {

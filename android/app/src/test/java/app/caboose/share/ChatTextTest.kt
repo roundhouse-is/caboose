@@ -1,5 +1,6 @@
 package app.caboose.share
 
+import app.caboose.agent.UiShow
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Tile
 import app.caboose.agent.Tiles
@@ -26,6 +27,17 @@ class ChatTextTest {
         assertEquals(listOf("Hi", "Hello"), all.map { it.text })
         assertFalse(ChatText.markdown("T", all).contains("step"))
     }
+    @Test fun aDocumentGoesAlongByItsNameOnly() {
+        val card = app.caboose.documents.DocCard(3, "Packing list", "For Norway").row("c", 0)
+        assertEquals(listOf(Said(false, "Here it is.", note = "Document: Packing list")), ChatText.of(listOf(m("assistant", "Here it is."), card)))
+    }
+    /** Another app cannot draw the card, so its numbers go as a table, under the answer it belongs to. */
+    @Test fun aChartLeavesAsItsNumbers() {
+        val card = UiShow.Turn().handle("""{"type":"chart","title":"Weight","x":["Jan","Feb"],"y":[82.4,81.9],"unit":"kg"}""", emptyList()).stored!!
+        val all = ChatText.of(listOf(m("user", "Plot it"), m("assistant", "Down a little."), m("system", card, kind = "ui")))
+        assertEquals(2, all.size); assertTrue(all[1].text, all[1].text.startsWith("Down a little.\n\nWeight\n\n|")); assertEquals(1, all[1].text.lines().count { "Jan" in it && "82" in it })
+        assertFalse(ChatText.markdown("T", all).contains("\"type\""))
+    }
     @Test fun attachmentsAreCountedAndNeverCopied() {
         val docs = listOf(Attachment.Doc("salary.txt", DocText.ofPages(listOf("SECRET"))))
         val all = ChatText.of(listOf(m("user", "", "image", "/p/a.jpg"), m("user", withDocs("Read it", docs, 0), "image", "/p/b.jpg"), m("user", withDocs("", docs, 0)), m("user", "bye")))
@@ -40,7 +52,7 @@ class ChatTextTest {
         assertFalse(ChatText.markdown("T", all).let { "SECRET" in it || "attached" in it })
     }
     @Test fun twoAnswersAreNamed() {
-        val all = ChatText.of(listOf(m("user", "q"), m("assistant", "a", ref = AnswerTag.by("auto"), model = "qwen"), m("assistant", "b", ref = AnswerTag.think("opus"))))
+        val all = ChatText.of(listOf(m("user", "q"), m("assistant", "a", ref = AnswerTag.by("auto"), model = "qwen"), m("assistant", "b", ref = "think:opus")))
         assertEquals(listOf("You", "Caboose (qwen)", "Another answer (opus)"), all.map(ChatText::who))
     }
     @Test fun aQuoteStaysAQuote() {
@@ -59,7 +71,12 @@ class ChatTextTest {
         ChatText.plain("## Plan\n\nBuy **milk** and `x = 1`:\n\n- [one](https://a.example/x)\n  1. *two*\n\nhttps://b.example/long\n\n| Day | Rain |\n|--|--|\n| Mon | **4** mm |\n\n```\n  keep(this)\n```\n\n> said"))
     @Test fun aLinkWithABoldWordShowsItsAddressOnce() = assertEquals("the big page (https://a.example)", ChatText.plain("[the **big** page](https://a.example)"))
     @Test fun whatAPersonTypedIsNotReadAsMarkdown() = assertEquals("T\n\nYou:\n2 * 3 * 4 and # not a heading\n", ChatText.plain("T", ChatText.of(listOf(m("user", "2 * 3 * 4 and # not a heading")))))
-    @Test fun hiddenAddressesAreListedOnce() = assertEquals(listOf("A" to "https://a.example"), ChatText.links("[A](https://a.example) and https://b.example\n\n| [A](https://a.example) |\n|--|\n| x |\n\n```\n[C](https://c.example)\n```"))
+    @Test fun hiddenAddressesAreListedOnce() = assertEquals(listOf("A" to "https://a.example"), ChatText.links(listOf("[A](https://a.example) and https://b.example\n\n| [A](https://a.example) |\n|--|\n| x |\n\n```\n[C](https://c.example)\n```")))
+    @Test fun picturesAloneMakeNoListOfAddresses() {
+        val p = "![Fern](https://a.example/f.png)"
+        assertEquals(emptyList<Pair<String, String>>(), ChatText.links(listOf(p, "Words and https://b.example")))
+        assertEquals(listOf("Fern" to "https://a.example/f.png", "B" to "https://b.example"), ChatText.links(listOf(p, "[B](https://b.example)")))
+    }
 
     @Test fun fileNames() {
         assertEquals("Rent rise 12 %", ChatText.fileName("Chat", "# Rent/rise: **12 %**?\n\nText"))

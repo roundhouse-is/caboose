@@ -60,4 +60,8 @@ class ClosingTest {
             assertTrue("$ctx $r", r * estTokens("x".repeat(minOf(x.toolResultChars, 11_600))) <= ctx * 0.6)
         }
     }
+
+    @Test fun everyTierIsToldToKeepToTheLanguageOfTheUser() {
+        Tier.entries.forEach { assertTrue(it.name, "language of the user's newest message" in ContextEngine.template(it)) }
+    }
 }

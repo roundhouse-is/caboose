@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.documents.DocCard
 import app.caboose.net.told
 import app.caboose.data.Message
 import app.caboose.net.PhotoRefused
@@ -49,12 +50,14 @@ object Fault {
     const val GO_ON = "Go on from where you stopped."
 
     /**
-     * Whether going on from [m] makes sense: it cut off an answer that has words, and not because the server would not let it through.
+     * Whether going on from [m] makes sense: it cut off an answer that has words or a document, and not because the server would not let it through.
      * Never for an added answer: the next message goes to the usual model, which did not write it.
      */
     fun canGoOn(all: List<Message>, m: Message): Boolean {
         if (m.kind != "error" || m.mediaPath != CUT || m.content == cut("content_filter")) return false
-        return all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0)).lastOrNull { it.role != "system" }?.let { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() } == true
+        val before = all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0))
+        if (before.takeLastWhile { it.role != "user" }.any { DocCard.of(it)?.whole == false }) return true
+        return before.lastOrNull { it.role != "system" }?.let { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() } == true
     }
 
     fun empty(finish: String?): String =

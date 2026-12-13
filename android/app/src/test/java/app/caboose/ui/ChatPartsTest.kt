@@ -23,10 +23,10 @@ class ChatPartsTest {
         assertEquals("hello" to emptyList<Pair<String, String>>(), splitDocs("hello"))
     }
 
-    @Test fun routeLabelNamesAliasesAuto() {
-        assertEquals("auto", routeLabel(true, "fast"))
-        assertEquals("qwen3-30b", routeLabel(false, "qwen3-30b"))
-        assertEquals("mystery", routeLabel(null, "mystery"))
+    @Test fun liveSaysOnlyTheWaitItMeasured() {
+        assertEquals("", liveWait("opus", 2_000, busy = false))
+        assertEquals("a tool took the time", "", liveWait("opus", 20_000, busy = true))
+        assertEquals("qwen took 12 seconds to begin. You can pick another chat model in Settings, Models.", liveWait("qwen", 12_400, busy = false))
     }
 
     @Test fun receiptReadsAsOneLine() {

@@ -15,16 +15,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Catalog
-import app.caboose.agent.Ladder
 
-/** Says what it costs, then lists who can be asked. A tap on a name asks. */
+/** Says what it costs, then lists who can be asked. A tap on a name asks. [why] says why the model for second opinions was not asked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, tokens: Int, onClose: () -> Unit, onAsk: (AskAnother.Choice) -> Unit) {
+fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, why: String, tokens: Int, onClose: () -> Unit, onAsk: (AskAnother.Choice) -> Unit) {
     val s by app.settings.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val links by GatewayLink.all.collectAsStateWithLifecycle()
@@ -43,20 +43,14 @@ fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, tokens: Int, onClose: () ->
             item("head") {
                 Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Display("Ask another model", 28)
+                    if (why.isNotEmpty()) Text(why, style = T.bold, color = C.text)
                     Text("The same question goes to one other model, once." + if (o.failed) "" else " Your first answer stays.", style = T.body, color = C.text)
-                    Text(listOf(Ladder.reread(tokens), "The first answer of a model can take a minute.", if (o.photo) "Models that cannot read photos are left out." else "").filter { it.isNotEmpty() }.joinToString(" "), style = T.small, color = C.text2)
+                    Text(listOf(AskAnother.reread(tokens), "The first answer of a model can take a minute.", if (o.photo) "Models that cannot read photos are left out." else "").filter { it.isNotEmpty() }.joinToString(" "), style = T.small, color = C.text2)
                     if (whole && all.size > 12) SearchField(words, "Find a model") { words = it }
                 }
             }
             items(shown, key = { it.server + "\n" + it.model }) { c ->
-                val about = AskAnother.about(c, s.lastAsked)
-                Column(Modifier.fillMaxWidth().focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Ask") { onClose(); onAsk(c) }.semantics(mergeDescendants = true) { contentDescription = "Ask ${c.model}" + if (about.isBlank()) "" else ". $about" }) {
-                    Column(Modifier.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-                        Text(c.model, style = T.monoB.copy(fontSize = 15.sp, lineHeight = 20.sp), color = C.text)
-                        if (about.isNotBlank()) Text(about, style = T.small, color = C.text2)
-                    }
-                    Rule()
-                }
+                Asked(c.model, AskAnother.about(c, s.lastAsked), T.monoB.copy(fontSize = 15.sp, lineHeight = 20.sp), "Ask ${c.model}") { onClose(); onAsk(c) }
             }
             if (!whole && few.size < all.size) item("all") { TextAction("All ${all.size} chat models") { whole = true } }
             item("foot") {
@@ -70,13 +64,23 @@ fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, tokens: Int, onClose: () ->
     }
 }
 
-/** Stands above an answer that was asked for as another one, so that two answers are never taken for one. */
+@Composable
+private fun Asked(name: String, about: String, style: TextStyle, said: String = name, onAsk: () -> Unit) =
+    Column(Modifier.fillMaxWidth().focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Ask", onClick = onAsk).semantics(mergeDescendants = true) { contentDescription = said + if (about.isBlank()) "" else ". $about" }) {
+        Column(Modifier.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            Text(name, style = style, color = C.text)
+            if (about.isNotBlank()) Text(about, style = T.small, color = C.text2)
+        }
+        Rule()
+    }
+
+/** Stands above an answer that did not come from the usual model, so that two answers are never taken for one. [first]: it is the only one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AnotherAnswer(model: String, server: String) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun AnotherAnswer(model: String, server: String, first: Boolean = false) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Rule()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-        Stencil("Another answer, by", C.text2, Modifier.align(Alignment.CenterVertically))
+        Stencil(if (first) "Answered by" else "Another answer, by", C.text2, Modifier.align(Alignment.CenterVertically))
         Text(model, style = T.monoB, color = C.text)
         if (server.isNotBlank()) Text("on $server", style = T.small, color = C.text2, modifier = Modifier.align(Alignment.CenterVertically))
     }

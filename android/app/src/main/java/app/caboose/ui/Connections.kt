@@ -240,25 +240,27 @@ fun ServerDetailScreen(
             // Nothing to set until there are tools. A server that is off can still be turned back on here.
             if (names.isNotEmpty() || server.permission == "off") Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                 Stencil("All tools")
-                Segmented(listOf("Auto", "Ask", "Off"), all?.replaceFirstChar { it.uppercase() } ?: "") { l ->
-                    if (l == "Off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l.lowercase()) } }
+                LevelPicker(all, maxOf(names.size, 2)) { l ->
+                    if (l == "off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l) } }
                 }
             }
             if (tools != null && tools.isEmpty()) Text("This server has no tools.", style = T.small, color = C.text2)
-            if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
-            tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || ToolNames.plain("${server.name}/${it.name}").contains(query, true) || it.description.contains(query, true) }.forEach { t ->
-                val n = ToolLevels.toolName(server.name, t.name)
-                val lv = ToolLevels.level(settings, n, server.permission)
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(ToolNames.plain("${server.name}/${t.name}"), style = T.bold, color = C.text)
-                        Text(t.name, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3)
-                        Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (t.destructive) Text("CHANGES DATA", style = T.label, color = C.accentText)
+            if (names.isNotEmpty()) EachTool {
+                if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
+                tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || ToolNames.plain("${server.name}/${it.name}").contains(query, true) || it.description.contains(query, true) }.forEach { t ->
+                    val n = ToolLevels.toolName(server.name, t.name)
+                    val lv = ToolLevels.level(settings, n, server.permission)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(ToolNames.plain("${server.name}/${t.name}"), style = T.bold, color = C.text)
+                            Text(t.name, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3)
+                            Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (t.destructive) Text("CHANGES DATA", style = T.label, color = C.accentText)
+                        }
+                        PermTag(lv) { onSettings { ToolLevels.set(it, n, ToolLevels.next(lv)) } }
                     }
-                    PermTag(lv) { onSettings { ToolLevels.set(it, n, ToolLevels.next(lv)) } }
+                    Rule()
                 }
-                Rule()
             }
             Text("Sign-ins and keys stay on this phone, locked. A sign-in is never in a backup. A key you pasted is only in a backup with a password.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
             TextAction("Remove server", C.accentText) { confirm = true }

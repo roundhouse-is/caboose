@@ -12,7 +12,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** The four browser tools. Their text is fixed: nothing here changes between turns. */
+/** The four browser tools. Their text is fixed: nothing here changes between turns.
+ * The first 120 characters of browser_open say when not to use it, since a model with little room gets no more. */
 object BrowserTools {
     private fun schema(vararg props: Pair<String, Pair<String, String>>): JsonObject = buildJsonObject {
         put("type", "object")
@@ -32,14 +33,15 @@ object BrowserTools {
         if (tool in names) app.caboose.agent.stepRounds(ctx, resultChars, PageText.MAX_CHARS + 60 * PageText.MAX_ELEMENTS) else 0
 
     val all: List<ToolDef> = listOf(
-        ToolDef("browser_open", "browser.open", "Open a web page in the in-app browser the user can watch, and read it. Asks the user for sites not on their list. Keeps the user's sign-ins." + untrusted,
-            schema("url" to ("string" to "Full https address")), "read", "ask", "Browser") { a, env -> Browser.open(env.ctx, app.caboose.mail.MailLinks.resolve(env.ctx, a.str("url")), env.mail()) },
-        ToolDef("browser_read", "browser.read", "Read the page open in the browser again: its text and numbered elements." + untrusted,
-            buildJsonObject { put("type", "object"); put("properties", buildJsonObject { }) }, "read", "auto", "Browser") { _, env -> Browser.read(env.ctx, env.mail()) },
+        ToolDef("browser_open", "browser.open", "Use a web page as a person does: sign in, fill in, press. To only read one use web_fetch. Gives the text first. browser_read then opens the page in the app, where the user watches and is asked about sites not on their list. Keeps the user's sign-ins." + untrusted,
+            schema("url" to ("string" to "Full https address")), "read", "ask", "Browser") { a, env -> QuietRead.open(a.str("url"), env, env.mail()) },
+        ToolDef("browser_read", "browser.read", "Open the page of browser_open in the browser, or read it again there: its text and numbered elements." + untrusted,
+            buildJsonObject { put("type", "object"); put("properties", buildJsonObject { }) }, "read", "auto", "Browser") { _, env -> QuietRead.turnTo(env, env.mail()) ?: Browser.read(env.ctx, env.mail()) },
         ToolDef("browser_click", "browser.click", "Click a numbered element from the last read. Submitting, buying, posting, sending and deleting ask the user first unless they trusted the site.",
-            schema("index_n" to ("number" to "Element number")), "remote", "auto", "Browser") { a, env -> Browser.click(env.ctx, a.index(), env.mail()) },
+            schema("index_n" to ("number" to "Element number")), "remote", "auto", "Browser") { a, env -> QuietRead.turnTo(env, env.mail())?.let { QuietRead.NOT_YET + it } ?: Browser.click(env.ctx, a.index(), env.mail()) },
         ToolDef("browser_type", "browser.type", "Type text into a numbered field from the last read. Never use it for passwords, codes or card details: the user enters those.",
             schema("index_n" to ("number" to "Element number"), "text" to ("string" to "Text to type")), "remote", "auto", "Browser") { a, env ->
+            QuietRead.turnTo(env, env.mail())?.let { return@ToolDef QuietRead.NOT_YET + it }
             val t = a.str("text")
             // A reference from email_verification_code: the value is taken at the moment of typing and never shown.
             if (t.startsWith(app.caboose.mail.MailSecrets.PREFIX)) Browser.typeCode(env.ctx, a.index()) { app.caboose.mail.MailSecrets.shared.take(t.removePrefix(app.caboose.mail.MailSecrets.PREFIX)) }

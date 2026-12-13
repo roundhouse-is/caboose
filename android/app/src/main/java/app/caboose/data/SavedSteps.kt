@@ -2,6 +2,7 @@ package app.caboose.data
 
 import android.content.Context
 import app.caboose.agent.KeepRules
+import app.caboose.agent.KeptTurn
 import app.caboose.agent.ToolStep
 import app.caboose.net.Json
 import kotlinx.serialization.decodeFromString
@@ -15,7 +16,8 @@ data class StepRow(val id: Long, val toolJson: String)
  * what a backup carries, follows [KeepRules], the same rules as for what the model is sent again.
  */
 object SavedSteps {
-    private const val DONE = "steps_tidy_1"
+    /** Counts up when the rules find more than before. */
+    private const val DONE = "steps_tidy_2"
 
     /** Null when there are none. */
     fun encode(steps: List<ToolStep>): String? = if (steps.isEmpty()) null else Json.encodeToString(steps.map(KeepRules::saved))
@@ -28,13 +30,17 @@ object SavedSteps {
     }
     fun tidy(m: Message): Message = m.toolJson?.let(::tidy)?.let { m.copy(toolJson = it) } ?: m
 
-    /** Goes over what earlier versions saved, once. Only the steps are touched, and one that changed meanwhile is left alone. */
+    /** Goes over what earlier versions saved, once. Only what tools were sent and said is touched, and a row that changed meanwhile is left alone. */
     suspend fun tidyOnce(ctx: Context) {
         val sp = ctx.getSharedPreferences("tidy", Context.MODE_PRIVATE)
         if (sp.getBoolean(DONE, false)) return
         tidyAll(AppDb.get(ctx).dao()::stepRows, AppDb.get(ctx).dao()::setSteps)
+        AppDb.get(ctx).dao().let { tidyTurns(it::turnIds, it::turnRounds, it::setTurnRounds) }
         sp.edit().putBoolean(DONE, true).apply()
     }
+    /** What the model is sent again. One row at a time, since a row can hold whole pages. The next turn of such a chat is read again from there, once. */
+    internal suspend fun tidyTurns(ids: suspend () -> List<Long>, read: suspend (Long) -> String?, set: suspend (Long, String, String) -> Unit) =
+        ids().forEach { id -> read(id)?.let { was -> KeptTurn.tidy(was)?.let { set(id, was, it) } } }
     internal suspend fun tidyAll(rows: suspend () -> List<StepRow>, set: suspend (Long, String, String) -> Unit) =
         rows().forEach { r -> tidy(r.toolJson)?.let { set(r.id, r.toolJson, it) } }
 }

@@ -43,7 +43,7 @@ object ChatFiles {
 
     private fun dirs(ctx: Context) = listOf(File(ctx.filesDir, "media"), File(ctx.cacheDir, "audio"))
 
-    private suspend fun used(db: AppDb) = used(db.dao().mediaMessages(), db.queue().allOnce(), db.dao().filesOnce())
+    private suspend fun used(db: AppDb) = used(db.dao().mediaMessages(), db.queue().allOnce(), db.dao().filesOnce()) + db.documents().withPictures().flatMap(app.caboose.documents.DocPictures::used)
 
     /** Deletes a saved chat with all that is only its own: messages, waiting messages, research jobs and files. */
     suspend fun deleteChat(ctx: Context, db: AppDb, id: String) = withContext(Dispatchers.IO + NonCancellable) {
@@ -52,7 +52,7 @@ object ChatFiles {
             val msgs = dao.messagesOnce(id)
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
-            db.withTransaction { dao.deleteMessages(id); dao.deleteConversation(id) }
+            db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); dao.deleteConversation(id) }
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
             release(paths, dirs(ctx), used(db))
         }

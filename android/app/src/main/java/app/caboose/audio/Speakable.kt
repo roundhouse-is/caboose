@@ -23,7 +23,8 @@ object Speakable {
             is Block.Quote -> lines(b.text)
             is Block.Para -> lines(b.text)
             is Block.Table -> (listOf(b.cols) + b.rows).map(::row)
-            is Block.Code, Block.Rule -> emptyList()
+            is Block.Picture -> listOf(sentence(b.alt))
+            is Block.Note, is Block.Code, Block.Rule -> emptyList()
         }
     }.filterNotNull().joinToString("\n") { SpokenNumbers.of(it, numbers) }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +87,8 @@ private fun Panel(ui: BrowserUi) {
             ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 AndroidView(factory = { _ -> Browser.view()!!.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
+                // An empty view is white and takes touches. A page without a colour of its own needs that white, so it is covered and not coloured.
+                if (!ui.drawn) Box(Modifier.fillMaxSize().background(C.bg).pointerInput(Unit) {})
             }
             Column {
                 // Where the window is too short for both, the question scrolls and Stop keeps its place.

@@ -1,19 +1,63 @@
 package app.caboose.skills
 
+import app.caboose.agent.Builtins
+import app.caboose.agent.MemTools
+import app.caboose.agent.ToolStep
+import app.caboose.mail.MailTools
 import org.junit.Assert.*
 import org.junit.Test
 
 class SkillOfferTest {
-    private val ok = listOf("web.search" to "done", "web.fetch" to "done", "code.run" to "done")
-    private fun show(steps: List<Pair<String, String>> = ok, err: Boolean = false, on: Boolean = true, muted: Long = 0, now: Long = 10, offered: Boolean = false) = SkillOffer.show(steps, err, on, muted, now, offered)
+    private fun step(label: String, status: String = "done") = ToolStep(label, label, status = status, risk = (Builtins.all + MailTools.all + MemTools.defs()).firstOrNull { it.label == label }?.risk ?: if ('/' in label) "remote" else "phone")
+    private fun steps(vararg l: String) = l.map { step(it) }
+    private val trip = steps("web.search", "calendar.add", "alarm.set")
+    private fun open(s: List<ToolStep> = trip, err: Boolean = false, on: Boolean = true, muted: Long = 0, now: Long = 10, offered: Boolean = false, ended: Long = 0) = SkillOffer.open(s, err, on, muted, now, ended, offered)
 
-    @Test fun needsThreeSuccessfulCallsAndNoSkillUse() {
-        assertTrue(show()); assertFalse(show(ok.take(2))); assertFalse(show(ok + ("skill" to "done"))); assertFalse(show(ok.take(2) + ("x" to "failed")))
-        assertEquals(3, SkillOffer.count(ok + ("skill" to "done") + ("y" to "denied")))
-        assertFalse("pages of one file are no way of working", show(List(5) { "document.read" to "done" }))
+    /** Everyday turns: what was asked, the steps, whether it was asked before, and whether an offer is right. */
+    private class Turn(val ask: String, val steps: List<ToolStep>, val offer: Boolean = false, val before: Boolean = false)
+    private val everyday = listOf(
+        Turn("What did I ask you about this week?", steps("chats.search", "chats.search", "chats.search")),
+        Turn("Open the page about the bridge and tell me when it opened", steps("web.search", "web.fetch", "web.fetch")),
+        Turn("Do I need an umbrella tomorrow?", steps("location.read", "web.search", "web.fetch"), before = true),
+        Turn("What is on this week, and how far is the dentist?", steps("calendar.read", "location.read", "web.search")),
+        Turn("Compare these three phones", steps("web.search", "web.fetch", "web.fetch", "web.fetch")),
+        Turn("Split 84.50 between five people", steps("code.run")),
+        Turn("Timer for 20 minutes", steps("timer.set"), before = true),
+        Turn("Has the landlord written?", steps("email.search", "email.read", "email.read"), before = true),
+        Turn("Draw a logo, three versions", steps("image.generate", "image.generate", "image.generate")),
+        Turn("Find the concert and put it in my calendar", steps("web.search", "web.fetch", "calendar.add")),
+        Turn("What do you know about my sister's birthday?", steps("memory.search", "Nowledge Mem/search", "chats.search")),
+        Turn("Fill in the form on that page", steps("browser.open", "browser.type", "browser.type", "browser.click")),
+        Turn("Put my train to Bern in the calendar, wake me and text Robin", steps("web.search", "calendar.add", "alarm.set", "message.draft"), offer = true),
+        Turn("Draft the weekly report mail from my calendar", steps("calendar.read", "email.search", "email.draft"), offer = true, before = true),
+        Turn("Which tickets are open?", steps("tracker/list", "tracker/get", "tracker/get")),
+    )
+    @Test fun theOfferIsRareAndRight() {
+        // As it was: three steps that worked, whatever they did.
+        val was = everyday.count { t -> t.steps.count { it.status == "done" } >= 3 }
+        val now = everyday.filter { SkillOffer.agreed(SkillOffer.worth(it.steps, it.before), null, null) }
+        assertEquals(everyday.filter { it.offer }.map { it.ask }, now.map { it.ask })
+        assertEquals("15 turns: 13 offers before, 2 now", Triple(15, 13, 2), Triple(everyday.size, was, now.size))
     }
-    @Test fun neverAfterAnErrorOnceOrWhileOffOrMuted() {
-        assertFalse(show(err = true)); assertFalse(show(offered = true)); assertFalse(show(on = false)); assertFalse(show(muted = 20)); assertTrue(show(muted = 5))
+    @Test fun lookingThingsUpIsNeverWorthItWhateverAModelSays() {
+        val look = Builtins.all.filter { it.risk == "read" }.map { it.label } + listOf("email.search", "email.read", "memory.search", "Nowledge Mem/search", "research", "maps.open")
+        val all = look.filter { it != "skill" }.map { step(it) }
+        assertEquals(SkillOffer.Worth.No, SkillOffer.worth(all + all, before = true)); assertFalse(SkillOffer.agreed(SkillOffer.Worth.No, 1.0, 1.0))
+    }
+    @Test fun aServerToolNeedsTheWordOfTheDecisionModel() {
+        val w = SkillOffer.worth(steps("tracker/create", "tracker/comment"), false); assertEquals(SkillOffer.Worth.Unsure, w)
+        assertFalse(SkillOffer.agreed(w, null, null)); assertFalse(SkillOffer.agreed(w, 0.9, 0.2)); assertFalse(SkillOffer.agreed(w, 0.2, 0.9)); assertTrue(SkillOffer.agreed(w, 0.9, 0.9))
+        assertFalse("it can say no to the rest", SkillOffer.agreed(SkillOffer.Worth.Likely, 0.2, 0.9)); assertTrue(SkillOffer.agreed(SkillOffer.Worth.Likely, 0.7, null))
+    }
+    @Test fun theSameRequestWithOtherDetailsIsAlike() {
+        assertTrue(SkillOffer.alike("Draft the weekly report mail for week 49", "draft the weekly report mail for week 50, please"))
+        assertTrue(SkillOffer.alike("Schreib den Wochenbericht an das Team", "Schreib den Wochenbericht an das Team bitte"))
+        assertFalse(SkillOffer.alike("Draft the weekly report mail", "Draft a mail to the landlord about the heater")); assertFalse("too short to tell", SkillOffer.alike("Again please", "Again please"))
+    }
+    @Test fun neverAfterAnErrorOnceLateOrWhileOffOrMuted() {
+        assertTrue(open()); assertFalse(open(err = true)); assertFalse(open(offered = true)); assertFalse(open(on = false)); assertFalse(open(muted = 20)); assertTrue(open(muted = 5))
+        assertFalse("a skill was used", open(trip + step("skill"))); assertFalse("an older chat was opened", open(now = 11 * 60_000L)); assertFalse("no request to the server for a lookup", open(steps("web.search", "web.fetch", "web.fetch")))
+        assertEquals(3, SkillOffer.count(trip + step("skill") + step("timer.set", "denied") + step("document.read")))
     }
     @Test fun twoDismissalsInARowMuteForSevenDays() {
         assertEquals(1 to 0L, SkillOffer.afterDismiss(0, 100)); assertEquals(0 to 100 + 7 * 86_400_000L, SkillOffer.afterDismiss(1, 100))

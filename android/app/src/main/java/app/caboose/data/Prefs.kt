@@ -14,6 +14,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * AES-256-GCM sealing of short secrets under a key from [key]. The output is base64 of IV + ciphertext + tag, so the
@@ -63,6 +65,14 @@ data class Settings(
     val jobs: Map<ModelJob, JobPick> = emptyMap(),
     /** The model that Ask another model asked last. Only a help to find it again, so it is not in a backup. */
     val lastAsked: JobPick = JobPick(),
+    /** The answer under which a model was offered as the one for second opinions. It is offered under one answer only, so 0 is never. */
+    val secondOffer: Long = 0,
+    /**
+     * Which servers may answer while the own computer of the chat is away, by their address: the model there for a yes, blank for a no. One
+     * that is not in it was never asked about. By address, so that a yes cannot pass to another server. Not in a backup: it is a permission
+     * given on this phone.
+     */
+    val spares: Map<String, String> = emptyMap(),
     val ttsVoice: String = "af_heart",
     /** How fast speech plays. The player does it, so it works with any server. */
     val ttsSpeed: Float = 1f,
@@ -77,9 +87,13 @@ data class Settings(
     val calendarsOff: Set<Long> = emptySet(),
     val onboarded: Boolean = false,
     val backupUri: String = "",
-    val backupFreq: String = "off",         // off | daily | weekly | monthly
+    /** off, daily, weekly or monthly, blank for somebody who never chose. [BackupPlan.every] says what holds. */
+    val backupFreq: String = "",
     val backupPass: String = "",
     val lastBackup: Long = 0,
+    /** When the first automatic backup since the last good one failed, 0 when none did, and why the last one did. */
+    val backupFailedAt: Long = 0,
+    val backupFault: String = "",
     val backupWifiOnly: Boolean = true,
     val backupEncrypt: Boolean = true,
     /** Include generated images and other saved files in the backup. */
@@ -133,7 +147,10 @@ data class Settings(
     val url: String get() = of(ModelJob.Chat).url
     val key: String get() = of(ModelJob.Chat).key
 
-    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
+    /** The model for second opinions, null until a person chose one. */
+    val second: JobPick? get() = pick(ModelJob.Second).takeIf { it.model.isNotEmpty() }
+
+    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = if (job == ModelJob.Second && model.isEmpty()) copy(jobs = jobs - job) else copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
     fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
     /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
     fun at(url: String, key: String = "", id: String = main.id): Settings {
@@ -185,7 +202,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     private fun load() = Settings(
         servers = store.servers(),
         jobs = store.jobs(),
+        secondOffer = sp.getLong("secondOffer", 0),
         lastAsked = JobPick(sp.getString("askedServer", "").orEmpty(), sp.getString("askedModel", "").orEmpty()),
+        spares = runCatching { Json.decodeFromString<Map<String, String>>(sp.getString("spares", "").orEmpty()) }.getOrDefault(emptyMap()),
         ttsVoice = sp.getString("ttsVoice", "af_heart") ?: "af_heart",
         ttsSpeed = sp.getFloat("ttsSpeed", 1f),
         theme = sp.getString("theme", "system") ?: "system",
@@ -197,9 +216,10 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
         backupUri = sp.getString("backupUri", "") ?: "",
-        backupFreq = sp.getString("backupFreq", "off") ?: "off",
+        backupFreq = sp.getString("backupEvery", null) ?: BackupPlan.chosen(sp.getString("backupFreq", null), hadPlace = sp.getBoolean("backupDrive", false) || !sp.getString("backupUri", "").isNullOrEmpty() || sp.getLong("lastBackup", 0) > 0),
         backupPass = open("backupPass"),
         lastBackup = sp.getLong("lastBackup", 0),
+        backupFailedAt = sp.getLong("backupFailedAt", 0), backupFault = sp.getString("backupFault", "").orEmpty(),
         backupWifiOnly = sp.getBoolean("backupWifiOnly", true),
         backupEncrypt = sp.getBoolean("backupEncrypt", true),
         backupMedia = sp.getBoolean("backupMedia", true),
@@ -224,16 +244,17 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     @Synchronized fun update(f: (Settings) -> Settings) {
         val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
         sp.edit().also { store.write(it, n.servers, n.jobs) }
-            .putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
+            .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
+            .putString("spares", Json.encodeToString(n.spares))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
             .putBoolean("onboarded", n.onboarded)
-            .putString("backupUri", n.backupUri).putString("backupFreq", n.backupFreq)
+            .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")
             .putString("backupPass", box.seal(n.backupPass))
-            .putLong("lastBackup", n.lastBackup)
+            .putLong("lastBackup", n.lastBackup).putLong("backupFailedAt", n.backupFailedAt).putString("backupFault", n.backupFault)
             .putBoolean("backupWifiOnly", n.backupWifiOnly).putBoolean("backupEncrypt", n.backupEncrypt)
             .putBoolean("backupMedia", n.backupMedia).putLong("lastBackupSize", n.lastBackupSize)
             .putString("lastBackupCounts", n.lastBackupCounts).putString("lastBackupTo", n.lastBackupTo).putBoolean("backupDrive", n.backupDrive)

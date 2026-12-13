@@ -1,0 +1,19 @@
+{
+ "shown": [
+  {"rounds": [["I look for ", "that information."], ["According", " to sources, two."]], "answer": "I look for that information.\n\nAccording to sources, two."},
+  {"rounds": [["One."], [], ["\n", " "], ["Two."]], "answer": "One.\n\nTwo."},
+  {"rounds": [["One.", "\n", "\n"], ["Two."]], "answer": "One.\n\nTwo."},
+  {"rounds": [["One.\n"], ["\n", "\nTwo."]], "answer": "One.\n\nTwo."},
+  {"rounds": [["One. "], [" Two."]], "answer": "One. \n\nTwo."},
+  {"rounds": [["\n One.", "\n\n\nTwo. "]], "answer": "\n One.\n\n\nTwo. "},
+  {"rounds": [[], ["Two."]], "answer": "Two."}
+ ],
+ "rest": [
+  {"lead": "", "rounds": ["I look.", "\n\nNow the other one. "], "answer": "I look.\n\nNow the other one.\n\nBoth are cheap.\n\nBuy one.", "rest": "Both are cheap.\n\nBuy one."},
+  {"lead": "I look.", "rounds": ["\n\nNow the other one. "], "answer": "I look.\n\nNow the other one.\n\nBoth are cheap.\n\nBuy one.", "rest": "Both are cheap.\n\nBuy one."},
+  {"lead": "", "rounds": ["I look.", "\n\nNow the other one. "], "answer": "I look.\n\nNow the other one.", "rest": ""},
+  {"lead": "", "rounds": ["I look.", "\n\nNow the other one. "], "answer": "I look at it.", "rest": "I look at it."},
+  {"lead": "", "rounds": ["I look."], "answer": "I lo", "rest": "I lo"},
+  {"lead": "", "rounds": ["Ich schaue nach 🚂."], "answer": "Ich schaue nach 🚂.\n\nÄpfel é.", "rest": "Äpfel é."}
+ ]
+}

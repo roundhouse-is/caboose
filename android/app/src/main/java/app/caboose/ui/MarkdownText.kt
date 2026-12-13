@@ -2,14 +2,23 @@ package app.caboose.ui
 
 /** The small, safe part of markdown that answers are shown in. No Compose here, so all of it can be tested. */
 internal sealed interface Block {
-    data class Code(val text: String) : Block
+    /** [lang] is what stands after the fence. */
+    data class Code(val text: String, val lang: String = "") : Block
     data class Heading(val level: Int, val text: String) : Block
-    data class Bullet(val marker: String, val text: String, val depth: Int = 0) : Block
+    /** [ticked] is null for an item that has no box. */
+    data class Bullet(val marker: String, val text: String, val depth: Int = 0, val ticked: Boolean? = null) : Block {
+        /** The mark where only letters can be shown. */
+        val mark get() = when (ticked) { null -> marker; true -> "[x]"; false -> "[ ]" }
+    }
     data class Quote(val text: String) : Block
     data object Rule : Block
     /** Every row has as many cells as [cols]. [end] holds the columns that line up on the right. */
     data class Table(val cols: List<String>, val rows: List<List<String>>, val end: Set<Int> = emptySet()) : Block
     data class Para(val text: String) : Block
+    /** A picture on a line of its own. Nothing here loads it. */
+    data class Picture(val alt: String, val src: String) : Block
+    /** The text of a footnote. */
+    data class Note(val mark: String, val text: String) : Block
 }
 
 private val HEADING = Regex("^#{1,6}\\s+")
@@ -22,8 +31,23 @@ private val PIPE = Regex("(?<!\\\\)\\|")
 private val BREAK = Regex("<br\\s*/?>")
 private val NUMERIC = Regex("^[-+~<>≈]?\\s?[$€£]?\\d[\\d.,: ]*\\s?(%|[a-zA-Z°/]{1,4})?$")
 private const val MAX_DEPTH = 3
+private val BOX = Regex("^\\[([ xX])]\\s+(?=\\S)")
+private val PICTURE = Regex("^\\s*!\\[([^\\]]*)]\\(\\s*<?([^\\s<>]+?)>?(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)\\s*$")
+private val NOTE = Regex("^\\[\\^([^\\]\\s]{1,20})]:\\s*(.*)$")
+private val NOTE_MARK = Regex("\\[\\^([^\\]\\s]{1,20})]")
+private const val RAISED = "\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079"
+/** The mark of a footnote: raised digits, or its name in brackets. */
+internal fun noteMark(name: String): String = if (name.all { it in '0'..'9' }) name.map { RAISED[it - '0'] }.joinToString("") else "[$name]"
+
+private fun item(marker: String, text: String, depth: Int): Block.Bullet {
+    val box = BOX.find(text) ?: return Block.Bullet(marker, text, depth)
+    return Block.Bullet(marker, text.substring(box.range.last + 1), depth, box.groupValues[1] != " ")
+}
 
 private fun cells(l: String): List<String> = l.trim().removePrefix("|").replace(Regex("(?<!\\\\)\\|$"), "").split(PIPE).map { it.replace("\\|", "|").replace(BREAK, "\n").trim() }
+
+/** The columns that hold only numbers, which line up on the right. */
+internal fun numeric(rows: List<List<String>>): Set<Int> = (0 until (rows.firstOrNull()?.size ?: 0)).filter { i -> rows.all { it[i].isBlank() || NUMERIC.matches(it[i]) } && rows.any { it[i].isNotBlank() } }.toSet()
 
 /** The table that starts at line [at], and the line after it. A row of dashes under the first line is what makes it one. */
 private fun table(lines: List<String>, at: Int): Pair<Block.Table, Int>? {
@@ -33,7 +57,7 @@ private fun table(lines: List<String>, at: Int): Pair<Block.Table, Int>? {
     val marks = cells(line)
     if (cols.size != marks.size) return null
     val rows = lines.drop(at + 2).takeWhile { '|' in it && it.isNotBlank() }.map { l -> cells(l).let { c -> List(cols.size) { c.getOrElse(it) { "" } } } }
-    val end = cols.indices.filter { i -> (marks[i].endsWith(":") && !marks[i].startsWith(":")) || (rows.isNotEmpty() && rows.all { it[i].isBlank() || NUMERIC.matches(it[i]) } && rows.any { it[i].isNotBlank() }) }.toSet()
+    val end = cols.indices.filter { i -> (marks[i].endsWith(":") && !marks[i].startsWith(":")) }.toSet() + numeric(rows)
     return Block.Table(cols, rows, end) to at + 2 + rows.size
 }
 
@@ -59,20 +83,22 @@ internal fun parseBlocks(src: String): List<Block> {
         if (t != null) { flush(); indents.clear(); out += t.first; i = t.second; continue }
         when {
             l.trimStart().startsWith("```") -> {
-                flush(); val code = StringBuilder(); i++
+                flush(); val lang = l.trim().trimStart('`').trim(); val code = StringBuilder(); i++
                 while (i < lines.size && !lines[i].trimStart().startsWith("```")) { code.appendLine(lines[i]); i++ }
-                out += Block.Code(code.toString().trimEnd())
+                out += Block.Code(code.toString().trimEnd(), lang)
             }
             HEADING.containsMatchIn(l) -> { flush(); indents.clear(); out += Block.Heading(l.takeWhile { it == '#' }.length, l.trimStart('#').trim()) }
             // Before the list item: "* * *" is a line, not three items.
             RULE.matches(l) -> { flush(); indents.clear(); out += Block.Rule }
-            BULLET.containsMatchIn(l) -> { flush(); out += Block.Bullet("•", l.replaceFirst(BULLET, ""), depth(l)); afterItem = true }
-            NUMBER.containsMatchIn(l) -> { flush(); out += Block.Bullet(NUMBER.find(l)!!.groupValues[1] + ".", l.replaceFirst(NUMBER, ""), depth(l)); afterItem = true }
+            BULLET.containsMatchIn(l) -> { flush(); out += item("•", l.replaceFirst(BULLET, ""), depth(l)); afterItem = true }
+            NUMBER.containsMatchIn(l) -> { flush(); out += item(NUMBER.find(l)!!.groupValues[1] + ".", l.replaceFirst(NUMBER, ""), depth(l)); afterItem = true }
             QUOTE.containsMatchIn(l) -> {
                 flush(); indents.clear(); val text = l.replaceFirst(QUOTE, "")
                 val last = out.lastOrNull()
                 if (last is Block.Quote && i > 0 && QUOTE.containsMatchIn(lines[i - 1])) out[out.lastIndex] = Block.Quote(last.text + "\n" + text) else out += Block.Quote(text)
             }
+            PICTURE.matches(l) -> { flush(); PICTURE.matchEntire(l)!!.let { out += Block.Picture(it.groupValues[1].trim(), it.groupValues[2]) } }
+            NOTE.matches(l) -> { flush(); indents.clear(); NOTE.matchEntire(l)!!.let { out += Block.Note(noteMark(it.groupValues[1]), it.groupValues[2]) } }
             l.isBlank() -> flush()
             // The rest of a list item that the model broke over two lines.
             item && l.startsWith("  ") -> { val b = out.last() as Block.Bullet; out[out.lastIndex] = b.copy(text = b.text + " " + l.trim()); afterItem = true }
@@ -125,6 +151,8 @@ private fun inline(s: String, base: Run, own: String?, links: Boolean): List<Run
             val e = s.indexOf('*', i + 1)
             if (e > i + 1) { flush(); out += inline(s.substring(i + 1, e), base.copy(italic = true), own, links); i = e + 1; continue }
         }
+        val note = if (c == '[') NOTE_MARK.matchAt(s, i) else null
+        if (note != null) { plain.append(noteMark(note.groupValues[1])); i = note.range.last + 1; continue }
         val image = c == '!' && s.startsWith("[", i + 1)
         if ((c == '[' || image) && links && base.url == null) {
             val m = LINK.matchAt(s, if (image) i + 1 else i)
@@ -138,7 +166,7 @@ private fun inline(s: String, base: Run, own: String?, links: Boolean): List<Run
         if (c == 'h' && links && base.url == null && (i == 0 || !s[i - 1].isLetterOrDigit())) {
             val m = BARE.matchAt(s, i)
             if (m != null) {
-                var u = m.value.substringBefore("**").trimEnd('.', ',', ';', ':', '!', '?', '*', '\'')
+                var u = m.value.substringBefore("**").substringBefore("[^").trimEnd('.', ',', ';', ':', '!', '?', '*', '\'')
                 while (u.endsWith(')') && u.count { it == ')' } > u.count { it == '(' }) u = u.dropLast(1).trimEnd('.', ',', ';', ':', '!', '?')
                 if (u.length > "https://".length) { flush(); out += base.copy(text = shownUrl(u), url = u); i += u.length; continue }
             }

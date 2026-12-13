@@ -14,7 +14,7 @@ class MigrationTest {
         val sql = mutableListOf<String>()
         val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SupportSQLiteDatabase::class.java)) { _, m, a -> if (m.name == "execSQL") sql += a[0] as String; null } as SupportSQLiteDatabase
         val c = Class.forName("app.caboose.data.AppDb_Impl\$1").declaredConstructors.single().apply { isAccessible = true }
-        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 9 else null }.toTypedArray()) as RoomOpenHelper.Delegate
+        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 10 else null }.toTypedArray()) as RoomOpenHelper.Delegate
         d.createAllTables(db)
         return sql
     }
@@ -41,7 +41,13 @@ class MigrationTest {
         assertEquals(2, want.size)
         assertEquals(want, MIGRATION_8_9.toSet())
     }
+    @Test fun theDocumentTablesAreTheOnesRoomExpects() {
+        val want = created().filter { "`documents`" in it || "`document_versions`" in it }.toSet()
+        assertEquals(4, want.size)
+        assertEquals(want, MIGRATION_9_10.toSet())
+    }
+    @Test fun versionsGoWithTheirDocument() = assertTrue("REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_9_10[2])
     @Test fun whatAToolSaidGoesWithItsMessage() = assertTrue("REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_8_9.first())
     @Test fun runsGoWithTheirSchedule() = assertTrue("REFERENCES `automations`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_5_6.first())
-    @Test fun nothingExistingIsDropped() = assertTrue((MIGRATION_4_5 + MIGRATION_5_6 + MIGRATION_6_7 + MIGRATION_7_8 + MIGRATION_8_9).none { "DROP" in it || "DELETE FROM" in it })
+    @Test fun nothingExistingIsDropped() = assertTrue((MIGRATION_4_5 + MIGRATION_5_6 + MIGRATION_6_7 + MIGRATION_7_8 + MIGRATION_8_9 + MIGRATION_9_10).none { "DROP" in it || "DELETE FROM" in it })
 }

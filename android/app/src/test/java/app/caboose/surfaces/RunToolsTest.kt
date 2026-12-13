@@ -40,6 +40,14 @@ class RunToolsTest {
         assertEquals(emptySet<String>(), RunTools.read(RunTools.write("p", emptySet()), "p"))
     }
 
+    @Test fun aRunFromBeforeKeepsTheWebOfItsHelpers() {
+        // As the version before wrote it: helpers had the web whatever the list said.
+        fun old(vararg n: String) = RunTools.read("""{"prompt":${"p".hashCode()},"tools":[${n.joinToString { "\"$it\"" }}]}""", "p")
+        assertEquals(setOf("delegate", "web_search", "web_fetch"), old("delegate"))
+        assertEquals("a run without helpers stays as it is", setOf("web_search"), old("web_search"))
+        assertEquals("what the person took out since then stays out", setOf("delegate"), RunTools.read(RunTools.write("p", setOf("delegate")), "p"))
+    }
+
     private val level: (ToolDef) -> String = { it.defaultPerm }
     private fun access(vararg n: String, auto: Boolean = false, lv: (ToolDef) -> String = level) = RunTools.access(n.map(::tool), lv, auto)
 
@@ -64,6 +72,7 @@ class RunToolsTest {
         val all = setOf("web_search", "web_fetch", "alarm_set")
         assertEquals(setOf("web_search", "web_fetch"), RunTools.drafted(listOf("web_search", "made_up"), all))
         assertEquals("nothing else is added", setOf("alarm_set"), RunTools.drafted(listOf("alarm_set"), all))
+        assertEquals("helpers alone could look nothing up", setOf("delegate", "web_search", "web_fetch"), RunTools.drafted(listOf("delegate"), all + "delegate"))
         assertEquals("and never a tool that is off", setOf("web_search"), RunTools.drafted(listOf("web_search"), all - "web_fetch"))
     }
 }

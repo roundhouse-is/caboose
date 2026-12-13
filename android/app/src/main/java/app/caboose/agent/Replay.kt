@@ -75,6 +75,9 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, log: Map<Long, Turn
     return out
 }
 
+/** A saved photo for [replayMessages], or null when it is gone. */
+fun photo64(path: String): String? = runCatching { java.util.Base64.getEncoder().encodeToString(java.io.File(path).readBytes()) }.getOrNull()
+
 private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
     if (m.role == "assistant" && m.kind == "image") return drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
     val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null

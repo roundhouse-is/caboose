@@ -35,4 +35,20 @@ class LiveVoiceTest {
         val v = LiveVoice<String>(this, { Speakable.Stream() }, SpeechMaker("v") { throw java.io.IOException("no") }, { _, _ -> }, { told++ })
         v.add("One is here. Two is here. "); v.last(); assertFalse(v.end()); assertEquals(1, told)
     }
+
+    // ---- cards that a model wrote as text ----
+
+    private val card = """{"type": "chart", "title": "Prices. All of them.", "x": ["A", "B"], "series": [{"name": "Price", "y": [1, 2]}]}"""
+    private val tall = "{\n  \"type\": \"chart\",\n  \"x\": [\n    \"A\",\n    \"B\"\n  ],\n  \"y\": [1, 2]\n}"
+    private fun heard(answer: String, step: Int) = runBlocking { said.clear(); val v = voice(); answer.chunked(step).forEach { v.add(it) }; v.last(); v.end(); said.toList() }
+
+    @Test fun aChartInTheAnswerIsNotReadAloud() {
+        for (c in listOf(card, tall)) for (s in listOf("$c", "```json\n$c\n```", "ui_show($c)", "<tool_call>\n{\"name\": \"ui_show\", \"arguments\": $c}\n</tool_call>")) for (step in listOf(1, 4, 37, 5000))
+            assertEquals("$step: $s", listOf("Here it is.", "A is cheap."), heard("Here it is.\n\n$s\n\nA is cheap.", step))
+    }
+    @Test fun aChartThatWasCutOffIsNotReadAloud() = assertEquals(listOf("Here it is."), heard("Here it is.\n" + tall.dropLast(8), 4))
+    @Test fun otherBracesAreRead() {
+        assertEquals(listOf("The set {1, 2} is small.", "So is {a."), heard("The set {1, 2} is small. So is {a.", 3))
+        assertEquals(listOf("Send {\"a\": 1} to it.", "Done."), heard("Send {\"a\": 1} to it. Done.", 3))
+    }
 }

@@ -67,19 +67,24 @@ class RouterTest {
         Catalog.models = Catalog.models.filter { it.id != "vision" }
         assertEquals("local-think", Router.pick(Action.Vision, s, "local-think").model)
     }
-    @Test fun liveSwapsASlowModelForFastOnlyWhenFastExists() {
-        val slow = one(chatModel = "opus")
-        assertEquals("fast", Router.pick(Action.Live, slow, "opus").model)
-        assertEquals("fast", Router.pick(Action.Live, slow, "long").model)
-        assertEquals("cloud-see", Router.pick(Action.Live, s, "cloud-see").model)
-        Catalog.models = Catalog.models.filter { it.id != "fast" }
-        assertEquals("opus", Router.pick(Action.Live, slow, "opus").model)
+    @Test fun liveStaysWithTheChatModelWhateverItIsCalled() {
+        listOf("opus", "long", "research", "gemini-4-pro", "cloud-see").forEach { assertEquals(it, Router.pick(Action.Live, one(chatModel = it)).model) }
     }
-    @Test fun backgroundUsesASmallModelWithTheBackgroundIntent() {
+    @Test fun shortJobsGoToTheAliasARoundhouseHasForThem() {
         val p = Router.pick(Action.Background, s, "local-think")
         assertEquals("fast", p.model); assertEquals("background", p.intent)
+        Catalog.models = Catalog.models.filter { it.id != "fast" } + Catalog.models.first { it.id == "fast" }.copy(id = "background")
+        assertEquals("background", Router.pick(Action.Background, s, "local-think").model)
         Catalog.models = emptyList()
         assertEquals("local-think", Router.pick(Action.Background, s, "local-think").model)
+    }
+    /** Any server may call a model "fast" or "mini". The name says nothing about it. */
+    @Test fun aNameOnAnotherServerSwitchesNothing() {
+        Catalog.models = listOf("fast", "haiku", "mini", "background", "vision", "opus").map { app.caboose.net.RhModel(it, "text", it, alias = false, vision = it == "vision") } + app.caboose.net.RhModel("mine", "text", "mine", alias = false, vision = false)
+        val mine = one(chatModel = "mine")
+        Action.entries.forEach { assertEquals(it.name, "mine", Router.pick(it, mine).model) }
+        assertNull(Router.photos(mine)); assertNull(Catalog.helper())
+        assertEquals("a name is no proof for tools either", Tri.Unknown, Router.toolSupport(Tri.Unknown, "opus"))
     }
     @Test fun scheduledUsesTheBackgroundAliasOnlyIfListed() {
         assertEquals("local-think", Router.pick(Action.Scheduled, s, "local-think").model)

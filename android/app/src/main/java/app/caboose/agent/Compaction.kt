@@ -77,6 +77,7 @@ object Survivors {
     const val LINE = "\n\nKept as it was:\n"
     private const val SKILLS = "Skills loaded earlier (load again with the skill tool if needed): "
     private const val FILES = "Files attached to this chat (read them with ${app.caboose.docs.DocTool.NAME}): "
+    private const val DOCS = "Documents of this chat (read them with ${app.caboose.docs.DocTool.NAME}): "
     private const val BRIEF = "Research brief in progress: "
     const val MAX_SKILLS = 12
     const val BRIEF_CHARS = 800
@@ -96,12 +97,13 @@ object Survivors {
     }
 
     /** Summary text from a model, a carry-over from before and this round's finds, as one stored summary. */
-    fun join(text: String, skills: List<Pair<String, Int>>, brief: String, files: List<String> = emptyList()): String {
+    fun join(text: String, skills: List<Pair<String, Int>>, brief: String, files: List<String> = emptyList(), docs: List<String> = emptyList()): String {
         val body = text.replace(LINE.trim(), "").trim()
         val sk = skills.distinctBy { it.first }.takeLast(MAX_SKILLS)
         val kept = buildList {
             if (sk.isNotEmpty()) add(SKILLS + sk.joinToString(", ") { "${it.first} v${it.second}" })
             if (files.isNotEmpty()) add(FILES + files.distinct().takeLast(MAX_SKILLS).joinToString(", "))
+            if (docs.isNotEmpty()) add(DOCS + docs.distinct().takeLast(MAX_SKILLS).joinToString(", "))
             if (brief.isNotBlank()) add(BRIEF + brief.replace('\n', ' ').take(BRIEF_CHARS))
         }
         return if (kept.isEmpty()) body else body + LINE + kept.joinToString("\n")

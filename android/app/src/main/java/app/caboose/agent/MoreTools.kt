@@ -41,7 +41,7 @@ object MoreTools {
         }
     }
 
-    /** The names in a call. Small models also send one string or a comma list. */
+    /** The names in a call. Some models send one string or a comma list. */
     fun asked(args: String): List<String> {
         val o = runCatching { Json.parseToJsonElement(args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return emptyList()
         return o.values.flatMap { v -> if (v is JsonArray) v.toList() else listOf(v) }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

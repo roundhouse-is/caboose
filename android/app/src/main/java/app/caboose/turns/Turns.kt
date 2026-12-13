@@ -61,6 +61,7 @@ class Words(private val live: MutableStateFlow<LiveTurn?>) {
     fun add(ev: AgentEvent.Text) { text.append(ev.delta); live.update { (it ?: LiveTurn()).copy(text = text.toString(), working = "") } }
     /** The last words were thinking. They go everywhere at once. */
     fun take(ev: AgentEvent.Unsay) { ev.from(text); live.update { it?.copy(text = text.toString()) } }
+    fun put(ev: AgentEvent.Reworded) { text.setLength(0); text.append(ev.text); live.update { it?.copy(text = ev.text) } }
     override fun toString() = text.toString()
 }
 

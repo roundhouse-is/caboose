@@ -21,6 +21,8 @@ object Ic {
     val Chat = ic("chat", "M3 4h18v13H9l-5 4v-4H3z")
     /** [Chat] in dashes: a chat that does not last. */
     val ChatTemp = ic("chattemp", "M3 6V4h2.5M11 4h2M18.5 4H21v2M21 10.5v0.01M21 15v2h-2.5M14 17h0.01M10 17H9l-5 4v-4H3v-2M3 10.5v0.01")
+    val Doc = ic("doc", "M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5")
+    val Share = ic("share", "M12 15V4M8 8l4-4 4 4M5 13v7h14v-7")
     val Library = ic("lib", "M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z")
     val Mic = ic("mic", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3")
     /** Talking with Caboose. [Mic] alone writes down what is said. */
@@ -40,6 +42,7 @@ object Ic {
     val Cam = ic("cam", "M3 7h13v10H3zM16 11l5-3v8l-5-3")
     val Stop = ic("stop", "M6 6h12v12H6z")
     val Gear = ic("gear", "M9.6 5.6L10.2 2.6L13.8 2.6L14.4 5.6L16.3 6.7L19.3 5.7L21.1 8.8L18.7 10.9L18.7 13.1L21.1 15.2L19.3 18.3L16.3 17.3L14.4 18.4L13.8 21.4L10.2 21.4L9.6 18.4L7.7 17.3L4.7 18.3L2.9 15.2L5.3 13.1L5.3 10.9L2.9 8.8L4.7 5.7L7.7 6.7zM12 9.4a2.6 2.6 0 1 0 0.01 0z")
+    val Palette = ic("palette", "M12 3a9 9 0 1 0 0 18c2 0 2-1.5 1.5-2.7C13 17 14 15.500 15.500 15.500H18a3 3 0 0 0 3-3C21 7 17 3 12 3zM8 11v0.01M11 7.500v0.01M16 8.500v0.01")
     val Image = ic("image", "M3 4h18v16H3zM8 8a2 2 0 1 0 0.01 0zM3 18l6-5 4 3 3-3 5 5")
     val Speaker = ic("speaker", "M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8")
     val Trash = ic("trash", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")

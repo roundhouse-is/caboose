@@ -132,7 +132,7 @@ private class ModelRow(private val o: JsonObject) {
             alias = o.text("owned_by") == "roundhouse-alias",
             ctx = ctx, tools = tools, vision = vision, loaded = loaded, decision = decision,
             pool = rhx?.obj("target")?.text("kind") == "pool",
-            local = rhx?.text("runs")?.let { it == "local" },
+            local = rhx?.text("runs")?.let { it == "local" } ?: false.takeIf { "remote_host" in o },
             reasoning = o["reasoning"] != null,
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),

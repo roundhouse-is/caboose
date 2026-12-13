@@ -213,6 +213,12 @@ private enum class HomeGuide(val label: String, val how: String, val command: St
 @Composable
 fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (String) -> Unit) {
     var program by rememberSaveable { mutableStateOf(HomeGuide.Lemonade) }
+    var tapped by remember { mutableStateOf("") }
+    if (f.list == null) OnWifi(!f.busy) { tapped = it; onOther(it) }
+    val card = @Composable { f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program)) } }
+    // Who tapped up there would not see it at the end of the page.
+    val above = f.list == null && tapped.isNotEmpty() && tapped == f.url
+    if (above) card()
     Step(1, "Let the phone in") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { HomeGuide.entries.forEach { p -> Chip(p.label, p == program) { program = p } } }
         Text(program.how, style = T.body, color = C.text)
@@ -225,7 +231,7 @@ fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (Stri
         Text("It is in the network settings of that computer. The phone must be on the same Wi-Fi. Caboose tries the usual ports.", style = T.small, color = C.text2)
         if (f.found == Checked.NeedsKey || f.found == Checked.Refused || f.key.isNotEmpty()) Field(f.key, "Key", secret = true, mono = true, label = "Key") { f.key = it; f.found = null }
     }
-    f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program)) }
+    if (!above) card()
     others.forEach { o -> TextAction("Use ${o.substringAfter("://")} instead") { onOther(o) } }
 }
 
@@ -247,7 +253,7 @@ fun ColumnScope.UseFor(app: AppVm, id: String, onDone: () -> Unit) {
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val sv = s.server(id) ?: return
     val list = lists[id]
-    val jobs = ModelJob.entries.filter { ServerLogic.can(sv, list, it) && ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, it) != null }
+    val jobs = ModelJob.entries.filter { it != ModelJob.Second && ServerLogic.can(sv, list, it) && ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, it) != null }
     fun model(j: ModelJob) = ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, j)!!.ifEmpty { list?.let { Jobs.usual(j, it) } ?: j.usual }
     val picks = remember(id) { mutableStateMapOf<ModelJob, Boolean>().apply { jobs.forEach { put(it, Jobs.use(s, it, lists) == null || s.of(it).id == id) } } }
     Text("${sv.name} is added. What should it do? The rest stays where it is, and you can change this in Settings at any time.", style = T.body, color = C.text2)
