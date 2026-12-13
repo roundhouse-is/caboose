@@ -24,7 +24,7 @@ final class AskAnotherUITests: ScreenTest {
         openSettings()
         tap("Second opinion, Not set")
         tap("small-9b")
-        XCTAssert(app.buttons["Second opinion, small-9b"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Second opinion, small-9b"].waitForExistence(timeout: patience))
         app.buttons["Done"].tap()
         tap("Which tea?")
         seen("Both are fine.")

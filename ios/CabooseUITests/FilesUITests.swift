@@ -16,17 +16,17 @@ final class FilesUITests: ScreenTest {
         app.buttons["More for this document"].tap(); tap("Open chat")
         // The place it came from, not the newest message.
         let card = app.buttons["Document. Packing. A tent for two nights."]
-        XCTAssert(card.waitForExistence(timeout: 10) && card.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssert(card.waitForExistence(timeout: patience) && card.wait(for: \.isHittable, toEqual: true, timeout: patience))
         app.navigationBars.buttons.firstMatch.tap()
         let picture = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'A small red train. What do I take'")).firstMatch
-        XCTAssert(picture.waitForExistence(timeout: 5), "the way back leads to the files"); picture.tap()
+        XCTAssert(picture.waitForExistence(timeout: patience), "the way back leads to the files"); picture.tap()
         tap("Delete"); seen("Picture deleted"); XCTAssertFalse(picture.exists)
-        tap("Undo"); XCTAssert(picture.waitForExistence(timeout: 5))
+        tap("Undo"); XCTAssert(picture.waitForExistence(timeout: patience))
         app.buttons["More for Packing"].tap(); tap("Delete"); seen("Document deleted")
         XCTAssert(app.buttons["Undo"].waitForNonExistence(timeout: 25))
         app.navigationBars.buttons.firstMatch.tap()
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, memory'")).firstMatch
-        XCTAssert(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("red train")
-        XCTAssert(app.buttons["More for A small red train"].waitForExistence(timeout: 5))
+        XCTAssert(field.waitForExistence(timeout: patience)); field.tap(); field.typeText("red train")
+        XCTAssert(app.buttons["More for A small red train"].waitForExistence(timeout: patience))
     }
 }

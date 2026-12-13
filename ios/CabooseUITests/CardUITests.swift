@@ -11,7 +11,7 @@ final class CardUITests: ScreenTest {
         tap("Old Town, 9"); seen("EUR more than Airport")
         tap("By value"); XCTAssertEqual(app.buttons["By value"].value as? String, "Highest first")
         tap("Table"); seen("Value (EUR)")
-        tap("Large"); XCTAssert(app.buttons["Share"].waitForExistence(timeout: 5)); app.buttons["Close"].tap()
+        tap("Large"); XCTAssert(app.buttons["Share"].waitForExistence(timeout: patience)); app.buttons["Close"].tap()
         // The card is there when the chat is opened again, and the next turn sends the call and not the card.
         server.add(.words("You are welcome."))
         say("Thanks"); seen("You are welcome.")

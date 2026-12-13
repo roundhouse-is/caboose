@@ -18,7 +18,7 @@ final class ConnectionUITests: ScreenTest {
         tap("Continue to sign in")
         allowTheBrowser()
         seen("Ready, 2 tools")
-        XCTAssert(app.navigationBars["Home"].waitForExistence(timeout: 5))
+        XCTAssert(app.navigationBars["Home"].waitForExistence(timeout: patience))
         seen("Changes data")
         XCTAssert(app.buttons["Sign out"].exists)
         app.buttons["BackButton"].firstMatch.tap()

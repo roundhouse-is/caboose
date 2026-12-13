@@ -10,8 +10,7 @@ final class LiveUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MIC_WAV"] = "\(wav.path()):\(wav.path())"
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
         for _ in 0..<60 where !spoken.contains("It has a roof.") { Thread.sleep(forTimeInterval: 0.5) }
         let first = spoken.firstIndex(of: "The platform is long.") ?? 0
         XCTAssertFalse(spoken.isEmpty, "nothing was spoken")

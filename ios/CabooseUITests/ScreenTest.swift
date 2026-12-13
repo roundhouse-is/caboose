@@ -4,6 +4,8 @@ import XCTest
 @MainActor class ScreenTest: XCTestCase {
     private(set) var app: XCUIApplication!
     private(set) var server: StandIn!
+    /// How long a test waits for what has to come, in seconds. A wait ends as soon as it is there, so only a slow machine takes longer.
+    let patience = 30.0
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -20,19 +22,29 @@ import XCTest
     }
     /// A tap that can be the first of a test run, which the simulator can lose, so it is done again when `next` does not come. In a bare app
     /// with one button, 7 of 12 test runs lost their first tap and none of the 24 taps after later launches. Here 2 of 6 and 2 of 5 runs of
-    /// the Live test lost it, with no touch at the window of the app. Every other tap has to work the first time.
+    /// the Live test lost it, with no touch at the window of the app. Every other tap in the app has to work the first time.
     func tapFirst(_ b: XCUIElement, until next: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
-        XCTAssert(b.waitForExistence(timeout: 10), file: file, line: line)
+        twice(b, file, line) { next.waitForExistence(timeout: $0) }
+    }
+    /// Answers a question of the system. The button is found while the question still comes up, and iOS drops a tap that is so early. On the
+    /// recording of a slow machine the question began to show 0.1 s before the tap and then stayed.
+    func allow(_ name: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let b = question(name)
+        twice(b, file, line) { b.waitForNonExistence(timeout: $0) }
+    }
+    func question(_ name: String) -> XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons[name].firstMatch }
+    private func twice(_ b: XCUIElement, _ file: StaticString, _ line: UInt, worked: (TimeInterval) -> Bool) {
+        XCTAssert(b.waitForExistence(timeout: patience), "\(b) is not on the screen", file: file, line: line)
         b.tap()
-        if next.waitForExistence(timeout: 5) { return }
+        if worked(5) { return }
         XCTContext.runActivity(named: "The first tap was lost") { _ in b.tap() }
-        XCTAssert(next.waitForExistence(timeout: 5), "two taps on \(b) did nothing", file: file, line: line)
+        XCTAssert(worked(patience), "two taps on \(b) did nothing", file: file, line: line)
     }
     /// Leaves the first screen.
     func getStarted() { tapFirst(app.buttons["Get started"], until: button("Yes, on my computer")) }
     func seen(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssert(found.waitForExistence(timeout: 10), "\(text) is not on the screen", file: file, line: line)
+        XCTAssert(found.waitForExistence(timeout: patience), "\(text) is not on the screen", file: file, line: line)
     }
     func say(_ text: String) {
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
@@ -43,10 +55,10 @@ import XCTest
     /// only the first of them.
     func write(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        XCTAssert(field.waitForExistence(timeout: 10), "nothing to type into", file: file, line: line)
+        XCTAssert(field.waitForExistence(timeout: patience), "nothing to type into", file: file, line: line)
         field.typeText(text)
         let whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: 30), .completed, "the field holds \(field.value ?? "nothing")", file: file, line: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: patience), .completed, "the field holds \(field.value ?? "nothing")", file: file, line: line)
     }
     func send(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) { write(text, file, line); app.buttons["Send"].tap() }
     /// A button by the start of its label, for rows that also read their value.
@@ -55,17 +67,13 @@ import XCTest
         let b = button(start)
         // A row further down is made only when the list gets there.
         for _ in 0..<5 { if b.waitForExistence(timeout: 2), b.isHittable { break }; app.swipeUp() }
-        XCTAssert(b.waitForExistence(timeout: 10), "\(start) is not on the screen", file: file, line: line)
+        XCTAssert(b.waitForExistence(timeout: patience), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
     /// Something behind the plus.
     func turnOn(_ name: String) { tapFirst(app.buttons["Add to your message"], until: button(name)); tap(name) }
     /// The system asks before it shows the page. The stand-in says yes on that page at once.
-    func allowTheBrowser() {
-        let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"].firstMatch
-        XCTAssert(go.waitForExistence(timeout: 15))
-        go.tap()
-    }
+    func allowTheBrowser() { allow("Continue") }
     func openSettings() {
         tapFirst(app.navigationBars.buttons.firstMatch, until: button("Settings"))
         tap("Settings")

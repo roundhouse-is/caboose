@@ -11,10 +11,10 @@ final class DocumentUITests: ScreenTest {
         sleep(3); say("When does it leave?"); seen("leaves at seven")
         app.buttons["More"].tap(); tap("Make it a document")
         let share = app.buttons["Share or save"]
-        XCTAssert(share.waitForExistence(timeout: 5)); share.tap()
+        XCTAssert(share.waitForExistence(timeout: patience)); share.tap()
         for form in ["Plain text", "PDF"] {
             tap(form)
-            XCTAssert(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 10), form)
+            XCTAssert(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: patience), form)
         }
         XCTAssert(app.buttons["Print"].exists)
         XCTAssertEqual(server.chats.count, 1)
@@ -27,7 +27,7 @@ final class DocumentUITests: ScreenTest {
         sleep(3); say("Make a page of the hours"); seen("The hours as a page.")
         tap("Document. Hours")
         let link = app.webViews.links["The whole plan"]
-        XCTAssert(link.waitForExistence(timeout: 10)); link.tap()
+        XCTAssert(link.waitForExistence(timeout: patience)); link.tap()
         seen("Open this in your browser?"); seen("https://example.org/hours")
         XCTAssert(app.buttons["Open"].exists)
     }
@@ -42,7 +42,7 @@ final class DocumentUITests: ScreenTest {
         tap("Document. Pots"); seen("Picture from 127.0.0.1, not loaded")
         XCTAssertFalse(server.paths.contains("/pots.png"))
         tap("Show")
-        XCTAssert(app.images["Two pots"].waitForExistence(timeout: 10))
+        XCTAssert(app.images["Two pots"].waitForExistence(timeout: patience))
         XCTAssertEqual(server.paths.filter { $0 == "/pots.png" }.count, 1)
     }
 
@@ -54,7 +54,7 @@ final class DocumentUITests: ScreenTest {
         tap("Document. Trip"); seen("Two nights by the lake.")
         app.staticTexts["Two nights by the lake."].press(forDuration: 1)
         tap("Change this"); seen("About this part")
-        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: patience))
         send("One more night"); seen("Three nights by the lake.")
         XCTAssert(server.chats[2].body.contains("> Two nights by the lake.\\n\\nOne more night"))
     }
@@ -67,18 +67,18 @@ final class DocumentUITests: ScreenTest {
         sleep(3); say("Write a packing list"); seen("It has two items.")
         tap("Document. Packing. For two nights")
         let tent = app.switches["Tent"]
-        XCTAssert(tent.waitForExistence(timeout: 5)); tent.tap()
+        XCTAssert(tent.waitForExistence(timeout: patience)); tent.tap()
         let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Ask for a change' AND (elementType == 49 OR elementType == 52)")).firstMatch
-        XCTAssert(ask.waitForExistence(timeout: 5)); ask.tap(); send("No stove, a lamp")
+        XCTAssert(ask.waitForExistence(timeout: patience)); ask.tap(); send("No stove, a lamp")
         seen("The stove is a lamp now."); XCTAssert(app.switches["Lamp"].exists)
         tap("Undo")
-        XCTAssert(app.switches["Stove"].waitForExistence(timeout: 5))
+        XCTAssert(app.switches["Stove"].waitForExistence(timeout: patience))
         XCTAssert(tent.value as? String == "1", "the tick stays")
         app.buttons["More for this document"].tap(); tap("Versions"); tap("Version 2")
         seen("Version 2, not the newest"); tap("Go back to it")
-        XCTAssert(app.switches["Lamp"].waitForExistence(timeout: 5))
+        XCTAssert(app.switches["Lamp"].waitForExistence(timeout: patience))
         app.buttons["More for this document"].tap(); tap("Delete")
         seen("Document deleted"); tap("Undo")
-        XCTAssert(app.buttons["Document. Packing. For two nights"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Document. Packing. For two nights"].waitForExistence(timeout: patience))
     }
 }

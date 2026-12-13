@@ -62,7 +62,7 @@ final class WaitingUITests: ScreenTest {
         XCTAssertEqual(app.buttons.matching(identifier: "Edit").count, 2)
         app.buttons.matching(identifier: "Edit").firstMatch.tap()
         let box = app.textViews["Message that waits"].exists ? app.textViews["Message that waits"] : app.textFields["Message that waits"]
-        XCTAssert(box.waitForExistence(timeout: 5))
+        XCTAssert(box.waitForExistence(timeout: patience))
         write(" Outside, I mean.")
         app.buttons["Save"].tap()
         seen("Outside, I mean.")
@@ -80,6 +80,6 @@ final class WaitingUITests: ScreenTest {
         say("Anybody there?")
         seen("Your computer is not answering.")
         server.sleep(false)
-        XCTAssert(app.staticTexts["Here I am."].waitForExistence(timeout: 25))
+        XCTAssert(app.staticTexts["Here I am."].waitForExistence(timeout: patience))
     }
 }

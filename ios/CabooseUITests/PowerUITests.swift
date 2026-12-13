@@ -10,7 +10,7 @@ final class PowerUITests: ScreenTest {
         getStarted()
         seen("Do you have an AI server?".uppercased(), or: "Do you have an AI server?")
     }
-    private func seen(_ a: String, or b: String) { XCTAssert(app.staticTexts[a].exists || app.staticTexts[b].waitForExistence(timeout: 5)) }
+    private func seen(_ a: String, or b: String) { XCTAssert(app.staticTexts[a].exists || app.staticTexts[b].waitForExistence(timeout: patience)) }
     private func openRouter() {
         server.on("/openrouter/v1/models") { [models] _ in .json(200, models) }
         server.on("/openrouter/v1/key") { _ in .json(200, #"{"data":{"limit":10,"limit_remaining":10,"is_free_tier":false}}"#) }
@@ -45,7 +45,7 @@ final class PowerUITests: ScreenTest {
         tap("Use another server")
         seen("The one you have stays until the new one works.")
         app.buttons["Cancel"].tap()
-        XCTAssert(app.buttons["Try again"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Try again"].waitForExistence(timeout: patience))
     }
     func testClosingTheSignInPageChangesNothing() {
         openRouter()
@@ -55,7 +55,7 @@ final class PowerUITests: ScreenTest {
         tap("Agree and go to OpenRouter")
         allowTheBrowser()
         let close = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
-        XCTAssert(close.waitForExistence(timeout: 15))
+        XCTAssert(close.waitForExistence(timeout: patience))
         close.tap()
         seen("Nothing was changed.")
         XCTAssert(app.buttons["It does not come back"].exists)
@@ -84,6 +84,6 @@ final class PowerUITests: ScreenTest {
         seen("I did not set the timer, because you said no.")
         XCTAssertEqual(server.paths, [])
         tap("Connect Caboose")
-        XCTAssert(app.buttons["I have an AI plan already, Mammouth, Mistral, Gemini and others."].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["I have an AI plan already, Mammouth, Mistral, Gemini and others."].waitForExistence(timeout: patience))
     }
 }

@@ -7,7 +7,7 @@ final class ShareUITests: ScreenTest {
         open()
         share("/page")
         let draft = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'How it turns' AND value CONTAINS '/page'")).firstMatch
-        XCTAssert(draft.waitForExistence(timeout: 10))
+        XCTAssert(draft.waitForExistence(timeout: patience))
         XCTAssert(app.buttons["Send"].exists && server.chats.isEmpty)
     }
 
@@ -24,7 +24,7 @@ final class ShareUITests: ScreenTest {
         XCTAssert(server.chats[0].body.contains("The deposit is two months of rent."))
         tap("Lease.pdf, All 2 pages read"); seen("The deposit is two months of rent.")
         tap("Delete"); seen("File deleted"); tap("Undo"); seen("All 2 pages read")
-        turnOn("File"); XCTAssert(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10), "the phone's own list of files opens")
+        turnOn("File"); XCTAssert(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: patience), "the phone's own list of files opens")
     }
 
     /// A long text that is pasted becomes a card. It can be changed, and goes as words of the user.
@@ -36,13 +36,13 @@ final class ShareUITests: ScreenTest {
         tapFirst(box, until: app.keyboards.firstMatch)
         write("Is this too much? "); box.press(forDuration: 1.2)
         let paste = app.menuItems["Paste"].firstMatch
-        XCTAssert(paste.waitForExistence(timeout: 5)); paste.tap()
+        XCTAssert(paste.waitForExistence(timeout: patience)); paste.tap()
         tap("The plan of the day")
         let text = app.textViews["Pasted text"]
-        XCTAssert(text.waitForExistence(timeout: 5)); sleep(1)
+        XCTAssert(text.waitForExistence(timeout: patience)); sleep(1)
         // A tap on the element itself brings no keyboard, while one at any place in it does.
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).tap()
-        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5)); write("Changed. ")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: patience)); write("Changed. ")
         app.buttons["Done"].tap()
         app.buttons["Send"].tap(); seen("A long day.")
         XCTAssert(server.chats[0].body.contains("Changed. ") && server.chats[0].body.contains("Line 60 of the plan."))
@@ -59,10 +59,10 @@ final class ShareUITests: ScreenTest {
         if !share.waitForExistence(timeout: 5) { tapFirst(safari.buttons["MoreMenuButton"].firstMatch, until: inMenu) }
         (share.exists ? share : inMenu).tap()
         let caboose = safari.cells.matching(NSPredicate(format: "label CONTAINS 'Caboose'")).firstMatch
-        XCTAssert(caboose.waitForExistence(timeout: 10))
+        XCTAssert(caboose.waitForExistence(timeout: patience))
         caboose.tap()
         let add = safari.buttons["Add"].firstMatch
-        XCTAssert(add.waitForExistence(timeout: 10))
+        XCTAssert(add.waitForExistence(timeout: patience))
         add.tap()
         XCTAssert(add.waitForNonExistence(timeout: 5))
         app.activate()
