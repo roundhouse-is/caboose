@@ -40,9 +40,9 @@ object SkillVersions {
 
 /**
  * The library: skills, versions, files, telemetry and proposals. Logic only; [tx] makes a block atomic (a Room transaction in the app,
- * a plain call in tests). Every write path runs the save check.
+ * a plain call in tests). Every write path runs the save check. [memOn] says whether cached Nowledge Mem skills may be offered.
  */
-class SkillRepo(private val dao: SkillDao, private val tx: suspend (suspend () -> Any?) -> Any? = { it() }) {
+class SkillRepo(private val dao: SkillDao, private val memOn: () -> Boolean = { false }, private val tx: suspend (suspend () -> Any?) -> Any? = { it() }) {
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T> atomic(block: suspend () -> T): T = tx { block() } as T
 
@@ -59,7 +59,15 @@ class SkillRepo(private val dao: SkillDao, private val tx: suspend (suspend () -
 
     /** What the index and `list` may offer: on, and not waiting for a review. */
     suspend fun pool(): List<SkillEntry> = all().filter { it.row.enabled && it.row.trust != "UNREVIEWED" }
-        .map { SkillEntry(it.row.name, it.content.description, it.row.pinned, it.row.updatedAt) }
+        .map { SkillEntry(it.row.name, it.content.description, it.row.pinned, it.row.updatedAt) } + mem()
+
+    /** Cached Mem skills that no local skill of the same name shadows. They carry no date, so a local skill wins a tie. */
+    suspend fun mem(): List<SkillEntry> {
+        if (!memOn()) return emptyList()
+        val local = dao.skillsOnce().map { it.name }.toSet()
+        return dao.memCache().filter { it.name !in local }.map { SkillEntry(it.name, it.description) }
+    }
+    suspend fun setMem(rows: List<SkillMemRow>) = atomic { dao.clearMem(); dao.putMem(rows) }
 
     private fun toContent(name: String, v: SkillVersionRow, files: List<SkillFileRow>): SkillContent {
         val extra = (runCatching { Json.parseToJsonElement(v.extra).jsonObject }.getOrNull() ?: JsonObject(emptyMap())).map { it.key to it.value.jsonPrimitive.content }
@@ -167,9 +175,16 @@ class SkillRepo(private val dao: SkillDao, private val tx: suspend (suspend () -
     suspend fun propose(id: String, baseV: Int, p: Proposal, now: Long) = atomic {
         dao.upsertSuggestion(SkillSuggestionRow(id, baseV, JsonObject(mapOf("description" to JsonPrimitive(p.description), "body" to JsonPrimitive(p.body))).toString(), p.why.take(SkillLimits.WHY), now))
     }
-    suspend fun suggestion(id: String): Pair<SkillSuggestionRow, Proposal>? = dao.suggestion(id)?.let { s ->
-        val o = runCatching { Json.parseToJsonElement(s.proposal).jsonObject }.getOrNull() ?: return null
-        s to Proposal(o["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["body"]?.jsonPrimitive?.contentOrNull.orEmpty(), s.rationale)
+    /** Stores a proposal nobody asked for. It gives way to one already waiting and to a version written since it was requested. */
+    suspend fun proposeIfFree(id: String, baseV: Int, p: Proposal, now: Long): Boolean = atomic {
+        if (dao.byId(id)?.head != baseV || dao.suggestion(id) != null) false else { propose(id, baseV, p, now); true }
+    }
+    suspend fun suggestion(id: String): Pair<SkillSuggestionRow, Proposal>? = dao.suggestion(id)?.let { s -> read(s)?.let { s to it } }
+    companion object {
+        fun read(s: SkillSuggestionRow): Proposal? {
+            val o = runCatching { Json.parseToJsonElement(s.proposal).jsonObject }.getOrNull() ?: return null
+            return Proposal(o["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["body"]?.jsonPrimitive?.contentOrNull.orEmpty(), s.rationale)
+        }
     }
     suspend fun dropSuggestion(id: String) = dao.deleteSuggestion(id)
 
@@ -191,6 +206,13 @@ class SkillRepo(private val dao: SkillDao, private val tx: suspend (suspend () -
         id
     }
     suspend fun updateUse(id: Long, f: (SkillUseRow) -> SkillUseRow) { dao.use(id)?.let { dao.updateUse(f(it)) } }
+    /** The vote under an answer. It belongs to the newest use in a chat, never to a test run made since. */
+    suspend fun vote(name: String, v: Int, up: Boolean, note: String): Boolean {
+        val f = dao.byName(name) ?: return false
+        val u = dao.usesOfVersion(f.id, v, SkillLimits.USES).firstOrNull { it.via != "TEST" } ?: return false
+        dao.updateUse(u.copy(thumb = if (up) 1 else -1, corrected = if (up) u.corrected else "EXPLICIT", note = note.trim().take(200).ifBlank { u.note }))
+        return true
+    }
     suspend fun clearUses() = dao.clearUses()
     suspend fun clearUses(id: String) = dao.deleteUses(id)
     suspend fun uses(id: String, n: Int) = dao.uses(id, n)

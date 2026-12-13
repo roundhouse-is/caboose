@@ -62,6 +62,11 @@ object SubAgent {
         all.filter { it.name in allowed && it.group == "Built in" && (it.risk == "read" || it.risk == "local") && perm(it) == "auto" && on(it) }
             .sortedBy { allowed.indexOf(it.name) }
 
+    private val callTag = Regex("</?\\s*(tool_call|tool_calls|function_call)\\s*>", RegexOption.IGNORE_CASE)
+
+    /** A small model sometimes answers with a bare tool-call tag. With the tags stripped, nothing left means no answer. */
+    fun clean(text: String): String = callTag.replace(text, "").trim()
+
     fun clip(text: String, max: Int) = text.trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
     /** Runs one worker to a short final answer. Never throws except on cancellation. */
@@ -74,12 +79,14 @@ object SubAgent {
             buildJsonObject { put("role", "user"); put("content", task) },
         )
         var answer = ""
+        var retried = false
         try {
             for (round in 1..b.rounds) {
                 // The last round, or an empty purse, asks for the answer without tools.
                 val last = round == b.rounds || tally.exceeded
                 val (text, calls) = rh.converse(model, JsonArray(msgs), if (last) null else spec, session, intent, b.maxOut, tally)
-                if (calls.isEmpty() || last) { answer = text; break }
+                if (calls.isEmpty() && clean(text).isEmpty() && !retried && !last) { retried = true; continue }
+                if (calls.isEmpty() || last) { answer = clean(text); break }
                 msgs += buildJsonObject {
                     put("role", "assistant"); if (text.isNotEmpty()) put("content", text) else put("content", JsonNull)
                     put("tool_calls", JsonArray(calls.map { c -> buildJsonObject {

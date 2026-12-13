@@ -94,6 +94,8 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
     var url by remember { mutableStateOf("https://") }
     var name by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
+    var header by remember { mutableStateOf("") }
+    var keyHint by remember { mutableStateOf("") }
     var advanced by remember { mutableStateOf(false) }
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
@@ -118,7 +120,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
         scope.launch {
             stage = AddStage.Working("Saving server")
             val trimmed = u.trim()
-            val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = t.trim())
+            val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = app.caboose.data.ServerSecret().seal(t.trim()))
             val id = dao.insert(sv)
             val saved = sv.copy(id = id)
             stage = AddStage.Working("Checking the address")
@@ -136,15 +138,23 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                     Field(url, "https://host/mcp", mono = true) { url = it }
                     Stencil("Name (optional)")
                     Field(name, "Taken from the address") { name = it }
-                    TextAction(if (advanced) "Hide advanced" else "Advanced: key", C.text2) { advanced = !advanced }
+                    TextAction(if (advanced) "Hide advanced" else "Advanced: header and key", C.text2) { advanced = !advanced }
                     if (advanced) {
-                        Text("This server wants a key, not a sign-in. The key stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text(keyHint.ifEmpty { "For a server that wants a key, not a sign-in. The key stays on this phone." }, style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                         Field(token, "Key", secret = true, mono = true) { token = it }
+                        Stencil("Header name (optional)")
+                        Field(header, "Authorization", mono = true) { header = it }
+                        Text("Leave it empty to send the key as Authorization: Bearer. With a name, the key is sent in that header exactly as typed.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
-                    PrimaryButton("Add server", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url)) { start(url, name, token) }
+                    PrimaryButton("Add server", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
                     Stencil("Suggested", modifier = Modifier.padding(top = 12.dp))
                     ConnectionsLogic.catalogue.forEach { e ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { url = e.url; name = e.name }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
+                            url = e.url; name = e.name; token = ""; header = ""
+                            val wantsKey = e.kind == CatalogueKind.Key
+                            advanced = wantsKey; keyHint = if (wantsKey) "Paste your key for ${e.name}. It stays on this phone." else ""
+                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
                             Text(if (e.kind == CatalogueKind.SignIn) "SIGN-IN" else "KEY", style = T.label, color = C.text3)
                         }

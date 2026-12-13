@@ -147,4 +147,7 @@ class BackupKeyTest {
     @Test fun shortPassphraseIsRefused() {
         assertNotNull(BackupKey.passphraseProblem("short")); assertNull(BackupKey.passphraseProblem("long enough"))
     }
+    @Test fun pluralAgreesWithTheCount() {
+        assertEquals("1 step", plural(1, "step")); assertEquals("0 steps", plural(0, "step")); assertEquals("2 memories", plural(2, "memory", "memories"))
+    }
 }

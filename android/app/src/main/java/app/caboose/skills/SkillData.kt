@@ -86,7 +86,7 @@ data class SkillSuggestionRow(
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
-/** Names and descriptions of Nowledge Mem skills, so the index can be built offline. Nothing writes here yet. */
+/** Names and descriptions of Nowledge Mem skills, so building the index needs no call. Filled by [SkillMem]. */
 @Entity(tableName = "skill_mem_cache")
 data class SkillMemRow(
     @PrimaryKey val name: String,
@@ -138,6 +138,9 @@ interface SkillDao {
     @Query("DELETE FROM skill_suggestion WHERE skill_id = :id") suspend fun deleteSuggestion(id: String)
 
     @Query("SELECT * FROM skill_mem_cache ORDER BY name") suspend fun memCache(): List<SkillMemRow>
+    @Query("SELECT * FROM skill_mem_cache ORDER BY name") fun memCacheFlow(): Flow<List<SkillMemRow>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putMem(r: List<SkillMemRow>)
+    @Query("DELETE FROM skill_mem_cache") suspend fun clearMem()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSkills(r: List<SkillRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putVersions(r: List<SkillVersionRow>)

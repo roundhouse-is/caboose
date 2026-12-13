@@ -4,7 +4,8 @@ import android.content.Context
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
 
-enum class Action { Main, Vision, Live, Background, Scheduled }
+/** Harder is one answer from a stronger model: it never pins a model, compacts the chat or shares its session. */
+enum class Action { Main, Harder, Vision, Live, Background, Scheduled }
 enum class Tri { Yes, No, Unknown }
 
 data class Pick(val model: String, val reason: String, val intent: String = "interactive")
@@ -80,6 +81,7 @@ object Router {
         val main = pinned.ifBlank { s.chatModel }
         return when (a) {
             Action.Main -> Pick(main, if (pinned.isBlank()) "your default" else "this chat's model")
+            Action.Harder -> Pick(main, "one step up")
             Action.Vision ->
                 if (vision(main) != Tri.No) Pick(main, "can read images")
                 else if (has("vision")) Pick("vision", "$main cannot read images, so this photo goes to vision")

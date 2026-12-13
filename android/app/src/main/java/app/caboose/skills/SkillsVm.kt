@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import app.caboose.agent.*
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
-import app.caboose.net.Rh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -19,7 +18,11 @@ import java.io.File
 /** What the Skills screen shows next. */
 sealed interface SkillScreen {
     data object List : SkillScreen
-    data class Detail(val id: String) : SkillScreen
+    /** [improve] opens the Improve sheet at once, after a test run that needs work. */
+    data class Detail(val id: String, val improve: Boolean = false) : SkillScreen
+    data class Mem(val name: String) : SkillScreen
+    /** A test run of [content]. [id] is set only when it is the saved current version, so the run can be logged against it. [back] is where the run was started. */
+    data class Test(val content: SkillContent, val id: String?, val v: Int, val source: String, val back: SkillScreen) : SkillScreen
     data class Edit(val form: SkillForm) : SkillScreen
     data class Diff(val id: String) : SkillScreen
 }
@@ -33,6 +36,8 @@ data class SkillForm(
     val warnings: List<Finding> = emptyList(),
     val exists: Boolean = false,
     val queue: List<ImportedSkill> = emptyList(),
+    /** IMPORT, or MEM_COPY for a copy of a Nowledge Mem skill. */
+    val source: String = "IMPORT",
 )
 
 /** Where other screens ask the Skills screen to open something. */
@@ -55,6 +60,14 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
         rows.mapNotNull { r -> repo.full(r)?.let { f -> Item(r, f.content, f.version, sug.any { it.skillId == r.id }, dao.uses(r.id, SkillLimits.USES).count { it.at >= since && it.via != "TEST" }) } }
             .sortedWith(compareByDescending<Item> { it.row.pinned }.thenBy { it.row.name })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** A Nowledge Mem skill and whether a skill on this phone has its name. Empty while Mem is off. */
+    data class MemItem(val row: SkillMemRow, val shadowed: Boolean)
+    val memItems: StateFlow<List<MemItem>> = combine(dao.memCacheFlow(), dao.skills(), settings.flow) { mem, rows, s ->
+        if (!SkillMem.on(s)) emptyList() else mem.map { m -> MemItem(m, rows.any { it.name == m.name }) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** The open Mem skill, read when it is opened. Null while loading or when Mem did not answer. */
+    val memSkill = MutableStateFlow<MemSkill?>(null)
 
     val screen = MutableStateFlow<SkillScreen>(SkillScreen.List)
     val message = MutableStateFlow("")
@@ -109,13 +122,14 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
     /** The import review's Enable button: store, mark reviewed, switch on. [onExists] is keep, replace or skip. */
     suspend fun enable(form: SkillForm, c: SkillContent, onExists: String): List<Finding> = try {
         val existing = repo.byName(c.name)
+        val came = if (form.source == "MEM_COPY") "Copied from Mem" else "Imported"
         var id: String? = null
         when {
-            existing == null -> id = repo.create(c, "IMPORT", "IMPORT", "Imported", now(), ::toolState).row.id
-            onExists == "replace" -> id = repo.saveVersion(existing.row.id, c, "IMPORT", "Imported", now(), reviewed = true, tools = ::toolState).row.id
+            existing == null -> id = repo.create(c, form.source, "IMPORT", came, now(), ::toolState).row.id
+            onExists == "replace" -> id = repo.saveVersion(existing.row.id, c, "IMPORT", came, now(), reviewed = true, tools = ::toolState).row.id
             onExists == "keep" -> {
                 var n = 2; while (repo.byName("${c.name}-$n") != null) n++
-                id = repo.create(c.copy(name = "${c.name}-$n"), "IMPORT", "IMPORT", "Imported", now(), ::toolState).row.id
+                id = repo.create(c.copy(name = "${c.name}-$n"), form.source, "IMPORT", came, now(), ::toolState).row.id
             }
         }
         if (id != null) { repo.review(id, now()); say("Enabled: ${c.name}.") }
@@ -130,6 +144,23 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
         if (q.isEmpty()) { home(); return }
         val s = q.first()
         go(SkillScreen.Edit(SkillForm("IMPORT", null, s.content!!, s.raw, s.warnings, s.exists, q.drop(1))))
+    }
+
+    // ---- Nowledge Mem ---------------------------------------------------------------------------
+
+    fun refreshMem() = viewModelScope.launch(Dispatchers.IO) { runCatching { SkillMem.refresh(repo, settings.value, now()) } }
+
+    fun openMem(name: String) {
+        memSkill.value = null; go(SkillScreen.Mem(name))
+        viewModelScope.launch {
+            busy.value = "Reading from Mem"
+            try { memSkill.value = SkillMem.read(settings.value, name).also { if (it == null) say("Mem did not answer.") } } finally { busy.value = "" }
+        }
+    }
+
+    /** A copy goes through the same review as an import and starts off until it is enabled there. */
+    fun copyMem(m: MemSkill) = viewModelScope.launch {
+        go(SkillScreen.Edit(SkillForm("IMPORT", null, m.content, m.content.skillMd(), SkillRules.check(m.content, ::toolState).second, repo.byName(m.content.name) != null, source = "MEM_COPY")))
     }
 
     // ---- import and export ---------------------------------------------------------------------
@@ -199,9 +230,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
 
     /** Helped or Not quite on the receipt line. */
     fun thumb(name: String, v: Int, up: Boolean, note: String = "") = viewModelScope.launch {
-        val f = repo.byName(name) ?: return@launch
-        val u = dao.usesOfVersion(f.row.id, v, 1).firstOrNull() ?: return@launch
-        dao.updateUse(u.copy(thumb = if (up) 1 else -1, corrected = if (up) u.corrected else "EXPLICIT", note = note.trim().take(200).ifBlank { u.note }))
+        if (repo.vote(name, v, up, note) && !up) SkillCheckWorker.idle(ctx)
     }
 
     // ---- improve -------------------------------------------------------------------------------
@@ -217,16 +246,9 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
         busy.value = "Reading recent uses"
         try {
             val f = repo.byId(id) ?: return@launch
-            val digest = SkillDigest.build(f.content, repo.uses(id, 5))
             val s = settings.value
-            val pick = Router.pick(Action.Background, s, "")
-            val text = Rh(s).ask(pick.model, SkillDigest.SYSTEM, SkillDigest.request(digest, ask), "skill-improve", pick.intent, 2_000, Tally(20_000))
-            val p = SkillDigest.parse(text)
-            when {
-                p == null -> say("No change suggested.")
-                p.description == f.content.description && p.body == f.content.body -> say("No change suggested.")
-                else -> { repo.propose(id, f.row.head, p, now()); go(SkillScreen.Diff(id)) }
-            }
+            val p = SkillImprove.ask(s, Router.pick(Action.Background, s, ""), f, repo.uses(id, 5), ask)
+            if (p == null) say("No change suggested.") else { repo.propose(id, f.row.head, p, now()); go(SkillScreen.Diff(id)) }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { say("No connection.") }
         finally { busy.value = "" }
@@ -236,5 +258,6 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
         repo.approve(id, c, baseV, why, now(), ::toolState); say("Saved as a new version."); go(SkillScreen.Detail(id)); emptyList()
     } catch (e: SkillSaveError) { if (e.findings.first().code == "proposal.stale") { say(e.message ?: ""); go(SkillScreen.Detail(id)) }; e.findings }
 
-    fun drop(id: String) = viewModelScope.launch { repo.dropSuggestion(id); go(SkillScreen.Detail(id)) }
+    /** The skill is checked again only after another full count of uses. */
+    fun drop(id: String) = viewModelScope.launch { repo.dropSuggestion(id); prefs.setChecked(id, now()); go(SkillScreen.Detail(id)) }
 }

@@ -67,6 +67,6 @@ class AskTile : TileService() {
 class LiveTile : TileService() {
     override fun onStartListening() { qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() } }
     override fun onClick() {
-        open(Intent(Intent.ACTION_VIEW, Uri.parse("app.caboose://live"), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        open(Intent(Intent.ACTION_VIEW, Uri.parse("is.roundhouse.caboose://live"), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 }

@@ -10,13 +10,13 @@ android {
     namespace = "app.caboose"
     compileSdk = 35
     defaultConfig {
-        applicationId = "app.caboose"
+        applicationId = "is.roundhouse.caboose"
         minSdk = 29
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
     }
-    // play: store build, no screen automation. full: sideload build, carries the accessibility lane scaffold.
+    // play: store build, no screen automation. full: sideload build, carries the screen lane.
     flavorDimensions += "dist"
     productFlavors {
         create("play") { dimension = "dist" }

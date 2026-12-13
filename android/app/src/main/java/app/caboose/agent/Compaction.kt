@@ -144,9 +144,12 @@ data class Meter(val used: Int, val size: Int) {
     companion object {
         fun of(frozen: String, summary: String, history: List<Message>, summaryUpTo: Long, window: Int): Meter? {
             if (window <= 0) return null
+            return Meter(used(frozen, summary, history, summaryUpTo), Budget.practicalCap(window))
+        }
+        /** Estimated tokens a turn re-reads. */
+        fun used(frozen: String, summary: String, history: List<Message>, summaryUpTo: Long): Int {
             val live = liveWindow(history, summaryUpTo)
-            val used = estTokens(composeSystem(frozen, summary)) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
-            return Meter(used, Budget.practicalCap(window))
+            return estTokens(composeSystem(frozen, summary)) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
         }
         private fun short(n: Int) = if (n >= 1_000_000) "${n / 1_000_000}m" else if (n >= 1_000) "${n / 1_000}k" else "$n"
         private fun spokenNum(n: Int) = if (n >= 1_000) "${n / 1_000} thousand" else "$n"

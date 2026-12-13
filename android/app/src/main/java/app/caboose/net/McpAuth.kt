@@ -131,7 +131,7 @@ class McpAuth(
         return BeginResult.NeedsClientId(why)
     }
 
-    /** Takes the redirect the browser sent back to `app.caboose:/oauth`. Safe to call with anything. */
+    /** Takes the redirect the browser sent back to `is.roundhouse.caboose:/oauth`. Safe to call with anything. */
     suspend fun complete(redirectUri: String): CompleteResult {
         val q = runCatching { parseQuery(URI(redirectUri)) }.getOrNull() ?: return CompleteResult.Rejected("That was not a sign-in reply.")
         val p = store.takePending(q["state"].orEmpty())

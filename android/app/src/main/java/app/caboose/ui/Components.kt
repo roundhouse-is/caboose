@@ -170,8 +170,8 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 
 @Composable fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp).clip(PillShape).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.line, PillShape)
-        .semantics { selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) C.bg else C.text)
+        .semantics { selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on) C.bg else C.text, maxLines = 1, softWrap = false)
     }
 }
 

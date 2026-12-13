@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import app.caboose.MainActivity
 
-/** Receives `app.caboose:/oauth`, hands it to the mail sign-in that started it or else to [McpAuth], and returns to the app. No UI. */
+/** Receives `is.roundhouse.caboose:/oauth`, hands it to the mail sign-in that started it or else to [McpAuth], and returns to the app. No UI. */
 class OAuthRedirectActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

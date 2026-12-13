@@ -46,9 +46,9 @@ object WidgetSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Deep links reuse the routes MainActivity already has; ASK is handled by [handle].
-    const val ASK = "app.caboose://ask"
-    const val LIVE_LINK = "app.caboose://live"
-    const val TIMETABLE = "app.caboose://timetable"
+    const val ASK = "is.roundhouse.caboose://ask"
+    const val LIVE_LINK = "is.roundhouse.caboose://live"
+    const val TIMETABLE = "is.roundhouse.caboose://timetable"
 
     private fun live(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(LIVE, true)
 

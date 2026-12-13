@@ -145,4 +145,11 @@ class ScheduleTest {
         assertEquals("hello\n\n", Handoff.compose(Handoff.ASK, "hello"))
         assertEquals("", Handoff.compose(Handoff.ASK, "  "))
     }
+
+    @Test fun aFinishedOnceRunHasNothingToResume() {
+        assertTrue(Repeat.finished(Repeat.ONCE, 1_000, 2_000, 5_000))
+        assertTrue(Repeat.finished(Repeat.ONCE, 1_000, 0, 5_000))
+        assertFalse(Repeat.finished(Repeat.ONCE, 9_000, 0, 5_000))
+        assertFalse(Repeat.finished(Repeat.DAILY, 0, 2_000, 5_000))
+    }
 }

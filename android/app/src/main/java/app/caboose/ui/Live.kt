@@ -44,6 +44,7 @@ import app.caboose.LiveService
 import app.caboose.agent.Action
 import app.caboose.agent.Catalog
 import app.caboose.agent.Router
+import app.caboose.agent.SendQueue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,10 +132,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
         onDispose { c.isAppearanceLightStatusBars = prev }
     }
 
+    val link by GatewayLink.state.collectAsStateWithLifecycle()
+    var needsGateway by remember { mutableStateOf(false) }
     fun begin() {
+        needsGateway = GatewayLink.state.value == Link.Down
+        if (needsGateway) return
         ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)); vm.start()
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) begin() else denied = true }
+    // Live cannot wait in a queue, so it starts by itself once the gateway answers.
+    LaunchedEffect(link) { if (needsGateway && link == Link.Ok) begin() }
     LaunchedEffect(Unit) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -168,6 +175,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: () -> Unit) {
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = Color(0xFF8B8B7F), modifier = Modifier.padding(bottom = 8.dp))
             when {
                 denied -> { Text("MICROPHONE OFF", style = T.display(36), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center); Text("Allow microphone access in Android settings to talk with Caboose.", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
+                needsGateway -> Text(SendQueue.NEEDS, style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
                 err.isNotBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
                 said.isNotBlank() -> Text(said.takeLast(180).uppercase(), style = T.display(26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center, maxLines = 5)
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)

@@ -23,6 +23,7 @@ import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,7 +98,7 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
                 val perm = s.toolPerm[t.name] ?: t.defaultPerm
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Lamp(if (!on || perm == "off") C.text3 else if (perm == "ask") C.amber else C.green, 10.dp)
-                    Column(Modifier.weight(1f)) { Text(t.label, style = T.monoB, color = C.text); Text(t.description.substringBefore(". ").take(80), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2) }
+                    Column(Modifier.weight(1f)) { Text(t.label, style = T.monoB, color = C.text); Text(t.description.substringBefore(". ").take(200), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     PermTag(if (on) perm else "off") { val n = nextPerm(if (on) perm else "off"); app.prefs.update { it.copy(toolPerm = it.toolPerm + (t.name to n.takeIf { x -> x != "off" } .orEmpty().ifEmpty { perm }), toolOn = it.toolOn + (t.name to (n != "off"))) } }
                 }
                 Rule()

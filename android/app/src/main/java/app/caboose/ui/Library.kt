@@ -50,8 +50,8 @@ private fun ChatRow(c: Conversation, subtitle: String, onOpen: () -> Unit, onPin
             if (subtitle.isNotBlank()) Text(subtitle, style = T.small, maxLines = 1, color = C.text3)
         }
         Text(whenLabel(c.updatedAt), style = T.mono, color = C.text3)
-        IconBtn(Ic.Pin, if (c.pinned) "Unpin chat" else "Pin chat", if (c.pinned) C.accentText else C.text3, onPin)
-        IconBtn(Ic.Trash, "Delete chat", C.text3, onDelete)
+        IconBtn(Ic.Pin, (if (c.pinned) "Unpin chat" else "Pin chat") + ": " + c.title, if (c.pinned) C.accentText else C.text3, onPin)
+        IconBtn(Ic.Trash, "Delete chat: " + c.title, C.text3, onDelete)
     }
     Rule()
 }
@@ -211,7 +211,7 @@ fun LibraryScreen(chat: ChatVm, onOpenChat: () -> Unit, onSettings: () -> Unit) 
             confirmButton = { TextAction("Delete", C.accentText) { scope.launch { dao.deleteMessages(c.id); dao.deleteConversation(c.id) }; if (chat.convId.value == c.id) chat.newChat(); confirm = null } },
             dismissButton = { TextAction("Keep", C.text2) { confirm = null } })
     }
-    view?.let { ImageDialog(it) { view = null } }
+    view?.let { ImageViewer(Viewing(listOf(it))) { view = null } }
 }
 
 @Composable

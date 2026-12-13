@@ -28,6 +28,7 @@ object Modes {
     /** Tools the chat's earlier mode sends asked for. Only grows as messages are added, like every other intent. */
     fun extra(history: List<Message>): Set<String> {
         val used = history.filter { it.role == "user" }.mapNotNull { of(it.mediaPath) }.toSet()
-        return buildSet { if (PHONE in used) addAll(phoneTools); if (SEARCH in used) add("web_fetch") }
+        // What a flavor adds goes before open_url: where the cap leaves one slot, it can do that job too.
+        return buildSet { if (PHONE in used) addAll(phoneTools - "open_url" + app.caboose.automation.ScreenLane.phoneTools + "open_url"); if (SEARCH in used) add("web_fetch") }
     }
 }

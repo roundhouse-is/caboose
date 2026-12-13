@@ -1,0 +1,98 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.agent.SendQueue
+import app.caboose.data.QueuedMessage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+private const val RECHECK_MS = 15_000L
+
+/** Runs while the chat is on screen: looks for the gateway again while it is away, and sends what waits once it answers. */
+@Composable
+fun QueueRunner(vm: ChatVm, app: AppVm) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(vm, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (app.link.value == Link.Down) app.refresh(quiet = true)
+            launch { app.link.collectLatest { while (it == Link.Down) { delay(RECHECK_MS); app.refresh(quiet = true) } } }
+            vm.runQueue()
+        }
+    }
+}
+
+/** The one line above the composer while the gateway is away, or while another chat holds waiting messages. */
+@Composable
+fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, onRetry: () -> Unit, onOpen: (String) -> Unit) {
+    val offline = link == Link.Down
+    val b = SendQueue.banner(offline, all, chat) ?: return
+    Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Lamp(C.amber)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(b.text, style = T.small, color = C.text)
+            if (offline && note.isNotBlank()) Text(note, style = T.small, color = C.text2, maxLines = 2)
+        }
+        b.open?.let { id -> TextAction("Open") { onOpen(id) } }
+        if (offline) TextAction("Retry now", onClick = onRetry)
+    }
+}
+
+/** A message that waits: the usual bubble, with its state and the only Edit in the thread. */
+@Composable
+fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
+    val (typed, files) = remember(q.content) { splitDocs(q.content) }
+    val editing by vm.editing.collectAsStateWithLifecycle()
+    val stale = SendQueue.stale(q, System.currentTimeMillis())
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        q.photoPaths.forEach { FileImage(it, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") }
+        files.forEach { FileChip(it) }
+        if (typed.isNotBlank()) Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(typed, style = T.body, color = C.onInv)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Lamp(C.amber)
+            if (stale) Text("Old. Send anyway?", style = T.small, color = C.text) else Stencil("Queued", C.text)
+            if (stale) TextAction("Send") { vm.sendAnyway(q) }
+            TextAction("Edit", C.text2) { vm.editing.value = q.id }
+            TextAction("Cancel", C.text2) { vm.cancelQueued(q) }
+        }
+    }
+    if (editing == q.id) EditQueued(typed, onSave = { vm.editQueued(q, it) }) { vm.editing.value = null }
+}
+
+@Composable
+private fun EditQueued(text: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var t by remember { mutableStateOf(text) }
+    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Edit message", style = T.bold, color = C.text) },
+        text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.line, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = "Message" }) },
+        confirmButton = { TextAction("Save") { onSave(t) } },
+        dismissButton = { TextAction("Keep as it was", C.text2, onClose) })
+}
+
+/** A mode chip that stays in place but says why it cannot be used while the gateway is away. */
+@Composable
+fun GatewayChip(text: String, on: Boolean, offline: Boolean, onBlocked: () -> Unit, onClick: () -> Unit) =
+    Chip(text, on, if (offline) Modifier.alpha(0.5f).semantics { stateDescription = SendQueue.NEEDS } else Modifier) { if (offline) onBlocked() else onClick() }

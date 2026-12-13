@@ -16,6 +16,8 @@ object ConnectionsLogic {
     val catalogue = listOf(
         CatalogueEntry("alphaXiv", "https://api.alphaxiv.org/mcp/v1", CatalogueKind.SignIn, "Search and read research papers. Sign in with your alphaXiv account."),
         CatalogueEntry("Readwise", "https://mcp2.readwise.io/mcp", CatalogueKind.SignIn, "Your highlights and Reader library. Sign in with your Readwise account."),
+        // Address and bearer key: https://kagi.com/api/docs/openapi/section/mcp
+        CatalogueEntry("Kagi Search", "https://mcp.kagi.com/mcp", CatalogueKind.Key, "Search with your own Kagi key. Optional. Search already works without it."),
     )
 
     fun rowView(st: ServerStatus, toolCount: Int?, checking: Boolean = false): RowView = when {

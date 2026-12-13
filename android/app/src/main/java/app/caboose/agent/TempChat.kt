@@ -64,14 +64,14 @@ object TempChat {
 
 /** What a turn may recall about the user, for the frozen prompt and for the tail of the newest message. */
 interface Recall {
-    suspend fun bundle(): String?
+    suspend fun bundle(chat: String = ""): String?
     suspend fun matches(text: String): List<String>
     suspend fun local(): List<String>
 }
 
 /** A temporary chat recalls nothing and reads no store. */
 object NoRecall : Recall {
-    override suspend fun bundle(): String? = null
+    override suspend fun bundle(chat: String): String? = null
     override suspend fun matches(text: String): List<String> = emptyList()
     override suspend fun local(): List<String> = emptyList()
 }

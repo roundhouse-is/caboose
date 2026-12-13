@@ -46,7 +46,7 @@ object Notif {
             .setContentText(text.lineSequence().firstOrNull().orEmpty().take(120)).setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1200)))
             .setContentIntent(open).setAutoCancel(true)
         if (autoId != null) {
-            val link = PendingIntent.getActivity(ctx, id + 1, Intent(Intent.ACTION_VIEW, Uri.parse("app.caboose://timetable"), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val link = PendingIntent.getActivity(ctx, id + 1, Intent(Intent.ACTION_VIEW, Uri.parse("is.roundhouse.caboose://timetable"), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val snooze = PendingIntent.getBroadcast(ctx, id + 2, Intent(ctx, ActionReceiver::class.java).setAction(Scheduler.ACTION_SNOOZE)
                 .putExtra(Scheduler.EXTRA_AUTO, autoId).putExtra(Scheduler.EXTRA_NOTIF, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(0, "Open", link).addAction(0, "Snooze 1h", snooze)

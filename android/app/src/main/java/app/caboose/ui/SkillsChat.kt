@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Caps
 import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
+import app.caboose.data.plural
 import app.caboose.skills.*
 import kotlinx.coroutines.launch
 
@@ -29,7 +30,8 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
         SkillOffer.draftOf(st.name, st.args, st.result)?.let { d ->
             var discarded by rememberSaveable(st.id) { mutableStateOf(false) }
             val row = rows.firstOrNull { it.name == d.name }
-            val pending = row != null && sugg.any { it.skillId == row.id }
+            // Only this card's own proposal. One prepared from use never shows in a chat.
+            val pending = row != null && sugg.any { s -> s.skillId == row.id && SkillRepo.read(s)?.let { it.description == d.description && it.body == d.body } == true }
             val saved = row != null && !pending
             Panel(border = if (saved) C.green else C.amber) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -39,7 +41,7 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
                     }
                     Text(d.name, style = T.monoB, color = C.text)
                     Text(d.description, style = T.small, color = C.text2, maxLines = 2)
-                    Text("${d.steps} steps. " + if (discarded) "Draft discarded." else if (saved) "Skill saved: ${d.name} v${row?.head}." else "Not saved.", style = T.small, color = C.text3)
+                    Text("${plural(d.steps, "step")}. " + if (discarded) "Draft discarded." else if (saved) "Skill saved: ${d.name} v${row?.head}." else "Not saved.", style = T.small, color = C.text3)
                     if (!discarded && !saved) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Review and save") { SkillsBridge.request.value = SkillsBridge.Open.Draft(d); onOpen() }
                         OutlineButton("Not now") { discarded = true }
@@ -58,7 +60,9 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
                 Box(Modifier.heightIn(min = 48.dp).clickable { rows.firstOrNull { it.name == name }?.let { r -> SkillsBridge.request.value = SkillsBridge.Open.Skill(r.id); onOpen() } }, contentAlignment = Alignment.Center) {
                     Box(Modifier.border(2.dp, C.line, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) { Text("$name v$v", style = T.monoB.copy(fontSize = 12.sp), color = C.text) }
                 }
-                if (vote == 0) { TextAction("Helped", C.text2) { vote = 1; vm.thumb(name, v, true) }; TextAction("Not quite", C.text2) { vote = -1 } }
+                // A Nowledge Mem skill keeps no usage here, so there is nothing to vote on.
+                if (vote == 0 && rows.none { it.name == name }) Unit
+                else if (vote == 0) { TextAction("Helped", C.text2) { vote = 1; vm.thumb(name, v, true) }; TextAction("Not quite", C.text2) { vote = -1 } }
                 else Text(if (vote == 1) "Helped" else "Not quite", style = T.small, color = C.text3)
             }
             if (vote == -1) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,18 +102,20 @@ fun SkillsRow(caps: Caps, onClick: () -> Unit) {
     val dao = remember { AppDb.get(ctx).skills() }
     val rows by dao.skills().collectAsStateWithLifecycle(emptyList())
     val sugg by dao.suggestions().collectAsStateWithLifecycle(emptyList())
+    val mem by dao.memCacheFlow().collectAsStateWithLifecycle(emptyList())
     val on by SkillPrefs.get(ctx).on.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(if (!on) C.text3 else if (sugg.isNotEmpty()) C.amber else C.green, 10.dp)
         Column(Modifier.weight(1f)) {
             Text(if (on) "Skills" else "Skills, off", style = T.monoB, color = C.text)
-            Text(when { !on -> "Not offered to the agent"; rows.isEmpty() -> "Skills, none yet"; else -> "${rows.size} saved" + if (sugg.isNotEmpty()) ", ${sugg.size} suggestion ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
+            Text(when { !on -> "Not offered to the agent"; rows.isEmpty() && mem.isEmpty() -> "Skills, none yet"; else -> "${rows.size} saved" + (if (mem.isNotEmpty()) ", ${mem.size} in Mem" else "") + if (sugg.isNotEmpty()) ", ${plural(sugg.size, "suggestion")} ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
         }
         Text(">", style = T.monoB, color = C.text3)
     }
     Rule()
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SkillsSettings(caps: Caps) {
     val ctx = LocalContext.current
@@ -122,6 +128,14 @@ fun SkillsSettings(caps: Caps) {
         if (!caps.skills) { Text("Skills need a model that can use tools.", style = T.small, color = C.text2); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Skills", style = T.body, color = C.text, modifier = Modifier.weight(1f)); CabooseSwitch(on, "Skills") { prefs.setOn(it) } }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Offer to save skills", style = T.body, color = C.text, modifier = Modifier.weight(1f)); CabooseSwitch(offer, "Offer to save skills") { prefs.setOffer(it) } }
+        val every by prefs.suggestEvery.collectAsStateWithLifecycle()
+        Text("Suggest improvements", style = T.body, color = C.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SuggestRule.CHOICES.forEach { n -> Chip(if (n == 0) "Off" else "After $n uses", every == n) { prefs.setSuggestEvery(n); if (n == 0) SkillCheckWorker.cancel(ctx) } }
+        }
+        Text("Caboose checks a skill after that many uses. If it went wrong often, it prepares a suggestion. It never changes a skill by itself. A check uses a small model.", style = T.small, color = C.text3)
+        val s by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+        if (every > 0 && app.caboose.agent.Catalog.models.isNotEmpty() && SkillImprove.autoPick(s) == null) Text("This server has no small or local model, so no check runs.", style = T.small, color = C.amberText)
         TextAction("Clear usage log", C.accentText) { vm.clearUsage() }
     }
 }

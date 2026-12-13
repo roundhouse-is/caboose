@@ -102,6 +102,8 @@ class UseTracker {
     fun onTurnEnd(steps: Int, error: Boolean): List<Done> {
         val done = mutableListOf<Done>()
         open.forEach { it.steps += steps; it.error = it.error || error; it.turnsLeft-- }
+        // An error is final, so it is reported at once: the chat may end before the last turn does.
+        open.filter { it.error && it.turnsLeft > 0 }.forEach { done += Done(it.useId, it.steps, "TOOL_ERROR", it.weak) }
         open.removeAll { o -> (o.turnsLeft <= 0).also { if (it) done += Done(o.useId, o.steps, if (o.error) "TOOL_ERROR" else "OK", o.weak) } }
         return done
     }

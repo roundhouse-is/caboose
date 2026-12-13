@@ -59,11 +59,12 @@ object Backup {
                 conversations = db.allConversations(), messages = db.allMessages(), memories = db.memoriesOnce(),
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
-                servers = db.serversOnce().map { if (pass.isNullOrEmpty()) it.copy(token = "") else it },
+                servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
                 chatModel = s.chatModel, imageModel = s.imageModel, sttModel = s.sttModel, ttsModel = s.ttsModel, ttsVoice = s.ttsVoice,
                 theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
+                memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
             )
             val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
@@ -81,6 +82,8 @@ object Backup {
         val dao = AppDb.get(ctx).dao()
         val tokens = dao.serversOnce().associate { it.url to it.token }
         onStage(RestoreStage.Chats)
+        // Before the chats, so a sync that runs meanwhile already knows which to leave alone.
+        app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
         d.conversations.forEach { dao.upsert(it) }
         dao.insertAll(d.messages)
@@ -94,7 +97,7 @@ object Backup {
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
         d.automations.forEach { dao.insert(it) }
-        d.servers.forEach { dao.insert(it.copy(token = it.token.ifBlank { tokens[it.url].orEmpty() })) }
+        d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
             it.copy(chatModel = d.chatModel, imageModel = d.imageModel, sttModel = d.sttModel, ttsModel = d.ttsModel, ttsVoice = d.ttsVoice,
                 theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm)

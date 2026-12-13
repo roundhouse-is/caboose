@@ -18,15 +18,28 @@ class OAuthTest {
         assertTrue(Pkce.verifier().length >= 43)
     }
 
+    @Test fun theBuiltInClientIsUsedUntilTheUserTypesTheirOwn() {
+        assertEquals(MailOAuth.GOOGLE_CLIENT, MailOAuth.clientId(OAuthProvider.Google, MailPrefs()))
+        assertEquals(MailOAuth.MS_CLIENT, MailOAuth.clientId(OAuthProvider.Microsoft, MailPrefs(googleClientId = "mine")))
+        assertEquals("mine", MailOAuth.clientId(OAuthProvider.Google, MailPrefs(googleClientId = "mine")))
+    }
+
     @Test fun googleUrlAsksOfflineAndForConsent() {
         val u = MailOAuth.authUrl(google, "CH", "ST", send = false, loginHint = "me@gmail.example").toHttpUrl()
         assertEquals("accounts.google.com", u.host)
         assertEquals("S256", u.queryParameter("code_challenge_method")); assertEquals("CH", u.queryParameter("code_challenge"))
         assertEquals("ST", u.queryParameter("state")); assertEquals("code", u.queryParameter("response_type"))
-        assertEquals("app.caboose:/oauth", u.queryParameter("redirect_uri"))
+        assertEquals("is.roundhouse.caboose:/oauth", u.queryParameter("redirect_uri"))
         assertEquals("https://mail.google.com/", u.queryParameter("scope"))
         assertEquals("offline", u.queryParameter("access_type")); assertEquals("consent", u.queryParameter("prompt"))
         assertEquals("client-g", u.queryParameter("client_id")); assertNull(u.queryParameter("client_secret"))
+    }
+
+    @Test fun microsoftRedirectHasTwoSlashesAndGoogleKeepsOne() {
+        assertEquals("is.roundhouse.caboose://oauth", MailOAuth.authUrl(ms, "c", "s", false).toHttpUrl().queryParameter("redirect_uri"))
+        assertEquals("is.roundhouse.caboose:/oauth", MailOAuth.redirect(OAuthProvider.Google))
+        assertEquals("is.roundhouse.caboose://oauth", MailOAuth.redirect(OAuthProvider.Microsoft))
+        assertEquals("abc", MailOAuth.parseRedirect("is.roundhouse.caboose://oauth?code=abc&state=x").code)
     }
 
     @Test fun microsoftUsesTheUsersTenantAndCommonWhenBlank() {
@@ -47,10 +60,10 @@ class OAuthTest {
     }
 
     @Test fun redirectParsing() {
-        val r = MailOAuth.parseRedirect("app.caboose:/oauth?code=4%2Fabc&state=xyz")
+        val r = MailOAuth.parseRedirect("is.roundhouse.caboose:/oauth?code=4%2Fabc&state=xyz")
         assertEquals("4/abc", r.code); assertEquals("xyz", r.state); assertEquals("", r.error)
-        assertEquals("access_denied", MailOAuth.parseRedirect("app.caboose:/oauth?error=access_denied&state=xyz").error)
-        assertEquals("", MailOAuth.parseRedirect("app.caboose:/oauth").state)
+        assertEquals("access_denied", MailOAuth.parseRedirect("is.roundhouse.caboose:/oauth?error=access_denied&state=xyz").error)
+        assertEquals("", MailOAuth.parseRedirect("is.roundhouse.caboose:/oauth").state)
     }
 
     @Test fun tokenExpiryDecision() {

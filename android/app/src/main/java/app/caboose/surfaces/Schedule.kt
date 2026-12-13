@@ -31,6 +31,9 @@ object Repeat {
         else -> DAILY
     }
 
+    /** A once-run that has run, or whose time has passed, has nothing left to pause or resume. */
+    fun finished(kind: String, onceAt: Long, lastRun: Long, now: Long): Boolean = kind == ONCE && (lastRun >= onceAt && lastRun > 0 || onceAt <= now)
+
     fun label(kind: String): String = when (kind) {
         DAILY -> "Daily"
         WEEKDAYS -> "Weekdays"

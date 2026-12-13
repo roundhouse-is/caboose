@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No event types, no window content and no gestures: the scaffold cannot observe or drive anything. -->
+<!-- No event types: the service is told nothing about what happens on the phone. It reads a screen only when a task takes a step. No gestures: it acts on controls, never on a point of the glass. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/screen_service_description"
-    android:accessibilityFlags="flagDefault"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canRetrieveWindowContent="true"
     android:canPerformGestures="false"
     android:notificationTimeout="100" />

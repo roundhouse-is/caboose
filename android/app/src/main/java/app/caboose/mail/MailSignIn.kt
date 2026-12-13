@@ -32,7 +32,7 @@ object MailSignIn {
     /** Opens the browser. Returns a line to show when it cannot, or null when the browser is open. */
     fun begin(ctx: Context, p: OAuthProvider, address: String, send: Boolean): String? {
         val core = MailHub.get(ctx)
-        val client = MailTokens(core).clientFor(p) ?: return "Add your OAuth client id for ${p.label} first."
+        val client = MailTokens(core).clientFor(p)
         if (!Providers.valid(address)) return "Type your address first."
         if (p == OAuthProvider.Microsoft && !MailOAuth.validTenant(client.tenant)) return "The tenant can hold only letters, digits, dots and hyphens."
         val verifier = Pkce.verifier(); val state = Pkce.state()
@@ -65,7 +65,7 @@ object MailSignIn {
     }
 
     private suspend fun finish(ctx: Context, core: MailCore, p: OAuthProvider, pend: PendingSignIn, code: String) {
-        val client = MailTokens(core).clientFor(p) ?: run { _status.value = Status.Failed("The OAuth client id is missing."); return }
+        val client = MailTokens(core).clientFor(p)
         val now = System.currentTimeMillis()
         val ok = when (val o = MailOAuth.exchange(Http.client, client, code, pend.verifier, pend.send, now)) {
             is TokenOutcome.Ok -> o

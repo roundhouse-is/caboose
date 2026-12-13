@@ -159,7 +159,7 @@ fun TimetableScreen(app: AppVm) {
                 Stencil("Prompt"); Text(a.prompt, style = T.small, color = C.text)
                 if (a.lastResult.isNotBlank()) { Stencil(if (a.lastStatus == "fault") "Last error" else "Last result"); Text(a.lastResult, style = T.small, color = C.text2, maxLines = 12) }
             } },
-            confirmButton = { Row { TextAction("Run now") { Scheduler.runNow(ctx, a); detail = null }; TextAction("Edit", C.text) { editing = a; detail = null }; TextAction(if (a.enabled) "Pause" else "Resume", C.text) { scope.launch { val n = a.copy(enabled = !a.enabled); dao.update(n); Scheduler.schedule(ctx, n) }; detail = null } } },
+            confirmButton = { Row { TextAction("Run now") { Scheduler.runNow(ctx, a); detail = null }; TextAction("Edit", C.text) { editing = a; detail = null }; if (!Repeat.finished(a.kind, a.onceAt, a.lastRun, System.currentTimeMillis())) TextAction(if (a.enabled) "Pause" else "Resume", C.text) { scope.launch { val n = a.copy(enabled = !a.enabled); dao.update(n); Scheduler.schedule(ctx, n) }; detail = null } } },
             dismissButton = { Row { TextAction("Delete", C.accentText) { scope.launch { dao.deleteAutomation(a.id); Scheduler.cancel(ctx, a.id) }; detail = null }; TextAction("Close", C.text2) { detail = null } } })
     }
 }
@@ -287,12 +287,24 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
     }
 }
 
+/** An address, key or id: the keyboard must not correct it. Some keyboards put a space after each dot otherwise. */
+private fun exactKeys(hint: String, secret: Boolean) = androidx.compose.foundation.text.KeyboardOptions(
+    autoCorrectEnabled = false,
+    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+    keyboardType = when {
+        secret -> androidx.compose.ui.text.input.KeyboardType.Password
+        hint.startsWith("https://") -> androidx.compose.ui.text.input.KeyboardType.Uri
+        '@' in hint -> androidx.compose.ui.text.input.KeyboardType.Email
+        else -> androidx.compose.ui.text.input.KeyboardType.Ascii
+    })
+
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine: Boolean = true, secret: Boolean = false, mono: Boolean = false, onChange: (String) -> Unit) {
     Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.line, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 26.dp)) {
         if (value.isEmpty()) Text(hint, style = if (mono) T.mono else T.body, color = C.text3)
         BasicTextField(value, onChange, singleLine = singleLine, textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = if (secret || mono && singleLine) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint })
     }
 }

@@ -30,8 +30,13 @@ import java.time.ZoneId
 /** The system apps whose notifications are looked at. Every other package is dropped on arrival. */
 object Apps {
     private val whatsapp = setOf("com.whatsapp", "com.whatsapp.w4b")
-    private val sms = setOf("com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging")
-    fun of(pkg: String): MsgApp? = when (pkg) { in whatsapp -> MsgApp.WhatsApp; in sms -> MsgApp.Sms; else -> null }
+    /** False in a flavor that names no SMS apps. The screens then leave SMS out. */
+    val readsSms: Boolean get() = SmsApps.packages.isNotEmpty()
+    fun of(pkg: String): MsgApp? = when (pkg) { in whatsapp -> MsgApp.WhatsApp; in SmsApps.packages -> MsgApp.Sms; else -> null }
+
+    /** The senders this flavor can read, with only the apps it can read. One stored by the other flavor stays stored and is not listed. */
+    fun readable(contacts: List<Contact>): List<Contact> =
+        if (readsSms) contacts else contacts.mapNotNull { c -> (c.apps - MsgApp.Sms).takeIf { it.isNotEmpty() }?.let { c.copy(apps = it) } }
 }
 
 /** A draft that is waiting for the user. Held in memory only: it ends with the process or after 30 minutes. */
@@ -193,6 +198,7 @@ class MessageListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // A mail app posted: wake one mail sync. Only the package name is read here.
         app.caboose.mail.MailWatch.wake(this, sbn.packageName)
+        app.caboose.calls.CallLane.posted(this, sbn)
         val st = store.state()
         if (!st.on || !st.consented || sbn.packageName == packageName) return
         val now = System.currentTimeMillis()
@@ -220,6 +226,7 @@ class MessageListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rank: RankingMap?, reason: Int) {
+        app.caboose.calls.CallLane.removed(this, sbn)
         if (sbn.packageName == packageName) {
             val p = Drafts.get(sbn.id) ?: return
             if (reason == REASON_TIMEOUT) { store.add(LogEntry(System.currentTimeMillis(), p.contact.name, p.app, Event.Expired)); Drafts.drop(p.id) }

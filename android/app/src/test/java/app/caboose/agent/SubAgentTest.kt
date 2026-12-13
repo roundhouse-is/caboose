@@ -52,4 +52,10 @@ class SubAgentTest {
         assertTrue(small.tokens < big.tokens); assertTrue(big.tokens <= 40_000)
         assertEquals(3, SubBudget.MAX_AGENTS)
     }
+
+    @Test fun aBareToolCallTagIsNoAnswer() {
+        assertEquals("", SubAgent.clean("<tool_call>"))
+        assertEquals("", SubAgent.clean(" <tool_call>\n</tool_call> "))
+        assertEquals("Paris", SubAgent.clean("<tool_call>Paris"))
+    }
 }

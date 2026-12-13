@@ -31,9 +31,14 @@ object MemHub {
     }
 
     /** Working Memory for the frozen system prompt, read once at the first message of a chat. Null means use local memory. */
-    suspend fun bundle(s: Settings): String? {
-        if (!active(s)) return null
-        return withTimeoutOrNull(WAIT_MS) { runCatching { client(s).workingMemory() }.getOrNull() }?.take(BUNDLE_CHARS)
+    suspend fun bundle(s: Settings): String? = read(s).text
+
+    /** [offline] is true only when Mem is on and gave no answer. An answer with nothing in it is not offline. */
+    data class Bundle(val text: String?, val offline: Boolean)
+
+    suspend fun read(s: Settings): Bundle {
+        if (!active(s)) return Bundle(null, false)
+        return withTimeoutOrNull(WAIT_MS) { runCatching { Bundle(client(s).workingMemory()?.take(BUNDLE_CHARS), false) }.getOrNull() } ?: Bundle(null, true)
     }
 
     /** Memories that match one message, for its tail. */

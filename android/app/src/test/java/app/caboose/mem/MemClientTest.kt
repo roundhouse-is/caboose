@@ -1,6 +1,8 @@
 package app.caboose.mem
 
 import app.caboose.data.Settings
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
@@ -29,6 +31,10 @@ class MemClientTest {
         assertEquals("tokens", body["query"]!!.jsonPrimitive.content)
         assertFalse("default space only", body.containsKey("space_id"))
         assertEquals(listOf(MemHit("m1", "Tokens", "Keep tokens on the phone")), hits)
+    }
+
+    @Test fun aMalformedAddressIsUnreachableAndNotACrash() = runBlocking {
+        assertEquals(MemStatus.Unreachable, MemHub.check(Settings(memOn = true, memUrl = "https://mem. example. net", memKey = "k")))
     }
 
     @Test fun saveDecisionWritesTypeDecisionAndReturnsId() = runBlocking {
@@ -82,10 +88,34 @@ class MemClientTest {
         assertNull(MemHub.bundle(cfg()))
     }
 
+    @Test fun offlineMeansNoAnswerNotAnEmptyOne() = runBlocking {
+        assertFalse("switched off", MemHub.read(cfg(on = false)).offline)
+        srv.enqueue(MockResponse().setBody("""{"content":""}"""))
+        assertEquals(MemHub.Bundle(null, false), MemHub.read(cfg()))
+        srv.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(MemHub.Bundle(null, true), MemHub.read(cfg()))
+    }
+
+    @Test fun aSilentMemHoldsTheFirstMessageForThreeSecondsAtMost() = runBlocking {
+        srv.enqueue(MockResponse().setBody("{}").setHeadersDelay(6, java.util.concurrent.TimeUnit.SECONDS))
+        val t = System.nanoTime()
+        assertNull(MemHub.bundle(cfg()))
+        assertTrue((System.nanoTime() - t) / 1_000_000 < 4_500)
+    }
+
+    @Test fun stoppingATurnIsNotOffline() = runBlocking {
+        srv.enqueue(MockResponse().setBody("{}").setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS))
+        var got: MemHub.Bundle? = null
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { got = MemHub.read(cfg()) }
+        kotlinx.coroutines.delay(300); job.cancelAndJoin()
+        assertNull(got)
+    }
+
     @Test fun parsing() {
         assertEquals("Focus", MemParse.workingMemory("""{"content":"Focus"}"""))
         assertEquals("Deep", MemParse.workingMemory("""{"data":{"briefing":"Deep"}}"""))
         assertNull(MemParse.workingMemory("""{"n":1}""")); assertNull(MemParse.workingMemory("not json"))
+        assertEquals(listOf("Fix the hang: root cause"), MemParse.cardLines("**Fix the hang**: root cause"))
         assertEquals(listOf("Focus: x", "Open: y"), MemParse.cardLines("# Today\n\n- Focus: x\n- Open: y\n", 3).drop(1))
         assertEquals("Keep tokens on the phone.", MemParse.decisionTitle("Keep tokens on the phone. Because of risk."))
         assertEquals(80, MemParse.decisionTitle("a".repeat(200)).length)

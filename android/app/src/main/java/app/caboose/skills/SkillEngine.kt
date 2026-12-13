@@ -14,11 +14,14 @@ class SkillSession {
     var draftFailsReply = 0
     var draftsChat = 0
     val tracker = UseTracker()
+    /** A test run: its loads are logged as TEST and never count toward a suggestion. */
+    var test = false
 }
 
 object SkillSessions {
     private val all = ConcurrentHashMap<String, SkillSession>()
     fun of(chat: String): SkillSession = all.getOrPut(chat) { SkillSession() }
+    fun forget(chat: String) { all.remove(chat) }
 
     private val loadHead = Regex("^\\[skill (\\S+) v(\\d+)(?: \\(was v\\d+\\))? \\S+, (\\d+) tokens\\]")
 
@@ -43,12 +46,13 @@ object SkillSessions {
     fun beginReply(chat: String) { val s = of(chat); s.draftsReply = 0; s.draftFailsReply = 0 }
 }
 
-/** The `skill` tool. [tools] reports what the user's registry holds for a tool name; [readOnly] whether helpers may use it. */
+/** The `skill` tool. [tools] reports what the user's registry holds for a tool name; [readOnly] whether helpers may use it; [mem] reads a Nowledge Mem skill, or null. */
 class SkillEngine(
     private val repo: SkillRepo,
     private val tools: (String) -> ToolState = { ToolState.Ok },
     private val readOnly: (String) -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
+    private val mem: suspend (String) -> MemSkill? = { null },
 ) {
 
     suspend fun run(a: JsonObject, chat: String, window: Int, helper: Boolean): String {
@@ -73,7 +77,7 @@ class SkillEngine(
 
     private suspend fun list(q: String, helper: Boolean, b: SkillBudget): String {
         val pool = visible(helper)
-        val entries = pool.map { SkillEntry(it.row.name, it.content.description, it.row.pinned, it.row.updatedAt) }
+        val entries = pool.map { SkillEntry(it.row.name, it.content.description, it.row.pinned, it.row.updatedAt) } + repo.mem()
         val qs = SkillText.tokens(q)
         val hits = if (qs.isEmpty()) entries.sortedWith(compareByDescending<SkillEntry> { it.pinned }.thenByDescending { it.updatedAt }.thenBy { it.name })
             else entries.map { it to SkillText.score(qs, it) }.filter { it.second > 0 }
@@ -81,12 +85,13 @@ class SkillEngine(
         return (listOf("skills: ${hits.size}") + hits.take(5).map { "${it.name}: ${SkillText.trigger(it.description)}" }).joinToString("\n")
     }
 
-    private fun needs(c: SkillContent): String = c.allowedTools.mapNotNull { n ->
+    fun needs(c: SkillContent): String = c.allowedTools.mapNotNull { n ->
         when (tools(n)) { ToolState.Off -> "$n (off)"; ToolState.Missing -> "$n (not installed)"; ToolState.Ok -> null }
     }.joinToString(", ")
 
     private suspend fun load(name: String, chat: String, ses: SkillSession, b: SkillBudget, helper: Boolean): String {
         val f = repo.byName(name)
+        if (f == null && repo.mem().any { it.name == name }) return loadMem(name, ses, b, helper)
         if (f == null) {
             val near = repo.pool().map { it to SkillText.score(SkillText.tokens(name), it) }.filter { it.second > 0 }
                 .sortedWith(compareByDescending<Pair<SkillEntry, Int>> { it.second }.thenBy { it.first.name }).take(2).map { it.first.name }
@@ -99,12 +104,24 @@ class SkillEngine(
         val (text, tokens) = SkillText.envelope(name, f.row.head, was, if (f.row.source == "LOCAL") "mine" else "imported", f.content.body, needs(f.content), f.content.files.map { it.path }, b)
         if (ses.spent + tokens > b.perChat) return "error: skill budget used. Work with what is loaded."
         ses.spent += tokens; ses.loaded[name] = f.row.head
-        runCatching { repo.logUse(f.row.id, f.row.head, chat, if (helper) "HELPER" else "CHAT", b.tier, tokens, now()) }.getOrNull()?.let { ses.useIds[name] = it; ses.tracker.onLoad(it) }
+        runCatching { repo.logUse(f.row.id, f.row.head, chat, if (ses.test) "TEST" else if (helper) "HELPER" else "CHAT", b.tier, tokens, now()) }.getOrNull()?.let { ses.useIds[name] = it; ses.tracker.onLoad(it) }
+        return text
+    }
+
+    /** Nothing is logged: a Mem skill has no history or suggestions here. */
+    private suspend fun loadMem(name: String, ses: SkillSession, b: SkillBudget, helper: Boolean): String {
+        val was = ses.loaded[name]
+        val m = mem(name) ?: return if (was != null) "already loaded: $name v$was" else "error: skill $name is off."
+        if (helper && !m.content.allowedTools.all { readOnly(it) }) return "error: skill $name needs a tool helpers cannot use."
+        if (was == m.version) return "already loaded: $name v$was"
+        val (text, tokens) = SkillText.envelope(name, m.version, was, "mem", m.content.body, needs(m.content), emptyList(), b)
+        if (ses.spent + tokens > b.perChat) return "error: skill budget used. Work with what is loaded."
+        ses.spent += tokens; ses.loaded[name] = m.version
         return text
     }
 
     private suspend fun file(name: String, path: String, ses: SkillSession, b: SkillBudget, helper: Boolean): String {
-        val f = repo.byName(name) ?: return "error: no skill named $name."
+        val f = repo.byName(name) ?: return if (repo.mem().any { it.name == name }) "error: no file $path in $name. Files: none." else "error: no skill named $name."
         if (!f.row.enabled || f.row.trust == "UNREVIEWED") return "error: skill $name is off."
         if (helper && !helperOk(f)) return "error: skill $name needs a tool helpers cannot use."
         val file = f.content.files.firstOrNull { it.path == path }

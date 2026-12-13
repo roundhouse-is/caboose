@@ -26,13 +26,17 @@ class McpClient(
         // A 401 earns one refresh and one retry; a second 401 means the server will not take this sign-in.
         for (attempt in 0..1) {
             val signedIn = auth?.token(rejected)
-            val bearer = signedIn ?: token.takeIf { it.isNotBlank() }
-            val rb = Request.Builder().url(url)
+            val key = if (signedIn != null) ServerKey("Authorization", "Bearer $signedIn") else ServerKey.of(token)
+            val rb = Request.Builder().also { b ->
+                try { b.url(url) } catch (e: IllegalArgumentException) { throw RhException("The address of this MCP server is not valid.") }
+            }
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-03-26")
-                .apply { if (bearer != null) header("Authorization", "Bearer $bearer"); session?.let { header("Mcp-Session-Id", it) } }
+                .apply { if (key != null) header(key.header, key.value); session?.let { header("Mcp-Session-Id", it) } }
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-            val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build().newCall(rb).await().use { r ->
+            // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.
+            val custom = key != null && !key.header.equals("Authorization", true)
+            val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).await().use { r ->
                 if (r.code == 401 && auth != null && signedIn != null) {
                     if (attempt == 1) { auth.refused(); throw NeedsSignInException() }
                     rejected = signedIn

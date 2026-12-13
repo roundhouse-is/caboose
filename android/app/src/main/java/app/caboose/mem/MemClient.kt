@@ -1,6 +1,7 @@
 package app.caboose.mem
 
 import app.caboose.net.Http
+import app.caboose.net.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -31,13 +32,18 @@ class MemClient(
     private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
     private val json = "application/json".toMediaType()
 
-    private fun req(path: String) = Request.Builder().url(base + path).apply {
+    private fun req(path: String) = Request.Builder().also { b ->
+        try { b.url(base + path) } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.Unreachable, "Not a valid address.") }
+    }.apply {
         if (key.isNotBlank()) { header("Authorization", "Bearer $key"); header("X-NMEM-API-Key", key) }
     }
 
-    private suspend fun run(r: Request): String = withContext(Dispatchers.IO) {
+    /** Threads carry chat text and can be large, so they get more time and are never sent on to a redirect target. */
+    private val bulk = this.http.newBuilder().callTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(false).build()
+
+    private suspend fun run(r: Request, http: OkHttpClient = this.http): String = withContext(Dispatchers.IO) {
         try {
-            http.newCall(r).execute().use { res ->
+            http.newCall(r).await().use { res ->
                 when {
                     res.code == 401 || res.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
                     !res.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${res.code}.")
@@ -77,6 +83,21 @@ class MemClient(
         return MemParse.createdId(run(req("/memories").post(body.toString().toRequestBody(json)).build())) ?: ""
     }
 
+    /** Imports a thread or a part of one and returns how many messages Mem now holds. Mem skips messages it already has. */
+    suspend fun importThread(p: ThreadPush): Long {
+        val body = buildJsonObject {
+            put("thread_id", p.threadId); put("title", p.title); put("source", "caboose")
+            put("metadata", buildJsonObject { put("source_app", "caboose") })
+            if (p.expected != null) { put("expected_message_count", p.expected); put("idempotency_key", p.retryKey) }
+            put("messages", JsonArray(p.lines.map { l -> buildJsonObject {
+                put("role", l.role); put("content", l.content); put("timestamp", MemSyncPlan.iso(l.at))
+                put("metadata", buildJsonObject { put("external_id", l.externalId) })
+            } }))
+        }
+        val r = req("/threads/import").header("X-Nmem-Space-Protocol", "exact-v1").post(body.toString().toRequestBody(json)).build()
+        return MemParse.importCount(run(r, bulk)) ?: throw MemException(MemException.Kind.Failed, "Mem did not take the chat.")
+    }
+
     suspend fun delete(id: String) { run(req("/memories/" + java.net.URLEncoder.encode(id, "UTF-8")).delete().build()) }
 }
 
@@ -108,9 +129,17 @@ object MemParse {
     fun createdId(body: String): String? =
         ((runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("memory") as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
 
+    /** Import answers 200 even when it refused the thread, so the one result row must say it worked. */
+    fun importCount(body: String): Long? {
+        val o = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+        val row = (o["results"] as? JsonArray)?.singleOrNull() as? JsonObject ?: return null
+        fun ok(x: JsonObject) = (x["success"] as? JsonPrimitive)?.booleanOrNull == true
+        return if (ok(o) && ok(row)) (row["message_count"] as? JsonPrimitive)?.longOrNull else null
+    }
+
     /** Up to [max] short lines for the card: markdown marks and blank lines are dropped. */
     fun cardLines(text: String, max: Int = 3): List<String> =
-        text.lines().map { it.trim().trimStart('#', '-', '*', '>', ' ').trim() }.filter { it.length > 2 }.take(max).map { it.take(160) }
+        text.lines().map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace("`", "").trim() }.filter { it.length > 2 }.take(max).map { it.take(160) }
 
     /** First sentence of [text], cut at 80 characters, for the decision title. */
     fun decisionTitle(text: String): String {
