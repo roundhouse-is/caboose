@@ -10,6 +10,8 @@ tags: [design, on-device, models, privacy, messages, routing]
 
 Nothing on this page is built. It answers one question: should Caboose run a small model on the phone next to the gateway, and for what?
 
+Hearing and speaking are not on this page. They have another answer, because Android and iOS bring both: [speech on the phone](speech-on-the-phone.md).
+
 ## 1. Recommendation
 
 **Not worth it yet for chat, offline answers, compaction or tool choice. One narrow job deserves a spike: checking on the phone whether an incoming message looks private, before its text goes to the gateway.** It ships only if the spike in section 8 passes.

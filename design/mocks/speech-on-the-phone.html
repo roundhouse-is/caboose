@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: speech on the phone (mock)</title>
+<style>
+@font-face{font-family:Archivo;src:local("Archivo"),url(../../android/app/src/main/res/font/archivo.ttf);font-weight:100 900;font-stretch:62% 125%}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber:  #f5b21b;
+  --lamp-green:  #3dbe7f;
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-display: 44px;
+  --t-title:   28px;
+  --t-head:    20px;
+  --t-body:    16px;
+  --t-small:   14px;
+  --t-label:   12px;
+  --t-mono:    13px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-rail: 2px;
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px;
+  --rule: 2px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms;
+  --tap: 48px;
+}
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);
+  --edge:      #7c7c71;
+  --amber-bg:  #382d13; --red-bg: #311914; --green-bg: #1a2c21;
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    #9c9c90;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --edge:      #7f7f73;
+  --amber-bg:  #f6e9c9; --red-bg: #f3d9ce; --green-bg: #d7e1d4;
+  --lamp-amber: #a66c00; --lamp-green: #166e47;
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    #606056;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html{font-size:16px} html[data-text=large]{font-size:32px}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.45 var(--font-body)}
+h1,h2,p{margin:0}
+.wrap{max-width:1320px;margin:0 auto;padding:24px 16px 48px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 24px;font-size:16px}
+.intro{max-width:70ch;margin-top:8px;color:var(--text-2);font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:32px 24px;align-items:start}
+figure{margin:0;display:grid;gap:8px} figcaption{font-size:15px;color:var(--text-2)} figcaption b{color:var(--text)}
+.phone[data-theme=dark]{--lamp-amber:#f5b21b;--lamp-green:#3dbe7f}
+.phone{width:360px;height:760px;border:2px solid var(--edge);border-radius:28px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;padding:16px 20px;gap:12px}
+.scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.mid{align-items:center;text-align:center}
+.mid>:first-child{margin-top:auto}.mid>:last-child{margin-bottom:auto}
+.st{font:800 .75rem/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.disp{font:900 2.25rem/1 var(--font-display);font-stretch:68%;text-transform:uppercase;overflow-wrap:anywhere;hyphens:auto}
+[data-text=large] .disp{font-size:1.4rem}
+.say{font:900 1.6rem/1.05 var(--font-display);font-stretch:68%;text-transform:uppercase}
+[data-text=large] .say{font-size:1.25rem}
+.small{font-size:.875rem;color:var(--text-2)}
+.head{font-size:1.25rem;font-weight:800;line-height:1.2}
+.row{display:flex;align-items:center;gap:12px}
+.lamp{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none}.lamp.ok{background:var(--lamp-green)}.lamp.warn{background:var(--lamp-amber)}
+button{min-height:48px;padding:8px 18px;border:2px solid var(--edge);border-radius:var(--r-pill);font:700 1rem/1.2 var(--font-body);background:none;color:var(--text);cursor:pointer}
+button:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+button.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.col{display:grid;gap:8px;width:100%}
+.chip{padding:8px 14px;display:inline-flex;align-items:center;gap:8px}
+.ring{width:150px;height:150px;border-radius:50%;border:3px dashed var(--edge);display:grid;place-items:center;flex:none}
+.ring i{width:96px;height:96px;border-radius:50%;border:3px solid var(--accent);display:flex;align-items:center;justify-content:center;gap:4px}
+.ring i b{width:5px;border-radius:2px;background:var(--text)}
+[data-text=large] .ring{display:none}
+.ctl{display:flex;justify-content:center;gap:20px;align-items:center}
+.ctl button{padding:0;display:grid;place-items:center;width:64px;height:64px;border-color:var(--text)}
+.ctl button.end{width:80px;height:80px;background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+progress{width:100%;height:12px;appearance:none;border:0;border-radius:6px;background:var(--surface-2);overflow:hidden;outline:2px solid var(--edge)}
+progress::-webkit-progress-bar{background:var(--surface-2)}progress::-webkit-progress-value{background:var(--text)}progress::-moz-progress-bar{background:var(--text)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:14px;display:grid;gap:10px}
+.pick{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:0;border-radius:0;border-top:2px solid var(--line);padding:12px 0;font-weight:400}
+.pick .r{width:22px;height:22px;border-radius:50%;border:2px solid var(--edge);flex:none;margin-top:2px;display:grid;place-items:center}
+.pick[aria-checked=true] .r{border-color:var(--accent)}.pick[aria-checked=true] .r::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.bubble{background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px;align-self:flex-end;max-width:90%}
+.low>:first-child{margin-top:auto}.low>*{flex:none}
+.field{border:2px solid var(--edge);border-radius:24px;padding:10px 10px 10px 16px;display:flex;gap:8px;align-items:flex-end;max-height:60%}
+.field p{flex:1;overflow-y:auto;max-height:100%;align-self:center}
+.field button{width:48px;height:48px;padding:0;display:grid;place-items:center;flex:none;background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.warnbox{background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px}
+</style>
+</head>
+<body>
+<div class="wrap"><h1 class="disp" style="font-size:44px">Speech on the phone</h1>
+<p class="intro">Live and dictation when the server cannot hear or speak. Live is dark in both themes, as in the app. The design is in docs/design/speech-on-the-phone.md.</p>
+<style>.tools button{font-size:16px}.tools [aria-pressed=true]{background:var(--inverse-bg);color:var(--inverse-text)}</style><div class="tools"><button data-set="theme" value="dark">Dark</button><button data-set="theme" value="light">Light</button><button data-set="text" value="normal">Normal text</button><button data-set="text" value="large">Largest text</button></div>
+<div class="grid">
+<figure id="s1"><div class="phone" data-theme="dark" style="background:var(--coal-950);color:var(--text)"><div><div class="row"><span class="lamp "></span><span class="st" style="color:var(--text)">On air · 0:12</span></div><p class="small">New chat</p></div><div class="scroll mid"><div class="ring" aria-hidden="true"><i><b style="height:14px"></b><b style="height:30px"></b><b style="height:44px"></b><b style="height:26px"></b><b style="height:38px"></b><b style="height:18px"></b></i></div><p class="st">Listening</p><p class="say">What is the weather like in Hamburg</p><button class="chip" aria-label="Language: English. Change">English <svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M6 9l6 6 6-6"/></svg></button><p class="small">This phone listens and speaks. Your server answers.</p></div><div class="ctl"><button aria-label="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="end" aria-label="End live session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><figcaption><b>1. Live on a server that only chats.</b> The words appear while you speak. The button names the language and changes it. It is there only while the phone listens.</figcaption></figure>
+<figure id="s2"><div class="phone" data-theme="dark" style="background:var(--coal-950);color:var(--text)"><div><div class="row"><span class="lamp warn"></span><span class="st" style="color:var(--text)">Getting ready</span></div><p class="small">New chat</p></div><div class="scroll mid"><p class="disp">Getting German ready</p><progress max="100" value="40" aria-label="German, 40 percent"></progress><p>Android loads it once. After that this phone writes down what you say, and your voice stays here.</p><button>Speak English now</button></div><div class="ctl"><button aria-label="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="end" aria-label="End live session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><figcaption><b>2. First use.</b> On Wi-Fi it starts by itself. A language that is already there can be used at once.</figcaption></figure>
+<figure id="s3"><div class="phone" data-theme="dark" style="background:var(--coal-950);color:var(--text)"><div><div class="row"><span class="lamp warn"></span><span class="st" style="color:var(--text)">Not ready</span></div><p class="small">New chat</p></div><div class="scroll mid"><p class="disp">German needs a download</p><p>Android loads it once and does not say how large it is. On Wi-Fi it starts by itself.</p><div class="col"><button class="main">Use mobile data</button><button>Wait for Wi-Fi</button></div></div><div class="ctl"><button aria-label="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="end" aria-label="End live session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><figcaption><b>3. First use on mobile data.</b> It may cost money, so it is asked.</figcaption></figure>
+<figure id="s4"><div class="phone" data-theme="dark" style="background:var(--coal-950);color:var(--text)"><div><div class="row"><span class="lamp "></span><span class="st" style="color:var(--text)">Mic off</span></div><p class="small">New chat</p></div><div class="scroll mid"><p class="disp">No German on this phone</p><p>Caboose tried it out and no words came back. You can type in German, or speak English.</p><div class="col"><button class="main">Speak English</button><button>Try again</button></div></div><div class="ctl"><button aria-label="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="end" aria-label="End live session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><figcaption><b>4. The phone cannot do it.</b> Said only after the check failed twice. Typing always works.</figcaption></figure>
+<figure id="s5"><div class="phone"><p class="head">Voice</p><div class="scroll"><p class="st">Who listens</p><div role="radiogroup" aria-label="Who listens"><button class="pick" role="radio" aria-checked="true"><span class="r"></span><span><b>Your server</b><br><span class="small">Your voice goes to Workshop</span></span></button><button class="pick" role="radio" aria-checked="false"><span class="r"></span><span><b>This phone</b><br><span class="small">Your voice stays here. German, English</span></span></button></div><p class="st" style="margin-top:8px">Who speaks</p><p><b>This phone</b></p><p class="small">Workshop has no voice.</p><p class="st" style="margin-top:8px">Voice</p><div role="radiogroup" aria-label="Voice"><button class="pick" role="radio" aria-checked="true"><span class="r"></span><span><b>German 1</b><br><span class="small">On this phone</span></span></button><button class="pick" role="radio" aria-checked="false"><span class="r"></span><span><b>German 2</b><br><span class="small">On this phone</span></span></button></div></div></div><figcaption><b>5. Voice in Settings.</b> A choice is there only when both can do it. With one, a line says who it is.</figcaption></figure>
+<figure id="s6"><div class="phone"><p class="head">Shopping</p><div class="scroll low"><p class="bubble">What do I need for pancakes?</p><p>Flour, milk, eggs and a little salt.</p></div><div class="field"><p>Add flour, milk and eggs to my shopping</p><button aria-label="Stop dictation"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg></button></div></div><figcaption><b>6. Dictation.</b> With the phone the words appear in the text box as you speak. With a server they come at the end, as today.</figcaption></figure>
+<figure id="s7"><div class="phone" data-theme="dark" style="background:var(--coal-950);color:var(--text)"><div><div class="row"><span class="lamp "></span><span class="st" style="color:var(--text)">On air · 1:40</span></div><p class="small">New chat</p></div><div class="scroll mid"><div class="ring" aria-hidden="true"><i><b style="height:14px"></b><b style="height:30px"></b><b style="height:44px"></b><b style="height:26px"></b><b style="height:38px"></b><b style="height:18px"></b></i></div><p class="st">Thinking</p><p class="say">Remind me at half past seven to call the dentist</p><div class="warnbox" role="status"><p>Your server did not hear this. This phone listens for now.</p></div></div><div class="ctl"><button aria-label="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="end" aria-label="End live session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><figcaption><b>7. The server stopped listening.</b> The same words are heard again by the phone. Nobody has to repeat them. It is said once.</figcaption></figure>
+<figure id="s8"><div class="phone"><div class="scroll low"><div class="card"><p class="head">Let another app listen?</p><p>This phone cannot write down German by itself. The app <b>Speech Recognition and Synthesis from Google</b> can.</p><p>It may send your voice to the company that made it.</p><div class="col"><button class="main">Use it</button><button>No, I will type</button></div><p class="small">You can change this under Voice in Settings.</p></div></div></div><figcaption><b>8. Only if the owner wants it.</b> Another app listens. It is never used before this answer, and the app is called by its own name.</figcaption></figure></div></div>
+<script>
+const h=document.documentElement,q=new URLSearchParams(location.search);
+function set(k,v){h.dataset[k]=v;document.querySelectorAll('[data-set='+k+']').forEach(b=>b.setAttribute('aria-pressed',b.value==v))}
+set('theme',q.get('theme')||'dark');set('text',q.get('text')||'normal');
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>set(b.dataset.set,b.value));
+document.querySelectorAll('[role=radio]').forEach(b=>b.onclick=()=>b.parentNode.querySelectorAll('[role=radio]').forEach(o=>o.setAttribute('aria-checked',o==b)));
+</script>
+</body>
+</html>
