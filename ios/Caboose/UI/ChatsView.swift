@@ -6,8 +6,14 @@ struct ChatsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Query(sort: \Chat.updated, order: .reverse) private var chats: [Chat]
-    @Query private var memories: [Memory]
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @Query private var documents: [Document]
+    @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
+    @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }) private var attached: [Attached]
+    @State private var desk = FileDesk()
     @State private var words = ""
+    /// What comes closest to the words in meaning.
+    @State private var near: Meanings.Near?
     @State private var settings = false
     /// The chat that something is about to be done with.
     @State private var more: Chat?
@@ -16,30 +22,42 @@ struct ChatsView: View {
     /// The button grows with the text, up to where it would take the line from the field.
     private var side: CGFloat { min(60, max(48, scaled)) }
 
-    private var groups: [(String, [Chat])] {
-        let found = (words.trimmingCharacters(in: .whitespaces).isEmpty ? chats : app.store.search(words)).filter { $0 != router.deleted }
+    private func groups(_ found: [Chat]) -> [(String, [Chat])] {
         let by = Dictionary(grouping: found) { historyGroup($0.updated, pinned: $0.pinned) }
         return ["Pinned", "Today", "This week", "Earlier"].compactMap { g in by[g].map { (g, $0) } }
     }
 
     var body: some View {
+        let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
+        let found = typed.isEmpty ? there : app.store.search(words).filter { $0 != router.deleted }, known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
+        let none = found.isEmpty && files.isEmpty && known.isEmpty
+        let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
+        let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
+        let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         List {
             if words.isEmpty {
                 VStack(alignment: .leading, spacing: 10) { Display("Chats", 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-                NavigationLink { MemoryView() } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "bookmark").foregroundStyle(Ink.soft).accessibilityHidden(true)
-                        Text("Memory").voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(memories.count)").voice(.small, Ink.faint).accessibilityLabel("\(memories.count) saved")
-                    }
-                    .frame(minHeight: 44)
-                }
-                .plainRow()
+                NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
+                NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
             }
-            ForEach(groups, id: \.0) { name, rows in
+            ForEach(groups(found), id: \.0) { name, rows in
                 Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
             }
-            if groups.isEmpty {
+            if !files.isEmpty {
+                Section {
+                    ForEach(files) { file($0, $0.near(words)) }
+                } header: { Stencil("Files").padding(.top, 8) }
+            }
+            if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { Stencil("Memory").padding(.top, 8) } }
+            if close {
+                Section {
+                    if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
+                    ForEach(closeFiles) { file($0, nil) }
+                    ForEach(closeChats) { row($0) }
+                    ForEach(closeMemories) { MemoryRow(memory: $0) }
+                } header: { Stencil("Similar").padding(.top, 8) }
+            }
+            if none, !close {
                 Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
             }
         }
@@ -51,24 +69,36 @@ struct ChatsView: View {
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
         .background { Color.clear.choices($asks, more?.title ?? "") { more.map(actions) ?? [] } }
+        // One request when the typing stops, not one for each letter.
+        .task(id: typed) {
+            near = nil
+            if typed.count >= 2, (try? await Task.sleep(for: .milliseconds(600))) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
+        }
         .onChange(of: router.granted) { settings = false }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
-                SearchBox(label: "Search chats", words: $words)
+                SearchBox(label: "Search chats, files, memory", words: $words)
                 Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
                     .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
             }
             .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
         }
-        .safeAreaInset(edge: .bottom) {
-            if router.deleted != nil {
-                HStack { Text("Chat deleted.").voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo") { router.undoDelete() }.buttonStyle(WordButton(color: Ink.ground)) }
-                    .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
-            }
-        }
-        .animation(.snappy(duration: 0.22), value: router.deleted?.id)
+        .undoes().files(desk)
     }
 
+    /// The way to what is kept beside the chats.
+    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true)
+            Text(name).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func file(_ f: Filed, _ near: String?) -> some View {
+        FileRow(file: f, desk: desk, near: near).plainRow().swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.removal.start(f) }.tint(Ink.button) }
+    }
     private func row(_ c: Chat) -> some View {
         HStack(spacing: 4) {
             Button { router.open(c) } label: {
@@ -122,18 +152,24 @@ struct MemoryView: View {
                 Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .plainRow().listRowSeparator(.hidden, edges: .bottom)
-            ForEach(memories) { m in
-                HStack(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 3) { Text(m.text).voice(.body); Text(m.learned ? "Learned in a chat" : "Added by you").voice(.small, Ink.faint) }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
-                    Button("Forget", systemImage: "trash") { forget(m) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).target().accessibilityLabel("Forget: \(m.text)")
-                }
-                .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive) { forget(m) }.tint(Ink.button) }
-            }
+            ForEach(memories) { MemoryRow(memory: $0) }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
     }
     private func add() { app.memories.save(new, learned: false); new = "" }
-    private func forget(_ m: Memory) { app.store.context.delete(m); try? app.store.context.save() }
+}
+
+private struct MemoryRow: View {
+    let memory: Memory
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) { Text(memory.text).voice(.body); Text(memory.learned ? "Learned in a chat" : "Added by you").voice(.small, Ink.faint) }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
+            Button("Forget", systemImage: "trash", action: forget).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).target().accessibilityLabel("Forget: \(memory.text)")
+        }
+        .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive, action: forget).tint(Ink.button) }
+    }
+    private func forget() { app.store.context.delete(memory); try? app.store.context.save() }
 }

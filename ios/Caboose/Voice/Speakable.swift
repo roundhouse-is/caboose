@@ -16,6 +16,7 @@ nonisolated enum Speakable {
             case .item(let mark, let t, _): [sentence(t).map { mark.first?.isNumber == true ? "\(mark) \($0)" : $0 }]
             case .quote(let t), .paragraph(let t): lines(t)
             case .table(let cols, let rows, _): ([cols] + rows).map(row)
+            case .picture(let alt, _): [sentence(alt)]
             case .code, .rule: []
             }
         }.compactMap(\.self).joined(separator: "\n")

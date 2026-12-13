@@ -10,7 +10,7 @@ import Testing
         let ask = AskCaboose()
         ask.question = "How does a turntable work?"
         _ = try await ask.perform()
-        let c = try #require(r.path.last)
+        let c = try #require(r.now)
         await c.wait()
         #expect(r.path.count == 1 && c.entries.map(\.text) == ["How does a turntable work?", "It turns."] && !c.temporary)
     }
@@ -18,9 +18,9 @@ import Testing
         let (a, _) = try saved(try StandIn()), r = Router(a)
         r.takeWishes()
         _ = try await NewTemporaryChat().perform()
-        #expect(r.path.last?.temporary == true && r.path.last?.startsLive == false)
+        #expect(r.now?.temporary == true && r.now?.startsLive == false)
         _ = try await StartLive().perform()
-        #expect(r.path.last?.startsLive == true && r.path.last?.temporary == false && r.granted == 2)
+        #expect(r.now?.startsLive == true && r.now?.temporary == false && r.granted == 2)
     }
     @Test func whatCannotWorkIsSaid() async throws {
         let off = Router(AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!))

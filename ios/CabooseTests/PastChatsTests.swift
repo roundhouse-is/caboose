@@ -59,7 +59,7 @@ import Testing
         let ref = try #require(first.chat?.id.uuidString.lowercased().prefix(8)), result = s.chats[2].body
         #expect(result.contains("(chat:\(ref))") && result.contains("it is cheaper") && !result.contains("User: What did we decide"), "the chat that asks is not a past one")
         #expect(second.entries.last?.steps.first?.state == .done)
-        #expect(router.open(ref: String(ref)) && router.path.last?.chat?.id == first.chat?.id)
+        #expect(router.open(ref: String(ref)) && router.now?.chat?.id == first.chat?.id)
         // An answer that was looked up is no find.
         let third = ChatModel(a); third.submit("And the flat?"); await third.wait()
         #expect(!s.chats[4].body.contains("User: What did we decide"))

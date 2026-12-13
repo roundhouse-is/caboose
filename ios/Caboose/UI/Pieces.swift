@@ -125,13 +125,21 @@ extension View {
     func choices(_ shown: Binding<Bool>, _ title: String, note: String? = nil, _ choices: @escaping () -> [Choice] = { [] }) -> some View {
         modifier(Choosing(shown: shown, title: title, note: note, choices: choices))
     }
+    /// Asks before it opens `link`. One is never followed on sight: the whole address comes first.
+    func opens(_ asks: Binding<Bool>, _ link: URL?) -> some View { modifier(Opening(asks: asks, link: link)) }
+}
+private struct Opening: ViewModifier {
+    let asks: Binding<Bool>, link: URL?
+    @Environment(\.openURL) private var open
+    func body(content: Content) -> some View {
+        content.choices(asks, "Open this in your browser?", note: link?.absoluteString) { link.map { u in [Choice(label: "Open", icon: "safari") { open(u) }] } ?? [] }
+    }
 }
 private struct Choosing: ViewModifier {
     @Binding var shown: Bool
     let title: String, note: String?, choices: () -> [Choice]
     @State private var next: (() -> Void)?
     @State private var high: CGFloat = 300
-    @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
         // What was chosen starts when this sheet is gone, because it may show one of its own.
         content.sheet(isPresented: $shown) { let act = next; next = nil; act?() } content: {
@@ -154,16 +162,25 @@ private struct Choosing: ViewModifier {
     }
     private func row(_ c: Choice) -> some View {
         Button { next = c.act; shown = false } label: {
-            HStack(spacing: 14) {
-                // In large text the words need the line.
-                if !type.isAccessibilitySize, let i = c.icon { Image(systemName: i).foregroundStyle(c.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
-                VStack(alignment: .leading, spacing: 2) { Text(c.label).voice(.body, c.red ? Ink.redText : Ink.text); if let d = c.detail { Text(d).voice(.small, Ink.soft) } }
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                if c.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50).contentShape(.rect)
+            ChoiceLine(choice: c)
         }
         .buttonStyle(.plain).accessibilityAddTraits(c.on ? .isSelected : [])
+    }
+}
+
+/// What one choice looks like.
+struct ChoiceLine: View {
+    let choice: Choice
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        HStack(spacing: 14) {
+            // In large text the words need the line.
+            if !type.isAccessibilitySize, let i = choice.icon { Image(systemName: i).foregroundStyle(choice.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 2) { Text(choice.label).voice(.body, choice.red ? Ink.redText : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            if choice.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50).contentShape(.rect)
     }
 }
 
@@ -226,11 +243,13 @@ struct PictureView: View {
     let store: Store, file: String
     var label: String
     var most: CGFloat = 1200
+    /// It fills its place and loses its edges, instead of being seen as a whole.
+    var fills = false
     @State private var image: UIImage?
     @State private var missing = false
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).resizable().scaledToFit() } else {
+            if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: fills ? .fill : .fit) } else {
                 Ink.raised.aspectRatio(1, contentMode: .fit).overlay { if missing { Text("This picture is gone.").voice(.small, Ink.soft) } }
             }
         }

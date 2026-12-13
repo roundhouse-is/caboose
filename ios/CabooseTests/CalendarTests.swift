@@ -116,6 +116,23 @@ struct CalendarTests {
         #expect(try read([e], "2026-12-13").filter { $0.hasPrefix("- ") } == ["- 09:00 to 10:00: Hi - 10:00 to 11:00: Pay now"])
     }
 
+    /// The question before an event is added shows what is saved.
+    @Test func anEventIsAskedAboutAsItIsSaved() throws {
+        func span(_ from: String, _ to: String) throws -> When.Span { try #require(When.Span(from, to, calendar: Self.berlin)) }
+        for end in ["", "2026-12-14T19:00", "2026-12-14T08:30"] { #expect(try span("2026-12-14T19:00", end).end == at("2026-12-14T20:00")) }
+        #expect(try span("2026-12-14T19:00", "2026-12-14T22:15").end == at("2026-12-14T22:15"))
+        // A whole day ends on its last day, also with a time or an end before it.
+        for end in ["", "2026-12-14", "2026-12-14T22:00", "2026-12-12"] { #expect(try span("2026-12-14", end).end == at("2026-12-14T12:00")) }
+
+        let ask = try #require(Tools.named("calendar_add")?.ask)
+        func said(_ from: String, _ to: String) throws -> String { ask(try #require(Arguments(JSON.obj(("title", .string("Dinner")), ("start", .string(from)), ("end", .string(to))).encoded))) }
+        func clock(_ iso: String) throws -> String { try #require(When.date(iso)).formatted(.dateTime.hour().minute()) }
+        #expect(try said("2026-12-14T19:00", "2026-12-14T08:30") == "Add \"Dinner\" on \(When.words("2026-12-14T19:00")) to \(clock("2026-12-14T20:00"))")
+        #expect(try said("2026-12-14T19:00", "2026-12-15T01:00").hasSuffix(" to \(When.words("2026-12-15T01:00"))"))
+        #expect(try said("2026-12-14", "") == "Add \"Dinner\" on \(When.words("2026-12-14")), all day")
+        #expect(try said("2026-12-14", "2026-12-16").hasSuffix("\(When.words("2026-12-14")) to \(When.words("2026-12-16")), all day"))
+    }
+
     /// Runs only where iOS has allowed it: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`.
     @Test(.enabled(if: CalendarRead.allowed)) func realEventsAreReadWithTheirRepeats() async throws {
         let store = EKEventStore(), home = EKCalendar(for: .event, eventStore: store), day = Calendar.current.startOfDay(for: .now)

@@ -54,14 +54,20 @@ struct PromptTests {
 
     @Test(arguments: ["hi", "When is the next train to Bern", "Wann geht der n\u{e4}chste Zug nach Bern", "\u{6b21}\u{306e}\u{96fb}\u{8eca}\u{306f}"])
     func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
-        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt) == "\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan.]")
+        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
     }
     @Test func theTimeSaysHowFarItIsFromOthers() {
         #expect(Prompt.tail("hi", system: "", memories: [], now: friday, zone: TimeZone(identifier: "Europe/Vienna")!).contains("11:00 Europe/Vienna (GMT+01:00). Next"))
     }
     @Test func theTailAddsAMemoryThatTheChatDoesNotHave() {
-        #expect(Prompt.tail("My platform length", system: "", memories: ["The platform is 420 m", "Likes tea"], now: friday, zone: gmt).hasSuffix(". Also known: The platform is 420 m]"))
+        #expect(Prompt.tail("My platform length", system: "", memories: ["The platform is 420 m", "Likes tea"], now: friday, zone: gmt).contains(". Also known: The platform is 420 m. Write"))
         #expect(!Prompt.tail("My platform length", system: "Known: The platform is 420 m", memories: ["The platform is 420 m"], now: friday, zone: gmt).contains("Also known"))
+    }
+
+    @Test func theLanguageStandsLastRightBehindTheMessage() {
+        let t = Prompt.tail("Plot my weight Jan 82.4", system: "", memories: ["M\u{f6}chte 78 kg weight."], now: friday, zone: gmt)
+        #expect(t.contains("Also known: M\u{f6}chte 78 kg weight. Write the reply, cards and documents in the language of the user's words above") && t.hasSuffix("unless they ask for another.]"))
+        for none in ["", "82.4?"] { #expect(!Prompt.tail(none, system: "", memories: [], now: friday, zone: gmt).contains("language"), "a photo or a number has no language") }
     }
 
     @Test func aPictureReplaysAsTheCallThatDrewIt() {
@@ -114,7 +120,7 @@ struct MarkdownTests {
     }
     @Test func headingsRulesQuotesAndCode() {
         #expect(Markdown.blocks("#### Deep\n---\n* * *\n> said\n> twice\n\na - b") == [.heading(4, "Deep"), .rule, .rule, .quote("said\ntwice"), .paragraph("a - b")])
-        #expect(Markdown.blocks("Run:\n```sh\nls | wc\n\n```") == [.paragraph("Run:"), .code("ls | wc")])
+        #expect(Markdown.blocks("Run:\n```sh\nls | wc\n\n```") == [.paragraph("Run:"), .code("ls | wc", lang: "sh")])
     }
     @Test func tables() {
         #expect(Markdown.blocks("Here:\n| Name | Length | Note |\n|:---|:---:|---|\n| Dr13 | 420 m | a\\|b |\n| **Eurostar** | 400 m |\n\nDone") == [

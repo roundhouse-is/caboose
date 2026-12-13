@@ -2,10 +2,12 @@ import SwiftUI
 
 /// The small, safe part of markdown that answers are shown in. The rules and their tests are those of the Android app.
 nonisolated enum Block: Equatable {
-    case code(String), heading(Int, String), item(String, String, Int), quote(String), rule
+    case code(String, lang: String = ""), heading(Int, String), item(String, String, Int), quote(String), rule
     /// Every row has as many cells as there are columns. The set holds the columns that line up on the right.
     case table([String], [[String]], Set<Int>)
     case paragraph(String)
+    /// On a line of its own: what it shows, and where it is.
+    case picture(String, String)
 }
 
 /// A piece of a line in one style.
@@ -38,6 +40,10 @@ nonisolated enum Markdown {
         return (.table(cols, rows, Set(end)), at + 2 + rows.count)
     }
 
+    private static let picture = Pattern(#"^\s*!\[([^\]]*)\]\(\s*<?([^\s<>]+?)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)\s*$"#)
+    /// A picture where none can be shown: its words, as a link when it is on the web.
+    static func said(_ alt: String, _ src: String) -> String { src.hasPrefix("http") ? "[\(alt.isEmpty ? "Picture" : alt)](\(src))" : alt }
+
     static func blocks(_ source: String) -> [Block] {
         var out: [Block] = [], para: [String] = [], indents: [Int] = [], i = 0, afterItem = false
         let lines = source.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
@@ -59,10 +65,11 @@ nonisolated enum Markdown {
             let bare = l.drop { $0.isWhitespace }
             if bare.hasPrefix("```") {
                 flush(); i += 1
+                let lang = bare.dropFirst(3).split(separator: " ").first.map(String.init) ?? ""
                 var code: [String] = []
                 while i < lines.count, !lines[i].drop(while: \.isWhitespace).hasPrefix("```") { code.append(lines[i]); i += 1 }
                 while code.last?.isEmpty == true { code.removeLast() }
-                out.append(.code(code.joined(separator: "\n")))
+                out.append(.code(code.joined(separator: "\n"), lang: lang))
             } else if match(#"^#{1,6}\s+"#, l) != nil {
                 flush(); indents = []
                 let n = l.prefix { $0 == "#" }.count
@@ -80,6 +87,8 @@ nonisolated enum Markdown {
                 if case .quote(let was) = out.last, i > 0, match(#"^\s*>\s?"#, lines[i - 1]) != nil { out[out.count - 1] = .quote(was + "\n" + t) } else { out.append(.quote(t)) }
             } else if bare.isEmpty {
                 flush()
+            } else if bare.hasPrefix("!["), let m = picture.first(l) {
+                flush(); out.append(.picture(m.groups[1].trimmingCharacters(in: .whitespaces), m.groups[2]))
             } else if item, l.hasPrefix("  "), case .item(let mark, let was, let d) = out.last {
                 // The rest of a list item that the model broke over two lines.
                 out[out.count - 1] = .item(mark, was + " " + bare.trimmingCharacters(in: .whitespaces), d); afterItem = true
@@ -90,6 +99,53 @@ nonisolated enum Markdown {
             i += 1
         }
         flush()
+        return out
+    }
+
+    /// An item that begins with a box: whether it is ticked, and its words.
+    static func box(_ item: String) -> (on: Bool, words: String)? {
+        guard match(#"^\[[ xX]\]\s"#, item) != nil else { return nil }
+        return (!item.hasPrefix("[ ]"), item.dropFirst(3).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// A line as words and links. One link can be several spans, such as a bold word in it.
+    private static func pieces(_ s: String) -> [(text: String, url: String?)] {
+        spans(s).reduce(into: []) { l, r in if let u = r.url, l.last?.url == u { l[l.count - 1].text += r.text } else { l.append((r.text, r.url)) } }
+    }
+    /// A link that stands as its own address.
+    private static func bare(_ text: String, _ url: String) -> Bool { text == url || text == shown(url) }
+    /// The links that hide their address behind words, once each, for the end of a page that nobody can tap.
+    static func links(_ blocks: [Block]) -> [(text: String, url: String)] {
+        var seen = Set<String>()
+        return blocks.flatMap { b -> [String] in
+            switch b {
+            case .heading(_, let t), .paragraph(let t), .item(_, let t, _), .quote(let t): [t]
+            case .table(let cols, let rows, _): cols + rows.flatMap(\.self)
+            case .picture(let alt, let src): [said(alt, src)]
+            case .code, .rule: []
+            }
+        }.flatMap(pieces).compactMap { p in p.url.flatMap { $0.hasPrefix("http") && !bare(p.text, $0) && seen.insert($0).inserted ? (p.text, $0) : nil } }
+    }
+
+    /// Without its marks, for a message or a mail. Code keeps its lines, a table becomes one line for each row, and a link shows its address.
+    static func plain(_ text: String) -> String {
+        func line(_ s: String) -> String { pieces(s).map { p in p.url.map { bare(p.text, $0) ? $0 : "\(p.text) (\($0))" } ?? p.text }.joined() }
+        var out = "", list = false
+        for b in blocks(text) {
+            let item = if case .item = b { true } else { false }
+            if !out.isEmpty { out += list && item ? "\n" : "\n\n" }
+            list = item
+            let said = switch b {
+            case .code(let t, _): t
+            case .heading(_, let t), .paragraph(let t): line(t)
+            case .picture(let alt, let src): line(said(alt, src))
+            case .item(let mark, let t, let depth): String(repeating: "  ", count: depth) + (box(t).map { "[\($0.on ? "x" : " ")] \(line($0.words))" } ?? "\(mark) \(line(t))")
+            case .quote(let t): t.components(separatedBy: "\n").map { "> " + line($0) }.joined(separator: "\n")
+            case .table(let cols, let rows, _): ([cols] + rows).map { $0.map { line($0).replacingOccurrences(of: "\n", with: " ") }.joined(separator: " | ") }.joined(separator: "\n")
+            case .rule: "---"
+            }
+            out += said
+        }
         return out
     }
 
@@ -160,18 +216,18 @@ struct MarkdownView: View {
     let text: String
     /// A table of names with numbers can be seen as a chart. Not while the answer is still being written.
     var charts = false
+    /// Set for a whole document, which can be long. `tick` turns the box with this number, counted from the start, and `load` gets a picture from the web.
+    struct Page { let tick: ((Int) -> Void)?; let store: Store; let load: ((String) async -> String?)? }
+    var page: Page?
     @ScaledMetric(relativeTo: .body) private var size = 17
     @ScaledMetric(relativeTo: .body) private var indent = 22
     @State private var opening: URL?
     @State private var gone = false
     @State private var asks = false
-    @Environment(\.openURL) private var open
     @Environment(Router.self) private var router: Router?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(Markdown.blocks(text).enumerated()), id: \.offset) { _, b in row(b) }
-        }
+        Group { if page == nil { VStack(alignment: .leading, spacing: 10) { rows } } else { LazyVStack(alignment: .leading, spacing: 10) { rows } } }
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Ink.text).textSelection(.enabled)
         // A link is never followed on sight: the whole address comes first.
@@ -180,24 +236,49 @@ struct MarkdownView: View {
             return .handled
         })
         .choices($gone, "That chat is not on this iPhone any more.")
-        .background { Color.clear.choices($asks, "Open this in your browser?", note: opening?.absoluteString) { opening.map { u in [Choice(label: "Open", icon: "safari") { open(u) }] } ?? [] } }
+        .background { Color.clear.opens($asks, opening) }
     }
 
-    @ViewBuilder private func row(_ b: Block) -> some View {
+    private var rows: some View {
+        var boxes = 0
+        let all = Markdown.blocks(text).map { b in
+            defer { if case .item(_, let t, _) = b, Markdown.box(t) != nil { boxes += 1 } }
+            return (b, boxes)
+        }
+        return ForEach(all.indices, id: \.self) { row(all[$0].0, box: all[$0].1) }
+    }
+    @ViewBuilder private func row(_ b: Block, box n: Int) -> some View {
         switch b {
         case .paragraph(let t): line(t)
-        case .heading(let n, let t): line(t, size * (n == 1 ? 1.25 : 1.1), strong: true).accessibilityAddTraits(.isHeader).padding(.top, 4)
+        case .picture(let alt, let src): if let page { DocumentPicture(alt: alt, src: src, store: page.store, load: page.load) } else { line(Markdown.said(alt, src)) }
+        case .heading(let n, let t): line(t, size * (n == 1 ? page == nil ? 1.25 : 1.45 : 1.1), strong: true).accessibilityAddTraits(.isHeader).padding(.top, 4)
         case .item(let mark, let t, let depth):
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(mark).font(Face.text(size)).foregroundStyle(Ink.faint).frame(minWidth: indent * 0.7, alignment: .leading)
-                line(t)
+            Group {
+                if let (on, words) = Markdown.box(t) {
+                    let item = HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: size * 1.15)).foregroundStyle(on ? Ink.green : Ink.soft).accessibilityHidden(true)
+                        line(words)
+                    }
+                    if let tick = page?.tick {
+                        Button { tick(n) } label: { item.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect) }
+                            .buttonStyle(.plain).sensoryFeedback(.selection, trigger: on).accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+                    } else { item.accessibilityElement(children: .combine).accessibilityValue(on ? "Done" : "Not done") }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(mark).font(Face.text(size)).foregroundStyle(Ink.faint).frame(minWidth: indent * 0.7, alignment: .leading)
+                        line(t)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
-            .padding(.leading, indent * 0.8 * CGFloat(depth)).accessibilityElement(children: .combine)
+            .padding(.leading, indent * 0.8 * CGFloat(depth))
         case .quote(let t): line(t).foregroundStyle(Ink.soft).padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 3) }
         case .rule: Rule().padding(.vertical, 4)
-        case .code(let t):
+        case .code(let t, let lang):
+            if page != nil, let c = Cards.chart(lang, t) { ChartView(chart: c) } else {
             Sideways(top: 12) { Text(t).voice(.mono).padding(12) }
                 .frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised, in: .rect(cornerRadius: 8))
+            }
         case .table(let cols, let rows, let end):
             Sideways {
                 TableLayout(columns: cols.count, widest: size * 8.5, right: end) {

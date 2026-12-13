@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct Turn: Equatable {
     enum Role: String, Codable { case user, assistant, system }
     var role: Role, text: String, photo: String? = nil
+    /// Pages of its files that go as pictures, as file names.
+    var pages: [String] = []
     /// A picture the assistant drew. `text` is then its description.
     var drawn = false
     /// What else was sent with a message of the user: the end of it, and the rounds of tools before the answer.
@@ -17,6 +19,7 @@ nonisolated struct Turn: Equatable {
 nonisolated enum Prompt {
     static let photoQuestion = "What is in this image?"
     static let photoPlaceholder = "[an image was shown]"
+    static let pagesUnseen = "\n[You cannot see the pictures of pages.]"
 
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
@@ -50,8 +53,9 @@ nonisolated enum Prompt {
         for (i, t) in turns.enumerated() {
             if t.role == .user {
                 close()
-                let said = t.photo.map { photo($0).map { userPhoto(t.text, base64: $0) } ?? message(.user, t.text.isEmpty ? photoPlaceholder : t.text) } ?? message(.user, t.text)
-                out.append(adding(t.tail, to: said))
+                let own = t.photo.flatMap(photo), pages = t.pages.compactMap(photo), all = [own].compactMap(\.self) + pages
+                let words = !t.text.isEmpty || t.photo == nil ? t.text : own == nil ? photoPlaceholder : photoQuestion
+                out.append(adding(t.tail + (pages.count < t.pages.count ? pagesUnseen : ""), to: all.isEmpty ? message(.user, words) : userPhotos(words, all)))
                 kept = calls ? t.kept : nil
                 if let kept { out += kept.rounds.flatMap(\.wire); open = true }
             } else if t.drawn {
@@ -73,11 +77,10 @@ nonisolated enum Prompt {
 
     static func message(_ role: Turn.Role, _ text: String) -> JSON { .obj(("role", .string(role.rawValue)), ("content", .string(text))) }
 
-    private static func userPhoto(_ text: String, base64: String) -> JSON {
-        .obj(("role", .string("user")), ("content", .array([
-            .obj(("type", .string("text")), ("text", .string(text.isEmpty ? photoQuestion : text))),
-            .obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:image/\(base64.hasPrefix("iVBOR") ? "png" : "jpeg");base64,\(base64)"))))),
-        ])))
+    private static func userPhotos(_ text: String, _ all: [String]) -> JSON {
+        .obj(("role", .string("user")), ("content", .array([.obj(("type", .string("text")), ("text", .string(text)))] + all.map { base64 in
+            .obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:image/\(base64.hasPrefix("iVBOR") ? "png" : "jpeg");base64,\(base64)")))))
+        })))
     }
 
     /// A picture replays as the call that drew it. As plain text the model learns to answer with that text and not to call the tool.
@@ -102,7 +105,11 @@ nonisolated enum Prompt {
         .obj(("role", .string("tool")), ("tool_call_id", .string(id)), ("content", .string(text)))
     }
 
-    /// The volatile part of one message: the time, and up to three memories it mentions. Every message has the time: "the next train" needs it
+    /// Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words
+    /// right behind the message keep a model from that, see docs/architecture/context-engine.md.
+    private static let tongue = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
+
+    /// The volatile part of one message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
     /// of a date wrong.
     static func tail(_ text: String, system: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
@@ -113,7 +120,13 @@ nonisolated enum Prompt {
         var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(place). Next days: \(days)."]
         let said = words(text)
         let hits = memories.filter { !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(3)
-        if !hits.isEmpty { parts.append("Also known: " + hits.map { String($0.prefix(160)) }.joined(separator: "; ")) }
+        if !hits.isEmpty { parts.append("Also known: " + hits.map { m in
+            var m = String(m.prefix(160))
+            while m.hasSuffix(".") { m.removeLast() }
+            return m
+        }.joined(separator: "; ") + ".") }
+        // A photo alone has no words to go by.
+        if text.contains(where: \.isLetter) { parts.append(tongue) }
         return "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
     }
 

@@ -7,7 +7,7 @@ final class PowerUITests: ScreenTest {
     private func start() {
         app.launchEnvironment["CABOOSE_SERVICES"] = server.url
         app.launch()
-        app.buttons["Get started"].tap()
+        getStarted()
         seen("Do you have an AI server?".uppercased(), or: "Do you have an AI server?")
     }
     private func seen(_ a: String, or b: String) { XCTAssert(app.staticTexts[a].exists || app.staticTexts[b].waitForExistence(timeout: 5)) }

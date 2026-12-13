@@ -20,6 +20,8 @@ enum AgentEvent {
     case remembered(String)
     /// A card for this answer, as it is kept.
     case card(String)
+    /// A document that this answer writes, as far as it has come.
+    case document(DocLive)
     /// The answer as it is now, after the cards in its words were taken out.
     case reworded(String)
     /// Tools the chat carries from now on.
@@ -41,6 +43,8 @@ struct Agent {
     var question = ""
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
+    /// The documents of this answer.
+    var documents: DocTurn?
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
     /// Read at every call, because an answer to an earlier approval can change it.
     let level: (Tool) -> Permission
@@ -64,7 +68,7 @@ struct Agent {
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = []
-            said.round()
+            said.round(); documents?.next()
             let ask = ChatRequest(model: model, messages: messages, tools: spec, session: session, maxOut: budget.maxOut)
             do {
                 for try await e in backend.chat(ask) {
@@ -77,6 +81,7 @@ struct Agent {
                         emit(.unsay(said.unsay()))
                         text = ""; held = ""
                     case .calls(let c): calls = c
+                    case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
                     case .done(let f, let m): finish = f; served = m ?? served
                     case .usage(let u): if !counted { counted = true; emit(.usage(u)) }
                     case .reasoning: break
@@ -106,18 +111,19 @@ struct Agent {
                 } else if !held.isEmpty { say(held, &said, emit) }
             }
             if calls.isEmpty {
-                if !spec.isEmpty, let more = await net.again(text, decide) {
+                if !spec.isEmpty, let more = await net.again(text, inDocument: wrote(steps), decide) {
                     emit(.unsay(said.unsay()))
                     messages.append(Prompt.message(.user, more)); rounds = max(rounds, round + 2)
                     continue
                 }
                 if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
-                // A picture or a card answers on its own. Other steps with no words after them still need some.
-                answered = !text.isEmpty || steps.allSatisfy { ["image_generate", Cards.name].contains($0.tool) && $0.state == .done }
+                // A picture, a card or a document answers on its own. Other steps with no words after them still need some.
+                answered = !text.isEmpty || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
                 break
             }
-            messages.append(Prompt.calls(text, calls))
-            log.append(KeptRound(text, asking: calls)); emit(.rounds(log))
+            let sent = calls.map(DocWrite.sent)
+            messages.append(Prompt.calls(text, sent))
+            log.append(KeptRound(text, asking: sent)); emit(.rounds(log))
             for (i, c) in calls.enumerated() {
                 func answer(_ words: String) {
                     messages.append(Prompt.result(c.id, words))
@@ -137,9 +143,17 @@ struct Agent {
                     answer(out.result)
                     continue
                 }
+                if c.name == DocWrite.name, let documents, let tool = kit.find(c.name), level(tool) != .off {
+                    let out = documents.handle(i, c.arguments)
+                    emit(.document(out.live))
+                    steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)))); emit(.steps(steps))
+                    answer(out.result)
+                    rounds = max(rounds, DocWrite.rounds(c.name, budget))
+                    continue
+                }
                 let result = try await perform(c, kit.find(c.name), &steps, emit)
-                answer(Web.fenced(c.name, Prompt.cap(result, c.name == WebPages.name ? budget.pageChars : budget.resultChars)))
-                rounds = max(rounds, WebPages.rounds(c, budget))
+                answer(Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name].contains(c.name) ? budget.pageChars : budget.resultChars)))
+                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(c.name, budget))
             }
             if !spec.isEmpty { spec = kit.next() }
         }
@@ -148,7 +162,7 @@ struct Agent {
             let end = try await close(messages, spec, steps, &said, emit)
             served = end.model ?? served; finish = end.finish
         }
-        let end = await net.end(said.text, Cards.Trust(steps), decide)
+        let end = await net.end(said.text, Cards.Trust(steps), inDocument: wrote(steps), decide)
         if let words = end.text { emit(.reworded(words)) }
         if !end.calls.isEmpty {
             // Later turns see a call where the words had a card, so the model goes on with its numbers and makes the next one right.
@@ -160,6 +174,7 @@ struct Agent {
         emit(.finished(model: served, cut: Self.cut(finish)))
     }
 
+    private func wrote(_ steps: [Step]) -> Bool { steps.contains { $0.tool == DocWrite.name && $0.state == .done } }
     private func say(_ t: String, _ said: inout Said, _ emit: (AgentEvent) -> Void) { let t = said.add(t); if !t.isEmpty { emit(.text(t)) } }
 
     /// The tools stay in this request, because they sit at the head of the prompt and the server would read the whole chat again without them.

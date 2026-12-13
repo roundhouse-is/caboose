@@ -4,8 +4,10 @@ import SwiftData
 /// A saved chat and what was said in it.
 nonisolated struct PastChat: Sendable {
     /// `again` marks an answer that was itself looked up in other chats.
-    struct Line: Sendable { var user: Bool, text: String, at: Date, again = false }
-    var id: String, title: String, lines: [Line]
+    struct Line: Sendable { var user: Bool, text: String, at: Date, again = false, id = UUID() }
+    /// The newest text of a document that was written in it.
+    struct Paper: Sendable { var name: String, text: String, at: Date }
+    var id: String, title: String, lines: [Line], papers: [Paper] = []
 }
 
 /// `chats_search`: finds what was said in the saved chats, by words and by time. Only the few parts that fit go to the model. A temporary
@@ -18,6 +20,8 @@ nonisolated enum PastChats {
     private static let short = 8, most = 5, listed = 12
     /// Start the line with the links. The app reads it from the saved step: what `fits` the question, what `then` is all of a time.
     private static let fits = "Found in: ", then = "Chats of that time: "
+    /// No chat has the words. There is always a nearest one, so it may be no find at all.
+    private static let nearest = "Nearest in meaning: "
 
     // MARK: Time
 
@@ -65,51 +69,77 @@ nonisolated enum PastChats {
     // MARK: Reading
 
     /// Beside the screen, with a context of its own, because a history can be long.
-    @concurrent static func run(_ words: String, _ from: String, _ to: String, in container: ModelContainer, not here: UUID?, room: Int) async throws -> String {
+    @concurrent static func run(_ words: String, _ from: String, _ to: String, in container: ModelContainer, not here: UUID?, room: Int, like: Meanings.Asked? = nil) async throws -> String {
         let now = Date.now, span = try span(from, to, now: now)
-        return search(read(container, span, not: here), words, all: span == Span(), now: now, room: room)
+        let context = ModelContext(container)
+        return search(read(context, span, not: here), words, all: span == Span(), now: now, room: room, like: like.map { Meanings.rate($0, context) })
     }
+    /// What is compared by meaning of each question with its answers: the title, the question and the start of the answer.
+    static func texts(_ context: ModelContext) -> [(about: Subject, words: String)] {
+        read(context, Span(), not: nil).flatMap { c in texts(talks(c)).map { (Subject(kind: .talk, id: $0.key, chat: UUID(uuidString: c.id)), $0.value) } }
+    }
+    private static func texts(_ l: [Talk]) -> [UUID: String] {
+        Dictionary(l.filter { !$0.again && !$0.paper }.map { t in (t.id, String("\(t.chat.title)\n\(t.asked.prefix(Meanings.text / 2))\n\(t.answer)".prefix(Meanings.text))) }) { a, _ in a }
+    }
+    /// Says how near texts are to what was asked, by the id of their first message. One without numbers is left out.
+    typealias Rate = ([UUID: String]) -> [UUID: Double]
+
     /// What was typed and what was answered, the newest chat first. The chat that asks is left out, because the model has all of it.
-    private static func read(_ container: ModelContainer, _ span: Span, not here: UUID?) -> [PastChat] {
-        let context = ModelContext(container), first = span.from ?? .distantPast, end = span.to ?? .distantFuture, kind = Entry.Kind.text.rawValue, system = Turn.Role.system.rawValue
+    private static func read(_ context: ModelContext, _ span: Span, not here: UUID?) -> [PastChat] {
+        let first = span.from ?? .distantPast, end = span.to ?? .distantFuture, kind = Entry.Kind.text.rawValue, system = Turn.Role.system.rawValue
         let found = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind && $0.roleName != system && $0.created >= first && $0.created < end }, sortBy: [SortDescriptor(\.order)]))) ?? []
         let mark = Data("\"\(name)\"".utf8)
-        var by: [UUID: (chat: Chat, lines: [PastChat.Line])] = [:]
+        var by: [UUID: (chat: Chat, lines: [PastChat.Line], papers: [PastChat.Paper])] = [:]
         for e in found {
             guard let c = e.chat, c.id != here else { continue }
-            by[c.id, default: (c, [])].lines.append(.init(user: e.role == .user, text: String(e.text.prefix(20_000)), at: e.created, again: e.stepData?.range(of: mark) != nil))
+            by[c.id, default: (c, [], [])].lines.append(.init(user: e.role == .user, text: String(e.text.prefix(20_000)) + e.files.filter { !$0.gone }.map { "\n[attached: \($0.name)]" }.joined(), at: e.created, again: e.stepData?.range(of: mark) != nil, id: e.id))
         }
-        return by.values.sorted { $0.chat.updated > $1.chat.updated }.map { PastChat(id: $0.chat.id.uuidString.lowercased(), title: $0.chat.title, lines: $0.lines) }
+        for d in (try? context.fetch(FetchDescriptor<Document>(predicate: #Predicate { $0.updated >= first && $0.updated < end }, sortBy: [SortDescriptor(\.created)]))) ?? [] {
+            guard let c = d.chat, c.id != here, let v = d.newest else { continue }
+            by[c.id, default: (c, [], [])].papers.append(.init(name: d.name, text: String(d.kind.words(v.text).prefix(60_000)), at: d.updated))
+        }
+        return by.values.sorted { $0.chat.updated > $1.chat.updated }.map { PastChat(id: $0.chat.id.uuidString.lowercased(), title: $0.chat.title, lines: $0.lines, papers: $0.papers) }
     }
 
     // MARK: Search
 
     /// A question and what was answered. Words of both count together, since an answer rarely says again what it is about.
-    private struct Talk { let chat: PastChat, at: Date, asked: String, answer: String, again: Bool }
-
-    private static func talks(_ c: PastChat) -> [Talk] {
-        var out: [Talk] = [], asked = "", at: Date?, again = false, answer: [String] = []
-        func flush() { if let at, !(asked.isEmpty && answer.isEmpty) { out.append(Talk(chat: c, at: at, asked: asked, answer: answer.joined(separator: "\n\n"), again: again)) }; answer = []; again = false }
-        for l in c.lines {
-            let t = l.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if l.user { flush(); at = l.at; asked = t } else { at = at ?? l.at; if !t.isEmpty { answer.append(t) }; again = again || l.again }
-        }
-        flush()
-        return out
+    private struct Talk {
+        /// Of its first message.
+        let id: UUID, chat: PastChat, at: Date, asked: String, answer: String, again: Bool
+        /// The answer is the text of a document and `asked` its name.
+        var paper = false
     }
 
-    /// `all` is set when no time was given.
-    static func search(_ chats: [PastChat], _ words: String, all: Bool, now: Date, room: Int, zone: TimeZone = .current) -> String {
+    private static func talks(_ c: PastChat) -> [Talk] {
+        var out: [Talk] = [], asked = "", at: Date?, id = UUID(), again = false, answer: [String] = []
+        func flush() { if let at, !(asked.isEmpty && answer.isEmpty) { out.append(Talk(id: id, chat: c, at: at, asked: asked, answer: answer.joined(separator: "\n\n"), again: again)) }; answer = []; again = false }
+        for l in c.lines {
+            let t = l.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if l.user { flush(); at = l.at; id = l.id; asked = t } else { if at == nil { at = l.at; id = l.id }; if !t.isEmpty { answer.append(t) }; again = again || l.again }
+        }
+        flush()
+        // A document made of an answer would be found twice.
+        let said = Set(c.lines.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000) })
+        return out + c.papers.compactMap { p in
+            let t = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return said.contains(t.prefix(2_000)) ? nil : Talk(id: UUID(), chat: c, at: p.at, asked: p.name, answer: t, again: false, paper: true)
+        }
+    }
+
+    /// `all` is set when no time was given. `like` rates by meaning, see `Meanings.rate`.
+    static func search(_ chats: [PastChat], _ words: String, all: Bool, now: Date, room: Int, zone: TimeZone = .current, like: Rate? = nil) -> String {
         let shorts = Dictionary(grouping: chats, by: { $0.id.prefix(short) }).filter { $0.value.count == 1 && $0.key.count == short }
         let page = Page(now: now, room: room, zone: zone, age: Dictionary(uniqueKeysWithValues: chats.enumerated().map { ($0.element.id, $0.offset) })) { id in shorts[id.prefix(short)] == nil ? id : String(id.prefix(short)) }
         let told = chats.map(talks).filter { !$0.isEmpty }, want = WordSearch.unique(WordSearch.terms(words))
         if want.isEmpty { return page.list(told, "") }
 
         struct Hit { let talk: Talk, own: Set<String>, titled: Set<String>, phrase: Bool }
-        var hits: [Hit] = [], n = 0.0, count: [String: Double] = [:]
+        var hits: [Hit] = [], alike: [(talk: Talk, near: Double)] = [], n = 0.0, count: [String: Double] = [:]
         let phrase = words.lowercased()
         for l in told {
             let title = Set(WordSearch.terms(l[0].chat.title)).intersection(want)
+            if let like, case let rated = like(texts(l)) { alike += l.compactMap { t in rated[t.id].map { (t, $0) } } }
             // What was looked up says again what the chat it came from says, and would stand before it as the newer one.
             for t in l where !t.again {
                 n += 1
@@ -128,12 +158,18 @@ nonisolated enum PastChats {
         }
         let scored: [(at: Int, talk: Talk, score: Double)] = hits.enumerated().map { ($0.offset, $0.element.talk, score($0.element)) }
         let ranked = scored.sorted { a, b in a.score != b.score ? a.score > b.score : a.talk.at != b.talk.at ? a.talk.at > b.talk.at : a.at < b.at }
-        guard let best = ranked.first?.score else {
+        let best = ranked.first?.score ?? 0, byWords = grouped(ranked.filter { $0.score * 10 >= best * 4 }.map(\.talk)).prefix(most)
+        let byMeaning = grouped(alike.enumerated().sorted { ($1.element.near, $0.offset) < ($0.element.near, $1.offset) }.map(\.element.talk)).prefix(3).map { Array($0.prefix(1)) }
+        if byWords.isEmpty, byMeaning.isEmpty {
             return all ? page.nothing("Nothing found for these words in the saved chats. Try other words, or a time without words.") : page.list(told, "Nothing with these words in that time. ")
         }
-        let by = grouped(ranked.filter { $0.score * 10 >= best * 4 }.map(\.talk)).prefix(most)
+        // The two ratings have no common scale, so only the places count: a chat that both found comes first, then the first of each.
+        var place: [String: Double] = [:]
+        for way in [Array(byWords), byMeaning] { for (i, l) in way.enumerated() { place[l[0].chat.id, default: 0] += 1 / Double(60 + i) } }
+        let both = grouped((byWords + byMeaning).flatMap(\.self)).enumerated().sorted { a, b in (place[b.element[0].chat.id]!, a.offset) < (place[a.element[0].chat.id]!, b.offset) }
+        let by = both.prefix(most).map { $0.element.reduce(into: [Talk]()) { out, t in if !out.contains(where: { $0.id == t.id }) { out.append(t) } } }
         // The best of each chat before the second best of any.
-        return page.found(by.map { $0[0] } + by.compactMap { $0.dropFirst().first }, words)
+        return page.found(by.map { $0[0] } + by.compactMap { $0.dropFirst().first }, words, near: byWords.isEmpty)
     }
     private static func grouped(_ l: [Talk]) -> [[Talk]] {
         l.reduce(into: []) { out, t in if let i = out.firstIndex(where: { $0[0].chat.id == t.chat.id }) { out[i].append(t) } else { out.append([t]) } }
@@ -164,17 +200,18 @@ nonisolated enum PastChats {
         /// As many as fit, in the order given.
         private func fit<X>(_ l: [X], _ cost: (X) -> Int) -> [X] { var left = room - 400; return l.enumerated().filter { left -= cost($0.element); return left >= 0 || $0.offset == 0 }.map(\.element) }
 
-        func found(_ l: [Talk], _ words: String) -> String {
+        func found(_ l: [Talk], _ words: String, near: Bool) -> String {
             let long = min(max(room / 5, 250), 700)
-            let parts = l.map { t in (talk: t, text: [("User: ", cut(t.asked, words, long / 2)), ("Assistant: ", cut(t.answer, words, long))].filter { !$0.1.isEmpty }.map { $0.0 + $0.1 }.joined(separator: "\n")) }
+            let parts = l.map { t in (talk: t, text: t.paper ? "Document \"\(t.asked)\": " + cut(t.answer, words, long) : [("User: ", cut(t.asked, words, long / 2)), ("Assistant: ", cut(t.answer, words, long))].filter { !$0.1.isEmpty }.map { $0.0 + $0.1 }.joined(separator: "\n")) }
             let fits = fit(parts) { $0.text.utf16.count + 2 * link($0.talk.chat).utf16.count + 30 }
-            return page(PastChats.fits, "", PastChats.grouped(fits.map(\.talk)).map { g in
+            return page(near ? PastChats.nearest : PastChats.fits, near ? "No chat has these words. These may be about something else, so check before you use one. " : "", PastChats.grouped(fits.map(\.talk)).map { g in
                 (g[0].chat, fits.filter { $0.talk.chat.id == g[0].chat.id }.sorted { $0.talk.at < $1.talk.at }.map { "\(link($0.talk.chat)), \(date($0.talk.at))\n\($0.text)" }.joined(separator: "\n\n"))
             })
         }
 
         /// The chats of a time, the newest first: how each began and where it ended.
-        func list(_ chats: [[Talk]], _ why: String) -> String {
+        func list(_ all: [[Talk]], _ why: String) -> String {
+            let chats = all.map { $0.filter { !$0.paper } }.filter { !$0.isEmpty }
             if chats.isEmpty { return nothing(why + "No saved chat in that time.") }
             let long = min(max(room / 12, 100), 300)
             let newest = chats.enumerated().sorted { a, b in a.element.last!.at != b.element.last!.at ? a.element.last!.at > b.element.last!.at : a.offset < b.offset }.map(\.element)
@@ -212,7 +249,7 @@ nonisolated enum PastChats {
 
     /// The chats that a finished search found, the best first, from what is saved of its result.
     static func ways(_ s: Step) -> [Way] {
-        guard s.tool == name, s.state == .done, let line = s.result.split(separator: "\n").first, line.hasPrefix(fits) || line.hasPrefix(then) else { return [] }
+        guard s.tool == name, s.state == .done, let line = s.result.split(separator: "\n").first, [fits, then, nearest].contains(where: line.hasPrefix) else { return [] }
         return line.matches(of: /\[([^\[\]]+)\]\(chat:([\w-]+)\)/).reduce(into: []) { out, m in
             if !out.contains(where: { same($0.title) == same(String(m.1)) }) { out.append(Way(title: String(m.1), id: String(m.2))) }
         }
@@ -222,13 +259,13 @@ nonisolated enum PastChats {
 
     /// Chats to open under an answer that has no link to one, though a search found them: those that it names, else the best of the last
     /// search for words. A model often leaves the link out. The chats of a time are no answer to a question, so they are in the step only,
-    /// unless there was just one. More than two would be a list to choose from.
+    /// unless there was just one. Nor are those that are only near in meaning. More than two would be a list to choose from.
     static func unlinked(_ answer: String, _ steps: [Step]) -> [Way] {
         guard !answer.contains("](\(scheme)") else { return [] }
         let searches = steps.map { (step: $0, ways: ways($0)) }.filter { !$0.ways.isEmpty }
         let all = searches.flatMap(\.ways).reduce(into: [Way]()) { out, w in if !out.contains(where: { $0.id == w.id }) { out.append(w) } }
         let named = all.filter { $0.title.count > 3 && answer.localizedCaseInsensitiveContains($0.title) }
-        return Array((named.isEmpty ? searches.last { $0.ways.count == 1 || $0.step.result.hasPrefix(fits) }?.ways ?? [] : named).prefix(2))
+        return Array((named.isEmpty ? searches.last { $0.step.result.hasPrefix(fits) || $0.ways.count == 1 && $0.step.result.hasPrefix(then) }?.ways ?? [] : named).prefix(2))
     }
     /// For another app: an address that only this iPhone can open is left out.
     static func plain(_ text: String) -> String { text.replacing(/\[([^\[\]]+)\]\(chat:[\w-]+\)/) { String($0.1) } }

@@ -12,6 +12,7 @@ import SwiftData
 
     var draft = ""
     var photo: Data?
+    private(set) var files = FileDrafts()
     var mode = Mode.text
     /// One line over the message box, such as why a shared picture is not in it.
     var hint: String?
@@ -21,8 +22,14 @@ import SwiftData
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
     private(set) var steps: [Step] = []
+    /// What the app looked up in files before the model began.
+    private(set) var looked: [Step] = []
     /// The cards of the answer that is being written, as they are kept.
     private(set) var cards: [String] = []
+    /// The documents that the answer is writing.
+    private(set) var papers: [DocLive] = []
+    /// The document on the screen.
+    var reading: Reading?
     private(set) var approval: Approval?
     private(set) var drawing = false
     /// The model whose answer is on its way, when it was asked as another one.
@@ -45,8 +52,15 @@ import SwiftData
     /// The words it heard in this turn were thinking.
     @ObservationIgnored var unheard: (() -> Void)?
 
+    /// The picture of a message, or a document, that was deleted and can still be brought back.
+    let removal: Removal<Filed>
+    /// The message that stands on the screen first, instead of the newest.
+    @ObservationIgnored var place: UUID?
+
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
-        self.app = app; self.store = store ?? app.store; self.chat = chat
+        let store = store ?? app.store
+        self.app = app; self.store = store; self.chat = chat
+        removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
     }
@@ -55,7 +69,7 @@ import SwiftData
     var busy: Bool { work != nil }
     var title: String { temporary ? "Temporary" : chat?.title ?? "New chat" }
     var empty: Bool { entries.isEmpty && queue.isEmpty && !busy }
-    var canSend: Bool { !busy && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (photo != nil && mode != .image)) }
+    var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (mode != .image && (photo != nil || !files.isEmpty))) }
 
     // MARK: Sending
 
@@ -63,21 +77,32 @@ import SwiftData
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let file = mode == .image ? nil : photo.flatMap { try? store.keep($0, as: "jpg") }
+        let file = mode == .image ? nil : photo.flatMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
         draft = ""; photo = nil; hint = nil; self.mode = .text
-        submit(text, file: file, mode: mode)
+        submit(text, file: file, files: files, mode: mode)
     }
 
+    func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    /// A long text that came into the box at once becomes a card, so that the chat stays easy to scroll. A picture is drawn from the box only.
+    func typed(_ before: String) {
+        if mode != .image, let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
+    }
+    func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
+    /// Takes over what is written but not sent.
+    func continues(_ c: ChatModel) { draft = c.draft; photo = c.photo; files = c.files; mode = c.mode }
+    private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
+
     /// `waits` is false for what somebody is waiting for aloud.
-    func submit(_ text: String, file: String? = nil, mode: Mode = .text, waits: Bool = true) {
+    func submit(_ text: String, file: String? = nil, files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
         guard !busy else { return }
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
-        begin(text.isEmpty && file != nil ? "Photo" : text)
-        if later { return hold(Waiting(text: text, file: file, search: mode == .search)) }
+        begin(!text.isEmpty ? text : files.first?.name ?? (file != nil ? "Photo" : text))
+        if later { return hold(Waiting(text: text, file: file, search: mode == .search), kept(files)) }
         typed = waits && mode != .image ? (.now, false) : nil
         let e = Entry(order: 0, role: .user, text: text, file: file)
         e.search = mode == .search
+        kept(files).forEach { $0.entry = e }
         add(e)
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits)
@@ -89,23 +114,25 @@ import SwiftData
         if let another = entries.last?.another { return ask(another: another) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
         let old = Array(entries[(at + 1)...])
+        let written = old.compactMap { DocCard.of($0)?.doc }
         let drew = old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
         entries.removeSubrange((at + 1)...)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
+        entries[at].files.forEach { if !$0.gone { $0.sent = "" } }
         store.delete(old)
         try? store.context.save()
-        start(drew ? .image : entries[at].search ? .search : .text)
+        start(drew ? .image : entries[at].search ? .search : .text, again: written)
     }
 
     /// Puts the newest question to `model` too, once. Its answer goes to the end, and the chat stays with its own model.
     func ask(another model: String) {
         guard !busy, let question = entries.last(where: { $0.role == .user }) else { return }
-        let old = Array(entries.reversed().prefix { $0.another == model })
+        let old = Array(entries.reversed().prefix { $0.another == model }), written = old.compactMap { DocCard.of($0)?.doc }
         entries.removeLast(old.count)
         store.delete(old)
         try? store.context.save()
-        start(question.search ? .search : .text, another: model, wishes: false)
+        start(question.search ? .search : .text, another: model, wishes: false, again: written)
     }
 
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
@@ -132,18 +159,20 @@ import SwiftData
         try? store.context.save()
     }
 
-    /// `wishes` is false where the app does not look for what the question needs.
-    private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true) {
-        streaming = ""; full = ""; steps = []; cards = []; rounds = []; hint = nil; asking = another
+    /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
+    private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true, again: [UUID] = []) {
+        // What was deleted is not sent again.
+        removal.finish()
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another
         let meter = CostMeter()
         self.meter = meter
         work = Task {
             // Leaving the app ends an answer unless iOS is asked for a little more time.
             let grace = UIApplication.shared.beginBackgroundTask { self.stop() }
-            await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes) }
+            await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
             UIApplication.shared.endBackgroundTask(grace)
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; cards = []; drawing = false; asking = nil
+            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = false; asking = nil; waitsFor = nil
             work = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -154,8 +183,9 @@ import SwiftData
     func stop() { work?.cancel() }
     func wait() async { await work?.value }
 
-    private func answer(search: Bool, wishes: Bool) async {
+    private func answer(search: Bool, wishes: Bool, again: [UUID]) async {
         guard let chat else { return }
+        let documents = DocTurn(chat, again: again)
         var served: String?, why: String?, service: ServiceFault?
         let another = asking, model = another ?? app.model(.chat), caps = app.caps(of: model)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
@@ -171,14 +201,20 @@ import SwiftData
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
             let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
+            if another == nil { fitKept() }
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
+            // Also those of a question that failed before it went out.
+            entries.forEach { compose($0, budget) }
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let tail = Prompt.tail(question, system: chat.system, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
-                asked?.tail = tail + (searches ? Prompt.searchHint : "")
+                func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
+                let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0 != asked }?.created ?? .distantPast
+                let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
+                let places = places(asked, budget, reads: reads && !app.plain(model))
+                asked?.tail = places + tail + written + (searches ? Prompt.searchHint : "")
             }
-            if another == nil { fitKept() }
             let turns = another == nil ? entries.compactMap(\.turn) : self.turns(to: at, budget)
             let calls = !tools.isEmpty && !app.plain(model) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
@@ -186,9 +222,14 @@ import SwiftData
             }
             let searching = app.searching()
             let agent = Agent(
-                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init), once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) },
+                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init), once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
-                        chats: { [store] in try await PastChats.run($0, $1, $2, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000)) }, calendarsOff: app.settings.calendarsOff) },
+                        chats: { [app, store] words, from, to in
+                            // A model often gives a single word. What the user asked says more about what it should be.
+                            let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
+                            return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
+                        },
+                        document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
                 // Everything but this comes after the server has read the prompt.
@@ -197,6 +238,7 @@ import SwiftData
                 case .text(let t): say(t)
                 case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
                 case .card(let c): show(c)
+                case .document(let d): show(d)
                 case .reworded(let t): full = t; streaming = t
                 case .steps(let s): steps = s
                 case .rounds(let r): if another == nil { rounds = r }
@@ -210,10 +252,10 @@ import SwiftData
                 case .finished(let m, let cut): served = m; why = cut
                 }
             } }
-            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && $0.file != nil }) {
+            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) }) {
                 app.refusedPhoto(model)
                 if entries.last(where: { $0.role == .user })?.file != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
-                // Only an older message has a photo, so the chat goes on without it.
+                // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
             }
         } catch is CancellationError {
@@ -230,24 +272,41 @@ import SwiftData
         // However the turn ended: what it found is there for the next question.
         if !rounds.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds) }
         // A card that was stopped on its way is no word of the answer.
-        let words = (Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = documents.close()
+        let words = [(Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines), written.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let another, let reason = why {
             let stands = above.isEmpty ? "" : " Your first answer stands."
             why = reason + stands
             // Nothing came, so nothing is added to the chat.
-            if words.isEmpty, steps.isEmpty { hint = (service == nil ? "\(another) did not answer. " : "Asked \(another). ") + reason + stands; why = nil }
+            if words.isEmpty, steps.isEmpty, written.cards.isEmpty { hint = (service == nil ? "\(another) did not answer. " : "Asked \(another). ") + reason + stands; why = nil }
         }
         if !words.isEmpty || !steps.isEmpty {
             let e = Entry(order: 0, role: .assistant, text: words)
-            e.steps = steps; e.model = served; e.asked = model; e.cost = meter.total
+            e.steps = looked + steps; e.model = served; e.asked = model; e.cost = meter.total
             add(e)
         }
         cards.forEach { add(Entry(order: 0, role: .system, kind: .card, text: $0)) }
+        written.cards.forEach { add(Entry(order: 0, role: .system, kind: .document, text: $0.kept)) }
+        if let r = reading, r.doc == nil { reading = nil }
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
     }
     @ObservationIgnored private var remembered: [String] = []
+
+    /// Writes down how the files of a question go out, in the size of the window that answers it first.
+    private func compose(_ e: Entry, _ budget: Budget) {
+        guard e.files.contains(where: { !$0.gone && $0.sent.isEmpty }) else { return }
+        let all = e.files.compactMap { f in f.text.map { (file: f, text: $0) } }
+        for (f, out) in zip(all, FileMessage.compose(all.map { ($0.file.name, $0.text) }, budget)) { f.file.sent = out.sent; f.file.whole = out.whole }
+    }
+    /// The places that the app looks up by itself, see `FileMessage.places`.
+    private func places(_ asked: Entry?, _ budget: Budget, reads: Bool) -> String {
+        let part = (chat?.files ?? []).filter { !$0.whole }.suffix(8).compactMap { f in f.text.map { (name: f.name, text: $0, fresh: f.entry == asked) } }
+        let found = FileMessage.places(part, entries.filter { $0.role == .user && $0.kind == .text }.suffix(2).map(\.text), budget, reads: reads)
+        looked = found.steps.map { Step(id: "file-\($0.file)", tool: DocRead.name, arguments: JSON.obj(("file", .string($0.file))).encoded, state: .done, result: $0.said) }
+        return found.tail
+    }
     /// The question of this turn waits now, so there is nothing to read out.
     @ObservationIgnored private var held = false
 
@@ -259,6 +318,11 @@ import SwiftData
         let with = turns.indices.filter { turns[$0].kept != nil }, kept = with.compactMap { turns[$0].kept }
         let size = kept.reduce(Budget.tokens(chat?.system ?? "")) { $0 + $1.tokens } + turns.reduce(0) { $0 + Budget.tokens($1.text) }
         for (i, now) in zip(with, KeptTurn.fitted(kept, budget, full: size > budget.full)) { turns[i].kept = now }
+        // A file that went out whole can be too long for this window.
+        for (i, e) in entries[...at].filter({ $0.turn != nil }).enumerated() where !e.files.isEmpty {
+            let all = e.files.compactMap { f in f.text.map { (f.name, $0) } }, now = FileMessage.compose(all, budget).map(\.sent).joined() + e.tail
+            if all.count == e.files.count, now.count < turns[i].tail.count { turns[i].tail = now }
+        }
         return turns
     }
 
@@ -266,16 +330,22 @@ import SwiftData
     private func fitKept() {
         let with = entries.filter { $0.keptData != nil }, turns = with.compactMap(\.kept), budget = app.budget
         guard !turns.isEmpty, with.count == turns.count else { return }
-        let size = turns.reduce(Budget.tokens(chat?.system ?? "")) { $0 + $1.tokens } + entries.reduce(0) { $0 + Budget.tokens($1.text) }
+        let size = turns.reduce(Budget.tokens(chat?.system ?? "")) { $0 + $1.tokens } + entries.reduce(0) { $0 + Budget.tokens($1.text) + $1.files.reduce(0) { $0 + Budget.tokens($1.sent) } }
         for (e, now) in zip(with, zip(turns, KeptTurn.fitted(turns, budget, full: size > budget.full))) where now.0 != now.1 { e.kept = now.1 }
     }
 
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
     private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String) -> FirstTool? {
-        let photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture }, text = asked?.text ?? ""
+        let writes = tools.contains { $0.name == DocWrite.name }, photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture && $0.file != nil }, text = asked?.text ?? ""
         let able = Need.able(tools, photo: asked?.file != nil, pictures: photos || drawn), picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
-        let heard = picked ? nil : Task { [app] in Need.of(text, able, await app.decide(able.map(\.question), Need.state(text, photos: photos, drawn: drawn), seconds: Need.seconds)) }
+        let state = Need.state(text, photos: photos, drawn: drawn, document: chat?.documents.isEmpty == false)
+        // The chat may be closed while the decision model is asked.
+        let heard = picked ? nil : Task { [app, weak self] in
+            let said = await app.decide(able.map(\.question) + (writes ? [Need.document] : []), state, seconds: Need.seconds), need = Need.of(text, able, said)
+            if need == nil, writes, Need.writes(said), !Task.isCancelled { self?.waitsFor = "Thinking about the document" }
+            return need
+        }
         return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [unowned self] wish in
             switch wish {
             case .picture: .obj(("prompt", .string(text)))
@@ -334,6 +404,31 @@ import SwiftData
         submit(words, waits: false)
     }
 
+    // MARK: Documents
+
+    /// A document that is open: one of the chat, or the call that is still writing it.
+    struct Reading: Identifiable, Equatable { let id = UUID(); var doc: UUID?, key = "" }
+
+    /// Keeps the words of an answer as a document, without the model, and opens it.
+    func keep(_ e: Entry) {
+        guard let chat else { return }
+        let d = Document(name: DocCall.title(of: e.text) ?? chat.title, about: DocCall.about(of: e.text), kind: .markdown)
+        store.context.insert(d)
+        d.chat = chat
+        d.add(String(e.text.prefix(DocWrite.most)), whole: true)
+        add(Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: d.name, about: d.about).kept))
+        reading = .init(doc: d.id)
+    }
+
+    private func show(_ d: DocLive) {
+        papers.removeAll { $0.key == d.key || (d.doc != nil && $0.doc == d.doc) }
+        if !d.name.isEmpty { papers.append(d) }
+        // Once the document is there, the reader goes on with it.
+        if let r = reading, r.doc == nil, r.key == d.key { if d.name.isEmpty { reading = nil } else { reading?.doc = d.doc } }
+    }
+    /// The model can write and change documents.
+    var writes: Bool { app.caps.tools && Tools.named(DocWrite.name).map(app.settings.level) != .off }
+
     // MARK: Waiting for the server
 
     /// Messages that the server has not seen, the oldest first.
@@ -346,8 +441,9 @@ import SwiftData
 
     /// A new message waits while the server is away, and behind others that are still to go out.
     private func waits(_ mode: Mode) -> Bool { mode != .image && (app.link == .down || queue.contains { !$0.old }) }
-    private func hold(_ w: Waiting) {
+    private func hold(_ w: Waiting, _ files: [Attached] = []) {
         store.context.insert(w)
+        files.forEach { $0.entry = nil; $0.waiting = w }
         w.chat = chat
         chat?.updated = .now
         queue.append(w)
@@ -364,13 +460,14 @@ import SwiftData
         // What the prompt says of the memory and the date is of the day on which the chat starts.
         if entries.isEmpty { chat?.system = system() }
         queue.removeAll { $0 === w }
+        w.files.forEach { $0.waiting = nil; $0.entry = e }
         store.context.delete(w)
         add(e)
         start(e.search ? .search : .text)
     }
     func change(_ w: Waiting, to text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !t.isEmpty || w.file != nil { w.text = t }
+        if !t.isEmpty || w.file != nil || !w.files.isEmpty { w.text = t }
         editing = nil
         try? store.context.save()
     }
@@ -388,7 +485,7 @@ import SwiftData
     private func takeBack(_ typed: (at: Date, agreed: Bool)) -> Bool {
         guard let q = entries.last, q.role == .user else { return false }
         entries.removeLast()
-        hold(Waiting(text: q.text, file: q.file, search: q.search, typed: typed.at, agreed: typed.agreed))
+        hold(Waiting(text: q.text, file: q.file, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
         store.context.delete(q)
         try? store.context.save()
         return true

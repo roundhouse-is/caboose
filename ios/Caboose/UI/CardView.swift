@@ -151,7 +151,6 @@ private struct ReceiptCard: View {
 private struct CardLink: View {
     let link: Card.Link
     @State private var asks = false
-    @Environment(\.openURL) private var open
     var body: some View {
         Button { asks = true } label: {
             VStack(alignment: .leading, spacing: 2) {
@@ -161,7 +160,7 @@ private struct CardLink: View {
             .multilineTextAlignment(.leading).target()
         }
         .buttonStyle(.plain)
-        .choices($asks, "Open this in your browser?", note: link.url) { URL(string: link.url).map { u in [Choice(label: "Open", icon: "safari") { open(u) }] } ?? [] }
+        .opens($asks, URL(string: link.url))
     }
 }
 

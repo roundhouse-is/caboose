@@ -9,11 +9,12 @@ final class LiveUITests: ScreenTest {
         server.add(.tokens(thinking + ["The platform ", "is long."], gap: 0.15), .tokens(thinking + ["It has ", "a roof."], gap: 0.05))
         app.launchEnvironment["CABOOSE_MIC_WAV"] = "\(wav.path()):\(wav.path())"
         open()
-        app.buttons["Live"].tap()
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         for _ in 0..<60 where !spoken.contains("It has a roof.") { Thread.sleep(forTimeInterval: 0.5) }
         let first = spoken.firstIndex(of: "The platform is long.") ?? 0
+        XCTAssertFalse(spoken.isEmpty, "nothing was spoken")
         XCTAssert(spoken.first == "Thought 1 is here." && first < 8, "the voice stopped early: \(spoken)")
         XCTAssertEqual(Array(spoken.dropFirst(first)), ["The platform is long.", "It has a roof."], "the second time it waited")
         app.buttons["End Live"].tap()

@@ -7,8 +7,11 @@ nonisolated struct Pattern: Sendable {
     private func all(_ s: String) -> NSRange { NSRange(location: 0, length: s.utf16.count) }
     /// The whole match and its groups. A group that took no part is empty.
     func first(_ s: String) -> (range: NSRange, groups: [String])? {
-        guard let m = re.firstMatch(in: s, range: all(s)) else { return nil }
-        return (m.range, (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : (s as NSString).substring(with: m.range(at: $0)) })
+        re.firstMatch(in: s, range: all(s)).map { read($0, s) }
+    }
+    func each(_ s: String) -> [(range: NSRange, groups: [String])] { re.matches(in: s, range: all(s)).map { read($0, s) } }
+    private func read(_ m: NSTextCheckingResult, _ s: String) -> (range: NSRange, groups: [String]) {
+        (m.range, (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : (s as NSString).substring(with: m.range(at: $0)) })
     }
     func matches(_ s: String) -> Bool { re.firstMatch(in: s, range: all(s)) != nil }
     func isWhole(_ s: String) -> Bool { re.firstMatch(in: s, range: all(s)).map { $0.range == all(s) } ?? false }

@@ -20,7 +20,7 @@ enum WebPages {
     /// Reading on is many steps of one size, so it gets half the window. A first look at a page is not.
     static func rounds(_ c: ToolCall, _ b: Budget) -> Int {
         guard c.name == name, let a = Arguments(c.arguments), !(a.text("search") + a.text("parts")).isEmpty else { return 0 }
-        return min(max(b.window / 2 / (b.pageChars * 10 / 36 + 60), 4), 30)
+        return b.steps(of: b.pageChars)
     }
 
     static func read(_ address: String, search: String, parts: String, room: Int) async throws -> String {
@@ -65,7 +65,7 @@ enum WebPages {
             got[i] = one; used += n + 1
         }
         let at = got.keys.sorted()
-        return "\(LongText.names(at.map { $0 + 1 })) of \(t.total)." + (got.count < t.total ? goOn : "") + (ahead > 0 ? headings(t, (at.last ?? 0) + 1, ahead) : "") + "\n\n" + at.map { got[$0]! }.joined(separator: "\n")
+        return "\(LongText.names(at.map { $0 + 1 }, "Part")) of \(t.total)." + (got.count < t.total ? goOn : "") + (ahead > 0 ? headings(t, (at.last ?? 0) + 1, ahead) : "") + "\n\n" + at.map { got[$0]! }.joined(separator: "\n")
     }
 
     /// The headings from part `from` on, with their parts. The small ones are left out first, then every second one, and so on.

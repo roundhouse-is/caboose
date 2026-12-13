@@ -4,7 +4,7 @@ import XCTest
 final class FirstRunTests: ScreenTest {
     private func connect() {
         app.launch()
-        app.buttons["Get started"].tap()
+        getStarted()
         tap("Type an address")
         let address = app.textFields["Server address"]
         XCTAssert(address.waitForExistence(timeout: 5))
@@ -35,7 +35,7 @@ final class FirstRunTests: ScreenTest {
         seen("Pinned")
         app.buttons["More for What is a turntable?"].tap()
         app.buttons["Delete chat"].tap()
-        seen("Chat deleted.")
+        seen("Chat deleted")
         app.buttons["Undo"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What is a turntable?'")).firstMatch.tap()
         seen("No timer then.")
