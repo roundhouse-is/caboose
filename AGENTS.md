@@ -13,7 +13,7 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 1. **The prompt prefix stays byte-stable between turns.** Never put a clock, a changing memory list or a per-turn tool filter in the system prompt or tool block. Volatile content goes at the tail of the newest user message. See `docs/architecture/context-engine.md`.
 2. **Only offer what the server has.** A feature with no model behind it is hidden, never shown as a button that can only fail. Nothing is hidden when the model list has not loaded.
 3. **No secrets in the tree, logs or backups.** The gateway key is sealed with the Android Keystore, or kept in the iOS Keychain for this device only. Debug logs carry hashes, never message text.
-4. **Consent is the user's to set.** Anything that touches the phone, spends money or sends a message asks first by default. The user can allow a tool for good, or turn on auto mode, which grants every approval until it is turned off. See `docs/adr/0003-approvals-are-the-users-to-set.md`.
+4. **Consent is the user's to set.** Anything that changes something on the phone or in a connected service, or sends a message, asks first by default. The user can allow a tool for good, or turn on auto mode, which grants every approval until it is turned off. See `docs/adr/0003-approvals-are-the-users-to-set.md`.
 
 ## Route
 
