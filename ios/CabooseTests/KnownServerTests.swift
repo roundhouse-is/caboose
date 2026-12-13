@@ -43,7 +43,7 @@ struct KnownServerTests {
         func kind(_ row: String) -> String? { ModelList.parse(Data(#"{"data":[\#(row)]}"#.utf8))?.models.first?.kind }
         #expect(kind(#"{"id":"gpt-image-9","type":"chat"}"#) == "text")
         let want = [
-            "gpt-image-9": "image_generation", "nomic-embed-text:latest": "embedding", "openai/whisper-1": "audio", "gpt-4o-mini-tts": "speech", "gpt-4o-transcribe": "audio", "qwen3-reranker-8b": "rerank",
+            "gpt-image-9": "image_generation", "nomic-embed-text:latest": "embedding", "openai/whisper-1": "audio", "parakeet-tdt-0.6b-v3": "audio", "gpt-4o-mini-tts": "speech", "gpt-4o-transcribe": "audio", "qwen3-reranker-8b": "rerank",
             "gemini-3-pro-image-preview": "text", "gemini-nano-banana-2.1": "text", "embedded-coder": "text", "ttsm-7b": "text", "nasr-7b": "text",
         ]
         for (id, k) in want { #expect(kind(#"{"id":"\#(id)"}"#) == k, "\(id)") }

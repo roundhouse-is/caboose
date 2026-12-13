@@ -1,4 +1,4 @@
 {"source": "https://github.com/mudler/LocalAI/blob/master/core/http/endpoints/openai/list.go", "origin": "from documentation", "read": "2026-12-12", "state": "Names", "models": [
   {"id": "vlm", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null},
-  {"id": "parakeet", "kind": "text", "photos": null, "tools": null, "ctx": 0, "loaded": null}
+  {"id": "parakeet", "kind": "audio", "photos": null, "tools": null, "ctx": 0, "loaded": null}
 ]}

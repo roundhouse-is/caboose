@@ -152,7 +152,7 @@ private class ModelRow(private val o: JsonObject) {
             Regex("(^|[^a-z])embed(ding|dings)?([^a-z]|$)") to "embedding",
             Regex("(^|[^a-z])rerank(er)?([^a-z]|$)") to "rerank",
             Regex("(^|[^a-z])tts([^a-z]|$)") to ModelJob.Tts.kind,
-            Regex("(^|[^a-z])(whisper|transcribe|asr)([^a-z]|$)") to ModelJob.Stt.kind,
+            Regex("(^|[^a-z])(whisper|parakeet|transcribe|asr)([^a-z]|$)") to ModelJob.Stt.kind,
         )
         fun named(id: String) = id.lowercase().let { n -> NAMED.entries.firstOrNull { it.key.containsMatchIn(n) }?.value }
         val IDS = listOf("id", "key", "slug", "model")

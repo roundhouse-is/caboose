@@ -53,7 +53,7 @@ class KnownServersTest {
         assertEquals("a name chosen before stays chosen", "gpt-image-2", Jobs.use(one("http://x", chatModel = "gpt-image-2"), ModelJob.Chat, mapOf("first" to l))!!.let { it.model + it.gone })
         fun kind(row: String) = parseList("""{"data":[$row]}""")!!.models.single().modality
         assertEquals("text", kind("""{"id":"gpt-image-9","type":"chat"}""")); assertEquals("image_generation", kind("""{"id":"gpt-image-9"}"""))
-        mapOf("nomic-embed-text:latest" to "embedding", "openai/whisper-1" to "audio", "gpt-4o-mini-tts" to "speech", "gpt-4o-transcribe" to "audio", "qwen3-reranker-8b" to "rerank",
+        mapOf("nomic-embed-text:latest" to "embedding", "openai/whisper-1" to "audio", "parakeet-tdt-0.6b-v3" to "audio", "gpt-4o-mini-tts" to "speech", "gpt-4o-transcribe" to "audio", "qwen3-reranker-8b" to "rerank",
             "gemini-3-pro-image-preview" to "text", "gemini-nano-banana-2.1" to "text", "embedded-coder" to "text", "ttsm-7b" to "text", "nasr-7b" to "text").forEach { (id, want) -> assertEquals(id, want, kind("""{"id":"$id"}""")) }
     }
     @Test fun aListOnlyOffersAJobWhosePathItHas() {

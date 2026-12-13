@@ -113,7 +113,7 @@ nonisolated private struct ModelRow {
         if n.contains(/(^|[^a-z])embed(ding|dings)?([^a-z]|$)/) { return "embedding" }
         if n.contains(/(^|[^a-z])rerank(er)?([^a-z]|$)/) { return "rerank" }
         if n.contains(/(^|[^a-z])tts([^a-z]|$)/) { return Job.speak.kind }
-        if n.contains(/(^|[^a-z])(whisper|transcribe|asr)([^a-z]|$)/) { return Job.hear.kind }
+        if n.contains(/(^|[^a-z])(whisper|parakeet|transcribe|asr)([^a-z]|$)/) { return Job.hear.kind }
         return nil
     }
     private static func reachable(_ kind: String, _ paths: [String]?) -> Bool {
