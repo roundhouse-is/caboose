@@ -28,7 +28,7 @@ android {
     defaultConfig {
         applicationId = "is.roundhouse.caboose"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         // 1.2.3 becomes 1002003: Android takes an update only when this number is higher.
         versionCode = version.split(".").fold(0) { sum, part -> sum * 1000 + part.toInt() }
         versionName = version

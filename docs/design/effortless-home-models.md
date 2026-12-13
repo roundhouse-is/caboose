@@ -113,8 +113,8 @@ So the message waits, as it does [without a gateway](../usage/rich-chat.md#witho
 | Who announces itself | Lemonade, by a UDP broadcast on port 13305 every two seconds, on by default [D1] [D2]. Ollama and LM Studio: nothing found in their source or documentation |
 | What counts | Only an address that is the sender's own, in a private network. Else anybody on the Wi-Fi could send the phone somewhere. The name is cut to letters and digits. The key is not sent before the person connects |
 | While nothing is heard | The page says nothing about it. Typing an address is there as before |
-| Permission today | None. Caboose targets Android 15 |
-| When it targets Android 17 | `ACCESS_LOCAL_NETWORK`, for any connection on the Wi-Fi, also to a typed address [A3]. It is asked for when a person taps **Connect** or the page starts to listen, with the reason on the page |
+| Permission today | None. Caboose targets Android 16 |
+| When it targets Android 17, see [the plan](../architecture/android-target.md) | `ACCESS_LOCAL_NETWORK`, for any connection on the Wi-Fi, also to a typed address [A3]. It is asked for when a person taps **Connect** or the page starts to listen, with the reason on the page |
 | Asking every address | No. It would be hundreds of connections that look like an attack to a router, for two programs whose address is typed once |
 
 ## What can go away
