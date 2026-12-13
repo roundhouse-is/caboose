@@ -1,8 +1,9 @@
 package app.caboose.data
 
 import app.caboose.agent.MIGRATION_6_7
-import androidx.room.RoomOpenHelper
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.RoomOpenDelegate
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
 import org.junit.Assert.*
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -12,10 +13,10 @@ class MigrationTest {
     /** The statements Room runs to create the current schema, read from its generated code. */
     private fun created(): List<String> {
         val sql = mutableListOf<String>()
-        val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SupportSQLiteDatabase::class.java)) { _, m, a -> if (m.name == "execSQL") sql += a[0] as String; null } as SupportSQLiteDatabase
-        val c = Class.forName("app.caboose.data.AppDb_Impl\$1").declaredConstructors.single().apply { isAccessible = true }
-        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 12 else null }.toTypedArray()) as RoomOpenHelper.Delegate
-        d.createAllTables(db)
+        val statement = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SQLiteStatement::class.java)) { _, m, _ -> if (m.name == "step") false else null } as SQLiteStatement
+        val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SQLiteConnection::class.java)) { _, m, a -> if (m.name == "prepare") { sql += a[0] as String; statement } else null } as SQLiteConnection
+        val open = AppDb_Impl::class.java.getDeclaredMethod("createOpenDelegate").apply { isAccessible = true }.invoke(AppDb_Impl()) as RoomOpenDelegate
+        open.createAllTables(db)
         return sql
     }
 
