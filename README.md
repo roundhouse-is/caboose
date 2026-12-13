@@ -26,7 +26,7 @@ Chats, memory and media are stored on the phone. There is no Caboose server: the
 
 ## Get it
 
-The Android app is on the [releases page](https://github.com/roundhouse-is/caboose/releases) and needs Android 10 or newer. The iPhone app is being built and is not ready to download.
+The Android app is on the [releases page](https://github.com/roundhouse-is/caboose/releases) and needs Android 10 or newer. The iPhone app is a test version for iOS 26.1 or newer. The link to it is on [caboose.roundhouse.is](https://caboose.roundhouse.is/#need).
 
 ## Build it
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caboose: gets it done, with your AI</title>
-<meta name="description" content="An assistant app for Android. It writes documents, draws pictures, works with your mail, calendar and services, searches the web and talks, with the AI you choose. A Roundhouse project.">
+<meta name="description" content="An assistant app for Android and iPhone. It writes documents, draws pictures, works with your mail, calendar and services, searches the web and talks, with the AI you choose. A Roundhouse project.">
 <meta name="theme-color" content="#f6f3ea" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://caboose.roundhouse.is/">
@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="Caboose">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Caboose: gets it done, with your AI">
-<meta property="og:description" content="An assistant app for Android: documents, pictures, mail, calendar, research, voice and timers, with the AI you choose. A Roundhouse project.">
+<meta property="og:description" content="An assistant app for Android and iPhone: documents, pictures, mail, calendar, research, voice and timers, with the AI you choose. A Roundhouse project.">
 <meta property="og:url" content="https://caboose.roundhouse.is/">
 <meta property="og:image" content="https://caboose.roundhouse.is/assets/img/share-card.png">
 <meta property="og:image:type" content="image/png">
@@ -75,11 +75,12 @@
 <section class="hero wrap demo" aria-labelledby="h-hero">
   <div class="copy">
     <h1 id="h-hero">Gets&nbsp;it&nbsp;done. With&nbsp;your&nbsp;AI.</h1>
-    <p class="lede">Caboose is an assistant app for Android. Type or talk. It writes the plan, draws the picture, sets the alarm, finds the mail and looks things up.</p>
+    <p class="lede">Caboose is an assistant app for Android and iPhone. Type or talk. It writes the plan, draws the picture, sets the alarm, finds the mail and looks things up.</p>
     <p class="bring"><strong>It needs an AI server,</strong> which runs the models that answer you. Use your own computer, or sign in to a service on the internet. <a href="#need">See your choices</a></p>
     <div class="action">
       <a class="btn" href="@DOWNLOAD_URL@">Get Caboose</a>
-      <p class="status">From GitHub, for Android 10 or newer. An iPhone app is being built.</p>
+      <p class="status">From GitHub, for Android 10 or newer.</p>
+      <p class="also"><a href="@TESTFLIGHT_URL@">Try the test version for iPhone</a></p>
     </div>
   </div>
 
@@ -409,7 +410,7 @@
     <ul class="line">
       <li>
         <h3>Stays on your phone</h3>
-        <p>Your chats, documents, files, memories, skills, timetable and settings. The key to your server is sealed with Android's keystore.</p>
+        <p>Your chats, documents, files, memories, skills, timetable and settings. The key to your server is sealed with Android's keystore, or kept in the Keychain of the iPhone.</p>
       </li>
       <li>
         <h3>Goes to your server</h3>
@@ -445,7 +446,7 @@
 <section class="need" id="need" aria-labelledby="h-need">
   <div class="wrap">
     <h2 id="h-need">What you need</h2>
-    <p class="lede">An Android phone and an AI server. The server runs the models that answer you, because Caboose has none of its own.</p>
+    <p class="lede">An Android phone or an iPhone, and an AI server. The server runs the models that answer you, because Caboose has none of its own.</p>
     <h3 id="h-ways">Do you have an AI server?</h3>
     <ul class="ways" aria-labelledby="h-ways">
       <li>
@@ -474,7 +475,8 @@
         <p>Caboose does not update itself. New versions appear on the same page.</p>
       </div>
       <dl>
-        <div><dt>Your phone</dt><dd>Android 10 or newer. On a tablet or an open foldable, lists sit beside what you open. The iPhone app is not ready to download yet.</dd></div>
+        <div><dt>On Android</dt><dd>Android 10 or newer. On a tablet or an open foldable, lists sit beside what you open.</dd></div>
+        <div><dt>On iPhone</dt><dd>iOS 26.1 or newer. A test version. Mail, the timetable, research, automatic backup and more than one server are not in it yet. <a href="@TESTFLIGHT_URL@">Get it through TestFlight</a>, Apple's app for test versions. Apple sends us its crash reports, see <a href="/privacy/#testflight">Privacy</a>.</dd></div>
         <div><dt>Your models</dt><dd>Tools need a model that can use them. Live needs one that hears and one that speaks, its camera one that sees, and pictures one that draws. What your server does not list, Caboose does not show.</dd></div>
         <div><dt>More than one</dt><dd>One server can do everything, or chats, pictures and speech can each have their own.</dd></div>
       </dl>

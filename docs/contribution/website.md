@@ -31,7 +31,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 ## The one action
 
-`SITE_DOWNLOAD_URL` in the `Makefile` is where every "Get Caboose" button leads: the latest GitHub release. The APK people download there is the `play` flavor: Play Protect stops the `full` one, see [Build flavors](../architecture/build-flavors.md). The page says that Android asks once to allow installs from the browser, and that the app does not update itself.
+`SITE_DOWNLOAD_URL` in the `Makefile` is where every "Get Caboose" button leads: the latest GitHub release. `SITE_TESTFLIGHT_URL` is the public link to the test version for iPhone, a plain link and no button. The APK people download there is the `play` flavor: Play Protect stops the `full` one, see [Build flavors](../architecture/build-flavors.md). The page says that Android asks once to allow installs from the browser, and that the app does not update itself.
 
 ## The privacy policy
 
@@ -94,7 +94,7 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
 - Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the page.
 - Mail names only the app password, which is how a new Gmail account is added. Google Drive backup is named beside the folder: its Google project is in production since 13 December 2026, so every account can sign in.
-- While nobody can download the iPhone app, the page only says that it is being built. It gives no date, shows no iPhone screen and names none of its features. The privacy policy covers the iPhone app.
+- The iPhone app is named as a test version, with the link to TestFlight and the oldest iOS it runs on. The demos are the Android app, so the page says which of the parts it shows are not on the iPhone yet. Shorten that list when one arrives, see [Still missing](../design/iphone.md#still-missing).
 
 ## Fonts
 

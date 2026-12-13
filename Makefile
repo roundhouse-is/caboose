@@ -8,6 +8,8 @@ APK = android/app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
 
 # Where every download button on the landing page leads.
 SITE_DOWNLOAD_URL ?= https://github.com/roundhouse-is/caboose/releases/latest
+# The public link to the test version for iPhone.
+SITE_TESTFLIGHT_URL ?= https://testflight.apple.com/join/gabGnf4E
 # The privacy policy. The address is also the default of `caboose.reportTo` in android/app/build.gradle.kts.
 SITE_CONTACT ?= hello@caboose.roundhouse.is
 # The day the text of the policy last changed.
@@ -74,7 +76,7 @@ docs/serve: ## Render and serve the docs locally
 site/build: ## Assemble the landing page into site/dist
 	rm -rf site/dist
 	mkdir -p site/dist/privacy
-	sed -e 's|@DOWNLOAD_URL@|$(SITE_DOWNLOAD_URL)|g' -e '/^ *<!-- .* -->$$/d' site/index.html > site/dist/index.html
+	sed -e 's|@DOWNLOAD_URL@|$(SITE_DOWNLOAD_URL)|g' -e 's|@TESTFLIGHT_URL@|$(SITE_TESTFLIGHT_URL)|g' -e '/^ *<!-- .* -->$$/d' site/index.html > site/dist/index.html
 	sed -e 's|@CONTACT@|$(SITE_CONTACT)|g' -e 's|@PRIVACY_DATE@|$(SITE_PRIVACY_DATE)|g' -e '/^ *<!-- .* -->$$/d' site/privacy/index.html > site/dist/privacy/index.html
 	cp site/404.html site/_headers site/robots.txt site/sitemap.xml site/dist/
 	cp site/favicon.svg site/brand/favicon-32.png site/brand/apple-touch-icon.png site/dist/

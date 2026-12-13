@@ -107,6 +107,8 @@ i, em { font-style: normal; }
 .hero { padding-top: clamp(32px, 4vw, 56px); }
 .hero .bring { max-width: 32em; }
 .bring a { display: flex; align-items: center; width: fit-content; min-height: 48px; margin-bottom: -12px; font-weight: 600; }
+.also { flex-basis: 100%; margin: -14px 0 0; }
+.also a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 4px; }
 .fig { font-size: .9375rem; color: var(--text-3); padding: 16px 0 clamp(40px, 6vw, 72px); }
 
