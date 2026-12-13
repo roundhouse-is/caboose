@@ -10,6 +10,7 @@ struct ChatScreen: View {
     @State private var live: LiveModel?
     @State private var picture: Entry?
     @State private var settings = false
+    @State private var choosing = false
     @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
@@ -48,6 +49,9 @@ struct ChatScreen: View {
             .sheet(item: $picture) { PictureSheet(store: chat.store, entry: $0, removal: chat.removal) }
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings) { SettingsView() }
+            .sheet(isPresented: $choosing) {
+                NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
+            }
             .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
             .onDisappear { aloud.stop() }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
@@ -77,7 +81,7 @@ struct ChatScreen: View {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
             if app.link == .refused { notice(Ink.red, "The server refused this key.", settings: true) }
             else if app.link == .down { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
-            else if let gone = app.chatModelGone { notice(Ink.amber, gone, settings: true) }
+            else if let gone = app.chatModelGone { let none = app.model(.chat).isEmpty; notice(Ink.amber, gone, settings: !none, choose: none) }
             else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
             else if app.showsTight { room }
             else if let c = app.connections.ended, app.caps.tools { ended(c) }
@@ -85,16 +89,17 @@ struct ChatScreen: View {
             if !chat.empty { Rule() }
         }
     }
-    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, retry: Bool = false, open: Chat? = nil) -> some View {
+    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, choose: Bool = false, retry: Bool = false, open: Chat? = nil) -> some View {
         // In large text the words need the whole line.
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
         return l {
             HStack(spacing: 10) { Lamp(color: lamp); Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
             if settings { Button("Settings") { self.settings = true }.buttonStyle(WordButton()) }
+            if choose { Button("Choose") { choosing = true }.buttonStyle(WordButton()) }
             if let open { Button("Open") { router.open(open) }.buttonStyle(WordButton()) }
             if retry { Button("Try again") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
         }
-        .padding(.horizontal, 16).padding(.vertical, settings || retry || open != nil ? 2 : 10).background(Ink.raised)
+        .padding(.horizontal, 16).padding(.vertical, settings || choose || retry || open != nil ? 2 : 10).background(Ink.raised)
     }
 
     private var room: some View {

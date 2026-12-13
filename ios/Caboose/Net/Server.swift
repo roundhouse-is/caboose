@@ -228,6 +228,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+        if ask.model.isEmpty { throw Job.chat.unnamed }
         var r = try request(path(.chat), intent: ask.intent)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")

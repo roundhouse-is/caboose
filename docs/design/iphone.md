@@ -16,7 +16,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 
 | Part | Built | Not built |
 |---|---|---|
-| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when nothing can pick one | More than one server, QR code |
+| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when the server has several and no `auto` | More than one server, QR code |
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backup to a file](../usage/backup-and-restore.md#on-iphone) that the Android app opens too | Backups by themselves |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |

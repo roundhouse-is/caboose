@@ -282,11 +282,7 @@ private struct PlanKeyView: View {
 
     private var plan: KeyPlan { service.plan! }
     private var list: ModelList? { if case .listed(let l) = found { l } else { nil } }
-    /// Only a service without a word for "pick one for me" needs a model from the person, and one that is known from before has it.
-    private var asks: Bool {
-        guard let list else { return false }
-        return !list.models(for: .chat).contains { $0.id == app.usualChat(service.api) }
-    }
+    private var asks: Bool { list != nil && app.asksChat(at: service.api, found) }
 
     var body: some View {
         SetupPage(title: service.name) {
@@ -340,7 +336,6 @@ private struct PlanKeyView: View {
         Task {
             let r = await Server(url: service.api, key: k).look()
             checked = k; found = r; busy = false
-            if let all = list?.models(for: .chat), all.count == 1 { chat = all[0].id }
             if r == .refused { key = "" }
         }
     }
@@ -350,13 +345,13 @@ private struct PlanKeyView: View {
     }
 }
 
-/// The chat models of a server, for one that does not pick by itself. With only one there is nothing to ask.
+/// The chat models of a server, for one that does not pick by itself.
 struct ModelMenu: View {
     let list: ModelList
     @Binding var picked: String
     @State private var open = false
     var body: some View {
-        if list.models(for: .chat).count > 1 { menu }
+        if !list.models(for: .chat).isEmpty { menu }
     }
     private var menu: some View {
         VStack(alignment: .leading, spacing: 6) {

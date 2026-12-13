@@ -169,6 +169,18 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'could not read'")).firstMatch.exists)
     }
 
+    /// A server without `auto` has several models, and nobody chose one. The choice is one tap away.
+    func testAChatModelIsChosenOverTheChat() {
+        server.on("/v1/models") { _ in .json(200, #"{"data":[{"id":"local-large"},{"id":"local-small"}]}"#) }
+        server.add(.words("Here."))
+        open()
+        seen("Choose a chat model for your server")
+        tap("Choose"); tap("local-small")
+        XCTAssert(app.buttons["Choose"].waitForNonExistence(timeout: patience))
+        say("Are you there?"); seen("Here.")
+        XCTAssert(server.chats.count == 1 && server.chats[0].body.contains(#""model":"local-small""#))
+    }
+
     /// iOS asks when an answer needs the calendar and not before, and one calendar can be left out.
     func testTheCalendarIsAskedForAndRead() {
         app.resetAuthorizationStatus(for: .calendar)

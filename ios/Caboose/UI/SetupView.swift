@@ -51,8 +51,7 @@ struct ConnectView: View {
 
     private var list: ModelList? { if case .listed(let l) = found { l } else { nil } }
     private var answers: Bool { list != nil || found == .noList }
-    /// A server without `auto` would fail the first chat, so the model is asked for. One that is known from before has it.
-    private var asksModel: Bool { answers && list?.models(for: .chat).contains { $0.id == app.usualChat(at) } != true }
+    private var asksModel: Bool { app.asksChat(at: at, found) }
 
     var body: some View {
         SetupPage(title: roundhouse ? "Connect Roundhouse" : "Type an address") {
@@ -125,7 +124,6 @@ struct ConnectView: View {
             let r = await Server(url: a.url, key: k).look()
             found = r; busy = false
             checkedKey = k
-            if case .listed(let l) = r, let only = l.models(for: .chat).first, l.models(for: .chat).count == 1 { chatModel = only.id }
         }
     }
     @State private var checkedKey = ""

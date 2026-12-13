@@ -45,4 +45,4 @@ On iPhone the refusal is remembered for a day in the same way. There are no butt
 
 Settings, About lists what the server offers and what is hidden, with the reason for each.
 
-On iPhone no model name is made up. A server without a list gets the names that you give it in Settings, and pictures and speech are offered once they have one. A server with a list is asked for the first model it states for pictures or speech, and you choose the chat model yourself when it has no `auto`.
+On iPhone no model name is made up. A server without a list gets the names that you give it in Settings, and pictures and speech are offered once they have one. A server with a list is asked for the first model it states for pictures or speech, and the chat goes to its `auto`. Without one the [only chat model](model-servers.md#when-a-model-is-gone) is used, and with several you choose.

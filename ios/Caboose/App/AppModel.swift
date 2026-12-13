@@ -162,26 +162,47 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The model that does a job: the chosen one, else the usual one, else the first that the server lists for it. Empty when nobody has
     /// named one, because a made-up name can only fail. Chats are never moved without a word.
     func model(_ job: Job) -> String {
+        if job == .chat { return chat(at: settings.url, list).model }
         let chosen = settings.models[job.rawValue] ?? ""
         // Nobody stands in for the model that a person wants to hear as well.
         if job == .second { return chosen }
-        let there = list?.models(for: job).map(\.id) ?? [], usual = usual(job)
-        if !chosen.isEmpty, job == .chat || there.isEmpty || there.contains(chosen) { return chosen }
-        if there.contains(usual) { return usual }
-        // Before the list has come, the usual names are those of a Roundhouse, and a known service has its own for the chat.
-        if list == nil { return job == .chat || service == nil ? usual : "" }
-        return job == .chat ? "" : there.first ?? ""
+        let there = list?.models(for: job).map(\.id) ?? []
+        if !chosen.isEmpty, there.isEmpty || there.contains(chosen) { return chosen }
+        if there.contains(job.usual) { return job.usual }
+        // Before the list has come, the usual names are those of a Roundhouse.
+        if list == nil { return service == nil ? job.usual : "" }
+        return there.first ?? ""
     }
-    /// The chat model a server at this address gets when nobody is asked: the one chosen there before, else the usual one.
-    func usualChat(_ url: String) -> String {
-        let before = (ready ? settings.url : settings.lastURL) == url ? settings.models[Job.chat.rawValue] : nil
-        return before ?? Service.at(url)?.usualChat ?? Job.chat.usual
+    /// The model of the chats on a server with this list, and whether a person chose one that is not there any more. The usual name is a
+    /// guess and nobody's choice: a server without it has its only chat model used, and with several a person has to say, because no name is
+    /// better than another.
+    private func chat(at url: String, _ list: ModelList?) -> (model: String, gone: Bool) {
+        let usual = Self.usualChat(url), there = list?.models(for: .chat).map(\.id) ?? []
+        if (ready ? settings.url : settings.lastURL) == url, let chosen = settings.models[Job.chat.rawValue], !chosen.isEmpty {
+            // Only a person who typed it there has made the usual name a choice, see `kept`.
+            return (chosen, list?.models.isEmpty == false && chosen != usual && !there.contains(chosen))
+        }
+        if list == nil || there.contains(usual) { return (usual, false) }
+        return (there.count == 1 ? there[0] : "", false)
     }
-    private func usual(_ job: Job) -> String { job == .chat ? service?.usualChat ?? job.usual : job.usual }
+    static func usualChat(_ url: String) -> String { Service.at(url)?.usualChat ?? Job.chat.usual }
+    /// Whether a person has to name the chat model before a server at this address can be used.
+    func asksChat(at url: String, _ found: Checked?) -> Bool {
+        switch found {
+        case .listed(let l): let now = chat(at: url, l); return !l.models.isEmpty && (now.model.isEmpty || now.gone)
+        case .noList: return true
+        default: return false
+        }
+    }
+    /// Keeps what a person chose.
+    func choose(_ job: Job, _ name: String) { settings.models[job.rawValue] = Self.kept(job, name, at: settings.url, typed: Self.typed(name, list)) }
+    /// What is kept of a choice. The usual chat model is one only when somebody typed it, for a server that does not list it.
+    static func kept(_ job: Job, _ name: String, at url: String, typed: Bool) -> String? { name.isEmpty || job == .chat && name == usualChat(url) && !typed ? nil : name }
+    private static func typed(_ name: String, _ list: ModelList?) -> Bool { list.map { !$0.models(for: .chat).contains { $0.id == name } } ?? false }
     /// Said over a chat that has no model, or one that the server no longer lists.
     var chatModelGone: String? {
         if ready, model(.chat).isEmpty { return "Choose a chat model for \(serverName)." }
-        guard let list, !list.models.isEmpty, !list.models(for: .chat).contains(where: { $0.id == model(.chat) }) else { return nil }
+        guard chat(at: settings.url, list).gone else { return nil }
         return "\(service?.name ?? "Your server") does not list \(model(.chat))."
     }
     /// The voices to pick from: what the server lists, else what the list of models says about this one.
@@ -206,7 +227,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         }
     }
 
-    /// `chatModel` is nil when the usual one, or the one chosen here before, will do.
+    /// `chatModel` is nil when nobody had to be asked for one.
     func connect(url: String, key: String, list: ModelList?, chatModel: String?) throws {
         try Keychain.save(key, for: url)
         if settings.url != url, ready { Keychain.remove(settings.url) }
@@ -214,7 +235,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         var s = settings
         if (s.url.isEmpty ? s.lastURL : s.url) != url { s.models = [:]; s.voice = "" }
         s.url = url; s.lastURL = ""
-        if let chatModel { s.models[Job.chat.rawValue] = chatModel == Service.at(url)?.usualChat ?? Job.chat.usual && list?.models(for: .chat).contains { $0.id == chatModel } != false ? nil : chatModel }
+        if let chatModel { s.models[Job.chat.rawValue] = Self.kept(.chat, chatModel, at: url, typed: Self.typed(chatModel, list)) }
         settings = s
         self.list = list; save(list, "models")
         link = .ok; voices = []

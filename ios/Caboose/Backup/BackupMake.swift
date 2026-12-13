@@ -99,11 +99,13 @@ struct BackupMake {
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
         let skills = app.skills.all, texts = skills.flatMap { k in k.ordered.reversed().map { (k, $0, $0.text(k.name)) } }
         let address = s.url.isEmpty ? s.lastURL : s.url
+        // The usual name is kept only where somebody typed it, and the other phone has to know that it is no guess.
+        let typed = s.models[Job.chat.rawValue].flatMap { $0 == AppModel.usualChat(address) ? [BackupDoc.Typed(model: $0, job: Job.chat.saved)] : nil }
         return BackupDoc(
             createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: [], servers: services,
-            chatModel: app.model(.chat), imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
+            chatModel: s.models[Job.chat.rawValue] ?? Job.chat.usual, imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
-            modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty)],
+            modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty, typed: typed)],
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.models[j.rawValue].map { (j.saved, .init(server: "", model: $0)) } }),
             searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions,
             skillsIncluded: true, skills: skills.map { .init(id: $0.key, name: $0.name, head: $0.head, enabled: $0.ready, pinned: $0.pinned, source: $0.sourceName, trust: $0.source == .mine ? "MINE" : $0.reviewed ? "REVIEWED" : "UNREVIEWED", reviewedHash: $0.read, createdAt: $0.created.milliseconds, updatedAt: $0.changed.milliseconds) },

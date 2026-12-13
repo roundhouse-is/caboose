@@ -215,7 +215,9 @@ struct BackupRestore {
             // The other servers that Android can have are not here, and neither are their models.
             guard let p = jobs[j.saved], let name = p.model, !name.isEmpty, (p.server ?? "").isEmpty || p.server == main?.id else { continue }
             // A name means something on the server that it was chosen for.
-            if !app.ready || s.url == at || app.list?.models.contains(where: { $0.id == name }) == true { s.models[j.rawValue] = name }
+            if !app.ready || s.url == at || app.list?.models.contains(where: { $0.id == name }) == true {
+                s.models[j.rawValue] = AppModel.kept(j, name, at: at, typed: main?.typed?.contains { $0.model == name && $0.job == j.saved } == true)
+            }
         }
         if !app.ready { s.lastURL = at }
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions

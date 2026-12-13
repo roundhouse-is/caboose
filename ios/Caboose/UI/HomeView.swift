@@ -83,7 +83,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     private var list: ModelList? { if case .listed(let l) = result?.found, !l.models(for: .chat).isEmpty { l } else { nil } }
-    private var asks: Bool { list.map { l in !l.models(for: .chat).contains { $0.id == app.usualChat(result?.url ?? "") } } ?? false }
+    private var asks: Bool { list != nil && app.asksChat(at: result?.url ?? "", result?.found) }
     private var wantsKey: Bool { [.needsKey, .refused].contains(result?.found) || !key.isEmpty }
 
     var body: some View {
@@ -134,7 +134,7 @@ struct HomeView: View {
             if known { settled = r.url; address = r.url }
             result = r
             // The one that is loaded answers at once.
-            if let all = list?.models(for: .chat) { let up = all.filter { $0.loaded == true }; chatModel = up.count == 1 ? up[0].id : all.count == 1 ? all[0].id : "" }
+            if let all = list?.models(for: .chat) { let up = all.filter { $0.loaded == true }; chatModel = up.count == 1 ? up[0].id : "" }
         }
     }
     private func keep() {

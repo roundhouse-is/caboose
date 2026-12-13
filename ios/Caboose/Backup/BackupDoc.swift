@@ -12,7 +12,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     }
     struct Fact: Codable { var id: Int, text: String, source: String?, createdAt: Int }
     struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
-    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool? }
+    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool?, typed: [Typed]? }
+    /// The name of a model that a person typed for a job, because the server does not list it.
+    struct Typed: Codable { var model: String, job: String }
     struct Pick: Codable { var server: String?, model: String? }
     struct Paper: Codable { var id: Int, conversationId: String, name: String, about: String?, kind: String, createdAt: Int, updatedAt: Int }
     struct Version: Codable { var id: Int, documentId: Int, number: Int, text: String, whole: Bool?, byUser: Bool?, createdAt: Int }

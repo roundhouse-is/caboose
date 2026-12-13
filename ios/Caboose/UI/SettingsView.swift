@@ -100,7 +100,7 @@ extension View {
     }
 }
 
-private struct ModelPicker: View {
+struct ModelPicker: View {
     static let notSet = "Not set"
     let job: Job
     @Environment(AppModel.self) private var app
@@ -121,7 +121,7 @@ private struct ModelPicker: View {
         .listSectionSpacing(8).scrollContentBackground(.hidden).grounded()
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
     }
-    private func pick(_ id: String) { app.settings.models[job.rawValue] = id.isEmpty ? nil : id; dismiss() }
+    private func pick(_ id: String) { app.choose(job, id); dismiss() }
 }
 
 extension ServerModel {
