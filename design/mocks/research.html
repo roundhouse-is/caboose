@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caboose: Research and sub-agents</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--coal-950);color:var(--text);font:var(--t-body)/1.45 var(--font-body);padding:24px}
+h1.page{font:900 32px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;margin:0 0 4px}
+.sub{color:var(--text-2);margin:0 0 24px;font-size:var(--t-small)}
+.row{display:flex;gap:24px;overflow-x:auto;padding-bottom:16px;align-items:flex-start}
+figure{margin:0;flex:0 0 340px}
+figcaption{margin-bottom:8px}
+figcaption b{display:block;font-size:var(--t-small)}
+.phone{width:340px;height:700px;background:var(--bg);border:var(--rule) solid var(--line);border-radius:28px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:var(--rule) solid var(--text)}
+.bar h2{margin:0;flex:1;font:900 22px/.92 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.scroll{flex:1;overflow:auto;padding:12px 16px}
+.msg.me{background:var(--surface-2);border-radius:var(--r-card);padding:10px 12px;margin-left:36px;font-size:15px}
+.ai{margin-top:12px}
+.card{border:var(--rule) solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden;margin-top:12px}
+.card>header{padding:10px 14px;border-bottom:var(--rule) solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.card .body{padding:12px 14px}
+.q{display:flex;gap:8px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);font-size:14px}
+.q:last-child{border:0}
+.q .n{font:600 12px var(--font-mono);color:var(--text-3);width:16px}
+.q .x{margin-left:auto;color:var(--text-3);font-size:18px;padding:0 8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:var(--rule) solid var(--line);border-radius:var(--r-pill);overflow:hidden;margin:10px 0}
+.seg span{text-align:center;padding:10px 0;font-size:13px;font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:center}
+.seg .on{background:var(--text);color:var(--bg)}
+.est{font:13px/1.4 var(--font-mono);color:var(--text-2);margin:6px 0 10px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:var(--tap);border-radius:var(--r-pill);font-weight:800;font-size:16px;border:var(--rule) solid var(--line);padding:0 16px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:8px}
+.btns.eq{grid-template-columns:1fr 1fr}
+.track .stop{padding:4px 0 10px;font-size:14px}
+.track .stop b{display:block;font:600 13px var(--font-mono)}
+.track .stop span{color:var(--text-2);font-size:13px}
+.track .stop.fail::before{background:var(--accent);border-color:var(--accent)}
+.track .stop.hold::before{background:var(--coal-500);border-color:var(--coal-500)}
+.rail{height:2px;background:var(--line);margin:6px 0}
+.rail i{display:block;height:2px;width:60%;background:var(--lamp-amber)}
+.sa{margin-left:18px;padding:8px 12px;min-height:48px;border:var(--rule) solid var(--line);border-radius:10px;margin-top:6px;font-size:14px;position:relative;display:flex;gap:8px;align-items:center}
+.sa::before{content:"";position:absolute;left:-14px;top:50%;width:12px;height:2px;background:var(--line)}
+.sa .l{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid var(--text-3)}
+.sa.w .l{background:var(--lamp-amber);border-color:var(--lamp-amber);animation:pulse 1.2s infinite}
+.sa.d .l{background:var(--lamp-green);border-color:var(--lamp-green)}
+.sa .t{flex:1}
+.tag{font:800 10px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);border:1px solid var(--line);border-radius:3px;padding:3px 5px}
+.cap{font-size:12px;color:var(--text-3);margin:8px 0 0 18px}
+.done-banner{display:flex;gap:8px;align-items:center}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}
+.rep h3{font:900 26px/.95 var(--font-display);font-stretch:68%;text-transform:uppercase;margin:6px 0}
+.meta{font:12px var(--font-mono);color:var(--text-2)}
+.cite{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;margin:0 1px;border-radius:var(--r-pill);background:var(--surface-2);border:1px solid var(--line);font:600 12px var(--font-mono);color:var(--text)}
+.rep ul{padding-left:18px;margin:8px 0;font-size:15px}
+.rep li{margin-bottom:6px}
+.src{display:flex;gap:8px;align-items:center;min-height:40px;font-size:13px;border-bottom:1px solid var(--line)}
+.src .m{font:12px var(--font-mono);color:var(--text-3)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 16px 14px;border-top:var(--rule) solid var(--text)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:var(--rule) solid var(--text);border-radius:18px 18px 0 0;padding:14px 16px}
+.dim{filter:brightness(.55)}
+.notif{background:var(--surface-2);border-radius:var(--r-card);padding:12px 14px;margin:12px 16px 0;font-size:14px}
+.notif b{display:block}
+.empty{text-align:center;padding:40px 16px;color:var(--text-2)}
+.chips{display:flex;gap:8px;padding:8px 16px}
+.chip{display:flex;align-items:center;min-height:36px;padding:0 12px;border:var(--rule) solid var(--line);border-radius:var(--r-pill);font-size:14px;font-weight:600}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.comp{padding:0 16px 14px;display:flex;gap:8px}
+.in{flex:1;min-height:var(--tap);border:var(--rule) solid var(--line);border-radius:var(--r-pill);padding:12px 16px;color:var(--text-3)}
+.send{min-width:72px;background:var(--accent);color:var(--on-accent);border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center;font-weight:800}
+.legend{margin-top:16px;font-size:13px;color:var(--text-2);max-width:900px}
+</style>
+</head>
+<body>
+<h1 class="page">Research and sub-agents</h1>
+<p class="sub">Five key states. Static mock, no network. Spec: docs/design/research.md.</p>
+
+<div class="row">
+
+<!-- 1 entry + plan -->
+<figure>
+<figcaption><b>1. Plan and approve</b><span class="stencil">Research chip, plan card</span></figcaption>
+<div class="phone">
+  <div class="bar"><h2>Heat pumps</h2></div>
+  <div class="scroll">
+    <div class="msg me">What do recent field studies say about heat pump performance below -10 C?</div>
+    <div class="card" role="group" aria-label="Research plan">
+      <header><span class="stencil">Research plan</span><span class="tag">Ready</span></header>
+      <div class="body">
+        <div class="q"><span class="n">1</span>heat pump field study cold climate COP<span class="x" aria-hidden="true">x</span></div>
+        <div class="q"><span class="n">2</span>air source heat pump below -15 C measured<span class="x" aria-hidden="true">x</span></div>
+        <div class="q"><span class="n">3</span>cold climate heat pump defrost losses<span class="x" aria-hidden="true">x</span></div>
+        <div class="q"><span class="n">4</span>heat pump seasonal performance Nordic homes<span class="x" aria-hidden="true">x</span></div>
+        <div class="seg" role="group" aria-label="Depth"><span>Quick</span><span class="on">Standard</span><span>Deep</span></div>
+        <div class="est">About 6 min<br>About 60k tokens in, 4k out<br>Writing uses the strongest model</div>
+        <div class="btns"><span class="btn">Edit plan</span><span class="btn pri">Start research</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="chips"><span class="chip">Text</span><span class="chip">Image</span><span class="chip on">Research</span></div>
+  <div class="comp"><div class="in">What should I look into?</div><div class="send">Plan</div></div>
+</div>
+</figure>
+
+<!-- 2 live progress with sub-agents -->
+<figure>
+<figcaption><b>2. Running, with sub-agents</b><span class="stencil">Track, indented stops</span></figcaption>
+<div class="phone">
+  <div class="bar"><h2>Heat pumps</h2></div>
+  <div class="scroll">
+    <div class="card" role="group" aria-label="Research progress">
+      <header><span class="stencil">Research</span><span class="meta">3 min</span></header>
+      <div class="body">
+        <div class="track" role="list">
+          <div class="stop done" role="listitem"><b>Plan</b><span>4 queries</span></div>
+          <div class="stop done" role="listitem"><b>Search</b><span>31 results</span></div>
+          <div class="stop active" role="listitem"><b>Read</b><span>9 of 15 sources</span><div class="rail"><i></i></div></div>
+          <div class="stop" role="listitem"><b>Notes</b><span>Kept for 9 sources</span></div>
+          <div class="stop" role="listitem"><b>Write</b><span>Waits for notes</span></div>
+        </div>
+        <div class="btns eq"><span class="btn">Collapse</span><span class="btn">Cancel</span></div>
+      </div>
+    </div>
+    <div class="ai" style="margin-top:16px">
+      <div class="track">
+        <div class="stop active"><b>delegate</b><span>2 of 3 helpers</span>
+          <div class="sa w"><i class="l"></i><span class="t">Check heat pump rebate rules<br><span class="meta">4 calls</span></span><span class="tag">Working</span></div>
+          <div class="sa d"><i class="l"></i><span class="t">Find installer price range<br><span class="meta">6 calls</span></span><span class="tag">Done</span></div>
+          <div class="cap">Sub-agents can read. They cannot change anything.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="chips"><span class="chip">Text</span><span class="chip">Image</span><span class="chip">Research</span></div>
+  <div class="comp"><div class="in">Message Caboose</div><div class="send">Send</div></div>
+</div>
+</figure>
+
+<!-- 3 notification -->
+<figure>
+<figcaption><b>3. Notification, app closed</b><span class="stencil">Background job</span></figcaption>
+<div class="phone">
+  <div class="empty" style="padding-top:60px"><span class="stencil">Lock screen</span></div>
+  <div class="notif"><span class="stencil">Caboose, Research</span><b style="margin-top:6px">Researching</b>Reading, 9 of 15 sources.<div style="margin-top:8px;font-weight:800;color:var(--accent-text)">Cancel</div></div>
+  <div class="notif"><span class="stencil">Caboose, Research</span><b style="margin-top:6px">Report ready</b>Heat pumps in cold weather. 14 sources, 7 minutes.</div>
+  <div class="notif"><span class="stencil">Caboose, Research</span><b style="margin-top:6px">Research paused</b>Waiting for a connection. Tap to resume.</div>
+  <div class="notif"><span class="stencil">Caboose, Research</span><b style="margin-top:6px">Report ready, with gaps</b>Heat pumps in cold weather. 9 of 15 sources could be read.</div>
+</div>
+</figure>
+
+<!-- 4 report -->
+<figure>
+<figcaption><b>4. Finished report</b><span class="stencil">Summary first, citation chips</span></figcaption>
+<div class="phone">
+  <div class="scroll rep">
+    <span class="stencil">Research, 11 Dec</span>
+    <h3>Heat pumps below -10 C</h3>
+    <div class="meta">14 sources, 7 minutes</div>
+    <ul>
+      <li>Modern cold climate units keep a COP near 2 at -15 C.<span class="cite">1</span><span class="cite">4</span></li>
+      <li>Defrost cycles cost 5 to 10 percent of seasonal output.<span class="cite">3</span></li>
+      <li>Field results trail lab ratings by about 15 percent.<span class="cite">2</span><span class="cite">7</span></li>
+    </ul>
+    <span class="stencil">Not confirmed</span>
+    <p style="font-size:14px;margin:6px 0 10px">Sources disagree on performance below -25 C.<span class="cite">5</span><span class="cite">9</span></p>
+    <span class="stencil">Sources</span>
+    <div class="src"><span class="lamp"></span><span class="cite">1</span>Field trial results<span class="m">nrel.example</span></div>
+    <div class="src"><span class="lamp"></span><span class="cite">2</span>Nordic monitoring study<span class="m">ieaa.example</span></div>
+    <div class="src"><span class="lamp"></span><span class="cite">3</span>Defrost loss measurements<span class="m">journal.example</span></div>
+    <div class="src"><span class="lamp" style="background:var(--coal-500)"></span><span class="cite">6</span>Skipped, paywall<span class="m">news.example</span></div>
+  </div>
+  <div class="acts"><span class="btn">Saved to Library</span><span class="btn pri">Ask a follow-up</span></div>
+  <div class="sheet" style="bottom:70px">
+    <span class="stencil">Source 4</span>
+    <div style="font-weight:700;margin:4px 0">Cold climate performance review</div>
+    <div class="meta">review.example</div>
+    <p style="font-size:14px;margin:8px 0">Note: COP 1.9 to 2.2 at -15 C across 6 units.</p>
+    <div class="btns eq"><span class="btn">Close</span><span class="btn pri">Open page</span></div>
+  </div>
+</div>
+</figure>
+
+<!-- 5 failure / partial -->
+<figure>
+<figcaption><b>5. Partial and failed</b><span class="stencil">Resume, write from notes</span></figcaption>
+<div class="phone">
+  <div class="bar"><h2>Heat pumps</h2></div>
+  <div class="scroll">
+    <div class="card" role="group" aria-label="Research paused">
+      <header><span class="stencil">Research</span><span class="tag">Paused</span></header>
+      <div class="body">
+        <div class="track">
+          <div class="stop done"><b>Plan, Search</b><span>31 results</span></div>
+          <div class="stop hold"><b>Read</b><span>Paused after 9 of 15 sources. No connection.</span></div>
+          <div class="stop"><b>Notes</b><span>Kept for 9 sources</span></div>
+          <div class="stop"><b>Write</b><span>Not started</span></div>
+        </div>
+        <div class="btns"><span class="btn">Write from notes</span><span class="btn pri">Resume</span></div>
+      </div>
+    </div>
+    <div class="card" role="group" aria-label="Writing failed">
+      <header><span class="stencil">Research</span><span class="tag" style="color:var(--accent-text);border-color:var(--accent)">Fault</span></header>
+      <div class="body">
+        <div class="track">
+          <div class="stop done"><b>Read</b><span>14 of 15 sources</span></div>
+          <div class="stop fail"><b>Write</b><span>Model did not answer. Notes are saved.</span></div>
+        </div>
+        <div class="btns"><span class="btn">Use another model</span><span class="btn pri">Retry writing</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</figure>
+
+</div>
+<p class="legend">Lamps always carry a text label. Amber pulses only while work runs and goes static with reduced motion. Citation chips and sub-agent rows have a 48px hit area in the app.</p>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Navigation bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:3px solid #f5b21b;outline-offset:-3px}
+</style>
+</helmet>
+<nav aria-label="Primary" style="{{vars}};width:412px;height:84px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:2px solid var(--text);font-family:'Archivo',sans-serif">
+  <a href="Chat.dc.html" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:{{cChat}}">
+    <sc-if value="{{aChat}}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:-2px;left:20%;right:20%;height:4px;background:#e23a22"></span></sc-if>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M3 4h18v13H9l-5 4v-4H3z"/></svg>
+    <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Chat</span>
+  </a>
+  <a href="Library.dc.html" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:{{cLib}}">
+    <sc-if value="{{aLib}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:-2px;left:20%;right:20%;height:4px;background:#e23a22"></span></sc-if>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z"/></svg>
+    <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Library</span>
+  </a>
+  <a href="Live.dc.html" aria-label="Live" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;color:#ff5a42">
+    <span style="width:48px;height:52px;margin-top:-20px;background:#e23a22;border-radius:999px 999px 6px 6px;border:4px solid var(--bg);display:grid;place-items:center;color:#fffbf2">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </span>
+    <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Live</span>
+  </a>
+  <a href="Timetable.dc.html" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:{{cTime}}">
+    <sc-if value="{{aTime}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:-2px;left:20%;right:20%;height:4px;background:#e23a22"></span></sc-if>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Timetable</span>
+  </a>
+  <a href="Tools.dc.html" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:{{cTools}}">
+    <sc-if value="{{aTools}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:-2px;left:20%;right:20%;height:4px;background:#e23a22"></span></sc-if>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M14 6l4 4-9 9-5 1 1-5zM13 7l-2-2 3-2 5 5-2 3"/></svg>
+    <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Tools</span>
+  </a>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["chat","library","timetable","tools"],"default":"chat"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":412,"height":84}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', text:'#f6f3ea', t3:'#8b8b7f' },
+      light: { bg:'#f6f3ea', text:'#141412', t3:'#6b6b60' }
+    };
+    const th = T[this.props.theme] || T.dark;
+    const a = this.props.active || 'chat';
+    const col = (k) => (a === k ? th.text : th.t3);
+    return {
+      vars: '--bg:' + th.bg + ';--text:' + th.text,
+      aChat: a === 'chat', aLib: a === 'library', aTime: a === 'timetable', aTools: a === 'tools',
+      cChat: col('chat'), cLib: col('library'), cTime: col('timetable'), cTools: col('tools')
+    };
+  }
+}
+</script>
+</body>
+</html>

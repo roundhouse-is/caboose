@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: model servers (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;color:var(--text);font:800 15px var(--font-body);margin-bottom:24px;cursor:pointer}
+.toggle:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:32px 24px;justify-items:center;align-items:start}
+section{width:100%;max-width:360px}
+.cap{margin-bottom:8px;min-height:72px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:700px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:18px 16px 10px;border-bottom:2px solid var(--text)}
+.bar h2{flex:1;font-size:26px}
+.body{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.st{font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px}
+.card.red{border-color:var(--accent)}.card.amber{border-color:var(--lamp-amber)}.card.green{border-color:var(--lamp-green)}
+.card.flush{padding:0 14px}
+.lamp{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;background:var(--text-3)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+.row{display:flex;align-items:center;gap:10px}
+.small{font-size:14px;color:var(--text-2)}
+.mono{font-family:var(--font-mono);font-size:13px;overflow-wrap:anywhere}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px/1.2 var(--font-body);background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.link{min-height:48px;display:flex;align-items:center;font-weight:800;color:var(--accent-text)}
+.li{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .m{flex:1;min-width:0}
+.li .v{text-align:right;font-family:var(--font-mono);font-size:13px;font-weight:700;max-width:55%;overflow-wrap:anywhere}
+.li .v span{display:block;font-family:var(--font-body);font-size:13px;font-weight:400;color:var(--text-2)}
+.chev{width:8px;height:8px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
+.field{border:2px solid var(--text-3);border-radius:var(--r-card);min-height:52px;padding:8px 14px;display:flex;align-items:center;background:var(--surface)}
+.chk{width:22px;height:22px;border:2px solid var(--text);border-radius:5px;flex:none;display:grid;place-items:center}
+.chk.on{background:var(--text)}
+.chk.on::after{content:"";width:10px;height:5px;border:solid var(--bg);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.rad{width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.sp{flex:1}
+.act{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.pill{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--text);border-radius:var(--r-pill);padding:4px 12px;min-height:36px;font:700 13px var(--font-mono)}
+.me{align-self:flex-end;max-width:85%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.scrim{flex:1;background:var(--coal-950);padding-top:72px;display:flex;flex-direction:column}
+.sheet{flex:1;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px;display:flex;flex-direction:column;gap:10px}
+.sheet h3{font-size:28px}
+.grp{display:flex;align-items:center;gap:8px;padding-top:8px}
+.big .body{font-size:32px;line-height:1.3}
+.big .bar h2{font-size:40px}
+.big .small,.big .li .v,.big .li .v span{font-size:26px}
+.big .st{font-size:22px}
+.big .li{flex-wrap:wrap}.big .li .m{flex:1 1 100%}.big .li .v{text-align:left;max-width:none;flex:1}
+.big .link{font-size:30px}
+.wideh{font-size:16px;margin:40px 0 4px}
+.scroll{overflow-x:auto;padding-bottom:8px}
+.wide{width:1100px;border:2px solid var(--line);border-radius:20px;background:var(--bg);display:grid;grid-template-columns:400px 1fr;overflow:hidden}
+.wide .pane{display:flex;flex-direction:column}
+.wide .pane+.pane{border-left:2px solid var(--line)}
+.wide .sel{background:var(--surface-2);margin:0 -14px;padding:8px 14px;border-radius:12px 12px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Model servers</h1>
+  <p class="intro">Static, no network, no real data. Spec: docs/design/providers.md. Server names, addresses, models and counts are samples. With one server, a person sees screen 1, that server's page and the model list of a job. The rest appears when asked for. Screen 2 is not built.</p>
+  <button class="toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Switch light and dark</button>
+  <div class="grid">
+
+  <section id="s1">
+    <div class="cap"><b>1. Settings, one server</b>The address and key move behind one row. The rest is one model per job.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Settings</h2></div>
+      <div class="body">
+        <span class="st">Models</span>
+        <div class="card flush"><div class="li"><i class="lamp g"></i><div class="m"><b>roundhouse.example.net</b><p class="small">Connected, 24 models</p></div><i class="chev"></i></div></div>
+        <div>
+          <div class="li"><span class="m">Chat model</span><span class="v">auto</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Image model</span><span class="v">image</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Speech to text</span><span class="v">transcribe</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Text to speech</span><span class="v">tts</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Voice</span><span class="v">af_heart</span><i class="chev"></i></div>
+        </div>
+        <span class="link">Add another server</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="s2">
+    <div class="cap"><b>2. More jobs, later</b>Each row says what it uses now, so nobody has to open it to find out.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">More jobs</h2></div>
+      <div class="body">
+        <p class="small">Caboose picks these for you from the model list.</p>
+        <div>
+          <div class="li"><div class="m">Small jobs<p class="small">Shortening long chats, research notes, helpers</p></div><span class="v">fast<span>Default</span></span><i class="chev"></i></div>
+          <div class="li"><div class="m">Decisions<p class="small">Quick checks, like whether a mail fits your rule</p></div><span class="v">decision<span>Default</span></span><i class="chev"></i></div>
+          <div class="li"><div class="m">Reading pictures<p class="small">When the chat model cannot see them</p></div><span class="v">vision<span>Default</span></span><i class="chev"></i></div>
+          <div class="li"><div class="m">Live voice<p class="small">The model that answers when you talk</p></div><span class="v">auto<span>Default</span></span><i class="chev"></i></div>
+        </div>
+        <div class="sp"></div>
+        <span class="st">Same row, no decision model</span>
+        <div class="card flush"><div class="li"><div class="m">Decisions<p class="small">This server lists no decision model, so Small jobs answers these with yes or no.</p></div><span class="v">fast</span><i class="chev"></i></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s3">
+    <div class="cap"><b>3. Add a server, checked</b>The result is what the server said. Ticked: jobs no other server does yet.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Add a server</h2></div>
+      <div class="body">
+        <span class="st">Address</span>
+        <div class="field mono">http://studio.example.net:8080</div>
+        <span class="st">Key, if it needs one</span>
+        <div class="field small">No key</div>
+        <div class="card green"><div class="row"><i class="lamp g"></i><b>Connected, 9 models</b></div><p class="small" style="margin-top:6px">Lists: chat, images, decisions.<br>Does not list: speech to text, text to speech.</p></div>
+        <span class="st">Name</span>
+        <div class="field">Studio</div>
+        <span class="st">Use it for</span>
+        <div>
+          <div class="li"><i class="chk on"></i><div class="m">Decisions<p class="small">No other server lists a decision model</p></div></div>
+          <div class="li"><i class="chk"></i><div class="m">Images<p class="small">Now: image on Home</p></div></div>
+          <div class="li"><i class="chk"></i><div class="m">Chat<p class="small">Now: auto on Home</p></div></div>
+        </div>
+        <button class="btn p">Add Studio</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="s4">
+    <div class="cap"><b>4. A poor model list</b>Caboose does not guess from names. It says so and lets you choose.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Add a server</h2></div>
+      <div class="body">
+        <span class="st">The list has names only</span>
+        <div class="card amber"><div class="row"><i class="lamp g"></i><b>Connected, 3 models</b></div><p class="small" style="margin-top:6px">This server gives names but not what each model does. Pick a model for each job you want it to do.</p></div>
+        <div>
+          <div class="li"><div class="m">Chat</div><span class="v">local-large</span><i class="chev"></i></div>
+          <div class="li"><div class="m">Images</div><span class="v" style="color:var(--text-2)">Not used</span><i class="chev"></i></div>
+          <div class="li"><div class="m">Speech to text</div><span class="v" style="color:var(--text-2)">Not used</span><i class="chev"></i></div>
+          <div class="li"><div class="m">Text to speech</div><span class="v" style="color:var(--text-2)">Not used</span><i class="chev"></i></div>
+          <div class="li"><div class="m">Decisions<p class="small">Tested when you pick one</p></div><span class="v" style="color:var(--text-2)">Not used</span><i class="chev"></i></div>
+        </div>
+        <span class="st">There is no list</span>
+        <div class="card amber"><div class="row"><i class="lamp a"></i><b>It answers, but has no model list</b></div><p class="small" style="margin-top:6px">Type the model names yourself.</p></div>
+        <div class="field mono">local-large</div>
+        <button class="btn">Test with a short message</button>
+        <span class="st">Other results</span>
+        <div class="card red"><div class="row"><i class="lamp r"></i><b>The server refused this key</b></div></div>
+        <div class="card red"><div class="row"><i class="lamp r"></i><b>No model server at this address</b></div><p class="small" style="margin-top:6px">Something answered, but not with a model list.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s5">
+    <div class="cap"><b>5. Settings, two servers</b>Every job says where it runs. Only images have a server of their own here.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Settings</h2></div>
+      <div class="body">
+        <span class="st">Models</span>
+        <div class="card flush">
+          <div class="li"><i class="lamp g"></i><div class="m"><b>Home</b><p class="small">Connected, 24 models</p></div><i class="chev"></i></div>
+          <div class="li"><i class="lamp r"></i><div class="m"><b>Studio</b><p class="small">Not answering. Images need it.</p></div><i class="chev"></i></div>
+        </div>
+        <div>
+          <div class="li"><span class="m">Chat model</span><span class="v">auto</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Image model</span><span class="v">local-draw<span>Studio</span></span><i class="chev"></i></div>
+          <div class="li"><span class="m">Speech to text</span><span class="v">transcribe</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Text to speech</span><span class="v">tts</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Voice</span><span class="v">af_heart</span><i class="chev"></i></div>
+        </div>
+        <span class="link">Add another server</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="s6">
+    <div class="cap"><b>6. A server for one job</b>Reached from the model list of that job. The other jobs stay where they are.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Image model</h2></div>
+      <div class="body">
+        <span class="st">Server</span>
+        <div class="card flush">
+          <div class="li"><i class="rad"></i><div class="m"><b>Same server</b><p class="small">Home</p></div></div>
+          <div class="li"><i class="rad on"></i><div class="m"><b>Studio</b></div></div>
+          <div class="li"><i class="rad"></i><div class="m" style="color:var(--text-2)"><b>Voice box</b><p class="small">Lists no model for this.</p></div></div>
+        </div>
+        <span class="link">Add a server for this</span>
+        <span class="st">Model</span>
+        <div class="li"><span class="m">Image model</span><span class="v">local-draw</span><i class="chev"></i></div>
+        <div class="li"><span class="m">Advanced</span><i class="chev"></i></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s7">
+    <div class="cap"><b>7. Advanced, opened</b>For a server with unusual paths. A path is kept only after the job worked with it.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Image model</h2></div>
+      <div class="body">
+        <div class="li"><span class="m">Advanced</span><i class="chev"></i></div>
+        <span class="st">Path</span>
+        <div class="field mono">/api/draw</div>
+        <p class="small">Where Studio does this job. The test makes one picture.</p>
+        <div class="card green"><div class="row"><i class="lamp g"></i><b>It works</b></div><p class="small" style="margin-top:6px">Saved.</p></div>
+        <button class="btn">Test and save</button>
+        <button class="btn">Use the standard path</button>
+        <span class="st">Path to change an image</span>
+        <div class="field mono">/v1/images/edits</div>
+        <p class="small">Where Studio changes an image. The test sends no picture.</p>
+        <div class="sp"></div>
+        <span class="st">When it fails</span>
+        <div class="card red"><div class="row"><i class="lamp r"></i><b>It did not work, so it was not saved</b></div><p class="small" style="margin-top:6px">That model or path is not on Studio.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s8">
+    <div class="cap"><b>8. The server for chats is down</b>The message waits for it. It never goes to another one by itself.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Chat</h2></div>
+      <div class="body">
+        <div class="me">Rename the test files and run them again</div>
+        <p>Done. All of them pass now.</p>
+        <p class="mono" style="color:var(--text-2)">local-large</p>
+        <div class="me">Now write the notes for the release<div class="row" style="margin-top:8px"><i class="lamp a"></i><span class="st" style="color:var(--text)">Queued</span><span class="sp"></span><b class="act">Edit</b><b class="act">Cancel</b></div></div>
+        <div class="sp"></div>
+        <div class="card amber"><div class="row"><i class="lamp a"></i><b>Studio is not answering. 1 queued.</b></div><div class="btns" style="margin-top:10px"><button class="btn">Retry now</button></div></div>
+        <div class="field small">Message Caboose. It sends when Studio answers.</div>
+        <p class="small">Images and speech on Home go on as usual.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="s9">
+    <div class="cap"><b>9. The chosen model is not listed</b>Nothing is changed for you. The line under an answer names the model that gave it.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Chat</h2></div>
+      <div class="body">
+        <div class="card amber"><div class="row"><i class="lamp a"></i><span class="m small" style="flex:1">Studio does not list local-large.</span><b class="act" style="color:var(--accent-text)">Settings</b></div></div>
+        <div class="me">Rename the test files and run them again</div>
+        <p>Done. All of them pass now.</p>
+        <p class="mono" style="color:var(--text-2)">local-large</p>
+        <div class="sp"></div>
+        <div class="field">Now write the notes for the release</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s10">
+    <div class="cap"><b>10. One server's page</b>A new key is checked before it replaces the old one.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Studio</h2></div>
+      <div class="body">
+        <div class="row"><i class="lamp g"></i><b>Connected, 9 models</b></div>
+        <span class="st">Name</span><div class="field">Studio</div>
+        <span class="st">Address</span><div class="field mono">http://studio.example.net:8080</div>
+        <span class="st">Key, if it needs one</span><div class="field small">Key saved. Paste a new one to replace it.</div>
+        <button class="btn">Save and check</button>
+        <div class="card"><span class="st">What it offers</span><p class="small" style="margin-top:6px">Lists: chat, images, decisions.<br>Does not list: speech to text, text to speech.</p></div>
+        <div class="card"><span class="st">Used for</span><p class="small" style="margin-top:6px">Images, Decisions</p></div>
+        <div class="sp"></div>
+        <span class="link">Remove this server</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="s11">
+    <div class="cap"><b>11. Removing a server</b>Each job's new place is named before you agree. Nothing moves unseen.</div>
+    <div class="phone"><div class="scrim"><div class="sheet">
+      <h3 class="display">Remove Studio?</h3>
+      <p>Its key is deleted from this phone. Your chats stay.</p>
+      <span class="st">Its jobs</span>
+      <div>
+        <div class="li"><div class="m">Images<p class="small">Moves to image on Home</p></div><b class="act" style="color:var(--accent-text)">Change</b></div>
+        <div class="li"><div class="m">Decisions<p class="small">No other server lists a decision model.</p></div></div>
+      </div>
+      <div class="sp"></div>
+      <button class="btn p">Remove Studio</button>
+      <button class="btn">Cancel</button>
+    </div></div></div>
+  </section>
+
+  <section id="s12">
+    <div class="cap"><b>12. Text at 200%</b>The value drops below its label. Nothing is cut.</div>
+    <div class="phone big">
+      <div class="bar"><h2 class="display">Settings</h2></div>
+      <div class="body">
+        <span class="st">Models</span>
+        <div class="card flush">
+          <div class="li" style="flex-wrap:nowrap"><i class="lamp g"></i><div class="m" style="flex:1"><b>Home</b><p class="small">Connected, 24 models</p></div><i class="chev"></i></div>
+          <div class="li" style="flex-wrap:nowrap"><i class="lamp r"></i><div class="m" style="flex:1"><b>Studio</b><p class="small">Not answering. Images need it.</p></div><i class="chev"></i></div>
+        </div>
+        <div>
+          <div class="li"><span class="m">Chat model</span><span class="v">auto</span><i class="chev"></i></div>
+          <div class="li"><span class="m">Image model</span><span class="v">local-draw<span>Studio</span></span><i class="chev"></i></div>
+        </div>
+        <span class="link">Add another server</span>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  <h2 class="wideh">13. Large screen</h2>
+  <p class="small" style="margin-bottom:12px">When the window is wide enough to split, the server page opens beside the list. Scrolls sideways on a phone.</p>
+  <div class="scroll" id="s13" tabindex="0" aria-label="Large screen mock">
+    <div class="wide">
+      <div class="pane">
+        <div class="bar"><h2 class="display">Settings</h2></div>
+        <div class="body">
+          <span class="st">Models</span>
+          <div class="card flush">
+            <div class="li"><i class="lamp g"></i><div class="m"><b>Home</b><p class="small">Connected, 24 models</p></div><i class="chev"></i></div>
+            <div class="li sel" style="border-radius:0 0 12px 12px"><i class="lamp g"></i><div class="m"><b>Studio</b><p class="small">Connected, 9 models</p></div><i class="chev"></i></div>
+          </div>
+          <div>
+            <div class="li"><span class="m">Chat model</span><span class="v">auto</span><i class="chev"></i></div>
+            <div class="li"><span class="m">Image model</span><span class="v">local-draw<span>Studio</span></span><i class="chev"></i></div>
+            <div class="li"><span class="m">Speech to text</span><span class="v">transcribe</span><i class="chev"></i></div>
+            <div class="li"><span class="m">Text to speech</span><span class="v">tts</span><i class="chev"></i></div>
+          </div>
+          <span class="link">Add another server</span>
+        </div>
+      </div>
+      <div class="pane">
+        <div class="bar"><h2 class="display">Studio</h2><i class="lamp g"></i><b>Connected, 9 models</b></div>
+        <div class="body" style="max-width:600px">
+          <span class="st">Name</span><div class="field">Studio</div>
+          <span class="st">Address</span><div class="field mono">http://studio.example.net:8080</div>
+          <span class="st">Key, if it needs one</span><div class="field small">Key saved. Paste a new one to replace it.</div>
+          <div><button class="btn">Save and check</button></div>
+          <div class="card"><span class="st">What it offers</span><p class="small" style="margin-top:6px">Lists: chat, images, decisions.<br>Does not list: speech to text, text to speech.</p></div>
+          <div class="card"><span class="st">Used for</span><p class="small" style="margin-top:6px">Images, Decisions</p></div>
+          <span class="link">Remove this server</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>if(location.hash==="#light")document.documentElement.dataset.theme="light"</script>
+</body>
+</html>

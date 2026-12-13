@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop and Tendril</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8b8b7f}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+p{margin:0}
+</style>
+</helmet>
+<div style="width:1280px;height:1260px;background:#141412;color:#f6f3ea;padding:64px;display:flex;flex-direction:column;gap:44px">
+
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px solid #f6f3ea;padding-bottom:28px">
+    <div style="display:flex;flex-direction:column;gap:14px"><span class="st">Desktop · paired over Tendril</span><h1 class="dp" style="font-size:120px">Two devices,<br>one assistant</h1></div>
+    <p style="max-width:430px;font-size:16px;line-height:1.5;color:#b9b7a9">The phone is where you are. The computer is where the long work and the files are. Tendril joins them without a cloud copy of either.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <span class="st">The link</span>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 190px minmax(0,1fr) 190px minmax(0,1fr);align-items:center">
+      <div style="border:2px solid #f6f3ea;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:6px;background:#1c1c19">
+        <span class="st" style="color:#f6f3ea">Phone</span><b style="font-size:20px">Holds your key</b><span style="font-size:14px;line-height:1.4;color:#b9b7a9">Approves anything irreversible. Backs up to Google Drive. Reaches your calendar, messages and apps.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:100%;height:0;border-top:4px solid #3dbe7f"></div><span class="mo" style="font-size:11px;font-weight:600;color:#3dbe7f">SEALED</span></div>
+      <div style="border:2px dashed #8b8b7f;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:6px">
+        <span class="st">Relay</span><b style="font-size:20px">Passes packets</b><span style="font-size:14px;line-height:1.4;color:#b9b7a9">Stores nothing. Cannot read what it carries. It wakes a sleeping device with a tag only that device can recognise.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:100%;height:0;border-top:4px solid #3dbe7f"></div><span class="mo" style="font-size:11px;font-weight:600;color:#3dbe7f">SEALED</span></div>
+      <div style="border:2px solid #f6f3ea;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:6px;background:#1c1c19">
+        <span class="st" style="color:#f6f3ea">Computer</span><b style="font-size:20px">Does the long work</b><span style="font-size:14px;line-height:1.4;color:#b9b7a9">Runs code, holds files, keeps a wide workspace open. Asks the phone for anything risky.</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <span class="st">Pairing · about 15 seconds</span>
+      <div style="position:relative;padding-left:36px;display:flex;flex-direction:column;gap:20px">
+        <div style="position:absolute;left:9px;top:8px;bottom:8px;width:6px;border-left:2px solid #36362f;border-right:2px solid #36362f"></div>
+        <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:#3dbe7f"></i><b>Computer shows a code</b><span style="display:block;font-size:14px;color:#8b8b7f;margin-top:2px">One use, 60 seconds.</span></div>
+        <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:#3dbe7f"></i><b>Phone scans it</b><span style="display:block;font-size:14px;color:#8b8b7f;margin-top:2px">Both devices make a key pair. The private halves never leave them.</span></div>
+        <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:#f5b21b"></i><b>Both show four words</b><span style="display:block;font-size:14px;color:#8b8b7f;margin-top:2px">You compare them. A mismatch means someone is in the middle, so you cancel.</span></div>
+        <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:#3dbe7f"></i><b>Choose what is shared</b><span style="display:block;font-size:14px;color:#8b8b7f;margin-top:2px">Approvals, sync scope, calendar use. Each is a switch on the phone.</span></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <span class="st">What moves between devices</span>
+      <div style="border:2px solid #36362f;border-radius:14px;overflow:hidden">
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;background:#272723"><span class="st">Item</span><span class="st">Rule</span><span class="st">Sync</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Chats</b><span style="color:#b9b7a9">Both ways, last write wins per message</span><span class="mo" style="font-size:12px;color:#3dbe7f">ON</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Memory</b><span style="color:#b9b7a9">Both ways. Edits and forgets reach both</span><span class="mo" style="font-size:12px;color:#3dbe7f">ON</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Automations</b><span style="color:#b9b7a9">Each run names the device it runs on</span><span class="mo" style="font-size:12px;color:#3dbe7f">ON</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Files</b><span style="color:#b9b7a9">Stay where made. Send one when you need it</span><span class="mo" style="font-size:12px;color:#8b8b7f">OFF</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Approvals</b><span style="color:#b9b7a9">Computer asks. Phone answers</span><span class="mo" style="font-size:12px;color:#f5b21b">PHONE</span></div>
+        <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-top:1px solid #36362f;font-size:14px;align-items:center"><b>Drive backup</b><span style="color:#b9b7a9">Phone only. New computers pair, not restore</span><span class="mo" style="font-size:12px;color:#8b8b7f">PHONE</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;border-top:2px solid #36362f;padding-top:28px">
+    <div style="display:flex;flex-direction:column;gap:6px"><span class="st">Window sizes</span><p style="font-size:14px;line-height:1.5;color:#b9b7a9"><b style="color:#f6f3ea">Wide, 1280 and up:</b> sidebar, thread and side panel. <b style="color:#f6f3ea">Medium:</b> the side panel opens over the thread. <b style="color:#f6f3ea">Narrow, under 900:</b> one pane and the phone's bottom bar.</p></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><span class="st">Keyboard first</span><p style="font-size:14px;line-height:1.5;color:#b9b7a9">Ctrl K opens the palette. Every action has a key. Enter sends, Shift Enter adds a line. Focus is always visible.</p></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><span class="st">When a device is off</span><p style="font-size:14px;line-height:1.5;color:#b9b7a9">Sync waits. Risky actions wait and show "Waiting for your phone". Safe work carries on. Nothing is dropped or sent early.</p></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1260}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

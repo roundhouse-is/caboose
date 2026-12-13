@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command palette</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible{outline:3px solid #f5b21b;outline-offset:-3px}
+p{margin:0}
+kbd{font:600 11px 'JetBrains Mono',monospace;border:2px solid var(--line);border-radius:4px;padding:2px 6px;color:var(--text2)}
+</style>
+</helmet>
+<div style="{{vars}};width:1440px;height:900px;background:var(--bg);color:var(--text);position:relative;overflow:hidden">
+
+  <!-- dimmed workspace behind -->
+  <div aria-hidden="true" style="position:absolute;inset:0;display:grid;grid-template-columns:264px minmax(0,1fr) 352px;opacity:.35">
+    <div style="border-right:2px solid var(--text);padding:24px 20px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;gap:12px;align-items:center"><span style="width:30px;height:36px;background:#e23a22;border-radius:999px 999px 6px 6px"></span><b class="dp" style="font-size:26px">Caboose</b></div><div style="height:44px;border-radius:999px;background:#e23a22"></div><div style="height:12px;background:var(--line);border-radius:2px;width:70%"></div><div style="height:12px;background:var(--line);border-radius:2px;width:55%"></div><div style="height:12px;background:var(--line);border-radius:2px;width:62%"></div></div>
+    <div style="padding:28px 32px"><h1 class="dp" style="font-size:34px">Night train</h1><div style="margin-top:32px;height:90px;border-radius:14px;background:var(--surface);max-width:720px;margin-left:auto;margin-right:auto"></div><div style="margin-top:20px;height:200px;border-radius:14px;background:var(--surface);max-width:720px;margin-left:auto;margin-right:auto"></div></div>
+    <div style="border-left:2px solid var(--text)"></div>
+  </div>
+  <div aria-hidden="true" style="position:absolute;inset:0;background:rgba(12,12,10,.6)"></div>
+
+  <div role="dialog" aria-label="Command palette" style="position:absolute;left:50%;top:140px;width:680px;margin-left:-340px;background:var(--surface);border:2px solid var(--text);border-radius:14px;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:12px;padding:6px 18px;border-bottom:2px solid var(--text)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg>
+      <input id="q" aria-label="Search commands" value="{{q}}" onInput="{{onQ}}" placeholder="Type a command, a chat, or a tool" style="flex:1;min-height:56px;background:none;border:0;outline:0;font-size:18px;color:var(--text)">
+      <kbd>Esc</kbd>
+    </div>
+    <div style="max-height:520px;overflow:auto;padding:8px 0">
+      <sc-for list="{{items}}" as="it" hint-placeholder-count="8">
+        <button style="width:100%;min-height:48px;padding:0 18px;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;background:{{it.bg}};box-shadow:{{it.sh}}">
+          <i class="lamp" style="background:{{it.lamp}}"></i>
+          <span style="min-width:0"><b style="font-size:15px">{{it.label}}</b><span style="color:var(--text3);font-size:13px"> · {{it.group}}</span></span>
+          <kbd>{{it.key}}</kbd>
+        </button>
+      </sc-for>
+      <sc-if value="{{none}}" hint-placeholder-val="{{ false }}"><p style="padding:24px 18px;color:var(--text2);font-size:15px">Nothing matches. Press Enter to ask Caboose instead.</p></sc-if>
+    </div>
+    <div style="display:flex;gap:20px;padding:10px 18px;border-top:2px solid var(--line);font-size:12px;color:var(--text3)"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> run</span><span style="flex:1"></span><span class="mo">Ctrl K</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { q: '' }; }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60' }
+    };
+    const th = T[this.props.theme] || T.dark;
+    const all = [
+      { label: 'New chat', group: 'Chat', key: 'Ctrl N', lamp: '#e23a22' },
+      { label: 'Start Live voice', group: 'Chat', key: 'Ctrl L', lamp: '#e23a22' },
+      { label: 'Search chats and memory', group: 'Library', key: 'Ctrl F', lamp: '#8b8b7f' },
+      { label: 'Ask my phone to approve', group: 'Devices', key: 'Ctrl .', lamp: '#f5b21b' },
+      { label: 'Open timetable', group: 'Timetable', key: 'Ctrl 3', lamp: '#8b8b7f' },
+      { label: 'Describe a new run', group: 'Timetable', key: 'Ctrl Shift N', lamp: '#8b8b7f' },
+      { label: 'Toggle web.search', group: 'Tools', key: '', lamp: '#3dbe7f' },
+      { label: 'Pair another device', group: 'Devices', key: '', lamp: '#8b8b7f' },
+      { label: 'Switch theme', group: 'Settings', key: 'Ctrl Shift T', lamp: '#8b8b7f' }
+    ];
+    const q = this.state.q.trim().toLowerCase();
+    const list = all.filter((c) => !q || (c.label + ' ' + c.group).toLowerCase().includes(q));
+    const items = list.map((c, i) => ({ ...c, bg: i === 0 ? 'rgba(226,58,34,.14)' : 'transparent', sh: i === 0 ? 'inset 4px 0 0 #e23a22' : 'none' }));
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      q: this.state.q, items, none: items.length === 0,
+      onQ: (e) => this.setState({ q: e.target.value })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caboose adaptive mock</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--coal-950);color:var(--paper-50);font:16px/1.45 var(--font-body);padding:24px}
+h1{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;margin:0 0 4px}
+h2{font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--coal-300);margin:32px 0 12px}
+p.n{color:var(--coal-300);font-size:14px;margin:0 0 8px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.scroll{overflow-x:auto;padding-bottom:8px}
+.st{font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
+.mo{font-family:var(--font-mono);font-size:var(--t-mono)}
+.dp{font-family:var(--font-display);font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.lamp{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.frame{background:var(--bg);color:var(--text);border:2px solid var(--line);overflow:hidden;position:relative}
+.phone{width:360px;height:720px;border-radius:28px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:var(--rule) solid var(--text)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--accent);border-radius:var(--r-pill);padding:4px 10px;font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-text)}
+.btn{min-width:var(--tap);height:var(--tap);border:2px solid var(--line);border-radius:var(--r-pill);display:inline-flex;align-items:center;justify-content:center;padding:0 14px;font-weight:700;font-size:14px}
+.btn.red{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ctl{display:flex;gap:8px;justify-content:center;padding:12px;border-top:var(--rule) solid var(--text)}
+.prev{position:absolute;right:16px;top:70px;width:96px;height:128px;border:2px solid var(--accent);border-radius:var(--r-card);background:repeating-linear-gradient(135deg,var(--surface-2) 0 8px,var(--surface) 8px 16px);display:flex;align-items:flex-end;justify-content:center;font-size:11px;color:var(--text-2);padding:4px}
+.ring{width:150px;height:150px;border-radius:50%;border:6px solid var(--accent);margin:60px auto 20px}
+.cap{padding:0 16px;font-size:26px}
+.stop{margin:12px 16px;border-left:var(--rule) solid var(--line);padding-left:12px;display:flex;gap:8px;align-items:center;font-size:var(--t-small)}
+/* widget */
+.widget{width:320px;height:128px;border-radius:var(--r-card);background:var(--surface);color:var(--text);border:2px solid var(--line);border-top:var(--rule) solid var(--text);padding:12px;display:flex;flex-direction:column;justify-content:space-between}
+.field{flex:1;height:var(--tap);border:2px solid var(--line);border-radius:var(--r-pill);display:flex;align-items:center;padding:0 16px;color:var(--text-2);background:var(--bg)}
+.arch{width:var(--tap);height:var(--tap);background:var(--accent);color:var(--on-accent);border-radius:var(--r-arch);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px}
+.wbot{display:flex;gap:8px}
+.wrap{padding:16px;border-radius:var(--r-card)}
+/* chat wide */
+.wide{display:grid;height:520px}
+.rail{border-right:var(--rule) solid var(--text);display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.rail .on{color:var(--accent-text)}
+.side{border-right:var(--rule) solid var(--text);padding:16px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.side .it{padding:10px 8px;border-bottom:1px solid var(--line)}
+.side .it.on{background:var(--surface-2);font-weight:700}
+.thread{display:flex;flex-direction:column;min-width:0}
+.msgs{flex:1;padding:16px 24px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-radius:var(--r-card);padding:10px 14px;max-width:70%}
+.ai{max-width:80%}
+.track{border-left:var(--rule) solid var(--line);padding-left:12px;font-size:var(--t-small);display:grid;gap:4px;margin-bottom:8px}
+.comp{border-top:var(--rule) solid var(--text);padding:12px 24px;display:flex;gap:8px}
+.comp .field{background:var(--surface)}
+.panel{border-left:var(--rule) solid var(--text);background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:10px;font-size:var(--t-small)}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--line);padding-bottom:8px;font-weight:700}
+.tabs .on{color:var(--accent-text);border-bottom:2px solid var(--accent)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);padding:10px;background:var(--bg)}
+.hdr{padding:12px 24px;display:flex;align-items:center;gap:8px;border-bottom:var(--rule) solid var(--text)}
+</style>
+</head>
+<body>
+<h1>Adaptive mock</h1>
+<p class="n">Static, no network. Fonts fall back to system faces. Spec: docs/design/live-vision-widget-adaptive.md</p>
+
+<h2>1. Live, camera on (compact, dark)</h2>
+<div class="row">
+ <div class="frame phone" data-theme="dark">
+  <div class="top">
+   <span class="lamp r"></span><span class="st" style="color:var(--text)">On air</span><span class="mo">02:14</span>
+   <span style="flex:1"></span>
+   <span class="pill"><span class="lamp r"></span>Camera on</span>
+  </div>
+  <div class="prev">Camera preview</div>
+  <button class="btn" style="position:absolute;right:16px;top:204px;min-width:96px;height:36px;font-size:12px" aria-label="Flip camera">Flip</button>
+  <div class="ring" role="img" aria-label="Turntable"></div>
+  <p class="cap dp">Looks like the second<br>shelf is empty.</p>
+  <div style="flex:1"></div>
+  <div class="stop"><span class="lamp g"></span>Looked at 1 frame</div>
+  <div class="stop" style="border-color:var(--lamp-amber)"><span class="lamp a"></span>Frame ready. Sent with your next words.</div>
+  <div class="ctl">
+   <button class="btn">Mute</button><button class="btn">Camera</button><button class="btn">Look</button><button class="btn red">End</button>
+  </div>
+ </div>
+ <div style="max-width:420px">
+  <p class="n">States shown: previewing, frame ready, one frame already sent. The indicator pill stays in the top rule. The preview never covers captions or End.</p>
+  <div class="frame" data-theme="dark" style="padding:16px;border-radius:var(--r-card)">
+   <div class="dp" style="font-size:22px;margin-bottom:8px">Show Caboose what you see</div>
+   <p style="font-size:14px;color:var(--text-2);margin:0 0 12px">The camera shows a preview on this phone. A frame is sent to your gateway only when you tap Look, or with each turn if you turn that on. Frames are not sent in the background. You can turn the camera off at any time.</p>
+   <div style="display:flex;gap:8px"><button class="btn red">Turn on camera</button><button class="btn">Not now</button></div>
+  </div>
+ </div>
+</div>
+
+<h2>2. Widget 4x2, dark and light</h2>
+<div class="row">
+ <div class="wrap" data-theme="dark" style="background:var(--coal-950);border:1px solid var(--coal-700)">
+  <div class="widget">
+   <div><div style="display:flex;justify-content:space-between"><span class="st">Next run</span><span class="mo">Fri 07:30</span></div>
+   <div style="font-weight:800;font-size:20px;line-height:1.2">Morning briefing</div>
+   <div style="font-size:14px;color:var(--text-2)">in 14 h</div></div>
+   <div class="wbot"><div class="field">Ask Caboose</div><button class="arch" aria-label="Talk to Caboose">MIC</button></div>
+  </div>
+ </div>
+ <div class="wrap" data-theme="light" style="background:var(--paper-200)">
+  <div class="widget">
+   <div><div style="display:flex;justify-content:space-between"><span class="st">Next run</span><span class="mo">Fri 07:30</span></div>
+   <div style="font-weight:800;font-size:20px;line-height:1.2">Morning briefing</div>
+   <div style="font-size:14px;color:var(--text-2)">in 14 h</div></div>
+   <div class="wbot"><div class="field">Ask Caboose</div><button class="arch" aria-label="Talk to Caboose">MIC</button></div>
+  </div>
+ </div>
+ <div class="wrap" data-theme="dark" style="background:var(--coal-950);border:1px solid var(--coal-700)">
+  <div class="widget">
+   <div><span class="st">Next run</span>
+   <div style="font-weight:800;font-size:20px;margin-top:6px">No runs scheduled</div>
+   <button style="color:var(--accent-text);font-weight:700;text-decoration:underline;min-height:var(--tap)">Add one</button></div>
+   <div class="wbot" style="margin-top:-30px"><div class="field">Ask Caboose</div><button class="arch">MIC</button></div>
+  </div>
+ </div>
+ <div class="wrap" data-theme="light" style="background:var(--paper-200)">
+  <div class="widget">
+   <div><div style="display:flex;gap:6px;align-items:center"><span class="lamp r"></span><span class="st" style="color:var(--caboose-600)">Fault</span></div>
+   <div style="font-weight:800;font-size:20px;line-height:1.2;margin-top:4px">Morning briefing</div>
+   <div style="font-size:14px;color:var(--text-2)">Open to retry</div></div>
+   <div class="wbot"><div class="field">Ask Caboose</div><button class="arch">MIC</button></div>
+  </div>
+ </div>
+</div>
+<p class="n" style="margin-top:8px">Next run, empty, fault. Signed out shows one Open Caboose button. With no Live model the field takes the full width.</p>
+
+<h2>3. Chat at medium width (840 dp, rail, thread, panel 320)</h2>
+<div class="scroll">
+<div class="frame wide" data-theme="dark" style="width:840px;grid-template-columns:80px minmax(0,1fr) 320px">
+ <nav class="rail" aria-label="Destinations"><span class="on">Chat</span><span>Library</span><span class="arch" style="font-size:10px">Live</span><span>Times</span><span>Tools</span></nav>
+ <section class="thread" aria-label="Thread">
+  <div class="hdr"><span class="dp" style="font-size:22px">Trip to Leeds</span><span style="flex:1"></span><span class="mo">auto</span><button class="btn" style="height:36px">Panel</button></div>
+  <div class="msgs">
+   <div class="me">Find the 08:10 to Leeds and add it to my calendar.</div>
+   <div class="ai"><div class="track"><span><span class="lamp g"></span> search_trains</span><span><span class="lamp a"></span> calendar.add</span></div>
+   The 08:10 arrives at 10:02. I need your approval to add it.</div>
+  </div>
+  <div class="comp"><div class="field">Message</div><button class="btn red">Send</button></div>
+ </section>
+ <aside class="panel" aria-label="Details">
+  <div class="tabs"><span class="on">Steps</span><span>Memory</span><span>Files</span></div>
+  <div class="card"><div class="mo">search_trains</div><div style="color:var(--text-2)">1.2 s, 4 results</div></div>
+  <div class="card" style="border-color:var(--lamp-amber)"><div class="mo">calendar.add</div><div style="color:var(--text-2)">Waiting for approval in the thread</div></div>
+ </aside>
+</div>
+</div>
+
+<h2>4. Chat at expanded width (1280 dp, sidebar 264, thread, panel 352)</h2>
+<div class="scroll">
+<div class="frame wide" data-theme="light" style="width:1280px;grid-template-columns:264px minmax(0,1fr) 352px">
+ <aside class="side" aria-label="Conversations">
+  <div class="dp" style="font-size:24px;margin-bottom:8px">Caboose</div>
+  <button class="btn red" style="margin-bottom:8px">New chat</button>
+  <div class="it on">Trip to Leeds</div><div class="it">Weekly shop</div><div class="it">Boiler service</div><div class="it">Reading list</div>
+  <div style="flex:1"></div><span class="st">Library . Live . Timetable . Tools</span><span class="mo" style="color:var(--text-3)"><kbd>Ctrl</kbd>+<kbd>K</kbd> palette</span>
+ </aside>
+ <section class="thread" aria-label="Thread">
+  <div class="hdr"><span class="dp" style="font-size:22px">Trip to Leeds</span><span style="flex:1"></span><span class="mo">auto</span></div>
+  <div class="msgs" style="max-width:720px;margin:0 auto;width:100%">
+   <div class="me">Find the 08:10 to Leeds and add it to my calendar.</div>
+   <div class="ai"><div class="track"><span><span class="lamp g"></span> search_trains</span><span><span class="lamp a"></span> calendar.add</span></div>
+   The 08:10 arrives at 10:02. I need your approval to add it.</div>
+  </div>
+  <div class="comp" style="max-width:768px;margin:0 auto;width:100%"><div class="field">Message</div><button class="btn red">Send</button></div>
+ </section>
+ <aside class="panel" aria-label="Details">
+  <div class="tabs"><span class="on">Steps</span><span>Memory</span><span>Files</span></div>
+  <div class="card"><div class="mo">search_trains</div><div style="color:var(--text-2)">1.2 s, 4 results</div></div>
+  <div class="card" style="border-color:var(--lamp-amber)"><div class="mo">calendar.add</div><div style="color:var(--text-2)">Waiting for approval in the thread</div></div>
+  <span class="st" style="margin-top:8px">Memory used</span>
+  <div class="card">Prefers aisle seats</div>
+ </aside>
+</div>
+</div>
+</body>
+</html>

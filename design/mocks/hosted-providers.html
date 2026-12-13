@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: hosted and home servers (mock)</title>
+<style>
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff5a42;
+  --caboose-600: #c42d17;
+  --lamp-amber:  #f5b21b;
+  --lamp-green:  #3dbe7f;
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-display: 44px;
+  --t-title:   28px;
+  --t-head:    20px;
+  --t-body:    16px;
+  --t-small:   14px;
+  --t-label:   11px;
+  --t-mono:    13px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-rail: 2px;
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px;
+  --rule: 2px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms;
+  --tap: 48px;
+}
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;color:var(--text);font:800 15px var(--font-body);margin-bottom:24px;cursor:pointer}
+.toggle:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:32px 24px;justify-items:center;align-items:start}
+section{width:100%;max-width:360px}
+.cap{margin-bottom:8px;min-height:72px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:700px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:18px 16px 10px;border-bottom:2px solid var(--text)}
+.bar h2{flex:1;font-size:26px}
+.body{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.st{font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px}
+.card.red{border-color:var(--accent)}.card.amber{border-color:var(--lamp-amber)}.card.green{border-color:var(--lamp-green)}
+.card.flush{padding:0 14px}
+.lamp{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;background:var(--text-3)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+.row{display:flex;align-items:center;gap:10px}
+.small{font-size:14px;color:var(--text-2)}
+.mono{font-family:var(--font-mono);font-size:13px;overflow-wrap:anywhere}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px/1.2 var(--font-body);background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.link{min-height:48px;display:flex;align-items:center;font-weight:800;color:var(--accent-text)}
+.li{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .m{flex:1;min-width:0}
+.li .v{text-align:right;font-family:var(--font-mono);font-size:13px;font-weight:700;max-width:55%;overflow-wrap:anywhere}
+.li .v span{display:block;font-family:var(--font-body);font-size:13px;font-weight:400;color:var(--text-2)}
+.chev{width:8px;height:8px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
+.field{border:2px solid var(--text-3);border-radius:var(--r-card);min-height:52px;padding:8px 14px;display:flex;align-items:center;background:var(--surface)}
+.chk{width:22px;height:22px;border:2px solid var(--text);border-radius:5px;flex:none;display:grid;place-items:center}
+.chk.on{background:var(--text)}
+.chk.on::after{content:"";width:10px;height:5px;border:solid var(--bg);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.rad{width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.sp{flex:1}
+.act{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.pill{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--text);border-radius:var(--r-pill);padding:4px 12px;min-height:36px;font:700 13px var(--font-mono)}
+.me{align-self:flex-end;max-width:85%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.scrim{flex:1;background:var(--coal-950);padding-top:72px;display:flex;flex-direction:column}
+.sheet{flex:1;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px;display:flex;flex-direction:column;gap:10px}
+.sheet h3{font-size:28px}
+.grp{display:flex;align-items:center;gap:8px;padding-top:8px}
+.choice{display:flex;gap:12px;align-items:flex-start;min-height:72px}
+.choice .m{flex:1;min-width:0}
+.choice b{font-size:18px;line-height:1.25;display:block}
+.choice.rec{border-color:var(--accent)}
+.tag{display:inline-block;font:800 12px/1 var(--font-body);background:var(--inverse-bg);color:var(--inverse-text);border-radius:var(--r-pill);padding:6px 10px;margin-bottom:8px}
+.hero{font-size:34px;line-height:1.05}
+.num{width:28px;height:28px;border-radius:50%;border:2px solid var(--text);display:grid;place-items:center;font:800 14px var(--font-body);flex:none}
+.step{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step .m{flex:1;min-width:0}
+.ok{width:20px;height:12px;border:solid var(--lamp-green);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(3px,-2px);flex:none}
+.no{width:16px;height:3px;background:var(--text-3);flex:none;margin:0 2px}
+.can{display:flex;align-items:center;gap:12px;min-height:40px}
+.comp{border:2px solid var(--line);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:0 18px;color:var(--text-2)}
+.comp.dim{opacity:.7}
+.ans{max-width:95%}
+h3.display{font-size:26px;line-height:1.1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Powering Caboose</h1>
+  <p class="intro">Static, no network, no real data. Spec: docs/design/hosted-providers.md. Models, addresses and amounts are samples. Screens marked "not built" are plans.</p>
+  <button class="toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Switch light and dark</button>
+  <div class="grid">
+
+  <section id="s1">
+    <div class="cap"><b>1. First run, one question</b>Four full choices in the owner's order, one of them recommended. ChatGPT gets the next row, or a place in the last one.</div>
+    <div class="phone"><div class="body">
+
+      <h2 class="display hero">How do you want to power Caboose?</h2>
+      <p class="small">The models that answer you run somewhere else. You can add more ways later.</p>
+      <div class="card choice rec"><div class="m"><span class=tag>Recommended</span><b>Roundhouse</b><p class="small">Your own computers, joined into one private AI service that you run yourself.</p></div><i class="chev" style="margin-top:8px"></i></div>
+      <div class="card choice"><div class="m"><b>My own computer</b><p class="small">With Lemonade, Ollama, LM Studio or another program.</p></div><i class="chev" style="margin-top:8px"></i></div>
+      <div class="card choice"><div class="m"><b>Sign in with OpenRouter</b><p class="small">Many models with one account. You pay for what you use, up to a limit you set.</p></div><i class="chev" style="margin-top:8px"></i></div>
+      <div class="card choice"><div class="m"><b>Use another AI plan</b><p class="small">Mammouth, Mistral, Gemini and others.</p></div><i class="chev" style="margin-top:8px"></i></div>
+      <div class="btns"><span class="link" style="justify-content:center;color:var(--text-2)">See an example</span><span class="link" style="justify-content:center;color:var(--text-2)">Type an address</span></div>
+    </div></div>
+  </section>
+
+  <section id="s1b">
+    <div class="cap"><b>1b. An example</b>Fixed words, drawn with the parts of the real chat. Nothing is sent, done or saved. Marked three times.</div>
+    <div class="phone"><div class="body">
+
+      <h2 class="display hero">An example</h2>
+      <div class="card amber"><p class="small">This is an example. The words are fixed, no model wrote them, and nothing happens on your phone.</p></div>
+      <div class="me" style="background:var(--inverse-bg);color:var(--inverse-text)">When is my dentist appointment? And set a timer for 20 minutes.</div>
+      <span class="st" style="color:var(--accent-text)">Example answer</span>
+      <div class="track"><div class="stop done"><b>Read the calendar</b><p class="small">Dentist, Thursday 15:00 to 15:30</p></div><div class="stop active"><b>Start a timer</b><p class="small">needs approval</p></div></div>
+      <div class="card amber"><span class="st">Phone action, needs your OK</span><p style="margin:8px 0"><b>Start a 20 minute timer</b></p><div class="btns"><span class="btn">Not now</span><span class="btn p">Allow once</span></div></div>
+      <div class="sp"></div>
+      <button class="btn p">Connect Caboose</button>
+    </div></div>
+  </section>
+
+  <section id="s1c">
+    <div class="cap"><b>1c. Roundhouse</b>What exists today: an address and a key, each with Paste. A connect link or a QR code would replace both, and needs work in Roundhouse first.</div>
+    <div class="phone"><div class="body">
+
+      <h2 class="display hero">Connect Roundhouse</h2>
+      <p class="small">Roundhouse joins the computers you already have into one private AI service. You run it yourself.</p>
+      <span class="st">Address</span>
+      <div class="row"><div class="field mono" style="flex:1">192.168.1.20:7700</div><span class="link">Paste</span></div>
+      <span class="st">Key</span>
+      <div class="row"><div class="field mono" style="flex:1">rh-sample</div><span class="link">Paste</span></div>
+      <p class="small">Everyone who uses a Roundhouse has their own key. It is locked on this phone and left out of backups.</p>
+      <div class="sp"></div>
+      <button class="btn p">Connect</button>
+    </div></div>
+  </section>
+
+  <section id="s2">
+    <div class="cap"><b>2. Before signing in</b>Who gets your messages, what it costs and where it stops, before anything is sent.</div>
+    <div class="phone"><div class="bar"><h2 class="display">OpenRouter</h2></div><div class="body">
+
+      <p>OpenRouter passes your messages to many AI models. You need one account, and it takes about a minute.</p>
+      <div class="card"><span class="st">What it costs</span><p style="margin-top:6px">You pay OpenRouter for what you use. Caboose takes nothing. One message can take several requests. Caboose shows what an answer cost when OpenRouter says so.</p></div>
+      <span class="st">Stop Caboose at</span>
+      <div class="btns"><span class="btn">$5</span><span class="btn" style="background:var(--inverse-bg);color:var(--inverse-text)">$10</span><span class="btn">$25</span></div>
+      <p class="small">This fills in the limit on OpenRouter's page. You can change it there, also later.</p>
+      <div class="card"><span class="st">What leaves this phone</span><p style="margin-top:6px">Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model. Your saved chats, your memory and the key stay on this phone.</p></div>
+      <div class="sp"></div>
+      <button class="btn p">Agree and go to OpenRouter</button>
+      <p class="small" style="text-align:center">You sign in on their page. Caboose never sees your password.</p>
+    </div></div>
+  </section>
+
+  <section id="s3">
+    <div class="cap"><b>3. Back in Caboose</b>The result is what the service listed. One tap to the first message.</div>
+    <div class="phone"><div class="body">
+
+      <div class="row"><i class="lamp g"></i><span class="st">Signed in</span></div>
+      <h2 class="display hero">Ready to go</h2>
+      <p class="small">Caboose uses your OpenRouter account and stops at $10.</p>
+      <div class="card"><div class="can"><i class="ok"></i><span>Chat and tools</span></div><div class="can"><i class="ok"></i><span>Read photos</span></div><div class="can"><i class="ok"></i><span>Make pictures</span></div><div class="can"><i class="ok"></i><span>Voice, both ways</span></div></div>
+      <div class="card flush"><div class="li"><div class="m">Model<p class="small">OpenRouter picks one for each message</p></div><span class="v">Automatic</span><i class="chev"></i></div></div>
+      <div class="card amber"><b>No credit yet</b><p class="small" style="margin-top:4px">New accounts get a small free allowance. After that your account needs credit.</p></div>
+      <div class="sp"></div>
+      <button class="btn p">Send a first message</button>
+    </div></div>
+  </section>
+
+  <section id="s4">
+    <div class="cap"><b>4. ChatGPT plan, connected (not built)</b>Says what the plan does not cover. Wording and the usage link follow OpenAI's rules.</div>
+    <div class="phone"><div class="bar"><h2 class="display">ChatGPT</h2></div><div class="body">
+
+      <div class="card green"><div class="row"><i class="lamp g"></i><b>You're using your ChatGPT plan</b></div><p class="small" style="margin-top:6px">Caboose shares the same allowance as your other ChatGPT tools. You choose its weekly share in ChatGPT.</p></div>
+      <div class="card"><div class="can"><i class="ok"></i><span>Chat and tools</span></div><div class="can"><i class="ok"></i><span>Read photos</span></div><div class="can"><i class="no"></i><span style=color:var(--text-2)>Make pictures, not in this plan</span></div><div class="can"><i class="no"></i><span style=color:var(--text-2)>Voice, not in this plan</span></div></div>
+      <p class="small">Pictures and voice stay out of sight. Add a second service when you want them.</p>
+      <span class="link">Add pictures and voice</span>
+      <span class="link">Manage usage</span>
+      <div class="sp"></div>
+      <button class="btn p">Got it</button>
+    </div></div>
+  </section>
+
+  <section id="s5">
+    <div class="cap"><b>5. A plan, guided</b>Behind "Use another AI plan". Cost and data first, then three steps. The <code>play</code> build names Mammouth's page in words, because credit is sold there.</div>
+    <div class="phone"><div class="bar"><h2 class="display">Mammouth</h2></div><div class="body">
+
+      <div class="card"><span class="st">What it costs</span><p class="small" style="margin-top:6px">Your plan includes a small credit for other apps. It is apart from what you can use in the Mammouth app.</p><p class="small" style="margin-top:6px">Caboose can send several requests for one message, so the credit can run out. There is also a limit for every three hours. When you reach it, wait or raise it at Mammouth.</p></div>
+      <div class="card"><span class="st">What leaves the phone</span><p class="small" style="margin-top:6px">Your messages and photos go to Mammouth and to the company that runs the model.</p></div>
+      <div class="card flush">
+        <div class="step"><span class="num">1</span><div class="m"><b>Open the key page</b><p class="small" style="margin-bottom:8px">Sign in there and make a key.</p><span class="btn">Open Mammouth</span></div></div>
+        <div class="step"><span class="num">2</span><div class="m"><b>Copy the key</b><p class="small">It works like a password.</p></div></div>
+        <div class="step"><span class="num">3</span><div class="m"><b>Come back and paste</b><p class="small" style="margin-bottom:8px">Checked with the list of models, which costs nothing.</p><span class="btn p">Paste key</span></div></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section id="s6">
+    <div class="cap"><b>6. My own computer</b>A full choice, Lemonade first. Two steps, the same for every program. "Look for it" is not built. All three named here are closed to other devices at first.</div>
+    <div class="phone"><div class="bar"><h2 class="display">My computer</h2></div><div class="body">
+
+      <p class="small">The phone and the computer must be on the same Wi-Fi.</p>
+      <div class="row"><span class="num">1</span><b>Let the phone in</b></div>
+      <div class="card flush">
+        <div class="li"><div class="m"><b>Lemonade</b><p class="small">Run: lemonade config set host=0.0.0.0</p></div></div>
+        <div class="li"><div class="m"><b>Ollama</b><p class="small">Settings, turn on "Expose Ollama to the network"</p></div></div>
+        <div class="li"><div class="m"><b>LM Studio</b><p class="small">Developer, Server Settings, turn on "Serve on Local Network"</p></div></div>
+        <div class="li"><div class="m"><b>Another program</b></div><i class="chev"></i></div>
+      </div>
+      <div class="row"><span class="num">2</span><b>Type the computer's address</b></div>
+      <div class="field mono">192.168.1.20</div>
+      <p class="small">It is in the computer's Wi-Fi settings, as IP address. Caboose finds the rest.</p>
+      <button class="btn p">Connect</button>
+      <button class="btn">Look for it on this Wi-Fi</button>
+      <p class="small">Looks once, when you tap it. The phone may ask for permission.</p>
+    </div></div>
+  </section>
+
+  <section id="s7">
+    <div class="cap"><b>7. Recognised by its answer (not built)</b>Only a server with a known trap gets a note. Here: Ollama with little room for a chat.</div>
+    <div class="phone"><div class="bar"><h2 class="display">My computer</h2></div><div class="body">
+
+      <div class="card green"><div class="row"><i class="lamp g"></i><b>Found Ollama, 4 models</b></div></div>
+      <span class="st">Chat with</span>
+      <div class="card flush">
+        <div class="li"><i class="rad on"></i><div class="m"><b class="mono">qwen3.5:9b</b><p class="small">Uses tools, reads photos</p></div></div>
+        <div class="li"><i class="rad"></i><div class="m"><b class="mono">llama3.2:3b</b><p class="small">Uses tools</p></div></div>
+        <div class="li"><i class="rad"></i><div class="m"><b class="mono">gemma3:4b</b><p class="small">Reads photos, no tools</p></div></div>
+      </div>
+      <p class="small">1 model is not for chat and is left out.</p>
+      <div class="card amber"><b>Ollama may forget early messages</b><p class="small" style="margin:6px 0 2px">It is set to keep only a short chat in mind, and drops the oldest messages without saying so.</p><p class="small" style="margin-bottom:6px">In Ollama, open Settings and move "Context length" to 64k. It uses more of the computer's memory.</p><span class="link">Check again</span></div>
+      <div class="sp"></div>
+      <button class="btn p">Use this computer</button>
+    </div></div>
+  </section>
+
+  <section id="s8">
+    <div class="cap"><b>8. Out of credit</b>The message is kept. The Play and App Store builds say where to go in words, with no button to a page that can take money.</div>
+    <div class="phone"><div class="bar"><h2 class="display">Dinner plans</h2></div><div class="body">
+
+      <div class="me">Find a vegetarian place near the station for eight on Friday</div>
+      <div class="card amber"><div class="row"><i class="lamp a"></i><b>Caboose reached its limit</b></div><p class="small" style="margin:6px 0 10px">OpenRouter stops Caboose at $10. Your account may still have credit. Raise the limit for Caboose, then try again. Your message is kept.</p><div class="btns"><span class="btn p">Change limit</span><span class="btn">Try again</span></div></div>
+      <span class="st">Or, when the account is empty</span>
+      <div class="card amber"><div class="row"><i class="lamp a"></i><b>No credit left</b></div><p class="small" style="margin:6px 0 10px">You can add credit on the OpenRouter website. Your message is kept.</p><div class="btns"><span class="btn p">Try again</span><span class="btn">Use another server</span></div></div>
+      <div class="sp"></div>
+      <div class="comp">Message</div>
+    </div></div>
+  </section>
+
+  <section id="s9">
+    <div class="cap"><b>9. Signed out by the service</b>Only the server that needs it is named. Other jobs go on working.</div>
+    <div class="phone"><div class="bar"><h2 class="display">Dinner plans</h2></div><div class="body">
+
+      <div class="me">And book it for five people</div>
+      <div class="card red"><div class="row"><i class="lamp r"></i><b>Sign in to ChatGPT again</b></div><p class="small" style="margin:6px 0 10px">The sign-in ended. Your chats are safe, and this message goes out once you are back.</p><span class="btn p" style="width:100%">Continue with ChatGPT</span></div>
+      <span class="st">Or, when the plan is used up</span>
+      <div class="card amber"><div class="row"><i class="lamp a"></i><b>Your ChatGPT plan is used up for now</b></div><p class="small" style="margin:6px 0 10px">ChatGPT shows when it starts again. Caboose does not know the time.</p><div class="btns"><span class="btn p">Manage usage</span><span class="btn">Use another</span></div></div>
+      <div class="sp"></div>
+      <div class="comp">Message</div>
+      <p class="small" style="text-align:center">Using ChatGPT plan</p>
+    </div></div>
+  </section>
+
+  <section id="s10">
+    <div class="cap"><b>10. When Caboose got it wrong (not built)</b>Reached from the model row. Said in things people do. A choice by hand always wins.</div>
+    <div class="phone"><div class="bar"><h2 class="display">qwen3.5:9b</h2></div><div class="body">
+
+      <p class="small">On Ollama, your computer</p>
+      <span class="st">This model can</span>
+      <div class="card flush">
+        <div class="li"><div class="m"><b>Read photos</b><p class="small">Ollama says yes</p></div><span class="v">Yes</span><i class="chev"></i></div>
+        <div class="li"><div class="m"><b>Use tools</b><p class="small">Worked here today</p></div><span class="v">Yes</span><i class="chev"></i></div>
+        <div class="li"><div class="m"><b>Remember a long chat</b><p class="small">Ollama is set to keep little</p></div><span class="v">Short</span><i class="chev"></i></div>
+      </div>
+      <button class="btn">Try it now</button>
+      <p class="small">Sends one tiny test. It may start the model on your computer.</p>
+      <span class="st">In a chat, after a photo failed</span>
+      <div class="card amber"><b>This model could not read the photo</b><p class="small" style="margin:6px 0 10px">Caboose will not offer photos with it again.</p><div class="btns"><span class="btn p">Pick another</span><span class="btn">It can, try again</span></div></div>
+    </div></div>
+  </section>
+
+  <section id="s11">
+    <div class="cap"><b>11. Settings, two services</b>The same list as today. Each row says what it is and what it does.</div>
+    <div class="phone"><div class="bar"><h2 class="display">Settings</h2></div><div class="body">
+
+      <span class="st">Servers</span>
+      <div class="card flush">
+        <div class="li"><i class="lamp g"></i><div class="m"><b>ChatGPT plan</b><p class="small">Signed in. Chat and photos.</p></div><i class="chev"></i></div>
+        <div class="li"><i class="lamp g"></i><div class="m"><b>OpenRouter</b><p class="small">Signed in. Pictures and voice. $8.40 of $10 left.</p></div><i class="chev"></i></div>
+        <div class="li"><i class="lamp a"></i><div class="m"><b>Ollama</b><p class="small">My computer is not answering. No job needs it.</p></div><i class="chev"></i></div>
+      </div>
+      <div>
+        <div class="li"><span class="m">Chat model</span><span class="v">gpt-sample<span>ChatGPT plan</span></span><i class="chev"></i></div>
+        <div class="li"><span class="m">Image model</span><span class="v">image-sample<span>OpenRouter</span></span><i class="chev"></i></div>
+        <div class="li"><span class="m">Speech to text</span><span class="v">hear-sample<span>OpenRouter</span></span><i class="chev"></i></div>
+        <div class="li"><span class="m">Text to speech</span><span class="v">speak-sample<span>OpenRouter</span></span><i class="chev"></i></div>
+      </div>
+      <span class="link">Add another</span>
+    </div></div>
+  </section>
+
+  <section id="s12">
+    <div class="cap"><b>12. Use another AI plan</b>Named by the services. Mammouth first. The same rows are under Settings, Models, Add another server.</div>
+    <div class="phone"><div class="body">
+
+      <h2 class="display hero">Use another AI plan</h2>
+      <p class="small">Some plans you may already pay for include use in other apps.</p>
+      <div class="card flush"><div class="li"><div class="m"><b>Mammouth</b><p class="small">Every plan includes a small credit</p></div><i class="chev"></i></div><div class="li"><div class="m"><b>Mistral</b><p class="small">Pro and Team plans include some use</p></div><i class="chev"></i></div><div class="li"><div class="m"><b>Google Gemini</b><p class="small">Paid separately or with plan credit</p></div><i class="chev"></i></div><div class="li"><div class="m"><b>Ollama Cloud</b><p class="small">Paid plans include some use</p></div><i class="chev"></i></div></div>
+      <p class="small">Claude and Gemini app plans cannot be used here. Their owners do not allow it.</p>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+</body>
+</html>

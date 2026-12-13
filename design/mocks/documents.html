@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: documents (mock)</title>
+<style>
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff5a42;
+  --caboose-600: #c42d17;
+  --lamp-amber:  #f5b21b;
+  --lamp-green:  #3dbe7f;
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-display: 44px;
+  --t-title:   28px;
+  --t-head:    20px;
+  --t-body:    16px;
+  --t-small:   14px;
+  --t-label:   11px;
+  --t-mono:    13px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-rail: 2px;
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px;
+  --rule: 2px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms;
+  --tap: 48px;
+}
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@font-face{font-family:"Archivo";src:url("../../android/app/src/main/res/font/archivo.ttf");font-weight:100 900;font-stretch:62% 125%}
+@font-face{font-family:"JetBrains Mono";src:url("../../android/app/src/main/res/font/jbmono.ttf");font-weight:100 800}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,h4,p,ul,ol,figure,table{margin:0;padding:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;color:var(--text);font:800 15px var(--font-body);margin:0 8px 24px 0;cursor:pointer}
+.toggle:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:32px 24px;justify-items:center;align-items:start}
+section{width:100%;max-width:360px}
+section.wide{max-width:1280px;margin:32px auto 0}
+.cap{margin-bottom:8px;min-height:84px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone,.tablet{border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;position:relative}
+.phone{width:100%;height:760px;flex-direction:column}
+.tablet{height:800px;border-radius:22px}
+.bar{display:flex;align-items:center;padding:8px 4px 6px 4px;border-bottom:2px solid var(--text);min-height:60px;flex:none}
+.bar b{flex:1;font-size:17px;line-height:1.2;min-width:0;padding-left:4px}
+.bar b small{display:block;font:400 13px/1.3 var(--font-body);color:var(--text-2)}
+.ic{width:48px;height:48px;display:grid;place-items:center;flex:none;color:var(--text)}
+.ic svg,.dic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square}
+.body{flex:1;min-height:0;overflow:hidden;padding:16px;display:flex;flex-direction:column;gap:12px}
+.st{font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.me{align-self:flex-end;max-width:85%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.dc{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 12px 12px 14px;min-height:72px;width:100%}
+.dc .m{flex:1;min-width:0}
+.dc b{display:block;line-height:1.25}
+.dc.on{border-color:var(--text)}
+.dic{color:var(--text);flex:none;display:grid}
+.small{font-size:14px;color:var(--text-2)}
+.chev{width:8px;height:8px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
+.lamp{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;background:var(--text-3)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}
+.row{display:flex;align-items:center;gap:10px}
+.row .m{flex:1;min-width:0}
+.comp{border:2px solid var(--line);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:6px 6px 6px 18px;color:var(--text-2);background:var(--surface);flex:none}
+.comp .m{flex:1}
+.send{width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.foot{padding:10px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:none;background:var(--bg);border-top:1px solid var(--line)}
+.ta{font-weight:800;color:var(--accent-text);min-height:48px;display:inline-flex;align-items:center}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px/1.2 var(--font-body);color:var(--text);display:inline-flex;align-items:center;justify-content:center;flex:1}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.seg{display:flex;border:2px solid var(--text);border-radius:var(--r-pill);overflow:hidden}
+.seg span{flex:1;text-align:center;font-weight:800;font-size:14px;min-height:44px;display:grid;place-items:center;padding:4px}
+.seg .on{background:var(--inverse-bg);color:var(--inverse-text)}
+.li{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 0;border-bottom:1px solid var(--line)}
+.li .m{flex:1;min-width:0}.li b{display:block;line-height:1.3}
+.li:last-child{border-bottom:0}
+.rad{width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.scrim{flex:1;background:var(--coal-950);padding-top:150px;display:flex;flex-direction:column}
+.sheet{flex:1;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px;display:flex;flex-direction:column;gap:12px}
+/* the document */
+.doc{display:flex;flex-direction:column;gap:14px;line-height:1.55;overflow-wrap:break-word}
+.doc h1{font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+.doc h2{font-size:20px;line-height:1.25;font-weight:800;margin-top:8px}
+.doc code{font:13.5px var(--font-mono);background:var(--surface-2);border-radius:5px;padding:2px 5px}
+.doc a{color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
+.tw{overflow:hidden;border:1px solid var(--line);border-radius:10px;position:relative}
+.tw.cut::after{content:"";position:absolute;inset:0 0 0 auto;width:36px;background:linear-gradient(90deg,transparent,var(--bg))}
+.doc table,.sheetbl{border-collapse:collapse;font-size:14.5px;line-height:1.35;min-width:100%}
+.doc th,.sheetbl th{text-align:left;font-weight:800;background:var(--surface-2)}
+.doc th,.doc td,.sheetbl th,.sheetbl td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+.doc tr:last-child td{border-bottom:0}
+.n{text-align:right!important;font-variant-numeric:tabular-nums}
+figure svg{display:block;width:100%;border-radius:10px;border:1px solid var(--line)}
+figcaption{font-size:14px;color:var(--text-2);padding-top:6px}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px}
+.bx{width:22px;height:22px;border:2px solid var(--text);border-radius:5px;flex:none;display:grid;place-items:center}
+.bx.on{background:var(--text)}.bx.on::after{content:"";width:10px;height:5px;border:solid var(--bg);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.pic{border:2px dashed var(--text-3);border-radius:10px;padding:14px;display:flex;align-items:center;gap:12px}
+.pic .m{flex:1}
+.rail{width:80px;border-right:2px solid var(--text);display:flex;flex-direction:column;align-items:center;gap:26px;padding:24px 0;flex:none;font:800 10px var(--font-body);letter-spacing:.06em;color:var(--text-3)}
+.rail i{display:block;width:24px;height:24px;border:2px solid currentColor;border-radius:5px;margin:0 auto 5px}
+.rail .on{color:var(--text)}.rail .arch{color:var(--accent-text)}.rail .arch i{background:var(--accent);border-color:var(--accent);border-radius:99px 99px 3px 3px;height:30px}
+.pane{display:flex;flex-direction:column;min-width:0}
+.big{zoom:1}
+.big .phone{font-size:30px}
+.big .doc{font-size:30px;line-height:1.4}.big .doc h1{font-size:42px}.big .doc h2{font-size:34px}.big .bar b{font-size:28px;line-height:1.1}.big .bar b small{font-size:22px}.big .comp{font-size:28px;border-radius:30px}.big .doc table{font-size:26px}
+/* paper is always light */
+.paper a{color:inherit}.paper .chk{min-height:17px;gap:6px}.paper .bx{width:10px;height:10px;border:1px solid #141412;border-radius:2px}
+.papers{display:flex;gap:24px;flex-wrap:wrap;justify-content:center}
+.paper{width:420px;height:594px;background:#fff;color:#141412;padding:38px 38px 30px;position:relative;font-size:10.5px;line-height:1.5;display:flex;flex-direction:column;gap:9px;box-shadow:0 0 0 1px #c8c5b9}
+.paper h1{font-size:20px;line-height:1.15}.paper h2{font-size:13.5px;margin-top:4px}
+.paper table{border-collapse:collapse;width:100%;font-size:9.5px}.paper th{text-align:left;border-bottom:1.3px solid #141412;padding:4px 6px 4px 0}.paper td{border-bottom:.6px solid #c8c5b9;padding:4px 6px 4px 0}
+.paper .no{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:8.5px;color:#57574e}
+.paper figcaption{color:#57574e;font-size:9px}.paper figure svg{border-color:#c8c5b9}
+.paper .small{color:#57574e;font-size:9px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Something to keep</h1>
+  <p class="intro">Static, no network, no real data. Spec: docs/design/documents.md. Plants, prices and sources are samples. Nothing here is built.</p>
+  <button class="toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Switch light and dark</button>
+  <div class="grid">
+<section id="s1" class=""><div class="cap"><b>1. In the chat</b>One card: the name and one line. The answer says in a sentence or two what is in it and does not repeat it.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><b>Balcony plants</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="me">Which plants fit on my shady balcony? Write it up so that I can take it to the shop.</div><p>The page compares three plants and ends with a list of what to buy. The fern needs the most water.</p><div class="dc "><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Plants for a shady balcony</b><span class="small">Three plants compared, with a shopping list</span></div><i class="chev"></i></div></div><div class="foot" style="border-top:0"><div class="comp"><span class="m">Ask anything</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s2" class=""><div class="cap"><b>2. Opened</b>Full screen. The line at the bottom asks for a change. The name moves into the bar once you scroll.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Document</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="doc"><h1>Plants for a shady balcony</h1><p><b>In short:</b> a fern, a hosta and an ivy do well with two hours of sun. Together they cost about 27 € and need water twice a week.<a href="#">[1]</a></p><figure><svg viewBox="0 0 320 150" role="img" aria-label="Drawing of a balcony with three pots"><rect width="320" height="150" fill="#dedacb"/><rect y="104" width="320" height="46" fill="#b9b7a9"/><path d="M0 66h320M30 66v44M80 66v44M130 66v44M180 66v44M230 66v44M280 66v44" stroke="#57574e" stroke-width="3"/><g fill="#36362f"><path d="M52 98h44l-6 34H58zM138 98h44l-6 34h-32zM224 98h44l-6 34h-32z"/></g><g fill="none" stroke="#2c7a53" stroke-width="5"><path d="M74 98c0-30-20-34-26-40M74 98c0-30 18-36 26-42M74 98V48"/><path d="M160 98c-4-24-22-22-28-20M160 98c4-24 22-22 28-20M160 98V66"/><path d="M246 98c-10-40-26-46-30-60M246 98c6-40 22-46 30-58M246 98V30"/></g></svg><figcaption>The three pots, from low to tall</figcaption></figure><h2>Compared</h2><div class="tw cut"><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table></div><p>Mix the soil as <code>3:1</code> with bark.</p><h2>Water</h2><figure><svg viewBox="0 0 320 150" role="img" aria-label="Bar chart. Water each week in litres: fern 4, hosta 3, ivy 1.5"><rect width="320" height="150" fill="none"/><g stroke="currentColor" opacity=".25"><path d="M60 20v104M120 20v104M180 20v104M240 20v104M300 20v104"/></g><g fill="currentColor" font-size="12"><text x="8" y="42">Fern</text><text x="8" y="78">Hosta</text><text x="8" y="114">Ivy</text><text x="57" y="142">0</text><text x="117" y="142">1</text><text x="177" y="142">2</text><text x="237" y="142">3</text><text x="297" y="142">4</text></g><g fill="#e23a22"><rect x="60" y="26" width="240" height="22"/><rect x="60" y="62" width="180" height="22"/><rect x="60" y="98" width="90" height="22"/></g></svg><figcaption>Litres of water each week</figcaption></figure></div></div><div class="foot"><div class="comp"><span class="m">Ask for a change</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s3" class=""><div class="cap"><b>3. Changed</b>The new text is there at once. Undo is one tap. What the assistant said about it is in the chat.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Document<small>Version 2</small></b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="doc"><h1>Plants for a shady balcony</h1><p><b>In short:</b> fern, hosta and ivy. About 27 €, water twice a week.<a href="#">[1]</a></p><h2>Compared</h2><div class="tw cut"><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table></div><h2>To buy</h2><div><div class="chk"><i class="bx on"></i>Three pots with a hole</div><div class="chk"><i class="bx"></i>20 litres of soil</div><div class="chk"><i class="bx"></i>Bark</div></div><h2>Sources</h2><p>1. <a href="#">Ferns in pots</a>, example.org</p></div></div><div class="foot"><div class="row"><i class="lamp g"></i><span class="m small" style="color:var(--text)">Shorter now. The shopping list stayed.</span><span class="ta">Undo</span></div><div class="comp"><span class="m">Ask for a change</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s4" class=""><div class="cap"><b>4. Earlier versions</b>Under More. Tap one to read it. Going back adds a version, so nothing is lost.</div><div class="phone"><div class="scrim"><div class="sheet"><h3 class="display" style="font-size:28px">Versions</h3><div><div class="li"><i class="rad on"></i><div class="m"><b>Version 3</b><span class="small">Today, 14:32. Prices checked again</span></div></div><div class="li"><i class="rad"></i><div class="m"><b>Version 2</b><span class="small">Today, 14:20. Make it shorter</span></div><i class="chev"></i></div><div class="li"><i class="rad"></i><div class="m"><b>Version 1</b><span class="small">Today, 14:05. First text</span></div><i class="chev"></i></div></div><p class="small">The last 10 are kept.</p></div></div></div></section>
+<section id="s5" class=""><div class="cap"><b>5. Share or save</b>Pick what it should be, then what to do with it. PDF is picked. Save opens the file picker of Android.</div><div class="phone"><div class="scrim"><div class="sheet"><h3 class="display" style="font-size:28px">Share or save</h3><div><div class="li"><i class="rad on"></i><div class="m"><b>PDF</b><span class="small">To read, print or send</span></div></div><div class="li"><i class="rad"></i><div class="m"><b>Web page</b><span class="small">Opens in any browser</span></div></div><div class="li"><i class="rad"></i><div class="m"><b>Markdown</b><span class="small">Keeps headings and tables for other apps</span></div></div><div class="li"><i class="rad"></i><div class="m"><b>Plain text</b><span class="small">For a message or a mail</span></div></div></div><div class="row"><span class="btn p">Share</span><span class="btn">Save</span><span class="btn">Print</span></div><p class="small">Only this document. Nothing from the chat goes along.</p></div></div></div></section>
+<section id="s6" class=""><div class="cap"><b>6. A table</b>Opens as a table, with the first column in place. It saves as CSV or PDF.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Costs of the flat</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body" style="padding:0"><div class="tw cut" style="border-radius:0;border-width:0 0 1px"><table class="sheetbl"><tr><th>Month</th><th class="n">Rent</th><th class="n">Power</th><th class="n">Water</th><th class="n">Internet</th></tr><tr><td><b>January</b></td><td class="n">840</td><td class="n">92</td><td class="n">31</td><td class="n">30</td></tr><tr><td><b>February</b></td><td class="n">840</td><td class="n">88</td><td class="n">30</td><td class="n">30</td></tr><tr><td><b>March</b></td><td class="n">840</td><td class="n">71</td><td class="n">29</td><td class="n">30</td></tr><tr><td><b>April</b></td><td class="n">840</td><td class="n">58</td><td class="n">31</td><td class="n">30</td></tr><tr><td><b>May</b></td><td class="n">840</td><td class="n">49</td><td class="n">34</td><td class="n">30</td></tr><tr><td><b>June</b></td><td class="n">840</td><td class="n">47</td><td class="n">38</td><td class="n">30</td></tr></table></div><p class="small" style="padding:0 16px">6 rows, 5 columns</p></div><div class="foot"><div class="comp"><span class="m">Ask for a change</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s7" class=""><div class="cap"><b>7. A picture from the web</b>Not loaded until you ask, because the site would see that you read it. Then it is kept on the phone.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Document</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="doc"><h1>Plants for a shady balcony</h1><p><b>In short:</b> a fern, a hosta and an ivy do well with two hours of sun. Together they cost about 27 € and need water twice a week.<a href="#">[1]</a></p><div class="pic"><div class="m"><b>A fern in a pot</b><br><span class="small">Picture from example.org, not loaded</span></div><span class="ta">Show</span></div><h2>Compared</h2><div class="tw cut"><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table></div></div></div><div class="foot"><div class="comp"><span class="m">Ask for a change</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s8" class=""><div class="cap"><b>8. In Library</b>Under Files, documents first. Search finds them by name and by their words.</div><div class="phone"><div class="bar" style="padding-left:16px"><b class="display" style="font-size:30px;padding:0">Library</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg></span></div><div class="body"><div class="comp" style="border-radius:14px">Search chats, memory and files</div><div class="seg"><span>History</span><span>Memory</span><span class="on">Files</span></div><span class="st">Documents</span><div style="margin-top:-8px"><div class="li"><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Plants for a shady balcony</b><span class="small">Today, from Balcony plants</span></div><i class="chev"></i></div><div class="li"><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg></span><div class="m"><b>Costs of the flat</b><span class="small">Yesterday, from Moving costs</span></div><i class="chev"></i></div><div class="li"><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Is a heat pump worth it here?</b><span class="small">3 Dec, research with 8 sources</span></div><i class="chev"></i></div></div><span class="st">Pictures and files</span><div class="row"><div style="flex:1;aspect-ratio:1;border-radius:10px;background:#8b8b7f"></div><div style="flex:1;aspect-ratio:1;border-radius:10px;background:#57574e"></div><div style="flex:1;aspect-ratio:1;border-radius:10px;background:#b9b7a9"></div></div></div></div></section>
+<section id="s9" class="big"><div class="cap"><b>9. Text at 200%</b>The text grows, nothing is cut, tables scroll by themselves.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Document</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="doc"><h1>Plants for a shady balcony</h1><p><b>In short:</b> a fern, a hosta and an ivy do well with two hours of sun. Together they cost about 27 € and need water twice a week.<a href="#">[1]</a></p><h2>Compared</h2><div class="tw cut"><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table></div></div></div><div class="foot"><div class="comp"><span class="m">Ask for a change</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+<section id="s10" class=""><div class="cap"><b>10. While it is written</b>The card is there from the first word and can be opened. Stop keeps what is written so far.</div><div class="phone"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><b>Balcony plants</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="me">Which plants fit on my shady balcony? Write it up so that I can take it to the shop.</div><div class="dc "><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Plants for a shady balcony</b><span class="small"><span class=row style=gap:8px><i class="lamp a"></i>Writing, about 1 page</span></span></div><i class="chev"></i></div></div><div class="foot" style="border-top:0"><div class="comp"><span class="m">Ask anything</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div></section>
+  </div>
+<section id="t1" class="wide"><div class="cap"><b>11. Tablet and unfolded phone</b>The document stands beside the chat, from 720 dp. The text box of the chat is the one for changes, so there is no second one. The sidebar becomes the narrow rail while a document is open.</div><div class="tablet"><div class="rail"><span class="on"><i></i>CHAT</span><span><i></i>LIBRARY</span><span class="arch"><i></i>LIVE</span><span><i></i>TIMETABLE</span><span><i></i>TOOLS</span></div><div class="pane" style="width:440px;border-right:1px solid var(--line)"><div class="bar" style="padding-left:16px"><b>Balcony plants</b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body"><div class="me">Which plants fit on my shady balcony? Write it up so that I can take it to the shop.</div><p>The page compares three plants and ends with a list of what to buy. The fern needs the most water.</p><div class="dc "><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Plants for a shady balcony</b><span class="small">Three plants compared, with a shopping list</span></div><i class="chev"></i></div><div class="me">Make it shorter.</div><p>Shorter now. The shopping list stayed.</p><div class="dc on"><span class="dic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/></svg></span><div class="m"><b>Plants for a shady balcony</b><span class="small">Version 2</span></div><i class="chev"></i></div></div><div class="foot" style="border-top:0"><div class="comp"><span class="m">Ask anything</span><span class="send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div></div></div><div class="pane" style="flex:1"><div class="bar"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span><b>Document<small>Version 2</small></b><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.1M12 12v.1M12 19v.1" stroke-width="3.5"/></svg></span></div><div class="body" style="padding:24px 32px"><div class="doc" style="max-width:680px"><h1>Plants for a shady balcony</h1><p><b>In short:</b> fern, hosta and ivy. About 27 €, water twice a week.<a href="#">[1]</a></p><figure><svg style="max-height:230px" preserveAspectRatio="xMidYMid slice" viewBox="0 0 320 150" role="img" aria-label="Drawing of a balcony with three pots"><rect width="320" height="150" fill="#dedacb"/><rect y="104" width="320" height="46" fill="#b9b7a9"/><path d="M0 66h320M30 66v44M80 66v44M130 66v44M180 66v44M230 66v44M280 66v44" stroke="#57574e" stroke-width="3"/><g fill="#36362f"><path d="M52 98h44l-6 34H58zM138 98h44l-6 34h-32zM224 98h44l-6 34h-32z"/></g><g fill="none" stroke="#2c7a53" stroke-width="5"><path d="M74 98c0-30-20-34-26-40M74 98c0-30 18-36 26-42M74 98V48"/><path d="M160 98c-4-24-22-22-28-20M160 98c4-24 22-22 28-20M160 98V66"/><path d="M246 98c-10-40-26-46-30-60M246 98c6-40 22-46 30-58M246 98V30"/></g></svg><figcaption>The three pots, from low to tall</figcaption></figure><h2>Compared</h2><div class="tw "><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table></div><h2>Water</h2><figure><svg viewBox="0 0 320 150" role="img" aria-label="Bar chart. Water each week in litres: fern 4, hosta 3, ivy 1.5"><rect width="320" height="150" fill="none"/><g stroke="currentColor" opacity=".25"><path d="M60 20v104M120 20v104M180 20v104M240 20v104M300 20v104"/></g><g fill="currentColor" font-size="12"><text x="8" y="42">Fern</text><text x="8" y="78">Hosta</text><text x="8" y="114">Ivy</text><text x="57" y="142">0</text><text x="117" y="142">1</text><text x="177" y="142">2</text><text x="237" y="142">3</text><text x="297" y="142">4</text></g><g fill="#e23a22"><rect x="60" y="26" width="240" height="22"/><rect x="60" y="62" width="180" height="22"/><rect x="60" y="98" width="90" height="22"/></g></svg><figcaption>Litres of water each week</figcaption></figure></div></div></div></div></section>
+<section id="p1" class="wide"><div class="cap"><b>12. The PDF</b>Always dark on white, on A4 or Letter by the country of the phone. A heading stays with its text, a row is never cut, the head of a table comes again on the next page, and addresses are printed.</div><div class="papers"><div class="paper"><h1>Plants for a shady balcony</h1><p><b>In short:</b> a fern, a hosta and an ivy do well with two hours of sun. Together they cost about 27 € and need water twice a week.<a href="#">[1]</a></p><figure><svg viewBox="0 0 320 150" role="img" aria-label="Drawing of a balcony with three pots"><rect width="320" height="150" fill="#dedacb"/><rect y="104" width="320" height="46" fill="#b9b7a9"/><path d="M0 66h320M30 66v44M80 66v44M130 66v44M180 66v44M230 66v44M280 66v44" stroke="#57574e" stroke-width="3"/><g fill="#36362f"><path d="M52 98h44l-6 34H58zM138 98h44l-6 34h-32zM224 98h44l-6 34h-32z"/></g><g fill="none" stroke="#2c7a53" stroke-width="5"><path d="M74 98c0-30-20-34-26-40M74 98c0-30 18-36 26-42M74 98V48"/><path d="M160 98c-4-24-22-22-28-20M160 98c4-24 22-22 28-20M160 98V66"/><path d="M246 98c-10-40-26-46-30-60M246 98c6-40 22-46 30-58M246 98V30"/></g></svg><figcaption>The three pots, from low to tall</figcaption></figure><h2>Compared</h2><table><tr><th class="">Plant</th><th class="">Light</th><th class="n">Height</th><th class="">Water</th><th class="n">Price</th></tr><tr><td class="">Fern</td><td class="">shade</td><td class="n">60 cm</td><td class="">often</td><td class="n">12 €</td></tr><tr><td class="">Hosta</td><td class="">half shade</td><td class="n">40 cm</td><td class="">often</td><td class="n">9 €</td></tr><tr><td class="">Ivy</td><td class="">any</td><td class="n">2 m</td><td class="">little</td><td class="n">6 €</td></tr></table><p>Mix the soil as 3:1 with bark.</p><span class="no">1</span></div><div class="paper"><h2>Water</h2><figure><svg viewBox="0 0 320 150" role="img" aria-label="Bar chart. Water each week in litres: fern 4, hosta 3, ivy 1.5"><rect width="320" height="150" fill="none"/><g stroke="currentColor" opacity=".25"><path d="M60 20v104M120 20v104M180 20v104M240 20v104M300 20v104"/></g><g fill="currentColor" font-size="12"><text x="8" y="42">Fern</text><text x="8" y="78">Hosta</text><text x="8" y="114">Ivy</text><text x="57" y="142">0</text><text x="117" y="142">1</text><text x="177" y="142">2</text><text x="237" y="142">3</text><text x="297" y="142">4</text></g><g fill="#e23a22"><rect x="60" y="26" width="240" height="22"/><rect x="60" y="62" width="180" height="22"/><rect x="60" y="98" width="90" height="22"/></g></svg><figcaption>Litres of water each week</figcaption></figure><h2>To buy</h2><div><div class="chk"><i class="bx"></i>Three pots with a hole</div><div class="chk"><i class="bx"></i>20 litres of soil</div><div class="chk"><i class="bx"></i>Bark</div></div><h2>Sources</h2><p>1. Ferns in pots, example.org</p><p class="small">https://example.org/ferns-in-pots</p><span class="no">2</span></div></div></section>
+</div>
+</body>
+</html>

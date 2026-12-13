@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live voice</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+a,button{font:inherit;color:inherit;text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f5b21b;outline-offset:3px}
+p{margin:0}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes breathe{50%{transform:scale(1.06);opacity:.5}}
+@keyframes bar{0%,100%{height:8px}50%{height:56px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width:412px;height:892px;background:#0c0c0a;color:#f6f3ea;display:flex;flex-direction:column;align-items:center;padding:24px 20px 28px;overflow:hidden">
+
+  <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+    <span style="display:flex;gap:8px;align-items:center;font-size:11px;font-weight:800;letter-spacing:.14em"><i style="width:9px;height:9px;border-radius:50%;background:{{lampColor}}"></i>{{statusLabel}} · 02:14</span>
+    <span class="mo" style="border:2px solid #36362f;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:600">roundhouse/voice</span>
+  </div>
+
+  <div aria-hidden="true" style="position:relative;width:272px;height:272px;margin-top:44px;flex:none">
+    <div style="position:absolute;inset:0;border-radius:50%;border:2px solid #36362f;background:repeating-conic-gradient(#36362f 0 1deg,transparent 1deg 15deg);-webkit-mask:radial-gradient(circle,transparent 62%,#000 63%);mask:radial-gradient(circle,transparent 62%,#000 63%);animation:{{turnAnim}}"></div>
+    <div style="position:absolute;inset:46px;border-radius:50%;border:2px solid #f6f3ea;display:grid;place-items:center">
+      <div style="position:absolute;inset:-14px;border-radius:50%;border:3px solid #e23a22;opacity:{{ringOp}};animation:{{breatheAnim}}"></div>
+      <div style="display:flex;gap:5px;align-items:center;height:64px">
+        <i style="width:6px;height:{{h1}}px;background:#f6f3ea;border-radius:2px;animation:{{barAnim1}}"></i>
+        <i style="width:6px;height:{{h2}}px;background:#e23a22;border-radius:2px;animation:{{barAnim2}}"></i>
+        <i style="width:6px;height:{{h1}}px;background:#f6f3ea;border-radius:2px;animation:{{barAnim3}}"></i>
+        <i style="width:6px;height:{{h2}}px;background:#e23a22;border-radius:2px;animation:{{barAnim4}}"></i>
+        <i style="width:6px;height:{{h1}}px;background:#f6f3ea;border-radius:2px;animation:{{barAnim5}}"></i>
+        <i style="width:6px;height:{{h2}}px;background:#e23a22;border-radius:2px;animation:{{barAnim6}}"></i>
+        <i style="width:6px;height:{{h1}}px;background:#f6f3ea;border-radius:2px;animation:{{barAnim7}}"></i>
+      </div>
+    </div>
+  </div>
+
+  <div aria-live="polite" style="margin-top:40px;text-align:center;width:100%">
+    <h1 class="dp" style="font-size:40px">{{caption}}</h1>
+    <p style="margin-top:12px;font-size:15px;line-height:1.4;color:#b9b7a9">{{sub}}</p>
+  </div>
+
+  <div style="margin-top:28px;width:100%;position:relative;padding-left:26px;display:flex;flex-direction:column;gap:8px;font-size:14px">
+    <div style="position:absolute;left:6px;top:6px;bottom:6px;width:6px;border-left:2px solid #36362f;border-right:2px solid #36362f"></div>
+    <div style="position:relative"><i style="position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">web.search</b> <span style="color:#8b8b7f">train times</span></div>
+    <div style="position:relative"><i style="position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">calendar.add</b> <span style="color:#8b8b7f">allowed once</span></div>
+  </div>
+
+  <div style="flex:1"></div>
+
+  <div style="display:flex;gap:20px;align-items:center">
+    <button onClick="{{toggleMute}}" aria-pressed="{{muted}}" aria-label="Mute microphone" style="width:64px;height:64px;border-radius:50%;border:2px solid #f6f3ea;display:grid;place-items:center;background:{{muteBg}};color:{{muteFg}}">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path d="{{slash}}"/></svg>
+    </button>
+    <a href="Chat.dc.html" aria-label="End live session" style="width:80px;height:80px;border-radius:50%;background:#e23a22;color:#fffbf2;display:grid;place-items:center">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </a>
+    <button onClick="{{toggleCam}}" aria-pressed="{{cam}}" aria-label="Share camera" style="width:64px;height:64px;border-radius:50%;border:2px solid #f6f3ea;display:grid;place-items:center;background:{{camBg}};color:{{camFg}}">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="7" width="13" height="10"/><path d="M16 11l5-3v8l-5-3"/></svg>
+    </button>
+  </div>
+  <p style="margin-top:14px;font-size:12px;color:#8b8b7f">Runs as a foreground service. A notification stays up while you are on air.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { muted: false, cam: false }; }
+  renderVals() {
+    const s = this.state;
+    const live = !s.muted;
+    const bar = (d) => live ? 'bar 1s ease-in-out ' + d + 's infinite' : 'none';
+    return {
+      muted: s.muted, cam: s.cam,
+      statusLabel: live ? 'ON AIR' : 'MUTED',
+      lampColor: live ? '#e23a22' : '#f5b21b',
+      caption: live ? 'Booked. Sleep well.' : 'You are muted.',
+      sub: live ? 'EN 237 is in your calendar. I will nudge you at 20:30 to leave for the station.' : 'Caboose can still speak. Tap the microphone to talk.',
+      turnAnim: live ? 'turn 24s linear infinite' : 'none',
+      breatheAnim: live ? 'breathe 2.4s ease-in-out infinite' : 'none',
+      ringOp: live ? 1 : 0.35,
+      h1: live ? 30 : 8, h2: live ? 46 : 8,
+      barAnim1: bar(-0.1), barAnim2: bar(-0.4), barAnim3: bar(-0.7), barAnim4: bar(-0.2), barAnim5: bar(-0.5), barAnim6: bar(-0.8), barAnim7: bar(-0.3),
+      muteBg: s.muted ? '#f6f3ea' : 'transparent', muteFg: s.muted ? '#0c0c0a' : '#f6f3ea',
+      camBg: s.cam ? '#f6f3ea' : 'transparent', camFg: s.cam ? '#0c0c0a' : '#f6f3ea',
+      slash: s.muted ? 'M3 3l18 18' : 'M12 21v0',
+      toggleMute: () => this.setState({ muted: !s.muted }),
+      toggleCam: () => this.setState({ cam: !s.cam })
+    };
+  }
+}
+</script>
+</body>
+</html>

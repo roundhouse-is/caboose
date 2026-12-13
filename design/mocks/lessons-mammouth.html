@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: lessons from Mammouth (mock)</title>
+<style>
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff5a42;
+  --caboose-600: #c42d17;
+  --lamp-amber:  #f5b21b;
+  --lamp-green:  #3dbe7f;
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-display: 44px;
+  --t-title:   28px;
+  --t-head:    20px;
+  --t-body:    16px;
+  --t-small:   14px;
+  --t-label:   11px;
+  --t-mono:    13px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-rail: 2px;
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px;
+  --rule: 2px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms;
+  --tap: 48px;
+}
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;color:var(--text);font:800 15px var(--font-body);margin-bottom:24px;cursor:pointer}
+.toggle:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:32px 24px;justify-items:center;align-items:start}
+section{width:100%;max-width:360px}
+.cap{margin-bottom:8px;min-height:72px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:700px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:18px 16px 10px;border-bottom:2px solid var(--text)}
+.bar h2{flex:1;font-size:26px}
+.body{flex:1;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.st{font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px}
+.card.red{border-color:var(--accent)}.card.amber{border-color:var(--lamp-amber)}.card.green{border-color:var(--lamp-green)}
+.card.flush{padding:0 14px}
+.lamp{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;background:var(--text-3)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+.row{display:flex;align-items:center;gap:10px}
+.small{font-size:14px;color:var(--text-2)}
+.mono{font-family:var(--font-mono);font-size:13px;overflow-wrap:anywhere}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px/1.2 var(--font-body);background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.link{min-height:48px;display:flex;align-items:center;font-weight:800;color:var(--accent-text)}
+.li{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .m{flex:1;min-width:0}
+.li .v{text-align:right;font-family:var(--font-mono);font-size:13px;font-weight:700;max-width:55%;overflow-wrap:anywhere}
+.li .v span{display:block;font-family:var(--font-body);font-size:13px;font-weight:400;color:var(--text-2)}
+.chev{width:8px;height:8px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
+.field{border:2px solid var(--text-3);border-radius:var(--r-card);min-height:52px;padding:8px 14px;display:flex;align-items:center;background:var(--surface)}
+.chk{width:22px;height:22px;border:2px solid var(--text);border-radius:5px;flex:none;display:grid;place-items:center}
+.chk.on{background:var(--text)}
+.chk.on::after{content:"";width:10px;height:5px;border:solid var(--bg);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.rad{width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.sp{flex:1}
+.act{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.pill{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--text);border-radius:var(--r-pill);padding:4px 12px;min-height:36px;font:700 13px var(--font-mono)}
+.me{align-self:flex-end;max-width:85%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.scrim{flex:1;background:var(--coal-950);padding-top:72px;display:flex;flex-direction:column}
+.sheet{flex:1;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px;display:flex;flex-direction:column;gap:10px}
+.sheet h3{font-size:28px}
+.grp{display:flex;align-items:center;gap:8px;padding-top:8px}
+.choice{display:flex;gap:12px;align-items:flex-start;min-height:72px}
+.choice .m{flex:1;min-width:0}
+.choice b{font-size:18px;line-height:1.25;display:block}
+.choice.rec{border-color:var(--accent)}
+.tag{display:inline-block;font:800 12px/1 var(--font-body);background:var(--inverse-bg);color:var(--inverse-text);border-radius:var(--r-pill);padding:6px 10px;margin-bottom:8px}
+.hero{font-size:34px;line-height:1.05}
+.num{width:28px;height:28px;border-radius:50%;border:2px solid var(--text);display:grid;place-items:center;font:800 14px var(--font-body);flex:none}
+.step{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step .m{flex:1;min-width:0}
+.ok{width:20px;height:12px;border:solid var(--lamp-green);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(3px,-2px);flex:none}
+.no{width:16px;height:3px;background:var(--text-3);flex:none;margin:0 2px}
+.can{display:flex;align-items:center;gap:12px;min-height:40px}
+.comp{border:2px solid var(--line);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:0 18px;color:var(--text-2)}
+.comp.dim{opacity:.7}
+.ans{max-width:95%}
+h3.display{font-size:26px;line-height:1.1}
+.head{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:2px solid var(--text)}
+.head b{flex:1;font-size:17px}
+.by{font:400 12px/1.3 var(--font-mono);color:var(--text-2)}
+.acts{display:flex;align-items:center;gap:2px;margin-left:-12px}
+.acts .link{padding-left:8px}
+.ic{width:44px;height:48px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-2)}
+.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square}
+.ic.on{background:var(--surface-2);border-radius:12px;color:var(--text)}
+.menu{overflow:hidden;align-self:flex-end;width:250px;border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:0;margin-top:-8px}
+.menu div{min-height:48px;display:flex;align-items:center;padding:0 16px}
+.menu .hit{font-weight:800;background:var(--surface-2)}
+.split{border-top:2px solid var(--line);padding-top:12px}
+.doc{display:flex;align-items:center;gap:12px;min-height:56px;border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:8px 14px}
+.doc .m{flex:1;min-width:0}
+.ext{font:800 12px/1 var(--font-mono);border:2px solid var(--text);border-radius:4px;padding:7px 5px;flex:none}
+.x{font:700 18px/1 var(--font-body);color:var(--text-2);min-width:32px;text-align:center}
+.pg{font:700 12px/1 var(--font-mono);border:2px solid var(--line);border-radius:999px;padding:4px 8px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Ask again, take it along, read it all</h1>
+  <p class="intro">Static, no network, no real data. Spec: docs/design/lessons-mammouth.md, ideas 1 to 3. Models, files and answers are samples and not legal advice. Nothing here is built.</p>
+  <button class="toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Switch light and dark</button>
+  <div class="grid">
+
+  <section id="s1">
+    <div class="cap"><b>1. Ask another model, the way in</b>One new line under More. Think harder stays where it is, and the header still has no model in it.</div>
+    <div class="phone"><div class="head"><b>Reply to the landlord</b></div><div class="body"><p class="me">Is a rent rise of 12 percent allowed here?</p><div class="ans"><p>Usually not in one step. Many places cap a rise within three years, and the letter must give a reason. Check the date of your last rise first.</p></div><span class="by">answered by auto</span><div class="acts"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9v6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 3v5h-5"/></svg></span><span class="ic on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/></svg></span><span class="link">Think harder</span></div><div class="menu"><div class="hit">Ask another model</div><div>Share or save</div><div>Pin to memory</div><div>Save this answer as a skill</div><div>Report this answer</div></div><div class="sp"></div><div class="comp">Message Caboose</div></div></div>
+  </section>
+
+  <section id="s2">
+    <div class="cap"><b>2. Pick one</b>Only models this server lists, with only what the list says. The note about time and cost comes before the tap that spends.</div>
+    <div class="phone"><div class="scrim"><div class="sheet"><h3 class="display">Ask another model</h3><p class="small">The same question goes to one other model, once. Your first answer stays.</p><div class="card flush"><div class="li"><i class="rad on"></i><div class="m"><b>sonnet</b><p class="small">Reads photos, uses tools</p></div></div><div class="li"><i class="rad"></i><div class="m"><b>gemma-27b</b><p class="small">Reads photos</p></div></div><div class="li"><i class="rad"></i><div class="m"><b>mistral-large</b><p class="small">Uses tools</p></div></div></div><span class="link">All 14 chat models</span><p class="small">It reads about 3k tokens again. A model that is not loaded can take a minute to start.</p><div class="sp"></div><button class="btn p">Ask sonnet</button><button class="btn">Cancel</button></div></div></div>
+  </section>
+
+  <section id="s3">
+    <div class="cap"><b>3. Two answers, one below the other</b>Each names its model. No tabs and no columns. The line at the end says who answers next.</div>
+    <div class="phone"><div class="head"><b>Reply to the landlord</b></div><div class="body"><p class="me">Is a rent rise of 12 percent allowed here?</p><div class="ans"><p>Usually not in one step. Many places cap a rise within three years, and the letter must give a reason.</p></div><span class="by">answered by auto</span><div class="split"><div class="row"><i class="lamp g"></i><span class="st">Another answer, by sonnet</span></div></div><div class="ans"><p>It depends on your contract. If it ties the rent to an index, 12 percent can be valid. If not, a cap probably applies. Look for the word "index" in section 4.</p></div><div class="acts"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9v6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/></svg></span></div><p class="small">Your next message goes to auto, as always.</p><div class="sp"></div><div class="comp">Message Caboose</div></div></div>
+  </section>
+
+  <section id="s4">
+    <div class="cap"><b>4. Share or save</b>One sheet for an answer, a report or the whole chat. A file goes where the person says, and the last line says where it went.</div>
+    <div class="phone"><div class="scrim"><div class="sheet"><h3 class="display">Share or save</h3><div class="btns"><span class="btn" style="background:var(--inverse-bg);color:var(--inverse-text)">This answer</span><span class="btn">Whole chat</span></div><div class="card flush"><div class="li"><div class="m"><b>Share as text</b><p class="small">To a message, a mail or notes</p></div><i class="chev"></i></div><div class="li"><div class="m"><b>Save as PDF</b><p class="small">To print or to send on</p></div><i class="chev"></i></div><div class="li"><div class="m"><b>Save as a text file</b><p class="small">Keeps headings and tables (Markdown)</p></div><i class="chev"></i></div></div><p class="small">Tool steps and attached files are left out. Nothing is sent until you pick where.</p><div class="sp"></div><div class="card green"><div class="row"><i class="lamp g"></i><b>Saved to Downloads</b></div><p class="small" style="margin-top:4px">Rent rise.pdf</p><span class="link">Open</span></div></div></div></div>
+  </section>
+
+  <section id="s5">
+    <div class="cap"><b>5. A whole document</b>Says what was read before anything is sent. Words are taken on the phone, so a model that cannot see can use them.</div>
+    <div class="phone"><div class="head"><b>Reply to the landlord</b></div><div class="body"><div class="sp"></div><span class="st">Ready to send</span><div class="doc"><span class="ext">PDF</span><div class="m"><b>Lease.pdf</b><p class="small">All 14 pages read</p></div><span class="x">x</span></div><div class="doc"><span class="ext">DOC</span><div class="m"><b>Letter.docx</b><p class="small">2 pages read</p></div><span class="x">x</span></div><div class="card amber"><div class="row"><i class="lamp a"></i><b>Scan.pdf has no words in it</b></div><p class="small" style="margin:6px 0 10px">It is made of pictures. Caboose can look at 3 of its 9 pages.</p><div class="btns"><span class="btn">Pick pages</span><span class="btn">Leave out</span></div></div><div class="comp" style="color:var(--text)">What can I be charged for?</div></div></div>
+  </section>
+
+  <section id="s6">
+    <div class="cap"><b>6. The answer says where</b>Pages are named, so a person can check. A long document is read in parts, and the steps show which.</div>
+    <div class="phone"><div class="head"><b>Reply to the landlord</b></div><div class="body"><p class="me">What can I be charged for?<br><span class="by">Lease.pdf, Letter.docx</span></p><div class="track"><div class="stop done"><p class="small">Read Lease.pdf, pages 1 to 14</p></div><div class="stop done"><p class="small">Read Letter.docx</p></div></div><div class="ans"><p>Three things, by your lease:</p><p style="margin-top:8px">Heating and water, by use. <span class="pg">page 6</span></p><p style="margin-top:8px">Small repairs up to 100 euros each. <span class="pg">page 9</span></p><p style="margin-top:8px">Cleaning of the stairs. <span class="pg">page 11</span></p><p style="margin-top:8px">The letter also asks for a key fee. The lease does not mention one.</p></div><span class="by">answered by auto</span><div class="acts"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9v6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 3v5h-5"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/></svg></span><span class="link">Think harder</span></div><div class="sp"></div><div class="comp">Message Caboose</div></div></div>
+  </section>
+
+  </div>
+</div>
+</body>
+</html>

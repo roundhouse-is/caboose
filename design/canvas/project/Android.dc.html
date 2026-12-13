@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Android surfaces</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8b8b7f}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+p{margin:0}
+</style>
+</helmet>
+<div style="width:1280px;height:1120px;background:#141412;color:#f6f3ea;padding:64px;display:flex;flex-direction:column;gap:40px">
+
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px solid #f6f3ea;padding-bottom:28px">
+    <div style="display:flex;flex-direction:column;gap:14px"><span class="st">Outside the app · Android</span><h1 class="dp" style="font-size:96px">Android surfaces</h1></div>
+    <p style="max-width:430px;font-size:16px;line-height:1.45;color:#b9b7a9">Caboose is a native app, so the system's own surfaces carry it when the app is closed. Each uses the same signals: amber for a request, green for done, red for live.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px">
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Automation result · notification</span>
+      <div style="background:#272723;border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:#b9b7a9"><span aria-hidden="true" style="width:18px;height:20px;background:#e23a22;border-radius:999px 999px 3px 3px"></span><span>Caboose · Timetable · now</span></div>
+        <b style="font-size:16px">Morning brief is ready</b>
+        <span style="font-size:14px;line-height:1.4;color:#d8d5c8">3 meetings, first at 09:30 in Room 4. Rain from 14:00.</span>
+        <div style="display:flex;gap:20px;margin-top:6px;font-size:14px;font-weight:800;color:#ff5a42"><span>Open</span><span>Snooze 1h</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">Runs through WorkManager, with an exact alarm for timed ones. Results are a notification, never a surprise action.</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Approval · heads-up notification</span>
+      <div style="background:#272723;border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;border:2px solid #f5b21b">
+        <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:#b9b7a9"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:#f5b21b"></span><span>Caboose · needs your OK</span></div>
+        <b style="font-size:16px">Add EN 237 to your calendar?</b>
+        <span class="mo" style="font-size:12px;color:#b9b7a9">Fri 19 Dec 21:40 to Sat 06:45</span>
+        <div style="display:flex;gap:10px;margin-top:6px"><span style="padding:10px 16px;border-radius:999px;background:#e23a22;color:#fffbf2;font-weight:800;font-size:14px">Allow once</span><span style="padding:10px 16px;border-radius:999px;border:2px solid #f6f3ea;font-weight:800;font-size:14px">Not now</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">When the app is in the background the gate arrives as a notification. It asks once for the action, and never offers "always".</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Live · ongoing notification</span>
+      <div style="background:#272723;border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:#b9b7a9"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:#e23a22"></span><span>Caboose · Live</span></div>
+        <b style="font-size:16px">On air · 02:14</b>
+        <span style="font-size:14px;color:#d8d5c8">Listening. Microphone is in use.</span>
+        <div style="display:flex;gap:20px;margin-top:6px;font-size:14px;font-weight:800;color:#ff5a42"><span>Mute</span><span>End</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">A foreground service with a microphone type keeps Live running with the screen off. The system shows its own mic indicator.</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Quick settings tiles</span>
+      <div style="background:#1c1c19;border:2px solid #36362f;border-radius:22px;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div style="background:#e23a22;color:#fffbf2;border-radius:999px;padding:14px 18px;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Ask</b><span style="font-size:12px">Caboose</span></div>
+        <div style="background:#272723;border-radius:999px;padding:14px 18px;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Live</b><span style="font-size:12px;color:#b9b7a9">Tap to start</span></div>
+        <div style="background:#272723;border-radius:999px;padding:14px 18px;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Wi-Fi</b><span style="font-size:12px;color:#b9b7a9">Home</span></div>
+        <div style="background:#272723;border-radius:999px;padding:14px 18px;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Bluetooth</b><span style="font-size:12px;color:#b9b7a9">Off</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">Ask opens a one-line prompt over whatever you are doing. Live goes straight to the turntable.</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Home widget · 4 by 2</span>
+      <div style="background:#1c1c19;border:2px solid #36362f;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;gap:10px;align-items:center">
+          <div style="flex:1;min-height:52px;border-radius:999px;background:#272723;display:flex;align-items:center;padding:0 18px;font-size:15px;color:#b9b7a9">Ask Caboose</div>
+          <div aria-hidden="true" style="width:48px;height:56px;background:#e23a22;border-radius:999px 999px 8px 8px;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fffbf2" stroke-width="2" stroke-linecap="square"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+        </div>
+        <div style="background:#0c0c0a;border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center"><span class="mo" style="font-size:20px;font-weight:600;color:#f5b21b">20:30</span><span style="font-size:14px;font-weight:600;flex:1">Leave for station</span><span class="mo" style="font-size:11px;font-weight:600;letter-spacing:.06em;color:#f5b21b">QUEUED</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">The next run on the timetable, plus text and voice entry. Follows the system theme and wallpaper corners.</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="st">Share sheet and text selection</span>
+      <div style="background:#272723;border-radius:22px 22px 0 0;padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+        <span style="font-size:14px;color:#b9b7a9">Share article to</span>
+        <div style="display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="width:36px;height:42px;background:#e23a22;border-radius:999px 999px 6px 6px"></span><b style="font-size:16px">Caboose</b></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span style="padding:8px 14px;border-radius:999px;border:2px solid #36362f;font-size:14px;font-weight:600">Summarise</span><span style="padding:8px 14px;border-radius:999px;border:2px solid #36362f;font-size:14px;font-weight:600">Ask about this</span><span style="padding:8px 14px;border-radius:999px;border:2px solid #36362f;font-size:14px;font-weight:600">Save to memory</span></div>
+      </div>
+      <p style="font-size:13px;line-height:1.45;color:#8b8b7f">Links, text, images and files land in a new thread. The same entries appear when you select text in any app.</p>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

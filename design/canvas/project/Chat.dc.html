@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:412px;height:892px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <div style="display:flex;align-items:center;gap:8px;padding:16px 16px 10px 8px;border-bottom:2px solid var(--text)">
+    <a href="Library.dc.html" aria-label="Conversations" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a>
+    <h1 class="dp" style="flex:1;font-size:30px">Night train</h1>
+    <span class="mo" style="border:2px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:600;display:flex;gap:6px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i>auto</span>
+  </div>
+
+  <div style="flex:1;min-height:0;overflow:auto;padding:4px 16px 16px;display:flex;flex-direction:column;gap:18px">
+
+    <div style="margin:16px 0 0 auto;max-width:82%;background:var(--inv);color:var(--onInv);padding:12px 16px;border-radius:14px 14px 2px 14px;font-size:16px;line-height:1.4">Cheapest night train Vienna to Venice next Friday? Block it in my calendar.</div>
+
+    <div style="display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px">
+      <div aria-hidden="true" style="width:32px;height:38px;background:#e23a22;border-radius:999px 999px 6px 6px;display:grid;place-items:end center;padding-bottom:7px"><i style="width:10px;height:3px;background:#fffbf2;box-shadow:0 -6px 0 #fffbf2"></i></div>
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+
+        <button onClick="{{toggleTrack}}" aria-expanded="{{trackOpen}}" style="display:flex;align-items:center;gap:8px;min-height:32px;text-align:left;color:var(--text2);font-size:14px">
+          <i class="lamp" style="background:#3dbe7f"></i><span class="mo" style="font-size:13px;font-weight:600">3 tools · 2.4s</span><span style="color:var(--text3)">{{trackHint}}</span>
+        </button>
+        <sc-if value="{{trackOpen}}" hint-placeholder-val="{{ false }}">
+          <div style="position:relative;padding-left:26px;display:flex;flex-direction:column;gap:8px">
+            <div style="position:absolute;left:6px;top:6px;bottom:6px;width:6px;border-left:2px solid var(--line);border-right:2px solid var(--line)"></div>
+            <div style="position:relative;font-size:14px"><i style="position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">web.search</b> <span style="color:var(--text3)">6 sources · 1.2s</span></div>
+            <div style="position:relative;font-size:14px"><i style="position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">mcp:rail-api/fares</b> <span style="color:var(--text3)">3 results</span></div>
+            <div style="position:relative;font-size:14px"><i style="position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">code.python</b> <span style="color:var(--text3)">sorted by price</span></div>
+          </div>
+        </sc-if>
+
+        <p style="font-size:16px;line-height:1.4">Three night trains on Friday 19 Dec. The <b>€59 couchette</b> is cheapest.</p>
+
+        <div role="group" aria-label="Train options" style="background:var(--surface);border:2px solid var(--line);border-radius:14px;overflow:hidden">
+          <div style="padding:12px 14px;border-bottom:2px solid var(--text)"><span class="st">Fri 19 Dec · Wien Hbf to Venezia S.L.</span></div>
+          <sc-for list="{{opts}}" as="o" hint-placeholder-count="3">
+            <button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:6px 14px;text-align:left;border-bottom:1px solid var(--line);background:{{o.bg}};box-shadow:{{o.sh}}">
+              <span class="mo" style="font-size:18px;font-weight:600">{{o.time}}</span>
+              <span style="min-width:0;font-size:13px;color:var(--text2)"><b style="display:block;font-size:15px;color:var(--text)">{{o.name}}</b>{{o.meta}}</span>
+              <span class="mo" style="font-size:18px;font-weight:600">{{o.price}}</span>
+            </button>
+          </sc-for>
+        </div>
+
+        <sc-if value="{{gatePending}}" hint-placeholder-val="{{ true }}">
+          <div role="group" aria-label="Permission request" style="border:2px solid #f5b21b;border-radius:14px;overflow:hidden">
+            <div style="display:flex;gap:10px;align-items:center;padding:10px 14px;background:rgba(245,178,27,.16)"><i class="lamp" style="background:#f5b21b"></i><span class="st" style="color:var(--text)">Phone action · needs your OK</span></div>
+            <div style="padding:10px 14px 4px;font-size:15px"><b>Add to Calendar</b><div class="mo" style="font-size:12px;color:var(--text2);margin-top:2px">{{pickedLine}}</div></div>
+            <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;padding:8px 14px 14px">
+              <button onClick="{{deny}}" style="min-height:48px;border:2px solid var(--text);border-radius:999px;font-weight:800">Not now</button>
+              <button onClick="{{allow}}" style="min-height:48px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;border-radius:999px;font-weight:800">Allow once</button>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{gateOk}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;gap:10px;align-items:center;border:2px solid #3dbe7f;border-radius:14px;padding:12px 14px;background:rgba(61,190,127,.14)"><i class="lamp" style="background:#3dbe7f"></i><span style="font-size:15px"><b>Added to calendar</b> <span class="mo" style="font-size:12px;color:var(--text2)">once · {{pickedLine}}</span></span></div>
+            <sc-if value="{{memOn}}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;align-items:center;gap:8px;border-left:4px solid #e23a22;background:var(--surface);padding:8px 8px 8px 12px;border-radius:0 14px 14px 0;font-size:14px">
+                <span style="flex:1;min-width:0"><span class="st" style="display:block;margin-bottom:4px">Remembered · on this phone</span>Prefers night trains over flights under 1,000 km.</span>
+                <button onClick="{{undoMem}}" style="min-height:48px;padding:0 10px;font-weight:800;color:var(--accentText)">Undo</button>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{gateNo}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;gap:10px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px 14px"><i class="lamp" style="background:#8b8b7f"></i><span style="font-size:15px">Skipped. <button onClick="{{retry}}" style="font-weight:800;color:var(--accentText);min-height:32px">Ask again</button></span></div>
+        </sc-if>
+
+      </div>
+    </div>
+  </div>
+
+  <div style="padding:8px 16px 10px;border-top:2px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:8px">
+    <div role="group" aria-label="Mode" style="display:flex;gap:8px;overflow:auto">
+      <sc-for list="{{modes}}" as="m" hint-placeholder-count="5">
+        <button onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:2px solid {{m.bd}};background:{{m.bg}};color:{{m.fg}};font-size:14px;font-weight:600">{{m.label}}</button>
+      </sc-for>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;background:var(--surface);border:2px solid var(--line);border-radius:28px;padding:4px 4px 4px 8px">
+      <button aria-label="Attach" style="width:48px;height:48px;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <input id="msg" aria-label="Message" placeholder="{{ph}}" style="flex:1;min-width:0;min-height:48px;background:none;border:0;outline:0;font-size:16px;color:var(--text)">
+      <button aria-label="Send" style="width:48px;height:48px;border-radius:50%;background:#e23a22;color:#fffbf2;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+    </div>
+  </div>
+
+  <dc-import name="Nav" active="chat" theme="{{theme}}" hint-size="412px,84px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { opt: 0, gate: 'pending', mode: 'Text', track: false, mem: true }; }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f', accentText:'#ff5a42', inv:'#f6f3ea', onInv:'#141412' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60', accentText:'#c42d17', inv:'#141412', onInv:'#f6f3ea' }
+    };
+    const theme = this.props.theme || 'dark';
+    const th = T[theme] || T.dark;
+    const s = this.state;
+    const data = [
+      { time:'21:40', name:'EN 237 · Cheapest', meta:'Couchette · 9h 05m', price:'€59', arr:'Sat 06:45' },
+      { time:'22:25', name:'NJ 233', meta:'Seat · 8h 40m', price:'€74', arr:'Sat 07:05' },
+      { time:'23:10', name:'EN 295', meta:'Sleeper · 8h 55m', price:'€129', arr:'Sat 08:05' }
+    ];
+    const opts = data.map((d, i) => ({
+      ...d,
+      on: s.opt === i,
+      bg: s.opt === i ? 'rgba(226,58,34,.14)' : 'transparent',
+      sh: s.opt === i ? 'inset 4px 0 0 #e23a22' : 'none',
+      pick: () => this.setState({ opt: i })
+    }));
+    const modeNames = ['Text', 'Image', 'Audio', 'Search', 'Phone'];
+    const ph = { Text:'Message Caboose', Image:'Describe an image', Audio:'Describe a sound or voice', Search:'Search the web', Phone:'Tell your phone what to do' }[s.mode];
+    const modes = modeNames.map((n) => ({
+      label: n, on: s.mode === n,
+      bg: s.mode === n ? th.text : 'transparent',
+      fg: s.mode === n ? th.bg : th.text,
+      bd: s.mode === n ? th.text : th.line,
+      pick: () => this.setState({ mode: n })
+    }));
+    const p = data[s.opt];
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      theme, opts, modes, ph,
+      trackOpen: s.track, trackHint: s.track ? 'hide' : 'show steps',
+      toggleTrack: () => this.setState({ track: !s.track }),
+      gatePending: s.gate === 'pending', gateOk: s.gate === 'ok', gateNo: s.gate === 'no',
+      memOn: s.mem,
+      pickedLine: p.name.split(' ·')[0] + ' · Fri ' + p.time + ' to ' + p.arr,
+      allow: () => this.setState({ gate: 'ok' }),
+      deny: () => this.setState({ gate: 'no' }),
+      retry: () => this.setState({ gate: 'pending' }),
+      undoMem: () => this.setState({ mem: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

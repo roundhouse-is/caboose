@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: browser and automation (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  body { margin: 0; background: var(--coal-950); color: var(--text); font: 16px/1.45 var(--font-body); padding: 24px 16px 48px; }
+  h1 { font: 900 28px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; margin: 0 0 4px; }
+  .lead { color: var(--text-2); margin: 0 0 24px; max-width: 70ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 320px; }
+  figcaption { margin-top: 10px; font-size: 14px; color: var(--text-2); }
+  figcaption b { color: var(--text); display: block; }
+  .phone { width: 320px; height: 640px; border: 2px solid var(--line); border-radius: 28px; background: var(--bg); position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  .bar { height: 28px; flex: none; font-size: 11px; color: var(--text-3); display: flex; justify-content: space-between; padding: 8px 16px 0; }
+  .head { padding: 8px 16px; border-bottom: var(--rule) solid var(--text); display: flex; align-items: center; gap: 8px; flex: none; }
+  .head .t { font: 900 20px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; flex: 1; }
+  .body { flex: 1; overflow: hidden; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .amber { background: var(--lamp-amber); } .green { background: var(--lamp-green); } .red { background: var(--accent); } .grey { border: 2px solid var(--text-3); width: 6px; height: 6px; }
+  .pulse { animation: pulse 1.2s var(--ease) infinite; }
+  .u { align-self: flex-end; background: var(--surface-2); border-radius: 14px 14px 4px 14px; padding: 8px 12px; max-width: 80%; font-size: 15px; }
+  .card { border: var(--rule) solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .card .h { padding: 8px 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+  .card .c { padding: 8px 12px; font-size: 14px; }
+  .gate { border-color: var(--lamp-amber); }
+  .gate .h { background: color-mix(in srgb, var(--lamp-amber) 16%, transparent); border-bottom: 0; }
+  .gate .stencil, .card .stencil { color: var(--text); }
+  .btns { display: flex; gap: 8px; padding: 0 12px 12px; }
+  .btn { flex: 1; min-height: 48px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; border: var(--rule) solid var(--line); }
+  .btn.p { background: var(--accent); border-color: var(--accent); color: var(--on-accent); flex: 1.4; }
+  .btn.s { border-color: var(--text-3); }
+  .mono { color: var(--text-2); }
+  .big { font: 900 28px/1 var(--font-display); font-stretch: 68%; }
+  .tabs { border-top: var(--rule) solid var(--text); height: 56px; flex: none; display: flex; justify-content: space-around; align-items: center; font-size: 11px; color: var(--text-3); }
+  .composer { margin: 0 16px 10px; border: 2px solid var(--line); border-radius: 28px; background: var(--surface); min-height: 48px; padding: 12px 16px; color: var(--text-3); flex: none; }
+  .page { flex: 1; background: var(--paper-50); color: var(--coal-900); padding: 14px; font-size: 14px; position: relative; }
+  .page .btnp { display: inline-block; background: var(--coal-900); color: var(--paper-50); padding: 10px 14px; border-radius: 6px; font-weight: 700; margin-top: 8px; }
+  .ring { outline: 2px solid var(--caboose-600); outline-offset: 3px; }
+  .strip { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: color-mix(in srgb, var(--lamp-amber) 16%, var(--surface)); border-bottom: 1px solid var(--line); flex: none; }
+  .strip .stencil { color: var(--text); flex: 1; }
+  .addr { margin: 8px 16px; border: 2px solid var(--line); border-radius: var(--r-pill); padding: 8px 14px; font-family: var(--font-mono); font-size: 13px; color: var(--text-2); flex: none; }
+  .ctl { display: flex; gap: 8px; padding: 8px 16px 14px; flex: none; }
+  .stop { position: absolute; right: 12px; bottom: 76px; height: 56px; min-width: 104px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; font: 800 14px var(--font-body); letter-spacing: .12em; text-transform: uppercase; border: 2px solid var(--paper-0); }
+  .stop .lamp { border: 2px solid var(--paper-0); }
+  .sel { margin-left: auto; font-size: 14px; color: var(--text-2); }
+  .app { display: flex; align-items: center; gap: 12px; min-height: 64px; border-bottom: 1px solid var(--line); }
+  .ico { width: 36px; height: 36px; border-radius: 8px; background: var(--surface-2); flex: none; }
+  .tag { border: 2px solid var(--text-3); border-radius: var(--r-pill); padding: 4px 10px; font-size: 13px; font-weight: 700; }
+  .tag.ok { border-color: var(--lamp-green); }
+  .note { font-size: 13px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<h1>Browser and automation</h1>
+<p class="lead">Five key states. Static mock, no network. Dark theme. Tokens from <code>../tokens.css</code>. Spec in docs/design/browser-and-automation.md.</p>
+<div class="row">
+
+<figure>
+<div class="phone" role="img" aria-label="Chat with a read-a-page result card">
+  <div class="bar"><span>9:41</span><span>Caboose</span></div>
+  <div class="head"><span class="t">Chat</span></div>
+  <div class="body">
+    <div class="u">What does a day pass cost on line 4?</div>
+    <div class="note" style="display:flex;gap:8px;align-items:center"><span class="lamp green"></span><span class="mono">2 tools</span> show steps</div>
+    <div>A day pass is 9.50 and an evening pass is 6.00.</div>
+    <div class="card">
+      <div class="h"><span class="lamp green"></span><span class="stencil">Read a page</span></div>
+      <div class="c"><b>Departures and fares, Line 4</b>
+        <div class="mono" style="font-size:13px">example.org</div>
+        <p style="margin:8px 0 0">Read 2,310 words. Used 3 lines.<br>"Day pass is 9.50. Evening pass is 6.00."</p></div>
+      <div class="btns"><div class="btn s">Open in browser</div><div class="btn s">Copy link</div></div>
+    </div>
+  </div>
+  <div class="composer">Message Caboose</div>
+  <div class="tabs"><span>Chat</span><span>Library</span><span>Live</span><span>Timetable</span><span>Tools</span></div>
+</div>
+<figcaption><b>1. Read result in chat</b>Phase 1. One card, host only, excerpt the answer used.</figcaption>
+</figure>
+
+<figure>
+<div class="phone" role="img" aria-label="Browser panel with the agent driving">
+  <div class="bar"><span>9:41</span><span>Caboose</span></div>
+  <div class="head"><span class="t">Browser</span><span class="sel">Close</span></div>
+  <div class="addr">example.shop/basket</div>
+  <div class="strip"><span class="lamp amber pulse"></span><span class="stencil">Working</span><span class="mono">step 4 / ~8</span></div>
+  <div class="page">
+    <b>Basket</b><br>1 x Day pass, Line 4<br>9.50 EUR<br>
+    <span class="btnp ring">Add to basket</span>
+  </div>
+  <div class="body" style="flex:none;padding-bottom:0">
+    <span class="stencil">Trace</span>
+    <div class="track" style="font-size:14px">
+      <div class="stop done">Read page <span class="mono">0.8s</span></div>
+      <div class="stop done">Scroll down <span class="mono">0.3s</span></div>
+      <div class="stop active">Tap "Add to basket" <span class="mono">running</span></div>
+    </div>
+  </div>
+  <div class="ctl"><div class="btn s">Take over</div><div class="btn p">Stop</div></div>
+</div>
+<figcaption><b>2. Browser panel, agent driving</b>Red ring on the target, trace, Take over and Stop always present.</figcaption>
+</figure>
+
+<figure>
+<div class="phone" role="img" aria-label="Approval card for a purchase">
+  <div class="bar"><span>9:41</span><span>Caboose</span></div>
+  <div class="head"><span class="t">Chat</span></div>
+  <div class="body">
+    <div class="note" style="display:flex;gap:8px;align-items:center"><span class="lamp amber pulse"></span><span class="mono">5 tools</span> show steps</div>
+    <div class="card gate" role="group" aria-label="Buy, needs your OK">
+      <div class="h"><span class="lamp amber pulse"></span><span class="stencil">Buy - needs your OK</span></div>
+      <div class="c"><span class="mono">example.shop</span><br>1 x Day pass, Line 4
+        <div class="big" style="margin:6px 0">Total 9.50 EUR</div>
+        <span class="note">Card ending 4242, held by the site</span>
+        <div class="page ring" style="flex:none;margin-top:8px;padding:8px;border-radius:8px;text-align:center"><span class="btnp" style="margin:0">Place order</span></div>
+        <p style="margin:8px 0 0"><b>This will place the order.</b></p></div>
+      <div class="btns"><div class="btn s">Not now</div><div class="btn p">Allow once</div></div>
+    </div>
+    <div class="note">Drawn by Caboose. The agent cannot change this card. No "Always" for buying.</div>
+  </div>
+  <div class="composer">Message Caboose</div>
+  <div class="tabs"><span>Chat</span><span>Library</span><span>Live</span><span>Timetable</span><span>Tools</span></div>
+</div>
+<figcaption><b>3. Approval card, buy variant</b>Exact values, consequence line, Allow once only.</figcaption>
+</figure>
+
+<figure>
+<div class="phone" role="img" aria-label="Another app with the stop overlay and a your-turn card">
+  <div class="bar"><span>9:41</span><span>Chrome</span></div>
+  <div class="head" style="background:var(--surface)"><span class="t" style="font-size:16px;text-transform:none;font-family:var(--font-body);font-stretch:100%;font-weight:600">example.org</span></div>
+  <div class="page" style="text-align:center;padding-top:60px">
+    <b>Verify you are human</b>
+    <div style="border:2px solid var(--coal-500);border-radius:6px;margin:14px 20px;padding:14px">[ ] I am not a robot</div>
+  </div>
+  <div class="strip" style="background:var(--surface);border-top:var(--rule) solid var(--lamp-amber);flex-direction:column;align-items:stretch;gap:6px">
+    <div style="display:flex;gap:8px;align-items:center"><span class="lamp amber"></span><span class="stencil">Your turn: captcha</span></div>
+    <div style="font-size:14px">This page wants to check you are a person. Solve it, then hand back.</div>
+  </div>
+  <div class="ctl" style="background:var(--surface);padding-right:130px"><div class="btn p">Take over</div></div>
+  <div class="stop" role="button" aria-label="Stop Caboose"><span class="lamp amber"></span>3 Stop</div>
+</div>
+<figcaption><b>4. Needs your attention, over another app</b>Stop overlay (bottom right) is drawn by the accessibility service. Lamp is steady amber while waiting.</figcaption>
+</figure>
+
+<figure>
+<div class="phone" role="img" aria-label="Per-app allow-list">
+  <div class="bar"><span>9:41</span><span>Caboose</span></div>
+  <div class="head"><span class="t">Apps Caboose may use</span></div>
+  <div class="body" style="gap:0">
+    <p class="note" style="margin:0 0 8px">Nothing runs in an app until you add it. Sideload build only.</p>
+    <div class="app"><span class="ico"></span><div style="flex:1"><b>Chrome</b><div class="note">Slower than Caboose's browser. Your sign-ins there stay there.</div></div><span class="tag">Ask first</span></div>
+    <div class="app"><span class="ico"></span><div style="flex:1"><b>Firefox</b><div class="note">Same as Chrome.</div></div><span class="tag">Ask first</span></div>
+    <div class="app"><span class="ico"></span><div style="flex:1"><b>Maps</b></div><span class="tag ok">Allowed</span></div>
+    <div class="btn s" style="margin:12px 0;flex:none">Add an app</div>
+    <span class="stencil">Never available</span>
+    <p class="note" style="margin:6px 0">Settings, Caboose, password managers, banking and wallet apps.</p>
+    <div class="card" style="margin-top:8px"><div class="c"><b>Android has no way to control Chrome or Firefox directly.</b><div class="note">Caboose uses its own browser first. Screen control is the slower fallback.</div></div></div>
+  </div>
+  <div class="tabs"><span>Chat</span><span>Library</span><span>Live</span><span>Timetable</span><span>Tools</span></div>
+</div>
+<figcaption><b>5. Per-app allow-list</b>New apps start as Ask first. The play flavor never shows this screen.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

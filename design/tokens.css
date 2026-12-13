@@ -1,0 +1,114 @@
+/* Caboose design tokens: single source for web prototype; mirror in tokens.json for native.
+   Metaphor: roundhouse (radial, turntable), headhouse (arch, signage), caboose (crew car, the last car, red). */
+
+:root {
+  /* ── Primitives: Coal → Paper (warm neutrals, never pure black/white) ── */
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+
+  /* ── Signals: one brand red + three lamp colours. Nothing else is chromatic. ── */
+  --caboose-500: #e23a22;   /* brand, primary action, "live" */
+  --caboose-400: #ff6a54;   /* red text/icons on dark */
+  --caboose-600: #b82914;   /* red text/icons on paper */
+  --lamp-amber:  #f5b21b;   /* working / needs attention */
+  --lamp-green:  #3dbe7f;   /* done / connected */
+
+  /* ── Type ── */
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif; /* use wdth 62 to 75, wght 800 to 900 */
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --t-display: 44px;  /* screen hero, Live state */
+  --t-title:   28px;  /* screen title */
+  --t-head:    20px;  /* card / section head */
+  --t-body:    16px;  /* messages */
+  --t-small:   14px;
+  --t-label:   12px;  /* stencil labels, uppercase, +0.12em */
+  --t-mono:    13px;
+
+  /* ── Space (4pt grid) ── */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* ── Shape ── */
+  --r-rail: 2px;    /* rules, rails, chips-in-boards */
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px; /* headhouse arch: avatar, live button, empty states */
+  --rule: 2px;      /* bold rules are part of the look */
+
+  /* ── Motion ── */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms; /* turntable rotations */
+
+  --tap: 48px; /* minimum touch target */
+}
+
+/* ── Semantic: dark is the default (the roundhouse at night) ── */
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);   /* only parts things */
+  --edge:      #7c7c71;           /* outline of what can be tapped or typed in */
+  --amber-bg:  #382d13; --red-bg: #311914; --green-bg: #1a2c21; /* solid grounds of a notice, a fault, a receipt */
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    #9c9c90;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;         /* under words */
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --edge:      #7f7f73;
+  --amber-bg:  #f6e9c9; --red-bg: #f3d9ce; --green-bg: #d7e1d4;
+  --lamp-amber: #a66c00; --lamp-green: #166e47;
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    #606056;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;         /* under words */
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+
+/* ── Signature primitives ── */
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+
+/* Track: vertical rail with ties: the sequence of tool calls / steps */
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

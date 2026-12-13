@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caboose foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+p{margin:0}
+</style>
+</helmet>
+<div style="--bg:#141412;--surface:#1c1c19;--surface2:#272723;--line:#36362f;--text:#f6f3ea;--text2:#b9b7a9;--text3:#8b8b7f;--accent:#e23a22;--onAccent:#fffbf2;width:1280px;height:1620px;background:var(--bg);color:var(--text);padding:64px;display:flex;flex-direction:column;gap:48px">
+
+<div style="display:flex;gap:64px;align-items:flex-end;border-bottom:4px solid var(--text);padding-bottom:40px">
+  <div style="flex:1;display:flex;flex-direction:column;gap:20px">
+    <span class="st">Design foundations · v0.2 · Android first</span>
+    <h1 class="dp" style="font-size:168px;color:var(--text)">Caboose</h1>
+    <p style="font-size:22px;line-height:1.4;color:var(--text2);max-width:620px">The mobile agent for Roundhouse. Chat, tools, memory, automation and live voice in one native Android app. Bold like station signage, quiet like a crew car.</p>
+  </div>
+  <div style="width:400px;display:flex;flex-direction:column;gap:12px">
+    <div style="border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px"><span class="st">Platform</span><strong style="font-size:18px">Native Android first</strong><span style="font-size:14px;color:var(--text2)">Edge to edge, predictive back, quick settings tile, widget, share target.</span></div>
+    <div style="border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px"><span class="st">Memory</span><strong style="font-size:18px">Stays on the phone</strong><span style="font-size:14px;color:var(--text2)">Conversations, memories and files live on the device. Roundhouse sees only what each turn needs.</span></div>
+    <div style="border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px"><span class="st">Backup</span><strong style="font-size:18px">Google Drive, encrypted</strong><span style="font-size:14px;color:var(--text2)">Scheduled like WhatsApp, with an optional key only you hold. Restore on a new phone at setup.</span></div>
+  </div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:20px">
+  <span class="st">Concept · every metaphor does a job</span>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:2px solid var(--line)">
+    <div style="padding:20px 24px 20px 0;border-bottom:2px solid var(--line);display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px">Roundhouse</h3><span style="font-size:15px;color:var(--text2)">The hub that routes to every model and modality. Shown as the turntable on Live and the mode picker.</span></div>
+    <div style="padding:20px 24px;border-bottom:2px solid var(--line);display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px">Headhouse</h3><span style="font-size:15px;color:var(--text2)">Entrances and wayfinding. Shown as the arch, heavy stencil type and the hard rule over the tab bar.</span></div>
+    <div style="padding:20px 0 20px 24px;border-bottom:2px solid var(--line);display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px;color:#ff5a42">Caboose red</h3><span style="font-size:15px;color:var(--text2)">The crew car at the end of the train. One brand colour, used for the main action and for live.</span></div>
+    <div style="padding:20px 24px 20px 0;display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px">Track</h3><span style="font-size:15px;color:var(--text2)">A sequence of steps. Tool calls and timelines run down a rail with ties.</span></div>
+    <div style="padding:20px 24px;display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px">Signals</h3><span style="font-size:15px;color:var(--text2)">State and consent. Red, amber and green lamps. A permission request is an amber signal.</span></div>
+    <div style="padding:20px 0 20px 24px;display:flex;flex-direction:column;gap:6px"><h3 class="dp" style="font-size:34px">Departure board</h3><span style="font-size:15px;color:var(--text2)">Things that run on a schedule. Automations sit on a monospace timetable.</span></div>
+  </div>
+</div>
+
+<div style="display:flex;gap:24px">
+  <div style="flex:1;background:#141412;border:2px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:16px;color:#f6f3ea">
+    <span class="st">Dark · default</span>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#141412;border:2px solid #36362f"></div><span class="mo" style="font-size:12px">bg #141412</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#1c1c19;border:2px solid #36362f"></div><span class="mo" style="font-size:12px">surface #1C1C19</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#f6f3ea"></div><span class="mo" style="font-size:12px">text #F6F3EA</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#e23a22"></div><span class="mo" style="font-size:12px">accent #E23A22</span></div>
+    </div>
+    <p style="font-size:14px;color:#b9b7a9">Red text and icons on dark use #FF5A42 so they pass AA.</p>
+  </div>
+  <div style="flex:1;background:#f6f3ea;border:2px solid #dedacb;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:16px;color:#141412">
+    <span class="st" style="color:#6b6b60">Light · paper ticket</span>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#f6f3ea;border:2px solid #dedacb"></div><span class="mo" style="font-size:12px">bg #F6F3EA</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#fffbf2;border:2px solid #dedacb"></div><span class="mo" style="font-size:12px">surface #FFFBF2</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#141412"></div><span class="mo" style="font-size:12px">text #141412</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:64px;border-radius:8px;background:#e23a22"></div><span class="mo" style="font-size:12px">accent #E23A22</span></div>
+    </div>
+    <p style="font-size:14px;color:#57574e">Red text on paper uses #C42D17.</p>
+  </div>
+  <div style="width:300px;border:2px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:16px">
+    <span class="st">Signals · state only</span>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i><span class="mo" style="font-size:13px;font-weight:600">READY · done</span></div>
+      <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#f5b21b"></i><span class="mo" style="font-size:13px;font-weight:600">QUEUED · asks you</span></div>
+      <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#e23a22"></i><span class="mo" style="font-size:13px;font-weight:600">FAULT · live</span></div>
+    </div>
+    <p style="font-size:13px;color:var(--text2)">Never colour alone. Every lamp has a word beside it.</p>
+  </div>
+</div>
+
+<div style="display:flex;gap:24px">
+  <div style="flex:1.2;border:2px solid var(--line);border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:14px">
+    <span class="st">Type · Archivo and JetBrains Mono</span>
+    <h2 class="dp" style="font-size:92px">Night train</h2>
+    <p style="font-size:20px;line-height:1.4">Answer first, machinery second.</p>
+    <p style="font-size:15px;line-height:1.5;color:var(--text2);max-width:520px">Display is width 68, weight 900, uppercase. Body is 16px on a 1.45 line. Labels are 11px, weight 800, +0.12em. Tool names, times and prices are mono.</p>
+    <p class="mo" style="font-size:14px;font-weight:600">mcp:rail-api/fares · 3 results · 1.2s</p>
+  </div>
+  <div style="flex:1;border:2px solid var(--line);border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:18px">
+    <span class="st">Parts · track, gate, chip</span>
+    <div style="position:relative;padding-left:28px;display:flex;flex-direction:column;gap:10px">
+      <div style="position:absolute;left:7px;top:6px;bottom:6px;width:6px;border-left:2px solid var(--line);border-right:2px solid var(--line)"></div>
+      <div style="position:relative;font-size:14px"><i style="position:absolute;left:-26px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">web.search</b> <span style="color:var(--text3)">6 sources</span></div>
+      <div style="position:relative;font-size:14px"><i style="position:absolute;left:-26px;top:4px;width:10px;height:10px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">code.python</b> <span style="color:var(--text3)">sorted</span></div>
+      <div style="position:relative;font-size:14px"><i style="position:absolute;left:-26px;top:4px;width:10px;height:10px;border-radius:50%;background:#f5b21b"></i><b class="mo" style="font-size:13px">calendar.add</b> <span style="color:var(--text3)">waiting for you</span></div>
+    </div>
+    <div style="border:2px solid #f5b21b;border-radius:14px;overflow:hidden">
+      <div style="padding:10px 14px;background:rgba(245,178,27,.16);display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#f5b21b"></i><span class="st" style="color:var(--text)">Phone action · needs your OK</span></div>
+      <div style="padding:12px 14px;font-size:15px"><b>Add to Calendar</b></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span style="background:var(--text);color:var(--bg);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px">Text</span>
+      <span style="border:2px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px">Image</span>
+      <span style="border:2px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px">Audio</span>
+      <span style="background:var(--accent);color:var(--onAccent);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px">Allow once</span>
+    </div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span class="st">Where things live</span>
+    <div style="border-left:4px solid var(--accent);padding:4px 0 4px 14px"><b>On the phone</b><p style="font-size:14px;color:var(--text2);margin-top:2px">Conversations, memory, files, automations, keys. Encrypted at rest with the Android Keystore.</p></div>
+    <div style="border-left:4px solid var(--line);padding:4px 0 4px 14px"><b>Roundhouse</b><p style="font-size:14px;color:var(--text2);margin-top:2px">Inference only: text, image, audio and live. Receives the context for a turn, and no store of your history.</p></div>
+    <div style="border-left:4px solid var(--line);padding:4px 0 4px 14px"><b>Google Drive</b><p style="font-size:14px;color:var(--text2);margin-top:2px">One backup file in the app's private folder. Optional end-to-end encryption.</p></div>
+  </div>
+  <div style="grid-column:span 2;display:flex;flex-direction:column;gap:12px">
+    <span class="st">Principles</span>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;font-size:15px;line-height:1.45">
+      <p><b>Answer first.</b> Tool activity folds into one line above the answer. Tap to open the track.</p>
+      <p><b>Consent is a signal.</b> Phone actions, spending and sending always stop at an amber gate drawn by the app.</p>
+      <p><b>One accent.</b> Red for the main action and live. Lamps carry state and nothing else.</p>
+      <p><b>Thumb first.</b> Controls sit low. Targets are 48dp or more. No gesture without a visible twin.</p>
+      <p><b>Bold, then quiet.</b> Loud display type for places, calm text for reading. 2px rules, no shadows.</p>
+      <p><b>Every modality is a message.</b> Text, image, audio and live share one thread and one set of actions.</p>
+    </div>
+  </div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1620}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose rich chat mock</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--coal-950); color: var(--text); font: 16px/1.45 var(--font-body); padding: 24px; }
+  h1 { font: 900 32px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--text-2); margin: 0 0 24px; max-width: 70ch; }
+  .grid { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { margin: 10px 4px 0; color: var(--text-2); font-size: var(--t-small); max-width: 360px; }
+  .phone { width: 360px; height: 720px; background: var(--bg); border: 2px solid var(--line); border-radius: 28px; display: flex; flex-direction: column; overflow: hidden; }
+  .phone.light { }
+  .hdr { padding: 12px 16px; border-bottom: var(--rule) solid var(--text); display: flex; justify-content: space-between; align-items: center; }
+  .hdr .t { font: 900 22px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; }
+  .chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 2px solid var(--line); border-radius: var(--r-pill); font-weight: 700; font-size: var(--t-small); color: var(--text-2); background: transparent; }
+  .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .thread { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .u { align-self: flex-end; max-width: 80%; background: var(--surface-2); border-radius: 18px 18px 4px 18px; padding: 10px 14px; }
+  .a { max-width: 94%; }
+  .muted { color: var(--text-3); font-size: var(--t-small); }
+  .card { border: var(--rule) solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .card .h { display: flex; gap: 8px; align-items: center; padding: 10px 14px 0; }
+  .card .ti { font-weight: 800; padding: 2px 14px 10px; }
+  .card .b { padding: 0 14px 12px; }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 2px solid var(--text-3); flex: none; }
+  .lamp.g { background: var(--lamp-green); border-color: var(--lamp-green); }
+  .lamp.a { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+  .lamp.r { background: var(--accent); border-color: var(--accent); }
+  .tag { font: 800 11px/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; }
+  .row { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 6px 14px; border-top: 1px solid var(--line); }
+  .row .tm { font: 600 var(--t-mono)/1 var(--font-mono); width: 48px; flex: none; }
+  .row .l { flex: 1; } .row .l small { display: block; color: var(--text-3); }
+  .row.pick { background: color-mix(in srgb, var(--lamp-green) 14%, transparent); }
+  .row.dim { opacity: .5; }
+  button, .btn { font: inherit; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 18px; border-radius: var(--r-pill); border: 2px solid var(--line); background: transparent; color: var(--text); font-weight: 800; }
+  .btn.red { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.sm { min-height: 40px; padding: 0 14px; font-size: var(--t-small); }
+  table { border-collapse: collapse; width: 100%; font-size: var(--t-small); }
+  th { text-align: left; font: 800 11px/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); padding: 8px 14px; border-top: 1px solid var(--line); }
+  td { padding: 10px 14px; border-top: 1px solid var(--line); }
+  td.n, th.n { text-align: right; font-family: var(--font-mono); }
+  pre { margin: 0; padding: 10px 14px; font: 13px/1.5 var(--font-mono); overflow: auto; border-top: 1px solid var(--line); background: var(--bg); }
+  .bar { height: 12px; border-radius: 2px; background: var(--surface-2); }
+  .sk { padding: 6px 14px 14px; display: grid; gap: 10px; }
+  .composer { border-top: var(--rule) solid var(--line); padding: 8px 16px 12px; }
+  .chips { display: flex; gap: 8px; overflow: auto; margin-bottom: 8px; }
+  .input { border: 2px solid var(--line); border-radius: 28px; background: var(--surface); padding: 12px 16px; color: var(--text-3); min-height: 48px; }
+  .banner { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: var(--surface-2); border-top: var(--rule) solid var(--lamp-amber); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 14px 10px; }
+  .tile { aspect-ratio: 1; border-radius: 10px; position: relative; display: grid; place-items: center; border: 2px solid var(--line); }
+  .tile .i { position: absolute; top: 6px; left: 8px; }
+  .t1 { background: linear-gradient(135deg, #5a2a22, #1c1c19); } .t2 { background: linear-gradient(45deg, #3a3a2f, #8b5a2a); }
+  .t3 { background: repeating-linear-gradient(45deg, var(--surface-2) 0 8px, var(--surface) 8px 16px); } .t4 { background: var(--surface-2); }
+  .rail { height: 4px; background: var(--line); position: relative; border-radius: 2px; flex: 1; }
+  .rail i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; background: var(--accent); border-radius: 2px; }
+  .sheet { margin-top: auto; border-top: var(--rule) solid var(--text); background: var(--surface); padding: 16px; display: grid; gap: 12px; }
+  .opt { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
+  .sw { width: 44px; height: 26px; border-radius: 13px; background: var(--surface-2); border: 2px solid var(--line); position: relative; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-3); }
+  .sw.on { background: var(--accent); border-color: var(--accent); } .sw.on::after { left: 20px; background: var(--on-accent); }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding: 0 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .chart i { flex: 1; background: var(--text-3); border-radius: 2px 2px 0 0; }
+  .chart i.r { background: var(--accent); }
+  :focus-visible { outline: 3px solid var(--lamp-amber); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Rich chat</h1>
+<p class="lede">Static mock for docs/design/rich-chat.md. No scripts, no network. Each frame is one state.</p>
+<div class="grid">
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="u">Trains to the coast tonight?</div>
+    <div class="a">Three leave before 19:00. The 18:42 has a seat.</div>
+    <div class="card" role="group" aria-label="Departures. 3 options.">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span></div>
+      <div class="ti">Trains to the coast</div>
+      <div class="row"><span class="tm">18:12</span><span class="l">Platform 1<small>Stops at 4</small></span></div>
+      <div class="row"><span class="tm">18:42</span><span class="l">Platform 3<small>Direct</small></span></div>
+      <div class="row"><span class="tm">18:55</span><span class="l">Platform 2<small>Stops at 7</small></span></div>
+    </div>
+  </div>
+  <div class="composer"><div class="input">Message Caboose</div></div>
+</div><figcaption>Departures, ready. Tap a row to pick. The text answer stands without it.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="a">Three leave before 19:00. The 18:42 has a seat.</div>
+    <div class="card">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span></div>
+      <div class="ti">Trains to the coast</div>
+      <div class="row dim"><span class="tm">18:12</span><span class="l">Platform 1</span></div>
+      <div class="row pick"><span class="tm">18:42</span><span class="l">Platform 3<small>Direct</small></span><span class="tag"><span class="lamp g"></span> Picked</span></div>
+      <div class="row dim"><span class="tm">18:55</span><span class="l">Platform 2</span></div>
+    </div>
+    <div class="u">Picked: 18:42 Platform 3</div>
+    <div class="card"><div class="row" style="border-top:0"><span class="lamp g"></span><span class="l"><b>Ticket held</b><small>18:42, platform 3</small></span><span class="tag">Done</span></div></div>
+  </div>
+  <div class="composer"><div class="input">Message Caboose</div></div>
+</div><figcaption>Locked after a pick, then your pick as the next turn, then a verified receipt (green only because the tool call completed).</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="a">Here is the month by month split.</div>
+    <div class="card">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span></div>
+      <div class="ti">Spend by month</div>
+      <table><thead><tr><th>Month</th><th class="n">Spend</th><th class="n">Change</th></tr></thead>
+      <tbody><tr><td>Jan</td><td class="n">340</td><td class="n">+4%</td></tr><tr><td>Feb</td><td class="n">310</td><td class="n">-9%</td></tr><tr><td>Mar</td><td class="n">355</td><td class="n">+15%</td></tr></tbody></table>
+      <div class="row muted"><span>+9 more rows</span></div>
+    </div>
+    <div class="card">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span><span style="flex:1"></span><span class="chip" style="min-height:32px">Table</span></div>
+      <div class="ti">Spend, Jan to Jun</div>
+      <div class="chart" role="img" aria-label="Bar chart, 1 series, 6 points. Highest Mar 355, lowest Feb 310."><i style="height:60%"></i><i style="height:45%"></i><i class="r" style="height:90%"></i><i style="height:55%"></i><i style="height:70%"></i><i style="height:50%"></i></div>
+    </div>
+  </div>
+  <div class="composer"><div class="input">Message Caboose</div></div>
+</div><figcaption>Table with pinned first column and right-aligned numbers, and a bar chart with a Table toggle and a spoken summary.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="a">The build failed on the last step.</div>
+    <div class="card">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span></div>
+      <div class="ti" style="display:flex;justify-content:space-between"><span>make test</span><span class="tag"><span class="lamp r"></span> Exit 1</span></div>
+<pre>ran 48 tests
+FAIL parse_empty
+  expected 0, got 1
+1 failed, 47 passed</pre>
+      <div class="row"><span class="btn sm">Copy</span><span class="btn sm">Wrap</span></div>
+    </div>
+    <div class="card">
+      <div class="h"><span class="tag" style="color:var(--text-3)">From the assistant</span></div>
+      <div class="row" style="border-top:0"><span class="lamp"></span><span class="l"><b>Message sent</b><small>No send call this turn</small></span><span class="tag">Reported</span></div>
+    </div>
+  </div>
+  <div class="composer"><div class="input">Message Caboose</div></div>
+</div><figcaption>Code result with an exit lamp. Below it, a receipt the model asserted with no matching tool call: hollow lamp, REPORTED.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="a">Looking up the options.</div>
+    <div class="card" aria-busy="true">
+      <div class="h"><span class="lamp a"></span><span class="tag" style="color:var(--text-3)">Preparing</span></div>
+      <div class="sk"><div class="bar" style="width:55%"></div><div class="bar"></div><div class="bar"></div><div class="bar" style="width:80%"></div></div>
+    </div>
+    <div class="a">Which one do you want?</div>
+    <div class="a muted">Options: 18:12 Platform 1, 18:42 Platform 3 (direct)</div>
+    <div class="muted">Shown as text.</div>
+  </div>
+  <div class="composer"><div class="input">Message Caboose</div></div>
+</div><figcaption>Skeleton while the call streams, and the text fallback when a card is rejected twice.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="u">A red lantern on a wet platform</div>
+    <div class="card">
+      <div class="grid2" style="padding-top:12px">
+        <div class="tile t1"><span class="tag i">1</span></div>
+        <div class="tile t2"><span class="tag i">2</span></div>
+        <div class="tile t3"><span class="tag i">3</span><span class="tag"><span class="lamp a"></span> Making 3 of 4</span></div>
+        <div class="tile t4"><span class="tag i">4</span><span class="tag"><span class="lamp r"></span> Fault</span></div>
+      </div>
+      <div class="b"><div>A red lantern on a wet platform</div><div class="mono muted">flux 1024x1024</div></div>
+      <div class="row"><span class="btn sm">Regenerate</span><span class="btn sm">Edit prompt</span><span class="btn sm">Retry 4</span></div>
+    </div>
+  </div>
+  <div class="composer"><div class="chips"><span class="chip">Text</span><span class="chip on">Image</span><span class="chip">Audio</span><span class="chip">Search</span><span class="chip">Phone</span></div><div class="input">Describe an image</div></div>
+</div><figcaption>Image variants: 2 by 2 grid with per-tile state, prompt, model and size. Vary appears in the viewer on a selected tile.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">auto</span></div>
+  <div class="thread">
+    <div class="u" style="max-width:90%">
+      <div style="display:flex;gap:10px;align-items:center"><span class="btn red" style="min-height:48px;width:48px;padding:0">&#9654;</span><span class="rail"><i></i></span><span class="mono">0:16 / 0:42</span></div>
+      <div style="display:flex;gap:8px;margin-top:6px"><span class="chip">1x</span><span class="chip">Hide</span></div>
+      <div style="margin-top:8px">Move the standup to Thursday and tell the team.</div>
+    </div>
+    <div class="a">Moved to Thursday. I will ask before I message the team.</div>
+    <div class="card"><div class="row" style="border-top:0"><span class="lamp a"></span><span class="tag">Making audio</span></div></div>
+    <div class="card"><div class="row" style="border-top:0"><span class="lamp r"></span><span class="l">Audio no longer stored.</span><span class="btn sm">Make it again</span></div></div>
+  </div>
+  <div class="composer"><div class="chips"><span class="chip">Text</span><span class="chip">Image</span><span class="chip on">Audio</span><span class="chip">Search</span><span class="chip">Phone</span></div><div class="input">Text to speak</div></div>
+</div><figcaption>Audio messages: a voice note with player and transcript, then the making and evicted states for a spoken reply.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip">sonnet</span></div>
+  <div class="thread"><div class="a muted">Answer from sonnet.</div></div>
+  <div class="sheet">
+    <div class="tag">Model</div>
+    <div class="muted">auto chose sonnet for this chat: it needs tools and 38k of context.</div>
+    <div class="opt"><span><b>Private</b><br><span class="muted">Only models on your own hardware. Search and remote tools are off.</span></span><span class="sw"></span></div>
+    <div class="opt"><span><b>Think harder</b><br><span class="muted">About 4 times the cost of auto. Usually 20 to 40 seconds.</span></span><span class="btn sm">opus</span></div>
+    <div class="opt"><span>fast &gt; auto &gt; <b>sonnet</b> &gt; opus</span><span class="tag">Ladder</span></div>
+  </div>
+</div><figcaption>Model sheet: the reasons line, the Private toggle, and the Think harder ladder with hints.</figcaption></figure>
+
+<figure><div class="phone">
+  <div class="hdr"><span class="t">Chat</span><span class="chip"><span class="lamp" style="margin-right:6px"></span>Private</span></div>
+  <div class="thread">
+    <div class="u">Remind me to call the vet at 5</div>
+    <div class="tag" style="align-self:flex-end"><span class="lamp a"></span> Queued</div>
+    <div class="u">What is the date of the next full moon</div>
+    <div class="tag" style="align-self:flex-end"><span class="lamp a"></span> Queued &nbsp; Edit &nbsp; Cancel</div>
+  </div>
+  <div class="banner"><span class="lamp a"></span><span class="tag">Offline. 2 queued.</span><span style="flex:1"></span><span class="btn sm">Retry now</span></div>
+  <div class="composer"><div class="chips"><span class="chip">Text</span><span class="chip" style="opacity:.5">Image</span><span class="chip" style="opacity:.5">Audio</span><span class="chip">Search</span><span class="chip">Phone</span></div><div class="input">Message Caboose. It will send when you are back online.</div></div>
+</div><figcaption>Offline: the composer stays enabled, sends queue in order, and modes that spend are disabled with a reason (Needs the gateway).</figcaption></figure>
+
+</div>
+</body>
+</html>

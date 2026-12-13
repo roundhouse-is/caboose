@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup and restore</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8b8b7f}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+a{text-decoration:none}
+button{cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+label{display:block}
+</style>
+</helmet>
+<div style="width:412px;height:892px;background:#141412;color:#f6f3ea;display:flex;flex-direction:column;padding:28px 24px 28px;overflow:hidden">
+
+  <sc-if value="{{sWelcome}}" hint-placeholder-val="{{ true }}">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:24px">
+      <div aria-hidden="true" style="width:132px;height:156px;background:#e23a22;border-radius:999px 999px 10px 10px;display:grid;place-items:end center;padding-bottom:28px"><i style="width:44px;height:9px;background:#fffbf2;box-shadow:0 -22px 0 #fffbf2"></i></div>
+      <h1 class="dp" style="font-size:112px">Caboose</h1>
+      <p style="font-size:20px;line-height:1.35;color:#b9b7a9">Your assistant, on your phone. Chats and memory stay here. Roundhouse does the thinking.</p>
+    </div>
+    <button onClick="{{toConnect}}" style="min-height:56px;border-radius:999px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;font-weight:800;font-size:17px">Get started</button>
+  </sc-if>
+
+  <sc-if value="{{sConnect}}" hint-placeholder-val="{{ false }}">
+    <span class="st">Step 1 of 2</span>
+    <h1 class="dp" style="font-size:56px;margin-top:12px">Connect Roundhouse</h1>
+    <p style="margin-top:14px;font-size:16px;line-height:1.4;color:#b9b7a9">Caboose sends each turn to your Roundhouse for models, image, audio and live voice.</p>
+    <div style="margin-top:28px;display:flex;flex-direction:column;gap:16px">
+      <label for="url" class="st">Server</label>
+      <input id="url" class="mo" value="https://rh.example.net" style="min-height:52px;background:#1c1c19;border:2px solid #36362f;border-radius:14px;padding:0 14px;font-size:14px;margin-top:-6px">
+      <label for="key" class="st">Key</label>
+      <input id="key" class="mo" type="password" value="rh-sk-demo-key" style="min-height:52px;background:#1c1c19;border:2px solid #36362f;border-radius:14px;padding:0 14px;font-size:14px;margin-top:-6px">
+    </div>
+    <div style="margin-top:20px;display:flex;gap:10px;align-items:center;border:2px solid #3dbe7f;border-radius:14px;padding:12px 14px;background:rgba(61,190,127,.12)"><i class="lamp" style="background:#3dbe7f"></i><span class="mo" style="font-size:13px;font-weight:600">CONNECTED · 6 models · voice ready</span></div>
+    <div style="flex:1"></div>
+    <button onClick="{{toRestore}}" style="min-height:56px;border-radius:999px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;font-weight:800;font-size:17px">Continue</button>
+  </sc-if>
+
+  <sc-if value="{{sRestore}}" hint-placeholder-val="{{ false }}">
+    <span class="st">Step 2 of 2</span>
+    <h1 class="dp" style="font-size:56px;margin-top:12px">Restore from Google Drive?</h1>
+    <div style="margin-top:24px;border:2px solid #f6f3ea;border-radius:14px;overflow:hidden;background:#1c1c19">
+      <div style="padding:14px 16px;border-bottom:2px solid #f6f3ea;display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i><span class="st" style="color:#f6f3ea">Backup found</span></div>
+      <div style="padding:14px 16px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 10px;font-size:14px">
+        <span class="st" style="padding-top:3px">Account</span><span class="mo" style="font-size:13px">you@gmail.com</span>
+        <span class="st" style="padding-top:3px">Saved</span><span class="mo" style="font-size:13px">Today 02:00 · 212 MB</span>
+        <span class="st" style="padding-top:3px">Holds</span><span>1,204 chats, 86 memories, 14 automations</span>
+        <span class="st" style="padding-top:3px">From</span><span>Pixel 8 (previous phone)</span>
+      </div>
+    </div>
+    <div style="margin-top:20px;display:flex;flex-direction:column;gap:8px">
+      <label for="pass" class="st">Passphrase or 64-character key</label>
+      <input id="pass" type="password" value="correct horse" style="min-height:52px;background:#1c1c19;border:2px solid #36362f;border-radius:14px;padding:0 14px;font-size:16px">
+      <p style="font-size:13px;color:#8b8b7f;line-height:1.4">This backup is end-to-end encrypted. Roundhouse and Google cannot recover the passphrase for you.</p>
+    </div>
+    <div style="flex:1"></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button onClick="{{restore}}" style="min-height:56px;border-radius:999px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;font-weight:800;font-size:17px">Restore</button>
+      <a href="Chat.dc.html" style="min-height:52px;border-radius:999px;border:2px solid #f6f3ea;display:flex;align-items:center;justify-content:center;font-weight:800">Start fresh instead</a>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{sRestoring}}" hint-placeholder-val="{{ false }}">
+    <span class="st">Restoring</span>
+    <h1 class="dp" style="font-size:80px;margin-top:12px">{{pct}}</h1>
+    <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progress}}" aria-label="Restore progress" style="margin-top:18px;height:8px;border-radius:2px;background:#36362f;overflow:hidden"><div style="height:8px;width:{{pct}};background:#e23a22"></div></div>
+    <div style="margin-top:32px;position:relative;padding-left:28px;display:flex;flex-direction:column;gap:20px">
+      <div style="position:absolute;left:7px;top:6px;bottom:6px;width:6px;border-left:2px solid #36362f;border-right:2px solid #36362f"></div>
+      <sc-for list="{{stops}}" as="s" hint-placeholder-count="4">
+        <div style="position:relative;font-size:16px"><i style="position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:{{s.c}}"></i><b>{{s.label}}</b><span class="mo" style="display:block;font-size:12px;color:#8b8b7f;margin-top:2px">{{s.sub}}</span></div>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{sDone}}" hint-placeholder-val="{{ false }}">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px">
+      <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i><span class="st" style="color:#f6f3ea">Restored from backup</span></div>
+      <h1 class="dp" style="font-size:96px">Welcome back</h1>
+      <p style="font-size:18px;line-height:1.4;color:#b9b7a9">1,204 chats, 86 memories and 14 automations are on this phone. Tools reconnect on first use.</p>
+      <p style="font-size:14px;line-height:1.45;color:#8b8b7f;border-left:4px solid #36362f;padding-left:12px">Android permissions did not come with the backup. Caboose asks for calendar, notifications and the rest the first time a tool needs them.</p>
+    </div>
+    <a href="Chat.dc.html" style="min-height:56px;border-radius:999px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center">Open Caboose</a>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'welcome', progress: 0 }; this.timer = null; }
+  componentWillUnmount() { if (this.timer) clearInterval(this.timer); }
+  restore() {
+    this.setState({ step: 'restoring', progress: 0 });
+    this.timer = setInterval(() => {
+      const p = this.state.progress + 8;
+      if (p >= 100) { clearInterval(this.timer); this.timer = null; this.setState({ step: 'done', progress: 100 }); }
+      else { this.setState({ progress: p }); }
+    }, 200);
+  }
+  renderVals() {
+    const s = this.state;
+    const p = s.progress;
+    const stop = (label, sub, at) => ({ label, sub, c: p >= at + 25 ? '#3dbe7f' : (p >= at ? '#f5b21b' : '#36362f') });
+    return {
+      sWelcome: s.step === 'welcome', sConnect: s.step === 'connect', sRestore: s.step === 'restore',
+      sRestoring: s.step === 'restoring', sDone: s.step === 'done',
+      toConnect: () => this.setState({ step: 'connect' }),
+      toRestore: () => this.setState({ step: 'restore' }),
+      restore: () => this.restore(),
+      progress: p, pct: p + '%',
+      stops: [
+        stop('Unlock backup', 'passphrase accepted', 0),
+        stop('Chats', '1,204 conversations', 25),
+        stop('Memories', '86 entries', 50),
+        stop('Automations and settings', '14 runs · tool permissions', 75)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

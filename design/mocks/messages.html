@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: messages (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--coal-950);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:24px;color:var(--text-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:32px 24px;justify-items:center}
+.cap{width:340px;margin-bottom:8px}
+.cap b{display:block;font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--lamp-amber);margin-bottom:4px}
+.phone{width:340px;height:700px;border:2px solid var(--coal-600);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:8px;padding:18px 16px 10px;border-bottom:2px solid var(--text)}
+.bar h2{flex:1;font-size:26px}
+.body{flex:1;min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px}
+.card.amber{border-color:var(--lamp-amber)}
+.card.red{border-color:var(--accent)}
+.lamp{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:var(--coal-400)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+.row{display:flex;align-items:center;gap:8px}
+.small{font-size:14px;color:var(--text-2)}
+.btn{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px var(--font-body);background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.chip{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:700;font-size:14px;margin:2px 0}
+.chip.s{border-color:var(--lamp-amber)}
+.sw{width:44px;height:26px;border-radius:13px;border:2px solid var(--text-3);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--text-3)}
+.sw.on{border-color:var(--lamp-green);background:var(--lamp-green)}
+.sw.on::after{left:21px;background:var(--coal-900)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cols ul{margin:6px 0 0;padding-left:16px;font-size:13px;line-height:1.35}
+.shade{background:var(--coal-950);flex:1;padding:14px;display:flex;flex-direction:column;gap:10px}
+.notif{background:var(--coal-700);border-radius:20px;padding:12px 14px}
+.notif .t{font-weight:700}
+.notif .acts{display:flex;gap:6px;margin-top:10px;border-top:1px solid var(--coal-600);padding-top:8px}
+.notif .acts span{flex:1;min-height:48px;display:grid;place-items:center;font:800 14px var(--font-body);color:var(--accent-text);letter-spacing:.04em;text-transform:uppercase}
+.bar-t{height:6px;background:var(--coal-600);border-radius:3px;margin-top:8px}
+.bar-t i{display:block;height:100%;width:62%;background:var(--lamp-amber);border-radius:3px}
+.board{background:var(--coal-950);border:2px solid var(--coal-600);border-radius:var(--r-card);padding:4px 14px}
+.board .r2{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--coal-700);font-family:var(--font-mono);font-size:12px;color:var(--paper-50)}
+.board .r2:last-child{border:0}
+.tag{font:800 10px var(--font-body);letter-spacing:.12em;text-transform:uppercase;display:inline-flex;gap:6px;align-items:center}
+.mono{font-family:var(--font-mono);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="stencil" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Reply help</h1>
+  <p class="intro">Five key states. Static, no network, no real data. Spec: docs/design/messages.md. Sample names are made up.</p>
+  <div class="grid">
+
+  <!-- 1 onboarding -->
+  <section>
+    <div class="cap"><b>1. Notification access</b>Step 2 of 5: what Caboose can and cannot see.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Reply help</h2><span class="stencil">2 / 5</span></div>
+      <div class="body">
+        <p class="small">Android gives this permission as all or nothing. Caboose reads only the senders you allow.</p>
+        <div class="cols">
+          <div class="card"><span class="stencil">Can see</span><ul><li>Notifications from WhatsApp and SMS, with sender and preview</li><li>Whether a reply action exists</li></ul></div>
+          <div class="card"><span class="stencil">Cannot see</span><ul><li>Your chats and history</li><li>Calls and call logs</li><li>Codes and passwords. They are dropped.</li></ul></div>
+        </div>
+        <div class="card"><span class="stencil">Other apps</span><p class="small" style="margin-top:6px">Their notifications are dropped on arrival. Nothing is stored or sent.</p></div>
+        <div class="card amber"><div class="row"><i class="lamp a"></i><span class="stencil" style="color:var(--text)">Sideloaded build</span></div><p class="small" style="margin-top:6px">If the switch is grey, open App info, tap the three dots, then Allow restricted settings.</p></div>
+        <div style="flex:1"></div>
+        <div class="btns"><button class="btn">Not now</button><button class="btn p">Open system settings</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 draft notification -->
+  <section>
+    <div class="cap"><b>2. Draft notification</b>Send, Edit, Dismiss. The body never sends.</div>
+    <div class="phone">
+      <div class="shade">
+        <p class="stencil" style="color:var(--text-2)">Reply drafts</p>
+        <div class="notif">
+          <div class="row small"><span class="tag"><i class="lamp a"></i>Needs your tap</span><span style="margin-left:auto">now</span></div>
+          <p class="t" style="margin-top:6px">Reply to Sam</p>
+          <p class="small">Sam: Are you free at 6?</p>
+          <p class="small" style="color:var(--text)">Draft: Yes, 6 works. Where?</p>
+          <p class="mono" style="color:var(--text-3);margin-top:4px">WhatsApp, expires in 30 min</p>
+          <div class="acts"><span>Send</span><span>Edit</span><span>Dismiss</span></div>
+        </div>
+        <p class="stencil" style="color:var(--text-2);margin-top:8px">Needs you</p>
+        <div class="notif" style="border-left:4px solid var(--accent)">
+          <div class="row small"><span class="tag"><i class="lamp r"></i>Needs you</span></div>
+          <p class="t" style="margin-top:6px">Needs you: Ana</p>
+          <p class="small">Asks for money. Caboose will not draft this.</p>
+          <div class="acts"><span>Open chat</span><span>Draft anyway</span><span>Dismiss</span></div>
+        </div>
+        <p class="stencil" style="color:var(--text-2);margin-top:8px">Lock screen version</p>
+        <div class="notif"><p class="t">Draft ready</p><p class="small">Unlock to read.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 rules -->
+  <section>
+    <div class="cap"><b>3. Rules builder</b>A sentence of chips, then a dry run. Not active yet.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">New rule</h2></div>
+      <div class="body">
+        <div class="card amber" style="padding:0;overflow:hidden">
+          <div class="row" style="padding:10px 14px;background:color-mix(in srgb,var(--lamp-amber) 16%,transparent)"><i class="lamp a"></i><span class="stencil" style="color:var(--text)">Draft rule, not active</span></div>
+          <div style="padding:12px 14px">
+            <p style="line-height:2.1"><span class="small">When</span> <span class="chip">The school</span> <span class="small">writes about</span> <span class="chip">dates</span> <span class="small">then</span> <span class="chip">Tell me</span> <span class="chip">Add to calendar</span></p>
+            <div style="display:grid;grid-template-columns:70px 1fr;gap:6px 8px;font-size:14px;margin-top:8px">
+              <span class="stencil" style="padding-top:3px">Reads</span><span>WhatsApp, 3 people</span>
+              <span class="stencil" style="padding-top:3px">Access</span><span>Calendar write. No sending.</span>
+            </div>
+          </div>
+        </div>
+        <div class="board">
+          <div class="r2" style="color:var(--coal-400);letter-spacing:.14em;font-size:10px"><span>DRY RUN, LAST 3</span><span>RESULT</span></div>
+          <div class="r2"><span>Trip on 14 Dec, 09:00</span><span style="color:var(--lamp-green)">ADD 14 DEC</span></div>
+          <div class="r2"><span>Thanks for coming</span><span style="color:var(--coal-400)">NO MATCH</span></div>
+          <div class="r2"><span>Fees are due Friday</span><span style="color:var(--lamp-amber)">TELL ME</span></div>
+        </div>
+        <p class="small">The dry run sends nothing and writes nothing to Calendar.</p>
+        <div style="flex:1"></div>
+        <div class="btns" style="grid-auto-columns:1fr 1.4fr"><button class="btn">Discard</button><button class="btn p">Add rule</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 auto-send + undo -->
+  <section>
+    <div class="cap"><b>4. Auto-send and undo</b>Off by default. Contact page, then the undo notification.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Sam</h2><span class="tag"><i class="lamp g"></i>Listening</span></div>
+      <div class="body">
+        <div class="row card" style="min-height:56px"><span style="flex:1;font-weight:700">Send replies to Sam without asking</span><span class="sw on" role="img" aria-label="On"></span></div>
+        <div class="card">
+          <span class="stencil">What it may reply to</span>
+          <p style="margin-top:6px;font-size:15px">Confirm pickup times and say thanks. Nothing about money or weekend plans.</p>
+        </div>
+        <div class="card" style="display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:15px">
+          <span>Daily cap</span><span class="mono">3 per day</span>
+          <span>Undo window</span><span class="mono">30 s</span>
+          <span>Quiet hours</span><span class="mono">22:00 to 07:00</span>
+        </div>
+        <div class="notif" style="margin-top:auto">
+          <div class="row small"><span class="tag"><i class="lamp a"></i>About to send</span><span style="margin-left:auto" class="mono">0:19</span></div>
+          <p class="t" style="margin-top:6px">Sending to Sam in 19 s</p>
+          <p class="small">Draft: Pickup at 4 works. Thanks.</p>
+          <div class="bar-t"><i></i></div>
+          <div class="acts"><span>Undo</span><span>Send now</span><span>Edit</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 log + states -->
+  <section>
+    <div class="cap"><b>5. Activity log and state</b>Everything read, drafted and sent. Clearable.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Activity</h2><span class="tag"><i class="lamp a"></i>Limit</span></div>
+      <div class="body">
+        <div class="mono" style="color:var(--text-2)">Today: read 12, drafted 5, sent by you 3, sent by Caboose 1</div>
+        <div class="card amber"><p class="small" style="color:var(--text)">Sam: 3 of 3 auto-replies used today. Caboose will ask until midnight.</p></div>
+        <div class="track" style="display:flex;flex-direction:column;gap:14px">
+          <div class="stop done"><span class="mono">19:04 Sam, WhatsApp</span><p style="font-weight:600">Sent by Caboose</p><p class="small">Pickup at 4 works. Thanks.</p></div>
+          <div class="stop active"><span class="mono">18:40 Ana, SMS</span><p style="font-weight:600">Needs you</p><p class="small">Asks for money. Not drafted.</p></div>
+          <div class="stop done"><span class="mono">17:12 Sam, WhatsApp</span><p style="font-weight:600">Sent by you</p></div>
+          <div class="stop"><span class="mono">16:50 Sam, WhatsApp</span><p style="font-weight:600">Read</p></div>
+        </div>
+        <p class="small" style="margin-top:auto">Ignored since midnight: 41 notifications. Nothing was kept.</p>
+        <div class="btns"><button class="btn">Filter</button><button class="btn">Clear log</button></div>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</div>
+</body>
+</html>

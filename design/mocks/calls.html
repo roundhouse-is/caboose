@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: calls (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--coal-950);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,p{margin:0}
+.wrap{max-width:1500px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:24px;color:var(--text-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:32px 24px;justify-items:center}
+.cap{width:340px;margin-bottom:8px}
+.cap b{display:block;font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--lamp-amber);margin-bottom:4px}
+.phone{width:340px;height:700px;border:2px solid var(--coal-600);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:8px;padding:18px 16px 10px;border-bottom:2px solid var(--text)}
+.bar h2{flex:1;font-size:26px}
+.body{flex:1;min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px}
+.card.amber{border-color:var(--lamp-amber)}
+.card.red{border-color:var(--accent)}
+.lamp{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:var(--coal-400)}
+.g{background:var(--lamp-green)}.a{background:var(--lamp-amber)}.r{background:var(--accent)}
+.row{display:flex;align-items:center;gap:8px}
+.small{font-size:14px;color:var(--text-2)}
+.btn{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);font:800 15px var(--font-body);background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.chip{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:700;font-size:14px;margin:2px 0}
+.chip.s{border-color:var(--lamp-amber)}
+.sw{width:44px;height:26px;border-radius:13px;border:2px solid var(--text-3);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--text-3)}
+.sw.on{border-color:var(--lamp-green);background:var(--lamp-green)}
+.sw.on::after{left:21px;background:var(--coal-900)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cols ul{margin:6px 0 0;padding-left:16px;font-size:13px;line-height:1.35}
+.shade{background:var(--coal-950);flex:1;padding:14px;display:flex;flex-direction:column;gap:10px}
+.notif{background:var(--coal-700);border-radius:20px;padding:12px 14px}
+.notif .t{font-weight:700}
+.notif .acts{display:flex;gap:6px;margin-top:10px;border-top:1px solid var(--coal-600);padding-top:8px}
+.notif .acts span{flex:1;min-height:48px;display:grid;place-items:center;font:800 14px var(--font-body);color:var(--accent-text);letter-spacing:.04em;text-transform:uppercase}
+.bar-t{height:6px;background:var(--coal-600);border-radius:3px;margin-top:8px}
+.bar-t i{display:block;height:100%;width:62%;background:var(--lamp-amber);border-radius:3px}
+.board{background:var(--coal-950);border:2px solid var(--coal-600);border-radius:var(--r-card);padding:4px 14px}
+.board .r2{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--coal-700);font-family:var(--font-mono);font-size:12px;color:var(--paper-50)}
+.board .r2:last-child{border:0}
+.tag{font:800 10px var(--font-body);letter-spacing:.12em;text-transform:uppercase;display:inline-flex;gap:6px;align-items:center}
+.mono{font-family:var(--font-mono);font-size:12px}
+.field{border:2px solid var(--text);border-radius:var(--r-card);min-height:52px;padding:0 14px;display:flex;align-items:center}
+.stop{padding-left:14px;border-left:2px solid var(--line)}
+.pv{padding:12px 14px;border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.list{display:flex;flex-direction:column;gap:6px}
+.pick{border:2px solid var(--line);border-radius:var(--r-card);padding:12px 14px;display:flex;gap:10px;align-items:center;min-height:56px}
+.pick.on{border-color:var(--text)}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);flex:none;display:grid;place-items:center}
+.on .radio{border-color:var(--text)}
+.on .radio::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.ring{background:var(--coal-800);border:2px solid var(--coal-600);border-radius:20px;padding:16px;text-align:center;color:var(--paper-50)}
+.shade{color:var(--paper-50)}.shade .small{color:var(--coal-300)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="stencil" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:40px;margin-bottom:12px">Calls</h1>
+  <p class="intro">Six key states, for the full flavor only. Static, no network, no real data. Spec: docs/design/calls.md. Names and times are made up. Caboose helps around a call. It cannot answer, hear or speak in one.</p>
+  <div class="grid">
+
+  <section>
+    <div class="cap"><b>1. Setup</b>Its own switch and its own yes. Reading messages was not a yes to calls.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Calls</h2><span class="tag"><i class="lamp "></i>Off</span></div>
+      <div class="body">
+        <p>When someone you pick calls and you miss it, Caboose offers a text.</p>
+        <div class="card"><span class="stencil">Caboose can see</span><p class="small" style="margin-top:6px">The notice your phone app shows: the name and the time. Only for people you pick.</p></div>
+        <div class="card"><span class="stencil">Caboose cannot</span><p class="small" style="margin-top:6px">Hear, answer, record or speak in a call. Android does not allow it for an app like this.</p></div>
+        <p class="small">Nothing about a call leaves this phone unless you tap Write one for me.</p>
+        <div style="flex:1"></div>
+        <div class="btns"><button class="btn">Not now</button><button class="btn p">Continue</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap"><b>2. Missed call</b>Two minutes after the call, if you have not called back. No model is used.</div>
+    <div class="phone">
+      <div class="shade">
+        <p class="stencil" style="padding:8px 0">12:43</p>
+        <div class="notif"><p class="small">Phone, 12:41</p><p class="t">Missed call</p><p>Sam</p></div>
+        <div class="notif">
+          <p class="small">Caboose, Missed calls</p><p class="t">You missed Sam</p>
+          <p class="small" style="color:var(--paper-50)">12:41, phone.<br>Draft: Sorry, I missed your call. Can I ring you back later?</p>
+          <div class="acts"><span>Text</span><span>Call back</span><span>Remind me</span></div>
+        </div>
+        <p class="small">Text opens your messages app with the draft in it. You press Send there.</p>
+        <div style="flex:1"></div>
+        <p class="stencil">Lock screen</p>
+        <div class="notif"><p class="small">Caboose</p><p class="t">Missed call follow-up</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap"><b>3. Follow-up sheet</b>Opens from the card body. Templates first, a model only on request.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Sam</h2></div>
+      <div class="body">
+        <p class="mono" style="color:var(--text-2)">Missed 12:41, phone</p>
+        <div class="field" style="min-height:84px;align-items:flex-start;padding-top:12px"><span>Sorry, I missed your call. Can I ring you back later?</span></div>
+        <div class="chips"><span class="chip s">Can I ring you back later?</span><span class="chip">What did you need?</span><span class="chip">I will call you tonight.</span></div>
+        <button class="btn" style="width:100%">Write one for me</button>
+        <span class="stencil">Send with</span>
+        <div class="btns" role="radiogroup" aria-label="Send with"><div class="pick on"><i class="radio"></i><b>SMS</b></div><div class="pick"><i class="radio"></i><b>WhatsApp</b></div></div>
+        <span class="stencil">Remind me</span>
+        <div class="chips"><span class="chip">30 min</span><span class="chip">1 hour</span><span class="chip">Tonight 19:00</span></div>
+        <div style="flex:1"></div>
+        <div class="btns" style="grid-auto-flow:row"><button class="btn p">Open in Messages</button><button class="btn">Call back</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap"><b>4. Note while ringing</b>Your own line, shown while Sam rings. Never written by a model.</div>
+    <div class="phone">
+      <div class="shade">
+        <div class="notif"><p class="small">Caboose, Call notes</p><p class="t">Sam is calling</p><p>Ask about the keys. He prefers short calls.</p><p class="small">You asked to be reminded to call him back.</p></div>
+        <div style="flex:1"></div>
+        <div class="ring"><p class="stencil">Your phone app</p><p class="display" style="font-size:34px;margin:10px 0">Sam</p><p class="small">Incoming call</p><div class="btns" style="margin-top:16px"><span class="btn">Decline</span><span class="btn">Answer</span></div></div>
+        <div style="flex:1"></div>
+        <p class="small">Not yet checked on a phone: whether the note stays visible over the call screen. If it does not, this part is dropped.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap"><b>5. Unknown numbers</b>Android asks once for the call screening role. Every failure ends in Ring.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Unknown</h2><span class="tag"><i class="lamp g"></i>Screening</span></div>
+      <div class="body">
+        <p class="small">For numbers that are not in your contacts.</p>
+        <div role="radiogroup" aria-label="Unknown numbers" class="list">
+          <div class="pick"><i class="radio"></i><span><b>Ring</b><br><span class="small">Nothing changes.</span></span></div>
+          <div class="pick on"><i class="radio"></i><span><b>Stay silent</b><br><span class="small">No ringtone. The call still shows.</span></span></div>
+          <div class="pick"><i class="radio"></i><span><b>Decline</b><br><span class="small">Blocked. Asks you to confirm.</span></span></div>
+        </div>
+        <div class="card"><span class="stencil">Always rings</span><p class="small" style="margin-top:6px">A second call within 3 minutes. Numbers you called in the last 24 hours. Your Always ring list.</p></div>
+        <div class="card amber"><div class="row"><i class="lamp a"></i><span class="stencil" style="color:var(--text)">Know this first</span></div><p class="small" style="margin-top:6px">One app can screen calls. If another app does it now, Caboose replaces it. Hidden numbers always ring.</p></div>
+        <div style="flex:1"></div>
+        <button class="btn" style="width:100%">Stop screening</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap"><b>6. States and log</b>One lamp, one label, one action. Caboose cannot see whether you pressed Send, so the log never says Sent.</div>
+    <div class="phone">
+      <div class="bar"><h2 class="display">Calls</h2><span class="tag"><i class="lamp g"></i>Watching</span></div>
+      <div class="body">
+        <div class="card row"><p style="flex:1">Watching for 3 people.</p><button class="btn">Pause</button></div>
+        <div class="board">
+          <div class="r2" style="color:var(--coal-400);letter-spacing:.14em;font-size:10px"><span>TODAY</span><span>EVENT</span></div>
+          <div class="r2"><span>12:41 Sam</span><span style="color:var(--lamp-amber)">MISSED CALL</span></div>
+          <div class="r2"><span>12:44 Sam</span><span>HANDED TO MESSAGES</span></div>
+          <div class="r2"><span>15:02 Unknown number</span><span style="color:var(--coal-400)">KEPT SILENT</span></div>
+        </div>
+        <span class="stencil">When something is wrong</span>
+        <div class="card red"><div class="row"><i class="lamp r"></i><span class="stencil" style="color:var(--text)">Fault</span></div><p style="margin-top:6px">Your phone app's notices cannot be read. Missed calls are not noticed.</p><button class="btn" style="margin-top:8px;width:100%">Show details</button></div>
+        <div class="card amber"><div class="row"><i class="lamp a"></i><span class="stencil" style="color:var(--text)">Role lost</span></div><p style="margin-top:6px">Another app screens calls now. Unknown numbers ring.</p><button class="btn" style="margin-top:8px;width:100%">Ask again</button></div>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</div>
+</body>
+</html>

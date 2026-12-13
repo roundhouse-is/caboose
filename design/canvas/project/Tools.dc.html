@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tools</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:412px;height:892px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <div style="display:flex;align-items:center;gap:4px;padding:16px 8px 10px 16px;border-bottom:2px solid var(--text)">
+    <h1 class="dp" style="flex:1;font-size:30px">Tools</h1>
+    <button aria-label="Add MCP server" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <a href="Backup.dc.html" aria-label="Settings and backup" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></a>
+  </div>
+
+  <div style="flex:1;min-height:0;overflow:auto;padding:4px 16px 16px">
+    <div style="margin-top:16px"><span class="st">Built in</span></div>
+    <sc-for list="{{builtin}}" as="t" hint-placeholder-count="4">
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;border-bottom:1px solid var(--line)">
+        <i class="lamp" style="background:{{t.lamp}}"></i>
+        <span style="min-width:0"><b class="mo" style="font-size:13px">{{t.name}}</b><span style="display:block;font-size:13px;color:var(--text3);margin-top:2px">{{t.sub}}</span></span>
+        <span style="display:flex;gap:8px;align-items:center">
+          <button onClick="{{t.cycle}}" aria-label="Change permission for {{t.name}}" style="min-height:48px;padding:0 4px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{t.permColor}}"><span style="border:2px solid currentColor;border-radius:2px;padding:3px 6px">{{t.perm}}</span></button>
+          <button onClick="{{t.toggle}}" role="switch" aria-checked="{{t.on}}" aria-label="{{t.name}}" style="width:52px;height:48px;display:grid;place-items:center"><span style="position:relative;width:52px;height:30px;border-radius:999px;border:2px solid {{t.swBd}};background:{{t.swBg}}"><i style="position:absolute;top:3px;left:{{t.knobX}}px;width:20px;height:20px;border-radius:50%;background:{{t.knob}}"></i></span></button>
+        </span>
+      </div>
+    </sc-for>
+
+    <div style="margin-top:24px"><span class="st">MCP servers</span></div>
+    <sc-for list="{{mcp}}" as="t" hint-placeholder-count="3">
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;border-bottom:1px solid var(--line)">
+        <i class="lamp" style="background:{{t.lamp}}"></i>
+        <span style="min-width:0"><b class="mo" style="font-size:13px">{{t.name}}</b><span style="display:block;font-size:13px;color:var(--text3);margin-top:2px">{{t.sub}}</span></span>
+        <span style="display:flex;gap:8px;align-items:center">
+          <button onClick="{{t.cycle}}" aria-label="Change permission for {{t.name}}" style="min-height:48px;padding:0 4px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{t.permColor}}"><span style="border:2px solid currentColor;border-radius:2px;padding:3px 6px">{{t.perm}}</span></button>
+          <button onClick="{{t.toggle}}" role="switch" aria-checked="{{t.on}}" aria-label="{{t.name}}" style="width:52px;height:48px;display:grid;place-items:center"><span style="position:relative;width:52px;height:30px;border-radius:999px;border:2px solid {{t.swBd}};background:{{t.swBg}}"><i style="position:absolute;top:3px;left:{{t.knobX}}px;width:20px;height:20px;border-radius:50%;background:{{t.knob}}"></i></span></button>
+        </span>
+      </div>
+    </sc-for>
+
+    <div style="margin-top:24px"><span class="st">Android access</span></div>
+    <div style="margin-top:8px;border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:6px 14px">
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#3dbe7f"></i><span style="flex:1;font-size:15px"><b>Calendar</b><span style="display:block;font-size:13px;color:var(--text3)">Granted when you allowed it</span></span></div>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#3dbe7f"></i><span style="flex:1;font-size:15px"><b>Notifications</b><span style="display:block;font-size:13px;color:var(--text3)">Automation results and approvals</span></span></div>
+      <div style="display:flex;gap:12px;align-items:center;min-height:64px"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;font-size:15px"><b>Screen control</b><span style="display:block;font-size:13px;color:var(--text3);line-height:1.35">Lets Caboose tap and type in other apps through Android's accessibility service. Off.</span></span><button style="min-height:48px;padding:0 14px;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:14px">Set up</button></div>
+    </div>
+
+    <div style="margin-top:24px"><span class="st">Devices</span></div>
+    <a href="PhonePair.dc.html" style="margin-top:8px;display:flex;gap:12px;align-items:center;min-height:64px;border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:8px 14px"><i class="lamp" style="background:#3dbe7f"></i><span style="flex:1;font-size:15px"><b>Studio desktop</b><span style="display:block;font-size:13px;color:var(--text3)">Paired over Tendril · syncing</span></span><span style="font-weight:800;color:var(--accentText);font-size:14px">Pair a computer</span></a>
+  </div>
+
+  <dc-import name="Nav" active="tools" theme="{{theme}}" hint-size="412px,84px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { t: [
+      { id: 'web', grp: 'b', name: 'web.search', sub: 'Search and read pages', on: true, perm: 'Auto' },
+      { id: 'code', grp: 'b', name: 'code.run', sub: 'Local sandbox · Python, JS', on: true, perm: 'Auto' },
+      { id: 'media', grp: 'b', name: 'roundhouse.media', sub: 'Image · audio · live', on: true, perm: 'Auto' },
+      { id: 'phone', grp: 'b', name: 'phone.actions', sub: 'Calendar, messages, apps', on: true, perm: 'Ask' },
+      { id: 'rail', grp: 'm', name: 'rail-api', sub: 'mcp.rail.example · 7 tools', on: true, perm: 'Ask' },
+      { id: 'gh', grp: 'm', name: 'github', sub: '12 tools · reads are auto', on: true, perm: 'Auto' },
+      { id: 'notes', grp: 'm', name: 'notes-local', sub: 'Connection refused. Tap to retry.', on: false, perm: 'Ask', fault: true }
+    ] };
+  }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text3:'#8b8b7f', accentText:'#ff5a42', amber:'#f5b21b', green:'#3dbe7f', dim:'#8b8b7f' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text3:'#6b6b60', accentText:'#c42d17', amber:'#8a5a00', green:'#17724a', dim:'#6b6b60' }
+    };
+    const theme = this.props.theme || 'dark';
+    const th = T[theme] || T.dark;
+    const order = ['Auto', 'Ask', 'Off'];
+    const view = (x) => ({
+      name: x.name, sub: x.sub, on: x.on, perm: x.on ? x.perm : 'Off',
+      lamp: x.fault && !x.on ? '#e23a22' : (x.on ? (x.perm === 'Ask' ? '#f5b21b' : '#3dbe7f') : '#8b8b7f'),
+      permColor: !x.on ? th.dim : (x.perm === 'Ask' ? th.amber : th.green),
+      swBd: x.on ? '#e23a22' : th.dim, swBg: x.on ? '#e23a22' : 'transparent',
+      knob: x.on ? '#fffbf2' : th.dim, knobX: x.on ? 25 : 3,
+      toggle: () => this.setState({ t: this.state.t.map((y) => y.id === x.id ? { ...y, on: !y.on } : y) }),
+      cycle: () => this.setState({ t: this.state.t.map((y) => {
+        if (y.id !== x.id) return y;
+        const cur = y.on ? y.perm : 'Off';
+        const next = order[(order.indexOf(cur) + 1) % 3];
+        return next === 'Off' ? { ...y, on: false } : { ...y, on: true, perm: next };
+      }) })
+    });
+    const all = this.state.t;
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      theme,
+      builtin: all.filter((x) => x.grp === 'b').map(view),
+      mcp: all.filter((x) => x.grp === 'm').map(view)
+    };
+  }
+}
+</script>
+</body>
+</html>

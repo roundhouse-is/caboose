@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timetable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:412px;height:892px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <div style="display:flex;align-items:center;gap:8px;padding:16px 8px 10px 16px;border-bottom:2px solid var(--text)">
+    <h1 class="dp" style="flex:1;font-size:30px">Timetable</h1>
+    <button onClick="{{openDraft}}" aria-label="New automation" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+
+  <div style="flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:16px">
+
+    <div role="table" aria-label="Automations" style="background:#0c0c0a;color:#f6f3ea;border:2px solid #36362f;border-radius:14px;padding:4px 16px">
+      <div role="row" class="mo" style="display:grid;grid-template-columns:64px minmax(0,1fr) 84px;gap:10px;padding:10px 0;font-size:10px;letter-spacing:.14em;color:#8b8b7f;border-bottom:2px solid #36362f"><span>TIME</span><span>ROUTE</span><span>STATUS</span></div>
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+        <div role="row" style="display:grid;grid-template-columns:64px minmax(0,1fr) 84px;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #272723">
+          <span class="mo" style="font-size:19px;font-weight:600;color:#f5b21b">{{r.time}}</span>
+          <span style="min-width:0;font-weight:600;line-height:1.2">{{r.name}}<span class="mo" style="display:block;margin-top:3px;font-size:12px;font-weight:400;color:#8b8b7f">{{r.meta}}</span></span>
+          <span class="mo" style="display:flex;gap:6px;align-items:center;font-size:11px;font-weight:600;letter-spacing:.06em"><i class="lamp" style="background:{{r.lamp}}"></i>{{r.status}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{draft}}" hint-placeholder-val="{{ false }}">
+      <div style="border:2px solid #f5b21b;border-radius:14px;overflow:hidden;background:var(--surface)">
+        <div style="padding:10px 14px;background:rgba(245,178,27,.16);display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#f5b21b"></i><span class="st" style="color:var(--text)">Draft · nothing runs until you confirm</span></div>
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <p style="font-size:15px;line-height:1.4"><i>“Every weekday at 07:30, summarise my calendar and unread mail.”</i></p>
+          <div style="display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 10px;font-size:14px">
+            <span class="st" style="padding-top:3px">Trigger</span><span>Weekdays 07:30</span>
+            <span class="st" style="padding-top:3px">Does</span><span class="mo" style="font-size:12px;line-height:1.5">calendar.read, mcp:mail/unread, summarise</span>
+            <span class="st" style="padding-top:3px">Access</span><span>Read only. No sending.</span>
+            <span class="st" style="padding-top:3px">Next run</span><span class="mo" style="font-size:13px">Mon 14 Dec 07:30</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:4px">
+            <button onClick="{{discard}}" style="min-height:48px;border:2px solid var(--text);border-radius:999px;font-weight:800">Discard</button>
+            <button onClick="{{confirm}}" style="min-height:48px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;border-radius:999px;font-weight:800">Add to timetable</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{noDraft}}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{openDraft}}" style="min-height:52px;border-radius:999px;background:#e23a22;color:#fffbf2;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px">Describe a new run</button>
+      <p style="text-align:center;font-size:14px;color:var(--text2);line-height:1.4">Say it in plain words. Caboose drafts the schedule and shows it here first.</p>
+    </sc-if>
+
+    <div style="display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding-top:14px;font-size:13px;line-height:1.4;color:var(--text2)">
+      <i class="lamp" style="background:#3dbe7f;margin-top:4px"></i>
+      <span>Exact-time runs use the Alarms &amp; reminders permission. It is granted. Runs still fire in Doze, and may arrive a few minutes late with battery saver on.</span>
+    </div>
+  </div>
+
+  <dc-import name="Nav" active="timetable" theme="{{theme}}" hint-size="412px,84px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { draft: false, rows: [
+      { time: '07:30', name: 'Morning brief', meta: 'Daily · calendar + news', status: 'READY', lamp: '#3dbe7f' },
+      { time: '20:30', name: 'Leave for station', meta: 'Once · Fri 19 Dec', status: 'QUEUED', lamp: '#f5b21b' },
+      { time: 'Sun', name: 'Receipts to a sheet', meta: 'Weekly · files + code', status: 'READY', lamp: '#3dbe7f' },
+      { time: 'SMS', name: 'Parcel tracker', meta: 'On message · phone action', status: 'FAULT', lamp: '#e23a22' }
+    ] };
+  }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60' }
+    };
+    const theme = this.props.theme || 'dark';
+    const th = T[theme] || T.dark;
+    const s = this.state;
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      theme, rows: s.rows, draft: s.draft, noDraft: !s.draft,
+      openDraft: () => this.setState({ draft: true }),
+      discard: () => this.setState({ draft: false }),
+      confirm: () => this.setState({ draft: false, rows: [{ time: '07:30', name: 'Weekday digest', meta: 'Weekdays · calendar + mail', status: 'READY', lamp: '#3dbe7f' }].concat(s.rows) })
+    };
+  }
+}
+</script>
+</body>
+</html>

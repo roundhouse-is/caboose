@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+kbd{font:600 11px 'JetBrains Mono',monospace;border:2px solid var(--line);border-radius:4px;padding:2px 5px;color:var(--text2)}
+</style>
+</helmet>
+<div style="{{vars}};width:1440px;height:900px;display:grid;grid-template-columns:264px minmax(0,1fr) 352px;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <!-- Sidebar -->
+  <aside style="border-right:2px solid var(--text);display:flex;flex-direction:column;min-height:0;background:var(--bg)">
+    <div style="padding:20px 20px 16px;display:flex;align-items:center;gap:12px">
+      <span aria-hidden="true" style="width:30px;height:36px;background:#e23a22;border-radius:999px 999px 6px 6px;display:grid;place-items:end center;padding-bottom:7px"><i style="width:10px;height:3px;background:#fffbf2;box-shadow:0 -6px 0 #fffbf2"></i></span>
+      <b class="dp" style="font-size:26px">Caboose</b>
+    </div>
+    <div style="padding:0 16px"><button style="width:100%;min-height:44px;border-radius:999px;background:#e23a22;color:#fffbf2;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px">New chat <kbd style="border-color:rgba(255,251,242,.5);color:#fffbf2">Ctrl N</kbd></button></div>
+    <nav aria-label="Sections" style="padding:16px 8px 8px;display:flex;flex-direction:column;gap:2px">
+      <button style="min-height:40px;padding:0 12px;border-radius:8px;background:var(--surface2);font-weight:800;display:flex;align-items:center;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M3 4h18v13H9l-5 4v-4H3z"/></svg>Chat</button>
+      <button style="min-height:40px;padding:0 12px;border-radius:8px;color:var(--text2);font-weight:600;display:flex;align-items:center;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z"/></svg>Library</button>
+      <button style="min-height:40px;padding:0 12px;border-radius:8px;color:var(--text2);font-weight:600;display:flex;align-items:center;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timetable</button>
+      <button style="min-height:40px;padding:0 12px;border-radius:8px;color:var(--text2);font-weight:600;display:flex;align-items:center;gap:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M14 6l4 4-9 9-5 1 1-5zM13 7l-2-2 3-2 5 5-2 3"/></svg>Tools</button>
+    </nav>
+    <div style="padding:12px 20px 6px"><span class="st">Today</span></div>
+    <div style="flex:1;min-height:0;overflow:auto;padding:0 8px">
+      <button style="width:100%;min-height:44px;padding:0 12px;border-left:4px solid #e23a22;background:var(--surface);border-radius:0 8px 8px 0;display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0;font-weight:600;font-size:14px">Night train</span><i class="lamp" style="background:#f5b21b"></i></button>
+      <button style="width:100%;min-height:44px;padding:0 16px;color:var(--text2);font-size:14px">Weekly review script</button>
+      <div style="padding:12px 12px 6px"><span class="st">This week</span></div>
+      <button style="width:100%;min-height:44px;padding:0 16px;color:var(--text2);font-size:14px">Poster for the open day</button>
+      <button style="width:100%;min-height:44px;padding:0 16px;color:var(--text2);font-size:14px">Live: Italian practice</button>
+      <button style="width:100%;min-height:44px;padding:0 16px;color:var(--text2);font-size:14px">Tax receipts to a sheet</button>
+    </div>
+    <a href="DeskDevices.dc.html" style="margin:12px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;background:var(--surface)">
+      <i class="lamp" style="background:#3dbe7f"></i>
+      <span style="flex:1;min-width:0;font-size:13px;line-height:1.3"><b style="display:block">Phone paired</b><span class="mo" style="font-size:11px;color:var(--text3)">Pixel 8 · Tendril</span></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </a>
+  </aside>
+
+  <!-- Thread -->
+  <main style="display:flex;flex-direction:column;min-width:0;min-height:0">
+    <div style="display:flex;align-items:center;gap:16px;padding:18px 32px 14px;border-bottom:2px solid var(--text)">
+      <h1 class="dp" style="flex:1;font-size:34px">Night train</h1>
+      <span class="mo" style="border:2px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;display:flex;gap:8px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i>auto</span>
+      <kbd>Ctrl K</kbd>
+    </div>
+
+    <div style="flex:1;min-height:0;overflow:auto;padding:24px 32px">
+      <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:20px">
+        <div style="margin-left:auto;max-width:78%;background:var(--inv);color:var(--onInv);padding:12px 18px;border-radius:14px 14px 2px 14px;font-size:16px;line-height:1.4">Cheapest night train Vienna to Venice next Friday? Add it to my calendar.</div>
+
+        <div style="display:grid;grid-template-columns:32px minmax(0,1fr);gap:14px">
+          <span aria-hidden="true" style="width:32px;height:38px;background:#e23a22;border-radius:999px 999px 6px 6px;display:grid;place-items:end center;padding-bottom:7px"><i style="width:10px;height:3px;background:#fffbf2;box-shadow:0 -6px 0 #fffbf2"></i></span>
+          <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+            <button style="display:flex;align-items:center;gap:8px;min-height:32px;color:var(--text2);font-size:14px"><i class="lamp" style="background:#3dbe7f"></i><span class="mo" style="font-size:13px;font-weight:600">3 tools · 2.4s</span><span style="color:var(--text3)">details in the side panel</span></button>
+            <p style="font-size:16px;line-height:1.45">Three night trains run on Friday 19 Dec. The <b>€59 couchette</b> is cheapest and gets in before 07:00.</p>
+
+            <div role="group" aria-label="Train options" style="background:var(--surface);border:2px solid var(--line);border-radius:14px;overflow:hidden">
+              <div style="padding:12px 16px;border-bottom:2px solid var(--text)"><span class="st">Fri 19 Dec · Wien Hbf to Venezia S.L.</span></div>
+              <sc-for list="{{opts}}" as="o" hint-placeholder-count="3">
+                <button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;min-height:56px;padding:8px 16px;border-bottom:1px solid var(--line);background:{{o.bg}};box-shadow:{{o.sh}}">
+                  <span class="mo" style="font-size:18px;font-weight:600">{{o.time}}</span>
+                  <span style="font-size:13px;color:var(--text2)"><b style="display:block;font-size:15px;color:var(--text)">{{o.name}}</b>{{o.meta}}</span>
+                  <span class="mo" style="font-size:18px;font-weight:600">{{o.price}}</span>
+                </button>
+              </sc-for>
+            </div>
+
+            <sc-if value="{{gPending}}" hint-placeholder-val="{{ true }}">
+              <div role="group" aria-label="Permission request" style="border:2px solid #f5b21b;border-radius:14px;overflow:hidden">
+                <div style="display:flex;gap:10px;align-items:center;padding:10px 16px;background:rgba(245,178,27,.16)"><i class="lamp" style="background:#f5b21b"></i><span class="st" style="color:var(--text)">Calendar write · phone action</span></div>
+                <div style="padding:12px 16px;font-size:15px;display:flex;gap:16px;align-items:center">
+                  <span style="flex:1"><b>Add to Calendar</b><span class="mo" style="display:block;font-size:12px;color:var(--text2);margin-top:2px">{{pickedLine}}</span></span>
+                  <button onClick="{{deny}}" style="min-height:44px;padding:0 18px;border:2px solid var(--text);border-radius:999px;font-weight:800">Not now</button>
+                  <button onClick="{{askPhone}}" style="min-height:44px;padding:0 18px;border:2px solid #e23a22;background:#e23a22;color:#fffbf2;border-radius:999px;font-weight:800">Ask my phone</button>
+                </div>
+                <div style="padding:0 16px 12px;font-size:13px;color:var(--text3)">Calendar lives on your phone, so the phone approves it. Tendril carries the request.</div>
+              </div>
+            </sc-if>
+            <sc-if value="{{gWaiting}}" hint-placeholder-val="{{ false }}">
+              <div style="border:2px solid #f5b21b;border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;background:rgba(245,178,27,.1)"><i class="lamp" style="background:#f5b21b"></i><span style="flex:1;font-size:15px"><b>Waiting for your phone</b><span style="display:block;font-size:13px;color:var(--text2);margin-top:2px">Sent over Tendril to Pixel 8. Other work continues.</span></span><button onClick="{{cancel}}" style="min-height:44px;padding:0 14px;font-weight:800;color:var(--accentText)">Cancel</button></div>
+            </sc-if>
+            <sc-if value="{{gOk}}" hint-placeholder-val="{{ false }}">
+              <div style="border:2px solid #3dbe7f;border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;background:rgba(61,190,127,.12)"><i class="lamp" style="background:#3dbe7f"></i><span style="font-size:15px"><b>Added to calendar</b> <span class="mo" style="font-size:12px;color:var(--text2)">approved on Pixel 8 · once</span></span></div>
+            </sc-if>
+            <sc-if value="{{gNo}}" hint-placeholder-val="{{ false }}">
+              <div style="border:2px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center"><i class="lamp" style="background:#8b8b7f"></i><span style="font-size:15px">Skipped. <button onClick="{{retry}}" style="display:inline;font-weight:800;color:var(--accentText)">Ask again</button></span></div>
+            </sc-if>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="padding:12px 32px 20px;border-top:2px solid var(--line)">
+      <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px">
+        <div role="group" aria-label="Mode" style="display:flex;gap:8px">
+          <sc-for list="{{modes}}" as="m" hint-placeholder-count="5">
+            <button onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="min-height:34px;padding:0 14px;border-radius:999px;border:2px solid {{m.bd}};background:{{m.bg}};color:{{m.fg}};font-size:14px;font-weight:600">{{m.label}}</button>
+          </sc-for>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;background:var(--surface);border:2px solid var(--line);border-radius:28px;padding:4px 6px 4px 12px">
+          <input id="msg" aria-label="Message" placeholder="Message Caboose" style="flex:1;min-width:0;min-height:48px;background:none;border:0;outline:0;font-size:16px;color:var(--text)">
+          <span class="mo" style="font-size:11px;color:var(--text3)">Enter to send</span>
+          <button aria-label="Send" style="width:44px;height:44px;border-radius:50%;background:#e23a22;color:#fffbf2;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Inspector -->
+  <aside style="border-left:2px solid var(--text);display:flex;flex-direction:column;min-height:0;background:var(--bg)">
+    <div role="group" aria-label="Side panel" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:2px solid var(--text)">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+        <button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="min-height:56px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{t.fg}};box-shadow:{{t.line}}">{{t.label}}</button>
+      </sc-for>
+    </div>
+    <div style="flex:1;min-height:0;overflow:auto;padding:20px">
+      <sc-if value="{{tSteps}}" hint-placeholder-val="{{ true }}">
+        <div style="position:relative;padding-left:28px;display:flex;flex-direction:column;gap:22px">
+          <div style="position:absolute;left:7px;top:6px;bottom:6px;width:6px;border-left:2px solid var(--line);border-right:2px solid var(--line)"></div>
+          <div style="position:relative"><i style="position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">web.search</b><span style="color:var(--text3);font-size:13px"> · 1.2s</span><div class="mo" style="margin-top:6px;font-size:12px;line-height:1.5;background:var(--surface);border:2px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text2)">night train Vienna Venice 19 Dec<br>6 sources</div></div>
+          <div style="position:relative"><i style="position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">mcp:rail-api/fares</b><span style="color:var(--text3);font-size:13px"> · 0.8s</span><div class="mo" style="margin-top:6px;font-size:12px;line-height:1.5;background:var(--surface);border:2px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text2)">from VIE · to VCE · 2026-12-19<br>3 results</div></div>
+          <div style="position:relative"><i style="position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:#3dbe7f"></i><b class="mo" style="font-size:13px">code.python</b><span style="color:var(--text3);font-size:13px"> · 0.4s</span><div style="margin:6px 0 0"><span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;border:2px solid var(--text2);color:var(--text2);border-radius:2px;padding:2px 6px">Ran on this computer</span></div><div class="mo" style="margin-top:6px;font-size:12px;line-height:1.5;background:var(--surface);border:2px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text2)">sort(by=price) · exit 0</div></div>
+          <div style="position:relative"><i style="position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:{{calLamp}}"></i><b class="mo" style="font-size:13px">calendar.add</b><span style="color:var(--text3);font-size:13px"> · {{calState}}</span><div style="margin:6px 0 0"><span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;border:2px solid #f5b21b;color:{{amberText}};border-radius:2px;padding:2px 6px">Runs on your phone</span></div></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{tMemory}}" hint-placeholder-val="{{ false }}">
+        <span class="st">Used in this answer</span>
+        <div style="margin-top:10px;border-left:4px solid #e23a22;background:var(--surface);border-radius:0 14px 14px 0;padding:10px 14px;font-size:14px;line-height:1.4">Prefers night trains over flights under 1,000 km.<span class="mo" style="display:block;margin-top:6px;font-size:11px;color:var(--text3)">from your phone · synced 2 min ago</span></div>
+        <p style="margin-top:16px;font-size:13px;line-height:1.45;color:var(--text3)">Memory is stored on each paired device and synced between them over Tendril. Nothing is kept in the cloud.</p>
+      </sc-if>
+      <sc-if value="{{tFiles}}" hint-placeholder-val="{{ false }}">
+        <span class="st">Made in this chat</span>
+        <div style="margin-top:10px;border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:12px 14px;display:flex;gap:12px;align-items:center"><span class="mo" style="font-size:12px;font-weight:600;border:2px solid var(--text2);padding:4px 6px;border-radius:4px">CSV</span><span style="flex:1;font-size:14px"><b>night-trains.csv</b><span class="mo" style="display:block;font-size:11px;color:var(--text3)">2 KB · stays on this computer</span></span></div>
+        <p style="margin-top:16px;font-size:13px;line-height:1.45;color:var(--text3)">Files do not sync to your phone unless you send them. Change this in Devices.</p>
+      </sc-if>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { opt: 0, gate: 'pending', mode: 'Text', tab: 'Steps' }; this.timer = null; }
+  componentWillUnmount() { if (this.timer) clearTimeout(this.timer); }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', surface2:'#272723', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f', accentText:'#ff5a42', inv:'#f6f3ea', onInv:'#141412', amberText:'#f5b21b' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', surface2:'#ece8db', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60', accentText:'#c42d17', inv:'#141412', onInv:'#f6f3ea', amberText:'#8a5a00' }
+    };
+    const th = T[this.props.theme] || T.dark;
+    const s = this.state;
+    const data = [
+      { time:'21:40', name:'EN 237 · Cheapest', meta:'Couchette · 9h 05m', price:'€59', arr:'Sat 06:45' },
+      { time:'22:25', name:'NJ 233', meta:'Seat · 8h 40m', price:'€74', arr:'Sat 07:05' },
+      { time:'23:10', name:'EN 295', meta:'Sleeper · 8h 55m', price:'€129', arr:'Sat 08:05' }
+    ];
+    const opts = data.map((d, i) => ({ ...d, on: s.opt === i,
+      bg: s.opt === i ? 'rgba(226,58,34,.14)' : 'transparent', sh: s.opt === i ? 'inset 4px 0 0 #e23a22' : 'none',
+      pick: () => this.setState({ opt: i }) }));
+    const modes = ['Text', 'Image', 'Audio', 'Search', 'Code'].map((n) => ({ label: n, on: s.mode === n,
+      bg: s.mode === n ? th.text : 'transparent', fg: s.mode === n ? th.bg : th.text, bd: s.mode === n ? th.text : th.line,
+      pick: () => this.setState({ mode: n }) }));
+    const tabs = ['Steps', 'Memory', 'Files'].map((n) => ({ label: n, on: s.tab === n,
+      fg: s.tab === n ? th.text : th.text3, line: s.tab === n ? 'inset 0 -4px 0 #e23a22' : 'none',
+      pick: () => this.setState({ tab: n }) }));
+    const p = data[s.opt];
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      opts, modes, tabs,
+      tSteps: s.tab === 'Steps', tMemory: s.tab === 'Memory', tFiles: s.tab === 'Files',
+      gPending: s.gate === 'pending', gWaiting: s.gate === 'waiting', gOk: s.gate === 'ok', gNo: s.gate === 'no',
+      pickedLine: p.name.split(' ·')[0] + ' · Fri ' + p.time + ' to ' + p.arr,
+      calLamp: s.gate === 'ok' ? '#3dbe7f' : (s.gate === 'no' ? '#8b8b7f' : '#f5b21b'),
+      calState: { pending: 'needs approval', waiting: 'waiting for phone', ok: 'done', no: 'skipped' }[s.gate],
+      amberText: th.amberText,
+      askPhone: () => {
+        this.setState({ gate: 'waiting' });
+        this.timer = setTimeout(() => { if (this.state.gate === 'waiting') this.setState({ gate: 'ok' }); }, 2200);
+      },
+      cancel: () => { if (this.timer) clearTimeout(this.timer); this.setState({ gate: 'pending' }); },
+      deny: () => this.setState({ gate: 'no' }),
+      retry: () => this.setState({ gate: 'pending' })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: live visuals (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--coal-950);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h3,p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin:8px 0 24px;color:var(--text-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:16px;display:grid;gap:12px}
+.st{font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.num{font:700 16px var(--font-mono,monospace)}
+.big{font:800 30px/1.1 var(--font-mono,monospace)}
+.small{font-size:14px;color:var(--text-2)}
+input[type=range]{width:100%;height:48px;margin:0;accent-color:var(--accent)}
+button{min-height:48px;padding:0 16px;border:2px solid var(--line);border-radius:var(--r-pill);font:700 15px var(--font-body);background:none;color:var(--text);cursor:pointer;text-align:left}
+button[aria-pressed=true]{border-color:var(--text)}
+.bare{border:0;padding:0 10px}
+svg{width:100%;height:150px;display:block}
+.stops{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.stops button{padding:0;text-align:center}
+details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Live visuals</h1>
+<p class="intro">Three cards with native controls, which the model fills with data and formulas. Then the locked page, which the model writes, in the chat and as a document. The line above each page is drawn by the app.</p>
+<div class="grid">
+  <div class="card">
+    <span class="st">From the assistant</span><h3>Paying back the loan</h3>
+    <div><label class="row" for="pay"><span>Each month</span><span class="num" id="payv"></span></label>
+    <input id="pay" type="range" min="100" max="500" step="10" value="200"></div>
+    <div class="row"><span>Paid off after</span><span class="big" id="months" aria-live="polite"></span></div>
+    <div class="row"><span>Interest in all</span><span class="num" id="interest"></span></div>
+    <svg id="plot" viewBox="0 0 300 150" preserveAspectRatio="none" role="img" aria-label="Debt over the months"></svg>
+    <p class="small" id="against"></p>
+    <details><summary>How it is calculated</summary><p class="small">Start: 5,000 €. Each month the debt grows by 6 % / 12, then the payment is taken off, until nothing is left.</p></details>
+    <button>Ask about this</button>
+  </div>
+  <div class="card">
+    <span class="st">From the assistant</span><h3>From coal to diesel</h3>
+    <div class="stops" id="stops"></div>
+    <p><b id="year"></b></p><p id="what" aria-live="polite"></p>
+  </div>
+  <div class="card">
+    <span class="st">From the assistant</span><h3>Why does a turntable need a pit?</h3>
+    <button class="q">To collect the rain</button><button class="q" data-ok>So the bridge lies level with the track</button><button class="q">To hide the motor</button>
+    <p class="small" id="why" aria-live="polite">Pick one.</p>
+  </div>
+  <div class="card" style="padding:0;gap:0;overflow:hidden">
+    <div class="row" style="padding:8px 16px;align-items:center;border-bottom:2px solid var(--line)"><span class="st">Made by the model</span><span><button class="bare">Stop</button><button class="bare">Large</button></span></div>
+    <iframe id="wave" sandbox="allow-scripts" title="Two waves added up" style="border:0;width:100%;height:300px;display:block"></iframe>
+  </div>
+  <div class="card" style="padding:0;gap:0;overflow:hidden">
+    <div class="row" style="padding:8px 16px;align-items:center;border-bottom:2px solid var(--line)"><span class="st">Made by the model</span><span><button class="bare">Print</button><button class="bare">Share</button><button class="bare">Close</button></span></div>
+    <iframe id="doc" sandbox="" title="Offer for a garden shed" style="border:0;width:100%;height:420px;display:block;background:#fff"></iframe>
+  </div>
+</div>
+</div>
+<script>
+const $=i=>document.getElementById(i),f=n=>n.toLocaleString('en',{maximumFractionDigits:0})+' €';
+function run(p){let d=5000,i=0,y=[d];while(d>0&&y.length<600){const z=d*.06/12;i+=z;d=Math.max(0,d+z-p);y.push(d)}return{n:y.length-1,i,y}}
+const first=run(200);
+function draw(){const p=+$('pay').value,r=run(p);$('payv').textContent=f(p);$('months').textContent=r.n+' months';$('interest').textContent=f(r.i);
+ const w=Math.max(r.n,first.n),pt=y=>y.map((v,k)=>k/w*300+','+(146-v/5000*140)).join(' ');
+ $('plot').innerHTML=`<polyline points="${pt(first.y)}" fill="none" stroke="var(--text-2)" stroke-width="2" stroke-dasharray="6 5"/><polyline points="${pt(r.y)}" fill="none" stroke="var(--accent)" stroke-width="3"/>`;
+ const m=first.n-r.n;$('against').textContent=m?`${Math.abs(m)} months ${m>0?'sooner':'later'} than with 200 €. Dashed: 200 €.`:'Move the slider to compare.'}
+$('pay').oninput=draw;draw();
+const T=[['1830','Steam engines run on coal and need water every few miles.'],['1890','Roundhouses grow around a turntable, one stall for each engine.'],['1940','Diesel needs no fire, so engines start in minutes.'],['1960','Most roundhouses close. Some become museums.']];
+T.forEach(([y,t],k)=>{const b=document.createElement('button');b.textContent=y;b.onclick=()=>{[...$('stops').children].forEach(x=>x.setAttribute('aria-pressed',x==b));$('year').textContent=y;$('what').textContent=t};$('stops').append(b);if(!k)b.click()});
+document.querySelectorAll('.q').forEach(b=>b.onclick=()=>{document.querySelectorAll('.q').forEach(x=>x.setAttribute('aria-pressed',x==b));$('why').textContent=('ok' in b.dataset?'Right. ':'Not quite. ')+'The bridge carries the track, and the pit gives it room to turn at the same height.'});
+const P='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">';
+$('wave').srcdoc=P+`<style>body{margin:0;padding:12px 16px;background:#1d1e1a;color:#f7f3e9;font:15px sans-serif}input{width:100%;height:44px;accent-color:#e33a22}canvas{width:100%;height:150px}</style><b>Two waves added up</b><canvas id=c width=600 height=300></canvas><label>Second wave <input id=r type=range min=1 max=12 value=3></label><script>const g=c.getContext('2d');function d(){g.clearRect(0,0,600,300);g.lineWidth=5;g.strokeStyle='#e33a22';g.beginPath();for(let x=0;x<600;x++)g.lineTo(x,150-60*Math.sin(x/30)-60*Math.sin(x/30*r.value/2));g.stroke()}r.oninput=d;d()<\/script>`;
+$('doc').srcdoc=P+'<style>body{margin:0;padding:24px;background:#fff;color:#141512;font:15px/1.5 sans-serif}h1{font-size:24px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{text-align:left;padding:8px 0;border-bottom:1px solid #ccc}td:last-child,th:last-child{text-align:right}</style><h1>Offer: garden shed</h1><p>Wood, 3 by 2 metres, with floor and roof felt.</p><table><tr><th>Part</th><th>Price</th></tr><tr><td>Shed</td><td>890 €</td></tr><tr><td>Floor</td><td>140 €</td></tr><tr><td>Delivery</td><td>60 €</td></tr><tr><th>Total</th><th>1,090 €</th></tr></table><p>Valid for 30 days.</p>';
+</script>
+</body>
+</html>

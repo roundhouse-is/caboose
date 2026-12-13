@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button,input{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:412px;height:892px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <div style="display:flex;align-items:center;gap:8px;padding:16px 8px 10px 16px;border-bottom:2px solid var(--text)">
+    <h1 class="dp" style="flex:1;font-size:30px">Library</h1>
+    <button aria-label="Search" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg></button>
+  </div>
+
+  <div style="flex:1;min-height:0;overflow:auto;padding:16px">
+    <div role="group" aria-label="View" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--text);border-radius:999px;overflow:hidden">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+        <button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="min-height:44px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;background:{{t.bg}};color:{{t.fg}}">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{isHistory}}" hint-placeholder-val="{{ true }}">
+      <div style="margin-top:20px"><span class="st">Today</span></div>
+      <a href="Chat.dc.html" style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#f5b21b"></i><span style="flex:1;min-width:0"><b style="display:block">Night train</b><span style="font-size:14px;color:var(--text3)">Vienna to Venice · 3 tools</span></span><span class="mo" style="font-size:12px;color:var(--text3)">now</span></a>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;min-width:0"><b style="display:block">Weekly review script</b><span style="font-size:14px;color:var(--text3)">code.python · 2 files</span></span><span class="mo" style="font-size:12px;color:var(--text3)">09:12</span></div>
+      <div style="margin-top:20px"><span class="st">This week</span></div>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;min-width:0"><b style="display:block">Poster for the open day</b><span style="font-size:14px;color:var(--text3)">3 images generated</span></span><span class="mo" style="font-size:12px;color:var(--text3)">Tue</span></div>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;min-width:0"><b style="display:block">Live: Italian practice</b><span style="font-size:14px;color:var(--text3)">14 min · transcript</span></span><span class="mo" style="font-size:12px;color:var(--text3)">Mon</span></div>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;min-width:0"><b style="display:block">Tax receipts to a sheet</b><span style="font-size:14px;color:var(--text3)">phone.files · code.python</span></span><span class="mo" style="font-size:12px;color:var(--text3)">Sun</span></div>
+    </sc-if>
+
+    <sc-if value="{{isMemory}}" hint-placeholder-val="{{ false }}">
+      <a href="Backup.dc.html" style="margin-top:16px;display:flex;gap:12px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px 14px;min-height:56px;background:var(--surface)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span style="flex:1;min-width:0;font-size:14px;line-height:1.35"><b style="display:block;font-size:15px">Stored on this phone</b>Last backed up to Google Drive 02:00 today</span>
+        <span style="font-weight:800;color:var(--accentText);font-size:14px">Backup</span>
+      </a>
+      <div style="margin-top:20px"><span class="st">{{memCount}}</span></div>
+      <sc-for list="{{mems}}" as="m" hint-placeholder-count="4">
+        <div style="display:flex;align-items:center;gap:4px;margin-top:8px;border-left:4px solid {{m.bar}};background:var(--surface);border-radius:0 14px 14px 0;padding:8px 4px 8px 12px">
+          <span style="flex:1;min-width:0;font-size:15px;line-height:1.35">{{m.text}}<span class="mo" style="display:block;margin-top:4px;font-size:12px;color:var(--text3)">{{m.meta}}</span></span>
+          <button onClick="{{m.forget}}" aria-label="Forget this memory" style="width:48px;height:48px;display:grid;place-items:center;color:var(--text3)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </sc-for>
+      <sc-if value="{{noMems}}" hint-placeholder-val="{{ false }}">
+        <p style="margin-top:24px;text-align:center;color:var(--text2);font-size:15px">Nothing remembered. Caboose will ask before it saves something about you.</p>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{isFiles}}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top:40px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;color:var(--text2)">
+        <div aria-hidden="true" style="width:60px;height:70px;background:#e23a22;border-radius:999px 999px 8px 8px;display:grid;place-items:end center;padding-bottom:12px"><i style="width:18px;height:4px;background:#fffbf2;box-shadow:0 -9px 0 #fffbf2"></i></div>
+        <b class="dp" style="font-size:30px;color:var(--text)">Nothing on the siding</b>
+        <span style="font-size:15px;max-width:260px;line-height:1.4">Files the agent creates park here, on this phone.</span>
+      </div>
+    </sc-if>
+  </div>
+
+  <dc-import name="Nav" active="library" theme="{{theme}}" hint-size="412px,84px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'Memory', mems: [
+      { id: 1, text: 'Prefers night trains over flights under 1,000 km.', meta: 'learned 28 Nov · pinned', pin: true },
+      { id: 2, text: 'Personal calendar is on Gmail. Work is separate. Never mix.', meta: 'learned 3 Oct', pin: false },
+      { id: 3, text: 'Writes in British English. Short answers first.', meta: 'learned 12 Sep', pin: false },
+      { id: 4, text: 'Allergic to shellfish.', meta: 'you added · pinned', pin: true }
+    ] };
+  }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text3:'#8b8b7f', accentText:'#ff5a42' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text3:'#6b6b60', accentText:'#c42d17' }
+    };
+    const theme = this.props.theme || 'dark';
+    const th = T[theme] || T.dark;
+    const s = this.state;
+    const tabs = ['History', 'Memory', 'Files'].map((n) => ({
+      label: n, on: s.tab === n,
+      bg: s.tab === n ? th.text : 'transparent',
+      fg: s.tab === n ? th.bg : th.text,
+      pick: () => this.setState({ tab: n })
+    }));
+    const mems = s.mems.map((m) => ({
+      text: m.text, meta: m.meta,
+      bar: m.pin ? '#e23a22' : th.line,
+      forget: () => this.setState({ mems: s.mems.filter((x) => x.id !== m.id) })
+    }));
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      theme, tabs, mems,
+      isHistory: s.tab === 'History', isMemory: s.tab === 'Memory', isFiles: s.tab === 'Files',
+      memCount: 'What Caboose remembers · ' + s.mems.length,
+      noMems: s.mems.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

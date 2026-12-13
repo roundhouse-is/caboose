@@ -1,0 +1,188 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-11T20:40:00Z"
+ },
+ "title": "Caboose design",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1620,
+   "title": "Foundations"
+  },
+  "Android.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1120,
+   "title": "Android surfaces"
+  },
+  "Onboarding.dc.html": {
+   "x": 0,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "1 \u00b7 Setup and restore",
+   "is_interactive": true
+  },
+  "Chat.dc.html": {
+   "x": 492,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "2 \u00b7 Chat",
+   "is_interactive": true
+  },
+  "Live.dc.html": {
+   "x": 984,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "3 \u00b7 Live",
+   "is_interactive": true
+  },
+  "Library.dc.html": {
+   "x": 1476,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "4 \u00b7 Library and memory",
+   "is_interactive": true
+  },
+  "Timetable.dc.html": {
+   "x": 1968,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "5 \u00b7 Timetable",
+   "is_interactive": true
+  },
+  "Tools.dc.html": {
+   "x": 2460,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "6 \u00b7 Tools",
+   "is_interactive": true
+  },
+  "Backup.dc.html": {
+   "x": 2952,
+   "y": 2000,
+   "w": 412,
+   "h": 892,
+   "title": "7 \u00b7 Backup",
+   "is_interactive": true
+  },
+  "Nav.dc.html": {
+   "x": 0,
+   "y": 3020,
+   "w": 412,
+   "h": 84,
+   "title": "Navigation bar"
+  },
+  "Tendril.dc.html": {
+   "x": 0,
+   "y": 3780,
+   "w": 1280,
+   "h": 1260,
+   "title": "Desktop and Tendril"
+  },
+  "PhonePair.dc.html": {
+   "x": 1360,
+   "y": 3780,
+   "w": 412,
+   "h": 892,
+   "title": "Phone \u00b7 pair a computer",
+   "is_interactive": true
+  },
+  "DeskPair.dc.html": {
+   "x": 1852,
+   "y": 3780,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop \u00b7 pair your phone",
+   "is_interactive": true
+  },
+  "DeskChat.dc.html": {
+   "x": 0,
+   "y": 5320,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop \u00b7 workspace",
+   "is_interactive": true
+  },
+  "DeskDevices.dc.html": {
+   "x": 1520,
+   "y": 5320,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop \u00b7 devices and sync",
+   "is_interactive": true
+  },
+  "DeskPalette.dc.html": {
+   "x": 3040,
+   "y": 5320,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop \u00b7 command palette",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Android.dc.html",
+  "Onboarding.dc.html",
+  "Chat.dc.html",
+  "Live.dc.html",
+  "Library.dc.html",
+  "Timetable.dc.html",
+  "Tools.dc.html",
+  "Backup.dc.html",
+  "Nav.dc.html",
+  "Tendril.dc.html",
+  "PhonePair.dc.html",
+  "DeskPair.dc.html",
+  "DeskChat.dc.html",
+  "DeskDevices.dc.html",
+  "DeskPalette.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": 1720,
+   "text": "Caboose on Android: flow",
+   "kind": "title1",
+   "maxW": 3364
+  },
+  "n1": {
+   "x": 0,
+   "y": 3150,
+   "text": "Nav is one shared component. Play any screen and use the tab bar. Memory stays on the phone; Library, Memory links to Backup.",
+   "w": 380,
+   "fill": "gray",
+   "size": "s"
+  },
+  "t2": {
+   "x": 0,
+   "y": 3500,
+   "text": "Desktop and pairing over Tendril",
+   "kind": "title1",
+   "maxW": 3292
+  },
+  "t3": {
+   "x": 0,
+   "y": 5040,
+   "text": "Desktop app",
+   "kind": "title1",
+   "maxW": 4480
+  }
+ },
+ "designSystems": []
+}

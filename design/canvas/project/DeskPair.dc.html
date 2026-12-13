@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop pairing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+a,button{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:1440px;height:900px;background:var(--bg);color:var(--text);display:grid;grid-template-columns:minmax(0,1fr) 560px;overflow:hidden">
+
+  <div style="padding:64px 72px;display:flex;flex-direction:column;border-right:2px solid var(--text)">
+    <div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="width:30px;height:36px;background:#e23a22;border-radius:999px 999px 6px 6px"></span><b class="dp" style="font-size:26px">Caboose</b></div>
+    <h1 class="dp" style="font-size:120px;margin-top:64px">Pair your<br>phone</h1>
+    <p style="margin-top:24px;font-size:20px;line-height:1.4;color:var(--text2);max-width:520px">Chats and memory sync between your phone and this computer, directly and encrypted. Your phone also approves anything risky.</p>
+
+    <div style="margin-top:48px;position:relative;padding-left:36px;display:flex;flex-direction:column;gap:26px;max-width:520px">
+      <div style="position:absolute;left:9px;top:8px;bottom:8px;width:6px;border-left:2px solid var(--line);border-right:2px solid var(--line)"></div>
+      <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:{{c1}}"></i><b style="font-size:17px">Open Caboose on your phone</b><span style="display:block;font-size:14px;color:var(--text3);margin-top:3px">Tools, then Devices, then Pair a computer.</span></div>
+      <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:{{c2}}"></i><b style="font-size:17px">Scan this code</b><span style="display:block;font-size:14px;color:var(--text3);margin-top:3px">It works for 60 seconds, once.</span></div>
+      <div style="position:relative"><i style="position:absolute;left:-35px;top:3px;width:14px;height:14px;border-radius:50%;background:{{c3}}"></i><b style="font-size:17px">Check the four words match</b><span style="display:block;font-size:14px;color:var(--text3);margin-top:3px">If they differ, stop. Someone is between you.</span></div>
+    </div>
+
+    <div style="flex:1"></div>
+    <p style="font-size:14px;line-height:1.5;color:var(--text3);max-width:520px">Pairing uses Tendril. The relay passes sealed packets between your devices and cannot read them or keep them. No account is needed. About 15 seconds.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;padding:48px;gap:28px;background:var(--surface)">
+
+    <sc-if value="{{sCode}}" hint-placeholder-val="{{ true }}">
+      <div style="background:#fffbf2;padding:20px;border-radius:14px;border:2px solid var(--text)">
+        <div role="img" aria-label="Pairing code for your phone to scan" style="display:grid;grid-template-columns:repeat(25,10px);grid-auto-rows:10px;width:250px;height:250px">
+          <sc-for list="{{cells}}" as="c" hint-placeholder-count="64"><i style="background:{{c.c}}"></i></sc-for>
+        </div>
+      </div>
+      <div style="text-align:center"><span class="mo" style="font-size:14px;font-weight:600">Expires in 0:52</span><p style="margin-top:6px;font-size:13px;color:var(--text3)">Illustrative code</p></div>
+      <button onClick="{{scan}}" style="min-height:48px;padding:0 22px;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:14px">Simulate phone scan</button>
+    </sc-if>
+
+    <sc-if value="{{sCompare}}" hint-placeholder-val="{{ false }}">
+      <span class="st">Phone found · Pixel 8</span>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:440px">
+        <div class="dp" style="border:2px solid var(--text);border-radius:14px;padding:22px 12px;text-align:center;font-size:46px;background:var(--bg)">ember</div>
+        <div class="dp" style="border:2px solid var(--text);border-radius:14px;padding:22px 12px;text-align:center;font-size:46px;background:var(--bg)">harbour</div>
+        <div class="dp" style="border:2px solid var(--text);border-radius:14px;padding:22px 12px;text-align:center;font-size:46px;background:var(--bg)">lantern</div>
+        <div class="dp" style="border:2px solid var(--text);border-radius:14px;padding:22px 12px;text-align:center;font-size:46px;background:var(--bg)">quartz</div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;max-width:440px"><i class="lamp" style="background:#f5b21b"></i><p style="font-size:15px;line-height:1.4">Your phone shows the same four words. Tap <b>They match</b> there to finish.</p></div>
+      <button onClick="{{confirm}}" style="min-height:48px;padding:0 22px;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:14px">Simulate phone confirm</button>
+    </sc-if>
+
+    <sc-if value="{{sPaired}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i><span class="st" style="color:var(--text)">Paired</span></div>
+      <h2 class="dp" style="font-size:72px;text-align:center">Pixel 8<br>is linked</h2>
+      <div style="width:100%;max-width:440px;border:2px solid var(--line);border-radius:14px;background:var(--bg);padding:6px 16px">
+        <div style="display:flex;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#3dbe7f"></i><span style="flex:1;font-size:15px"><b>Chats and memory</b> sync</span><span class="mo" style="font-size:12px;color:var(--text3)">2 min ago</span></div>
+        <div style="display:flex;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--line)"><i class="lamp" style="background:#f5b21b"></i><span style="flex:1;font-size:15px"><b>Risky actions</b> ask your phone</span></div>
+        <div style="display:flex;gap:12px;align-items:center;min-height:52px"><i class="lamp" style="background:#8b8b7f"></i><span style="flex:1;font-size:15px"><b>Files</b> stay on each device</span></div>
+      </div>
+      <a href="DeskChat.dc.html" style="min-height:52px;padding:0 28px;border-radius:999px;background:#e23a22;color:#fffbf2;font-weight:800;font-size:16px;display:flex;align-items:center">Open the workspace</a>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'code' }; }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60' }
+    };
+    const th = T[this.props.theme] || T.dark;
+    const st = this.state.step;
+    // Illustrative QR-like grid: three finder squares plus a deterministic pattern.
+    const N = 25, cells = [];
+    const finder = (r, c) => {
+      const f = (r0, c0) => {
+        const dr = r - r0, dc = c - c0;
+        if (dr < 0 || dc < 0 || dr > 6 || dc > 6) return null;
+        const edge = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+        const core = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+        return edge || core;
+      };
+      return [f(0, 0), f(0, N - 7), f(N - 7, 0)].find((v) => v !== null && v !== undefined);
+    };
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const fv = finder(r, c);
+      const nearFinder = (r < 8 && (c < 8 || c > N - 9)) || (r > N - 9 && c < 8);
+      const on = fv !== undefined ? fv : (nearFinder ? false : ((r * 7 + c * 13 + r * c) % 5 < 2));
+      cells.push({ c: on ? '#141412' : '#fffbf2' });
+    }
+    const done = (n) => (st === 'paired' || (n === 1 && true) || (n === 2 && st !== 'code')) ? '#3dbe7f' : '#36362f';
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      cells, sCode: st === 'code', sCompare: st === 'compare', sPaired: st === 'paired',
+      c1: '#3dbe7f',
+      c2: st === 'code' ? '#f5b21b' : '#3dbe7f',
+      c3: st === 'paired' ? '#3dbe7f' : (st === 'compare' ? '#f5b21b' : '#36362f'),
+      scan: () => this.setState({ step: 'compare' }),
+      confirm: () => this.setState({ step: 'paired' })
+    };
+  }
+}
+</script>
+</body>
+</html>

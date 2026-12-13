@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backup to Google Drive</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+body{margin:0;font-family:'Archivo',system-ui,sans-serif}
+*{box-sizing:border-box}
+.st{font:800 11px/1 'Archivo',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dp{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;text-transform:uppercase;line-height:.92;margin:0}
+.mo{font-family:'JetBrains Mono',monospace}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+a,button{font:inherit;color:inherit}
+a{text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #f5b21b;outline-offset:2px}
+p{margin:0}
+</style>
+</helmet>
+<div style="{{vars}};width:412px;height:892px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);overflow:hidden">
+
+  <div style="display:flex;align-items:center;gap:4px;padding:16px 16px 10px 4px;border-bottom:2px solid var(--text)">
+    <a href="Tools.dc.html" aria-label="Back" style="width:48px;height:48px;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"/></svg></a>
+    <h1 class="dp" style="flex:1;font-size:30px">Backup</h1>
+  </div>
+
+  <div style="flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:20px">
+
+    <div style="border:2px solid var(--text);border-radius:14px;overflow:hidden;background:var(--surface)">
+      <div style="padding:16px;display:flex;flex-direction:column;gap:10px">
+        <span class="st">Memory and chats live on this phone</span>
+        <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:{{lamp}}"></i><h2 class="dp" style="font-size:34px">{{headline}}</h2></div>
+        <p class="mo" style="font-size:13px;color:var(--text2);line-height:1.5;white-space:pre-line">{{detail}}</p>
+        <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
+          <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progress}}" aria-label="Backup progress" style="height:8px;border-radius:2px;background:var(--line);overflow:hidden"><div style="height:8px;width:{{progressW}};background:#e23a22"></div></div>
+        </sc-if>
+      </div>
+      <button onClick="{{backupNow}}" style="width:100%;min-height:52px;border-top:2px solid var(--text);background:{{btnBg}};color:{{btnFg}};font-weight:800">{{btnLabel}}</button>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="st">Google account</span>
+      <div style="display:flex;gap:12px;align-items:center;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:8px 14px;background:var(--surface)">
+        <span aria-hidden="true" style="width:36px;height:36px;border-radius:50%;background:var(--text);color:var(--bg);display:grid;place-items:center;font-weight:800">Y</span>
+        <span style="flex:1;min-width:0;font-size:15px"><b class="mo" style="font-size:13px">you@gmail.com</b><span style="display:block;font-size:13px;color:var(--text3)">Drive · 11.8 GB free</span></span>
+        <button style="min-height:48px;padding:0 6px;font-weight:800;color:var(--accentText);font-size:14px">Change</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="st">Back up automatically</span>
+      <div role="group" aria-label="Frequency" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:2px solid var(--text);border-radius:999px;overflow:hidden">
+        <sc-for list="{{freqs}}" as="f" hint-placeholder-count="4">
+          <button onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="min-height:44px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:{{f.bg}};color:{{f.fg}}">{{f.label}}</button>
+        </sc-for>
+      </div>
+      <p style="font-size:13px;color:var(--text3);line-height:1.4">{{freqNote}}</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column">
+      <span class="st" style="margin-bottom:4px">Include</span>
+      <sc-for list="{{opts}}" as="o" hint-placeholder-count="4">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;border-bottom:1px solid var(--line)">
+          <span style="min-width:0;font-size:15px"><b>{{o.label}}</b><span style="display:block;font-size:13px;color:var(--text3);margin-top:2px;line-height:1.35">{{o.sub}}</span></span>
+          <button onClick="{{o.toggle}}" role="switch" aria-checked="{{o.on}}" aria-label="{{o.label}}" style="width:56px;height:48px;display:grid;place-items:center"><span style="position:relative;width:52px;height:30px;border-radius:999px;border:2px solid {{o.bd}};background:{{o.bg}}"><i style="position:absolute;top:3px;left:{{o.x}}px;width:20px;height:20px;border-radius:50%;background:{{o.knob}}"></i></span></button>
+        </div>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{e2e}}" hint-placeholder-val="{{ true }}">
+      <div style="border:2px solid #3dbe7f;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;background:rgba(61,190,127,.1)">
+        <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#3dbe7f"></i><b>End-to-end encrypted</b></div>
+        <p style="font-size:14px;line-height:1.45;color:var(--text2)">The backup is locked on this phone before it leaves. Google and Roundhouse cannot read it. Without your passphrase or 64-character key, nobody can restore it, including us.</p>
+        <div style="display:flex;gap:8px">
+          <button style="min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:14px">Change passphrase</button>
+          <button style="min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:14px">Show key</button>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{noE2e}}" hint-placeholder-val="{{ false }}">
+      <div style="border:2px solid #f5b21b;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;background:rgba(245,178,27,.1)">
+        <div style="display:flex;gap:10px;align-items:center"><i class="lamp" style="background:#f5b21b"></i><b>Not end-to-end encrypted</b></div>
+        <p style="font-size:14px;line-height:1.45;color:var(--text2)">Memories and chats in the backup can be read by anyone with access to this Google account. Turn encryption on to keep them private.</p>
+      </div>
+    </sc-if>
+
+    <p style="font-size:13px;line-height:1.45;color:var(--text3)">The backup is one file in the app's private Drive folder. It counts toward your Drive storage. To move to a new phone, sign in with the same Google account at setup.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Look"},"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { freq: 'Daily', wifi: true, media: false, voice: false, e2e: true, run: 'idle', progress: 0, last: 'Today 02:00 · 212 MB' };
+    this.timer = null;
+  }
+  componentWillUnmount() { if (this.timer) clearInterval(this.timer); }
+  start() {
+    if (this.state.run === 'running') return;
+    this.setState({ run: 'running', progress: 0 });
+    this.timer = setInterval(() => {
+      const p = this.state.progress + 10;
+      if (p >= 100) {
+        clearInterval(this.timer); this.timer = null;
+        this.setState({ run: 'idle', progress: 100, last: 'Just now · 212 MB' });
+      } else { this.setState({ progress: p }); }
+    }, 220);
+  }
+  renderVals() {
+    const T = {
+      dark:  { bg:'#141412', surface:'#1c1c19', line:'#36362f', text:'#f6f3ea', text2:'#b9b7a9', text3:'#8b8b7f', accentText:'#ff5a42', dim:'#8b8b7f' },
+      light: { bg:'#f6f3ea', surface:'#fffbf2', line:'#dedacb', text:'#141412', text2:'#57574e', text3:'#6b6b60', accentText:'#c42d17', dim:'#6b6b60' }
+    };
+    const th = T[this.props.theme] || T.dark;
+    const s = this.state;
+    const running = s.run === 'running';
+    const sw = (on) => ({ on, bd: on ? '#e23a22' : th.dim, bg: on ? '#e23a22' : 'transparent', knob: on ? '#fffbf2' : th.dim, x: on ? 25 : 3 });
+    const freqs = ['Off', 'Daily', 'Weekly', 'Monthly'].map((n) => ({
+      label: n, on: s.freq === n,
+      bg: s.freq === n ? th.text : 'transparent', fg: s.freq === n ? th.bg : th.text,
+      pick: () => this.setState({ freq: n })
+    }));
+    const note = { Off: 'Backups only happen when you tap Back up now.', Daily: 'Runs around 02:00 while charging.', Weekly: 'Runs on Sundays around 02:00 while charging.', Monthly: 'Runs on the 1st around 02:00 while charging.' }[s.freq];
+    const opts = [
+      { label: 'Wi-Fi only', sub: 'Skip mobile data. Backups can be large.', ...sw(s.wifi), toggle: () => this.setState({ wifi: !s.wifi }) },
+      { label: 'Files and generated media', sub: 'Images, audio and files the agent made · 1.4 GB', ...sw(s.media), toggle: () => this.setState({ media: !s.media }) },
+      { label: 'Live voice recordings', sub: 'Transcripts always back up. Audio is optional · 380 MB', ...sw(s.voice), toggle: () => this.setState({ voice: !s.voice }) },
+      { label: 'End-to-end encryption', sub: 'Recommended', ...sw(s.e2e), toggle: () => this.setState({ e2e: !s.e2e }) }
+    ];
+    return {
+      vars: Object.keys(th).map((k) => '--' + k + ':' + th[k]).join(';'),
+      running, progress: s.progress, progressW: s.progress + '%',
+      lamp: running ? '#f5b21b' : '#3dbe7f',
+      headline: running ? 'Backing up ' + s.progress + '%' : 'Backed up',
+      detail: running ? 'Writing chats, 86 memories and settings to Google Drive' : 'Last backup ' + s.last + '\n1,204 chats · 86 memories · 14 automations',
+      btnLabel: running ? 'Backing up' : 'Back up now',
+      btnBg: running ? 'transparent' : '#e23a22', btnFg: running ? th.text2 : '#fffbf2',
+      backupNow: () => this.start(),
+      freqs, freqNote: note, opts,
+      e2e: s.e2e, noE2e: !s.e2e
+    };
+  }
+}
+</script>
+</body>
+</html>

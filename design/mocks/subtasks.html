@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: a job in parts (mock)</title>
+<style>
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff5a42;
+  --caboose-600: #c42d17;
+  --lamp-amber:  #f5b21b;
+  --lamp-green:  #3dbe7f;
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-display: 44px;
+  --t-title:   28px;
+  --t-head:    20px;
+  --t-body:    16px;
+  --t-small:   14px;
+  --t-label:   11px;
+  --t-mono:    13px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+  --r-rail: 2px;
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px;
+  --rule: 2px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms;
+  --tap: 48px;
+}
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    var(--coal-400);
+  --accent:    var(--caboose-500);
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif;--ok:#1f7d4f}
+:root,[data-theme="dark"]{--ok:var(--lamp-green)}
+[data-theme="light"]{--ok:#1c7a4c;--text-3:#6f6f64}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1560px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:70ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin-bottom:24px;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:36px 24px;justify-items:center;align-items:start}
+section{width:100%;max-width:360px}
+.cap{margin-bottom:10px;min-height:88px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:700px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.me{align-self:flex-end;max-width:86%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.sp{flex:1}
+.small{font-size:14px;color:var(--text-2)}
+.by{font:400 12px/1.3 var(--font-mono);color:var(--text-2)}
+.say{font-size:16px}.say p+p{margin-top:8px}
+/* the list of parts */
+.parts{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:6px 14px;border-bottom:2px solid var(--line);font-weight:800;font-size:15px}
+.ph span{font-weight:400;font-size:14px;color:var(--text-2)}
+.pt{display:flex;align-items:flex-start;gap:12px;min-height:64px;padding:10px 4px 10px 14px}
+.pt+.pt{border-top:1px solid var(--line)}
+.pt .m{flex:1;min-width:0;padding:1px 0}
+.pt b{display:block;line-height:1.3}
+.pt .d{font-size:14px;line-height:1.35;color:var(--text-2);overflow-wrap:anywhere}
+.mk{width:22px;height:22px;flex:none;margin-top:1px}
+.mk svg{display:block;width:22px;height:22px;fill:none;stroke-width:2.6;stroke-linecap:square}
+.wait svg{stroke:var(--text-3)}.run svg{stroke:var(--lamp-amber)}.done svg{stroke:var(--ok)}.fail svg{stroke:var(--accent-text)}.halt svg{stroke:var(--text-3)}
+.run .mk svg .dot{fill:var(--lamp-amber);stroke:none;animation:beat 1.4s var(--ease) infinite}
+@keyframes beat{50%{opacity:.35}}
+.fail .d{color:var(--text)}
+.stop1{width:48px;height:48px;margin:-3px 0;border:0;background:none;display:grid;place-items:center;flex:none;cursor:pointer}
+.stop1 i{width:30px;height:30px;border:2px solid var(--text-3);border-radius:50%;display:grid;place-items:center}
+.stop1 i::after{content:"";width:9px;height:9px;background:var(--text)}
+.pt .chev{width:9px;height:9px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);margin:15px 20px 0 8px;flex:none}
+.pt .chev.dn{transform:rotate(135deg);margin-top:12px}
+.rep{padding:0 14px 14px 48px;font-size:15px}
+.rep+.pt{border-top:1px solid var(--line)}
+.rep .st{font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin-bottom:4px}
+.fold{display:flex;align-items:center;gap:8px;min-height:48px;font-size:14px;color:var(--text-2);background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.fold em{font-style:normal;color:var(--text-3);margin-left:4px;text-decoration:underline;text-underline-offset:3px}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.mix{background:var(--lamp-amber)}
+.comp{border:2px solid var(--line);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:0 2px 0 18px;color:var(--text-2)}
+.comp span{flex:1}
+.all{width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);display:grid;place-items:center;flex:none}
+.all::after{content:"";width:14px;height:14px;background:var(--on-accent)}
+.gate{border:2px solid var(--lamp-amber);border-radius:var(--r-card);overflow:hidden}
+.gate .gh{background:color-mix(in srgb,var(--lamp-amber) 16%,transparent);padding:10px 14px;display:flex;gap:10px;align-items:center;font:800 11px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase}
+.gate .gb{padding:10px 14px 14px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+/* the phone without the app */
+.lock{flex:1;padding:72px 14px 24px;background:var(--bg);display:flex;flex-direction:column;gap:12px}
+.clock{font:900 76px/.9 var(--font-display);text-align:center;margin-bottom:28px}
+.note{background:var(--surface-2);border-radius:20px;padding:14px 16px}
+.note .ap{font-size:13px;color:var(--text-2);display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.note .ap i{width:14px;height:14px;border-radius:7px 7px 2px 2px;background:var(--accent)}
+.lbl{font-size:13px;color:var(--text-2);padding:8px 4px 0}
+/* twice the letter size */
+.big .head{font-size:30px;line-height:1.15}.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .me{font-size:31px;max-width:96%}
+.big .ph{display:block;font-size:30px;line-height:1.2;padding:10px 12px}.big .ph span{display:block;font-size:27px}
+.big .pt{flex-wrap:wrap;gap:8px 10px;padding:12px}.big .pt .m{flex:1 1 200px}
+.big .pt .d{font-size:27px;line-height:1.25}.big .mk,.big .mk svg{width:32px;height:32px}.big .mk{margin-top:4px}
+.big .stop1{width:100%;height:auto;min-height:56px;margin:0;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:27px;display:flex;align-items:center;justify-content:center;gap:12px}
+.big .stop1 i{border:0;width:16px;height:16px}.big .stop1 i::after{width:16px;height:16px}
+.big .comp{font-size:30px;min-height:64px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="stencil" style="margin-bottom:8px;color:var(--text-2)">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">A job in parts</h1>
+  <p class="intro">Static, no network, no real data. Spec: docs/design/subtasks.md. Names, trains, places and prices are invented. Nothing here is built.</p>
+  <button class="toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Switch light and dark</button>
+  <div class="grid">
+
+  <section id="started">
+    <div class="cap"><b>1. Started</b>The names are short and in the language of the chat. A part that has to wait says so, for example when a computer at home does one thing at a time.</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can four of us go to the sea from 15 to 17 January? I need trains, a place to stay, and to know if I am free.</p><div class="say"><p>I will look at three things.</p></div><div class="parts"><div class="ph">3 parts<span>0 of 3 done</span></div><div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Find trains</b><div class="d">Searching the web</div></div><button class="stop1" type="button" aria-label="Stop Find trains"><i></i></button></div><div class="pt wait"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke-dasharray="2.2 5.1"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Waiting</div></div><button class="stop1" type="button" aria-label="Stop Compare places to stay"><i></i></button></div><div class="pt wait"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke-dasharray="2.2 5.1"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Waiting</div></div><button class="stop1" type="button" aria-label="Stop Check your calendar"><i></i></button></div></div><div class="sp"></div><div class="comp"><span>Message Caboose</span><button class="all" type="button" aria-label="Stop the whole answer"></button></div></div></div>
+  </section>
+
+  <section id="running">
+    <div class="cap"><b>2. Running</b>Each line says what the part does now, in words of the app. The small square stops one part. The red one at the bottom stops everything, as today.</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can four of us go to the sea from 15 to 17 January? I need trains, a place to stay, and to know if I am free.</p><div class="say"><p>I will look at three things.</p></div><div class="parts"><div class="ph">3 parts<span>1 of 3 done</span></div><div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Find trains</b><div class="d">Reading coastrail.example</div></div><button class="stop1" type="button" aria-label="Stop Find trains"><i></i></button></div><div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Reading searooms.example</div></div><button class="stop1" type="button" aria-label="Stop Compare places to stay"><i></i></button></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Done. Read 3 days</div></div><i class="chev" aria-hidden="true"></i></div></div><div class="sp"></div><div class="comp"><span>Message Caboose</span><button class="all" type="button" aria-label="Stop the whole answer"></button></div></div></div>
+  </section>
+
+  <section id="failed">
+    <div class="cap"><b>3. One part failed</b>Caboose tried twice by itself before it says so. The answer names what is missing. Then the list folds to "3 parts, 1 failed".</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can four of us go to the sea from 15 to 17 January? I need trains, a place to stay, and to know if I am free.</p><div class="say"><p>I will look at three things.</p></div><div class="parts"><div class="ph">3 parts<span>2 done, 1 failed</span></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Find trains</b><div class="d">Done. Read 3 pages</div></div><i class="chev" aria-hidden="true"></i></div><div class="pt fail"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M5.5 5.5l11 11M16.5 5.5l-11 11"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Failed. The pages did not open</div></div><i class="chev" aria-hidden="true"></i></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Done. Read 3 days</div></div><i class="chev" aria-hidden="true"></i></div></div><div class="say"><p>You are free on all three days. There is a direct train on Friday at 14:10, back on Sunday at 16:25, 39 euros each way.</p><p>I could not compare places to stay: the pages did not open. Shall I try again?</p></div><div class="sp"></div><div class="comp"><span>Message Caboose</span><button class="all" type="button" aria-label="Stop the whole answer"></button></div></div></div>
+  </section>
+
+  <section id="stopped">
+    <div class="cap"><b>4. One part stopped</b>Nobody is asked whether they are sure. The other parts go on, and Caboose does not do the stopped one in another way.</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can four of us go to the sea from 15 to 17 January? I need trains, a place to stay, and to know if I am free.</p><div class="say"><p>I will look at three things.</p></div><div class="parts"><div class="ph">3 parts<span>1 of 3 done, 1 stopped</span></div><div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Find trains</b><div class="d">Reading coastrail.example</div></div><button class="stop1" type="button" aria-label="Stop Find trains"><i></i></button></div><div class="pt halt"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M5 11h12"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Stopped by you</div></div></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Done. Read 3 days</div></div><i class="chev" aria-hidden="true"></i></div></div><div class="sp"></div><div class="comp"><span>Message Caboose</span><button class="all" type="button" aria-label="Stop the whole answer"></button></div></div></div>
+  </section>
+
+  <section id="done">
+    <div class="cap"><b>5. Done and folded</b>The list becomes one line above the answer, where the steps are today. What changes something is asked by the chat, never by a part.</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can four of us go to the sea from 15 to 17 January? I need trains, a place to stay, and to know if I am free.</p><button class="fold" type="button"><i class="lamp"></i>3 parts done, 48 s<em>show</em></button><div class="say"><p>Yes, it works. You are free from Friday to Sunday.</p><p><b>Train:</b> Friday 14:10, back Sunday 16:25, 39 euros each way.</p><p><b>Stay:</b> Harbour House has a flat for four at 118 euros a night, 5 minutes from the beach.</p></div><div class="gate"><div class="gh"><i class="lamp mix"></i>Phone action, needs your OK</div><div class="gb"><b>Add "Weekend at the sea" on Friday, 15 January</b><div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Allow once</button></div></div></div><div class="sp"></div><div class="comp"><span>Message Caboose</span></div></div></div>
+  </section>
+
+  <section id="opened">
+    <div class="cap"><b>6. Opened later</b>One tap opens the list, another one a part. It shows what the part told the chat, and no more.</div>
+    <div class="phone "><div class="head">Weekend at the sea</div><div class="body"><button class="fold" type="button"><i class="lamp"></i>3 parts done, 48 s<em>hide</em></button><div class="parts"><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Find trains</b><div class="d">Done. Read 3 pages</div></div><i class="chev" aria-hidden="true"></i></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Done. Read 4 pages</div></div><i class="chev dn" aria-hidden="true"></i></div><div class="rep"><p class="st">What it reported</p><p>Harbour House, flat for four, 118 euros a night, 5 minutes from the beach. Dune Rooms, two double rooms, 164 euros. Both can be cancelled until 9 January.</p></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Done. Read 3 days</div></div><i class="chev" aria-hidden="true"></i></div></div><div class="say"><p>Yes, it works. You are free from Friday to Sunday.</p></div><div class="sp"></div><div class="comp"><span>Message Caboose</span></div></div></div>
+  </section>
+
+  <section id="away">
+    <div class="cap"><b>7. After leaving the app</b>The notice counts. It never names a part or a chat on a locked screen. A part asks nothing, so there is nothing to answer.</div>
+    <div class="phone"><div class="lock"><div class="clock">18:42</div><p class="lbl">While it works</p><div class="note"><p class="ap"><i></i>Caboose</p><b>Writing your answer</b><p class="small">1 of 3 parts done</p></div><p class="lbl">When it is there</p><div class="note"><p class="ap"><i></i>Caboose</p><b>Answer ready</b></div></div></div>
+  </section>
+
+  <section id="large">
+    <div class="cap"><b>8. Large text</b>Letters at twice the size. The count goes under the title, and the stop button gets a line and a word of its own.</div>
+    <div class="phone big"><div class="head">Weekend at the sea</div><div class="body"><p class="me">Can we go to the sea in January?</p><div class="parts"><div class="ph">3 parts<span>1 of 3 done</span></div><div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Find trains</b><div class="d">Reading coastrail.example</div></div><button class="stop1" type="button" aria-label="Stop Find trains"><i></i>Stop this part</button></div><div class="pt wait"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke-dasharray="2.2 5.1"/></svg></span><div class="m"><b>Compare places to stay</b><div class="d">Waiting</div></div><button class="stop1" type="button" aria-label="Stop Compare places to stay"><i></i>Stop this part</button></div><div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>Check your calendar</b><div class="d">Done. Read 3 days</div></div></div></div></div></div>
+  </section>
+
+  </div>
+</div>
+</body>
+</html>
