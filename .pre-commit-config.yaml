@@ -22,6 +22,12 @@ repos:
     rev: v8.21.2
     hooks:
       - id: gitleaks
+      # The hook above reads staged changes. This one reads every commit, and runs in CI.
+      - id: gitleaks
+        alias: gitleaks-history
+        name: secrets in the history
+        entry: gitleaks git --redact --verbose
+        stages: [manual]
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v4.0.0
