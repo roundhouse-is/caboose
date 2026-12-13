@@ -320,6 +320,14 @@ class SeveralMailboxesTest {
         assertTrue(card("""{"action":"add","rule":{"remind_message_id":"2-i7"}}""").endsWith("In: the one with that message"))
     }
 
+    @Test fun theCardOfARuleSaysWhatItLooksFor() {
+        fun card(a: String) = MailGate.summary("email.watch", args(a))
+        assertEquals("Tell you about new mail: from dana@work.example about soup or bread and it is about Friday", card("""{"action":"add","rule":{"label":"All is well","from":"dana@work.example","subject_words":["soup","bread"],"text_condition":"it is about Friday"}}"""))
+        assertEquals("Remind you when dana@work.example has not replied in 2 days", card("""{"action":"add","rule":{"remind_message_id":"2-i7","person":"dana@work.example","days":2}}"""))
+        assertEquals("Remove the mail rule or reminder r12", card("""{"action":"remove","rule":{"id":"r12"}}""")); assertEquals("Show the mail rules and reminders", card("""{"action":"list"}"""))
+        assertEquals("a second line cannot look like a part of the card", 1, card("""{"action":"add","rule":{"from":"x\nIn: all"}}""").lines().size)
+    }
+
     // ---- the tool block ----
 
     @Test fun theToolBlockDoesNotDependOnHowManyAccountsThereAre() {

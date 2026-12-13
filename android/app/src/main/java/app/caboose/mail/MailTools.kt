@@ -105,7 +105,13 @@ object MailGate {
                 val rule = a["rule"] as? JsonObject
                 fun r(k: String) = (rule?.get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
                 val where = from.ifBlank { MailText.header(r("account")) }.ifBlank { if (r("remind_message_id").isBlank()) "all mail accounts" else "the one with that message" }
-                "Mail rule: ${s("action")}" + if (others) "\nIn: $where" else ""
+                val what = when {
+                    s("action") == "list" -> "Show the mail rules and reminders"
+                    s("action") == "remove" -> "Remove the mail rule or reminder ${MailText.header(r("id").ifBlank { (a["rule"] as? JsonPrimitive)?.contentOrNull.orEmpty() })}"
+                    r("remind_message_id").isNotBlank() -> "Remind you when ${MailText.header(r("person"))} has not replied in ${Rules.days(rule!!).let { if (it == 1) "a day" else "$it days" }}"
+                    else -> "Tell you about new mail: ${MailText.clean(Rules.sentence(Rules.asked(rule ?: JsonObject(emptyMap())))).replace('\n', ' ')}"
+                }
+                what + if (others) "\nIn: $where" else ""
             }
             else -> label
         }

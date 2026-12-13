@@ -2,6 +2,7 @@ package app.caboose.mail
 
 import app.caboose.net.Scored
 import app.caboose.net.Word
+import kotlinx.serialization.json.*
 
 /** The headers of one message that a rule's code predicate can see. */
 data class Header(
@@ -66,6 +67,17 @@ object Rules {
 
     /** A reminder is answered when a message that names the thread comes from someone other than the user. */
     fun replied(candidates: List<Header>, own: String): Boolean = candidates.any { it.from.lowercase() != own.lowercase() }
+
+    /** The rule in a call of the chat. The card that asks and the rule that is kept are both made from it. */
+    fun asked(r: JsonObject, id: String = ""): WatchRule {
+        fun s(k: String) = (r[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return WatchRule(id = id, label = s("label").ifBlank { "Rule" }.take(40), from = s("from").take(80), domain = s("domain").take(80),
+            subjectWords = (r["subject_words"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.take(40) }.take(8),
+            hasAttachment = s("has_attachment") == "true", textCondition = s("text_condition").take(200))
+    }
+
+    /** After how many days a reminder in a call is due. */
+    fun days(r: JsonObject): Int = ((r["days"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 3).coerceIn(1, 30)
 
     /** What a rule looks like in the app: the sentence the user would read. */
     fun sentence(r: WatchRule): String = buildList {

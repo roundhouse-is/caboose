@@ -208,12 +208,7 @@ class MailOps(
                 if (r.str("remind_message_id").isNotBlank()) return remind(r, boxes, named, want)
                 val on = MailRoute.readable(boxes, want, "Watching for new mail") { it.watch }
                 val use = on.use.filter { it.store.value.rules.size < MAX_RULES }.ifEmpty { throw MailToolException("There are already $MAX_RULES rules.") }
-                val new = WatchRule(
-                    id = freeId("r", boxes), label = r.str("label").ifBlank { "Rule" }.take(40),
-                    from = r.str("from").take(80), domain = r.str("domain").take(80),
-                    subjectWords = r["subject_words"]?.let { runCatching { it.jsonArray.map { w -> w.jsonPrimitive.content.take(40) } }.getOrNull() }.orEmpty().take(8),
-                    hasAttachment = r.bool("has_attachment"), textCondition = r.str("text_condition").take(200),
-                )
+                val new = Rules.asked(r, freeId("r", boxes))
                 if (!Rules.hasPredicate(new)) throw MailToolException("A rule needs at least one thing to look for.")
                 val dry = dryRun(new, use, boxes)
                 use.forEach { l -> l.store.update { it.copy(rules = it.rules + new) } }
@@ -228,7 +223,7 @@ class MailOps(
     private fun remind(r: JsonObject, boxes: List<Linked>, named: List<Linked>, want: String): String {
         val person = r.str("person")
         if (!MailBuilder.validAddress(person)) throw MailToolException("Give the person's address.")
-        val days = r.int("days", 3).coerceIn(1, 30)
+        val days = Rules.days(r)
         val ref = r.str("remind_message_id").trim()
         // A Message-ID is the same everywhere and does not say which mailbox the thread is in.
         val full = '@' in ref

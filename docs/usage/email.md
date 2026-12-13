@@ -124,7 +124,7 @@ One exception: with "Ask about addresses from mail" on (the default), a send to 
 
 ## Rules and reminders
 
-Ask in chat: "tell me when the visa office writes", or "remind me if Dana has not replied in 3 days". Caboose shows a dry run on the last 20 messages and sends nothing and notifies nobody. The rule runs about every 15 minutes, and sooner when your mail app posts a notification and Caboose has notification access (Messages asks for it). A match posts the sender, the subject and 140 characters. The lock screen shows only "Mail matched a rule".
+Ask in chat: "tell me when the visa office writes", or "remind me if Dana has not replied in 3 days". A card says what the rule looks for, or whose reply is awaited, before it is made. Caboose shows a dry run on the last 20 messages and sends nothing and notifies nobody. The rule runs about every 15 minutes, and sooner when your mail app posts a notification and Caboose has notification access (Messages asks for it). A match posts the sender, the subject and 140 characters. The lock screen shows only "Mail matched a rule".
 
 | Rule part | How it is judged |
 |---|---|
