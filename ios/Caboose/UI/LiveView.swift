@@ -28,9 +28,9 @@ private struct Turntable: View {
             }
             Circle().strokeBorder(Ink.red.opacity(muted ? 0.3 : 0.9), lineWidth: 3).frame(width: size * (0.64 + 0.1 * (still ? 0 : level)))
             Circle().strokeBorder(Ink.text, lineWidth: 2).frame(width: size * 0.62)
-            HStack(spacing: 5) {
+            HStack(spacing: min(5, size * 0.03)) {
                 ForEach(0..<7, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 2).fill(i.isMultiple(of: 2) ? Ink.text : Ink.red).frame(width: 6, height: 8 + size * 0.22 * level * (0.6 + 0.4 * sin(Double(i) * 1.7)))
+                    RoundedRectangle(cornerRadius: 2).fill(i.isMultiple(of: 2) ? Ink.text : Ink.red).frame(width: min(6, size * 0.035), height: min(8, size * 0.05) + size * 0.22 * level * (0.6 + 0.4 * sin(Double(i) * 1.7)))
                 }
             }
             .animation(.linear(duration: 0.09), value: level)
@@ -58,17 +58,15 @@ struct LiveView: View {
             }
             .frame(minHeight: 44)
             GeometryReader { g in
-                ScrollView {
-                    VStack(spacing: 18) {
-                        Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: min(g.size.width * 0.78, g.size.height * (type.isAccessibilitySize ? 0.35 : 0.52)))
-                        Stencil(phase).opacity(phase.isEmpty ? 0 : 1)
-                        words.multilineTextAlignment(.center)
-                        if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
-                        if type.isAccessibilitySize { note }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: g.size.height)
+                // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
+                let dial = min(g.size.width * 0.78, g.size.height * 0.52)
+                ViewThatFits(in: .vertical) {
+                    content(dial: dial)
+                    content(dial: dial * 0.45)
+                    content(dial: nil)
+                    ScrollView { content(dial: nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 24) {
                 Button { live.muted.toggle() } label: {
@@ -92,7 +90,16 @@ struct LiveView: View {
         .onChange(of: scene) { if scene == .background { live.muted = true } }
     }
 
-    /// At the largest text sizes it scrolls with the words, so that it does not push them off the screen.
+    private func content(dial: CGFloat?) -> some View {
+        VStack(spacing: 18) {
+            if let dial { Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial) }
+            if !phase.isEmpty || !type.isAccessibilitySize { Stencil(phase).opacity(phase.isEmpty ? 0 : 1) }
+            words.multilineTextAlignment(.center)
+            if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
+            if type.isAccessibilitySize, live.muted { note }
+        }
+    }
+    /// The largest text has room for it only when nobody is talking. Leaving Caboose mutes, so it stands there when somebody comes back.
     private var note: some View { Text("The microphone is off while Caboose is not on the screen.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
     private func end() { live.end(); dismiss() }
     private var phase: String {
@@ -105,13 +112,16 @@ struct LiveView: View {
             Text("Allow the microphone for Caboose in the Settings app to talk.").voice(.body, Ink.soft)
             Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(WordButton())
         } else if !live.caption.isEmpty {
-            Display(live.caption, live.caption.count > 110 ? 24 : 30)
+            // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
+            Display(live.caption, live.caption.count > 110 ? 24 : 30).dynamicTypeSize(...(live.caption.count > 50 ? DynamicTypeSize.accessibility2 : .accessibility5))
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
-            Display(String(spoken(live.chat.streaming).suffix(160)), 24)
-        } else if live.said.isEmpty, live.problem == nil { Display("Say something", 40) }
+            Display(String(spoken(live.chat.streaming).suffix(160)), 24).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        } else if live.said.isEmpty, live.problem == nil, live.note == nil || !type.isAccessibilitySize {
+            Display("Say something", 40)
+        }
         if let n = live.note { Text(n).voice(.body, Ink.soft) }
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }
         if live.phase == .fault, !live.denied { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
-        if !live.said.isEmpty { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }
+        if !live.said.isEmpty, live.caption.isEmpty || !type.isAccessibilitySize { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }
     }
 }
