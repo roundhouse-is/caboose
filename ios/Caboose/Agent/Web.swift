@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated struct WebHit: Equatable, Sendable { var title: String, url: String, snippet: String }
 
-nonisolated struct ToolFault: LocalizedError { let errorDescription: String?; init(_ m: String) { errorDescription = m } }
+nonisolated struct ToolFault: Told { let errorDescription: String?; init(_ m: String) { errorDescription = m } }
 
 /// Web search without an account, and reading of a page. Both go from the phone straight to the site and not through the server.
 nonisolated enum Web {
@@ -29,7 +29,7 @@ nonisolated enum Web {
         r.httpBody = Data("q=\(escape(q))".utf8)
         let (data, resp) = try await fetch(r)
         let html = String(decoding: data, as: UTF8.self)
-        if resp.statusCode >= 500 { throw ToolFault("Search is unavailable (\(resp.statusCode)).") }
+        if resp.statusCode >= 500 { throw ToolFault("The search does not answer now (\(resp.statusCode)). Try again later.") }
         if !refused(resp.statusCode, html) { return list(results(html)) }
         guard let wiki = try? await wikipedia(q), !wiki.isEmpty else { return "\(refusedNote). Try again later. \(stillReads)" }
         return "\(refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(stillReads)\n" + list(wiki)
@@ -71,31 +71,36 @@ nonisolated enum Web {
 
     // MARK: Pages
 
-    /// Takes any http or https address, also one in the home network: the phone is the user's own.
-    @concurrent static func read(_ address: String) async throws -> String {
+    struct Link: Equatable, Sendable { let label: String, url: String }
+    /// `cut` is set when the page went on after what was read.
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false }
+
+    /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it.
+    @concurrent static func page(_ address: String) async throws -> Page {
         guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
-            throw ToolFault("Only http and https web addresses can be fetched.")
+            throw ToolFault("Only web addresses can be opened.")
         }
         var r = URLRequest(url: url)
         r.setValue(agent, forHTTPHeaderField: "User-Agent")
         r.setValue("text/html,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
         let (data, resp) = try await fetch(r)
-        guard (200..<300).contains(resp.statusCode) else { throw ToolFault("The page answered \(resp.statusCode).") }
+        guard (200..<300).contains(resp.statusCode) else { throw ToolFault("The page could not be opened (\(resp.statusCode)).") }
         let type = resp.mimeType?.lowercased() ?? "text/plain"
-        guard type.hasPrefix("text/") || type.contains("html") || type.contains("json") || type.contains("xml") else { throw ToolFault("That is not a text page (\(type)).") }
-        let latin = resp.textEncodingName?.lowercased().hasPrefix("iso-8859") == true
-        let raw = latin ? String(data: data, encoding: .isoLatin1) ?? "" : String(decoding: data, as: UTF8.self)
-        let at = resp.url?.absoluteString ?? address
-        guard type.contains("html") else { return render(title: "", url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        let page = text(html: raw)
-        return render(title: page.title, url: at, text: page.text)
+        guard type.hasPrefix("text/") || type.contains("html") || type.contains("json") || type.contains("xml") else { throw ToolFault("That address holds no text to read (\(type)).") }
+        let latin = resp.textEncodingName?.lowercased().hasPrefix("iso-8859") == true, read = data.prefix(most)
+        let raw = latin ? String(data: read, encoding: .isoLatin1) ?? "" : String(decoding: read, as: UTF8.self)
+        let at = resp.url?.absoluteString ?? address, cut = data.count > most
+        guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
+        let t = text(html: raw, at: resp.url)
+        return Page(url: at, title: t.title, text: t.text, links: t.links, cut: cut)
     }
 
-    private static func render(title: String, url: String, text: String) -> String {
-        (title.isEmpty ? "" : "Title: \(title)\n") + "URL: \(url)\n\n" + text.prefix(12_000) + (text.count > 12_000 ? "\n[page cut short]" : "")
-    }
+    /// The whole page.
+    static func render(_ p: Page) -> String { ((p.title.isEmpty ? "" : "Title: \(p.title)\n") + "URL: \(p.url)\n\n" + p.text + links(p)).trimmingCharacters(in: .whitespacesAndNewlines) }
+    static func links(_ p: Page) -> String { p.links.isEmpty ? "" : "\n\nLinks:" + p.links.map { "\n- \($0.label): \($0.url)" }.joined() }
 
-    /// The first megabyte of an answer. The rest of a page that long is not read.
+    /// The markup of a long article is many times its text. What comes after this is not read.
+    private static let most = 3_000_000
     private static func fetch(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: r) } catch {
@@ -103,23 +108,47 @@ nonisolated enum Web {
             throw ToolFault("\(r.url?.host ?? "The site") could not be reached.")
         }
         guard let http = resp as? HTTPURLResponse else { throw ToolFault("The site gave no answer.") }
-        return (data.prefix(1_000_000), http)
+        return (data, http)
     }
 
-    static func text(html: String) -> (title: String, text: String) {
+    /// Text from a search or a page is put between markers, since it stays in the chat for later turns. A marker of ours inside it would
+    /// close it early.
+    static func fenced(_ tool: String, _ words: String) -> String {
+        guard tool == "web_search" || tool == WebPages.name, !words.hasPrefix("Error:") else { return words }
+        return "<web_text trust=\"untrusted\">\n\(replace(#"<(/?)\s*web_text"#, "&lt;$1web_text", words))\n</web_text>"
+    }
+
+    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {
         let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { plain($0[1]) } ?? ""
         var h = html
         for p in [#"<(script|style|noscript|svg|template|iframe|canvas)\b[^>]*>.*?</\1\s*>"#, #"<!--.*?-->"#] { h = replace(p, " ", h) }
+        // A site puts whole texts in there, markup included, and the first > of those would end the tag.
+        h = replace(#"\sdata-[\w-]+=("[^"]*"|'[^']*')"#, "", h)
         let body = matches(#"<body\b[^>]*>(.*)</body\s*>"#, h).first?[1] ?? h
         // The page's own main part, else the body without its frame, unless that leaves almost nothing.
-        let main = [#"<main\b[^>]*>(.*?)</main\s*>"#, #"<article\b[^>]*>(.*?)</article\s*>"#].lazy.compactMap { matches($0, body).first?[1] }.map(lines).first { $0.count >= 200 }
-        if let main { return (title, main) }
-        let bare = lines(replace(#"<(nav|header|footer|aside|form)\b[^>]*>.*?</\1\s*>"#, " ", body))
-        return (title, bare.count >= 200 ? bare : lines(body))
+        let main = [#"<main\b[^>]*>(.*?)</main\s*>"#, #"<article\b[^>]*>(.*?)</article\s*>"#].lazy.compactMap { matches($0, body).first?[1] }.map { ($0, lines($0)) }.first { $0.1.count >= 200 }
+        if let main { return (title, main.1, links(main.0, at)) }
+        let region = replace(#"<(nav|header|footer|aside|form)\b[^>]*>.*?</\1\s*>"#, " ", body), bare = lines(region)
+        return bare.count >= 200 ? (title, bare, links(region, at)) : (title, lines(body), links(body, at))
+    }
+
+    /// The first few places a page leads to.
+    private static func links(_ html: String, _ at: URL?) -> [Link] {
+        var out: [Link] = []
+        for m in matches(#"<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a\s*>"#, html) where out.count < 8 {
+            let to = decode(m[1] + m[2] + m[3]).trimmingCharacters(in: .whitespacesAndNewlines), label = plain(m[4])
+            guard !to.isEmpty, !to.hasPrefix("#"), label.count > 1, let u = URL(string: to, relativeTo: at)?.absoluteURL, ["http", "https"].contains(u.scheme?.lowercased()) else { continue }
+            let link = Link(label: String(label.prefix(80)), url: String(u.absoluteString.prefix { $0 != "#" }))
+            if !out.contains(where: { $0.url == link.url }) { out.append(link) }
+        }
+        return out
     }
 
     private static func lines(_ html: String) -> String {
-        var h = replace(#"<h([1-6])\b[^>]*>"#, "\n\n# ", html)
+        // Three sizes are enough to tell the large headings of a long page from the small ones.
+        var h = replace(#"<h1\b[^>]*>"#, "\n\n# ", html)
+        h = replace(#"<h2\b[^>]*>"#, "\n\n## ", h)
+        h = replace(#"<h[3-6]\b[^>]*>"#, "\n\n### ", h)
         h = replace(#"<li\b[^>]*>"#, "\n- ", h)
         h = replace(#"</t[dh]\s*>"#, " | ", h)
         h = replace(#"</?(p|div|section|article|main|ul|ol|table|tr|blockquote|pre|figure|figcaption|h[1-6]|dl|dt|dd|details|summary)\b[^>]*>|<br\s*/?>|<hr\s*/?>"#, "\n", h)
@@ -127,9 +156,9 @@ nonisolated enum Web {
         var out = "", blank = false
         for l in h.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = l.split { $0 == " " || $0 == "\t" || $0 == "\u{a0}" || $0 == "\r" }.joined(separator: " ")
-            if t.isEmpty || t == "-" || t == "|" || t == "#" { blank = true; continue }
+            if t.isEmpty || t == "-" || t == "|" || t.allSatisfy({ $0 == "#" }) { blank = true; continue }
             if !out.isEmpty { out += blank ? "\n\n" : "\n" }
-            out += t; blank = false
+            out += t.hasSuffix("|") ? t.replacing(/[ |]+$/, with: "") : t; blank = false
         }
         return out
     }

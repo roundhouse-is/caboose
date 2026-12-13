@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// The words are shown to the user and never hold a token, a code or what the service wrote.
-nonisolated struct OAuthFault: LocalizedError, Equatable {
+nonisolated struct OAuthFault: Told, Equatable {
     enum Kind { case rules, grant, client, network }
     let message: String, kind: Kind
     init(_ message: String, _ kind: Kind = .rules) { self.message = message; self.kind = kind }
@@ -59,8 +59,8 @@ nonisolated struct OAuth: Sendable {
     }
     /// Sign-in has to be on https. A server the user added over plain http may use http, and this device always may.
     @discardableResult private static func secure(_ s: String?, for server: URL) throws -> URL {
-        guard let s, Address.whole(s), let u = URL(string: s) else { throw OAuthFault("The sign-in service gave an invalid address.") }
-        guard u.scheme == "https" || server.scheme != "https" || ["localhost", "127.0.0.1", "::1"].contains(u.host()) else { throw OAuthFault("The sign-in service is not on https.") }
+        guard let s, Address.whole(s), let u = URL(string: s) else { throw OAuthFault("The sign-in page has an address that does not work.") }
+        guard u.scheme == "https" || server.scheme != "https" || ["localhost", "127.0.0.1", "::1"].contains(u.host()) else { throw OAuthFault("The sign-in page is not protected (no https), so Caboose stopped.") }
         return u
     }
 
@@ -76,7 +76,7 @@ nonisolated struct OAuth: Sendable {
 
     /// Asks without a token. An answer means that the server needs no sign-in. A 401 says where its metadata is, and without that the known places are tried.
     @concurrent func probe(_ address: String) async throws -> Probe {
-        guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("Not a valid server address") }
+        guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("The address of this server is not valid.") }
         var r = URLRequest(url: server)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
@@ -88,7 +88,7 @@ nonisolated struct OAuth: Sendable {
         let here = Self.origin(server), known = "/.well-known/oauth-protected-resource"
         var about: JSON?
         for u in [said.metadata, here + known + Self.path(server), here + known].compactMap(\.self) where about == nil { about = try await Self.document(u, for: server) }
-        if let r = about?["resource"]?.text, !Self.same(r, resource) { throw OAuthFault("The server's sign-in metadata names a different resource.") }
+        if let r = about?["resource"]?.text, !Self.same(r, resource) { throw OAuthFault("The sign-in is meant for another address, so Caboose stopped. Check the address.") }
         // An older server signs people in itself and publishes nothing.
         let issuer = about?["authorization_servers"]?.items?.first?.text ?? here
         let service = try Self.secure(issuer, for: server)
@@ -96,14 +96,14 @@ nonisolated struct OAuth: Sendable {
         var meta: JSON?
         for u in Self.places(service) where meta == nil { meta = try await Self.document(u, for: server) }
         guard let meta else {
-            guard about == nil else { throw OAuthFault("The sign-in service did not publish its settings.") }
+            guard about == nil else { throw OAuthFault("The server does not say how to sign in.") }
             return .protected(SignIn(resource: resource, issuer: here, authorize: here + "/authorize", token: here + "/token", scope: said.scope ?? ""), register: here + "/register")
         }
-        guard let named = meta["issuer"]?.text, Self.same(named, issuer) else { throw OAuthFault("The sign-in service did not match its own address.") }
+        guard let named = meta["issuer"]?.text, Self.same(named, issuer) else { throw OAuthFault("The sign-in page does not belong to this server, so Caboose stopped.") }
         func texts(_ j: JSON?, _ k: String) -> [String] { j?[k]?.items?.compactMap(\.text) ?? [] }
-        guard texts(meta, "code_challenge_methods_supported").contains("S256") else { throw OAuthFault("This sign-in service does not support PKCE S256, so Caboose will not use it.") }
-        guard let authorize = meta["authorization_endpoint"]?.text else { throw OAuthFault("The sign-in service has no authorization endpoint.") }
-        guard let token = meta["token_endpoint"]?.text else { throw OAuthFault("The sign-in service has no token endpoint.") }
+        guard texts(meta, "code_challenge_methods_supported").contains("S256") else { throw OAuthFault("This sign-in is not protected well enough, so Caboose does not use it. Whoever runs the server has to add PKCE.") }
+        guard let authorize = meta["authorization_endpoint"]?.text else { throw OAuthFault("The server does not say where to sign in.") }
+        guard let token = meta["token_endpoint"]?.text else { throw OAuthFault("The server does not say how to finish the sign-in.") }
         let register = meta["registration_endpoint"]?.text
         for u in [authorize, token] + (register.map { [$0] } ?? []) { try Self.secure(u, for: server) }
         var scope = said.scope.map { $0.split(separator: " ").map(String.init) } ?? texts(about, "scopes_supported")
@@ -126,8 +126,8 @@ nonisolated struct OAuth: Sendable {
         let body = JSON.obj(("client_name", .string("Caboose")), ("redirect_uris", .array([.string(Self.redirect)])), ("grant_types", .array([.string("authorization_code"), .string("refresh_token")])),
                             ("response_types", .array([.string("code")])), ("token_endpoint_auth_method", .string("none")), ("application_type", .string("native")))
         let (code, o) = try await Self.post(endpoint, body.encoded, "application/json")
-        guard (200..<300).contains(code) else { throw OAuthFault("The server refused to register Caboose (\(code)).") }
-        guard let id = o?["client_id"]?.text else { throw OAuthFault("The server's registration reply had no client id.") }
+        guard (200..<300).contains(code) else { throw OAuthFault("The server did not accept Caboose (\(code)).") }
+        guard let id = o?["client_id"]?.text else { throw OAuthFault("The server did not finish adding Caboose.") }
         return (id, o?["client_secret"]?.text ?? "")
     }
 
@@ -153,16 +153,16 @@ nonisolated struct OAuth: Sendable {
             case "invalid_client": throw OAuthFault("The sign-in is no longer valid.", .client)
             default: break
             }
-            throw code >= 500 || code == 429 ? OAuthFault("The sign-in service is unavailable (\(code)).", .network) : OAuthFault("The sign-in service refused the request (\(code)).")
+            throw code >= 500 || code == 429 ? OAuthFault("The sign-in does not answer now (\(code)). Try again later.", .network) : OAuthFault("The sign-in was refused (\(code)). Try again.")
         }
-        guard let access = o?["access_token"]?.text, !access.isEmpty else { throw OAuthFault("The sign-in service sent no access token.") }
-        if let t = o?["token_type"]?.text, t.lowercased() != "bearer" { throw OAuthFault("The sign-in service sent an unsupported token type.") }
+        guard let access = o?["access_token"]?.text, !access.isEmpty else { throw OAuthFault("The sign-in did not finish. Try again.") }
+        if let t = o?["token_type"]?.text, t.lowercased() != "bearer" { throw OAuthFault("The sign-in finished in a way that Caboose does not know.") }
         return Grant(access: access, refresh: o?["refresh_token"]?.text ?? "", seconds: o?["expires_in"]?.count ?? 0, scope: o?["scope"]?.text ?? "")
     }
 
     // MARK: Requests
 
-    private static let away = OAuthFault("Could not reach the sign-in service.", .network)
+    private static let away = OAuthFault("The sign-in page cannot be reached. Check the connection.", .network)
     /// Only the first line and the headers, because a server may keep the answer to a first message open.
     private static func head(_ r: URLRequest) async throws -> HTTPURLResponse {
         do {
@@ -183,7 +183,7 @@ nonisolated struct OAuth: Sendable {
         return o?.fields == nil ? nil : o
     }
     private static func post(_ url: String, _ body: String, _ type: String) async throws -> (Int, JSON?) {
-        guard let u = URL(string: url) else { throw OAuthFault("The sign-in service gave an invalid address.") }
+        guard let u = URL(string: url) else { throw OAuthFault("The sign-in page has an address that does not work.") }
         var r = URLRequest(url: u)
         r.httpMethod = "POST"; r.httpBody = Data(body.utf8)
         r.setValue(type, forHTTPHeaderField: "Content-Type"); r.setValue("application/json", forHTTPHeaderField: "Accept")

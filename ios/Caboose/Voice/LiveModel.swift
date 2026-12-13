@@ -51,7 +51,7 @@ import SwiftUI
             let listening = Task { try await microphone.hear() }
             ear = listening
             do { wav = try await withTaskCancellationHandler { try await listening.value } onCancel: { listening.cancel() } } catch is CancellationError { continue } catch {
-                problem = error.localizedDescription; phase = .fault
+                problem = error.told("The microphone is not available."); phase = .fault
                 return
             }
             // What was heard up to a mute is dropped and not sent.
@@ -64,7 +64,7 @@ import SwiftUI
                 await turn(text)
             } catch {
                 guard !Task.isCancelled else { return }
-                problem = error.localizedDescription
+                problem = error.told("Something went wrong. Try again.")
                 try? await Task.sleep(for: .seconds(2))
             }
         }

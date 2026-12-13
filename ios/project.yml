@@ -18,6 +18,9 @@ targets:
     platform: iOS
     sources:
       - path: Caboose
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Caboose/PrivacyInfo.xcprivacy
+        buildPhase: resources
       # One copy of the fonts for both apps.
       - path: ../android/app/src/main/res/font
         buildPhase: resources
@@ -52,6 +55,9 @@ targets:
     platform: iOS
     sources:
       - path: Share
+      # What both programs say about privacy is the same, and each needs its own copy.
+      - path: Caboose/PrivacyInfo.xcprivacy
+        buildPhase: resources
       # What both programs need, and nothing that reaches the server or the chats.
       - path: Caboose/Core/Inbox.swift
       - path: Caboose/Core/Pictures.swift

@@ -32,7 +32,7 @@ struct JSONReadTests {
     }
     @Test func aServerThatKeepsForgettingIsNotAskedForGood() async throws {
         _ = try await call(); s.own = { _, _ in .json(404, "") }
-        await #expect(throws: MCPFault("The server answered 404.", 404)) { try await call() }
+        await #expect(throws: MCPFault("This server answered with an error (404).", 404)) { try await call() }
         #expect(count("tools/call") == 3)
     }
     @Test func everyPageOfALongListIsReadAndARepeatedOneEnds() async throws {
@@ -62,7 +62,7 @@ struct JSONReadTests {
     }
     @Test func aToolThatFailsSaysWhy() async throws {
         s.own = { m, r in m == "tools/call" ? ToolServer.reply(r, #"{"isError":true,"content":[{"type":"text","text":"No such page"}]}"#) : nil }
-        await #expect(throws: MCPFault("No such page")) { try await call() }
+        await #expect(throws: MCPFault("It did not work.", said: "No such page")) { try await call() }
     }
     @Test func callsThatStartTogetherOpenOneSession() async throws {
         let all = (0..<4).map { _ in Task { try await call() } }
@@ -160,7 +160,7 @@ struct JSONReadTests {
     @Test func withoutRegistrationTheUserGivesAClientId() async {
         s.registers = false
         let a = signIns()
-        #expect(await a.signIn(c) { $0 } == .needsClient("This server has no automatic registration."))
+        #expect(await a.signIn(c) { $0 } == .needsClient(""))
         s.grants = [ToolServer.grant("access-1", nil)]
         var id: String?
         let done = await a.signIn(c, client: " mine ") { id = query($0)["client_id"]; return back($0) }

@@ -29,7 +29,7 @@ nonisolated struct ServerKey: Equatable, CustomStringConvertible {
     /// Why the two fields cannot be used, or nil. The line never repeats the key.
     static func problem(_ header: String, _ key: String) -> String? {
         let h = clean(header), k = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !h.isEmpty, !isName(h) { return "A header name has letters, digits and hyphens, and no spaces." }
+        if !h.isEmpty, !isName(h) { return "The name of the header has letters, digits and hyphens, and no spaces." }
         if reserved.contains(h.lowercased()) { return "Caboose sets that header itself. Use another name." }
         if !h.isEmpty, k.isEmpty { return "Enter the key for this header." }
         return k.unicodeScalars.allSatisfy { (32...126).contains($0.value) } ? nil : "The key has a character that cannot be sent in a header."

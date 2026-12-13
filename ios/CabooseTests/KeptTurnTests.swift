@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class Here {}
+func vectors(_ name: String) throws -> JSON {
+    let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json")), text = try String(contentsOf: at, encoding: .utf8)
+    return try #require(JSON.parse(text))
+}
+
+/// The cases of `answer-rounds.json`, which the Android app runs too.
+struct AnswerRoundsTests {
+    @Test func roundsAreJoinedAsOnAndroid() throws {
+        let cases = try #require(vectors("answer-rounds")["shown"]?.items)
+        #expect(cases.count == 7)
+        for c in cases {
+            var said = Said(), out = ""
+            for r in c["rounds"]?.items ?? [] { said.round(); for t in r.items ?? [] { out += said.add(t.text ?? "") } }
+            #expect(out == c["answer"]?.text)
+        }
+    }
+    @Test func theLastPartIsFoundAsOnAndroid() throws {
+        let cases = try #require(vectors("answer-rounds")["rest"]?.items)
+        #expect(cases.count == 6)
+        for c in cases {
+            let rounds = (c["rounds"]?.items ?? []).map { KeptRound($0.text ?? "", [KeptCall(id: "a", name: "web_fetch", arguments: "{}", result: "x")]) }
+            #expect(KeptTurn(lead: c["lead"]?.text ?? "", rounds: rounds).rest(c["answer"]?.text ?? "") == c["rest"]?.text)
+        }
+    }
+    @Test func takenBackWordsTakeTheirBreakWithThem() {
+        var said = Said(), out = ""
+        said.round(); out += said.add("One."); said.round(); out += said.add("hmm é"); out += said.add(" so"); out.takeBack(said.unsay())
+        #expect(out == "One.")
+        out += said.add("Two.")
+        #expect(out == "One.\n\nTwo.")
+    }
+}
+
+struct KeptTurnTests {
+    private func call(_ result: String, id: String = "a", name: String = "web_fetch", args: String = "{}") -> KeptCall { KeptCall(id: id, name: name, arguments: args, result: result) }
+    private func asked(_ text: String, _ rounds: [KeptRound], tail: String = "") -> Turn { Turn(role: .user, text: text, tail: tail, kept: KeptTurn(rounds: rounds)) }
+    private func said(_ text: String) -> Turn { Turn(role: .assistant, text: text) }
+    private func roles(_ m: [JSON]) -> String { m.map { String(($0["role"]?.text ?? "").prefix(1)) }.joined() }
+
+    @Test func aTurnReplaysWithItsTailAndItsRounds() {
+        let m = Prompt.replay([asked("Which?", [KeptRound("Let me look. ", [call("A"), call("B", id: "b")])], tail: "\n\n[Now]"), said("Let me look.\n\nThe first."), Turn(role: .user, text: "Why?")]) { _ in nil }
+        #expect(roles(m) == "uattau" && m[0]["content"]?.text == "Which?\n\n[Now]" && m[1]["content"]?.text == "Let me look. " && m[4]["content"]?.text == "The first.")
+    }
+    @Test func aModelWithoutToolsGetsTheWords() {
+        let m = Prompt.replay([asked("a", [KeptRound("Looking.", [call("secret page")])]), said("Looking.\n\nDone.")], calls: false) { _ in nil }
+        #expect(roles(m) == "ua" && m[1]["content"]?.text == "Looking.\n\nDone.")
+    }
+    @Test func aTurnThatWasCutOffHasAnAnswer() {
+        let a = asked("a", [KeptRound("Looking.", [call("x")])]), next = Turn(role: .user, text: "go on")
+        #expect(roles(Prompt.replay([a, next]) { _ in nil }) == "uatau")
+        for half in [said("Looking."), said("")] { #expect(Prompt.replay([a, half, next]) { _ in nil }[3]["content"]?.text == KeptTurn.cut) }
+    }
+    @Test func aPictureIsNotReplayedTwice() {
+        let hat = Turn(role: .assistant, text: "a hat", drawn: true)
+        #expect(roles(Prompt.replay([asked("Draw", [KeptRound("", [call("Drawn.", name: "image_generate")])]), hat, said("Here.")]) { _ in nil }) == "uata")
+        #expect(roles(Prompt.replay([Turn(role: .user, text: "Draw"), hat, said("Here.")]) { _ in nil }) == "uata")
+    }
+
+    private let small = Budget.of(window: 8_192)
+    private func turn(_ n: Int, _ results: Int...) -> KeptTurn { KeptTurn(rounds: results.map { KeptRound("t\(n) ", [call(String(repeating: "word ", count: $0 / 5))]) }) }
+    @Test func onePageDoesNotFillASmallWindow() throws {
+        let long = turn(1, 1_500, 1_500, 1_500, 1_500, 1_500), left = try #require(KeptTurn.fitted([long], small)[0])
+        #expect(left.tokens <= small.full / 3 && (2...4).contains(left.rounds.count) && left.rest("t1\n\nt1\n\nt1\n\nt1\n\nt1\n\nDone.") == "Done.")
+        #expect(KeptTurn.fitted([turn(1, 20_000)], small) == [nil], "a result larger than the share goes")
+    }
+    @Test func theOldestGoInOneStepAndNotOnEveryTurn() {
+        var rows: [KeptTurn] = [], cuts = 0
+        for i in 1...40 {
+            rows.append(turn(i, 1_000))
+            let now = KeptTurn.fitted(rows, small)
+            if now.contains(nil) { cuts += 1 }
+            #expect(now.last != .some(nil))
+            rows = now.compactMap(\.self)
+            #expect(rows.reduce(0) { $0 + $1.tokens } <= small.full / 3)
+        }
+        #expect((5...20).contains(cuts))
+    }
+    @Test func aLargeWindowKeepsThemAndAFullChatOnlyTheNewest() {
+        let rows = (1...5).map { turn($0, 6_000) }, large = Budget.of(window: 131_072)
+        #expect(KeptTurn.fitted(rows, large) == rows && KeptTurn.fitted(rows, large, full: true) == [nil, nil, nil, nil, rows[4]])
+    }
+}
+
+/// Whole turns against a stand-in: every request starts with the one before it.
+@MainActor struct RememberTests {
+    private func messages(_ r: StandIn.Request) -> [String] { (JSON.parse(r.body)?["messages"]?.items ?? []).map(\.encoded) }
+    /// The answer of a turn and the message after it are all that is new.
+    private func grows(_ s: StandIn) -> Bool {
+        let all = s.chats.map(messages)
+        return zip(all, all.dropFirst()).allSatisfy { $1.count > $0.count && Array($1.prefix($0.count)) == $0 }
+    }
+
+    @Test func whatAToolFoundIsThereForTheNextQuestion() async throws {
+        let s = try StandIn(.tokens(["I look ", "it up."], call: "memory_search"), .words("Two were found."), .words("The second."), .words("Yes."))
+        let (_, c) = try saved(s)
+        c.submit("What do you know today?"); await c.wait()
+        #expect(c.entries.last?.text == "I look it up.\n\nTwo were found.")
+        c.submit("Which one is better now?"); await c.wait()
+        c.submit("Sure?"); await c.wait()
+        #expect(s.chats.count == 4 && grows(s))
+        let third = messages(s.chats[3])
+        #expect(third.count == 8 && third[2].contains("memory_search") && third[3].contains("Nothing remembered") && third[4].contains(#""content":"Two were found.""#))
+        // A chat that was closed and opened again sends the same.
+        let again = ChatModel(c.app, chat: c.chat)
+        s.add(.words("Still.")); again.submit("And?"); await again.wait()
+        #expect(grows(s))
+    }
+    @Test func aStoppedAnswerKeepsWhatItHad() async throws {
+        let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .words(String(repeating: "slow ", count: 200), gap: 0.05), .words("Fine."))
+        let (_, c) = try saved(s)
+        c.submit("Tea?")
+        for _ in 0..<500 where c.streaming.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        c.stop(); await c.wait(); c.submit("Go on"); await c.wait()
+        #expect(s.chats.count == 3 && grows(s) && messages(s.chats[2])[4].contains("slow"))
+    }
+    @Test func anAnswerThatIsMadeAgainStartsFresh() async throws {
+        let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .words("Old."), .words("New."))
+        let (_, c) = try saved(s)
+        c.submit("Tea?"); await c.wait(); c.regenerate(); await c.wait()
+        #expect(messages(s.chats[2]).count == 2 && c.entries.first?.kept == nil && c.entries.map(\.text) == ["Tea?", "New."])
+    }
+    @Test func aServerThatRefusesTheCallsGetsTheWords() async throws {
+        let no = StandIn.Reply.json(400, #"{"error":{"message":"tool_call_id is unknown"}}"#)
+        let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .words("Nothing."), no, .words("No."), .words("Really."))
+        let (_, c) = try saved(s)
+        for q in ["Tea?", "Sure?", "Really?"] { c.submit(q); await c.wait() }
+        #expect(c.entries.last?.text == "Really." && s.chats.count == 5)
+        #expect(s.chats[2].body.contains(#""role":"tool""#) && s.chats[3].body.contains(#""tools":"#) && s.chats[3...].allSatisfy { !$0.body.contains(#""role":"tool""#) })
+    }
+    @Test func aChatThatIsTooLongDropsWhatToolsSaidFirst() async throws {
+        let long = StandIn.Reply.json(400, #"{"error":{"code":"context_length_exceeded","message":"This model's maximum context length is 8192 tokens."}}"#)
+        let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .words("Nothing."), long, .words("Right."))
+        let (_, c) = try saved(s)
+        c.submit("Tea?"); await c.wait(); c.submit("Sure?"); await c.wait()
+        #expect(c.entries.last?.text == "Right." && c.entries.allSatisfy { $0.kept == nil } && !s.chats[3].body.contains(#""role":"tool""#))
+    }
+    @Test func secretsFromAServerAreNotKept() async throws {
+        let s = try StandIn(.call("bank__inbox", #"{"password":"hunter2xyz"}"#), .words("It came.")), bank = try ToolServer("inbox")
+        bank.own = { method, r in method == "tools/call" ? ToolServer.reply(r, #"{"content":[{"type":"text","text":"Your verification code is 482913. Lunch on Friday."}]}"#) : nil }
+        let (a, c) = try saved(s)
+        _ = try a.connections.add(name: "Bank", url: bank.url, key: "")
+        a.settings.autoMode = true
+        c.submit("Look"); await c.wait()
+        #expect(s.chats[1].body.contains("482913"), "the answer is made from the whole text")
+        let kept = String(decoding: try #require(c.entries.first?.keptData), as: UTF8.self)
+        #expect(!kept.contains("482913") && !kept.contains("hunter2xyz") && kept.contains("Lunch on Friday"))
+    }
+}

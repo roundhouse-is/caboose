@@ -46,7 +46,7 @@ struct HomeProgramTests {
         h.put("/v1/health", try served("lemonade/health-loaded.json"))
         let now = try await h.look(), up = try m(now, "Qwen3-0.6B-GGUF")
         #expect(up.window == 40_960 && up.loaded == true && now.kinds)
-        for j in Job.allCases { #expect(!now.models(for: j).isEmpty, "\(j)") }
+        for j in Job.kinds { #expect(!now.models(for: j).isEmpty, "\(j)") }
     }
     @Test func ollamaSaysMoreOnItsOwnPages() async throws {
         let h = try Home(ollama()), l = try await h.look(), big = try m(l, "qwen3.5:4b"), small = try m(l, "qwen3:0.6b")
@@ -149,7 +149,7 @@ struct HomeProgramTests {
         let h = try Home(lemonade()) { _, _ in .json(500, #"{"error":{"message":"Not enough memory"}}"#) }
         let (_, c) = try await chat(h, "Qwen3.5-4B-GGUF")
         c.submit("Hello"); await c.wait()
-        #expect(c.entries.last?.kind == .fault && c.entries.last?.text == "Lemonade could not start Qwen3.5-4B-GGUF. It said: Not enough memory" && h.server.chats.isEmpty)
+        #expect(c.entries.last?.kind == .fault && c.entries.last?.text == "Lemonade could not start Qwen3.5-4B-GGUF. It said: Not enough memory." && h.server.chats.isEmpty)
         // A server that does not say what is loaded is left alone.
         h.put("/v1/health", nil)
         c.regenerate(); await c.wait()
@@ -165,7 +165,7 @@ struct HomeProgramTests {
             return (c.entries.last?.kind == .fault ? c.entries.last?.text : nil, h)
         }
         let long = try await ask("qwen3:0.6b", words: 6_000, .json(400, no))
-        #expect(long.0?.hasPrefix("This chat no longer fits qwen3:0.6b's window.") == true && long.1.server.chats.isEmpty && long.1.asked.contains("POST /api/chat"))
+        #expect(long.0?.hasPrefix("This chat is too long for qwen3:0.6b.") == true && long.1.server.chats.isEmpty && long.1.asked.contains("POST /api/chat"))
         let sees = try await ask("qwen3.5:4b", words: 6_000, .json(400, no))
         #expect(sees.0 == nil && !sees.1.asked.contains("POST /api/chat"), "one that reads photos refuses by itself")
         let old = try await ask("qwen3:0.6b", words: 6_000, .json(404, "{}"))
@@ -186,9 +186,11 @@ struct HomeProgramTests {
         }
         for n in ["lemonade/error-too-long", "lemonade/error-too-long-stream", "lmstudio/error-too-long", "lmstudio/error-too-long-stream", "ollama/error-too-long", "ollama/error-too-long-asked"] { #expect(try error("\(n).json").tooLong, "\(n)") }
         for n in ["lemonade", "llamacpp", "lmstudio", "ollama", "openrouter", "vllm"] { #expect(try PhotoRefusal.told(error("\(n)/error-photo.json")), "\(n)") }
-        for n in ["lemonade/error-not-a-chat-model", "lemonade/error-unknown-model", "ollama/error-unknown-model", "mistral/error-field", "openrouter/error-credit"] {
-            #expect(try error("\(n).json").message == JSON.parse(served("\(n).json"))?["message"]?.text, "\(n)")
-        }
+        // The lines are those of the iPhone. The files hold the ones of Android, which shows the reason alone.
+        let missing = "The server does not have this model, or cannot do this. Pick another model in Settings."
+        for (n, line) in ["lemonade/error-not-a-chat-model": "The server did not take this request (400). It said: This model does not support chat completion. Only LLM models support this endpoint.",
+                          "lemonade/error-unknown-model": missing, "ollama/error-unknown-model": missing, "mistral/error-field": "The server did not take this request (422). It said: Input should be a valid number.",
+                          "openrouter/error-credit": "You are out of credit on this server."] { #expect(try error("\(n).json").message == line, "\(n)") }
     }
     @Test func recordedStreamsAreRead() throws {
         func events(_ name: String) throws -> [ChatEvent] {

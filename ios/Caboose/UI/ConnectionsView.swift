@@ -13,7 +13,7 @@ private struct Shown {
 
     init(_ c: Connection, _ app: AppModel) {
         let tools = app.connections.tools, s = app.connections.signIns.status(c.id), count = tools.lists[c.id]?.count
-        if !c.on { (color, line) = (Ink.faint, "Off. Its tools are not offered.") }
+        if !c.on { (color, line) = (Ink.faint, "Off. Caboose does not use it.") }
         else if tools.asking[c.id] != nil || s.state == .checking { (color, line, pulse) = (Ink.amber, "Checking", true) }
         else {
             switch s.state {
@@ -103,7 +103,7 @@ private struct AddServerView: View {
                         Section {
                             ClientFields(client: $client, secret: $secret)
                             Button("Continue to sign in") { signIn(c) }.voice(.strong, client.isEmpty ? Ink.faint : Ink.redText).disabled(client.isEmpty)
-                        } footer: { foot("\(c.name) needs a client id from its provider. \(why)") }.listRowBackground(Ink.surface)
+                        } footer: { foot("\(c.name) wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. \(why)") }.listRowBackground(Ink.surface)
                     }
                     .scrollContentBackground(.hidden)
                 case .failed(let why):
@@ -138,15 +138,15 @@ private struct AddServerView: View {
                         if url.isEmpty { PasteButton(payloadType: String.self) { l in if let t = l.first { Task { @MainActor in url = t.trimmingCharacters(in: .whitespacesAndNewlines) } } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(Ink.text) }
                     }
                     TextField("Name", text: $name, prompt: Text("Name, if you want another").foregroundStyle(Ink.faint)).voice(.body).accessibilityLabel("Name")
-                } footer: { foot("Caboose finds out whether the server wants a sign-in.") }
+                } footer: { foot("A server gives Caboose more tools, such as your notes or your calendar. Its website shows the address. It is called MCP there.") }
                 Section {
-                    Toggle(isOn: $withKey.animation()) { Text("It uses a key").voice(.body) }.tint(Ink.green)
+                    Toggle(isOn: $withKey.animation()) { Text("It needs a key").voice(.body) }.tint(Ink.green)
                     if withKey {
                         SecureField("Key", text: $key, prompt: Text("Key").foregroundStyle(Ink.faint)).voice(.body).accessibilityLabel("Key")
                         TextField("Header", text: $header, prompt: Text("Header, usually left empty").foregroundStyle(Ink.faint)).voice(.mono).accessibilityLabel("Header").textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
-                    if withKey { if let p = problem { Text(p).voice(.small, Ink.redText) } else { foot("The key stays in the Keychain of this iPhone. Without a header name it goes as Authorization: Bearer.") } }
+                    if withKey { if let p = problem { Text(p).voice(.small, Ink.redText) } else { foot("The key stays in the Keychain of this iPhone. Leave the header empty, unless the service names one for the key.") } }
                 }
                 Section {
                     ForEach(Connections.suggested.filter { s in !app.connections.all.contains { $0.url == s.1 } }, id: \.0) { s in
@@ -171,10 +171,10 @@ private struct AddServerView: View {
             stage = .working("Checking the address")
             Task {
                 do { try await app.connections.tools.list(c); finish(c) } catch {
-                    if (error as? MCPFault)?.code == 401, !app.connections.hasKey(c) { stage = .ask(c) } else { stage = .failed(error.localizedDescription) }
+                    if (error as? MCPFault)?.code == 401, !app.connections.hasKey(c) { stage = .ask(c) } else { stage = .failed(error.told("It did not answer as expected.")) }
                 }
             }
-        } catch { stage = .failed(error.localizedDescription) }
+        } catch { stage = .failed(error.told("Something went wrong. Try again.")) }
     }
     private func signIn(_ c: Connection) {
         stage = .working("Signing in")
@@ -231,11 +231,11 @@ private struct ConnectionView: View {
                             if asked != nil { ClientFields(client: $client, secret: $secret) }
                             Button(signIns.lost.contains(c.id) ? "Sign in again" : "Sign in", action: signIn).voice(.strong, Ink.redText).disabled(asked != nil && client.isEmpty)
                         } else {
-                            Button("Refresh tools") { load(refresh: true) }.voice(.body, Ink.redText).disabled(s.pulse)
+                            Button("Look for new tools") { load(refresh: true) }.voice(.body, Ink.redText).disabled(s.pulse)
                             if signIns.signedIn(c.id) { Button("Sign out") { app.connections.signOut(c) }.voice(.body, Ink.redText) }
                         }
                     }
-                } footer: { if let asked { foot("This server needs a client id from its provider. \(asked)") } }
+                } footer: { if let asked { foot("This server wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. \(asked)") } }
 
                 if c.on, let tools {
                     if tools.isEmpty { Text("This server has no tools.").voice(.body, Ink.soft) } else {
@@ -244,7 +244,7 @@ private struct ConnectionView: View {
                                 if same(tools) == nil { Text("Mixed").tag(Permission?.none) }
                                 ForEach(Permission.allCases, id: \.self) { Text($0.word).tag(Optional($0)) }
                             } label: { Text("All tools").voice(.body) }
-                        } footer: { foot("Automatic runs without asking. A tool that is off is not offered to the model.") }
+                        } footer: { foot("Automatic runs without asking. Caboose does not use a tool that is off.") }
                         Section {
                             if tools.count > 12 { TextField("Search tools", text: $words).voice(.body).autocorrectionDisabled() }
                             ForEach(tools.filter { t in words.isEmpty || [ToolWords.title(t.tool), t.tool.name, t.tool.description].contains { $0.localizedCaseInsensitiveContains(words) } }, id: \.name) { ToolRow(name: $0.name, tool: $0.tool) }

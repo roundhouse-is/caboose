@@ -16,6 +16,23 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats[0].body.contains(#"{"type":"text","text":"What is in this image?"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"#))
     }
 
+    /// The way back to the end stands beside the chips, so it covers nothing of a wide table.
+    func testTheWayToTheEndCoversNothing() {
+        let rows = (1...30).map { "| Platform \($0) | 08:15 | Harbour and Old Town | three minutes late | Change at the junction |" }.joined(separator: "\n")
+        server.add(.words("Trains.\n\n| Platform | Leaves | Goes to | State | Note |\n|---|---|---|---|---|\n\(rows)\n\nThat is all."))
+        open()
+        say("Read https://en.wikipedia.org/wiki/Brooklyn_Bridge and tell me when trains leave")
+        seen("That is all.")
+        XCTAssert(app.navigationBars.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Read https://en.wikipedia.org'")).firstMatch.exists)
+        let end = app.buttons["Go to the end"]
+        XCTAssertFalse(end.exists)
+        app.swipeDown()
+        XCTAssert(end.waitForExistence(timeout: 5))
+        XCTAssertEqual(end.frame.midY, app.switches["Auto mode"].frame.midY, accuracy: 6)
+        end.tap()
+        XCTAssert(end.waitForNonExistence(timeout: 5))
+    }
+
     func testAnAnswerIsReadAloud() {
         server.add(.words("""
         ## Before you leave

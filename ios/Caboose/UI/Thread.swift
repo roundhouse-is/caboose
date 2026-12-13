@@ -9,7 +9,7 @@ extension Step {
     var word: String {
         switch state {
         case .running: "running"
-        case .waiting: "needs approval"
+        case .waiting: "needs your OK"
         case .failed: "failed"
         case .skipped: "skipped"
         case .done: seconds >= 0.1 ? String(format: "%.1f s", seconds) : "done"
@@ -38,13 +38,16 @@ struct TrackView: View {
                     ForEach(steps) { s in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(s.label).voice(.smallStrong)
+                                Text(PastChats.title(s) ?? s.label).voice(.smallStrong)
                                 Text(s.word).voice(.small, Ink.faint)
                             }
                             if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(3) }
-                            if !s.result.isEmpty { Text(s.result).voice(.small, Ink.soft).lineLimit(4) }
+                            let ways = PastChats.ways(s)
+                            // What such a search found is words for the model. The chats are what a person can use.
+                            if ways.isEmpty, !s.result.isEmpty { Text(s.result).voice(.small, Ink.soft).lineLimit(4) }
+                            ChatLinks(ways: ways)
                         }
-                        .accessibilityElement(children: .combine)
+                        .accessibilityElement(children: PastChats.ways(s).isEmpty ? .combine : .contain)
                         .overlay(alignment: .topLeading) { Lamp(color: s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
@@ -60,7 +63,31 @@ struct TrackView: View {
     private var summary: String {
         if live, let now = steps.last, now.state == .running { return now.label }
         let failed = steps.count { $0.state == .failed }
-        return steps.count == 1 ? steps[0].label : "\(steps.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
+        return steps.count == 1 ? PastChats.title(steps[0]) ?? steps[0].label : "\(steps.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
+    }
+}
+
+/// The way to the saved chats that a search found. Quiet, because it stands under an answer and is not a part of it.
+struct ChatLinks: View {
+    let ways: [PastChats.Way]
+    @State private var gone = false
+    @Environment(Router.self) private var router
+    var body: some View {
+        if !ways.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(ways) { w in
+                    Button { gone = !router.open(ref: w.id) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bubble.left").foregroundStyle(Ink.faint).accessibilityHidden(true)
+                            Text(w.title).underline().multilineTextAlignment(.leading)
+                        }
+                        .voice(.small, Ink.soft).target()
+                    }
+                    .buttonStyle(.plain).accessibilityHint("Opens the chat")
+                }
+            }
+            .alert("That chat is not on this iPhone any more.", isPresented: $gone) { Button("OK") {} }
+        }
     }
 }
 
@@ -125,7 +152,13 @@ struct EntryView: View {
     let newest: Bool
     let show: (Entry) -> Void
     @State private var power: PowerSheet?
+    @State private var reports = false
+    @State private var wrote: String?
+    @State private var picks = false
     var body: some View {
+        if let by = chat.heads(entry) { VStack(alignment: .leading, spacing: 12) { AnotherAnswer(model: by); item } } else { item }
+    }
+    @ViewBuilder private var item: some View {
         switch entry.kind {
         case .memory:
             HStack(spacing: 8) {
@@ -142,6 +175,7 @@ struct EntryView: View {
                     Wrap(gap: 18) {
                         if entry.service == .signedOut, let s = chat.app.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = PowerSheet(start: .again(s.api)) }.buttonStyle(WordButton()) }
                         Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
+                        if let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
                         if let why = entry.service, why != .busy, why != .message { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }
                     }
                     .padding(.bottom, -12)
@@ -153,8 +187,13 @@ struct EntryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let f = entry.file { Button { show(entry) } label: { PictureView(store: chat.store, file: f, label: entry.text) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
+                if chat.hadPhoto(entry) { Text(Pictures.described).voice(.small, Ink.soft) }
                 if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
-                if newest, !chat.busy { HStack { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }.padding(.leading, -10) }
+                HStack(spacing: 0) {
+                    if newest, !chat.busy { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }
+                    more
+                }
+                .padding(.leading, -10)
             }
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
@@ -177,21 +216,41 @@ struct EntryView: View {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
             ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
             if !entry.text.isEmpty { MarkdownView(text: entry.text) }
+            ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.monoSmall, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
-                    CopyButton(text: entry.text)
+                    CopyButton(text: PastChats.plain(entry.text))
                     if chat.app.caps.speak { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat.app) } }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
                     if !chat.temporary { PinButton(text: entry.text, app: chat.app) }
+                    more
                 }
                 .padding(.leading, -10)
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
+                if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
             }
         }
     }
 
+    /// What is seldom needed.
+    private var more: some View {
+        Menu {
+            if let o = offer {
+                let to = chat.second(o).ask
+                Button { ask(o) } label: { Text("Ask another model"); if let to { Text(to) }; Image(systemName: "person.2") }
+                if to != nil, chat.choices(o).count > 1 { Button("Pick another model", systemImage: "list.bullet") { picks = true } }
+            }
+            if let who = entry.about { Button("Who wrote this", systemImage: "person.text.rectangle") { wrote = who } }
+            Button(Report.label, systemImage: "flag") { reports = true }
+        } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Ink.soft).target() }
+        .alert("Who wrote this", isPresented: Binding { wrote != nil } set: { if !$0 { wrote = nil } }) { Button("OK") {} } message: { Text(wrote ?? "") }
+        .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
+        .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
+    }
+    private var offer: ChatModel.Offer? { newest ? chat.offer.flatMap { chat.offered($0) ? $0 : nil } : nil }
+    private func ask(_ o: ChatModel.Offer) { if let to = chat.second(o).ask { chat.ask(another: to) } else { picks = true } }
     private func icon(_ label: String, _ name: String, _ act: @escaping () -> Void) -> some View {
         Button(label, systemImage: name, action: act).labelStyle(.iconOnly).foregroundStyle(Ink.soft).target()
     }

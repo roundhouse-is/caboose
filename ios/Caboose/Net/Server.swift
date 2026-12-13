@@ -152,7 +152,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     func start(_ p: HomeProgram, _ model: String) async throws {
         let (path, body) = HomeReader.load(p, model)
         do { _ = try await post(path, body, timeout: 600) } catch let e as ServerError where e.kind == .refused && ![401, 403].contains(e.code) {
-            throw ServerError(kind: .refused, code: e.code, message: "\(p.label) could not start \(model). It said: \(e.said)", said: e.said)
+            throw ServerError(kind: .refused, code: e.code, message: "\(p.label) could not start \(model)." + Reason.quote(e.said), said: e.said)
         }
     }
     /// Throws when Ollama has no room for this chat. Any other trouble is left to the request that follows.
@@ -182,7 +182,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         do {
             for try await e in chat(ask) { switch e { case .text, .reasoning: said = true; default: break } }
             return said ? nil : "Its answer was not a chat reply."
-        } catch { return said ? nil : error.localizedDescription }
+        } catch { return said ? nil : error.told("It did not answer.") }
     }
 
     /// A short answer to a side question, or nil when none came within `seconds`.
@@ -272,6 +272,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     func image(_ prompt: String, model: String) async throws -> Data {
+        if model.isEmpty { throw Job.images.unnamed }
         // The sizes differ from model to model there.
         let ask: JSON = service == .openRouter ? .obj(("model", .string(model)), ("prompt", .string(prompt)))
             : .obj(("model", .string(model)), ("prompt", .string(prompt)), ("size", .string("1024x1024")), ("n", .int(1)), ("response_format", .string("b64_json")))
@@ -287,12 +288,14 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     /// 16-bit mono PCM and its sample rate. A voice without a name is left to the server.
     func speech(_ text: String, model: String, voice: String) async throws -> (pcm: Data, rate: Double) {
+        if model.isEmpty { throw Job.speak.unnamed }
         let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
         let (data, http) = try await post(path(.speak), .object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]), timeout: 120)
         return (data, http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000)
     }
 
     func transcribe(wav: Data, model: String) async throws -> String {
+        if model.isEmpty { throw Job.hear.unnamed }
         let mark = "caboose-\(UUID().uuidString)"
         var body = Data()
         for (name, value) in [("model", model), ("response_format", "json")] {

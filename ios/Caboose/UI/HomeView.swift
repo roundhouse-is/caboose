@@ -137,6 +137,6 @@ struct HomeView: View {
     }
     private func keep() {
         guard let r = result, let list else { return }
-        do { try app.connect(url: r.url, key: key.trimmingCharacters(in: .whitespacesAndNewlines), list: list, chatModel: asks ? chatModel : nil); done() } catch { problem = error.localizedDescription }
+        do { try app.connect(url: r.url, key: key.trimmingCharacters(in: .whitespacesAndNewlines), list: list, chatModel: asks ? chatModel : nil); done() } catch { problem = error.told("Something went wrong. Try again.") }
     }
 }

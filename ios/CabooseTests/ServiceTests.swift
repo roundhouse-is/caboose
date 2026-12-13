@@ -28,7 +28,7 @@ struct ServiceTests {
         let m = try plan("mammouth")
         #expect(Caps.of(nil, chatModel: "x", service: m) == Caps(images: false, hear: false, speak: false), "also before the list has come")
         let l = ModelList(models: [ServerModel(id: "mammouth-recommended"), ServerModel(id: "x", kind: "image_generation")], url: m.api)
-        #expect(Job.allCases.filter { !l.models(for: $0).isEmpty } == [.chat])
+        #expect(Job.kinds.filter { !l.models(for: $0).isEmpty } == [.chat])
     }
 
     // MARK: Sign-in
@@ -224,6 +224,30 @@ struct ServiceTests {
         }
         #expect(meter.total == 0.03 && s.requests.map(\.body) == [#"{"model":"flux","prompt":"a train"}"#], "sizes differ by model")
         #expect(s.requests[0].headers["x-roundhouse-intent"] == nil)
+    }
+    /// A name that no person chose and no server stated is never sent.
+    @Test func onlyNamesThatSomebodyGaveAreSent() async throws {
+        let s = try StandIn(), a = try fresh()
+        // A server without a list, as the setup saves it.
+        try a.connect(url: s.url, key: "", list: ModelList(models: [], kinds: false, roundhouse: false, url: s.url), chatModel: "auto")
+        #expect(a.unlisted && a.model(.chat) == "auto" && a.settings.models["chat"] == "auto", "it was typed")
+        #expect([.images, .hear, .speak].allSatisfy { a.model($0).isEmpty } && !a.caps.images && !a.caps.live)
+        a.settings.models["images"] = "paint"
+        #expect(a.model(.images) == "paint" && a.caps.images && !a.caps.speak)
+        await #expect(throws: ToolFault.self) { try await a.server.speech("Hi", model: a.model(.speak), voice: "") }
+
+        // One with a list says which models there are. The chat is asked for, another job takes what is listed for it.
+        let listed = ModelList(models: [ServerModel(id: "b"), ServerModel(id: "a"), ServerModel(id: "flux", kind: "image_generation")], roundhouse: false, url: s.url)
+        a.settings.models = [:]
+        try a.connect(url: s.url, key: "", list: listed, chatModel: nil)
+        #expect(a.model(.images) == "flux" && a.model(.chat) == "" && a.chatModelGone?.hasPrefix("Choose a chat model for ") == true)
+        let c = ChatModel(a)
+        c.submit("Hello"); await c.wait()
+        #expect(c.entries.last?.text == "No model for chat is chosen. Choose one in Settings, Chat model." && s.chats.isEmpty)
+
+        // Before the list of a service has come, only its own word for the chat is known.
+        try a.connect(url: router.api, key: "k", list: nil, chatModel: nil)
+        #expect(a.model(.chat) == "openrouter/auto" && a.model(.images) == "" && a.caps.images)
     }
     @Test func aSpeechModelSpeaksWithAVoiceItHas() throws {
         let a = try fresh()

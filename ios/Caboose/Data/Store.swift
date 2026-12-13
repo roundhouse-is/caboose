@@ -31,10 +31,15 @@ import SwiftData
     /// The model that gave the answer, as the server named it, and the one that was asked for.
     var model: String?
     var asked: String?
+    /// Set on all that **Ask another model** added: the model that was asked for it.
+    var another: String?
     /// A file in the media folder of the store.
     var file: String?
     /// On a question: it was asked in Search mode.
     var search = false
+    /// On a question: what else went out with it, which every later turn sends again. Nothing on the screen shows either, and they go with it.
+    var tail = ""
+    var keptData: Data?
     /// On a fault: part of an answer stands above it.
     var cut = false
     /// On a fault of a known service: which `ServiceFault` it was.
@@ -49,21 +54,39 @@ import SwiftData
     var role: Turn.Role { Turn.Role(rawValue: roleName) ?? .system }
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
-    /// What stands under an answer: the model the server named, what it was asked for when that is another name, and the price.
+    /// What stands under an answer: the model the server named, and the price.
     var foot: String {
-        var parts = [model].compactMap(\.self)
-        if let model, let asked, asked != model, !Service.all.contains(where: { $0.auto == asked }) { parts = ["\(model), asked for \(asked)"] }
+        // The name stands above an added answer.
+        var parts = [another != nil && same ? nil : model].compactMap(\.self)
         if let cost, cost > 0 { parts.append(Money.cost(cost)) }
         return parts.joined(separator: " · ")
     }
+    /// The server named the model that was asked for, in full or without its maker.
+    private var same: Bool { model != nil && (asked == model || asked?.hasSuffix("/\(model!)") == true) }
+    /// Said on request: how another model than the chosen one came to write this. Nil when the line under the answer says it all.
+    var about: String? {
+        let chooses = Service.all.contains { $0.auto == asked }
+        if let another, same || chooses || model == nil {
+            guard let model else { return "Caboose asked \(another) for another answer. Your server did not say which model wrote it." }
+            return "Written by \(model). You asked \(same ? "this model" : another) for another answer."
+        }
+        guard let model, let asked, !same, !chooses else { return nil }
+        return "Written by \(model). Caboose asked your server for \(asked), and the server chose this model."
+    }
+    /// What is written follows `Kept`, whoever writes it.
     var steps: [Step] {
         get { stepData.flatMap { try? JSONDecoder().decode([Step].self, from: $0) } ?? [] }
-        set { stepData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        set { stepData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue.map(Kept.saved)) }
+    }
+    /// Follows `Kept` when it is made, see `KeptRound`.
+    var kept: KeptTurn? {
+        get { keptData.flatMap { try? JSONDecoder().decode(KeptTurn.self, from: $0) } }
+        set { keptData = newValue.flatMap { $0.rounds.isEmpty ? nil : try? JSONEncoder().encode($0) } }
     }
     /// What later turns send of it, or nil.
     var turn: Turn? {
         guard kind == .text || kind == .picture, role != .system else { return nil }
-        return role == .user ? Turn(role: .user, text: text, photo: file) : Turn(role: .assistant, text: text, drawn: kind == .picture)
+        return role == .user ? Turn(role: .user, text: text, photo: file, tail: tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
     }
 }
 
@@ -129,6 +152,30 @@ final class Store {
         delete(chat.entries)
         context.delete(chat)
         try? context.save()
+    }
+
+    /// Goes over what earlier versions saved of calls and results, once: the steps under an answer, and what the model is sent again. The
+    /// words of a chat are never touched.
+    func cleanSteps(_ defaults: UserDefaults = .standard) async {
+        guard !temporary || defaults != .standard, !defaults.bool(forKey: Self.cleaned) else { return }
+        guard let old = try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.stepData != nil || $0.keptData != nil })) else { return }
+        for (i, e) in old.enumerated() {
+            let was = e.steps
+            if was.map(Kept.saved) != was { e.steps = was }
+            if let was = e.kept, case let now = Kept.again(was), now != was { e.kept = now }
+            // A long history is gone over beside the screen.
+            if i % 20 == 19 { await Task.yield() }
+        }
+        guard (try? context.save()) != nil else { return }
+        defaults.set(true, forKey: Self.cleaned)
+    }
+    /// Counts up when the rules find more than before.
+    private static let cleaned = "stepsCleaned2"
+
+    /// The chat that a link from a search in past chats means. The start of its id is enough when only one has it.
+    func chat(_ ref: String) -> Chat? {
+        let hits = ((try? context.fetch(FetchDescriptor<Chat>())) ?? []).filter { !ref.isEmpty && $0.id.uuidString.lowercased().hasPrefix(ref.lowercased()) }
+        return hits.count == 1 ? hits[0] : nil
     }
 
     /// The chats whose title or messages hold the words, newest first.

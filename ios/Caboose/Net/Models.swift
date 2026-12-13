@@ -1,16 +1,20 @@
 import Foundation
 
 /// What a person gives a model to do. `kind` is the kind of model in a server's list that can do it and `usual` the name taken
-/// when nothing was chosen.
+/// when nothing was chosen. Nobody is asked for a second opinion until a person has chosen a model for it.
 nonisolated enum Job: String, CaseIterable, Codable, Identifiable {
-    case chat, images, hear, speak
+    case chat, second, images, hear, speak
+    /// What a server can have. A second opinion is another chat.
+    static let kinds = allCases.filter { $0 != .second }
     var id: String { rawValue }
-    var kind: String { switch self { case .chat: "text"; case .images: "image_generation"; case .hear: "audio"; case .speak: "speech" } }
-    var usual: String { switch self { case .chat: "auto"; case .images: "image"; case .hear: "transcribe"; case .speak: "tts" } }
-    var label: String { switch self { case .chat: "Chat model"; case .images: "Image model"; case .hear: "Speech to text"; case .speak: "Text to speech" } }
+    var kind: String { switch self { case .chat, .second: "text"; case .images: "image_generation"; case .hear: "audio"; case .speak: "speech" } }
+    var usual: String { switch self { case .chat: "auto"; case .second: ""; case .images: "image"; case .hear: "transcribe"; case .speak: "tts" } }
+    var label: String { switch self { case .chat: "Chat model"; case .second: "Second opinion"; case .images: "Image model"; case .hear: "Speech to text"; case .speak: "Text to speech" } }
     /// Where a server has it, and where OpenRouter keeps its pictures.
-    var paths: [String] { switch self { case .chat: ["/v1/chat/completions"]; case .images: ["/v1/images/generations", "/v1/images"]; case .hear: ["/v1/audio/transcriptions"]; case .speak: ["/v1/audio/speech"] } }
-    var noun: String { switch self { case .chat: "chat"; case .images: "images"; case .hear: "speech to text"; case .speak: "text to speech" } }
+    var paths: [String] { switch self { case .chat, .second: ["/v1/chat/completions"]; case .images: ["/v1/images/generations", "/v1/images"]; case .hear: ["/v1/audio/transcriptions"]; case .speak: ["/v1/audio/speech"] } }
+    /// Nobody has said which model does this, and the app does not guess.
+    var unnamed: ToolFault { ToolFault("No model for \(noun) is chosen. Choose one in Settings, \(label).") }
+    var noun: String { switch self { case .chat: "chat"; case .second: "second opinions"; case .images: "images"; case .hear: "speech to text"; case .speak: "text to speech" } }
 }
 
 /// What the app can do with this server. The screen hides what it cannot. A list that has not loaded hides nothing.
@@ -23,7 +27,7 @@ nonisolated struct Caps: Equatable {
     static func of(_ list: ModelList?, chatModel: String, service: Service? = nil) -> Caps {
         guard let list, !list.models.isEmpty else {
             // A known service is asked only for what its documentation has a place for, also before its list has come.
-            let jobs = service?.jobs ?? Set(Job.allCases)
+            let jobs = service?.jobs ?? Set(Job.kinds)
             return Caps(images: jobs.contains(.images), hear: jobs.contains(.hear), speak: jobs.contains(.speak))
         }
         let chat = list.models.first { $0.id == chatModel }
@@ -39,15 +43,27 @@ nonisolated struct Budget: Equatable {
     let tier: Tier, resultChars: Int, memories: Int, maxOut: Int, rounds: Int
     /// How many tools of servers a chat may carry, and the tokens the whole tool block may take: an eighth of the window, because a server's tools can be long.
     let serverTools: Int, toolTokens: Int
+    /// The window this was made for, and the tokens at which a chat is full: 70 percent of what a model of this size handles well.
+    var window = 8_192
+    var full: Int {
+        let most = switch window { case ...8_192: 6_000; case ...16_384: 12_000; case ...32_768: 24_000; case ...131_072: 64_000; default: 96_000 }
+        return min(window, most) * 7 / 10
+    }
+    /// What one read of a page returns. A small window still gets a whole part, or every answer would take ten calls.
+    var pageChars: Int { max(resultChars, min(window * 54 / 100, 3_000)) }
+    /// A rough count. Tokens are never shown, they only decide what fits.
+    static func tokens(_ s: String) -> Int { s.utf16.count * 10 / 36 + 1 }
 
     static func of(window: Int) -> Budget {
         let size = window <= 0 ? 8_192 : window, tokens = max(2_048, min(size / 8, 16_000))
-        return switch size {
+        var b = switch size {
         case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens)
         case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens)
         case ...32_768: Budget(tier: .compact, resultChars: 6_000, memories: 20, maxOut: 4_096, rounds: 6, serverTools: 10, toolTokens: tokens)
         case ...131_072: Budget(tier: .full, resultChars: 12_000, memories: 40, maxOut: 8_192, rounds: 6, serverTools: 30, toolTokens: tokens)
         default: Budget(tier: .full, resultChars: 16_000, memories: 40, maxOut: 16_384, rounds: 6, serverTools: 30, toolTokens: tokens)
         }
+        b.window = size
+        return b
     }
 }

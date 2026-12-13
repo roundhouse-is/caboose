@@ -1,10 +1,12 @@
 import Foundation
 
 /// Why a server of tools gave no answer. Code 401 means that it wants a sign-in.
-nonisolated struct MCPFault: LocalizedError, Equatable {
+nonisolated struct MCPFault: Told, Equatable {
     let message: String
     var code = 0
-    init(_ message: String, _ code: Int = 0) { self.message = message; self.code = code }
+    /// What the server wrote. Only the model reads it.
+    var said = ""
+    init(_ message: String, _ code: Int = 0, said: String = "") { self.message = message; self.code = code; self.said = said }
     var errorDescription: String? { message }
 
     static let signIn = MCPFault("Sign in again to use this server.", 401)
@@ -18,7 +20,7 @@ nonisolated struct MCPFault: LocalizedError, Equatable {
         case .notConnectedToInternet, .dataNotAllowed: MCPFault("This iPhone is offline.")
         case .cannotFindHost, .dnsLookupFailed: MCPFault("This address was not found. Check it, and check your connection.")
         case .cannotConnectToHost: MCPFault("Nothing answers at this address. Check that the server is on.")
-        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: MCPFault("Its certificate is not valid.")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: MCPFault("The address is not safe: its certificate is not valid.")
         default: MCPFault("The connection to the server was lost.")
         }
     }
@@ -82,7 +84,7 @@ final class MCPClient {
     func call(_ name: String, _ arguments: JSON) async throws -> String {
         let r = try await inSession { try await self.rpc("tools/call", .obj(("name", .string(name)), ("arguments", arguments))) }
         let text = (r["content"]?.items ?? []).map { $0["type"]?.text == "text" ? $0["text"]?.text ?? "" : "[\($0["type"]?.text ?? "item")]" }.joined(separator: "\n")
-        if r["isError"]?.flag == true { throw MCPFault(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "The tool failed." : text) }
+        if r["isError"]?.flag == true { throw MCPFault("It did not work.", said: text.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return text
     }
 
@@ -94,7 +96,7 @@ final class MCPClient {
         let mine = session
         do { return try await work() } catch is Gone { if session == mine { session = nil; opening = nil } }
         try await open()
-        do { return try await work() } catch let e as Gone { throw MCPFault("The server answered \(e.code).", e.code) }
+        do { return try await work() } catch let e as Gone { throw MCPFault("This server answered with an error (\(e.code)).", e.code) }
     }
 
     private func open() async throws {
@@ -112,8 +114,8 @@ final class MCPClient {
     private func rpc(_ method: String, _ params: JSON) async throws -> JSON {
         count += 1
         let id = count
-        guard let reply = try await post(.obj(("jsonrpc", .string("2.0")), ("id", .int(id)), ("method", .string(method)), ("params", params)), want: id) else { throw MCPFault("The server sent no reply.") }
-        if let e = reply["error"] { throw MCPFault(e["message"]?.text ?? "The server reported an error.") }
+        guard let reply = try await post(.obj(("jsonrpc", .string("2.0")), ("id", .int(id)), ("method", .string(method)), ("params", params)), want: id) else { throw MCPFault("This server sent no reply.") }
+        if let e = reply["error"] { throw MCPFault("This server could not do it.", said: e["message"]?.text ?? "") }
         return reply["result"] ?? .object([])
     }
 
@@ -141,7 +143,7 @@ final class MCPClient {
             if !(200..<300).contains(a.code) {
                 // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
                 if had, a.code == 404 || (a.code == 400 && a.words.localizedCaseInsensitiveContains("session")) { throw Gone(code: a.code) }
-                throw a.code == 401 ? MCPFault("The server wants a sign-in or another key.", 401) : MCPFault("The server answered \(a.code).", a.code)
+                throw a.code == 401 ? MCPFault("The server wants a sign-in or another key.", 401) : MCPFault("This server answered with an error (\(a.code)).", a.code)
             }
             if let s = a.session { session = s }
             return a.body

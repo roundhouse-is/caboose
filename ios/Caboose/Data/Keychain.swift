@@ -21,7 +21,7 @@ nonisolated enum Keychain {
         q[kSecValueData] = Data(key.utf8)
         q[kSecAttrAccessible] = drawer.open
         let status = SecItemAdd(q as CFDictionary, nil)
-        guard status == errSecSuccess else { throw ToolFault("This iPhone did not keep the key (\(status)).") }
+        guard status == errSecSuccess else { throw ToolFault("This iPhone did not keep the key. Try again.") }
     }
 
     static func read(_ account: String, in drawer: Drawer = .server) -> String? {

@@ -4,7 +4,7 @@ import Foundation
 /// for one adds it from the next round on. The text depends only on what is on offer and on the window, not on what was added, so it is
 /// the same bytes for the whole chat.
 enum MoreTools {
-    static let name = "more_tools"
+    nonisolated static let name = "more_tools"
     /// A server with more tools than this is added by name and not as a whole.
     static let wholeGroup = 8
 
