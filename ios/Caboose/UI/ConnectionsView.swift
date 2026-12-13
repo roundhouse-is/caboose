@@ -39,7 +39,7 @@ struct ConnectionsView: View {
                 if !app.connections.all.isEmpty {
                     Section {
                         ForEach(app.connections.all) { c in
-                            NavigationLink(value: c) {
+                            NavigationLink { ConnectionView(connection: c) } label: {
                                 let s = Shown(c, app)
                                 HStack(spacing: 12) {
                                     Lamp(color: s.color, pulse: s.pulse, size: 10)
@@ -57,7 +57,6 @@ struct ConnectionsView: View {
             .listRowBackground(Ink.surface)
         }
         .settingsPage("Services")
-        .navigationDestination(for: Connection.self) { ConnectionView(connection: $0) }
         .navigationDestination(item: $open) { ConnectionView(connection: $0) }
         // A page that is pushed while the sheet still closes comes without its title.
         .sheet(isPresented: $adding, onDismiss: { open = added; added = nil }) { AddServerView { added = $0 } }

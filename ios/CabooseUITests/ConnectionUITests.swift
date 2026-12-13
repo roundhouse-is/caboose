@@ -22,6 +22,8 @@ final class ConnectionUITests: ScreenTest {
         seen("Changes data")
         XCTAssert(app.buttons["Sign out"].exists)
         app.buttons["BackButton"].firstMatch.tap()
+        tap("Home"); XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 10), "the row of a service opens it")
+        app.buttons["BackButton"].firstMatch.tap()
         app.buttons["BackButton"].firstMatch.tap()
         app.buttons["Done"].tap()
         app.buttons["New chat"].tap()
