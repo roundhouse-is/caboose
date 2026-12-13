@@ -63,10 +63,10 @@ class SkillAgentTest {
 
     @Test fun theTailHintRidesAfterTheBackgroundBlockAndNeverTouchesThePrefix() {
         val now = java.time.ZonedDateTime.parse("2026-12-11T10:00:00+01:00")
-        assertEquals("", buildTail("hello", "sys", emptyList(), now))
-        assertEquals("\n\nSkill match: a. op=load to use.", buildTail("hello", "sys", emptyList(), now, skillHint = "Skill match: a. op=load to use."))
+        val time = buildTail("hello", "sys", emptyList(), now)
+        assertEquals("$time\n\nSkill match: a. op=load to use.", buildTail("hello", "sys", emptyList(), now, skillHint = "Skill match: a. op=load to use."))
         val msg = buildJsonObject { put("role", "user"); put("content", "sort my emails") }
-        assertEquals("sort my emails\n\nSkill match: a. op=load to use.", withTail(msg, buildTail("sort my emails", "sys", emptyList(), now, skillHint = "Skill match: a. op=load to use.")).jsonObject["content"]!!.jsonPrimitive.content)
+        assertEquals("sort my emails$time\n\nSkill match: a. op=load to use.", withTail(msg, buildTail("sort my emails", "sys", emptyList(), now, skillHint = "Skill match: a. op=load to use.")).jsonObject["content"]!!.jsonPrimitive.content)
     }
 
     @Test fun theFrozenBlockDoesNotChangeWhenSkillsAreAddedLater() {
@@ -98,8 +98,8 @@ class SkillAgentTest {
         assertEquals("local", SkillRuntime.def.risk); assertEquals("read", SkillRuntime.helperDef.risk)
     }
 
-    @Test fun helpersAreNeverOfferedTheDraftVariantThroughTheRegistryList() {
-        assertTrue(SubAgent.readOnly(Builtins.all).none { it.name == "skill" })
+    @Test fun partsNeverGetTheVariantThatDrafts() {
+        assertSame(SkillRuntime.helperDef, PartTools.of(Builtins.all, { it.defaultPerm }, { true }).single { it.name == "skill" })
         assertFalse("draft" in SkillRuntime.helperDef.description + SkillRuntime.helperDef.schema)
     }
 }

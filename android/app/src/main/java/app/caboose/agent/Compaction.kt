@@ -138,6 +138,17 @@ fun summaryPrompt(words: Int, soFar: String, transcript: String): String =
         "Leave out which tools the user allowed or refused. No preamble.\n\n" +
         (if (soFar.isNotBlank()) "Summary so far:\n$soFar\n\n" else "") + "New messages:\n$transcript"
 
+/** [lines] in pieces of about [tokens] each, so that a long chat also fits a model with a small window. One piece when nobody knows its window. */
+fun portions(lines: List<String>, tokens: Int): List<String> {
+    if (tokens <= 0) return listOf(lines.joinToString("\n"))
+    val out = mutableListOf<StringBuilder>(); var left = 0
+    for (l in lines) {
+        val n = estTokens(l)
+        if (out.isEmpty() || n > left) { out += StringBuilder(l); left = tokens - n } else { out.last().append('\n').append(l); left -= n }
+    }
+    return out.map { it.toString() }
+}
+
 /** The system message as the wire sees it. A pure function of the frozen text and the stored summary, so it only changes when the summary does. */
 fun composeSystem(frozen: String, summary: String): String = if (summary.isBlank()) frozen else "$frozen\n\nEarlier in this chat:\n$summary"
 

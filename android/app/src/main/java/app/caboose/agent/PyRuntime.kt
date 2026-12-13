@@ -60,7 +60,8 @@ class PyRuntime(private val appCtx: Context) {
 
     fun installed(): Boolean = PyPins.items.all { File(dir, it.name).let { f -> f.isFile && f.length() == it.size } }
 
-    suspend fun run(code: String): String = mutex.withLock {
+    /** The script has [text] in a variable of that name. */
+    suspend fun run(code: String, text: String? = null): String = mutex.withLock {
         idle?.cancel()
         if (!installed()) return NOT_INSTALLED
         var t0 = 0L
@@ -69,7 +70,7 @@ class PyRuntime(private val appCtx: Context) {
             val s = session?.takeIf { !it.dead } ?: start()
             t0 = System.nanoTime()
             val done = CompletableDeferred<String>().also { s.result = it }
-            withContext(Dispatchers.Main) { s.web.evaluateJavascript("__run(${CodeRun.jsLiteral(code)})", null) }
+            withContext(Dispatchers.Main) { s.web.evaluateJavascript("__run(${CodeRun.jsLiteral(code)}, ${text?.let(CodeRun::jsLiteral)})", null) }
             s to withTimeoutOrNull(RUN_MS) { done.await() }
         }
         lastRunMs = (System.nanoTime() - t0) / 1_000_000
@@ -246,7 +247,7 @@ class PyRuntime(private val appCtx: Context) {
     try { navigator.sendBeacon = undefined; } catch (e) {}
     B.ready();
   }).catch(function (e) { B.fail(String(e && e.message || e)); });
-  window.__run = function (code) {
+  window.__run = function (code, text) {
     var out = "", err = "";
     function trace(e) {
       var m = String(e && e.message || e), i = m.indexOf('File "<exec>"');
@@ -260,7 +261,7 @@ class PyRuntime(private val appCtx: Context) {
     py.setStdout(sink("o")); py.setStderr(sink("e"));
     var g = null;
     try {
-      g = py.globals.get("dict")(); g.set("__name__", "__main__");
+      g = py.globals.get("dict")(); g.set("__name__", "__main__"); if (text !== null) g.set("text", text);
       var r = py.runPython(code, { globals: g });
       var res = (r === undefined || r === null) ? "" : String(r);
       if (r && r.destroy) r.destroy();

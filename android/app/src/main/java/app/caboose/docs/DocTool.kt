@@ -3,6 +3,7 @@ package app.caboose.docs
 import app.caboose.agent.Budget
 import app.caboose.agent.Tier
 import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolStep
 import app.caboose.agent.stepRounds
 import app.caboose.data.Message
@@ -32,14 +33,43 @@ object DocTool {
             })
             put("required", kotlinx.serialization.json.JsonArray(emptyList()))
         }, "read", "auto", "Built in") { a, env ->
-        val chat = env.chat.removeSuffix(".think"); val made = DocsOf.load(env.db.documents(), chat)
-        call(a, refs(env.db.dao().messagesOnce(chat)) + made.refs, env.mediaDir(), env.window, made.texts())
+        val (refs, texts) = all(env)
+        unseen(a, refs, env.mediaDir(), texts)?.let { (r, page, total) -> DocScan.read(env, r, page, total) }
+        call(a, refs, env.mediaDir(), env.window, texts)
     }
+    /** The files and documents of the chat, and the texts of the documents. */
+    private suspend fun all(env: ToolEnv): Pair<List<DocRef>, Map<String, DocText>> {
+        val chat = env.chat.removeSuffix(".think"); val made = DocsOf.load(env.db.documents(), chat)
+        return refs(env.db.dao().messagesOnce(chat)) + made.refs to made.texts()
+    }
+
+    /** All the words of a file, for a script. [missing] says what is not among them. */
+    class Whole(val text: String, val missing: String = "")
+    suspend fun whole(file: String, env: ToolEnv): Whole = all(env).let { (refs, texts) -> whole(file, refs, env.mediaDir(), texts) }
+    internal fun whole(file: String, refs: List<DocRef>, dir: File, texts: Map<String, DocText> = emptyMap()): Whole {
+        if (refs.isEmpty()) throw RhException(NONE)
+        val r = pick(refs, file) ?: throw RhException(unknown(refs))
+        val d = load(dir, r, texts) ?: throw RhException(gone(r))
+        if (d.unread.size == d.pages.size) throw RhException("${r.name} is a scan, and none of its pages has been read. Read them with $NAME first.")
+        return Whole(d.pages.joinToString("\n"), if (d.pages.size < d.total) "text has only the start of this file, which is longer than the phone keeps" else if (d.unread.isEmpty()) "" else "text is without ${list(d.unread, d.unit)} of this file, which $NAME has not read yet")
+    }
+    private const val NONE = "No file is attached to this chat."
+    private fun unknown(refs: List<DocRef>) = "no file with that name. Attached: ${refs.map { it.name }.distinct().joinToString(", ")}."
+    private fun gone(r: DocRef) = "the text of ${r.name} is not on this phone any more. Ask the user to attach it again."
     /** [window] is that of the model that asked, which is not always the one the chat runs on. */
     internal fun call(a: JsonObject, refs: List<DocRef>, dir: File, window: Int, texts: Map<String, DocText> = emptyMap()): String {
-        fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-        return answer(refs, dir, s("file"), s("pages"), s("search"), cap(Budget.forCtx(window)), texts)
+        return answer(refs, dir, a.word("file"), a.word("pages"), a.word("search"), cap(Budget.forCtx(window)), texts)
     }
+    private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
+    /** The first page the call asks for that is still a picture, with the number of pages. One in each call, so each look is a step that can be seen and stopped. */
+    internal fun unseen(a: JsonObject, refs: List<DocRef>, dir: File, texts: Map<String, DocText> = emptyMap()): Triple<DocRef, Int, Int>? {
+        if (a.word("search").isNotEmpty()) return null
+        val r = pick(refs, a.word("file")) ?: return null; val d = load(dir, r, texts) ?: return null
+        return wanted(a.word("pages"), d).firstOrNull { it in d.unread }?.let { Triple(r, it, d.total) }
+    }
+    /** The pages a call asks for. Without a word about them all, but not those that the message had as pictures. */
+    private fun wanted(pages: String, d: DocText): List<Int> = if (pages.isBlank()) d.pages.indices.map { it + 1 }.filterNot { it in d.unread && it in d.scan.orEmpty() } else pages(pages, d.pages.size)
 
     /** Characters of one result. A small window still gets a page, or every answer would take ten calls. */
     fun cap(b: Budget) = maxOf(b.toolResultChars, (b.ctx * 54 / 100).coerceAtMost(3_000))
@@ -49,8 +79,10 @@ object DocTool {
     /** Every file of the chat, the newest last. */
     fun refs(history: List<Message>): List<DocRef> = history.filter { it.role == "user" }.flatMap { DocMessage.refs(it.content) }
     /** Files the model does not have in full any more: only the start was sent, or a summary took the place of the message. */
-    fun partial(history: List<Message>, summaryUpTo: Long): List<DocRef> =
-        history.filter { it.role == "user" }.flatMap { m -> DocMessage.refs(m.content).filter { !it.whole || m.id in 1..summaryUpTo } }
+    fun partial(history: List<Message>, summaryUpTo: Long): List<DocRef> {
+        val newest = history.lastOrNull { it.role == "user" }?.id
+        return history.filter { it.role == "user" }.flatMap { m -> DocMessage.refs(m.content).filter { !it.whole || m.id in 1..summaryUpTo }.map { it.copy(fresh = m.id == newest) } }
+    }
 
     /**
      * The messages as a model with a window of [ctx] gets them, when it answers once in a chat that runs on another one. A file that
@@ -79,21 +111,21 @@ object DocTool {
     }.distinct().toList()
 
     fun answer(refs: List<DocRef>, dir: File, file: String, pages: String, search: String, max: Int, texts: Map<String, DocText> = emptyMap()): String {
-        if (refs.isEmpty()) return "No file is attached to this chat."
-        val names = refs.map { it.name }.distinct().joinToString(", ")
-        val r = pick(refs, file) ?: return "Error: no file with that name. Attached: $names."
-        val d = load(dir, r, texts) ?: return "Error: the text of ${r.name} is not on this phone any more. Ask the user to attach it again."
+        if (refs.isEmpty()) return NONE
+        val r = pick(refs, file) ?: return "Error: " + unknown(refs)
+        val d = load(dir, r, texts) ?: return "Error: " + gone(r)
         val room = max - 350 - r.name.length
         if (search.isNotBlank()) {
             val hits = DocSearch.find(d, search, 12)
-            if (hits.isEmpty()) return "${r.name}: nothing found for these words. Try other words in the language of the file, or read ${d.unit}s. It has ${d.total}."
-            return "${r.name}, found on ${list(hits.map { it.page + 1 }, d.unit)} of ${d.total}.\n" + DocMessage.wrap(r.name, d, fit(hits, d, room))
+            if (hits.isEmpty()) return "${r.name}: nothing found for these words. Try other words in the language of the file, or read ${d.unit}s. It has ${d.total}." + DocScan.unsearched(d)
+            return "${r.name}, found on ${list(hits.map { it.page + 1 }, d.unit)} of ${d.total}.${DocScan.unsearched(d)}\n" + DocMessage.wrap(r.name, d, fit(hits, d, room))
         }
         if (pages.isBlank() && r.id in texts && d.pages.size > 1 && d.pages.indices.sumOf { DocMessage.page(d, it).length + 1 } > room)
             return "${r.name} has ${d.total} parts and is too long for one answer. Read some with pages, or search. The parts: " + app.caboose.documents.DocParts.titles(d.pages, room - 200)
-        val want = pages(pages, d.pages.size).ifEmpty { if (pages.isBlank()) d.pages.indices.map { it + 1 } else return "Error: ${r.name} has ${d.unit}s 1 to ${d.pages.size}." }
+        val want = wanted(pages, d).ifEmpty { return "Error: ${r.name} has ${d.unit}s 1 to ${d.pages.size}." }
         val sb = StringBuilder(); val got = mutableListOf<Int>()
         for (p in want) {
+            if (p in d.unread) break
             val t = DocMessage.page(d, p - 1)
             if (sb.length + t.length + 1 > room) { if (got.isEmpty()) { sb.append(t.take(room - 80)).append("\n[cut, use search for the rest of this ${d.unit}]"); got += p }; break }
             sb.append(t).append('\n'); got += p
@@ -128,11 +160,12 @@ object DocTool {
     class Found(val tail: String, val steps: List<ToolStep>) { companion object { val None = Found("", emptyList()) } }
 
     /**
-     * The places that fit the question, for a model that has no tool to look with, and for one with a small window, where every look uses one of few rounds. They ride at the tail of the newest message like the time, so nothing before it changes.
+     * The places that fit the question, for a model that has no tool to look with, and for one with a small window, where every look uses one of few rounds.
+     * Of a file that came with the newest message they go to every model: one that sees only the start may say that something is not in it. They ride at the tail of the newest message like the time, so nothing before it changes.
      */
     fun found(partial: List<DocRef>, dir: File, questions: List<String>, b: Budget, canRead: Boolean, texts: Map<String, DocText> = emptyMap()): Found {
-        if (partial.isEmpty() || (canRead && b.tier != Tier.Minimal)) return Found.None
-        val files = partial.distinctBy { it.id }.takeLast(4)
+        val files = partial.filter { !canRead || b.tier == Tier.Minimal || it.fresh }.distinctBy { it.id }.takeLast(4)
+        if (files.isEmpty()) return Found.None
         // Of a question about a part of an answer, the part and what was typed. The line that joins them has words of its own.
         val words = questions.map { q -> app.caboose.ui.Quote.split(q).let { (part, typed) -> if (part.isEmpty()) typed else "$part\n$typed" } }
         val each = (if (canRead) 1_500 else cap(b) * 3 / 4) / files.size

@@ -26,6 +26,12 @@ class ReplayTest {
         assertEquals(userImageMessage("", "QUJD").toString(), replay.toString())
         assertTrue(replay.toString().contains(IMAGE_PROMPT))
     }
+    @Test fun onlyTheLastOfSeveralPhotosCarriesAQuestion() {
+        val out = replayMessages(listOf(m("user", "", "image", "/p/a.jpg"), m("user", "How much is it?", "image", "/p/a.jpg")), true, load)
+        assertFalse(out.toString().contains(IMAGE_PROMPT)); assertEquals(userImageMessage("How much is it?", "QUJD").toString(), out[1].toString())
+        val alone = m("user", "", "image", "/p/a.jpg"); val first = replayMessages(listOf(alone), true, load)
+        assertEquals("the next message does not change a photo that stood alone", first, replayMessages(listOf(alone, m("user", "And?").copy(createdAt = alone.createdAt + 1)), true, load).take(1))
+    }
     @Test fun replayIsStableAcrossTurnsAsTheChatGrows() {
         val h = listOf(m("user", "look", "image", "/p/a.jpg"), m("assistant", "a cat"))
         val first = replayMessages(h, true, load)

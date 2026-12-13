@@ -95,7 +95,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
                 when {
                     busy.isNotEmpty() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(busy, style = T.small, color = C.text) }
                     fault.isNotEmpty() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(fault, style = T.small, color = C.text) }
-                    k != null -> Panel(border = C.green, fill = C.green.copy(alpha = 0.14f)) {
+                    k != null -> Panel(border = C.green, fill = C.greenBg) {
                         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.green); Text("Saved to Downloads", style = T.bold, color = C.text) }
                             Text(k.name, style = T.small, color = C.text2)

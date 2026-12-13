@@ -14,8 +14,9 @@ import java.time.ZonedDateTime
 
 /**
  * `chat-bodies.txt` was written by this same turn on the last version with a single server. An update, and anything done to the servers
- * afterwards, must send the same bytes, or every open chat is read again from the start. One thing changed since: on a server that
+ * afterwards, must send the same bytes, or every open chat is read again from the start. Two things changed since: on a server that
  * gives names only, a photo in the chat is sent and not left out, because nobody knows that its model cannot read it.
+ * And the newest message names the next days. What went with earlier messages is stored with them and stays as it was.
  */
 class ChatBodyTest {
     @After fun reset() { Catalog.lists.value.keys.forEach { Catalog.forget(it) }; Catalog.chat.value = ModelServer.FIRST }

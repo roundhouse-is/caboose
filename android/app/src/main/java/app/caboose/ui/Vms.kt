@@ -14,8 +14,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
-import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
-import androidx.lifecycle.viewmodel.compose.saveable
 import app.caboose.BuildConfig
 import app.caboose.agent.Caps
 import app.caboose.vision.Look
@@ -59,13 +57,22 @@ import java.io.File
 import java.util.UUID
 
 data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES)
-data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList()) {
+data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING) {
     /** One entry for each document, whatever the number of calls. One without a name came to nothing. */
-    fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "") }
+    fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "", waits = THINKING) }
     /** A card that was answered elsewhere, by a Stop for example, goes when the step moves on. */
-    fun stepped(s: List<ToolStep>) = copy(steps = s, gate = gate?.takeUnless { it.decide.isCompleted })
+    fun stepped(s: List<ToolStep>) = copy(steps = s, gate = gate?.takeUnless { it.decide.isCompleted }, working = if (busy(s)) "" else if (busy(steps)) waits else working)
+    /** What is said during a step is about that step, and not about the model. */
+    fun said(line: String) = copy(working = line, waits = if (busy(steps)) waits else line)
+    /** The line that says what is waited for. A step that runs and a question to the person say so themselves. */
+    val line get() = if (gate != null || busy(steps)) "" else working
     /** Nothing to show yet but the line that says what is going on. */
     val onlyWorking get() = text.isBlank() && steps.isEmpty() && gate == null && docs.isEmpty()
+
+    companion object {
+        const val THINKING = "Thinking"
+        private fun busy(s: List<ToolStep>) = s.any { it.status == "running" || it.status == "waiting" }
+    }
 }
 
 /** Debug builds only: pretend the server has no model of these kinds, to see the UI adapt. */
@@ -116,11 +123,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) {
     private val ctx = app
     // What is being written lives here and not in the screen, so a rotation, a fold or a move between Chat and Library keeps it.
-    @OptIn(SavedStateHandleSaveableApi::class)
-    val draft: MutableState<String> = state.saveable("draft") { mutableStateOf("") }
-    @OptIn(SavedStateHandleSaveableApi::class)
-    val mode: MutableState<String> = state.saveable("mode") { mutableStateOf("Text") }
+    // It belongs to its chat, see [Drafts].
+    val draft = mutableStateOf("")
+    val mode = mutableStateOf("Text")
     val attached = mutableStateOf<List<Attachment>>(emptyList())
+    private val drafts = Drafts(Drafts.dir(app.noBackupFilesDir)) { app.contentResolver.openInputStream(it) }
+    private fun written() = Draft(draft.value, mode.value, attached.value)
+    private fun show(d: Draft) { draft.value = d.text; mode.value = if (d.empty) "Text" else d.mode; attached.value = d.files }
+    /** Keeps what the text box holds for the open chat. A temporary chat keeps nothing. */
+    private fun stash() { if (temp == null) drafts.put(turn.value.chat, written()) }
     /** The skill the next chat starts with, picked by its icon on the home screen. It goes with the new chat it was picked for. */
     val skill = MutableStateFlow<SkillFull?>(null)
     private val keep = state
@@ -133,24 +144,54 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private val readJobs = mutableListOf<Job>()
     fun stopReading() = desk.stop(turn.value)
 
+    /** The text box says [now]. A very long paste becomes a card, so that the words around it stay in sight. */
+    fun typed(now: String) {
+        val put = if (quotes(mode.value) && attached.value.size < MAX_ATTACH) Paste.of(draft.value, now) else null
+        draft.value = put?.rest ?: now
+        if (put != null) paste(put.text)
+    }
+    /** Adds a long text as a card, or to the words of the text box when the message holds no more. */
+    fun paste(text: String) {
+        if (attached.value.size < MAX_ATTACH) attached.value += Paste.card(text, attached.value.map { it.name })
+        else draft.value = app.caboose.surfaces.Handoff.after(draft.value, text)
+    }
+    /** A drawing, a clip and a research job work with the words of the text box only, so those of a card go back there. */
+    fun pickMode(to: String) {
+        mode.value = to
+        val cards = attached.value.filter { it is Attachment.Doc && it.text.pasted }
+        if (quotes(to) || cards.isEmpty()) return
+        draft.value = (listOf(draft.value) + cards.map { Paste.text((it as Attachment.Doc).text) }).filter { it.isNotBlank() }.joinToString("\n\n")
+        attached.value -= cards.toSet()
+    }
+    /** A pasted text was changed. Without a word left its card goes. */
+    fun repaste(old: Attachment.Doc, text: String) { attached.value = attached.value.mapNotNull { a -> if (a !== old) a else if (text.isBlank()) null else Attachment.Doc(old.name, Paste.doc(text)) } }
+
+    /** Files picked together. Those that do not fit are left out, and a line says so. */
+    fun attachFiles(uris: List<Uri>) {
+        val room = (MAX_ATTACH - attached.value.size - desk.waiting(turn.value)).coerceAtLeast(0)
+        uris.take(room).forEach { attachFile(it) }
+        if (uris.size > room) notice.tryEmit("Up to $MAX_ATTACH attachments.")
+    }
+
     /** Reads a file and attaches it. [shared] is the private copy a share made, which goes once it has been read. */
     fun attachFile(uri: Uri, shared: app.caboose.surfaces.SharedFile? = null) {
         // One after the other: each may need all the memory that a large file takes.
         readJobs.removeAll { it.isCompleted }
         val before = readJobs.lastOrNull()
-        val page = pageFiles(); val vision = Caps.of(prefs.value).vision; val room = MAX_ATTACH - attached.value.size
+        val page = pageFiles(); val s = prefs.value; val vision = Caps.of(s).vision
+        val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
         desk.add(turn.value, app.caboose.docs.Reading(shared?.name ?: "the file")) { id ->
             viewModelScope.launch {
                 val r = try {
                     before?.join()
-                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, room, vision, page) { if (isActive) desk.page(id, it) }
+                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, MAX_ATTACH - attached.value.size - desk.others(id), vision, later, page) { if (isActive) desk.page(id, it) }
                 } finally { if (shared != null) withContext(NonCancellable + Dispatchers.IO) { dropCopy(uri) } }
                 val home = desk.done(id) ?: return@launch
                 val here = FileDesk.same(home, turn.value)
                 // Read for a temporary chat that has closed since. It must not turn up in the chat that came after it.
                 if (here || !home.temporary) when (r) {
                     is app.caboose.docs.Loaded.No -> notice.tryEmit(r.why)
-                    is app.caboose.docs.Loaded.Ok -> if (here) attach(r.items, r.note) else { desk.keep(home, r.items); notice.tryEmit("Your file is read. It waits in the chat you added it to.") }
+                    is app.caboose.docs.Loaded.Ok -> if (here) attach(r.items, r.note) else { drafts.of(home.chat).let { d -> drafts.put(home.chat, d.copy(files = added(d.files, r.items))) }; notice.tryEmit("Your file is read. It waits in the chat you added it to.") }
                 }
             }
         }.let { id -> desk.reads.value[id]?.job?.let { readJobs += it } }
@@ -158,16 +199,17 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     private fun attach(more: List<Attachment>, note: String = "") {
         if (more.isEmpty()) { if (note.isNotBlank()) notice.tryEmit(note); return }
-        val room = (MAX_ATTACH - attached.value.size).coerceAtLeast(0)
-        more.take(room).forEach { a -> attached.value += if (a is Attachment.Doc) Attachment.Doc(app.caboose.docs.DocMessage.unused(a.name, attached.value.map { it.name }), a.text, a.id) else a }
+        val room = MAX_ATTACH - attached.value.size
+        attached.value = added(attached.value, more)
         if (more.size > room) notice.tryEmit("Up to $MAX_ATTACH attachments.") else if (note.isNotBlank()) notice.tryEmit(note)
     }
+
+    private fun added(to: List<Attachment>, more: List<Attachment>): List<Attachment> = more.take((MAX_ATTACH - to.size).coerceAtLeast(0))
+        .fold(to) { l, a -> l + if (a is Attachment.Doc) a.named(app.caboose.docs.DocMessage.unused(a.name, l.map { it.name })) else a }
 
     /** The window of the chat model, which decides how much of a file goes into a message. */
     private fun window(): Int = prefs.value.let { s -> Router.pick(Action.Main, s, "").model.let { ContextWindow.of(ctx, s.url, it, Catalog.find(it)) } }
 
-    /** Empties the text box. A file that a saved chat is still reading stays with that chat. */
-    fun clearDraft() { if (turn.value.chat == null || temporary.value) stopReading(); draft.value = ""; attached.value = emptyList(); mode.value = "Text"; quote.value = "" }
     /** The part of an answer that goes with the next message. Blank for none. It belongs to the open chat and is not kept when that changes. */
     val quote = mutableStateOf("")
     private var lastQuote = ""
@@ -205,8 +247,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun filesDir(): File = TempChat.mediaDir(ctx.filesDir, temp?.files?.dir)
     /** Where a file goes that is handed to another app: null for the usual place, a folder that goes with the chat for a temporary one. */
     fun sharing(): File? = temp?.files?.let { f -> if (!f.closed) f.dir.mkdirs(); f.dir.resolve("out") }
-    /** Where the page images of a PDF go. Fixed when the reading starts, so pages read for a temporary chat never land outside it. */
-    fun pageFiles(): () -> File { val files = temp?.files; return { files?.file("page", "jpg") ?: File(ctx.cacheDir, TempChat.PAGES).apply { mkdirs() }.resolve("p_${System.nanoTime()}.jpg") } }
+    /** Where the page images of a PDF go, and the PDF when it is needed later. Fixed when the reading starts, so pages read for a temporary chat never land outside it. */
+    fun pageFiles(): (String) -> File { val files = temp?.files; return { ext -> files?.file("page", ext) ?: File(ctx.cacheDir, TempChat.PAGES).apply { mkdirs() }.resolve("p_${System.nanoTime()}.$ext") } }
     fun cameraFile(): File = temp?.files?.file("cam", "jpg") ?: File(ctx.cacheDir, TempChat.CAMERA).apply { mkdirs() }.resolve("cam_${System.nanoTime()}.jpg")
 
     val convId = MutableStateFlow<String?>(null)
@@ -240,14 +282,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun open(id: String?) {
         moved = true; pickSkill(null); warmUp.stop()
         // The store is switched before the id, so the message flows never look a saved id up in the temporary database.
-        if (convId.value != id || temp != null) { endTemporary(); convId.value = id; turn.value = id?.let(Turns::of) ?: Turn(chat = id); quote.value = "" }
-        attach(desk.take(turn.value))
+        if (convId.value == id && temp == null) return
+        stash(); endTemporary(); convId.value = id; keep["chat"] = id; turn.value = id?.let(Turns::of) ?: Turn(chat = id); quote.value = ""
+        show(drafts.of(id))
     }
     fun newChat() = open(null)
+    /** Where the thread goes next, once it has loaded. */
+    val place = MutableStateFlow<Place?>(null)
+    fun openAt(p: Place) { open(p.chat); place.value = p }
 
-    /** A new chat with the skill [id] loaded. Nothing is typed or sent. True when its page should open instead, because it is switched off. */
+    /** A new chat with the skill [id] loaded. Nothing is sent. True when its page should open instead, because it is switched off. */
     suspend fun startWith(id: String, name: String): Boolean {
-        clearDraft(); newChat()
+        newChat()
         when (val o = SkillStart.find(ctx, id, name)) {
             is SkillOpen.Ready -> { pickSkill(o.skill); ComposerFocus.wanted.value = true; if (o.skill.row.name != name || o.skill.row.id != id) SkillIcon.refresh(ctx, id, o.skill.row.name) }
             is SkillOpen.No -> tell(o.why)
@@ -270,19 +316,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** A chat that saves and syncs nothing. Whatever chat was open is closed first. */
     fun newTemporaryChat() {
         moved = true; pickSkill(null); warmUp.stop()
-        endTemporary()
+        stash(); endTemporary()
         val t = TempChat.start(ctx)
         temp = t; tempAgent = Agent(ctx, t.db, temporary = true, tempDir = t.files.dir); temporary.value = true; store.value = t.db
-        convId.value = null; turn.value = Turn(temporary = true); quote.value = ""
+        convId.value = null; keep["chat"] = null; turn.value = Turn(temporary = true); quote.value = ""
+        show(Draft())
     }
 
     /** Turns a chat that has not started into a temporary one, or back. What is typed stays, and so does the mode. */
     fun setTemporary(on: Boolean) {
         if (on == temporary.value || !TempChat.canSwitch(convId.value, busy)) return
-        if (on) { if (skill.value != null) notice.tryEmit("Skills are not used in a temporary chat."); val was = turn.value; newTemporaryChat(); desk.move(was, turn.value); return }
+        if (on) { if (skill.value != null) notice.tryEmit("Skills are not used in a temporary chat.")
+            val was = turn.value; val d = written(); newTemporaryChat(); desk.move(was, turn.value)
+            // It goes along, so nothing of it stays behind.
+            show(d.copy(files = drafts.moved(d.files, temp!!.files.dir))); drafts.put(null, Draft()); return
+        }
         val words = draft.value; val how = mode.value; val files = attached.value.isNotEmpty()
         newChat()
-        draft.value = words; mode.value = how
+        // Something can wait in the new chat, when this one was begun from another chat.
+        if (words.isNotBlank()) { if (draft.value.isBlank()) mode.value = how; draft.value = app.caboose.surfaces.Handoff.after(draft.value, words) }
         // Camera pictures and PDF pages are in the folder that goes with the chat.
         if (files) notice.tryEmit("Attachments went with the temporary chat.")
     }
@@ -290,7 +342,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Drops the temporary chat: waits for its turn to stop so nothing writes to a closed database, then deletes it. */
     private fun endTemporary() {
         val t = temp ?: return
-        clearDraft()
+        stopReading(); attached.value.copies.forEach(::dropCopy)
         val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
         if (turn.value.talk?.isActive == true) LiveBus.commands.tryEmit(LiveCmd.End)
         jobs.forEach { it.cancel() }
@@ -304,6 +356,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val job = Turns.of(id)?.job
         job?.cancel(); desk.stop(Turn(chat = id))
         if (temp == null && convId.value == id) newChat()
+        drafts.put(id, Draft())
         ContextEngine.scope.launch { job?.join(); ChatFiles.deleteChat(ctx, saved, id) }
     }
 
@@ -321,7 +374,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     /** The chat of [t] has its first message. Another one may be open by now, and stays open. */
-    private fun began(t: Turn, id: String) { t.chat = id; if (turn.value === t) convId.value = id }
+    private fun began(t: Turn, id: String) {
+        t.chat = id; if (turn.value !== t) return
+        convId.value = id; if (t.temporary) return
+        // What is typed by now is for this chat.
+        keep["chat"] = id; drafts.put(null, Draft()); stash()
+    }
 
     // ----- sending -----
 
@@ -331,20 +389,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Copies the photos of a message. When one cannot be read nothing is sent: the message goes back to the composer without it, and null is returned. */
     private suspend fun savePhotos(typed: String, attach: List<Attachment>, mode: String, s: Here): List<String>? {
-        attach.filterIsInstance<Attachment.Doc>().forEach { runCatching { s.dir.resolve(it.id).writeText(it.text.encode()) } }
+        val docs = docsOf(attach)
+        docs.forEach { runCatching { it.pdf?.copyTo(s.dir.resolve(app.caboose.docs.DocScan.pdf(it.id)), overwrite = true); s.dir.resolve(it.id).writeText(it.text.encode()) } }
         val images = attach.filterIsInstance<Attachment.Image>()
         val (paths, bad) = allOrBad(images, { a ->
             Photo.jpeg(ctx, a.uri)?.let { b -> runCatching { s.dir.resolve("up_${System.nanoTime()}.jpg").also { it.writeBytes(b) }.absolutePath }.getOrNull() }
         }) { File(it).delete() }
-        if (bad.isEmpty()) { images.forEach { dropCopy(it.uri) }; return paths }
+        if (bad.isEmpty()) { attach.copies.forEach(::dropCopy); return paths }
         // On the main thread, so that it comes after the composer has cleared itself.
-        withContext(Dispatchers.Main) { if (draft.value.isBlank() && attached.value.isEmpty()) { draft.value = typed; attached.value = attach - bad.toSet(); this@ChatVm.mode.value = mode; if (turn.value === s.turn) quote.value = lastQuote } }
+        withContext(Dispatchers.Main) {
+            val d = Draft(typed, mode, attach - bad.toSet()); drafts.back(attach.copies)
+            if (turn.value === s.turn) { if (written().empty) { show(d); quote.value = lastQuote } } else if (!s.temp && drafts.of(s.turn.chat).empty) drafts.put(s.turn.chat, d)
+        }
         notice.tryEmit(photoNote(bad.size) + " Nothing was sent.")
         return null
     }
 
     /** A picture from outside is left alone. The copy a share, a PDF or the camera made for the draft has done its work. */
     private fun dropCopy(uri: Uri) {
+        drafts.done(uri)
         val path = if (uri.authority == "${ctx.packageName}.files") uri.pathSegments.let { p -> if (p.firstOrNull() == "camera") File(ctx.cacheDir, TempChat.CAMERA).resolve(p.last()).path else null } else uri.path.takeIf { uri.scheme == "file" }
         TempChat.draftCopy(ctx.cacheDir, path)?.delete()
     }
@@ -364,7 +427,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (typed.isEmpty() && attach.isEmpty()) return false
         if (busy) return false
         talked = false; warmUp.stop()
-        val docs = attach.filterIsInstance<Attachment.Doc>()
+        val docs = docsOf(attach)
         val t = withDocs(Quote.join(about, typed), docs, if (docs.isEmpty()) 0 else window())
         val photos = attach.any { it is Attachment.Image }
         val pick = if (mode == "Image" && !photos) changing(messages.value) else null
@@ -373,7 +436,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val s = here()
         if (mode == "Image") { if (needsGateway(ModelJob.Images)) return false; tapped.value = null }
         else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, typed, attach, mode, tag).also { if (it) used(about) }
-        used(about)
+        used(about); drafts.hold(attach.copies)
         Turns.start(s.turn) {
             // A drawing never goes on without the photo it was to be made from.
             val paths = savePhotos(typed, attach, mode, s) ?: return@start
@@ -410,7 +473,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Gate -> gate(s, ev)
                 is AgentEvent.Image, is AgentEvent.Clip -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
                 is AgentEvent.Plan -> plan = ev.question
-                is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).copy(working = ev.text) }
+                is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Remembered -> remembered += ev.text
                 is AgentEvent.Kept -> s.live.update { (it ?: LiveTurn()).copy(kept = ev.log) }
                 is AgentEvent.Card -> cards.put(ev)
@@ -468,7 +531,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             }
             if (!taken) return
             touch(dao, id)
-            s.live.value = LiveTurn(working = if (draw > 1) "Drawing $draw images" else if (draw == 1) "Drawing" else "Thinking")
+            s.live.value = LiveTurn(working = if (draw > 1) "Drawing $draw images" else if (draw == 1) "Drawing" else LiveTurn.THINKING)
             if (draw > 0) {
                 val all = dao.messagesOnce(id)
                 ImageChange.asked(all, all.indexOfFirst { it.id == mine.last() })?.let { picture(s, id, it); s.turn.end = End.Ready }
@@ -524,13 +587,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private var moved = false
 
     init {
+        // Android closed the app in the background: back to where it was.
+        show(drafts.of(null)); keep.get<String>("chat")?.let(::open)
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch { snapshotFlow { written() }.drop(1).debounce(400).collect { stash() } }
         // After a restart the app comes back to the chat that still has something to send.
         viewModelScope.launch { keep.get<String>("skill")?.let { id -> (SkillStart.find(ctx, id, "") as? SkillOpen.Ready)?.let { if (!moved && convId.value == null) skill.value = it.skill } } }
-        viewModelScope.launch { saved.queue().first()?.let { if (!moved && temp == null && convId.value == null) began(turn.value, it.conversationId) } }
+        viewModelScope.launch { saved.queue().first()?.let { if (!moved && temp == null && convId.value == null) open(it.conversationId) } }
     }
 
     private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?): Boolean {
         if (queue.value.size >= SendQueue.MAX) { notice.tryEmit(SendQueue.FULL); return false }
+        drafts.hold(attach.copies)
         viewModelScope.launch(Dispatchers.IO) {
             enqueueing.withLock {
                 val paths = savePhotos(typed, attach, mode, s) ?: return@withLock
@@ -576,7 +644,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val s = here()
         viewModelScope.launch(Dispatchers.IO) {
             if (s.db.queue().delete(q.id) == 0) return@launch
-            (q.photoPaths + app.caboose.docs.DocMessage.refs(q.content).map { s.dir.resolve(it.id).path }).forEach { File(it).delete() }
+            (q.photoPaths + ChatFiles.texts(q.content).map { s.dir.resolve(it).path }).forEach { File(it).delete() }
             // A chat that never held anything else goes with its last waiting message.
             if (s.db.queue().countIn(q.conversationId) == 0 && s.dao.messagesOnce(q.conversationId).isEmpty()) {
                 if (convId.value == q.conversationId) { convId.value = null; turn.value = Turn(s.temp) }
@@ -813,10 +881,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             ImageChange.asked(msgs, u)?.let { a -> redraw(id, m.takeIf { it.kind == "error" }) { s, c -> picture(s, c, a) }; return@launch }
             var first = u
             while (first > 0 && msgs[first - 1].let { it.role == "user" && it.kind == "image" && it.content.isEmpty() }) first--
-            val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
+            val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" && it != ChatFiles.DELETED }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
             // The old answer is dropped below, so a message that cannot be sent again must be left as it is.
             if (atts.any { it.uri.path?.let(::File)?.exists() != true }) { notice.tryEmit("A photo of that message is no longer on this phone, so it cannot be asked again."); return@launch }
             val text = msgs[u].content
+            if (text.isBlank() && atts.isEmpty()) { notice.tryEmit("The picture of that message was deleted, so it cannot be asked again."); return@launch }
             val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
             DocAgain.put(id, msgs.drop(u + 1).takeWhile { it.role != "user" }.mapNotNull { DocCard.of(it)?.doc })
             msgs.drop(first).forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
@@ -1047,7 +1116,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     override fun onCleared() {
-        speaker.stop()
+        stash(); speaker.stop()
         // The app is closing or its task is gone: the temporary chat goes with it, now and not on a timer. Answers of other chats go on.
         temp?.let { t ->
             val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }

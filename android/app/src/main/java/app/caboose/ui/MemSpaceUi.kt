@@ -1,11 +1,8 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +23,7 @@ fun MemSpaceRow(prefs: Prefs, s: Settings, choice: MemSpaces.Choice) {
     if (s.memSpaceGone.isNotBlank()) Text(MemSpaces.goneLine(s.memSpaceGone), style = T.small, color = C.text2)
     if (open && names != null) AlertDialog(onDismissRequest = { open = false }, containerColor = C.surface, title = { Text("Space", style = T.bold, color = C.text) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 Column(Modifier.selectableGroup()) { names.forEach { sp -> Name(sp, sp.id == s.memSpace) { prefs.update { MemSpaces.choose(it, sp) }; open = false } } }
                 if (s.memSync) Text("Chats that are already in your Mem stay where they are.", style = T.small, color = C.text2, modifier = Modifier.padding(top = 8.dp))
             }

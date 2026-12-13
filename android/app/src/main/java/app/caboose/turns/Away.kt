@@ -19,9 +19,11 @@ import app.caboose.R
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
 import app.caboose.agent.ContextEngine
+import app.caboose.agent.PartWords
 import app.caboose.data.AppDb
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
+import app.caboose.ui.LiveTurn
 import app.caboose.work.Notif
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +46,8 @@ internal object Notes {
         chats > 1 -> "Writing $chats answers"
         else -> "Writing your answer"
     }
+    /** How far the one answer is. With several there is no line, because it would not say which. */
+    fun parts(turns: List<LiveTurn?>): String? = turns.singleOrNull()?.takeIf { it.gate == null }?.let { PartWords.quiet(it.steps) }
 }
 
 /**
@@ -114,14 +118,19 @@ object Away {
             .setContentIntent(if (chat != null) Links.chat(ctx, ID_READY, chat) else Links.app(ctx, ID_READY)).setAutoCancel(true).build())
     }
 
+    /** Says which answers ended with the last process. With the app on the screen their chats say it. */
+    suspend fun sayLost() { if (!front.value) lost.await().forEach { say(End.Cut, it) } }
+
     fun working(turns: List<Turn>): Notification {
         channels()
         val stop = PendingIntent.getService(ctx, ID_WORK, Intent(ctx, AnswerService::class.java).setAction(AnswerService.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val waits = turns.any { it.live.value?.gate != null }
         val only = turns.singleOrNull()?.takeIf { !it.temporary }?.chat
-        return NotificationCompat.Builder(ctx, CH_WORK).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(Notes.working(turns.size, waits))
+        val parts = Notes.parts(turns.map { it.live.value })
+        // Android gives the place of the text to the bar while the notice is folded, so it is one or the other.
+        return NotificationCompat.Builder(ctx, CH_WORK).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(Notes.working(turns.size, waits)).setContentText(parts)
             .setContentIntent(if (only != null) Links.chat(ctx, ID_WORK, only) else Links.app(ctx, ID_WORK)).setOngoing(true).setOnlyAlertOnce(true).setGroup(CH_WORK)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS).setProgress(0, 0, !waits).addAction(0, "Stop", stop).build()
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS).setProgress(0, 0, !waits && parts == null).addAction(0, "Stop", stop).build()
     }
 
     // ----- a tool that needs an OK -----

@@ -2,13 +2,11 @@ package app.caboose.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.MemTools
 import app.caboose.agent.ToolLevels
@@ -35,14 +33,14 @@ fun MemSection(prefs: Prefs, s: Settings) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SwitchRow("Use Nowledge Mem", s.memOn, "Memory and context come from your Mem. When off, Caboose uses its own memory.", strong = true) { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
             Rule()
-            Stencil("Address"); Field(url, "https://", mono = true) { url = it }
-            Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true) { key = it }
-            if (s.memOn && choice == MemSpaces.Choice.Type) { Stencil("Space"); Field(space, MemSpaces.DEFAULT) { space = it } }
+            Stencil("Address"); Field(url, "https://", mono = true, label = "Address") { url = it }
+            Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "API key") { key = it }
+            if (s.memOn && choice == MemSpaces.Choice.Type) { Stencil("Space"); Field(space, MemSpaces.DEFAULT, label = "Space") { space = it } }
             ButtonWithStatus("Save and check", line, tone(tone), pulse = status == MemStatus.Checking) {
                 prefs.update { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = key.ifBlank { it.memKey }) } }; key = ""
                 scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
             }
-            Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem. Nothing goes to Roundhouse for this.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+            Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem.", style = T.small, color = C.text3)
             if (s.memOn) {
                 Rule()
                 Column {
@@ -74,8 +72,8 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Save as decision", style = T.bold, color = C.text) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Stencil("Title"); Field(title, "Title") { title = it }
-            Stencil("What was decided"); Field(body, "Decision", singleLine = false) { body = it }
-            Text("This sends the text to your Mem at the address in Settings.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+            Stencil("What was decided"); Field(body, "Decision", singleLine = false, label = "What was decided") { body = it }
+            Text("This sends the text to your Mem at the address in Settings.", style = T.small, color = C.text3)
         } },
         confirmButton = { TextAction(if (busy) "Saving" else "Save to Mem") {
             if (busy || body.isBlank()) return@TextAction
@@ -88,12 +86,13 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
         dismissButton = { TextAction("Cancel", C.text2, onClose) })
 }
 
-/** The line under the message after a save, with Undo for ten seconds when Mem gave an id back. */
+/** The line under the message after a save, with Undo for a while when Mem gave an id back. */
 @Composable
 fun DecisionReceipt(s: Settings, id: String?, failed: Boolean, onRetry: () -> Unit, onGone: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var undoable by remember(id) { mutableStateOf(!id.isNullOrEmpty()) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(id) { if (!id.isNullOrEmpty()) { delay(10_000); undoable = false } }
+    LaunchedEffect(id) { if (!id.isNullOrEmpty()) { delay(offerMs(ctx)); undoable = false } }
     if (failed) Row(verticalAlignment = Alignment.CenterVertically) { Text("Not saved. Mem did not answer.", style = T.small, color = C.accentText); TextAction("Retry", onClick = onRetry) }
     else Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Saved to Mem as a decision.", style = T.small, color = C.green)

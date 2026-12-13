@@ -34,7 +34,7 @@ object TempChat {
     /** A temporary chat cannot outlive its process, so anything left in the folder at launch is a leftover. */
     fun sweep(ctx: Context) = sweep(ctx.cacheDir, System.currentTimeMillis())
 
-    /** The copies a draft makes go too: attachments do not survive a restart. A camera picture may be what the restart was for, so it gets a day. */
+    /** The copies an attachment makes go too: a draft has its own by then. A camera picture may be what the restart was for, so it gets a day. */
     internal fun sweep(cache: File, now: Long) {
         File(cache, ROOT).deleteRecursively(); File(cache, PAGES).deleteRecursively()
         cache.listFiles { f -> f.isFile && f.name.startsWith(SHARED) }?.forEach { it.delete() }

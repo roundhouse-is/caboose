@@ -58,7 +58,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** What the chat model means by [prompt]: the photo just sent, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. */
     suspend fun meant(messages: List<Message>, prompt: String): ImageAsk {
         val said = messages.lastOrNull { it.role == "user" }
-        val photo = said?.mediaPath?.takeIf { said.kind == "image" }
+        val photo = said?.mediaPath?.takeIf { said.kind == "image" && it != app.caboose.data.ChatFiles.DELETED }
         if (photo != null && judge(ImageChange.PHOTO_QUESTION, "message" to said.content) != Word.No) return ImageAsk(said.content.ifBlank { prompt }, source = Source(said.id, null, photo), sure = true)
         // A frame of Live is never kept, so nothing is left to edit. The chat model saw it and [prompt] is its description.
         if (said != null && said.content.endsWith(Look.MARKER) && judge(ImageChange.PHOTO_QUESTION, "message" to said.content.removeSuffix(Look.MARKER).trim()) == Word.Yes && editor(null) == null) return ImageAsk(prompt, frame = true)
@@ -117,11 +117,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     }
 
     private fun sees(chatModel: String): Boolean = Router.vision(looker(chatModel)) != Tri.No
-    /** A pool may hold members that cannot see, so it gives way to the model made for it. */
-    private fun looker(chatModel: String): String {
-        val own = Router.pick(Action.Vision, s, chatModel).model
-        return if (Router.vision(own) != Tri.Yes && Catalog.find("vision")?.modality == "text") "vision" else own
-    }
+    private fun looker(chatModel: String): String = Router.looker(s, chatModel)
 
     private suspend fun described(src: Source, words: String, n: Int, chatModel: String): Redraw {
         val photo = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw RhException("The photo is no longer on this phone.")

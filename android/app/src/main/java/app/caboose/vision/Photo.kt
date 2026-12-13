@@ -47,6 +47,22 @@ object Photo {
         return Bitmap.createBitmap(b, 0, 0, b.width, b.height, turn, true)
     }
 
+    /** How often each picture was turned on this screen, so that it is drawn again. */
+    val turned = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    /**
+     * Turns the stored picture [f] a quarter to the right, for good. Photos from before they were turned when added lie on their side,
+     * and nothing in the file says so any more.
+     */
+    fun turn(f: java.io.File): Boolean = runCatching {
+        val b = BitmapFactory.decodeFile(f.path) ?: return false
+        val t = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f) }, true)
+        val png = f.name.endsWith(".png", true)
+        val next = java.io.File(f.parentFile, f.name + ".new")
+        next.outputStream().use { t.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, it) }
+        next.renameTo(f)
+    }.getOrDefault(false)
+
     /** What is stored and sent, or null for a file that is no picture. A new JPEG from pixels carries no EXIF, so no place and no device. */
     fun jpeg(ctx: Context, uri: Uri): ByteArray? = runCatching {
         ByteArrayOutputStream().also { decode(ctx, uri, LONG_EDGE).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()

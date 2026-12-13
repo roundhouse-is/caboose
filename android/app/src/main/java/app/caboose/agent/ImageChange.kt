@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.net.Json
 import app.caboose.net.Word
@@ -45,7 +46,7 @@ object ImageChange {
     private fun of(m: Message): List<Source> = when {
         m.role != "assistant" || m.kind != "image" || m.content.isBlank() -> emptyList()
         m.tiles != null -> Tiles.decode(m.tiles).mapIndexedNotNull { i, t -> if (t.state == Tile.READY && t.path.isNotBlank()) Source(m.id, i, t.path, m.content, t.seed, m.model) else null }
-        m.mediaPath != null -> listOf(Source(m.id, null, m.mediaPath, m.content, decode(m.made)?.seed, m.model))
+        m.mediaPath != null && m.mediaPath != ChatFiles.DELETED -> listOf(Source(m.id, null, m.mediaPath, m.content, decode(m.made)?.seed, m.model))
         else -> emptyList()
     }
 
@@ -61,7 +62,7 @@ object ImageChange {
     /** The picture [made] started from, if it is still in the chat. */
     fun source(messages: List<Message>, made: Made?): Source? {
         val m = messages.firstOrNull { it.id == made?.from } ?: return null
-        return if (m.role == "user") m.mediaPath?.takeIf { m.kind == "image" }?.let { Source(m.id, null, it) } else of(m).firstOrNull { it.take == made!!.take }
+        return if (m.role == "user") m.mediaPath?.takeIf { m.kind == "image" && it != ChatFiles.DELETED }?.let { Source(m.id, null, it) } else of(m).firstOrNull { it.take == made!!.take }
     }
 
     /** The tag of a message, for Make a picture. It says how many to draw and from what, so Try again asks for the same. */
@@ -74,7 +75,7 @@ object ImageChange {
         // Photos go in front of the words and carry the same time.
         var first = at
         while (first > 0 && messages[first - 1].let { it.role == "user" && it.kind == "image" && it.content.isEmpty() && it.createdAt == m.createdAt }) first--
-        if (first < at) return ImageAsk(m.content, n, Source(messages[first].id, null, messages[first].mediaPath.orEmpty()), true)
+        if (first < at && messages[first].mediaPath != ChatFiles.DELETED) return ImageAsk(m.content, n, Source(messages[first].id, null, messages[first].mediaPath.orEmpty()), true)
         val (id, take, sure) = m.mediaPath!!.split(':').drop(3).takeIf { it.size == 3 } ?: return ImageAsk(m.content, n)
         val src = messages.firstOrNull { it.id == id.toLongOrNull() }?.let(::of)?.firstOrNull { it.take == take.toIntOrNull() }
         return ImageAsk(m.content, n, src, sure == "1")

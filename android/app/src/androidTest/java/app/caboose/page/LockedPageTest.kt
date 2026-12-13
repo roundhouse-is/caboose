@@ -48,7 +48,7 @@ class LockedPageTest {
     @Test fun aPageWhoseProcessDiesIsStopped() {
         val ends = mutableListOf<PageEnd>(); val shown = CountDownLatch(1); val gone = CountDownLatch(1); var w: WebView? = null
         inst.runOnMainSync {
-            w = lockedWeb(inst.targetContext, PageSource("<p>Hello</p>", "Test"), PageLook.PAPER, { ends += it; if (it == PageEnd.Shown) shown.countDown() else gone.countDown() }) {}
+            w = lockedWeb(inst.targetContext, PageSource("<p>Hello</p>", "Test"), PageLook.PAPER, onEnd = { ends += it; if (it == PageEnd.Shown) shown.countDown() else gone.countDown() }) {}
             w!!.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY)); w!!.layout(0, 0, 500, 500)
         }
         assertTrue(shown.await(15, TimeUnit.SECONDS))

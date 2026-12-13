@@ -20,9 +20,9 @@ class PastChatsTest {
     private fun chat(id: String, title: String, day: String, vararg said: String, upTo: Long = 0) {
         chats.add(0, PastChat(id, title, upTo)); lines[id] = said.mapIndexed { i, t -> PastLine(++this.id, if (i % 2 == 0) "user" else "assistant", t, ms(day)) }
     }
-    private fun find(words: String = "", from: String = "", to: String = "", here: String = "me", room: Int = 4_000) = runBlocking {
+    private fun find(words: String = "", from: String = "", to: String = "", here: String = "me", room: Int = 4_000, like: Map<String, Double>? = null) = runBlocking {
         val span = PastChats.span(from, to, now, DayOfWeek.MONDAY)
-        PastChats.search(chats, here, words, span, now, room) { c -> lines.getValue(c).filter { it.createdAt >= span.from && it.createdAt < span.to } }
+        PastChats.search(chats, here, words, span, now, room, like?.let { l -> { _, texts -> texts.mapNotNull { (id, t) -> l.entries.firstOrNull { it.key in t }?.let { id to it.value } }.toMap() } }) { c -> lines.getValue(c).filter { it.createdAt >= span.from && it.createdAt < span.to } }
     }
     private fun some() {
         chat("aaaaaaaa-1", "Flat hunting", "2026-12-03", "Which flat should we take, Linden Street or the harbour?", "You decided on Linden Street because it is cheaper.", "Thanks", "You are welcome.")
@@ -50,6 +50,16 @@ class PastChatsTest {
         some(); assertEquals("Nothing found for these words in the saved chats. Try other words, or a time without words. Today is Sat 12 Dec 2026.", find("zebra"))
         assertTrue("No saved chat in that time." in find(from = "2020-01-01", to = "2020-02-01")); chats.clear(); assertTrue("No saved chat" in find())
     }
+    @Test fun aChatWithOtherWordsIsFoundByItsMeaning() {
+        some(); val r = find("boiler", like = mapOf("broken heater" to 0.5, "bread" to 0.2))
+        assertTrue(r, r.startsWith("Nearest in meaning: [Old flat](chat:cccccccc), [Bread](chat:bbbbbbbb)\nNo chat has these words. These may be")); assertTrue("Call the landlord." in r)
+        assertTrue("it may be no find, so it is not shown under an answer", PastChats.unlinked("I found nothing.", listOf(ToolStep("1", PastChats.LABEL, status = "done", result = r))).isEmpty())
+    }
+    @Test fun wordsAndMeaningTogetherComeFirst() {
+        some(); val r = find("flat", like = mapOf("broken heater" to 0.5, "bread" to 0.4))
+        assertTrue(r, r.startsWith("Found in: [Old flat](chat:cccccccc), [Flat hunting](chat:aaaaaaaa), [Bread](chat:bbbbbbbb)\n"))
+        assertEquals("nothing is rated", find("flat"), find("flat", like = emptyMap()))
+    }
     @Test fun aTitleHelps() { chat("dddddddd-4", "Trip to Lisbon", "2026-11-02", "Where should we stay?", "Near the river."); assertTrue("Near the river" in find("Lisbon")) }
     @Test fun anAnswerThatWasLookedUpIsNotAFind() {
         some(); chat("hhhhhhhh-8", "What about the flat", "2026-12-11", "What did we decide about the flat Linden?", "You decided on Linden Street.", "Then the flat Linden starts in May", "Noted, May.")
@@ -61,6 +71,17 @@ class PastChatsTest {
         val json = app.caboose.data.SavedSteps.encode(listOf(ToolStep("1", PastChats.LABEL, "{}", "done", "x")))!!
         assertTrue(json, "\"name\":\"${PastChats.LABEL}\"" in json)
         assertTrue(java.io.File("src/main/java/app/caboose/data/Db.kt").readText().contains("%\"name\":\"${PastChats.LABEL}\"%"))
+    }
+    private fun paper(chat: String, name: String, text: String, day: String) { lines[chat] = lines.getValue(chat) + PastLine(Long.MAX_VALUE, PastChats.PAPER, "$name\n$text", ms(day)) }
+    @Test fun aDocumentIsFoundByItsWordsWithItsChat() {
+        some(); paper("bbbbbbbb-2", "Baking plan", "Line.\n".repeat(200) + "The rye loaf stays in for fifty minutes.", "2026-12-05")
+        val r = find("rye loaf"); assertTrue(r, r.startsWith("Found in: [Bread](chat:bbbbbbbb)") && "Document \"Baking plan\": " in r && "fifty minutes" in r)
+        assertTrue("by its name", "Baking plan" in find("baking")); assertFalse("a list of a time is of what was said", "Baking plan" in find(from = "last week"))
+    }
+    @Test fun aDocumentMadeOfAnAnswerIsFoundOnce() {
+        some(); paper("bbbbbbbb-2", "Rising", "About two hours.", "2026-12-04")
+        assertFalse("Document" in find("hours rise"))
+        paper("me", "Falcon", "The code name is Falcon.", "2026-12-12"); assertTrue("the model has those of its own chat", "Nothing found" in find("falcon"))
     }
     @Test fun onlyTheSummarisedPartOfThisChatIsSearched() {
         chat("me", "Now", "2026-12-12", "The code name is Falcon", "Noted.", "What was the name with Falcon?", upTo = 2)
@@ -136,7 +157,7 @@ class PastChatsTest {
         val t = Builtins.all.first { it.name == PastChats.NAME }
         assertEquals("read" to "auto", t.risk to t.defaultPerm); assertTrue("it has a switch under Tools", t.group == "Built in"); assertTrue(KeepRules.sorted(t.name))
         assertTrue("a small model is sent the first sentence", t.description.substringBefore(". ").length <= 80)
-        assertTrue(TempChat.offer(Builtins.all, true).none { it.name == PastChats.NAME }); assertFalse(PastChats.NAME in SubAgent.allowed)
+        assertTrue(TempChat.offer(Builtins.all, true).none { it.name == PastChats.NAME }); assertTrue("a part of a job may look there too", PastChats.NAME in PartTools.open)
         for (q in listOf("What did we decide last week?", "Find the old chat about boats", "You told me a recipe")) assertTrue(q, PastChats.NAME in ruleHits(Builtins.all, q))
         assertFalse(PastChats.NAME in ruleHits(Builtins.all, "What is the weather?"))
     }

@@ -76,24 +76,34 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
             val now = was.copy(rounds = was.rounds.map { r -> r.copy(calls = r.calls.map { it.copy(args = KeepRules.args(it.name, it.args), result = KeepRules.result(it.name, it.result)) }) })
             return if (now == was) null else now.encode()
         }
+        const val DELETED = "[The user deleted it.]"
+        private val holders = setOf(app.caboose.documents.DocWrite.NAME, "document_read", "research")
+        /** [l] without the text of the file or document [name], which the user deleted. Null when it holds nothing of it. */
+        fun without(l: TurnLog, name: String): TurnLog? {
+            val was = decode(l.rounds)
+            val now = was?.copy(rounds = was.rounds.map { r -> r.copy(calls = r.calls.map { c ->
+                if (c.name !in holders || name !in c.result.substringBefore('\n') && runCatching { Json.parseToJsonElement(c.args) as JsonObject }.getOrNull()?.values?.none { (it as? JsonPrimitive)?.content == name } != false) c
+                else c.copy(args = if (c.name == app.caboose.documents.DocWrite.NAME) app.caboose.documents.DocWrite.shown(c.args) else c.args, result = DELETED)
+            }) })
+            val tail = if ("<attached_file name=\"$name\"" in l.tail) "" else l.tail
+            return if (now == was && tail == l.tail) null else l.copy(tail = tail, rounds = now?.encode() ?: l.rounds)
+        }
         /** What one row adds to a request. */
         fun size(l: TurnLog): Int = (if (l.tail.isEmpty()) 0 else estTokens(l.tail)) + decode(l.rounds)?.let { t -> t.rounds.sumOf { size(it) } }.let { it ?: 0 }
     }
 }
 
 /**
- * How much of what tools said stays in the chat. A third of the working size, so that one long page does not push out what people
+ * How much of what tools said stays in the chat. A part of its own, so that one long page does not push out what people
  * said. Past it the oldest go, in one step down to half, because each step makes the server read the chat again from there.
  */
 object KeptSize {
-    fun share(b: Budget): Int = b.compactAt / 3
-
     /** [drop] are the messages whose rows go, [trim] is the newest row cut to its last rounds. Neither, when all of it fits. */
     class Cut(val drop: List<Long>, val trim: TurnLog?) { val none get() = drop.isEmpty() && trim == null }
 
     /** [rows] oldest first. [all] when the chat is full anyway: only the newest turn stays. */
     fun cut(rows: List<TurnLog>, b: Budget, all: Boolean = false): Cut {
-        val share = share(b)
+        val share = b.part
         if (rows.isEmpty() || (!all && rows.sumOf { KeptTurn.size(it) } <= share)) return Cut(emptyList(), null)
         val newest = rows.last()
         val trim = if (KeptTurn.size(newest) <= share) null else newest.copy(rounds = KeptTurn.decode(newest.rounds)?.last(share - if (newest.tail.isEmpty()) 0 else estTokens(newest.tail))?.encode().orEmpty())
@@ -116,11 +126,11 @@ object KeepRules {
 
     /** Where the user is, the other apps on the screen, and facts about the phone that are old a minute later. */
     val never = setOf("location_read", "trip_follow", "screen", "device_info", "email_verification_code")
-    /** Text from other people, or from a service that may hold anything. Codes and passwords in it are blanked. */
-    private val blanked = MailTools.names
+    /** Text from other people, or from a service that may hold anything. Codes and passwords in it are blanked. A part of a job may have read a mail. */
+    private val blanked = MailTools.names + "delegate"
     /** Kept as they were. Listed so that a new tool has to be thought about. */
     val kept = setOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add", "alarm_set", "timer_set", "message_draft", "open_url",
-        "calendar_read", "maps_open", "document_read", "document_write", PastChats.NAME, "skill", "delegate", "research", ClipTool.NAME, "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE)
+        "calendar_read", "maps_open", "document_read", "document_write", PastChats.NAME, "skill", "research", ClipTool.NAME, "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE)
     fun sorted(name: String) = name in never || name in blanked || name in kept
 
     private val secret = listOf(
@@ -152,6 +162,7 @@ object KeepRules {
     /** [s] as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
     fun saved(s: ToolStep): ToolStep {
         val tool = tool(s.name); val line = lines[tool]; val args = args(tool, s.args)
+        if (s.parts.isNotEmpty()) return s.copy(args = args, result = "", keep = null, parts = s.parts.map { it.copy(name = blank(it.name), said = blank(it.said).take(400)) })
         if (s.result.isBlank()) return s.copy(args = args, keep = null)
         val text = when {
             line == null -> s.keep ?: result(tool, s.result)

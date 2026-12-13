@@ -54,7 +54,7 @@ class Service(
                 data = listOf("Your messages go to Google.", "With free use, people at Google may read them and Google may learn from them, except in the European Economic Area, Switzerland and the United Kingdom. With paid use they do not."),
                 site = "aistudio.google.com", way = "Get API key", page = "https://aistudio.google.com/apikey")),
             Service("ollama", "Ollama Cloud", "https://ollama.com", jobs = setOf(ModelJob.Chat), openList = true, plan = KeyPlan(
-                cost = listOf("Uses your Ollama account. The Pro and Max plans include more use.", "This is for Ollama's own servers. For Ollama on your computer, go back and choose My own computer."),
+                cost = listOf("Uses your Ollama account. The Pro and Max plans include more use.", "This is for Ollama's own servers. For Ollama on your computer, go back and choose your own computer."),
                 data = listOf("Your messages go to Ollama. It says it does not store them or train on them."),
                 site = "ollama.com", way = "Settings, then Keys", page = "https://ollama.com/settings/keys")),
         )

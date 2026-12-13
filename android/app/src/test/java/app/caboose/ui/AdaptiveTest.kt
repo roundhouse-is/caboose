@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AdaptiveTest {
+    @Test fun aSmallPhoneWithLargeTextKeepsTheHeightForTheWords() {
+        assertTrue(Adaptive.tight(569, 2f)); assertTrue(Adaptive.tight(640, 1.5f))
+        assertFalse("ordinary text", Adaptive.tight(569, 1.3f)); assertFalse("a tall phone", Adaptive.tight(915, 2f))
+    }
+    @Test fun headingsStopGrowingBeforeTheTextDoes() {
+        assertEquals(40f, Adaptive.headingSp(40, 1f), 0f); assertEquals(40f, Adaptive.headingSp(40, 1.3f), 0f)
+        assertEquals("52 dp at 200%", 52f, Adaptive.headingSp(40, 2f) * 2f, 0.01f)
+        for (size in listOf(14, 16, 18, 24, 30, 40)) for (scale in listOf(1.5f, 2f)) assertTrue("$size at $scale", Adaptive.headingSp(size, scale) >= minOf(size, 16))
+    }
+    @Test fun anIconGrowsWithTheWordsBesideIt() { assertEquals(24f, Adaptive.iconDp(24, 0.85f), 0f); assertEquals(36f, Adaptive.iconDp(24, 2f), 0f) }
     @Test fun widthBreakpoints() {
         assertEquals(SizeClass.Compact, Adaptive.widthClass(599))
         assertEquals(SizeClass.Medium, Adaptive.widthClass(600))
@@ -58,5 +68,13 @@ class AdaptiveTest {
         assertEquals(NavKind.Rail, w.nav)
         assertTrue(w.split)
         assertFalse(Win(400, 800, 2f).split)
+    }
+
+    @Test fun aLongTabNameUsesTheRoomOfAShortOne() {
+        // Five tabs on a phone of 320 dp. The fourth name is wider than its tab, its neighbours are not.
+        assertTrue(Adaptive.namesFit(listOf(38f, 57f, 34f, 81f, 44f), 70f))
+        assertFalse(Adaptive.namesFit(listOf(38f, 57f, 34f, 81f, 44f), 60f))
+        // Nothing lies beyond the edge of the window to be used.
+        assertFalse(Adaptive.namesFit(listOf(70f, 20f, 20f), 70f)); assertFalse(Adaptive.namesFit(listOf(20f, 20f, 70f), 70f))
     }
 }

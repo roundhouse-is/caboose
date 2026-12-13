@@ -3,8 +3,9 @@
     <color name="widget_bg">#F6F3EA</color>
     <color name="widget_field">#FFFBF2</color>
     <color name="widget_line">#DEDACB</color>
+    <color name="widget_edge">#7F7F73</color>
     <color name="widget_text">#141412</color>
     <color name="widget_text2">#57574E</color>
-    <color name="widget_accent">#E23A22</color>
-    <color name="widget_accent_text">#C42D17</color>
+    <color name="widget_accent">#D6341D</color>
+    <color name="widget_accent_text">#B82914</color>
 </resources>

@@ -9,6 +9,6 @@ fun Throwable.told(other: String): String = if (this is Told) message.orEmpty().
 /** The same for a service that was looked for at an address. */
 fun Throwable.unreached(): String = told(when (this) {
     is java.net.UnknownHostException -> "This address was not found. Check it, and check your connection."
-    is java.net.ConnectException, is java.net.SocketTimeoutException -> "Nothing answers at this address. Check that the server is on."
+    is java.net.ConnectException, is java.net.SocketTimeoutException -> "Nothing answers at this address. Check that it is on."
     else -> "It did not answer as expected."
 })

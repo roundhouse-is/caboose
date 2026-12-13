@@ -74,7 +74,7 @@ private fun kindLabel(a: Automation) = Repeat.label(a.kind)
 @Composable
 private fun RunStatus(status: String, lamp: Color, modifier: Modifier = Modifier) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Lamp(lamp); Text(status, style = T.mono.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = if (status == "NEXT") DarkC.amber else Color(0xFFF6F3EA), softWrap = false)
+        Lamp(lamp); Text(status, style = T.mono.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = if (status == "NEXT") DarkC.amber else DarkC.text, softWrap = false)
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,7 +116,9 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
     val runs by remember(runsOf) { runsOf?.let { AppDb.get(ctx).runs().of(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     fun pause(a: Automation) = scope.launch { val n = a.copy(enabled = !a.enabled); dao.update(n); Scheduler.schedule(ctx, n) }
     fun delete(a: Automation) { scope.launch { dao.deleteAutomation(a.id); RunTools.get(ctx).set(a.id, "", null); Scheduler.cancel(ctx, a.id) }; detailId = null }
-    val timeW = 62.dp * win.fontScale.coerceAtLeast(1f)
+    // A phone has no width for a column of large times, so they stand over the names.
+    val over = win.bigFont && !win.split
+    val timeW = if (over) 0.dp else 62.dp * win.fontScale.coerceAtLeast(1f)
 
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
@@ -124,35 +126,36 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (list.isEmpty()) {
                 Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.")
-            } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) Color(0xFF36362F) else Color(0xFF141412), CardShape).padding(2.dp)) {
+            } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("TIME", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(timeW))
-                    Text("RUN", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.weight(1f))
-                    if (!stacked) Text("STATUS", style = T.mono.copy(fontSize = 10.sp, letterSpacing = 1.4.sp), color = Color(0xFF8B8B7F), modifier = Modifier.width(80.dp))
+                    if (!over) Text("TIME", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(timeW))
+                    Text("RUN", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.weight(1f))
+                    if (!stacked) Text("STATUS", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(80.dp))
                 }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp).background(Color(0xFF36362F)))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp).background(DarkC.line))
                 list.forEachIndexed { i, a ->
                     val status = Plan.status(a.enabled, a.lastStatus == "fault", a.kind == Repeat.ONCE && a.lastRun > 0, i == nextIdx)
-                    val lamp = when (status) { "FAILED" -> DarkC.accent; "NEXT" -> DarkC.amber; "ON" -> DarkC.green; else -> Color(0xFF8B8B7F) }
+                    val lamp = when (status) { "FAILED" -> DarkC.accent; "NEXT" -> DarkC.amber; "ON" -> DarkC.green; else -> DarkC.text3 }
                     val meta = kindLabel(a) + when {
                         nexts[i] != null -> " · next ${DayFmt.format(nexts[i])}"
                         a.lastRun > 0 -> " · ran ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(a.lastRun))}"
                         else -> ""
                     }
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (win.split && a.id == shown?.id) Modifier.background(BoardLine).semantics { selected = true } else Modifier).clickable { detailId = a.id }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(timeLabel(a), style = T.mono.copy(fontSize = if (a.kind == Repeat.ONCE || Repeat.dayOf(a.kind) != null) 14.sp else 19.sp, fontWeight = FontWeight.SemiBold), color = DarkC.amber, softWrap = false, modifier = Modifier.width(timeW))
+                        if (!over) Text(timeLabel(a), style = T.mono.copy(fontSize = if (a.kind == Repeat.ONCE || Repeat.dayOf(a.kind) != null) 14.sp else 19.sp, fontWeight = FontWeight.SemiBold), color = DarkC.amber, softWrap = false, modifier = Modifier.width(timeW))
                         Column(Modifier.weight(1f)) {
-                            Text(a.name, style = T.bold, color = Color(0xFFF6F3EA), maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-                            Text(meta, style = T.mono.copy(fontSize = 11.5.sp), color = Color(0xFF8B8B7F), maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+                            if (over) Text(timeLabel(a).replace("\n", " "), style = T.mono.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp), color = DarkC.amber)
+                            Text(a.name, style = T.bold, color = DarkC.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
+                            Text(meta, style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
                             if (stacked) RunStatus(status, lamp)
                         }
                         if (!stacked) RunStatus(status, lamp, Modifier.width(80.dp))
                     }
                     if (status == "FAILED") {
-                        if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 11.sp), color = Color(0xFF8B8B7F), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
+                        if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
                         Row(Modifier.padding(start = timeW + 14.dp, bottom = 6.dp)) {
                             TextAction("Retry", DarkC.amber) { Scheduler.runNow(ctx, a) }
-                            TextAction("Edit", Color(0xFFF6F3EA)) { editingId = a.id }
+                            TextAction("Edit", DarkC.text) { editingId = a.id }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(BoardLine))
@@ -184,7 +187,7 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
         val next = Scheduler.nextRun(a)
         AlertDialog(onDismissRequest = { detailId = null }, containerColor = C.surface,
             title = { Row(verticalAlignment = Alignment.Top) { Text(a.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f).padding(top = 12.dp)); IconBtn(Ic.Close, "Close") { detailId = null } } },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { RunFacts(a, listOfNotNull(next?.let { StampFmt.format(it) }), runs) { detailId = null; onOpenChat(it) } } },
+            text = { Column { RunFacts(a, listOfNotNull(next?.let { StampFmt.format(it) }), runs) { detailId = null; onOpenChat(it) } } },
             confirmButton = { RunActions(a, Modifier.fillMaxWidth(), onRun = { Scheduler.runNow(ctx, a); detailId = null }, onEdit = { editingId = a.id; detailId = null }, onPause = { pause(a); detailId = null }, onDelete = { delete(a) }) })
     }
 }
@@ -277,15 +280,15 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
             Display(if (initial == null) "New run" else "Edit run", 30)
             if (initial == null) {
                 Text("Say when and what, in your own words.", style = T.small, color = C.text2)
-                Field(words, "Every weekday at 07:30, brief me on my day", singleLine = false) { words = it }
+                Field(words, "Every weekday at 07:30, brief me on my day", singleLine = false, label = "What to do, and when") { words = it }
                 if (!drafted) PrimaryButton(if (drafting) "Drafting" else "Draft it", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && !drafting) { draft() }
             }
             if (drafted) {
                 if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
                 Panel(border = C.amber) {
-                    Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Stencil(if (initial == null) "Draft · nothing runs until you add it" else "Editing · saved when you press Save", C.text) }
+                    Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Stencil(if (initial == null) "Draft · nothing runs until you add it" else "Editing · saved when you press Save", C.text) }
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Stencil("Name"); Field(name, "Name") { name = it }
+                        Stencil("Name"); Field(name, "Name", singleLine = false) { name = it.replace("\n", " ") }
                         Stencil("What to do"); Field(prompt, "What to do", singleLine = false) { prompt = it; placeless = false }
                         if (placeless) Text("A run cannot see where you are. Write the name of the town into it.", style = T.small, color = C.amberText)
                         Stencil("Repeats"); Segmented(Repeats, repeat) { repeat = it }
@@ -295,10 +298,10 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                             if (repeat == "Once") OutlineButton(android.text.format.DateFormat.getMediumDateFormat(ctx).format(java.util.Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))) { DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show() }
                         }
                         Rule()
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil("When", modifier = Modifier.width(70.dp)); Text(trigger, style = T.small, color = C.text) }
+                        HeadedRow("When", trigger)
                         RunAccess(tools, choices)
                         RunToolPicker(tools, choices) { tools = HashSet(it) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil("Next run", modifier = Modifier.width(70.dp)); Text(next?.let { StampFmt.format(it) } ?: "Never. That time has passed.", style = T.small, color = if (next == null) C.accentText else C.text) }
+                        HeadedRow("Next run", next?.let { StampFmt.format(it) } ?: "Never. That time has passed.", if (next == null) C.accentText else C.text)
                     }
                 }
                 if (dry.isNotBlank()) Panel {
@@ -335,8 +338,8 @@ private fun exactKeys(hint: String, secret: Boolean) = androidx.compose.foundati
 
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine: Boolean = true, secret: Boolean = false, mono: Boolean = false, label: String = hint, onChange: (String) -> Unit) {
-    Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.line, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
-        if (value.isEmpty()) Text(hint, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
+        if (value.isEmpty()) Text(hint, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3, maxLines = if (singleLine) upTo(1) else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         BasicTextField(value, onChange, singleLine = singleLine, textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = if (secret || mono && singleLine) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,

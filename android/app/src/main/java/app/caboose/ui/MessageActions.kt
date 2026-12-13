@@ -4,7 +4,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -102,7 +101,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
 }
 
 @Composable
-private fun MenuMark(icon: ImageVector) = Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+private fun MenuMark(icon: ImageVector) = Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(iconSize(18)))
 
 /** Takes [height] in the layout while the buttons keep their full touch size, so a lone button does not open a gap. */
 private fun Modifier.slim(height: androidx.compose.ui.unit.Dp) = layout { m, c ->
@@ -118,7 +117,7 @@ fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More action
     var inside by remember(open) { mutableStateOf<MsgAction?>(null) }
     Box {
         IconBtn(Ic.More, label, tint) { open = true }
-        DropdownMenu(open, { open = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = BorderStroke(2.dp, C.line)) {
+        DropdownMenu(open, { open = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = BorderStroke(2.dp, C.edge)) {
             val group = inside
             if (group != null) DropdownMenuItem(text = { Text(group.label, style = T.body, color = C.text2) }, onClick = { inside = null }, leadingIcon = { MenuMark(Ic.Back) }, modifier = Modifier.semantics { onClick("Back", null) })
             (group?.more ?: actions).forEach { a ->

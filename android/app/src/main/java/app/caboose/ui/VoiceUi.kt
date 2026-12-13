@@ -72,10 +72,10 @@ fun VoiceSettings(app: AppVm) {
         }
     }
 
-    Stencil("Speed", modifier = Modifier.padding(bottom = 2.dp).semantics { heading() })
+    Section("Speed", Modifier.padding(bottom = 2.dp))
     Segmented(SpeechSpeed.all.map { it.first }, SpeechSpeed.name(s.ttsSpeed)) { n -> app.prefs.update { it.copy(ttsSpeed = SpeechSpeed.of(n)) } }
     Text("Read aloud and Live. Clips keep their normal speed.", style = T.small, color = C.text2)
-    Stencil("Voice", modifier = Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() })
+    Section("Voice", Modifier.padding(top = 12.dp, bottom = 2.dp))
     Text("For Read aloud, clips and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)
     val language = java.util.Locale.getDefault().language
     // The order is made once, so that a tap does not move the rows.

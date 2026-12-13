@@ -1,7 +1,6 @@
 package app.caboose.docs
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.graphics.pdf.PdfRendererPreV
 import android.net.Uri
@@ -71,8 +70,8 @@ object DocReader {
         runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
             ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 
-    /** [name] and [mime] are given for a shared file, whose copy has neither. [room] is how many more attachments fit, [vision] whether the chat model can see, [page] the file for each page picture. */
-    suspend fun load(ctx: Context, uri: Uri, name: String?, mime: String?, room: Int, vision: Boolean, page: () -> File, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
+    /** [name] and [mime] are given for a shared file, whose copy has neither. [room] is how many more attachments fit, [vision] whether the chat model can see, [later] whether it can ask for a page while it answers, [page] a file with that ending for what goes along. */
+    suspend fun load(ctx: Context, uri: Uri, name: String?, mime: String?, room: Int, vision: Boolean, later: Boolean, page: (String) -> File, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
         val shown = DocMessage.name(name?.ifBlank { null } ?: named(ctx, uri))
         val kind = classify(mime ?: ctx.contentResolver.getType(uri), shown)
         if (kind == FileKind.Image) return@withContext if (vision) Loaded.Ok(listOf(Attachment.Image(uri, shown))) else Loaded.No("This model cannot read images.")
@@ -93,11 +92,17 @@ object DocReader {
                 FileKind.Html -> DocText.ofLines(HtmlText.file(DocOffice.decode(head(copy))))
                 else -> head(copy).let { b -> val t = DocOffice.decode(b); DocText.ofLines(t.take(DocText.MAX_CHARS), t.length > DocText.MAX_CHARS || copy.length() > b.size) }
             }
-            when {
-                text != null && text.pages.any { it.isNotBlank() } -> Loaded.Ok(listOf(Attachment.Doc(shown, text)))
-                kind != FileKind.Pdf -> Loaded.No("$shown has no words in it.")
-                else -> pictures(copy, shown, room, vision, page, if (text == null) "This Android version cannot read the words in a PDF." else "$shown is a scan without words.")
-            }
+            val words = text != null && text.pages.any { it.isNotBlank() }
+            if (kind != FileKind.Pdf) return@withContext if (words) Loaded.Ok(listOf(Attachment.Doc(shown, text!!))) else Loaded.No("$shown has no words in it.")
+            val why = if (words) "" else if (text == null) "This Android version cannot read the words in a PDF." else "$shown is a scan without words."
+            if (!vision) return@withContext if (words) Loaded.Ok(listOf(Attachment.Doc(shown, text!!))) else Loaded.No("$why The chat model cannot read pictures, so it cannot read this file.")
+            val doc = text ?: DocText(DocText.PAGE, DocScan.opened(copy) { List(it.pageCount) { "" } })
+            val bare = doc.pages.indices.filter { doc.pages[it].isBlank() }; val id = DocMessage.id(); val most = minOf(PDF_PAGES, room)
+            // The file itself takes a place when it goes too: for its words, or for the pages that do not fit.
+            val shots = pictures(copy, shown, bare, if (words || later && bare.size > most) minOf(PDF_PAGES, room - 1) else most, id, page)
+            val kept = later && shots.left
+            if (kept) page("pdf").let { to -> copy.copyTo(to); return@withContext Loaded.Ok(listOf(Attachment.Doc(shown, doc.with(emptyList()), id, to)) + shots.items, laterNote(why, shots.pages)) }
+            if (words) Loaded.Ok(listOf(Attachment.Doc(shown, doc, id)) + shots.items, bareNote(shots.pages)) else Loaded.Ok(shots.items, "$why ${scanNote(shots.pages.size, doc.total)}")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: DocFault) { Loaded.No(e.message!!.replace("This file", shown))
         } catch (e: SecurityException) { Loaded.No(if (kind == FileKind.Pdf) DocOffice.LOCKED.replace("This file", shown) else "Could not open $shown.")
@@ -106,25 +111,32 @@ object DocReader {
         } finally { copy.delete() }
     }
 
-    /** The old way, for a PDF that has no words to take. */
-    private fun pictures(f: File, name: String, room: Int, vision: Boolean, page: () -> File, why: String): Loaded {
-        if (!vision) return Loaded.No("$why The chat model cannot read pictures, so it cannot read this file.")
-        val out = mutableListOf<Attachment>(); var total = 0
-        ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { r ->
-            total = r.pageCount
-            for (p in 0 until minOf(total, PDF_PAGES, room)) r.openPage(p).use { sheet ->
-                val s = 1400f / maxOf(sheet.width, sheet.height)
-                val bmp = Bitmap.createBitmap((sheet.width * s).toInt().coerceAtLeast(1), (sheet.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(android.graphics.Color.WHITE)
-                sheet.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                val to = page()
-                to.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                out += Attachment.Image(Uri.fromFile(to), "$name p${p + 1}")
-            }
-        } }
-        val n = out.size
-        return Loaded.Ok(out, "$why " + if (n == total) (if (n == 1) "Its page goes as a picture." else "Its $n pages go as pictures.") else "Only the first $n of $total pages go, as pictures.")
+    /** Those of the pages [want] that show something, as pictures, up to [max]. [left]: not all of them were looked at. */
+    private class Shots(val items: List<Attachment.Image>, val left: Boolean) { val pages = items.map { it.page } }
+    private fun pictures(f: File, name: String, want: List<Int>, max: Int, id: String, page: (String) -> File): Shots = DocScan.opened(f) { r ->
+        val out = mutableListOf<Attachment.Image>(); var next = 0
+        while (next < want.size && out.size < max) {
+            val p = want[next++]
+            DocScan.draw(r, p)?.let { b -> val to = page("jpg"); to.writeBytes(b); out += Attachment.Image(Uri.fromFile(to), "$name p${p + 1}", id, p + 1) }
+        }
+        Shots(out, next < want.size)
     }
+
+    /** [sent] are the numbers of the pages without words that go as pictures. */
+    internal fun bareNote(sent: List<Int>): String = when (sent.size) {
+        0 -> ""
+        1 -> "Page ${sent[0]} has no words, so it goes as a picture."
+        else -> "${DocTool.list(sent, DocText.PAGE).replaceFirstChar { it.uppercase() }} have no words, so they go as pictures."
+    }
+
+    /** For a file whose other pages can be asked for. [why] says what the file is, blank when it has words on some pages. */
+    internal fun laterNote(why: String, sent: List<Int>): String = "$why ".trimStart() + when (sent.size) {
+        0 -> if (why.isEmpty()) "Pages without words are read when an answer needs them." else "Its pages are read when an answer needs them."
+        1 -> "Page ${sent[0]} goes as a picture now. The others are read when an answer needs them."
+        else -> "${DocTool.list(sent, DocText.PAGE).replaceFirstChar { it.uppercase() }} go as pictures now. The others are read when an answer needs them."
+    }
+    /** For a scan of which [n] of [total] pages go and nothing more. */
+    internal fun scanNote(n: Int, total: Int): String = when { n == 0 -> "Its pages are empty."; total == 1 -> "Its page goes as a picture."; n == 1 -> "Only 1 of $total pages goes, as a picture."; n < total -> "Only $n of $total pages go, as pictures."; else -> "Its $n pages go as pictures." }
 
     internal fun refusal(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "doc", "dot" -> "$name is an old Word file. Save it as .docx or PDF and attach that."

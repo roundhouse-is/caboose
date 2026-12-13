@@ -49,6 +49,10 @@ object CodeRun {
             shape(stdout, (stderr.trimEnd() + "\n" + why).trim(), "")
     private val MODULE = Regex("ModuleNotFoundError|ImportError")
 
+    /** The script wanted the words of a file, and the call did not say which. */
+    fun noText(out: String) = out.startsWith("Error") && NO_TEXT.containsMatchIn(out)
+    private val NO_TEXT = Regex("""["']text["'] is not defined""")
+
     /** A JavaScript string literal for [s]: JSON is a subset of it, and the serializer escapes quotes, backslashes and controls. */
     fun jsLiteral(s: String): String = JsonPrimitive(s).toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 }

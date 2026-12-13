@@ -26,14 +26,24 @@ class WishTest {
         assertNull("its no counts, whatever the words are: ${it.text}", of(it.text, said(Wish.Picture to 0.3, Wish.Report to 0.3, Wish.Search to 0.3)))
     }
     @Test fun aReportAlsoNeedsTheWebAndIsStillAReport() = assertEquals(Wish.Report, of("x", said(Wish.Search to 0.95, Wish.Report to 0.8)))
-    @Test fun aDoubtIsLeftToTheModel() { assertNull(of("Can you make pictures?", said(Wish.Picture to 0.55))); assertNull(of("x", said(Wish.Report to 0.6))) }
+    @Test fun aDoubtIsLeftToTheModel() { assertNull(of("Can you make pictures?", said(Wish.Picture to 0.55))); assertNull(of("x", said(Wish.Report to 0.45))) }
     @Test fun whatTheChatCannotDoIsNotWished() = assertEquals(Wish.Search, of("x", said(Wish.Picture to 0.9, Wish.Search to 0.9), listOf(Wish.Search)))
     @Test fun withoutItOnlyAPlainWishCounts() = listOf(Scored.Missing, Scored.Silent).forEach { none ->
         assertEquals("nothing is taken for another wish", emptyList<String>(), lines.filter { of(it.text, none) !in listOf(null, it.wish) }.map { it.text })
         fun missed(w: String) = lines.filter { it.want == w && of(it.text, none) == null }.map { it.lang to it.text }
         assertEquals("the languages the words do not know", listOf("el", "vi"), missed("web").map { it.first })
-        assertEquals("a thing that is only named, and a change that does not say picture", listOf("en", "en", "el", "en", "en", "de", "fr", "ja"), missed("picture").map { it.first })
+        assertEquals("a thing that is only named, and a change that does not say picture", listOf("en", "en", "el", "en", "en", "de", "fr", "ja", "en", "de", "es", "en"), missed("picture").map { it.first })
         assertEquals(listOf("el"), missed("report").map { it.first })
+    }
+    @Test fun thePhotosOfTheChatAreSaid() {
+        fun m(id: Long, role: String, kind: String = "text", path: String? = null) = Message(id = id, conversationId = "c", role = role, content = "x", kind = kind, mediaPath = path, createdAt = id)
+        val photo = m(1, "user", "image", "p.jpg"); val answer = m(2, "assistant"); val next = m(3, "user"); val drawn = m(4, "assistant", "image", "d.png")
+        assertEquals(emptyList<String>(), Wishes.seen(listOf(next, answer)))
+        assertEquals(listOf("the message has a photo attached"), Wishes.seen(listOf(photo)))
+        assertEquals("another one before it", listOf("the message has a photo attached"), Wishes.seen(listOf(photo, answer, photo.copy(id = 5))))
+        assertEquals(listOf("the chat has a photo"), Wishes.seen(listOf(photo, answer, next)))
+        assertEquals(listOf("the chat has a photo", "the chat has a picture"), Wishes.seen(listOf(photo, drawn, next)))
+        assertEquals(listOf("the chat has a picture"), Wishes.seen(listOf(next, drawn)))
     }
     @Test fun anUnreadableAnswerForcesNothing() = assertNull(of("Search the web for tea", Scored.Of(JsonObject(emptyMap()))))
 
@@ -51,7 +61,7 @@ class WishTest {
 
     // ---- one turn ----
     private var kept = 0
-    private fun first(wish: Wish?, picked: Wish? = null, ask: Boolean = true) = FirstTool(picked, if (ask) CompletableDeferred(wish) else null) { kept++ }
+    private fun first(wish: Wish?, picked: Wish? = null, ask: Boolean = true) = FirstTool(picked, if (ask) CompletableDeferred(Heard(wish)) else null) { kept++ }
     @Test fun anAnswerWaitsForTheSearchTheMessageNeeds() = runBlocking {
         val f = first(Wish.Search); assertFalse("a blank says nothing yet", f.holds("\n")); assertEquals(0, kept)
         assertTrue(f.holds("Paris")); assertTrue(f.holds(" won")); assertEquals("marked once", 1, kept)
@@ -60,7 +70,22 @@ class WishTest {
     @Test fun onlyASearchIsChecked() = runBlocking { val f = first(Wish.Picture); assertTrue(f.holds("I cannot")); assertEquals(Wish.Picture, f.release()); assertEquals(0, kept) }
     @Test fun anyOtherAnswerIsShownAsItComes() = runBlocking { val f = first(null); assertFalse(f.holds("Because")); assertNull(f.release()); assertEquals(0, kept) }
     @Test fun aPickNeedsNoQuestion() = runBlocking { val f = first(null, Wish.Search, ask = false); assertTrue(f.owed); assertTrue(f.holds("x")); assertEquals(Wish.Search, f.release()); assertEquals(0, kept) }
+    @Test fun aDocumentThatWasAskedForIsSaid() = runBlocking {
+        fun doc(p: Double) = Wishes.document(Scored.Of(buildJsonObject { put(Heard.DOCUMENT, buildJsonObject { put("noul", p) }) }))
+        assertTrue(doc(0.6)); assertFalse(doc(0.4)); assertFalse("only the decision model can tell", Wishes.document(Scored.Missing) || Wishes.document(Scored.Silent) || Wishes.document(said()))
+        val f = FirstTool(null, CompletableDeferred(Heard(null, document = true))) { kept++ }
+        assertEquals(Heard.WAITING, f.line()); assertFalse("the answer is never held back for it", f.holds("Here")); assertNull("said once", f.line())
+        assertNull("another tool comes first", Heard(Wish.Search, document = true).line); assertNull(first(null).line())
+    }
     @Test fun aModelThatUsesAToolByItselfIsNotHeld() = runBlocking { val f = first(Wish.Report); assertNull(f.release()); assertFalse(f.holds("It is open until nine")); assertEquals(0, kept) }
+    @Test fun aReportIsNotSplit() = runBlocking {
+        fun calls(n: String) = listOf(app.caboose.net.ToolCall("1", n, "{}"))
+        first(Wish.Report).let { assertTrue(it.reports(calls("delegate"))); it.release(); assertTrue("also after a search", it.reports(calls("delegate"))) }
+        first(Wish.Report).let { it.holds("I will split this"); assertTrue("also after words", it.reports(calls("delegate"))) }
+        assertFalse("research was called already", first(Wish.Report).reports(calls("delegate"), tried = true))
+        assertFalse("a search for it is fine", first(Wish.Report).reports(calls("web_search")))
+        assertFalse(first(Wish.Search).reports(calls("delegate"))); assertFalse(first(null).reports(calls("delegate"))); assertFalse(first(null, ask = false).reports(calls("delegate")))
+    }
     @Test fun theCallHasThePersonsOwnWords() = runBlocking {
         val c = FirstTool.call(Wish.Picture, app.caboose.data.Settings(), listOf("Hi", "Draw a fox"), "s")
         assertEquals("image_generate", c.name); assertEquals("Draw a fox", Json.parseToJsonElement(c.args).jsonObject["prompt"]!!.jsonPrimitive.content)

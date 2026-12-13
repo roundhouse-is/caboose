@@ -12,11 +12,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /** The tables in memory, with the rules the database keeps. */
-class FakeDocuments : DocumentDao {
+open class FakeDocuments : DocumentDao {
     val docs = LinkedHashMap<Long, Document>(); val texts = LinkedHashMap<Long, DocVersion>(); private var id = 0L
     override suspend fun of(chat: String) = docs.values.filter { it.conversationId == chat }
-    override fun ids(chat: String): Flow<List<Long>> = flowOf(docs.values.filter { it.conversationId == chat }.map { it.id })
-    override suspend fun withPictures() = texts.values.map { it.text }.filter { "(picture:" in it }
+    override fun flowOf(chat: String): Flow<List<Document>> = flowOf(docs.values.filter { it.conversationId == chat })
+    override fun items(): Flow<List<app.caboose.data.DocItem>> = flowOf(emptyList())
+    override suspend fun search(q: String, words: String) = emptyList<app.caboose.data.DocHit>()
+    override suspend fun showing(file: String) = emptyList<String>()
+    override suspend fun past(from: Long, to: Long) = emptyList<app.caboose.data.DocPast>()
+    override suspend fun withPictures() = texts.values.map { it.text }.filter { "picture:" in it }
     override suspend fun one(id: Long) = docs[id]
     override fun flow(id: Long): Flow<Document?> = flowOf(docs[id])
     override suspend fun count(chat: String) = docs.values.count { it.conversationId == chat }

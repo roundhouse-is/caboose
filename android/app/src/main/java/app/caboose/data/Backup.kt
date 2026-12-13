@@ -29,7 +29,7 @@ fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKe
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
     add(if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
     if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
-    if (servers > 0) add("The sign-in to ${plural(servers, "server")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
+    if (servers > 0) add("The sign-in to ${plural(servers, "service")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
     if (!mediaIncluded && hasImages) add("Pictures and files. This backup was made without them.")
 }
 
@@ -120,6 +120,7 @@ object Backup {
         val papers = AppDb.get(ctx).documents(); val (documents, texts) = DocKeep.belonging(d.conversations, d.documents, d.documentVersions)
         // Those of the chats that are replaced go also when the file is from before there were documents.
         papers.clear(); documents.forEach { papers.insert(it) }; texts.forEach { papers.insert(it) }
+        if (documents.isEmpty()) app.caboose.documents.Reports.adopt(AppDb.get(ctx))
         val dir = mediaDir(ctx).apply { mkdirs() }
         opened.media.forEach { n -> File(staged, n).let { f -> if (!f.renameTo(File(dir, n))) f.copyTo(File(dir, n), overwrite = true) } }
         staged.deleteRecursively()

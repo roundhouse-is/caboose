@@ -1,20 +1,18 @@
 package app.caboose.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
-import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.Links
 import app.caboose.surfaces.Prefill
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +48,7 @@ object WidgetSync {
     const val LIVE_LINK = "is.roundhouse.caboose://live"
     const val TIMETABLE = "is.roundhouse.caboose://timetable"
 
-    private fun live(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(LIVE, true)
+    fun live(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(LIVE, true)
 
     /** Called from the UI when capabilities change. Nothing is hidden before the model list has loaded, so the default is true. */
     fun setLive(ctx: Context, on: Boolean) {
@@ -71,7 +69,7 @@ object WidgetSync {
 
     /** Opens the chat with a new draft. Called by MainActivity for the widget's entry link. */
     fun handle(intent: Intent?) {
-        if (intent?.data?.toString() == ASK && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Handoff.offer(Prefill("", null, true))
+        if (intent?.data?.toString() == ASK && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Handoff.offer(Prefill(""))
     }
 
     suspend fun render(ctx: Context, only: IntArray? = null) {
@@ -90,12 +88,6 @@ object WidgetSync {
             fun at(key: String) = views(ctx, model, WidgetLogic.fit(o.getInt(key, 0).takeIf { it > 0 } ?: 130, fontScale))
             mgr.updateAppWidget(id, RemoteViews(at(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), at(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
         }
-    }
-
-    private fun link(ctx: Context, code: Int, uri: String?): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (uri != null) { i.action = Intent.ACTION_VIEW; i.data = Uri.parse(uri) }
-        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun vis(b: Boolean) = if (b) View.VISIBLE else View.GONE
@@ -117,10 +109,10 @@ object WidgetSync {
         setViewVisibility(R.id.w_ask, vis(m.showEntry))
         setViewVisibility(R.id.w_voice, vis(m.showVoice))
         setViewVisibility(R.id.w_open, vis(m.showOpen))
-        setOnClickPendingIntent(R.id.w_top, link(ctx, 1, if (m.kind == WidgetKind.SIGNED_OUT) null else TIMETABLE))
-        setOnClickPendingIntent(R.id.w_signed_out, link(ctx, 2, null))
-        setOnClickPendingIntent(R.id.w_open, link(ctx, 2, null))
-        setOnClickPendingIntent(R.id.w_ask, link(ctx, 3, ASK))
-        setOnClickPendingIntent(R.id.w_voice, link(ctx, 4, LIVE_LINK))
+        setOnClickPendingIntent(R.id.w_top, Links.pending(ctx, 1, if (m.kind == WidgetKind.SIGNED_OUT) null else TIMETABLE))
+        setOnClickPendingIntent(R.id.w_signed_out, Links.pending(ctx, 2, null))
+        setOnClickPendingIntent(R.id.w_open, Links.pending(ctx, 2, null))
+        setOnClickPendingIntent(R.id.w_ask, Links.pending(ctx, 3, ASK))
+        setOnClickPendingIntent(R.id.w_voice, Links.pending(ctx, 4, LIVE_LINK))
     }
 }

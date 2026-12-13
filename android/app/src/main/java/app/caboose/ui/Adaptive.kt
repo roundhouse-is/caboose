@@ -50,9 +50,14 @@ object Adaptive {
     const val DETAIL_MIN_DP = 320
     private const val LIST_MIN_DP = 240
     private const val BIG_FONT = 1.3f
+    private const val BODY_SP = 16
+    private const val TIGHT_DP = 700
 
     fun widthClass(widthDp: Int) = when { widthDp >= EXPANDED_DP -> SizeClass.Expanded; widthDp >= MEDIUM_DP -> SizeClass.Medium; else -> SizeClass.Compact }
     fun heightClass(heightDp: Int) = if (heightDp < SHORT_DP) SizeClass.Compact else SizeClass.Medium
+
+    /** With the keyboard open there is no height left for the bar above a chat. */
+    fun tight(heightDp: Int, fontScale: Float) = bigFont(fontScale) && heightDp < TIGHT_DP
 
     fun effective(widthDp: Int, heightDp: Int): SizeClass {
         val w = widthClass(widthDp)
@@ -77,6 +82,21 @@ object Adaptive {
 
     /** Navigation labels are chrome with a fixed slot, so their growth stops at 130%. Content scales fully. */
     fun navFontScale(fontScale: Float) = minOf(fontScale, BIG_FONT)
+
+    /**
+     * The size of a heading of [size] sp. It is large from the start, so it grows to 130% like the navigation and leaves the rest of the
+     * height to the content, but it never gets smaller than the text below it.
+     */
+    fun headingSp(size: Int, fontScale: Float): Float = if (!bigFont(fontScale)) size.toFloat() else maxOf(size * BIG_FONT / fontScale, minOf(size, BODY_SP).toFloat())
+    /**
+     * Whether the names of the tabs fit beside each other. Each stands in the middle of its [slot] and may be wider than it, as long as
+     * [GAP_DP] stays free to its neighbours and at the edges. So a long name uses the room of a short one and no tab moves.
+     */
+    fun namesFit(widths: List<Float>, slot: Float): Boolean =
+        widths.zipWithNext().all { (a, b) -> (a + b) / 2 + GAP_DP <= slot } && listOfNotNull(widths.firstOrNull(), widths.lastOrNull()).all { it / 2 + GAP_DP / 2 <= slot / 2 }
+    const val GAP_DP = 5f
+    /** An icon beside words grows with them, up to half as large again. */
+    fun iconDp(size: Int, fontScale: Float): Float = size * fontScale.coerceIn(1f, 1.5f)
 }
 
 data class Win(val widthDp: Int, val heightDp: Int, val fontScale: Float) {
@@ -121,6 +141,14 @@ fun ListDetail(win: Win, split: Boolean, listName: String, detailName: String, l
     }
 }
 
+/** The text is so large that a screen has to give it the room. */
+@Composable
+fun bigText() = Adaptive.bigFont(LocalConfiguration.current.fontScale)
+
+/** At most [n] lines, or as many as it takes with large text, where a line holds only a few words. */
+@Composable
+fun upTo(n: Int) = if (bigText()) Int.MAX_VALUE else n
+
 /** A one-line label for a fixed slot: it gets smaller rather than losing its last letters. */
 @Composable
 internal fun FitLabel(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
@@ -156,7 +184,7 @@ fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
                             Box(Modifier.width(32.dp).height(4.dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
                             Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp).padding(top = 2.dp))
                         }
-                        FitLabel(d.label.uppercase(), T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
+                        FitLabel(if (bigText()) d.label else d.label.uppercase(), T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
                     }
                 }
             }

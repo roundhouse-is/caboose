@@ -13,11 +13,13 @@ object DocKind {
     const val MARKDOWN = "markdown"
     const val CSV = "csv"
     const val TEXT = "text"
+    const val WEB = "html"
     /** Null for a kind that does not exist. Nothing at all is Markdown. */
     fun of(s: String?): String? = when (s?.trim()?.lowercase()) {
         null, "", "md", MARKDOWN, "document", "report" -> MARKDOWN
         CSV, "table", "spreadsheet" -> CSV
         TEXT, "txt", "plain", "code" -> TEXT
+        WEB, "htm", "web", "page", "webpage", "web page" -> WEB
         else -> null
     }
 }
@@ -34,7 +36,7 @@ sealed interface Change {
 data class DocCall(val name: String, val about: String, val kind: String?, val text: String?, val changes: List<Change>, val closed: Boolean) {
     /** Why it cannot be done, in words for the model. Null when it can be tried. */
     val fault: String? get() = when {
-        kind == null -> "kind is markdown, csv or text"
+        kind == null -> "kind is markdown, csv, text or html"
         text == null && changes.isEmpty() -> "text is needed for a new document, text or change for one that exists"
         (text?.length ?: 0) > DocWrite.MAX_CHARS -> "text: at most ${DocWrite.MAX_CHARS} characters"
         else -> null
@@ -60,10 +62,10 @@ data class DocCall(val name: String, val about: String, val kind: String?, val t
         fun read(raw: String): DocCall? {
             val (o, closed) = LooseJson.read(raw) ?: return null
             fun first(vararg k: String) = k.firstNotNullOfOrNull { o[it]?.takeIf { v -> v !is JsonNull } }
-            val text = words(first("text", "content", "body", "markdown"))?.let(::tidy)?.takeIf { it.isNotBlank() }
+            val text = words(first("text", "content", "body", "markdown", "html"))?.let(::tidy)?.takeIf { it.isNotBlank() }
             val changes = when (val c = first("change", "changes", "edits")) { is JsonArray -> c.mapNotNull { (it as? JsonObject)?.let(::change) }; is JsonObject -> listOfNotNull(change(c)); else -> emptyList() }
-            val title = line(words(first("name", "title")), NAME_CHARS).ifBlank { text?.let(::heading).orEmpty() }
-            return DocCall(title, line(words(first("about", "summary", "description")), ABOUT_CHARS), DocKind.of((first("kind", "type", "format") as? JsonPrimitive)?.content), text, if (text != null) emptyList() else changes, closed)
+            val title = line(words(first("name", "title")), NAME_CHARS).ifBlank { text?.let { if (DocWeb.looksLike(it)) line(DocWeb.title(it), NAME_CHARS) else heading(it) }.orEmpty() }
+            return DocCall(title, line(words(first("about", "summary", "description")), ABOUT_CHARS), DocKind.of((first("kind", "type", "format") as? JsonPrimitive)?.content).let { if (it == DocKind.MARKDOWN && text != null && DocWeb.looksLike(text)) DocKind.WEB else it }, text, if (text != null) emptyList() else changes, closed)
         }
 
         private fun change(o: JsonObject): Change? {
@@ -83,14 +85,14 @@ data class DocCall(val name: String, val about: String, val kind: String?, val t
 
         private fun heading(t: String) = t.lineSequence().firstOrNull { it.startsWith("#") }?.let { line(it.trimStart('#'), NAME_CHARS) }.orEmpty()
         /** One line for a card. Marks of Markdown are not shown there. */
-        internal fun line(s: String?, max: Int): String = clean(s.orEmpty()).replace(Regex("[*`#]+"), "").replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
+        internal fun line(s: String?, max: Int): String = clean(s.orEmpty()).replace(Regex("[*`#]+"), "").replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).let { t -> t.substringBeforeLast(' ', t) }.trimEnd(' ', ',') + "…" }
 
         /** The first heading of an answer. */
         fun titleOf(text: String): String? = heading(text).ifBlank { null }
         /** The first words of an answer, for the card. */
         fun about(text: String): String = line(text.lineSequence().firstOrNull { l -> l.any(Char::isLetter) && !l.startsWith("#") && !l.startsWith("|") }, 90)
 
-        private val fence = Regex("^```(?:markdown|md|csv|text|txt)?[ \\t]*\\n([\\s\\S]*?)\\n?```$")
+        private val fence = Regex("^```(?:markdown|md|csv|text|txt|html)?[ \\t]*\\n([\\s\\S]*?)\\n?```$")
         /** Takes off a fence around all of it, and puts back line breaks that were escaped twice. */
         private fun tidy(s: String): String {
             val t = clean(s)

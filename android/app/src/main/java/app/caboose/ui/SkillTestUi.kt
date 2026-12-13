@@ -76,7 +76,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
         if (ask.isEmpty() || job?.isActive == true) return
         stopped = false
         val here = slot
-        live.value = LiveTurn(working = "Thinking")
+        live.value = LiveTurn(working = LiveTurn.THINKING)
         job = viewModelScope.launch(Dispatchers.Default) {
             val out = StringBuilder()
             var steps: List<ToolStep> = emptyList()
@@ -91,6 +91,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
                         is AgentEvent.Text -> { out.append(ev.delta); live.update { (it ?: LiveTurn()).copy(text = out.toString(), working = "") } }
                         is AgentEvent.Unsay -> { ev.from(out); live.update { it?.copy(text = out.toString()) } }
                         is AgentEvent.Steps -> { steps = ev.steps; live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
+                        is AgentEvent.Working -> live.update { (it ?: LiveTurn()).said(ev.text) }
                         is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes)) }
                         else -> Unit
                     }
@@ -179,7 +180,7 @@ fun ColumnScope.SkillTestScreen(vm: SkillTestVm, t: SkillScreen.Test, go: (Skill
         live?.let { l ->
             StepsView(l.steps, startOpen = true, live = true)
             if (l.text.isNotBlank()) Markdown(l.text)
-            if (l.working.isNotBlank() && l.text.isBlank() && l.steps.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(l.working, style = T.small, color = C.text3) }
+            WorkingLine(l.line)
             l.gate?.let { g -> GateCard(g, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
         }
         if (turns.isNotEmpty() && live == null) turns.sumOf { it.steps.size }.let { n -> Text(if (n == 0) "It used no tools." else "It used tools ${if (n == 1) "once" else "$n times"}.", style = T.small, color = C.text2) }

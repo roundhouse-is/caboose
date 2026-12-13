@@ -42,6 +42,14 @@ class OllamaChatTest {
         assertNull(e); assertEquals("/api/chat", sent.first); assertEquals(32_768, sent.second["options"]!!.jsonObject["num_ctx"]!!.jsonPrimitive.int)
         assertEquals(listOf(ChatEvent.Reasoning("Hm"), ChatEvent.Delta("Hel"), ChatEvent.Delta("lo"), ChatEvent.Usage(1511, 1492, 7), ChatEvent.Done("stop", "m")), got)
     }
+    @Test fun aServerThatSaysNothingAboutItsCacheIsTakenAtItsWord() {
+        fun told(line: String, program: HomeProgram?) = ask(lines(line), program = program).first.filterIsInstance<ChatEvent.Usage>().single().told
+        assertFalse(told("""{"message":{"content":"a"},"done":true,"prompt_eval_count":9,"eval_count":1}""", HomeProgram.Ollama))
+        assertTrue(told("""{"message":{"content":"a"},"done":true,"prompt_eval_count":9,"prompt_eval_cached_count":0,"eval_count":1}""", HomeProgram.Ollama))
+        assertFalse(told("""data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":1}}""", null))
+        assertTrue(told("""data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":0}}}""", null))
+        assertTrue(told("""data: {"choices":[],"timings":{"prompt_n":9,"cache_n":0,"predicted_n":1}}""", null))
+    }
     @Test fun toolCallsKeepTheirOrderAndTheirNames() {
         val (got, e) = ask(lines("""{"message":{"content":"","tool_calls":[{"id":"x","function":{"index":0,"name":"battery","arguments":{"z":1,"a":2}}}]},"done":false}""", """{"message":{"content":"","tool_calls":[{"function":{"index":0,"name":"time","arguments":{}}}]},"done":false}""", """{"message":{"content":""},"done":true,"done_reason":"stop"}"""))
         assertNull(e); assertEquals(listOf(ToolCall("x", "battery", """{"z":1,"a":2}"""), ToolCall("call_1", "time", "{}")), got.filterIsInstance<ChatEvent.Calls>().single().calls)

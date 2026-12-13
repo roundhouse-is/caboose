@@ -68,7 +68,7 @@ object PaletteLogic {
 
 @Composable
 internal fun KeyHint(text: String) {
-    Text(text, style = T.mono.copy(fontSize = 11.sp), color = C.text3, maxLines = 1, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).border(1.dp, C.line, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+    Text(text, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).border(1.dp, C.line, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 /** Destinations, recent chats and actions in one list. Works by touch too; the keys only make it faster. */
@@ -113,11 +113,11 @@ fun Palette(live: Boolean, skills: Boolean, onRun: (String) -> Unit, onClose: ()
                 LazyColumn(Modifier.weight(1f, fill = false), state = list) {
                     itemsIndexed(rows, key = { _, r -> r.id }) { i, r ->
                         Column {
-                            if (q.isBlank() && (i == 0 || rows[i - 1].group != r.group)) Stencil(r.group, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+                            if (q.isBlank() && (i == 0 || rows[i - 1].group != r.group)) Section(r.group, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (i == sel) C.surface2 else C.surface).semantics { selected = i == sel }
                                 .clickable(role = Role.Button) { onRun(r.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(r.label, style = if (i == sel) T.bold else T.body, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (keys && r.hint.isNotEmpty()) KeyHint(r.hint) else if (q.isNotBlank()) Text(r.group, style = T.small.copy(fontSize = 12.sp), color = C.text3)
+                                Text(r.label, style = if (i == sel) T.bold else T.body, color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (keys && r.hint.isNotEmpty()) KeyHint(r.hint) else if (q.isNotBlank()) Text(r.group, style = T.small, color = C.text3)
                             }
                         }
                     }

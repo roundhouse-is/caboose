@@ -143,4 +143,10 @@ class CompactionTest {
         val chat = listOf(msg(1, "user", "a".repeat(3_600)), msg(2, "assistant", "b"), msg(3, "user", "c"))
         assertTrue(Meter.used("sys", "", chat, 0) > Meter.used("sys", "", chat, 2) + 900)
     }
+    @Test fun aLongChatIsSummedUpInPiecesThatFit() {
+        val lines = List(10) { "User: " + "word ".repeat(70) + it }
+        assertEquals(listOf(lines.joinToString("\n")), portions(lines, 0)); assertEquals(portions(lines, 0), portions(lines, 100_000))
+        val p = portions(lines, 350); assertEquals(lines, p.flatMap { it.lines() }); assertEquals(4, p.size); assertTrue(p.all { estTokens(it) <= 350 })
+        assertEquals("a line that is too long goes alone", 10, portions(lines, 20).size)
+    }
 }

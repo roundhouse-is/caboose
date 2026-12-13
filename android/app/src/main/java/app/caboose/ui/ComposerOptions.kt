@@ -17,6 +17,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.Tiles
@@ -51,35 +56,37 @@ fun Stepper(label: String, n: Int, range: IntRange, spoken: (Int) -> String, onC
 @Composable
 private fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) =
     Box(Modifier.size(48.dp).clip(CircleShape).focusRing(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(if (enabled) C.text else C.line), modifier = Modifier.size(22.dp))
+        Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(if (enabled) C.text else C.edge), modifier = Modifier.size(22.dp))
     }
 
 @Composable
 fun ImageCount(n: Int, onPick: (Int) -> Unit) = Stepper("Images", n, 1..Tiles.MAX, Tiles::spoken, onPick)
 
 /**
- * The one row above the text box: [start] holds Read answers aloud or the number of pictures, and the auto mode switch is at the end.
- * It wraps only when large text leaves no room.
+ * The switches of the **+** menu that are on, as small buttons above the text box. One tap turns them off. With none on there is no row,
+ * so the answer has the room.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ComposerStatus(/** Null where no model can run tools. */ auto: Boolean?, onAuto: (Boolean) -> Unit, start: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { start() }
-        if (auto != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (auto) Lamp(C.amber)
-            Text(if (auto) "Auto on" else "Auto mode", style = T.small, color = if (auto) C.text else C.text3, modifier = Modifier.clearAndSetSemantics { })
-            CabooseSwitch(auto, "Auto mode. Runs every tool without asking", onAuto)
-        }
+fun LitSwitches(auto: Boolean, onAutoOff: () -> Unit, aloud: Boolean, onAloudOff: () -> Unit) {
+    if (!auto && !aloud) return
+    FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (auto) LitSwitch("Auto on", C.amberBg, C.amber, "Auto mode", "On. Nothing asks first", onAutoOff)
+        if (aloud) LitSwitch("Aloud on", C.greenBg, C.green, "Read answers aloud", "On", onAloudOff)
     }
 }
 
-/** A setting in the composer, with a lamp that shows whether it is on. */
+/** 36 dp to look at, 48 dp to touch. */
 @Composable
-fun LampToggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
-    Row(Modifier.heightIn(min = 48.dp).focusRing().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Lamp(if (on) C.green else C.line)
-        Text(text, style = T.small, color = if (on) C.text else C.text2, maxLines = 1, softWrap = false)
+private fun LitSwitch(text: String, ground: Color, lamp: Color, label: String, state: String, onOff: () -> Unit) =
+    Box(Modifier.heightIn(min = 48.dp).clip(PillShape).focusRing(PillShape).toggleable(true, role = Role.Switch) { onOff() }.clearAndSetSemantics {
+        contentDescription = label; stateDescription = state; role = Role.Switch; toggleableState = ToggleableState.On; onClick { onOff(); true }
+    }, contentAlignment = Alignment.Center) {
+        Row(Modifier.heightIn(min = 36.dp).clip(PillShape).background(ground).border(2.dp, lamp, PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Lamp(lamp, size = iconSize(9))
+            Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, maxLines = 1, softWrap = false)
+        }
     }
 
 /** Keeps the newest line in view when the composer or the keyboard takes height from a chat that was read to its end. */

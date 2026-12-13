@@ -50,12 +50,12 @@ fun MailCodeCard() {
             Column(Modifier.weight(1f)) {
                 Text("CODE FROM ${c.fromDomain.ifBlank { "your mail" }}", style = T.label, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.code, style = T.monoB.copy(fontSize = 24.sp, letterSpacing = 3.sp), color = C.text)
-                Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)) + box?.let { ", in $it" }.orEmpty(), style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)) + box?.let { ", in $it" }.orEmpty(), style = T.small, color = C.text3)
             }
             TextAction("Copy") { copy(ctx, c.code) }
             TextAction("Dismiss", C.text3) { cards.clear(c.ref) }
         }
-        Text("The model did not see this code. It holds a one-time reference, and the browser types the code for it.", style = T.small.copy(fontSize = 12.5.sp), color = C.text2)
+        Text("The model did not see this code. It holds a one-time reference, and the browser types the code for it.", style = T.small, color = C.text2)
     }
     Rule()
 }

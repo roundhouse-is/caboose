@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,9 +55,9 @@ import app.caboose.vision.LookState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Paper = Color(0xFFF6F3EA)
-private val Dim = Color(0xFFB9B7A9)
-private val CameraRed = Color(0xFFE23A22)
+private val Paper = DarkC.text
+private val Dim = DarkC.text2
+private val CameraRed = DarkC.accent
 
 /** Where a permission can still be allowed after Android stops asking. */
 internal fun openAppSettings(ctx: android.content.Context) = ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -123,7 +126,7 @@ fun LookUi.IndicatorPill() {
     if (ind == Indicator.Off) return
     val sending = ind == Indicator.Sending
     val text = if (sending) "CAMERA SENDING" else "CAMERA ON"
-    Row(Modifier.padding(top = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = if (sending) "Camera sending" else "Camera on" },
+    Row(Modifier.padding(top = 6.dp).clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = if (sending) "Camera sending" else "Camera on" },
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Lamp(if (sending) DarkC.amber else CameraRed, pulse = sending)
         Text(text, style = T.label.copy(letterSpacing = 1.6.sp), color = if (sending) DarkC.amber else Paper)
@@ -139,13 +142,13 @@ fun LookUi.Preview() {
     LaunchedEffect(s.lastLookAt) { if (s.frameAt != null) { flash.snapTo(0.8f); flash.animateTo(0f, tween(120)) } }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
         val size = when { big -> Modifier.fillMaxWidth(0.6f).aspectRatio(3f / 4f); small -> Modifier.size(72.dp, 96.dp); else -> Modifier.size(96.dp, 128.dp) }
-        Box(size.clip(RoundedCornerShape(12.dp)).border(2.dp, Color(0xFF36362F), RoundedCornerShape(12.dp))
+        Box(size.clip(RoundedCornerShape(12.dp)).border(2.dp, DarkC.line, RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClickLabel = if (big) "Shrink preview" else "Enlarge preview") { big = !big }
             .semantics { contentDescription = "Camera preview" }) {
             LiveCamera(front, onGrabber = { session.grabber = it }, onFailed = { session.failed() })
             Box(Modifier.matchParentSize().alpha(flash.value).background(Color.White))
             Box(Modifier.align(Alignment.BottomStart).size(48.dp).clickable(role = Role.Button) { front = !front }.semantics { contentDescription = if (front) "Use rear camera" else "Use front camera" }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Coal950), contentAlignment = Alignment.Center) {
                     Text("F", style = T.monoB, color = Paper)
                 }
             }
@@ -178,16 +181,16 @@ fun LookUi.Bar() {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.everyTurn, role = Role.Switch) { session.everyTurn(it) }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Send a picture each time I speak", style = T.small, color = Paper)
-                Text("When you finish speaking, one picture goes with your words.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F))
+                Text("When you finish speaking, one picture goes with your words.", style = T.small, color = DarkC.text3)
             }
             SwitchMark(s.everyTurn)
         }
         val ready = s.frameAt != null
         val enabled = Look.canLook(s)
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(PillShape).background(Paper).focusRing(PillShape)
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(if (enabled) Paper else DarkC.surface2).focusRing(PillShape)
             .clickable(enabled = enabled, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); session.look() }
             .semantics { contentDescription = "Look. Send a picture with your next words" }, contentAlignment = Alignment.Center) {
-            Text(if (ready) "REPLACE" else "LOOK", style = T.label.copy(letterSpacing = 1.6.sp), color = Coal950)
+            Text(if (ready) "REPLACE" else "LOOK", style = T.label.copy(letterSpacing = 1.6.sp), color = if (enabled) Coal950 else DarkC.text3)
         }
     }
 }
@@ -209,13 +212,13 @@ fun LookUi.Receipt() {
 fun LookUi.Sheet() {
     if (!sheet) return
     ModalBottomSheet(onDismissRequest = { decline() }, containerColor = Coal950, contentColor = Paper) {
-        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("SHOW CABOOSE WHAT YOU SEE", style = T.display(26), color = Paper)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("SHOW CABOOSE WHAT YOU SEE", style = T.display(Adaptive.headingSp(26, androidx.compose.ui.platform.LocalConfiguration.current.fontScale)), color = Paper)
             Text("The camera shows a preview on this phone. A picture goes to your server only when you tap Look, or each time you speak if you turn that on. Nothing is sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).background(Paper).clickable(role = Role.Button) { accept() }, contentAlignment = Alignment.Center) {
                 Text("Turn on camera", style = T.label, color = Coal950)
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).clickable(role = Role.Button) { decline() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).clickable(role = Role.Button) { decline() }, contentAlignment = Alignment.Center) {
                 Text("Not now", style = T.label, color = Paper)
             }
         }

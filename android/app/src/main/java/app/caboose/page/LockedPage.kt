@@ -1,12 +1,10 @@
 package app.caboose.page
 
-import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.print.PageToPdf
 import android.print.PrintAttributes
-import android.print.PrintManager
 import android.view.View
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -15,6 +13,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import app.caboose.ui.C
@@ -33,14 +32,10 @@ enum class PageEnd { Loading, Shown, /** It took too long or too much memory. */
 @Stable
 class PageState {
     var end by mutableStateOf(PageEnd.Loading); internal set
-    internal var web: WebView? = null
-
-    /** Opens the print window of Android, where a printer or a PDF can be picked. [act] because Android ties that window to one. */
-    fun print(act: Activity, title: String) {
-        val w = web?.takeIf { end == PageEnd.Shown } ?: return
-        val name = title.ifBlank { "Page" }
-        (act.getSystemService(Context.PRINT_SERVICE) as PrintManager).print(name, w.createPrintDocumentAdapter(name), null)
-    }
+    /** How far it is scrolled. A page that is loaded again, because its text or the theme changed, goes on there. */
+    var at by mutableIntStateOf(0); internal set
+    /** For another try after [PageEnd.Stopped]. */
+    fun again() { end = PageEnd.Loading }
 }
 
 /**
@@ -53,15 +48,31 @@ fun LockedPage(source: PageSource, modifier: Modifier = Modifier, state: PageSta
     val zoom = (LocalDensity.current.fontScale * 100).toInt()
     val link by rememberUpdatedState(onLink)
     key(source, look.dark, zoom) {
-        AndroidView(factory = { ctx -> state.end = PageEnd.Loading; lockedWeb(ctx, source, look, { state.end = it }) { link(it) }.also { it.settings.textZoom = zoom; state.web = it } },
-            modifier = modifier, onRelease = { if (state.web === it) state.web = null; it.destroy() })
+        AndroidView(factory = { ctx ->
+            state.end = PageEnd.Loading
+            val from = state.at; lateinit var web: WebView
+            web = lockedWeb(ctx, source, look, zoom, { end -> state.end = end; if (end == PageEnd.Shown) web.resume(from, state) }) { link(it) }
+            // Two fingers make anything larger, also what does not follow the text size.
+            web.settings.builtInZoomControls = true; web.settings.displayZoomControls = false
+            web.setBackgroundColor(look.ground)
+            web
+        // It would paint its ground over what stands above it.
+        }, modifier = modifier.clipToBounds(), onRelease = { it.destroy() })
     }
 }
+
+/** Its height is known only once it is drawn. */
+private fun WebView.resume(from: Int, state: PageState) = postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+    override fun onComplete(id: Long) {
+        if (from > 0) scrollTo(0, from.coerceAtMost(((contentHeight * resources.displayMetrics.density).toInt() - height).coerceAtLeast(0)))
+        setOnScrollChangeListener { _, _, y, _, _ -> state.at = y }
+    }
+})
 
 /** The page as a PDF, on paper of the size [paper], without showing it. */
 suspend fun pagePdf(ctx: Context, source: PageSource, out: File, paper: PrintAttributes.MediaSize) = withContext(Dispatchers.Main) {
     val end = CompletableDeferred<PageEnd>()
-    val w = lockedWeb(ctx, source, PageLook.PAPER, { end.complete(it) }) {}
+    val w = lockedWeb(ctx, source, PageLook.PAPER, onEnd = { end.complete(it) }) {}
     try {
         // Without a size the engine lays out nothing.
         w.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)); w.layout(0, 0, 1080, 1920)
@@ -72,11 +83,12 @@ suspend fun pagePdf(ctx: Context, source: PageSource, out: File, paper: PrintAtt
 
 private const val LOAD_MS = 10_000L
 
-internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, onEnd: (PageEnd) -> Unit, onLink: (String) -> Unit): WebView {
-    val bytes = source.file(look)
+internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, zoom: Int = 100, onEnd: (PageEnd) -> Unit, onLink: (String) -> Unit): WebView {
+    val bytes = source.file(look, zoom)
     val main = Handler(Looper.getMainLooper())
     return WebView(ctx).apply {
         settings.javaScriptEnabled = false
+        settings.textZoom = zoom
         // The process that draws is shared with the browser and with Python, so a late page is left and not killed.
         val late = Runnable { stopLoading(); onEnd(PageEnd.Stopped) }
         webViewClient = object : WebViewClient() {

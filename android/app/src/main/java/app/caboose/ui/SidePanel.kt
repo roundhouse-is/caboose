@@ -112,7 +112,7 @@ private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
         when (state.tab) {
             PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state)
             PanelLogic.MEMORY -> MemoryTab(chat)
-            else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) })
+            else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) }) { chat.papers.open(it); state.sheet = false }
         }
     }
 }
@@ -127,8 +127,8 @@ private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState) {
     if (turns.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Answer ${at + 1} of ${turns.size}", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
         fun go(i: Int) { state.step = turns.getOrNull(i)?.steps?.firstOrNull()?.let { PanelLogic.key(it) } ?: state.step }
-        IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.line) { go(at - 1) }
-        IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.line) { go(at + 1) }
+        IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.edge) { go(at - 1) }
+        IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.edge) { go(at + 1) }
     }
     Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step) } } }
 }
@@ -150,7 +150,7 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
                 Text(ToolNames.plain(s.name), style = T.bold, color = C.text)
                 if (ToolNames.plain(s.name) != s.name) Text(s.name, style = T.mono, color = C.text3)
                 Text(listOfNotNull(word, took(s.ms), s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
-                if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 11.5.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!open && s.result.isNotBlank()) Text(s.result, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (open) SelectionContainer {
@@ -178,28 +178,30 @@ private fun MemoryTab(chat: ChatVm) {
     @Composable fun row(m: app.caboose.data.Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { scope.launch { dao.deleteMemory(m.id) } }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
     if (use.isEmpty) { Note("No memory used or written in this chat. Everything remembered is in Library."); return }
     if (use.written.isNotEmpty()) {
-        Stencil("Written in this chat")
+        Section("Written in this chat")
         use.written.forEach { (text, m) -> key("w$text") { if (m != null) row(m) else Text("$text (forgotten)", style = T.small, color = C.text3) } }
     }
-    if (use.used.isNotEmpty()) { Stencil("Used in this chat"); use.used.forEach { m -> key(m.id) { row(m) } } }
-    if (use.remote.isNotEmpty()) { Stencil("From Nowledge Mem"); use.remote.forEach { Text(it, style = T.small, color = C.text) } }
+    if (use.used.isNotEmpty()) { Section("Used in this chat"); use.used.forEach { m -> key(m.id) { row(m) } } }
+    if (use.remote.isNotEmpty()) { Section("From Nowledge Mem"); use.remote.forEach { Text(it, style = T.small, color = C.text) } }
 }
 
 @Composable
-private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>) {
+private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument: (Long) -> Unit) {
     val ctx = LocalContext.current
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     var view by remember { mutableStateOf<String?>(null) }
-    if (files.isEmpty()) { Note("No files in this chat. Photos, text files, images and clips show here."); return }
+    val papers = chat.papers.list.collectAsStateWithLifecycle().value.orEmpty()
+    if (files.isEmpty() && papers.isEmpty()) { Note("No files in this chat. Documents, photos, text files, images and clips show here."); return }
+    papers.forEach { d -> key("d${d.id}") { DocumentCard(d.name, d.about) { onDocument(d.id) } } }
     files.forEach { f ->
         key(f.key) {
             var open by rememberSaveable { mutableStateOf(false) }
             Column {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (f.kind == "Image" && f.path != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) { FileImage(f.path, Modifier.fillMaxSize(), 200, desc = f.name) { view = f.path } }
+                    if (f.kind == "Image" && f.path != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) { FileImage(f.path, Modifier.fillMaxSize(), 200, desc = f.name, fill = true) { view = f.path } }
                     Column(Modifier.weight(1f)) {
-                        Text(f.name, style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${f.kind} · ${f.from}", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Text(f.name, style = T.small, color = C.text, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
+                        Text("${f.kind} · ${f.from}", style = T.small, color = C.text3)
                     }
                 }
                 Row {

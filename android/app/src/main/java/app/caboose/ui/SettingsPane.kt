@@ -15,11 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** What the list says about a section: its state in a word or two, whether that needs attention, and where it leads when it has a screen of its own. */
@@ -42,7 +40,7 @@ class SettingsIndex(selected: String) {
     companion object {
         private val groups = listOf(
             "" to listOf("Models", "Voice", "Your instructions", "Skills", "Nowledge Mem", "Web search"),
-            "On this phone" to listOf("Messages", "Calls", "Browser", "Screen control", "Python"),
+            "On this phone" to listOf("Reply help", "Calls", "Browser", "Screen control", "Python"),
             "App" to listOf("Look", "Backup", "About"),
         )
         private val known = groups.flatMap { it.second }
@@ -64,18 +62,24 @@ fun sectionShown(title: String, info: SectionInfo = SectionInfo()): Boolean {
 }
 
 /** The first page on a phone: every section on one line with its state. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         ix.titles.forEachIndexed { i, t ->
             val group = SettingsIndex.group(t)
-            if (group.isNotEmpty() && (i == 0 || SettingsIndex.group(ix.titles[i - 1]) != group)) Stencil(group, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() })
+            if (group.isNotEmpty() && (i == 0 || SettingsIndex.group(ix.titles[i - 1]) != group)) Section(group, Modifier.padding(top = 20.dp, bottom = 4.dp))
             val info = ix.info[t] ?: SectionInfo()
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button) { info.open?.invoke() ?: onPick(t) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(t, style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                if (info.alert) Lamp(C.accent)
-                if (info.state.isNotEmpty()) Text(info.state, style = T.small, color = if (info.alert) C.accentText else C.text2, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 180.dp))
+                // Side by side where both fit, otherwise the state stands below. No word is broken.
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(t, style = T.body, color = C.text, modifier = Modifier.padding(end = 10.dp))
+                    if (info.state.isNotEmpty()) Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (info.alert) Lamp(C.accent)
+                        Text(info.state, style = T.small, color = if (info.alert) C.accentText else C.text2)
+                    }
+                }
                 Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
             }
         }

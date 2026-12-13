@@ -36,6 +36,35 @@ class PageSourceTest {
 
     @Test fun unlessItKnowsDarkOrTheColoursOfTheApp() = listOf("<style>body{color:#222}@media (prefers-color-scheme:dark){body{color:#eee}}</style>a", "<p style='color:var(--accent)'>a").forEach { assertTrue(it, file(it).contains(":root{--bg:#000000")) }
 
+    @Test fun inLargeTextAHeadingKeepsToTheWidth() {
+        fun at(zoom: Int) = String(page("<h1 style='font-size:3rem'>Invitation</h1>").file(dark, zoom))
+        assertFalse(at(100).contains("!important")); assertFalse(at(130).contains("!important"))
+        assertTrue(at(200).contains("h1{font-size:min(6.0vw,")); assertTrue(at(200).contains("h2{font-size:min(5.0vw,"))
+    }
+
+    @Test fun aTagThatIsTakenOutLeavesNothingAroundTheRest() {
+        assertTrue(file("<link rel=stylesheet href='https://example.org/a>b.css'><p>Hello</p>").endsWith("</style>\n<p>Hello</p>"))
+        val f = file("<li<link>nk rel=preconnect href=//a.example>Hello"); assertFalse(f, Regex("<link", RegexOption.IGNORE_CASE).containsMatchIn(f))
+        assertTrue(alone("<meta name=viewport content='width=900'><p onclick=a() onfocus='b()'>Hello</p>").endsWith("</style>\n<p>Hello</p>"))
+        assertFalse(Regex("<(link|script)").containsMatchIn(alone("<scr<script></script>ipt>a()</script><li<meta>nk href=//a>")))
+    }
+
+    /** Dark letters of its own on the dark ground of the app could not be read. */
+    @Test fun oneColourOfItsOwnIsEnoughForPaper() = listOf("<style>body{background:var(--bg)}p{color:#222}</style><p>a", "<style>:root{--ink:#222}p{color:var(--ink)}</style><p>a", "<svg style='color:var(--text)'><text fill='#222'>a</text></svg>")
+        .forEach { assertTrue(it, file(it).contains(":root{--bg:#ffffff")) }
+
+    private fun alone(html: String) = page(html).alone { "data:image/png;base64,$it" }
+    @Test fun aFileForABrowserBringsItsPicturesAndItsRule() {
+        val f = alone("<!doctype html><html><head><title>Fern</title></head><body><img src=\"picture:a.png\"><a href='https://example.org'>More</a></body></html>")
+        assertTrue(f, "<img src=\"data:image/png;base64,a.png\">" in f); assertTrue("default-src 'none'" in f && "form-action 'none'" in f); assertTrue("<a href='https://example.org'>More</a>" in f)
+        assertEquals("one title", 1, Regex("<title").findAll(f).count()); assertTrue("<title>Test</title>" in alone("<p>a</p>"))
+        assertTrue("a picture that is gone", PageSource.NOTHING in page("<img src='picture:b.png'>").alone { null })
+    }
+    @Test fun nothingInItRunsOrMovesOn() {
+        val f = alone("<script>go()</script><SCRIPT src=//e.org/a.js></SCRIPT><p onclick='go()' class=x>Hello</p><meta http-equiv=refresh content='0;url=//e.org'><link rel=preconnect href=//e.org><iframe src=//e.org></iframe><base href=//e.org><object data=//e.org></object><script>late()").substringAfter("</style>")
+        assertFalse(f, Regex("<(script|meta|link|iframe|base|object)|onclick|go\\(|late\\(", RegexOption.IGNORE_CASE).containsMatchIn(f)); assertTrue(f, "class=x>Hello</p>" in f)
+    }
+
     /** Each of these reached the network past every other lock. Run the attack test of docs/architecture/locked-page.md before a change here. */
     @Test fun noTagIsLeftThatConnectsAhead() {
         val f = file("<link rel=preconnect href='//a.example'><LINK\nrel=dns-prefetch href='//b.example'><svg><Link/rel=preconnect></svg><iframe srcdoc='&lt;link rel=preconnect&gt;'></iframe><p>Linked <b>meta</b></p>").substringAfter("</style>")

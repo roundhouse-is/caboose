@@ -1,7 +1,7 @@
 package app.caboose.messages
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
+import app.caboose.ui.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -106,7 +106,7 @@ internal fun PersonPage(c: Contact, st: MsgState, edit: Edit, done: () -> Unit) 
         SwitchRow("Draft replies", c.draft, if (ruled) "Your rules for ${c.name} decide instead." else if (c.draft) "Every message that needs a reply gets a draft. You press Send." else "No drafts for ${c.name}.") { v -> set { it.copy(draft = v) } }
         Group("How it should sound") {
             var style by remember(c.id) { mutableStateOf(c.style) }
-            Field(style, "Short and friendly, no emoji", singleLine = false) { t -> style = t.take(Limits.STYLE_MAX); set { it.copy(style = style) } }
+            Field(style, "Short and friendly, no emoji", singleLine = false, label = "How to write") { t -> style = t.take(Limits.STYLE_MAX); set { it.copy(style = style) } }
             Note("In your own words. Leave it empty for short and plain.")
         }
         Auto(c) { f -> set { it.copy(auto = f(it.auto)) } }
@@ -132,7 +132,7 @@ private fun Auto(c: Contact, set: ((AutoSend) -> AutoSend) -> Unit) = Group("Sen
     val exact = canExact()
     val used = MsgStore.get(ctx).counters(c.id, now, emptyList(), false).contactToday
     Note("First say what Caboose may answer by itself. Anything else still waits for you.")
-    Field(what, "Confirm pickup times and say thanks. Nothing about money.", singleLine = false) { t -> what = t.take(Limits.INSTRUCTION_MAX); set { it.copy(instruction = what, on = it.on && what.isNotBlank()) } }
+    Field(what, "Confirm pickup times and say thanks. Nothing about money.", singleLine = false, label = "What to answer") { t -> what = t.take(Limits.INSTRUCTION_MAX); set { it.copy(instruction = what, on = it.on && what.isNotBlank()) } }
     SwitchRow("Send by itself", a.on, when {
         what.isBlank() -> "Fill in the line above first."
         !a.on -> "Off. You press Send."
@@ -190,7 +190,7 @@ internal fun RulePage(st: MsgState, edit: Edit, done: () -> Unit) {
     var act by rememberSaveable { mutableStateOf("Draft a reply") }
     val action = if (act == "Draft a reply") RuleAction.Draft else RuleAction.TellMe
     Group("When") { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) { people.forEach { p -> Chip(p.name, who == p.id) { who = p.id } } } }
-    Group("Writes about") { Field(word, "A word, or empty for anything", Modifier.padding(top = 4.dp)) { word = it } }
+    Group("Writes about") { Field(word, "A word, or empty for anything", Modifier.padding(top = 4.dp), label = "Writes about") { word = it } }
     Group("Then") { Segmented(listOf("Draft a reply", "Only tell me"), act, Modifier.padding(top = 4.dp)) { act = it } }
     val c = people.firstOrNull { it.id == who }
     Spacer(Modifier.height(20.dp))

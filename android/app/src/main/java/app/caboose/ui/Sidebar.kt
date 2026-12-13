@@ -6,10 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -49,9 +47,8 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
         val open = c.id == openId
         going = going + c.id
         if (open) onNewChat()
-        snack.currentSnackbarData?.dismiss()
         var undo = false
-        try { undo = snack.showSnackbar(DocWords.deleted(c.title, documents.count(c.id)), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
+        try { undo = snack.offerUndo(ctx, DocWords.deleted(c.title, documents.count(c.id))) }
         finally { if (undo) { going = going - c.id; if (open) onOpen(c.id) } else onDelete(c.id) }
     }
     // At a large font the words need the room more than the hints do.
@@ -61,7 +58,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
             @Composable fun action(icon: ImageVector, label: String, hint: String, color: Color, onClick: () -> Unit) =
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(24.dp))
-                    Text(label, style = T.bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(label, style = T.bold, color = color, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (keys) KeyHint(hint)
                 }
             action(Ic.Plus, "New chat", Shortcut.NewChat.hint, C.accentText, onNewChat)
@@ -80,7 +77,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
                 }
                 item("rule") { Rule() }
                 convs.filter { it.id !in going }.groupBy { historyGroup(it.updatedAt, it.pinned) }.forEach { (group, rows) ->
-                    item("g$group") { Stencil(group, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) }
+                    item("g$group") { Section(group, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) }
                     items(rows, key = { it.id }) { c ->
                         SidebarRow(c, c.id == openId, { onOpen(c.id) }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) })
                     }
@@ -96,7 +93,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
 private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (on) C.surface2 else C.bg), verticalAlignment = Alignment.CenterVertically) {
-        Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = if (on) Int.MAX_VALUE else upTo(1), overflow = TextOverflow.Ellipsis, // The open chat has its whole title here.
             modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
         Box {
             IconBtn(Ic.More, "More for chat: ${c.title}", C.text3) { menu = true }

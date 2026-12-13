@@ -34,7 +34,7 @@ class ScreenToolTest {
         assertTrue(t.contains("See and use another app on this phone, one action at a time")); assertTrue(t.contains("\"enum\""))
     }
 
-    @Test fun helpersNeverGetIt() = assertFalse(SubAgent.readOnly(all).any { it.name == ScreenTool.NAME })
+    @Test fun helpersNeverGetIt() = assertFalse(PartTools.of(all, { it.defaultPerm }, { true }).any { it.name == ScreenTool.NAME })
 
     @Test fun aLongTaskFitsTheWindow() {
         for (ctx in listOf(8_192, 16_384, 32_768, 131_072, 1_000_000)) {

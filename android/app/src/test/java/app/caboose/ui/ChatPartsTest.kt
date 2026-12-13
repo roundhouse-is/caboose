@@ -1,6 +1,8 @@
 package app.caboose.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,9 +32,9 @@ class ChatPartsTest {
     }
 
     @Test fun receiptReadsAsOneLine() {
-        assertEquals("Event opened in your calendar app to save, once", receiptText("calendar.add", "once"))
+        assertEquals("Event opened in your calendar app to save", receiptText("calendar.add", "once"))
         assertEquals("Alarm handed to the clock app, always allowed", receiptText("alarm.set", "always"))
-        assertEquals("Read page: done, once", receiptText("acme/read_page", "once"))
+        assertEquals("Read page: done", receiptText("acme/read_page", "once"))
     }
 
     @Test fun aReceiptForAnActionThatNeedsATapSaysSo() =
@@ -64,5 +66,20 @@ class ChatPartsTest {
         assertEquals("Leaves at seven", lastWords("Leaves at seven", 20))
         assertEquals("… at seven", lastWords("The sleeper leaves at seven", 11))
         assertEquals("… seven", lastWords("leaves at seven", 5))
+    }
+
+    @Test fun `a card does not say the name of its tool twice`() {
+        assertTrue(saysTool("Start a 20 minute timer", "Start a timer"))
+        assertFalse(saysTool("Dentist, Thursday 15:00", "Add an event"))
+    }
+
+    @Test fun `an answer offers what Android kept from it`() {
+        fun step(result: String, decision: String = "") = app.caboose.agent.ToolStep("1", "calendar.read", status = "failed", result = result, decision = decision)
+        val calendar = step(app.caboose.calendar.CalendarAccess.MISSING)
+        assertEquals(Kept.Calendar, keptFrom(listOf(calendar)))
+        assertEquals(Kept.Location, keptFrom(listOf(step(app.caboose.place.LocationAccess.MISSING))))
+        assertNull(keptFrom(listOf(step("It did not work."))))
+        // To answer again would do the approved step twice.
+        assertNull(keptFrom(listOf(calendar, step("Sent", "once"))))
     }
 }

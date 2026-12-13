@@ -120,7 +120,7 @@ fun rememberFollowScroll(f: Follow, list: LazyListState): NestedScrollConnection
 fun JumpDown(f: Follow, list: LazyListState, modifier: Modifier = Modifier) {
     if (f.on || !list.canScrollForward) return
     val scope = rememberCoroutineScope()
-    Box(modifier.clip(CircleShape).background(C.bg).border(2.dp, C.line, CircleShape)) {
+    Box(modifier.clip(CircleShape).background(C.bg).border(2.dp, C.edge, CircleShape)) {
         IconBtn(Ic.Down, "To the newest message") { f.toEnd(); scope.launch { list.toEnd() } }
     }
 }

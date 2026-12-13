@@ -25,6 +25,39 @@ class WebSearchTest {
         assertEquals("nothing found is not a refusal", "No results.", WebSearch.text(WebSearch.orWikipedia({ emptyList() }, { error("not asked") })))
     }
 
+    @Test fun anEngineThatGivesNoAnswerIsARefusalAndIsLeftAloneForAWhile() = runBlocking {
+        var now = 0L; var asked = 0; val rest = WebSearch.Rest { now }
+        suspend fun search() = WebSearch.orWikipedia({ rest.ask { asked++; throw java.net.SocketTimeoutException() } }, { listOf(hit) }, rest::sure)
+        assertTrue(WebSearch.STILL_READS in WebSearch.text(search())); search(); search()
+        assertEquals("only the first one waits", 1, asked)
+        now = 6 * 60_000L; search(); assertEquals(2, asked)
+    }
+    @Test fun aWikipediaThatFindsNothingStillShowsThatTheConnectionWorks() {
+        for (w in listOf<suspend () -> List<Builtins.Hit>>({ emptyList() }, { throw app.caboose.net.RhException("Wikipedia is unavailable (429).") })) {
+            var asked = 0; val rest = WebSearch.Rest { 0 }
+            repeat(3) { assertThrows(SearchRefused::class.java) { runBlocking { WebSearch.orWikipedia({ rest.ask { asked++; throw java.net.SocketTimeoutException() } }, w, rest::sure) } } }
+            assertEquals(1, asked)
+        }
+    }
+    @Test fun aRefusalIsTakenForTheRestOfTheAnswer() = runBlocking {
+        var now = 0L; var asked = 0; val rest = WebSearch.Rest { now }
+        suspend fun search() = WebSearch.orWikipedia({ rest.ask { asked++; throw SearchRefused() } }, { listOf(hit) }, rest::sure)
+        repeat(4) { assertTrue(search().all { it.wikipediaOnly }) }
+        assertEquals(1, asked); assertTrue(rest.away)
+        now = 5 * 60_000L + 1; assertFalse(rest.away); search(); assertEquals(2, asked)
+    }
+    @Test fun twoLanguagesOfWikipediaShareTheList() {
+        val l = { n: String, k: Int -> List(k) { Builtins.Hit("$n$it", "", "") } }
+        assertEquals(listOf("a0", "b0", "a1", "b1", "a2", "b2"), WebSearch.mixed(listOf(l("a", 6), l("b", 6))).map { it.title })
+        assertEquals(listOf("b0", "b1"), WebSearch.mixed(listOf(emptyList(), l("b", 2))).map { it.title })
+        assertTrue(WebSearch.parseWikipedia("""{"query":{"search":[{"title":"Wien","snippet":"x"}]}}""", "de").single().url.startsWith("https://de.wikipedia.org/wiki/Wien"))
+    }
+    @Test fun withoutAConnectionTheFaultIsTheConnection() {
+        val rest = WebSearch.Rest { 0 }
+        repeat(2) { assertEquals(WebSearch.OFFLINE, assertThrows(app.caboose.net.RhException::class.java) { runBlocking { WebSearch.orWikipedia({ rest.ask { throw java.net.UnknownHostException() } }, { throw java.net.UnknownHostException() }, rest::sure) } }.message) }
+        assertFalse(rest.away)
+        assertEquals("asked again at once", listOf(hit), runBlocking { rest.ask { listOf(hit) } })
+    }
     @Test fun whenBothFailTheRefusalIsTheReason() {
         assertThrows(SearchRefused::class.java) { runBlocking { WebSearch.orWikipedia({ throw SearchRefused() }, { error("down") }) } }
         assertThrows(SearchRefused::class.java) { runBlocking { WebSearch.orWikipedia({ throw SearchRefused() }, { emptyList() }) } }

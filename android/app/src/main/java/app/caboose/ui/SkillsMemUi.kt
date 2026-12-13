@@ -19,7 +19,7 @@ fun MemRow(m: SkillsVm.MemItem, onOpen: () -> Unit) {
         Lamp(if (m.shadowed) C.text3 else C.green, 10.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(m.row.name, style = T.monoB, color = C.text)
-            Text(if (m.shadowed) "A skill with this name is on this phone." else m.row.description, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (m.shadowed) "A skill with this name is on this phone." else m.row.description, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Tag("MEM"); if (m.shadowed) Tag("SHADOWED") }
         }
     }

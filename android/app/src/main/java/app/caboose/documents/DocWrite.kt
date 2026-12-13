@@ -12,6 +12,8 @@ import app.caboose.data.Message
 import app.caboose.net.ChatEvent
 import app.caboose.net.Json
 import app.caboose.net.ToolCall
+import app.caboose.page.PagePicture
+import app.caboose.page.PageSource
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -40,7 +42,7 @@ object DocWrite {
         put("properties", buildJsonObject {
             put("name", prop("Title, in the language of the user. The name of an existing document changes that one"))
             put("about", prop("One line on what it holds"))
-            put("kind", buildJsonObject { put("type", "string"); put("description", "markdown if left out. text is for code"); put("enum", JsonArray(listOf(DocKind.MARKDOWN, DocKind.CSV, DocKind.TEXT).map(::JsonPrimitive))) })
+            put("kind", buildJsonObject { put("type", "string"); put("description", "markdown if left out. text is for code. html is a page with a look of its own, such as an invitation: style inside, any width, no script, nothing from the web. Colours of the app: var(--bg), var(--surface), var(--text), var(--accent)"); put("enum", JsonArray(listOf(DocKind.MARKDOWN, DocKind.CSV, DocKind.TEXT, DocKind.WEB).map(::JsonPrimitive))) })
             put("text", prop("The whole text. Leave out to change a part. Items to tick: - [ ] item. A chart: a code block named chart with {\"kind\":\"bar\",\"x\":[names],\"series\":[{\"name\":\"\",\"y\":[numbers]}]}"))
             put("change", buildJsonObject {
                 put("type", "array")
@@ -151,7 +153,7 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
     /** Stores a new document that an answer did not bring to its end, if there is enough of it. */
     suspend fun keep(name: String, about: String, kind: String, text: String, closed: Boolean) {
         if (name.isBlank() || text.length < KEEP_CHARS || made >= DocWrite.MAX_NEW || find(dao.of(chat), name) != null) return
-        create(DocCall(name, about, kind, text, emptyList(), closed), DocPictures.settle(if (closed) text else DocEdit.cutBack(text), if ("picture:" in text) pictures() else emptyList()), closed)
+        create(DocCall(name, about, kind, text, emptyList(), closed), DocPictures.settle(if (closed) text else DocEdit.cutBack(text, kind), if ("picture:" in text) pictures() else emptyList()), closed)
     }
 
     // ----- a call -----
@@ -164,7 +166,8 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
         val shown = if ("picture:" in raw) pictures() else emptyList()
         if (c.text != null) {
             if (c.name.isBlank()) return fault("name is needed.", c, null, key)
-            val text = DocPictures.settle(if (c.closed) c.text else DocEdit.cutBack(c.text), shown)
+            val text = DocPictures.settle(if (c.closed) c.text else DocEdit.cutBack(c.text, c.kind!!), shown)
+            page(c.kind!!, text, shown, c.closed)?.let { return fault(it, c, null, key) }
             val doc = old ?: docs.lastOrNull { it.id in again && it.id !in touched }
             if (doc == null && made >= DocWrite.MAX_NEW) return fault("an answer can make ${DocWrite.MAX_NEW} documents.", c, null, key)
             val v = if (doc == null) create(c, text, c.closed) else next(doc.copy(name = c.name, about = c.about.ifBlank { doc.about }, kind = c.kind!!), text, c.closed)
@@ -174,15 +177,21 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
             ?: return fault("no document \"${c.name}\" in this chat." + if (docs.isEmpty()) " Give its whole text to make it." else " There are: " + docs.joinToString(", ") { "\"${it.name}\"" } + ".", c, null, key)
         val was = dao.newest(doc.id) ?: return fault("\"${doc.name}\" has no text. Give the whole text.", c, doc, key)
         // The last change of a call that was cut off may have half of its words.
-        val whole = if (c.closed) c.changes else c.changes.dropLast(1) + c.changes.last().let { l -> if (l is Change.End) listOf(l.copy(put = DocEdit.cutBack(l.put))) else emptyList() }
+        val whole = if (c.closed) c.changes else c.changes.dropLast(1) + c.changes.last().let { l -> if (l is Change.End) listOf(l.copy(put = DocEdit.cutBack(l.put, doc.kind))) else emptyList() }
         if (whole.isEmpty()) return fault("the call was cut off before its end. Send a smaller change.", c, doc, key)
         return when (val o = DocEdit.apply(was.text, doc.kind, whole)) {
             is DocEdit.Out.Fault -> fault(o.line + " Nothing was changed.", c, doc, key)
             is DocEdit.Out.Done ->
                 if (o.text == was.text) Out("\"${doc.name}\" already says this. Nothing was changed.", live = live(key, doc, was))
-                else done(key, next(if (c.about.isBlank()) doc else doc.copy(about = c.about), DocPictures.settle(o.text, shown), c.closed), "Changed", c.closed)
+                else {
+                    val text = DocPictures.settle(o.text, shown)
+                    page(doc.kind, text, shown + DocPictures.used(was.text), c.closed)?.let { return fault("$it Nothing was changed.", c, doc, key) }
+                    done(key, next(if (c.about.isBlank()) doc else doc.copy(about = c.about), text, c.closed), "Changed", c.closed)
+                }
         }
     }
+    /** Why a web page cannot be shown, null for one that can and for every other kind. */
+    private fun page(kind: String, text: String, pictures: List<String>, closed: Boolean) = if (kind != DocKind.WEB || !closed) null else PageSource(text, "", pictures.associateWith { PagePicture("", ByteArray(0)) }).refusal()
 
     private fun live(key: String, d: Document, v: DocVersion) = DocLive(key, d.name, d.about, d.kind, v.text, d.id, v.number, if (v.whole) DocLive.State.Done else DocLive.State.Cut)
 
@@ -191,7 +200,8 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
         val say = if (t.number == 1) "what it holds" else "what changed"
         val end = if (closed) "The user sees it as a card. Say in one or two sentences $say, do not repeat the text."
             else "The call was too long and was cut off. The text now ends with: \"${t.text.trimEnd().takeLast(160)}\". Write the rest from there with change and only put, in shorter calls."
-        return Out("$did \"${d.name}\", version ${t.number}, ${t.text.length} characters. $end", live = live(key, d, t))
+        val not = if (d.kind == DocKind.WEB && closed) DocWeb.missing(t.text, PageSource(t.text, "").leftOut) else ""
+        return Out("$did \"${d.name}\", version ${t.number}, ${t.text.length} characters.$not $end", live = live(key, d, t))
     }
 
     /** The model gets one more try. After that the text it wrote stands in the chat, so that nothing is lost. */
@@ -258,6 +268,11 @@ object Versions {
     suspend fun tick(dao: DocumentDao, doc: Long, nth: Int) {
         val v = dao.newest(doc) ?: return
         Ticks.flip(v.text, nth)?.let { dao.update(v.copy(text = it)) }
+    }
+    /** A picture from the web that was loaded takes the place of its address, in the text that is read. */
+    suspend fun loaded(dao: DocumentDao, doc: Long, address: String, name: String) {
+        val v = dao.newest(doc) ?: return
+        dao.update(v.copy(text = WebPicture.put(v.text, address, name)))
     }
 }
 

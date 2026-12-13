@@ -146,7 +146,7 @@ class BackupCodecTest {
         val n = notRestored(servers = 2, mediaIncluded = false, hasImages = true).joinToString("\n")
         assertTrue(n.contains("Android permissions")); assertTrue(n.contains("Keys for model servers"))
         assertTrue(n.contains("The sign-in to")); assertTrue(n.contains("Pictures and files"))
-        assertTrue(n.contains("2 servers"))
+        assertTrue(n.contains("2 services"))
         assertFalse(notRestored(0, true, true).joinToString().contains("sign-in"))
     }
 

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import app.caboose.LiveService
-import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.work.Notif
 import kotlinx.coroutines.CoroutineScope
@@ -41,11 +40,10 @@ object LiveBus {
     fun build(ctx: Context, mic: Mic): android.app.Notification {
         val muted = mic == Mic.Muted
         fun act(action: String, code: Int) = PendingIntent.getService(ctx, code, Intent(ctx, LiveService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(ctx, Notif.CH_LIVE).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle("On air").setContentText(mic.line)
             .setUsesChronometer(true).setShowWhen(true).setWhen(startedAt).setOngoing(true).setOnlyAlertOnce(true)
-            .setContentIntent(open)
+            .setContentIntent(Links.app(ctx, NOTIF_ID))
             .addAction(0, if (muted) "Unmute" else "Mute", act(ACTION_MUTE, 1)).addAction(0, "End", act(ACTION_END, 2)).build()
     }
 

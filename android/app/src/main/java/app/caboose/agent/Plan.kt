@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import kotlinx.serialization.json.*
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -95,12 +96,12 @@ private fun toolTokens(t: ToolDef, tier: Tier) = estTokens(ToolRegistry.render(l
 private val partners = mapOf("email_search" to listOf("email_read")) + app.caboose.browser.BrowserTools.names.associateWith { app.caboose.browser.BrowserTools.names.toList() }
 fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(LinkedHashSet()) { n -> listOf(n) + partners[n].orEmpty() }
 
-private val clock = Regex("\\b(today|tonight|tomorrow|yesterday|now|current|currently|time|date|day|week|weekend|morning|evening|remind|alarm|timer|schedule|deadline|later|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d+ ?(am|pm|min|sec|hour))\\b", RegexOption.IGNORE_CASE)
-
-/** The volatile suffix for one user message: the time when the message is time-related, up to three memories it mentions. */
+/** The volatile suffix for one user message: the time, and up to three memories it mentions. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
 fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = ""): String {
     val parts = mutableListOf<String>()
-    if (clock.containsMatchIn(userText)) parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id
+    parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
+        (if (now.zone.normalized() is ZoneOffset) "" else " (" + now.format(DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)) + ")") +
+        ". Next days: " + (1L..6L).joinToString(", ") { now.plusDays(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) } + "."
     val tw = words(userText)
     if (tw.isNotEmpty() || ranked) {
         // [ranked] memories came from a search that already matched them to this message.

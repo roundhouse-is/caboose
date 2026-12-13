@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,10 +153,12 @@ fun QuoteStrip(quote: String, onRemove: () -> Unit) = Row(Modifier.fillMaxWidth(
 @Composable
 internal fun SentWords(content: String) {
     val (quote, typed) = remember(content) { Quote.split(content) }
-    if (quote.isEmpty()) { Text(typed, style = T.body, color = C.onInv); return }
+    // A chat is gone through from one question to the next, as by its headings.
+    @Composable fun words() = Text(typed, style = T.body, color = C.onInv, modifier = Modifier.semantics { heading() })
+    if (quote.isEmpty()) { words(); return }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(flat(quote), style = T.small, color = C.onInv.copy(alpha = 0.75f), maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.quoteBar(C.onInv.copy(alpha = 0.4f)).semantics { contentDescription = "About this part: $quote" })
-        Text(typed, style = T.body, color = C.onInv)
+        Text(flat(quote), style = T.small, color = C.onInv, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.quoteBar(C.accent).semantics { contentDescription = "About this part: $quote" })
+        words()
     }
 }

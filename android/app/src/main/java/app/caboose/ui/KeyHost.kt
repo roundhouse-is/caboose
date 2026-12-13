@@ -44,7 +44,7 @@ fun KeyHost(win: Win, route: String, caps: Caps, chat: ChatVm, live: LiveVm, pan
         when {
             id.startsWith(PaletteLogic.CHAT_PREFIX) -> { chat.open(id.removePrefix(PaletteLogic.CHAT_PREFIX)); goChat() }
             id == PaletteLogic.SETTINGS || id == PaletteLogic.SKILLS -> nav.navigate(id) { launchSingleTop = true }
-            id == PaletteLogic.TEMPORARY -> { chat.newTemporaryChat(); chat.clearDraft(); goChat() }
+            id == PaletteLogic.TEMPORARY -> { chat.newTemporaryChat(); goChat() }
             id == Shortcut.Details.name -> { if (route != "chat") goDest(Dest.Chat); panel.toggle(win, messages.isNotEmpty()) }
             else -> run(Shortcut.valueOf(id))
         }

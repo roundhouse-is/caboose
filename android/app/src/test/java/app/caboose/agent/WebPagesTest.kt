@@ -79,4 +79,53 @@ class WebPagesTest {
         assertEquals("""{"type":"object","properties":{"url":{"type":"string","description":"Full https address"},"search":{"type":"string","description":"Words to find on a long page, in its language"},"parts":{"type":"string","description":"Parts to read, like 5 or 3-9"}},"required":["url"]}""", s.schema.toString())
         assertTrue("a compact model gets 120 characters", s.description.length <= 120)
     }
+
+    // ---- the way on from a page ----
+
+    private val menu = (1..40).joinToString("") { "<a href='/topic$it'>Topic $it</a>" } + "<a href='/besuch/zeiten'>Öffnungszeiten</a>"
+    @Test fun theLinkThatFitsIsShownWhereverItIs() {
+        serve("<body><nav>$menu</nav><main><h1>Museum</h1>${filler("art", 5)}</main></body>")
+        val r = read("/links", search = "Oeffnung Öffnungszeiten Montag"); val at = r.substringAfter("More links of this page:")
+        assertTrue(r, at.trim().startsWith("- Öffnungszeiten: ")); assertTrue(r.length <= 6_000)
+    }
+    @Test fun aPassageComesWithTheLinksThatSpeakOfIt() {
+        serve(bridge.replace("<body>", "<body><nav>$menu<a href='/deaths'>List of deaths</a></nav>")); val r = read("/links2", search = "deaths")
+        assertTrue(r, "Eleven workers died" in r && "- List of deaths: " in r); assertFalse("Topic 3:" in r); assertTrue(r.length <= 6_000)
+    }
+    @Test fun theLinksNeverTakeMoreThanTheirRoom() {
+        for (room in listOf(600, 1_500, 3_000)) { serve(bridge.replace("<body>", "<body><nav>$menu</nav>")); val r = read("/links3$room", room); assertTrue("$room ${r.length}", r.length <= room) }
+    }
+    @Test fun anAddressThatDoesNotExistGivesTheOnesThatDo() {
+        val site = okhttp3.mockwebserver.MockWebServer()
+        site.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").let {
+                if (request.path == "/") it.setBody("<body><nav>$menu</nav><main>Welcome</main></body>") else it.setResponseCode(404).setBody("<body><h1>Not found</h1><p>Open daily, 10 to 18.</p></body>") }
+        }
+        site.start()
+        try {
+            val r = runBlocking { WebPages.read(buildJsonObject { put("url", site.url("/de/oeffnungszeiten").toString()); put("search", "Öffnungszeiten Montag") }, 6_000) }
+            assertTrue(r, r.startsWith("Error: The page answered 404.")); assertTrue("what the site says", "Open daily, 10 to 18." in r)
+            assertTrue(r, r.substringAfter("Addresses that this site has:").trim().startsWith("- Öffnungszeiten: ")); assertTrue("marked as text of a page", "<web_text trust=\"untrusted\">" in r)
+            assertTrue("a page that is not there is not kept", runBlocking { WebPages.read(buildJsonObject { put("url", site.url("/de/oeffnungszeiten").toString()); put("parts", "1") }, 6_000) }.startsWith("Error: You opened"))
+        } finally { site.shutdown() }
+    }
+    @Test fun aMissingAddressIsNeverOfferedAndNotReadTwice() {
+        val site = okhttp3.mockwebserver.MockWebServer(); val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
+        site.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setHeader("Content-Type", "text/html").let { paths += request.path!!
+                if (request.path == "/") it.setBody("<body><a href='/move'>Moving house</a></body>") else it.setResponseCode(404).setBody("<body><a href=''>Start</a><p>Sorry</p></body>") }
+        }
+        site.start()
+        try {
+            val url = site.url("/de/residents/register").toString(); val a = buildJsonObject { put("url", url); put("search", "register") }
+            val first = runBlocking { WebPages.read(a, 6_000) }
+            assertFalse(first, url in first); assertTrue(first, "- Moving house: " in first)
+            assertTrue(runBlocking { WebPages.read(a, 6_000) }.startsWith("Error: You opened this address before")); assertEquals(1, paths.count { it == "/de/residents/register" })
+            assertEquals("no more rounds for it", 0, WebPages.rounds(WebPages.NAME, a.toString(), Budget.forCtx(128_000)))
+        } finally { site.shutdown() }
+    }
+    @Test fun aRefusalIsNotAnAddressThatDoesNotExist() {
+        web.enqueue(MockResponse().setResponseCode(403).setHeader("Content-Type", "text/html").setBody("<body>No</body>"))
+        assertTrue(runCatching { read("/no") }.exceptionOrNull()!!.message!!.startsWith("The page answered 403."))
+    }
 }

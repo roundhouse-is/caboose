@@ -10,6 +10,8 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
@@ -69,7 +71,20 @@ class Decide(private val address: String, private val key: String, private val m
     /** Asked within the last 24 hours, and the server did not have the API after all. */
     fun failed() = LearnedRule.read(memory.read(known), now()) == Tri.No
 
+    /**
+     * One request at a time for each model: a server may give a second one to another model, whose chances do not fit the limits of the
+     * features. The wait is part of [limitMs].
+     */
     private suspend fun request(questions: JsonObject, state: JsonObject, limitMs: Long, intent: String): Scored {
+        val from = System.nanoTime()
+        return withTimeoutOrNull(limitMs) {
+            turns.getOrPut(known) { Mutex() }.withLock {
+                send(questions, state, (limitMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from)).coerceAtLeast(1), intent)
+            }
+        } ?: Scored.Silent
+    }
+
+    private suspend fun send(questions: JsonObject, state: JsonObject, limitMs: Long, intent: String): Scored {
         val body = buildJsonObject { put("model", model); put("state", state); put("questions", questions) }
         val rq = Request.Builder().url(address.trimEnd('/') + path)
             .apply { if (Catalog.roundhouse(address)) header("x-roundhouse-intent", intent); if (key.isNotEmpty()) header("Authorization", "Bearer $key") }
@@ -130,6 +145,7 @@ class Decide(private val address: String, private val key: String, private val m
 
         /** Set when the settings are first read, so it outlives the process. */
         @Volatile var memory: Memory = InMemory()
+        private val turns = ConcurrentHashMap<String, Mutex>()
 
         fun noul(question: String): JsonObject = buildJsonObject { put("type", "noul"); put("instructions", question) }
 

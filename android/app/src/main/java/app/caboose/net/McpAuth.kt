@@ -43,7 +43,7 @@ interface McpBearer {
 }
 
 /** Code 401 is how the tool registry and the Tools screen tell "sign in" from a plain failure. */
-fun NeedsSignInException() = RhException("Sign in again to use this server.", 401)
+fun NeedsSignInException() = RhException("Sign in again to use this service.", 401)
 
 /**
  * OAuth sign-in for MCP servers: discovery, registration, PKCE authorization code flow, refresh with rotation.
@@ -134,8 +134,8 @@ class McpAuth(
             set(k, prev?.takeIf { it.state == McpState.NeedsSignIn } ?: ServerStatus(McpState.Failed, e.unreached()))
             return BeginResult.Failed(e.unreached())
         } catch (e: IllegalArgumentException) {
-            set(k, ServerStatus(McpState.Failed, "Not a valid server address"))
-            return BeginResult.Failed("Not a valid server address")
+            set(k, ServerStatus(McpState.Failed, "Not a valid address"))
+            return BeginResult.Failed("Not a valid address")
         }
     }
 
@@ -153,7 +153,7 @@ class McpAuth(
             return CompleteResult.Rejected("This sign-in reply does not match a request from Caboose.")
         val k = key(p.record.serverUrl)
         q["iss"]?.let { if (OAuthUrls.trimSlash(it) != OAuthUrls.trimSlash(p.record.issuer)) return fail(k, "The sign-in reply came from a different service.") }
-        q["error"]?.let { return fail(k, if (it == "access_denied") "Sign-in was cancelled." else "The server refused the sign-in.") }
+        q["error"]?.let { return fail(k, if (it == "access_denied") "Sign-in was cancelled." else "The service refused the sign-in.") }
         val code = q["code"]?.takeIf { it.isNotEmpty() } ?: return fail(k, "The sign-in reply had no code.")
         return try {
             val t = engine.exchange(p.record, code, p.verifier)
@@ -183,7 +183,7 @@ class McpAuth(
         val k = key(serverUrl)
         return object : McpBearer {
             override suspend fun token(rejected: String?) = accessToken(k, rejected)
-            override fun refused() { lose(k, "The server did not accept the new sign-in.") }
+            override fun refused() { lose(k, "The service did not accept the new sign-in.") }
         }
     }
 

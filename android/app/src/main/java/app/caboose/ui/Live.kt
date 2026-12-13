@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.LiveService
+import app.caboose.agent.PartWords
 import app.caboose.agent.ToolNames
 import app.caboose.agent.Action
 import app.caboose.agent.Catalog
@@ -68,26 +69,26 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
     Box(Modifier.size(280.dp).alpha(enter.value).scale(0.8f + 0.2f * enter.value), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().rotate((if (muted) 0f else spin) + (1f - enter.value) * -120f).drawBehind {
             val r = size.minDimension / 2
-            drawCircle(Color(0xFF36362F), r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+            drawCircle(DarkC.line, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             for (i in 0 until 24) {
                 val a = Math.toRadians(i * 15.0)
-                drawLine(Color(0xFF36362F), Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
+                drawLine(DarkC.line, Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
             }
         })
         Box(Modifier.size(if (still) 186.dp else 172.dp + (28.dp * smooth)).border(3.dp, accent.copy(alpha = if (muted) 0.3f else 0.9f), CircleShape))
-        Box(Modifier.size(176.dp).border(2.dp, Color(0xFFF6F3EA), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(176.dp).border(2.dp, DarkC.text, CircleShape), contentAlignment = Alignment.Center) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val idle by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "idle").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "i")
                 for (i in 0 until 7) {
                     val base = if (still) 20f else if (phase == LivePhase.Thinking) 8f + 18f * ((idle + i * 0.15f) % 1f) else 8f + 52f * smooth * (0.55f + 0.45f * sin(i * 1.7f + idle * 3f).let { (it + 1) / 2 })
-                    Box(Modifier.width(6.dp).height(base.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(if (i % 2 == 0) Color(0xFFF6F3EA) else accent))
+                    Box(Modifier.width(6.dp).height(base.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(if (i % 2 == 0) DarkC.text else accent))
                 }
             }
         }
     }
     if (still) {
         // With motion off the ring stays put, so the level reads from a bar instead.
-        Box(Modifier.padding(top = 12.dp).width(200.dp).height(8.dp).clip(CircleShape).background(Color(0xFF36362F)).semantics { contentDescription = "Level" }) {
+        Box(Modifier.padding(top = 12.dp).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(smooth.coerceIn(0f, 1f)).background(accent))
         }
     }
@@ -95,6 +96,9 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
 
 /** The line that says which chat the words go to. */
 internal fun liveWhere(open: Boolean, temporary: Boolean = false, title: String = ""): String = when { !open -> "New chat"; temporary -> "In your temporary chat"; title.isBlank() -> "In this chat"; else -> "In the chat: $title" }
+
+/** A screen reader says these by itself. The words of the talk are not among them: the app speaks those. */
+private val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 
 private const val BACKGROUND_NOTE = "Runs with the screen off. A notification stays up while you are on air."
 
@@ -151,7 +155,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
         if (needs.isNotEmpty()) return
         ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)); vm.start()
     }
-    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) begin() else denied = true }
+    var asked by remember { mutableStateOf(false) }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        // Android says no at once when it does not ask any more. Then only its settings help.
+        if (ok) { denied = false; begin() } else { if (asked && !(view.context as android.app.Activity).shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) openAppSettings(ctx); denied = true }
+        asked = false
+    }
+    // Back from the settings with the permission.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { if (denied && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { denied = false; begin() }; onPauseOrDispose { } }
     // Live cannot wait in a queue, so it starts by itself once its servers answer.
     LaunchedEffect(links) { if (needs.isNotEmpty() && links.values.none { it.link == Link.Checking } && ServerLogic.liveNeeds(vm.prefs.value, links).isEmpty()) begin() }
     LaunchedEffect(Unit) {
@@ -166,7 +177,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
     }
     androidx.activity.compose.BackHandler { finish() }
 
-    val short = rememberWin().short
+    val short = rememberWin().short; val big = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
     val failed = phase == LivePhase.Error
     val label = when { failed -> "MIC OFF"; muted -> "MUTED"; phase == LivePhase.Idle -> "READY"; else -> "ON AIR" }
     val phaseWord = if (muted) "" else when (phase) { LivePhase.Listening -> "LISTENING"; LivePhase.Thinking -> "THINKING"; LivePhase.Speaking -> "SPEAKING"; else -> "" }
@@ -174,14 +185,15 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
     Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding().displayCutoutPadding().padding(horizontal = 20.dp, vertical = if (short) 0.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Lamp(if (muted) DarkC.amber else Color(0xFFE23A22), pulse = !muted && !failed)
-                Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else Color(0xFFF6F3EA))
+                Lamp(if (muted) DarkC.amber else DarkC.accent, pulse = !muted && !failed)
+                Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else DarkC.text)
             }
-            Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
-                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!bigText()) Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
+                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = DarkC.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(where, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        // Large text leaves no room for the model beside the clock.
+        Text(if (bigText()) "$where · $route" else where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         if (look) lookUi.IndicatorPill()
         if (look) lookUi.Preview()
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -192,59 +204,65 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
         // Scrolls so a large font size never pushes the controls off screen.
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
-            if (!short) { Turntable(level, phase, muted, still); Spacer(Modifier.height(20.dp)) }
-            if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = Color(0xFF8B8B7F), modifier = Modifier.padding(bottom = 8.dp))
+            // In large text it would push the way out of a missing microphone below the screen.
+            if (!short && !(denied && bigText())) { Turntable(level, phase, muted, still); Spacer(Modifier.height(20.dp)) }
+            if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
             when {
-                denied -> { Text("MICROPHONE OFF", style = T.display(36), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center); Text("Allow microphone access in Android settings to talk with Caboose.", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
-                needs.isNotEmpty() -> Text(needs, style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
-                err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
+                denied -> { Text("MICROPHONE OFF", style = T.display(Adaptive.headingSp(36, big)), color = DarkC.text, textAlign = TextAlign.Center); Text("Caboose needs it to hear you.", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 16.dp))
+                    CompositionLocalProvider(LocalC provides DarkC) { OutlineButton("Allow") { asked = true; perm.launch(Manifest.permission.RECORD_AUDIO) } } }
+                needs.isNotEmpty() -> Text(needs, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told)
+                err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
                 said.isNotBlank() -> {
                     val words = liveCaption(said, saying, voice = err.isBlank())
-                    Text(words.uppercase(), style = T.display(if (words.length > 110) 21 else 26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
+                    Text(words.uppercase(), style = T.display(Adaptive.headingSp(if (words.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center)
                 }
-                heard.isNotBlank() -> Text("“$heard”", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
-                else -> Text("Say something", style = T.display(40), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
+                heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
+                else -> Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
             }
             // Beside the words, which are then the only answer there is.
-            if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = Color(0xFFFF5A42), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-            if (wait.isNotBlank()) Text(wait, style = T.small, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
+            if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
             if (failed) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
-            if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+            if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
             if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
                 // The last three calls, oldest first, so the newest sits nearest the caption.
                 Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
                     steps.takeLast(3).forEach { st ->
+                        if (st.parts.isNotEmpty()) {
+                            TrackStop(if (st.status == "running") DarkC.amber else DarkC.green, pulse = st.status == "running") { Text(PartWords.quiet(listOf(st)) ?: PartWords.folded(st), style = T.small, color = Color(0xFFB9B7A9)) }
+                            return@forEach
+                        }
                         val col = when (st.status) { "done" -> DarkC.green; "failed" -> DarkC.accent; "denied" -> DarkC.text3; else -> DarkC.amber }
-                        TrackStop(col, pulse = st.status == "running") { Column { Text(ToolNames.full(st.name) + " · " + when (st.status) { "waiting" -> "needs approval"; "denied" -> "skipped"; else -> st.status }, style = T.small, color = Color(0xFFB9B7A9), maxLines = 1)
-                            if (st.status == "running" && st.result.isNotBlank()) Text(st.result, style = T.small, color = Color(0xFFF6F3EA)) } }
+                        TrackStop(col, pulse = st.status == "running") { Column { Text(ToolNames.full(st.name) + " · " + when (st.status) { "waiting" -> "needs approval"; "denied" -> "skipped"; else -> st.status }, style = T.small, color = DarkC.text2, maxLines = 1)
+                            if (st.status == "running" && st.result.isNotBlank()) Text(st.result, style = T.small, color = DarkC.text) } }
                     }
                 }
             }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
-            if (short) Text(BACKGROUND_NOTE, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if (short && !denied) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }
         if (look) lookUi.Sheet()
         gate?.let { g ->
-            ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = Color(0xFFF6F3EA)) {
-                Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = DarkC.text) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
                     CompositionLocalProvider(LocalC provides DarkC) { GateCard(g, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
                 }
             }
         }
         if (look) lookUi.Bar()
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) Color(0xFFF6F3EA) else Color.Transparent).border(2.dp, Color(0xFFF6F3EA), CircleShape).focusRing(CircleShape)
+            Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) DarkC.text else Color.Transparent).border(2.dp, DarkC.text, CircleShape).focusRing(CircleShape)
                 .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {
-                Image(rememberVectorPainter(if (muted) Ic.MicOff else Ic.Mic), null, colorFilter = ColorFilter.tint(if (muted) Coal950 else Color(0xFFF6F3EA)), modifier = Modifier.size(26.dp))
+                Image(rememberVectorPainter(if (muted) Ic.MicOff else Ic.Mic), null, colorFilter = ColorFilter.tint(if (muted) Coal950 else DarkC.text), modifier = Modifier.size(26.dp))
             }
-            Box(Modifier.size(80.dp).clip(CircleShape).background(Color(0xFFE23A22)).focusRing(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "End live session" }, contentAlignment = Alignment.Center) {
-                Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(Color(0xFFFFFBF2)), modifier = Modifier.size(32.dp))
+            Box(Modifier.size(80.dp).clip(CircleShape).background(DarkC.accent).focusRing(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "End live session" }, contentAlignment = Alignment.Center) {
+                Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(DarkC.onAccent), modifier = Modifier.size(32.dp))
             }
             if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
-        if (!short) Text(BACKGROUND_NOTE, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center)
+        if (!short && !denied) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center)
     }
 }

@@ -25,9 +25,9 @@ class StreamEndTest {
     @Test fun anErrorInsideTheStreamIsToldWithTheGatewaysWords() {
         val (got, e) = ask(sse(hel + "data: {\"error\":{\"message\":\"The engine ran out of memory.\",\"code\":500}}\n\ndata: [DONE]\n\n"))
         assertEquals(listOf<ChatEvent>(ChatEvent.Delta("Hel")), got)
-        assertEquals("The engine ran out of memory.", e?.message); assertEquals(500, (e as RhException).code)
+        assertEquals("The engine ran out of memory.", (e as RhException).said); assertTrue(e.message, e.message!!.endsWith(" It said: The engine ran out of memory.")); assertEquals(500, e.code)
     }
-    @Test fun anErrorThatIsOnlyATextIsToldToo() = assertEquals("overloaded", ask(sse("data: {\"error\":\"overloaded\"}\n\n")).second?.message)
+    @Test fun anErrorThatIsOnlyATextIsToldToo() = sse("data: {\"error\":\"overloaded\"}\n\n").let { assertEquals("overloaded", (ask(it, it).second as RhException).said) }
 
     @Test fun aStreamWithNoEndIsCutOff() {
         val (got, e) = ask(sse(hel))

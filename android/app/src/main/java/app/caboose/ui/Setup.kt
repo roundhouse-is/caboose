@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
+import app.caboose.agent.ListState
 import app.caboose.net.Checked
 import app.caboose.net.HomeServer
 import app.caboose.net.ModelSignIn
@@ -79,7 +80,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
             val all = RestoreStage.values()
             Track {
                 all.forEach { st ->
-                    val c = when { st.ordinal < stage!!.ordinal -> C.green; st == stage -> C.amber; else -> C.line }
+                    val c = when { st.ordinal < stage!!.ordinal -> C.green; st == stage -> C.amber; else -> C.edge }
                     TrackStop(c) { Text(st.label, style = T.bold, color = if (st.ordinal <= stage!!.ordinal) C.text else C.text3) }
                 }
             }
@@ -141,8 +142,9 @@ private fun ColumnScope.SetupPage(title: String, onBack: (() -> Unit)?, foot: @C
 fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var step by rememberSaveable { mutableStateOf("welcome") }
     val s by app.settings.collectAsStateWithLifecycle()
+    // A server that was connected before the app was closed is not asked for again.
+    var step by rememberSaveable { mutableStateOf(if (s.main.ready) "ready" else "welcome") }
     val focus = LocalFocusManager.current
     val signIn by ModelSignIn.status.collectAsStateWithLifecycle()
 
@@ -171,14 +173,14 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 }
                 PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "choose" }
             }
-            step == "choose" -> SetupPage("How do you want to power Caboose?", ::back) {
-                Text("The models that answer you run somewhere else. You can add more ways later.", style = T.body, color = C.text2)
+            step == "choose" -> SetupPage("Do you have an AI server?", ::back) {
+                Text("It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
                 // After a sign-out the server is still known and only needs its key.
-                s.main.takeIf { it.url.isNotBlank() }?.let { was -> ChoiceCard("Go on with ${was.name}", "Enter its key again.") { step = was.service?.let { if (it.plan == null) it.id else "plan-" + it.id } ?: "address" } }
-                ChoiceCard("Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
-                ChoiceCard("My own computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
-                ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
-                ChoiceCard("Use another AI plan", "Mammouth, Mistral, Gemini and others.") { step = PLANS }
+                s.main.takeIf { it.url.isNotBlank() }?.let { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else "Enter its key again.") { step = if (was.ready) "ready" else was.service?.let { if (it.plan == null) it.id else "plan-" + it.id } ?: "address" } }
+                ChoiceCard("No, or I am not sure", "Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
+                ChoiceCard("Yes, Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
+                ChoiceCard("Yes, on my computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
+                ChoiceCard("I have an AI plan already", "Mammouth, Mistral, Gemini and others.") { step = PLANS }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextAction("See an example", C.text2) { step = "example" }
                     TextAction("Type an address", C.text2) { step = "address" }
@@ -191,11 +193,12 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
             step == HOME -> {
                 val f = app.forms.of(HOME, null)
                 var others by remember { mutableStateOf(emptyList<String>()) }
-                fun find() { focus.clearFocus(); scope.launch { others = f.findHome() } }
+                fun keep() { app.saveServer(f, f.key.trim()); app.forms.close(HOME); step = "ready" }
+                fun find() { focus.clearFocus(); scope.launch { others = f.findHome(); if (others.isEmpty() && settled(f, s)) keep() } }
                 SetupPage("My own computer", ::back, foot = {
                     Spacer(Modifier.height(8.dp))
                     if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Looking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { find() }
-                    else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(HOME); step = "ready" }
+                    else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { keep() }
                 }) {
                     HomeComputer(f, others) { f.url = it; find() }
                     if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
@@ -210,6 +213,9 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     }
 }
 
+/** Nothing is left to ask or to say about the server, so the next page, which tells what works, can come at once. */
+private fun settled(f: ServerForm, s: Settings) = (f.found as? Checked.Listed)?.list?.state == ListState.Full && chatReady(f, s)
+
 /** An address and a key, for a Roundhouse or for anything else that was typed. */
 @Composable
 private fun ColumnScope.Connect(app: AppVm, roundhouse: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
@@ -219,11 +225,12 @@ private fun ColumnScope.Connect(app: AppVm, roundhouse: Boolean, onBack: () -> U
     val s by app.settings.collectAsStateWithLifecycle()
     val f = app.forms.of(SETUP, s.main)
     var nothing by remember { mutableStateOf(false) }
-    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, s.main.id) } }
+    fun keep() { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); onDone() }
+    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, s.main.id); if (settled(f, s)) keep() } }
     SetupPage(if (roundhouse) "Connect Roundhouse" else "Type an address", onBack, foot = {
         Spacer(Modifier.height(8.dp))
         if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
-        else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); onDone() }
+        else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { keep() }
     }) {
         Text(if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else "For any server that speaks the OpenAI format. Its maker calls this the base URL.", style = T.body, color = C.text2)
         if (roundhouse) {

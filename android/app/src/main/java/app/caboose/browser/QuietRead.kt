@@ -83,7 +83,7 @@ object QuietRead {
         val url = if (raw.startsWith(MailSecrets.PREFIX)) null else Ssrf.check(raw).toString()
         if (url != null && l.mayRead) {
             val job = currentCoroutineContext()[Job]
-            val page = if (l.busy(job) || again(l.chat, job, url) || l.knows(url)) null else look(url)
+            val page = if (l.busy(job) || again(l.chat, job, url) || l.knows(url)) null else try { look(url) } catch (e: PageAnswered) { if (e.page == null) throw e; return WebPages.missing(e, url, "", l.room) }
             if (page != null) {
                 keep(l.chat, Later(job, url, page.url))
                 return told(READ + THEN, page, l.room)

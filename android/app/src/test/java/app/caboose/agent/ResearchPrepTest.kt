@@ -41,6 +41,8 @@ class ResearchPrepTest {
         val d = ResearchPrep.parseDraft("no json", "heat pumps")
         assertEquals(listOf("heat pumps"), d.subs); assertTrue(d.sources.isEmpty()); assertEquals(ResearchPrep.DEFAULT_EXPECTED, d.expected)
     }
+    @Test fun thePlannerIsToldTheDate() =
+        assertEquals("night trains\n\nToday is 13 December 2026.", ResearchPrep.dated("night trains", java.time.LocalDate.of(2026, 12, 13)))
     @Test fun answersJoinTheQuestionWithoutReplacingIt() {
         assertEquals("heat pumps", ResearchPrep.refine("heat pumps", "  "))
         assertEquals("heat pumps\nDetails from the user: UK, small house", ResearchPrep.refine("heat pumps", "UK,\n small house"))

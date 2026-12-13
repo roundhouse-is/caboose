@@ -43,9 +43,9 @@ class TempChatTest {
     }
 
     @Test fun helpersOfATemporaryChatCannotSearchMemory() {
-        val workers = SubAgent.readOnly(TempChat.offer(Fixtures.builtins, true))
+        val workers = PartTools.of(TempChat.offer(Fixtures.builtins, true), { it.defaultPerm }, { true })
         assertTrue(workers.none { it.name == "memory_search" })
-        assertTrue(SubAgent.readOnly(Fixtures.builtins).any { it.name == "memory_search" })
+        assertTrue(PartTools.of(Fixtures.builtins, { it.defaultPerm }, { true }).any { it.name == "memory_search" })
     }
 
     @Test fun memIsOffLimitsEvenWhenTheSwitchIsOn() {

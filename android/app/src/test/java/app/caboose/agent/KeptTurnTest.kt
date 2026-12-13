@@ -59,7 +59,7 @@ class KeptTurnTest {
     private fun page(chars: Int) = "word ".repeat(chars / 5)
     private fun row(id: Long, vararg results: Int) = TurnLog(id, "c", "", KeptTurn(rounds = results.map { KeptRound("t$id ", listOf(call(page(it)))) }).encode())
     @Test fun onePageDoesNotFillASmallWindow() {
-        val share = KeptSize.share(b8)
+        val share = b8.part
         assertTrue("a third of the working size", share * 3 <= b8.compactAt)
         val long = row(1, 1_500, 1_500, 1_500, 1_500, 1_500)
         val c = KeptSize.cut(listOf(long), b8)
@@ -70,7 +70,7 @@ class KeptTurnTest {
     }
     @Test fun theOldestGoInOneStepAndNotOnEveryTurn() {
         var rows = emptyList<TurnLog>(); var cuts = 0
-        for (i in 1L..40L) { rows = rows + row(i, 1_000); val c = KeptSize.cut(rows, b8); if (!c.none) { cuts++; assertTrue("never the newest", i !in c.drop) }; rows = KeptSize.apply(rows, c); assertTrue(rows.sumOf { KeptTurn.size(it) } <= KeptSize.share(b8)) }
+        for (i in 1L..40L) { rows = rows + row(i, 1_000); val c = KeptSize.cut(rows, b8); if (!c.none) { cuts++; assertTrue("never the newest", i !in c.drop) }; rows = KeptSize.apply(rows, c); assertTrue(rows.sumOf { KeptTurn.size(it) } <= b8.part) }
         assertTrue("$cuts", cuts in 5..20)
     }
     @Test fun aLargeWindowKeepsThemAndAFullChatOnlyTheNewest() {
