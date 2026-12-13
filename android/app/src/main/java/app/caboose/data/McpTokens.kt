@@ -1,0 +1,86 @@
+package app.caboose.data
+
+import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Everything the app holds for one signed-in MCP server. toString never carries a secret. */
+@Serializable
+data class OAuthRecord(
+    val serverUrl: String,
+    val resource: String,
+    val issuer: String,
+    val authorizationEndpoint: String,
+    val tokenEndpoint: String,
+    val clientId: String,
+    val clientSecret: String = "",
+    val scope: String = "",
+    val accessToken: String = "",
+    val refreshToken: String = "",
+    /** Epoch millis; 0 when the server gave no lifetime, which means "use until it answers 401". */
+    val expiresAt: Long = 0,
+) {
+    val signedIn get() = accessToken.isNotEmpty() || refreshToken.isNotEmpty()
+    override fun toString() = "OAuthRecord(server=$serverUrl, client=$clientId, signedIn=$signedIn)"
+}
+
+/** A sign-in that was sent to the browser and has not come back yet. */
+@Serializable
+data class PendingAuth(val state: String, val verifier: String, val createdAt: Long, val record: OAuthRecord) {
+    override fun toString() = "PendingAuth(server=${record.serverUrl})"
+}
+
+interface TokenStore {
+    fun get(key: String): OAuthRecord?
+    fun put(key: String, rec: OAuthRecord)
+    fun remove(key: String)
+    fun keys(): Set<String>
+    fun putPending(p: PendingAuth)
+    /** Returns the pending sign-in for this state and forgets it, so a redirect works once. */
+    fun takePending(state: String): PendingAuth?
+}
+
+interface SecretBox { fun seal(plain: String): String; fun open(sealed: String): String }
+
+object VaultBox : SecretBox {
+    override fun seal(plain: String) = Vault.seal(plain)
+    override fun open(sealed: String) = Vault.open(sealed)
+}
+
+/**
+ * Sealed with the Keystore key behind [Vault], in its own preferences file so the backup rules can exclude it by name.
+ * An entry that cannot be opened (key lost, restored on another phone) reads as signed out.
+ */
+class SealedTokenStore(ctx: Context, private val box: SecretBox = VaultBox) : TokenStore {
+    private val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun get(key: String): OAuthRecord? =
+        sp.getString("rec:$key", null)?.let { runCatching { json.decodeFromString<OAuthRecord>(box.open(it)) }.getOrNull() }
+
+    override fun put(key: String, rec: OAuthRecord) { sp.edit().putString("rec:$key", box.seal(json.encodeToString(rec))).apply() }
+    override fun remove(key: String) { sp.edit().remove("rec:$key").apply() }
+    override fun keys(): Set<String> = sp.all.keys.filter { it.startsWith("rec:") }.map { it.removePrefix("rec:") }.toSet()
+
+    override fun putPending(p: PendingAuth) {
+        val ed = sp.edit()
+        sp.all.keys.filter { it.startsWith("pending:") }.forEach { k ->
+            val old = sp.getString(k, null)?.let { runCatching { json.decodeFromString<PendingAuth>(box.open(it)) }.getOrNull() }
+            if (old == null || p.createdAt - old.createdAt > PENDING_MS) ed.remove(k)
+        }
+        ed.putString("pending:${p.state}", box.seal(json.encodeToString(p))).apply()
+    }
+
+    override fun takePending(state: String): PendingAuth? {
+        val raw = sp.getString("pending:$state", null) ?: return null
+        sp.edit().remove("pending:$state").apply()
+        return runCatching { json.decodeFromString<PendingAuth>(box.open(raw)) }.getOrNull()
+    }
+
+    companion object {
+        /** Named in res/xml/backup_rules.xml and data_extraction_rules.xml. */
+        const val FILE = "mcp_auth"
+        const val PENDING_MS = 10 * 60 * 1000L
+    }
+}

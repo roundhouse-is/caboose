@@ -1,0 +1,305 @@
+package app.caboose.agent
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import app.caboose.data.*
+import app.caboose.net.*
+import kotlinx.coroutines.*
+import org.mozilla.javascript.ContextFactory
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import okhttp3.FormBody
+import okhttp3.Request
+import java.io.File
+import java.net.URLDecoder
+import java.time.*
+import java.util.concurrent.ConcurrentHashMap
+
+@Serializable
+data class ToolStep(
+    val id: String,
+    val name: String,
+    val args: String = "",
+    val status: String = "running",   // running | waiting | done | failed | denied
+    val result: String = "",
+    val ms: Long = 0,
+    val risk: String = "read",
+    /** How a gated call was decided: once | always | skipped. Blank when it never asked. */
+    val decision: String = "",
+)
+
+/** [model] is the chat's model; [progress] puts one short line on the running tool step. */
+class ToolEnv(
+    val ctx: Context, val db: AppDb, val prefs: Prefs, val onImage: suspend (String, String) -> Unit,
+    val model: String = "", val progress: suspend (String) -> Unit = {},
+)
+
+/** risk: read | local | phone | remote. perm: auto | ask | off. */
+class ToolDef(
+    val name: String,
+    val label: String,
+    val description: String,
+    val schema: JsonObject,
+    val risk: String,
+    val defaultPerm: String,
+    val group: String,
+    val run: suspend (JsonObject, ToolEnv) -> String,
+)
+
+private fun obj(vararg props: Pair<String, String>, required: List<String> = props.map { it.first }): JsonObject = buildJsonObject {
+    put("type", "object")
+    put("properties", buildJsonObject {
+        props.forEach { (k, d) -> put(k, buildJsonObject { put("type", if (k.endsWith("_n")) "number" else "string"); put("description", d) }) }
+    })
+    put("required", JsonArray(required.map { JsonPrimitive(it) }))
+}
+
+private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+object Builtins {
+    private val ua = "Mozilla/5.0 (Android 15; Mobile) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+
+    private fun stripHtml(h: String): String = h
+        .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
+        .replace(Regex("(?s)<[^>]+>"), " ")
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replace("&#39;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">")
+        .replace(Regex("\\s+"), " ").trim()
+
+    data class Hit(val title: String, val url: String, val snippet: String)
+
+    suspend fun hits(q: String): List<Hit> {
+        val form = FormBody.Builder().add("q", q).build()
+        val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", ua).post(form).build()
+        Http.client.newCall(rq).await().use { r ->
+            if (!r.isSuccessful) throw RhException("Search is unavailable (${r.code}).")
+            val html = withContext(Dispatchers.IO) { r.body!!.string() }
+            val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
+            val snips = Regex("""class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
+            return links.take(6).mapIndexed { i, m ->
+                var u = m.groupValues[1].replace("&amp;", "&")
+                if (u.contains("uddg=")) u = URLDecoder.decode(u.substringAfter("uddg=").substringBefore("&"), "UTF-8")
+                if (u.startsWith("//")) u = "https:$u"
+                Hit(stripHtml(m.groupValues[2]), u, snips.getOrNull(i)?.let { stripHtml(it.groupValues[1]) }.orEmpty())
+            }
+        }
+    }
+
+    suspend fun search(q: String): String {
+        val h = hits(q)
+        if (h.isEmpty()) return "No results."
+        return h.mapIndexed { i, x -> "${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}" }.joinToString("\n")
+    }
+
+    /** Runs JavaScript in Rhino with an instruction and time limit. No Java access, no network, no files. */
+    fun runJs(code: String): String {
+        val out = StringBuilder()
+        val deadline = System.currentTimeMillis() + 5000
+        val factory = object : ContextFactory() {
+            override fun makeContext(): org.mozilla.javascript.Context = super.makeContext().apply {
+                optimizationLevel = -1; instructionObserverThreshold = 20000
+            }
+            override fun observeInstructionCount(cx: org.mozilla.javascript.Context, n: Int) {
+                if (System.currentTimeMillis() > deadline) throw RuntimeException("Stopped: the script ran longer than 5 seconds.")
+            }
+        }
+        return factory.call { cx ->
+            val scope = cx.initSafeStandardObjects()
+            val console = JsConsole(out)
+            org.mozilla.javascript.ScriptableObject.putProperty(scope, "console", org.mozilla.javascript.Context.javaToJS(console, scope))
+            org.mozilla.javascript.ScriptableObject.putProperty(scope, "print", org.mozilla.javascript.Context.javaToJS(console, scope))
+            try {
+                val r = cx.evaluateString(scope, code, "script", 1, null)
+                val rs = if (r == null || r is org.mozilla.javascript.Undefined) "" else org.mozilla.javascript.Context.toString(r)
+                (out.toString() + if (rs.isNotEmpty()) "=> $rs" else "").trim().ifEmpty { "(no output)" }.take(4000)
+            } catch (e: org.mozilla.javascript.RhinoException) {
+                "Error: ${e.details()} (line ${e.lineNumber()})"
+            }
+        }
+    }
+
+    class JsConsole(private val out: StringBuilder) {
+        fun log(a: Any?) { out.append(org.mozilla.javascript.Context.toString(a)).append('\n') }
+        fun log(a: Any?, b: Any?) { log("${org.mozilla.javascript.Context.toString(a)} ${org.mozilla.javascript.Context.toString(b)}") }
+        fun log(a: Any?, b: Any?, c: Any?) { log("${org.mozilla.javascript.Context.toString(a)} ${org.mozilla.javascript.Context.toString(b)} ${org.mozilla.javascript.Context.toString(c)}") }
+        fun print(a: Any?) = log(a)
+    }
+
+    private fun launch(ctx: Context, i: Intent) { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+    private fun parseTime(s: String): Long {
+        val z = ZoneId.systemDefault()
+        return runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+            .recoverCatching { LocalDateTime.parse(s).atZone(z).toInstant().toEpochMilli() }
+            .recoverCatching { LocalDate.parse(s).atStartOfDay(z).toInstant().toEpochMilli() }
+            .getOrElse { throw RhException("I could not read the time \"$s\". Use 2026-12-19T21:40.") }
+    }
+
+    val all: List<ToolDef> = listOf(
+        ToolDef("web_search", "web.search", "Search the web. Returns titles, links and snippets.",
+            obj("query" to "What to search for"), "read", "auto", "Built in") { a, _ -> search(a.str("query")) },
+        ToolDef("web_fetch", "web.fetch", "Fetch a web page and return its readable text.",
+            obj("url" to "Full https address"), "read", "auto", "Built in") { a, _ -> Web.fetch(a.str("url")) },
+        ToolDef("code_run", "code.run", "Run JavaScript (ES5 only: use var and function, no let, const, arrow functions or template strings) on the phone for calculations, parsing and data work. Use console.log for output. No network or files.",
+            obj("code" to "JavaScript source"), "local", "auto", "Built in") { a, _ -> withContext(Dispatchers.Default) { runJs(a.str("code")) } },
+        ToolDef("memory_save", "memory.save", "Remember a lasting fact or preference about the user. Keep it to one short sentence.",
+            obj("text" to "The fact to remember"), "local", "auto", "Built in") { a, env ->
+            val t = a.str("text").trim()
+            if (t.isEmpty()) throw RhException("Nothing to remember.")
+            val dup = env.db.dao().memoriesOnce().any { it.text.equals(t, true) }
+            if (!dup) env.db.dao().insert(Memory(text = t, source = "learned", createdAt = System.currentTimeMillis()))
+            "Remembered on this phone: $t"
+        },
+        ToolDef("memory_search", "memory.search", "Search what is remembered about the user.",
+            obj("query" to "Words to look for"), "read", "auto", "Built in") { a, env ->
+            val q = a.str("query").lowercase()
+            val hits = env.db.dao().memoriesOnce().filter { q.isBlank() || it.text.lowercase().contains(q) }.take(10)
+            if (hits.isEmpty()) "Nothing remembered about that." else hits.joinToString("\n") { "- ${it.text}" }
+        },
+        ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model. The image is shown to the user.",
+            obj("prompt" to "A detailed description of the image"), "remote", "auto", "Built in") { a, env ->
+            val p = a.str("prompt")
+            val bytes = Rh(env.prefs.value).image(env.prefs.value.imageModel, p)
+            val f = File(env.ctx.filesDir, "media").apply { mkdirs() }.resolve("img_${System.currentTimeMillis()}.png")
+            f.writeBytes(bytes)
+            env.onImage(f.absolutePath, p)
+            "Image created and shown to the user."
+        },
+        ToolDef("device_info", "device.info", "Battery level, charging state and network of this phone.",
+            obj(required = emptyList()), "read", "auto", "Built in") { _, env ->
+            val bm = env.ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val cm = env.ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            val net = when {
+                caps == null -> "offline"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+                else -> "connected"
+            }
+            "Battery ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, ${if (bm.isCharging) "charging" else "not charging"}. Network: $net. Model: ${android.os.Build.MODEL}. Android ${android.os.Build.VERSION.RELEASE}."
+        },
+        ToolDef("calendar_add", "calendar.add", "Open a new calendar event for the user to review and save. Times are local, like 2026-12-19T21:40.",
+            obj("title" to "Event title", "start" to "Start, local ISO time", "end" to "End, local ISO time (optional)", "location" to "Where (optional)", "notes" to "Notes (optional)", required = listOf("title", "start")),
+            "phone", "ask", "Phone") { a, env ->
+            val s = parseTime(a.str("start"))
+            val e = a.str("end").ifBlank { null }?.let { parseTime(it) } ?: (s + 3600_000)
+            val i = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, a.str("title"))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, s).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e)
+                .putExtra(CalendarContract.Events.EVENT_LOCATION, a.str("location"))
+                .putExtra(CalendarContract.Events.DESCRIPTION, a.str("notes"))
+            withContext(Dispatchers.Main) { launch(env.ctx, i) }
+            "Opened the calendar editor. The user still has to tap Save there."
+        },
+        ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
+            obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
+            "phone", "ask", "Phone") { a, env ->
+            val h = a["hour_n"]?.jsonPrimitive?.intOrNull ?: throw RhException("Missing hour.")
+            val m = a["minute_n"]?.jsonPrimitive?.intOrNull ?: 0
+            val i = Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, a.str("label")).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            withContext(Dispatchers.Main) { launch(env.ctx, i) }
+            "Alarm set for %02d:%02d.".format(h, m)
+        },
+        ToolDef("timer_set", "timer.set", "Start a countdown timer on the phone.",
+            obj("seconds_n" to "Length in seconds", "label" to "Label (optional)", required = listOf("seconds_n")),
+            "phone", "ask", "Phone") { a, env ->
+            val s = a["seconds_n"]?.jsonPrimitive?.intOrNull ?: throw RhException("Missing length.")
+            val i = Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, a.str("label")).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            withContext(Dispatchers.Main) { launch(env.ctx, i) }
+            "Timer started for $s seconds."
+        },
+        ToolDef("message_draft", "message.draft", "Open a text message draft addressed to someone. The user reviews and sends it.",
+            obj("to" to "Phone number", "body" to "Message text"), "phone", "ask", "Phone") { a, env ->
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(a.str("to"))}")).putExtra("sms_body", a.str("body"))
+            withContext(Dispatchers.Main) { launch(env.ctx, i) }
+            "Opened a draft. The user still has to press send."
+        },
+        ToolDef("open_url", "phone.open", "Open a web address in the browser.",
+            obj("url" to "Full https address"), "phone", "ask", "Phone") { a, env ->
+            val u = a.str("url"); if (!u.startsWith("http")) throw RhException("Only web addresses can be opened.")
+            withContext(Dispatchers.Main) { launch(env.ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+            "Opened $u"
+        },
+        // Last on purpose: the tool block order must not change for chats that already carry the tools above.
+        ToolDef("delegate", "delegate", "Run 1 to 3 read-only helpers in parallel on separate tasks. Returns each short answer.",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject {
+                    put("tasks", buildJsonObject {
+                        put("type", "array"); put("maxItems", SubBudget.MAX_AGENTS)
+                        put("items", buildJsonObject { put("type", "string") })
+                        put("description", "Self-contained task texts, one per helper")
+                    })
+                })
+                put("required", JsonArray(listOf(JsonPrimitive("tasks"))))
+            }, "local", "auto", "Built in") { a, env -> Delegate.run(a, env) },
+        ToolDef("research", "research", "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.",
+            obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
+    )
+}
+
+/** Built-ins plus the tools of every enabled MCP server. */
+class ToolRegistry(private val ctx: Context) {
+    private val db = AppDb.get(ctx)
+    private val prefs = Prefs.get(ctx)
+    private val auth = McpAuth.get(ctx)
+    private val clients = ConcurrentHashMap<Long, McpClient>()
+    private val cache = ConcurrentHashMap<Long, List<McpTool>>()
+    val env get() = ToolEnv(ctx, db, prefs, { _, _ -> })
+
+    fun env(model: String = "", progress: suspend (String) -> Unit = {}, onImage: suspend (String, String) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress)
+
+    fun client(s: McpServer) = clients.getOrPut(s.id) { McpClient(s.url, s.token, auth.bearer(s.url)) }
+    fun forget(id: Long) { clients.remove(id); cache.remove(id) }
+
+    suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> {
+        if (refresh) forget(s.id)
+        cache[s.id]?.let { return it }
+        return try { client(s).tools().also { cache[s.id] = it; auth.report(s.url, null) } }
+        catch (e: Exception) { auth.report(s.url, e); throw e }
+    }
+
+    suspend fun all(): List<ToolDef> {
+        val list = Builtins.all.toMutableList()
+        for (s in db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) {
+            if (auth.needsSignIn(s.url)) continue   // signed out: no tools, and no request that can only fail
+            val tools = runCatching { mcpTools(s) }.getOrDefault(emptyList())
+            tools.forEach { t ->
+                list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name) { a, _ ->
+                    client(s).call(t.name, a)
+                }
+            }
+        }
+        if (app.caboose.mem.MemHub.active(prefs.value)) list += MemTools.defs()
+        return list
+    }
+
+    fun perm(t: ToolDef): String = prefs.value.toolPerm[t.name] ?: t.defaultPerm
+    fun enabled(t: ToolDef): Boolean = prefs.value.toolOn[t.name] ?: true
+
+    /** The tool block, rendered the same way every time for a given tier. Smaller tiers trim words, never reorder. */
+    fun spec(defs: List<ToolDef>, tier: Tier = Tier.Full): JsonArray = render(defs.filter { enabled(it) && perm(it) != "off" }, tier)
+
+    companion object {
+        fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {
+            val desc = when (tier) {
+                Tier.Full -> it.description
+                Tier.Compact -> it.description.take(120)
+                Tier.Minimal -> it.description.substringBefore(". ").take(80)
+            }
+            val schema = if (tier == Tier.Minimal) JsonObject(it.schema.filterKeys { k -> k != "description" }.mapValues { (k, v) ->
+                if (k == "properties") JsonObject((v as JsonObject).mapValues { (_, p) -> JsonObject((p as JsonObject).filterKeys { f -> f != "description" }) }) else v
+            }) else it.schema
+            buildJsonObject {
+                put("type", "function")
+                put("function", buildJsonObject { put("name", it.name); put("description", desc); put("parameters", schema) })
+            }
+        })
+    }
+}

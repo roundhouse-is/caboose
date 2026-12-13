@@ -1,0 +1,163 @@
+package app.caboose.agent
+
+import android.content.Context
+import app.caboose.data.*
+import app.caboose.net.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.concurrent.ConcurrentHashMap
+
+/** The planner's queries. The model's JSON is untrusted: anything that does not check out falls back to the user's question. */
+object ResearchPlan {
+    const val MIN = 3
+    const val MAX = 6
+
+    fun parse(raw: String, question: String, max: Int = MAX): List<String> {
+        val q = question.trim().take(300)
+        val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
+        val json = if (from < 0 || to < from) "" else raw.substring(from, to + 1)
+        val list = runCatching { Json.parseToJsonElement(json).jsonObject["queries"] as? JsonArray }.getOrNull()
+            ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }
+            ?.filter { it.length in 3..200 && '\n' !in it }
+            ?.distinctBy { it.lowercase() }
+            ?.take(max).orEmpty()
+        if (list.isEmpty()) return listOf(q)
+        // Too few queries is padded with the question itself, which is always a sound search.
+        return if (list.size >= MIN || list.any { it.equals(q, true) }) list else (list + q).take(max)
+    }
+}
+
+/** Numbering and the final shape of a report. Pure, so the structure is the same every time. */
+object Citations {
+    data class Src(val n: Int, val url: String, val title: String, val note: String)
+
+    fun key(url: String): String {
+        val u = url.toHttpUrlOrNull() ?: return url.trim().lowercase()
+        val q = u.queryParameterNames.filter { !it.startsWith("utm_") }.sorted()
+            .joinToString("&") { n -> u.queryParameterValues(n).joinToString("&") { "$n=$it" } }
+        return u.host + u.encodedPath.trimEnd('/') + if (q.isEmpty()) "" else "?$q"
+    }
+
+    /** One number per distinct page, in the order given, starting at 1. */
+    fun number(found: List<Triple<String, String, String>>): List<Src> {
+        val seen = HashSet<String>()
+        val out = mutableListOf<Src>()
+        for ((url, title, note) in found) if (seen.add(key(url))) out += Src(out.size + 1, url, title.ifBlank { url }, note)
+        return out
+    }
+
+    /** A marker the writer made up, like [9] with 4 sources, is removed rather than shown. */
+    fun clean(text: String, count: Int): String =
+        Regex("\\s?\\[(\\d{1,3})]").replace(text) { m -> if (m.groupValues[1].toInt() in 1..count) m.value else "" }
+
+    fun assemble(question: String, body: String, sources: List<Src>, notes: List<String>): String = buildString {
+        append("# ").append(question.trim().replace(Regex("\\s+"), " ").take(120)).append("\n\n")
+        append(clean(body, sources.size).trim()).append("\n\n")
+        append("## Sources\n")
+        if (sources.isEmpty()) append("None.\n") else sources.forEach { append('[').append(it.n).append("] ").append(it.title.take(100)).append(" - ").append(it.url).append('\n') }
+        if (notes.isNotEmpty()) { append("\n## Notes\n"); notes.forEach { append("- ").append(it).append('\n') } }
+    }.trimEnd()
+}
+
+class Report(val text: String, val sources: List<Citations.Src>, val partial: Boolean)
+
+object Research {
+    private const val PLAN = "Write 3 to 6 short web search queries that together answer the user's question from different angles. " +
+        "Reply with JSON only, no prose: {\"queries\":[\"...\"]}"
+    private const val NOTE = "Read the page text and write notes that help answer the question: key facts, numbers, dates and claims, as short bullet points. " +
+        "Use only the text. If it has nothing relevant, reply exactly: none"
+    private const val WRITE = "Write a short, plain report that answers the question using only the numbered notes. " +
+        "Put the source number in square brackets after each claim, like [2]. Do not invent sources, numbers or facts. " +
+        "Say what is uncertain or missing. No preamble and no list of sources."
+
+    private fun host(u: String) = u.toHttpUrlOrNull()?.host ?: "a source"
+
+    /** The engine, with search and fetch injectable. Cancellable, bounded in time and tokens, and a failed source never fails the run. */
+    suspend fun execute(
+        s: Settings, question: String, chatModel: String, b: ResearchBudget = ResearchBudget(),
+        progress: suspend (String) -> Unit = {},
+        search: suspend (String) -> List<Builtins.Hit> = Builtins::hits,
+        fetch: suspend (String) -> Web.Page = Web::page,
+    ): Report = coroutineScope {
+        val t0 = System.currentTimeMillis()
+        val rh = Rh(s)
+        val tally = Tally(b.tokens)
+        val main = chatModel.ifBlank { s.chatModel }
+        val pick = Router.pick(Action.Background, s, main)
+        val small = pick.model
+        val id = java.lang.Long.toString(System.nanoTime(), 36)
+        val session = "research-$id"
+        val q = question.trim().take(500)
+        val problems = ConcurrentHashMap<Int, String>()
+        var timedOut = false
+
+        progress("Planning the search")
+        val queries = try {
+            ResearchPlan.parse(rh.ask(small, PLAN, q, session, pick.intent, 300, tally), q)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { listOf(q) }
+
+        val gathered = ConcurrentHashMap<Int, Triple<String, String, String>>()
+        val gate = Semaphore(b.concurrency)
+        val finished = withTimeoutOrNull(b.timeMs - b.writeReserveMs) {
+            progress("Searching: ${queries.size} queries")
+            val hits = queries.mapIndexed { i, query ->
+                async { gate.withPermit { try { search(query) } catch (e: CancellationException) { throw e } catch (e: Exception) { problems[i] = "Search failed for \"${query.take(60)}\"."; emptyList() } } }
+            }.awaitAll()
+            val picked = hits.flatMap { it.take(b.perQuery) }.filter { it.url.isNotBlank() }.distinctBy { Citations.key(it.url) }.take(b.maxSources)
+            val read = java.util.concurrent.atomic.AtomicInteger(0)
+            picked.mapIndexed { i, hit ->
+                async {
+                    gate.withPermit {
+                        try {
+                            val page = fetch(hit.url)
+                            if (tally.exceeded) { problems[100 + i] = "Skipped ${host(hit.url)}: the token limit was reached."; return@withPermit }
+                            val body = "Question: $q\nPage: ${page.title}\n\n${page.text.take(b.pageChars)}"
+                            val note = rh.ask(small, NOTE, body, session, pick.intent, b.noteWords * 3, tally).trim()
+                            if (note.isNotEmpty() && !note.equals("none", true)) gathered[i] = Triple(page.url, page.title.ifBlank { hit.title }, note)
+                            else problems[100 + i] = "${host(hit.url)} had nothing relevant."
+                        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                            problems[100 + i] = "Could not read ${host(hit.url)}: ${(e.message ?: "failed").take(80)}"
+                        }
+                        progress("${read.incrementAndGet()} of ${picked.size} sources read")
+                    }
+                }
+            }.awaitAll()
+            true
+        }
+        if (finished == null) timedOut = true
+
+        val sources = Citations.number(gathered.entries.sortedBy { it.key }.map { it.value })
+        val notes = problems.entries.sortedBy { it.key }.map { it.value }.toMutableList()
+        if (timedOut) notes += "Stopped at the time limit; sources read so far are used."
+        if (tally.exceeded) notes += "Stopped at the token limit."
+        if (queries.size == 1 && queries[0] == q) notes += "Searched with your question as written."
+
+        val body = if (sources.isEmpty()) "No usable sources were found, so there is nothing to report." else {
+            progress("Writing the report")
+            val left = b.timeMs - (System.currentTimeMillis() - t0)
+            val input = "Question: $q\n\nNotes:\n" + sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" }
+            val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
+            withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally) }
+                ?.takeIf { it.isNotBlank() }
+                ?: run { notes += "The writing step ran out of time; these are the raw notes."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
+        }
+        Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty())
+    }
+
+    /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. */
+    suspend fun run(ctx: Context, convId: String, question: String, model: String = "", progress: suspend (String) -> Unit = {}): Report {
+        val s = Prefs.get(ctx).value
+        val r = execute(s, question, model, ResearchBudget(), progress)
+        AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
+        return r
+    }
+
+    /** The `research` tool: the report goes back to the model, which answers from it. Nothing is stored here; the chat's reply is the record. */
+    suspend fun tool(question: String, env: ToolEnv): String {
+        if (question.isBlank()) throw RhException("Give a question to research.")
+        return execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress).text
+    }
+}

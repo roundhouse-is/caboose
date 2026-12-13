@@ -1,0 +1,129 @@
+package app.caboose
+
+import android.app.Application
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.core.app.NotificationCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.caboose.data.Prefs
+import app.caboose.ui.*
+import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.LiveBus
+import app.caboose.surfaces.LiveCmd
+import app.caboose.work.Notif
+import app.caboose.work.Scheduler
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class CabooseApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Notif.channels(this)
+        Scheduler.scheduleBackup(this)
+    }
+}
+
+class LiveService : Service() {
+    private var watch: kotlinx.coroutines.Job? = null
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The notification's Mute and End buttons come back here and are passed on to the Live screen.
+        when (intent?.action) {
+            LiveBus.ACTION_MUTE -> { LiveBus.commands.tryEmit(LiveCmd.Mute); return START_NOT_STICKY }
+            LiveBus.ACTION_END -> { LiveBus.commands.tryEmit(LiveCmd.End); stopSelf(); return START_NOT_STICKY }
+        }
+        LiveBus.startedAt = System.currentTimeMillis()
+        val n = LiveBus.build(this, LiveBus.muted.value)
+        if (Build.VERSION.SDK_INT >= 29) startForeground(LiveBus.NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(LiveBus.NOTIF_ID, n)
+        watch?.cancel(); watch = LiveBus.watch(this)
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() { watch?.cancel(); super.onDestroy() }
+}
+
+class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalLayoutApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // Debug builds only: preload a gateway from adb so a test device skips typing.
+        if (BuildConfig.DEBUG) intent?.let { i ->
+            val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
+            i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
+            if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.copy(url = u, key = k, onboarded = true) }
+        }
+        // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("rh_compact", false) == true) {
+            app.caboose.agent.ContextEngine.scope.launch {
+                val dao = app.caboose.data.AppDb.get(this@MainActivity).dao()
+                dao.conversations().first().firstOrNull()?.let { c ->
+                    runCatching { app.caboose.agent.ContextEngine(this@MainActivity).compact(c.id, app.caboose.agent.Budget.forCtx(8192)) }
+                        .onFailure { android.util.Log.e("CabooseCompact", "failed", it) }
+                    android.util.Log.d("CabooseCompact", "summary=" + dao.conversation(c.id)?.summary?.length + " upTo=" + dao.conversation(c.id)?.summaryUpTo)
+                }
+            }
+        }
+        setContent {
+            val app: AppVm = viewModel()
+            val caps by app.caps.collectAsStateWithLifecycle()
+            val settings by app.settings.collectAsStateWithLifecycle()
+            CabooseTheme(settings.theme) {
+                val chat: ChatVm = viewModel()
+                val live: LiveVm = viewModel()
+                val nav = rememberNavController()
+                val back by nav.currentBackStackEntryAsState()
+                val route = back?.destination?.route ?: "chat"
+                val imeUp = WindowInsets.isImeVisible
+                // Surfaces (share, tiles, notification links) arrive as new intents on the single top activity.
+                DisposableEffect(nav) {
+                    val l = androidx.core.util.Consumer<Intent> { nav.handleDeepLink(it) }
+                    addOnNewIntentListener(l); onDispose { removeOnNewIntentListener(l) }
+                }
+                LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
+                LaunchedEffect(live) {
+                    launch { live.muted.collect { LiveBus.muted.value = it } }
+                    LiveBus.commands.collect { c ->
+                        when (c) {
+                            LiveCmd.Mute -> live.toggleMute()
+                            LiveCmd.End -> { live.end(); if (nav.currentDestination?.route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
+                        }
+                    }
+                }
+                if (!settings.onboarded) {
+                    SetupScreen(app) { }
+                } else Column(Modifier.fillMaxSize()) {
+                    NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
+                        composable("chat") { ChatScreen(chat, app) { nav.navigate("library") { launchSingleTop = true } } }
+                        composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) { LibraryScreen(chat, onOpenChat = { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }, onSettings = { nav.navigate("settings") }) }
+                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://live" })) { LiveScreen(live) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
+                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://timetable" })) { TimetableScreen(app) }
+                        composable("tools") { ToolsScreen(app) { nav.navigate("settings") } }
+                        composable("settings") { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) }
+                    }
+                    LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
+                    if (route != "live" && route != "settings" && !imeUp) NavBar(route, live = caps.live) { d ->
+                        nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true }
+                    }
+                }
+            }
+        }
+    }
+}

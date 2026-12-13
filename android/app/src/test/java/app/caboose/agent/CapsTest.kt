@@ -1,0 +1,61 @@
+package app.caboose.agent
+
+import app.caboose.data.Settings
+import app.caboose.net.RhModel
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class CapsTest {
+    private fun m(id: String, tools: Boolean? = null, alias: Boolean = false, pool: Boolean = false, modality: String = "text") =
+        RhModel(id, modality, id, alias, tools = tools, pool = pool)
+    private val s = Settings()
+
+    @Test fun nothingIsHiddenWhileTheListIsUnknown() = assertTrue(Caps.of(emptyList(), s).research)
+
+    @Test fun hiddenWhenNoModelCanCallTools() {
+        val models = listOf(m("embed", alias = true, pool = true), m("vision", alias = true, pool = true), m("plain", tools = false), m("tts", modality = "speech"))
+        assertFalse(Caps.of(models, s).research)
+    }
+
+    @Test fun shownWhenOneToolCapableOrUnknownModelExists() {
+        assertTrue(Caps.of(listOf(m("plain", tools = false), m("good", tools = true)), s).research)
+        assertTrue(Caps.of(listOf(m("plain", tools = false), m("mystery")), s).research)
+        assertTrue(Caps.of(listOf(m("fast", alias = true, pool = true)), s).research)
+    }
+
+    @Test fun theThreeToolsAreTheOnesGated() = assertEquals(setOf("web_fetch", "delegate", "research"), Caps.researchTools)
+
+    @After fun reset() { Catalog.models = emptyList() }
+
+    @Test fun nothingIsHiddenBeforeTheListLoads() {
+        val c = Caps.of(emptyList(), Settings())
+        assertTrue(c.image && c.stt && c.tts && c.vision && c.live && c.decision)
+    }
+    @Test fun aLoadedListWithEveryModalityHidesNothing() {
+        Catalog.models = Fixtures.models()
+        val c = Caps.of(Catalog.models, Settings(chatModel = "cloud-see"))
+        assertTrue(c.image && c.stt && c.tts && c.vision && c.live && c.decision)
+    }
+    @Test fun aFeatureIsHiddenOnlyWhenTheLoadedListLacksIt() {
+        Catalog.models = Fixtures.models().filter { it.modality != "image_generation" }
+        val c = Caps.of(Catalog.models, Settings())
+        assertFalse(c.image); assertTrue(c.stt)
+    }
+    @Test fun liveNeedsBothHearingAndSpeaking() {
+        Catalog.models = Fixtures.models().filter { it.modality != "speech" }
+        val c = Caps.of(Catalog.models, Settings())
+        assertTrue(c.stt); assertFalse(c.tts); assertFalse(c.live)
+    }
+    @Test fun visionIsHiddenWhenNeitherTheChatModelNorAVisionAliasCanSee() {
+        Catalog.models = Fixtures.models()
+        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
+        Catalog.models = Catalog.models.filter { it.id != "vision" }
+        assertFalse(Caps.of(Catalog.models, Settings(chatModel = "local-think")).vision)
+        assertTrue(Caps.of(Catalog.models, Settings(chatModel = "auto")).vision)
+    }
+    @Test fun theSensorIsHiddenWithoutADecisionModel() {
+        Catalog.models = Fixtures.models().filter { !it.decision }
+        assertFalse(Caps.of(Catalog.models, Settings()).decision)
+    }
+}

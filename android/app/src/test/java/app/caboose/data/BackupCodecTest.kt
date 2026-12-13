@@ -1,0 +1,150 @@
+package app.caboose.data
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class BackupCodecTest {
+    private fun doc(title: String = "Visa renewal plan") = BackupDoc(
+        createdAt = 1_700_000_000_000,
+        conversations = listOf(Conversation("c1", title, 1, 2), Conversation("c2", "Second", 1, 2)),
+        messages = listOf(Message(1, "c1", "user", "my passport number is X123", 1)),
+        memories = listOf(Memory(1, "Allergic to shellfish", "you", false, 1)),
+        automations = emptyList(), servers = listOf(McpServer(1, "n", "https://x", "", true, "ask")),
+        chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "",
+        toolOn = emptyMap(), toolPerm = emptyMap(),
+    )
+    private fun media() = listOf(BackupCodec.Media("img_1.png", 4) { byteArrayOf(1, 2, 3, 4) })
+    private fun pack(pass: String?, d: BackupDoc = doc()) =
+        BackupCodec.pack(d, BackupCodec.headerOf(d, 1, 4, true, !pass.isNullOrEmpty(), "Test phone"), media(), pass)
+
+    @Test fun lockedBackupRoundTrips() {
+        val o = BackupCodec.open(pack("a good passphrase"), "a good passphrase")
+        assertEquals(2, o.doc.conversations.size)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), o.media["img_1.png"])
+    }
+
+    @Test fun lockedFileHoldsNoReadableContent() {
+        val text = String(pack("a good passphrase"), Charsets.ISO_8859_1)
+        listOf("Visa renewal plan", "passport", "shellfish", "backup.json", "a good passphrase").forEach { assertFalse(it, text.contains(it)) }
+    }
+
+    @Test fun passphraseIsNotInTheDocument() {
+        val j = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupDoc.serializer(), doc())
+        assertFalse(j.contains("backupPass")); assertFalse(j.contains("\"key\""))
+    }
+
+    @Test fun wrongPassphraseIsRefused() {
+        val e = assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(pack("a good passphrase"), "another passphrase") }
+        assertTrue(e.message!!.contains("passphrase"))
+    }
+
+    @Test fun lockedFileAsksForAPassphrase() {
+        assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(pack("a good passphrase"), null) }
+    }
+
+    @Test fun headerReadsWithoutThePassphrase() {
+        val h = BackupCodec.parseHeader(pack("a good passphrase"))!!
+        assertTrue(h.encrypted)
+        assertEquals(2, h.chats); assertEquals(1, h.memories); assertEquals(0, h.automations)
+        assertEquals(1, h.mediaFiles); assertEquals("Test phone", h.device)
+        assertEquals("2 chats, 1 memory, 0 automations", h.counts())
+    }
+
+    @Test fun aChangedHeaderStopsTheBackupOpening() {
+        val b = pack("a good passphrase")
+        val n = ByteBuffer.wrap(b, 4, 4).int
+        val h = String(b, 8, n)
+        val forged = h.replace("\"chats\":2", "\"chats\":9").toByteArray()
+        assertEquals(n, forged.size)
+        System.arraycopy(forged, 0, b, 8, n)
+        assertEquals(9, BackupCodec.parseHeader(b)!!.chats)
+        assertThrows(IllegalArgumentException::class.java) { BackupCodec.open(b, "a good passphrase") }
+    }
+
+    @Test fun unlockedFileHasAReadableHeaderToo() {
+        val b = pack(null)
+        assertFalse(BackupCodec.isSealed(b))
+        assertEquals(2, BackupCodec.parseHeader(b)!!.chats)
+        assertEquals(2, BackupCodec.open(b, null).doc.conversations.size)
+    }
+
+    @Test fun anOldUnlockedFileWithoutAHeaderStillGivesCounts() {
+        val d = doc()
+        val zip = java.io.ByteArrayOutputStream()
+        ZipOutputStream(zip).use { z -> z.putNextEntry(ZipEntry("backup.json")); z.write(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupDoc.serializer(), d).toByteArray()); z.closeEntry() }
+        assertEquals(2, BackupCodec.parseHeader(zip.toByteArray())!!.chats)
+    }
+
+    @Test fun anOldLockedFileHasNoHeader() {
+        assertNull(BackupCodec.parseHeader("CBK1".toByteArray() + ByteArray(64)))
+    }
+
+    @Test fun somethingElseIsNotABackup() {
+        assertThrows(IllegalArgumentException::class.java) { BackupCodec.parseHeader("hello".toByteArray()) }
+    }
+
+    @Test fun aGeneratedKeyOpensWhenTypedBackWithSpacesAndCapitals() {
+        val key = BackupKey.generate()
+        val b = pack(key)
+        assertEquals(2, BackupCodec.open(b, BackupKey.format(key).uppercase()).doc.conversations.size)
+    }
+
+    @Test fun mediaNamesThatEscapeAreDropped() {
+        val d = doc()
+        val evil = listOf(BackupCodec.Media("../evil.png", 1) { byteArrayOf(1) }, BackupCodec.Media("ok.png", 1) { byteArrayOf(2) })
+        val o = BackupCodec.open(BackupCodec.pack(d, BackupCodec.headerOf(d, 2, 2, true, false), evil, null), null)
+        assertEquals(setOf("ok.png"), o.media.keys)
+    }
+
+    @Test fun progressRisesAndEndsAtOneHundred() {
+        val seen = mutableListOf<Int>()
+        val d = doc()
+        BackupCodec.pack(d, BackupCodec.headerOf(d, 1, 4, true, true), media(), "a good passphrase") { seen += it }
+        assertEquals(100, seen.last()); assertEquals(seen.sorted(), seen); assertTrue(seen.size > 3)
+    }
+
+    @Test fun anEncryptedBackupWithNoKeyIsRefused() {
+        assertThrows(IllegalStateException::class.java) { Backup.requireKey(true, "") }
+        Backup.requireKey(false, null); Backup.requireKey(true, "x")
+    }
+
+    @Test fun whatDoesNotComeBackIsSaid() {
+        val n = notRestored(servers = 2, mediaIncluded = false, hasImages = true).joinToString("\n")
+        assertTrue(n.contains("Android permissions")); assertTrue(n.contains("Roundhouse key"))
+        assertTrue(n.contains("MCP server sign-ins")); assertTrue(n.contains("Generated images"))
+        assertFalse(notRestored(0, true, true).joinToString().contains("MCP"))
+    }
+
+    @Test fun monthlyIsThirtyDays() {
+        assertEquals(30L, backupPeriodDays("monthly")); assertEquals(7L, backupPeriodDays("weekly")); assertEquals(1L, backupPeriodDays("daily"))
+    }
+
+    @Test fun sizesRead() {
+        assertEquals("900 B", humanSize(900)); assertEquals("2 KB", humanSize(2048)); assertEquals("1.5 MB", humanSize(1572864))
+    }
+}
+
+class BackupKeyTest {
+    @Test fun keyIs64LowercaseHex() {
+        val k = BackupKey.generate()
+        assertEquals(64, k.length); assertTrue(BackupKey.isKey(k))
+    }
+    @Test fun keysDiffer() { assertNotEquals(BackupKey.generate(), BackupKey.generate()) }
+    @Test fun aSeededSourceIsNotAnAllZeroKey() { assertNotEquals("0".repeat(64), BackupKey.generate(java.util.Random(1))) }
+    @Test fun formatGroupsInEights() {
+        val f = BackupKey.format("a".repeat(64))
+        assertEquals(8, f.split(" ").size); assertTrue(f.split(" ").all { it.length == 8 })
+    }
+    @Test fun normalizeUnderstandsAKeyAndLeavesAPassphrase() {
+        val k = BackupKey.generate()
+        assertEquals(k, BackupKey.normalize(" " + BackupKey.format(k).uppercase() + "\n"))
+        assertEquals(k, BackupKey.normalize(k.chunked(8).joinToString("-")))
+        assertEquals("my pass phrase", BackupKey.normalize("my pass phrase"))
+    }
+    @Test fun shortPassphraseIsRefused() {
+        assertNotNull(BackupKey.passphraseProblem("short")); assertNull(BackupKey.passphraseProblem("long enough"))
+    }
+}

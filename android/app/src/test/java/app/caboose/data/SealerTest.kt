@@ -1,0 +1,49 @@
+package app.caboose.data
+
+import org.junit.Assert.*
+import org.junit.Test
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+
+class SealerTest {
+    private fun newKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    @Test fun roundTrips() {
+        val s = Sealer(newKey().let { k -> { k } })
+        assertEquals("rh_secret-key", s.open(s.seal("rh_secret-key")))
+    }
+
+    @Test fun sealedTextHoldsNoPlaintext() {
+        val s = Sealer(newKey().let { k -> { k } })
+        val sealed = s.seal("correct horse battery staple")
+        assertFalse(sealed.contains("correct"))
+        assertFalse(String(java.util.Base64.getDecoder().decode(sealed)).contains("horse"))
+    }
+
+    @Test fun sameSecretSealsDifferentlyEachTime() {
+        val s = Sealer(newKey().let { k -> { k } })
+        assertNotEquals(s.seal("same"), s.seal("same"))
+    }
+
+    @Test fun aChangedByteOpensToNothing() {
+        val s = Sealer(newKey().let { k -> { k } })
+        val raw = java.util.Base64.getDecoder().decode(s.seal("secret"))
+        raw[raw.size - 1] = (raw[raw.size - 1].toInt() xor 1).toByte()
+        assertEquals("", s.open(java.util.Base64.getEncoder().encodeToString(raw)))
+    }
+
+    @Test fun anotherKeyCannotOpenIt() {
+        val a = Sealer(newKey().let { k -> { k } }); val b = Sealer(newKey().let { k -> { k } })
+        assertEquals("", b.open(a.seal("secret")))
+    }
+
+    @Test fun emptyStaysEmpty() {
+        val s = Sealer(newKey().let { k -> { k } })
+        assertEquals("", s.seal("")); assertEquals("", s.open(""))
+    }
+
+    @Test fun settingsNeverPrintTheKeyOrPassphrase() {
+        val text = Settings(key = "rh_topsecret", backupPass = "hunter2hunter2").toString()
+        assertFalse(text.contains("rh_topsecret")); assertFalse(text.contains("hunter2"))
+    }
+}

@@ -1,0 +1,119 @@
+package app.caboose.data
+
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+
+enum class RestoreStage(val label: String) { Unlock("Unlock backup"), Chats("Chats"), Memories("Memories"), Automations("Automations and settings") }
+
+/** What a restore brought back and what a backup never carries. Shown on the "Welcome back" card. */
+data class RestoreReport(val chats: Int, val memories: Int, val automations: Int, val files: Int, val notRestored: List<String>) {
+    fun counts() = countsLine(chats, memories, automations)
+}
+
+/** What a backup cannot hold, said plainly. The gateway key and Android permissions never travel in a file. */
+fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean): List<String> = buildList {
+    add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
+    add("Your Roundhouse key. It is never written to a backup, so it stays as you entered it on this phone.")
+    if (servers > 0) add("MCP server sign-ins. Servers come back, and you sign in to each again.")
+    if (!mediaIncluded && hasImages) add("Generated images and files. This backup was made without them.")
+}
+
+/** Seconds-free schedule: how many days between automatic backups. */
+fun backupPeriodDays(freq: String): Long = when (freq) { "weekly" -> 7L; "monthly" -> 30L; else -> 1L }
+
+/**
+ * One file: a header with counts, then a zip of backup.json and media/, sealed with AES-GCM under a key derived from a
+ * passphrase or a generated 64-character key. The Roundhouse key, the backup passphrase and MCP tokens are never included.
+ * The file format lives in [BackupCodec].
+ */
+object Backup {
+    private val _progress = MutableStateFlow<Int?>(null)
+    /** 0..100 while a backup is being built or saved, null otherwise. */
+    val progress: StateFlow<Int?> = _progress
+
+    private fun mediaDir(ctx: Context) = File(ctx.filesDir, "media")
+
+    /** Bytes of generated images and saved files on this phone, for the "include" toggle. */
+    fun mediaSize(ctx: Context): Long = mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0
+
+    fun requireKey(encrypt: Boolean, pass: String?) {
+        if (encrypt && pass.isNullOrEmpty()) throw IllegalStateException("Set a passphrase or a key first, or turn encryption off.")
+    }
+
+    suspend fun build(ctx: Context, pass: String?): ByteArray {
+        val s = Prefs.get(ctx).value
+        requireKey(s.backupEncrypt, pass)
+        _progress.value = 0
+        try {
+            val db = AppDb.get(ctx).dao()
+            val doc = BackupDoc(
+                createdAt = System.currentTimeMillis(),
+                conversations = db.allConversations(), messages = db.allMessages(), memories = db.memoriesOnce(),
+                automations = db.automationsOnce(),
+                // Tokens stay on the phone. A restored server asks you to sign in again.
+                servers = db.serversOnce().map { it.copy(token = "") },
+                chatModel = s.chatModel, imageModel = s.imageModel, sttModel = s.sttModel, ttsModel = s.ttsModel, ttsVoice = s.ttsVoice,
+                theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
+                files = if (s.backupMedia) db.filesOnce() else emptyList(),
+            )
+            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.readBytes() } }.orEmpty() else emptyList()
+            val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
+            return BackupCodec.pack(doc, header, media, pass) { _progress.value = it }
+        } finally { _progress.value = null }
+    }
+
+    fun isSealed(bytes: ByteArray) = BackupCodec.isSealed(bytes)
+    fun header(bytes: ByteArray): BackupHeader? = BackupCodec.parseHeader(bytes)
+
+    suspend fun restore(ctx: Context, bytes: ByteArray, pass: String?, onStage: (RestoreStage) -> Unit = {}): RestoreReport {
+        onStage(RestoreStage.Unlock)
+        val opened = BackupCodec.open(bytes, pass)
+        val d = opened.doc
+        val dao = AppDb.get(ctx).dao()
+        val tokens = dao.serversOnce().associate { it.url to it.token }
+        onStage(RestoreStage.Chats)
+        dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
+        d.conversations.forEach { dao.upsert(it) }
+        dao.insertAll(d.messages)
+        val dir = mediaDir(ctx).apply { mkdirs() }
+        opened.media.forEach { (n, b) -> File(dir, n).writeBytes(b) }
+        d.files.forEach { dao.insert(it) }
+        onStage(RestoreStage.Memories)
+        dao.clearMemories()
+        d.memories.forEach { dao.insert(it) }
+        onStage(RestoreStage.Automations)
+        dao.clearAutomations(); dao.clearServers()
+        d.automations.forEach { dao.insert(it) }
+        d.servers.forEach { dao.insert(it.copy(token = tokens[it.url].orEmpty())) }
+        Prefs.get(ctx).update {
+            it.copy(chatModel = d.chatModel, imageModel = d.imageModel, sttModel = d.sttModel, ttsModel = d.ttsModel, ttsVoice = d.ttsVoice,
+                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm)
+        }
+        val hdr = BackupCodec.parseHeader(bytes)
+        return RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
+            notRestored(d.servers.size, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }))
+    }
+
+    /** Writes into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
+    fun writeToFolder(ctx: Context, treeUri: Uri, bytes: ByteArray): String {
+        val dir = DocumentFile.fromTreeUri(ctx, treeUri) ?: throw IllegalStateException("The backup folder is not available.")
+        if (!dir.canWrite()) throw IllegalStateException("Caboose can no longer write to that folder. Choose it again.")
+        val name = "caboose-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".cbk"
+        val f = dir.createFile("application/octet-stream", name) ?: throw IllegalStateException("Could not create the backup file.")
+        ctx.contentResolver.openOutputStream(f.uri)!!.use { it.write(bytes) }
+        dir.listFiles().filter { it.name?.startsWith("caboose-") == true && it.name?.endsWith(".cbk") == true }
+            .sortedByDescending { it.name }.drop(3).forEach { it.delete() }
+        val counts = runCatching { BackupCodec.parseHeader(bytes)?.counts() }.getOrNull().orEmpty()
+        Prefs.get(ctx).update { it.copy(lastBackupSize = bytes.size.toLong(), lastBackupCounts = counts) }
+        return name
+    }
+
+    fun readFile(ctx: Context, uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+}

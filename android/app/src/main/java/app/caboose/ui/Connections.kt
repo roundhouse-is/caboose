@@ -1,0 +1,240 @@
+package app.caboose.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.agent.ToolLevels
+import app.caboose.agent.ToolRegistry
+import app.caboose.data.McpServer
+import app.caboose.data.Settings
+import app.caboose.net.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+@Composable
+private fun tone(t: LampTone): Color = when (t) { LampTone.Green -> C.green; LampTone.Amber -> C.amber; LampTone.Red -> C.accent; LampTone.Grey -> C.text3 }
+
+/** Tool lists and in-flight checks for the Connections screens. Status itself comes from [McpAuth.statuses]. */
+class ConnModel(private val registry: ToolRegistry, private val scope: CoroutineScope) {
+    val tools: SnapshotStateMap<Long, List<McpTool>> = mutableStateMapOf()
+    val busy: SnapshotStateMap<Long, Boolean> = mutableStateMapOf()
+
+    fun load(sv: McpServer, refresh: Boolean = false) {
+        if (busy[sv.id] == true) return
+        scope.launch {
+            busy[sv.id] = true
+            runCatching { registry.mcpTools(sv, refresh) }.onSuccess { tools[sv.id] = it }
+            busy[sv.id] = false
+        }
+    }
+}
+
+@Composable
+fun ConnectionsSection(
+    servers: List<McpServer>, statuses: Map<Long, ServerStatus>, model: ConnModel, mem: Settings,
+    onAdd: () -> Unit, onOpen: (McpServer) -> Unit, onMem: () -> Unit,
+) {
+    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Stencil("Connections", modifier = Modifier.weight(1f)); TextAction("Add", onClick = onAdd) }
+    if (servers.isEmpty()) {
+        Text("Connect a server to give Caboose more tools. Search already works with no account.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
+        PrimaryButton("Add a server", Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = onAdd)
+    }
+    servers.forEach { sv ->
+        val v = ConnectionsLogic.rowView(statuses[sv.id] ?: ServerStatus(McpState.Added), model.tools[sv.id]?.size, model.busy[sv.id] == true)
+        val desc = "${sv.name}, ${v.tag.lowercase()}" + (if (v.tag == "READY") ", ${v.line}" else "")
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpen(sv) }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = desc },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
+            Column(Modifier.weight(1f)) {
+                Text(sv.name, style = T.monoB, color = C.text)
+                Text(ConnectionsLogic.host(sv.url), style = T.small.copy(fontSize = 12.5.sp), color = C.text3, maxLines = 1)
+                Text(v.line, style = T.small.copy(fontSize = 13.sp), color = if (v.tone == LampTone.Red) C.accentText else C.text2)
+            }
+            Text(v.tag, style = T.label, color = if (v.tone == LampTone.Green) C.green else if (v.tone == LampTone.Red) C.accentText else if (v.tone == LampTone.Amber) C.amberText else C.text3)
+        }
+        Rule()
+    }
+    if (mem.memUrl.isNotBlank()) {
+        val (t, line) = if (mem.memOn) ConnectionsLogic.memLine(app.caboose.mem.MemHub.status.collectAsState().value) else LampTone.Grey to "Turn on in Settings"
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onMem).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lamp(tone(t), 10.dp)
+            Column(Modifier.weight(1f)) { Text("Nowledge Mem", style = T.monoB, color = C.text); Text(line, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
+            Text(if (mem.memOn) "ON" else "OFF", style = T.label, color = C.text3)
+        }
+        Rule()
+    }
+}
+
+private sealed interface AddStage {
+    data object Form : AddStage
+    data class Working(val line: String) : AddStage
+    data class Confirm(val server: McpServer) : AddStage
+    data class NeedsClient(val server: McpServer, val reason: String) : AddStage
+    data class Done(val line: String) : AddStage
+}
+
+@Composable
+fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Unit, onOpen: (McpServer) -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { app.caboose.data.AppDb.get(ctx).dao() }
+    val auth = remember { McpAuth.get(ctx) }
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("https://") }
+    var name by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var advanced by remember { mutableStateOf(false) }
+    var clientId by remember { mutableStateOf("") }
+    var clientSecret by remember { mutableStateOf("") }
+    var stage by remember { mutableStateOf<AddStage>(AddStage.Form) }
+    BackHandler(onBack = onClose)
+
+    suspend fun finish(sv: McpServer) {
+        registry.forget(sv.id)
+        runCatching { registry.mcpTools(sv, refresh = true) }.onSuccess { model.tools[sv.id] = it; onOpen(sv) }
+            .onFailure { e -> stage = if ((e as? RhException)?.code == 401) AddStage.Confirm(sv) else AddStage.Done("Cannot connect. " + (e.message ?: "No reason given.")) }
+    }
+    suspend fun signIn(sv: McpServer, id: String? = null, secret: String = "") {
+        stage = AddStage.Working("Opening sign-in")
+        when (val r = auth.begin(sv.url, id, secret)) {
+            BeginResult.Launched -> stage = AddStage.Done("Finish signing in in the browser. The server shows READY when you are back.")
+            BeginResult.NoAuthRequired -> finish(sv)
+            is BeginResult.NeedsClientId -> stage = AddStage.NeedsClient(sv, r.reason)
+            is BeginResult.Failed -> stage = AddStage.Done("Sign-in refused. " + r.reason)
+        }
+    }
+    fun start(u: String, n: String, t: String) {
+        scope.launch {
+            stage = AddStage.Working("Saving server")
+            val trimmed = u.trim()
+            val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = t.trim())
+            val id = dao.insert(sv)
+            val saved = sv.copy(id = id)
+            stage = AddStage.Working("Checking the address")
+            finish(saved)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar("Add a server", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (val st = stage) {
+                AddStage.Form -> {
+                    Text("Paste the address of an MCP server.", style = T.small, color = C.text2)
+                    Stencil("Address")
+                    Field(url, "https://host/mcp", mono = true) { url = it }
+                    Stencil("Name (optional)")
+                    Field(name, "Taken from the address") { name = it }
+                    TextAction(if (advanced) "Hide advanced" else "Advanced: key", C.text2) { advanced = !advanced }
+                    if (advanced) {
+                        Text("This server wants a key, not a sign-in. The key stays on this phone.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Field(token, "Key", secret = true, mono = true) { token = it }
+                    }
+                    PrimaryButton("Add server", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url)) { start(url, name, token) }
+                    Stencil("Suggested", modifier = Modifier.padding(top = 12.dp))
+                    ConnectionsLogic.catalogue.forEach { e ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { url = e.url; name = e.name }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
+                            Text(if (e.kind == CatalogueKind.SignIn) "SIGN-IN" else "KEY", style = T.label, color = C.text3)
+                        }
+                        Rule()
+                    }
+                    Text("Nowledge Mem is set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                }
+                is AddStage.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text(st.line, style = T.body, color = C.text) }
+                is AddStage.Confirm -> {
+                    Display("Sign in to ${st.server.name}", 24)
+                    Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text)
+                    Text("Server: ${ConnectionsLogic.host(st.server.url)}. You sign in on the service's own page in your browser. Caboose keeps the token on this phone. It is not sent to Roundhouse.", style = T.small, color = C.text2)
+                    PrimaryButton("Continue to sign in", Modifier.fillMaxWidth()) { scope.launch { signIn(st.server) } }
+                    OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
+                }
+                is AddStage.NeedsClient -> {
+                    Text("${st.server.name} does not register apps by itself. ${st.reason}", style = T.small, color = C.text2)
+                    Field(clientId, "Client id", mono = true) { clientId = it }
+                    Field(clientSecret, "Client secret (if it has one)", secret = true, mono = true) { clientSecret = it }
+                    PrimaryButton("Continue to sign in", Modifier.fillMaxWidth(), enabled = clientId.isNotBlank()) { scope.launch { signIn(st.server, clientId, clientSecret) } }
+                    OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
+                }
+                is AddStage.Done -> {
+                    Text(st.line, style = T.body, color = C.text)
+                    PrimaryButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ServerDetailScreen(
+    server: McpServer, status: ServerStatus, model: ConnModel, registry: ToolRegistry, settings: Settings,
+    onBack: () -> Unit, onChange: (McpServer) -> Unit, onSettings: ((Settings) -> Settings) -> Unit, onRemove: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val auth = remember { McpAuth.get(ctx) }
+    val scope = rememberCoroutineScope()
+    val tools = model.tools[server.id]
+    var confirm by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    BackHandler(onBack = onBack)
+    LaunchedEffect(server.id, status.state) { if (tools == null && server.enabled && status.state != McpState.NeedsSignIn) model.load(server) }
+    val v = ConnectionsLogic.rowView(status, tools?.size, model.busy[server.id] == true)
+    val names = tools.orEmpty().map { ToolLevels.toolName(server.name, it.name) }
+    val all = ToolLevels.uniform(settings, names, server.permission)
+
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar(server.name, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+            CabooseSwitch(server.enabled, "${server.name} on") { on -> onChange(server.copy(enabled = on)) }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${server.name}, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Lamp(tone(v.tone), 10.dp, pulse = v.pulse); Text(v.tag, style = T.label, color = C.text); Text(v.line, style = T.small, color = C.text2)
+            }
+            Text(ConnectionsLogic.host(server.url), style = T.mono, color = C.text3)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextAction("Refresh tools", C.text2) { model.load(server, refresh = true) }
+                if (status.state == McpState.NeedsSignIn) TextAction(if (v.line.contains("expired")) "Sign in again" else "Sign in") { scope.launch { auth.begin(server.url) } }
+                else if (server.token.isBlank()) TextAction("Sign out", C.accentText) { scope.launch { auth.signOut(server); auth.report(server.url, NeedsSignInException()); registry.forget(server.id); model.tools.remove(server.id) } }
+            }
+            Rule()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Stencil("All tools", modifier = Modifier.weight(1f))
+                Segmented(listOf("Auto", "Ask", "Off"), all?.replaceFirstChar { it.uppercase() } ?: "") { l ->
+                    if (l == "Off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l.lowercase()) } }
+                }
+            }
+            if (tools != null && tools.isEmpty()) Text("This server reports no tools.", style = T.small, color = C.text2)
+            if ((tools?.size ?: 0) > 12) Field(query, "Search tools") { query = it }
+            tools.orEmpty().filter { query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) }.forEach { t ->
+                val n = ToolLevels.toolName(server.name, t.name)
+                val lv = ToolLevels.level(settings, n, server.permission)
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.name, style = T.monoB, color = C.text)
+                        Text(t.description.lineSequence().firstOrNull().orEmpty().take(90), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 2)
+                        if (t.destructive) Text("CHANGES DATA", style = T.label, color = C.accentText)
+                    }
+                    PermTag(lv) { onSettings { ToolLevels.set(it, n, ToolLevels.next(lv)) } }
+                }
+                Rule()
+            }
+            Text("Tokens and keys are sealed on this phone and left out of backups.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
+            TextAction("Remove server", C.accentText) { confirm = true }
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = C.surface,
+        title = { Text("Remove ${server.name} and its sign-in from this phone?", style = T.bold, color = C.text) },
+        confirmButton = { TextAction("Remove", C.accentText) { confirm = false; onRemove() } },
+        dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
+}

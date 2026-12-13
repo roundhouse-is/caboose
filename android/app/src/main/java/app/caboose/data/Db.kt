@@ -1,0 +1,194 @@
+package app.caboose.data
+
+import android.content.Context
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+@Entity(tableName = "conversations")
+@Serializable
+data class Conversation(
+    @PrimaryKey val id: String,
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val pinned: Boolean = false,
+    /** Frozen system prompt: written once when the chat starts so every later turn sends the same prefix bytes. */
+    val sys: String = "",
+    /** Rolling summary of everything before [summaryUpTo]. Rewritten only when the chat is compacted. */
+    val summary: String = "",
+    val summaryUpTo: Long = 0,
+    /** The model this chat is pinned to. Switched only on purpose, because a switch is a cold prefill. */
+    val model: String = "",
+    /** Bumped on a deliberate switch so the gateway starts a fresh affinity session. */
+    val epoch: Int = 0,
+)
+
+/** kind: text | image | audio ; toolJson: serialized [ToolStep] list for assistant turns. */
+@Entity(tableName = "messages", indices = [Index("conversationId")])
+@Serializable
+data class Message(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: String,
+    val role: String,            // user | assistant | tool | system
+    val content: String,
+    val createdAt: Long,
+    val kind: String = "text",
+    val mediaPath: String? = null,
+    val toolJson: String? = null,
+    val model: String? = null,
+)
+
+@Entity(tableName = "memories")
+@Serializable
+data class Memory(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val source: String = "learned",  // learned | you
+    val pinned: Boolean = false,
+    val createdAt: Long,
+)
+
+/** kind: daily | weekdays | once ; time is local hour/minute. */
+@Entity(tableName = "automations")
+@Serializable
+data class Automation(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val prompt: String,
+    val kind: String,
+    val hour: Int,
+    val minute: Int,
+    val onceAt: Long = 0,
+    val enabled: Boolean = true,
+    val lastRun: Long = 0,
+    val lastStatus: String = "",     // ok | fault | ""
+    val lastResult: String = "",
+)
+
+@Entity(tableName = "mcp_servers")
+@Serializable
+data class McpServer(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val url: String,
+    val token: String = "",
+    val enabled: Boolean = true,
+    val permission: String = "ask",   // auto | ask | off
+)
+
+/**
+ * A file kept on this phone that is not a chat image: something a tool saved, later. [source] says who made it
+ * (generated | saved). Images made in chat stay in messages and are listed beside these in the Files tab.
+ */
+@Entity(tableName = "files")
+@Serializable
+data class StoredFile(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val path: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val source: String = "saved",
+    val createdAt: Long,
+)
+
+/** The few columns of a message that the History subtitle needs, so a list does not load every chat body. */
+data class MsgFacts(val conversationId: String, val kind: String, val toolJson: String?)
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
+    fun conversations(): Flow<List<Conversation>>
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    suspend fun conversation(id: String): Conversation?
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    fun conversationFlow(id: String): Flow<Conversation?>
+    @Upsert suspend fun upsert(c: Conversation)
+    @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id") suspend fun setPinned(id: String, pinned: Boolean)
+    @Query("SELECT conversationId, kind, toolJson FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
+    fun facts(): Flow<List<MsgFacts>>
+    @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: String)
+    @Query("DELETE FROM messages WHERE conversationId = :id") suspend fun deleteMessages(id: String)
+
+    @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY id")
+    fun messages(id: String): Flow<List<Message>>
+    @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY id")
+    suspend fun messagesOnce(id: String): List<Message>
+    @Insert suspend fun insert(m: Message): Long
+    @Update suspend fun update(m: Message)
+    @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
+
+    /** [q] must already be escaped with [likeEscape]. */
+    @Query("SELECT DISTINCT conversationId FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\'")
+    suspend fun searchConversationIds(q: String): List<String>
+    @Query("SELECT * FROM messages WHERE kind = 'image' ORDER BY id DESC")
+    fun images(): Flow<List<Message>>
+
+    @Query("SELECT * FROM memories ORDER BY pinned DESC, createdAt DESC")
+    fun memories(): Flow<List<Memory>>
+    @Query("SELECT * FROM memories ORDER BY pinned DESC, createdAt DESC")
+    suspend fun memoriesOnce(): List<Memory>
+    @Insert suspend fun insert(m: Memory): Long
+    @Update suspend fun update(m: Memory)
+    @Query("DELETE FROM memories WHERE id = :id") suspend fun deleteMemory(id: Long)
+
+    @Query("SELECT * FROM automations ORDER BY hour, minute")
+    fun automations(): Flow<List<Automation>>
+    @Query("SELECT * FROM automations") suspend fun automationsOnce(): List<Automation>
+    @Query("SELECT * FROM automations WHERE id = :id") suspend fun automation(id: Long): Automation?
+    @Insert suspend fun insert(a: Automation): Long
+    @Update suspend fun update(a: Automation)
+    @Query("DELETE FROM automations WHERE id = :id") suspend fun deleteAutomation(id: Long)
+
+    @Query("SELECT * FROM mcp_servers ORDER BY id")
+    fun servers(): Flow<List<McpServer>>
+    @Query("SELECT * FROM mcp_servers") suspend fun serversOnce(): List<McpServer>
+    @Insert suspend fun insert(s: McpServer): Long
+    @Update suspend fun update(s: McpServer)
+    @Query("DELETE FROM mcp_servers WHERE id = :id") suspend fun deleteServer(id: Long)
+
+    @Query("SELECT * FROM files ORDER BY createdAt DESC")
+    fun files(): Flow<List<StoredFile>>
+    @Query("SELECT * FROM files") suspend fun filesOnce(): List<StoredFile>
+    @Insert suspend fun insert(f: StoredFile): Long
+    @Query("DELETE FROM files WHERE id = :id") suspend fun deleteFile(id: Long)
+    @Query("DELETE FROM files") suspend fun clearFiles()
+
+    @Query("DELETE FROM conversations") suspend fun clearConversations()
+    @Query("DELETE FROM messages") suspend fun clearMessages()
+    @Query("DELETE FROM memories") suspend fun clearMemories()
+    @Query("DELETE FROM automations") suspend fun clearAutomations()
+    @Query("DELETE FROM mcp_servers") suspend fun clearServers()
+    @Query("SELECT * FROM conversations") suspend fun allConversations(): List<Conversation>
+    @Query("SELECT * FROM messages") suspend fun allMessages(): List<Message>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(m: List<Message>)
+}
+
+@Database(
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class],
+    version = 3, exportSchema = false,
+)
+abstract class AppDb : RoomDatabase() {
+    abstract fun dao(): ChatDao
+    companion object {
+        @Volatile private var inst: AppDb? = null
+        fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
+            inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "caboose.db")
+                .addMigrations(object : androidx.room.migration.Migration(1, 2) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE conversations ADD COLUMN sys TEXT NOT NULL DEFAULT ''")
+                        db.execSQL("ALTER TABLE conversations ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+                        db.execSQL("ALTER TABLE conversations ADD COLUMN summaryUpTo INTEGER NOT NULL DEFAULT 0")
+                        db.execSQL("ALTER TABLE conversations ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+                        db.execSQL("ALTER TABLE conversations ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0")
+                    }
+                }, object : androidx.room.migration.Migration(2, 3) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `path` TEXT NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `size` INTEGER NOT NULL, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)")
+                    }
+                })
+                .fallbackToDestructiveMigration().build().also { inst = it }
+        }
+    }
+}

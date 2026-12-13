@@ -1,0 +1,202 @@
+package app.caboose.ui
+
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Image
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.LiveService
+import app.caboose.agent.Action
+import app.caboose.agent.Catalog
+import app.caboose.agent.Router
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import android.view.HapticFeedbackConstants
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean) {
+    val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking) 6000 else 24000, easing = LinearEasing)), label = "r")
+    // The turntable swings into place once when the screen opens.
+    val enter = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
+    val smooth by animateFloatAsState(level, if (still) snap() else tween(90), label = "lvl")
+    val accent = C.accent
+    Box(Modifier.size(280.dp).alpha(enter.value).scale(0.8f + 0.2f * enter.value), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().rotate((if (muted) 0f else spin) + (1f - enter.value) * -120f).drawBehind {
+            val r = size.minDimension / 2
+            drawCircle(Color(0xFF36362F), r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+            for (i in 0 until 24) {
+                val a = Math.toRadians(i * 15.0)
+                drawLine(Color(0xFF36362F), Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
+            }
+        })
+        Box(Modifier.size(if (still) 186.dp else 172.dp + (28.dp * smooth)).border(3.dp, accent.copy(alpha = if (muted) 0.3f else 0.9f), CircleShape))
+        Box(Modifier.size(176.dp).border(2.dp, Color(0xFFF6F3EA), CircleShape), contentAlignment = Alignment.Center) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                val idle by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "idle").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "i")
+                for (i in 0 until 7) {
+                    val base = if (still) 20f else if (phase == LivePhase.Thinking) 8f + 18f * ((idle + i * 0.15f) % 1f) else 8f + 52f * smooth * (0.55f + 0.45f * sin(i * 1.7f + idle * 3f).let { (it + 1) / 2 })
+                    Box(Modifier.width(6.dp).height(base.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(if (i % 2 == 0) Color(0xFFF6F3EA) else accent))
+                }
+            }
+        }
+    }
+    if (still) {
+        // With motion off the ring stays put, so the level reads from a bar instead.
+        Box(Modifier.padding(top = 12.dp).width(200.dp).height(8.dp).clip(CircleShape).background(Color(0xFF36362F)).semantics { contentDescription = "Level" }) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(smooth.coerceIn(0f, 1f)).background(accent))
+        }
+    }
+}
+
+private fun hapticFor(phase: LivePhase): Int? = when (phase) {
+    LivePhase.Listening -> HapticFeedbackConstants.CLOCK_TICK
+    LivePhase.Thinking -> HapticFeedbackConstants.VIRTUAL_KEY
+    LivePhase.Speaking -> HapticFeedbackConstants.CONTEXT_CLICK
+    else -> null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveScreen(vm: LiveVm, onEnd: () -> Unit) {
+    val ctx = LocalContext.current
+    val phase by vm.phase.collectAsStateWithLifecycle()
+    val muted by vm.muted.collectAsStateWithLifecycle()
+    val heard by vm.heard.collectAsStateWithLifecycle()
+    val said by vm.said.collectAsStateWithLifecycle()
+    val steps by vm.steps.collectAsStateWithLifecycle()
+    val gate by vm.gate.collectAsStateWithLifecycle()
+    val err by vm.error.collectAsStateWithLifecycle()
+    val secs by vm.seconds.collectAsStateWithLifecycle()
+    val level by vm.level.collectAsStateWithLifecycle(0f)
+    var denied by remember { mutableStateOf(false) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val still = reducedMotion()
+    val route = remember { Router.pick(Action.Live, vm.prefs.value, "").model.let { routeLabel(Catalog.find(it)?.alias, it) } }
+    var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
+    LaunchedEffect(phase, muted) {
+        // Cues for turns the user can feel without looking. Muting stops them.
+        if (!muted && phase != lastPhase) hapticFor(phase)?.let { view.performHapticFeedback(it) }
+        lastPhase = phase
+    }
+    DisposableEffect(Unit) {
+        val w = (view.context as android.app.Activity).window
+        val c = androidx.core.view.WindowCompat.getInsetsController(w, view)
+        val prev = c.isAppearanceLightStatusBars
+        c.isAppearanceLightStatusBars = false
+        onDispose { c.isAppearanceLightStatusBars = prev }
+    }
+
+    fun begin() {
+        ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)); vm.start()
+    }
+    val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) begin() else denied = true }
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun finish() {
+        vm.end(); ctx.stopService(Intent(ctx, LiveService::class.java))
+        if (vm.savedTurns > 0) android.widget.Toast.makeText(ctx, "Transcript saved", android.widget.Toast.LENGTH_SHORT).show()
+        onEnd()
+    }
+    androidx.activity.compose.BackHandler { finish() }
+
+    val label = when { muted -> "MUTED"; phase == LivePhase.Error -> "ERROR"; phase == LivePhase.Idle -> "READY"; else -> "ON AIR" }
+    val phaseWord = if (muted) "" else when (phase) { LivePhase.Listening -> "LISTENING"; LivePhase.Thinking -> "THINKING"; LivePhase.Speaking -> "SPEAKING"; else -> "" }
+    val clock = "%d:%02d".format(secs / 60, secs % 60)
+    Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Lamp(if (muted) DarkC.amber else Color(0xFFE23A22), pulse = !muted)
+                Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else Color(0xFFF6F3EA))
+            }
+            Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, Color(0xFF36362F), PillShape).padding(horizontal = 12.dp).semantics { contentDescription = "Route $route" }, verticalAlignment = Alignment.CenterVertically) {
+                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = Color(0xFFB9B7A9), maxLines = 1)
+            }
+        }
+        // Scrolls so a large font size never pushes the controls off screen.
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(16.dp))
+            Turntable(level, phase, muted, still)
+            Spacer(Modifier.height(20.dp))
+            if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = Color(0xFF8B8B7F), modifier = Modifier.padding(bottom = 8.dp))
+            when {
+                denied -> { Text("MICROPHONE OFF", style = T.display(36), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center); Text("Allow microphone access in Android settings to talk with Caboose.", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
+                err.isNotBlank() -> Text(err, style = T.body, color = Color(0xFFFF5A42), textAlign = TextAlign.Center)
+                said.isNotBlank() -> Text(said.takeLast(180).uppercase(), style = T.display(26), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center, maxLines = 5)
+                heard.isNotBlank() -> Text("“$heard”", style = T.body, color = Color(0xFFB9B7A9), textAlign = TextAlign.Center)
+                else -> Text("Say something", style = T.display(40), color = Color(0xFFF6F3EA), textAlign = TextAlign.Center)
+            }
+            if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = Color(0xFF8B8B7F), textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 14.dp))
+            if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
+                // The last three calls, oldest first, so the newest sits nearest the caption.
+                Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
+                    steps.takeLast(3).forEach { st ->
+                        val col = when (st.status) { "done" -> DarkC.green; "failed" -> DarkC.accent; "denied" -> DarkC.text3; else -> DarkC.amber }
+                        TrackStop(col, pulse = st.status == "running") { Text(st.name + " · " + st.status, style = T.mono, color = Color(0xFFB9B7A9), maxLines = 1) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        gate?.let { g ->
+            ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = Color(0xFFF6F3EA)) {
+                Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+                    CompositionLocalProvider(LocalC provides DarkC) { GateCard(g, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) Color(0xFFF6F3EA) else Color.Transparent).border(2.dp, Color(0xFFF6F3EA), CircleShape).focusRing(CircleShape)
+                .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {
+                Image(rememberVectorPainter(if (muted) Ic.MicOff else Ic.Mic), null, colorFilter = ColorFilter.tint(if (muted) Coal950 else Color(0xFFF6F3EA)), modifier = Modifier.size(26.dp))
+            }
+            Box(Modifier.size(80.dp).clip(CircleShape).background(Color(0xFFE23A22)).focusRing(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "End live session" }, contentAlignment = Alignment.Center) {
+                Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(Color(0xFFFFFBF2)), modifier = Modifier.size(32.dp))
+            }
+            Spacer(Modifier.size(64.dp))
+        }
+        Text("Runs with the screen off. A notification stays up while you are on air.", style = T.small.copy(fontSize = 12.sp), color = Color(0xFF8B8B7F), textAlign = TextAlign.Center)
+    }
+}

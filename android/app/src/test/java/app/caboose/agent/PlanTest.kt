@@ -1,0 +1,132 @@
+package app.caboose.agent
+
+import app.caboose.agent.Fixtures.tool
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class PlanTest {
+    private val all = Fixtures.builtins
+    private val full = Budget.forCtx(131_072)
+    private val tiny = Budget.forCtx(8_192)
+    private fun names(texts: List<String>, b: Budget = full, tools: List<ToolDef> = all, extra: Set<String> = emptySet()) =
+        planTools(tools, texts, b, extra).map { it.name }
+
+    @Test fun sameChatSamePlan() {
+        val t = listOf("set a timer for 5 minutes", "draw a logo")
+        assertEquals(names(t), names(t))
+    }
+    @Test fun noIntentGivesOnlyTheCoreSet() {
+        assertEquals(listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search"), names(listOf("hello there")))
+        assertEquals(listOf("web_search", "code_run", "memory_save"), names(listOf("hello there"), tiny))
+    }
+    @Test fun intentWordsAddTheirTool() {
+        assertTrue("timer_set" in names(listOf("set a timer for 5 minutes")))
+        assertTrue("alarm_set" in names(listOf("wake me at 7")))
+        assertTrue("calendar_add" in names(listOf("add a meeting")))
+        assertTrue("image_generate" in names(listOf("draw a logo")))
+        assertTrue("device_info" in names(listOf("is the battery low")))
+        assertFalse("timer_set" in names(listOf("hello")))
+    }
+    @Test fun resultFollowsRegistryOrder() {
+        val order = all.map { it.name }
+        val n = names(listOf("draw a logo and set an alarm and open https://x.example"))
+        assertEquals(order.filter { it in n }, n)
+    }
+    @Test fun aLaterMessageOnlyAdds() {
+        val msgs = listOf("hello", "set a timer for 5 minutes", "draw a picture", "open the website", "what is the battery", "text mom", "alarm tomorrow")
+        for (b in listOf(full, tiny, Budget.forCtx(32_768))) {
+            var prev = emptyList<String>()
+            for (i in 1..msgs.size) {
+                val cur = names(msgs.take(i), b)
+                assertTrue("lost a tool at message $i for cap ${b.maxTools}", cur.containsAll(prev))
+                prev = cur
+            }
+        }
+    }
+    @Test fun tierCapsTheCount() {
+        val all7 = listOf("draw a logo set an alarm a timer a meeting text mom open the website battery")
+        assertEquals(3, names(all7, tiny).size); assertEquals(8, names(all7, Budget.forCtx(32_768)).size)
+        assertEquals(10, names(all7, full).size)
+        assertEquals(6, names(all7, Budget.forCtx(131_072, toolsUnknown = true)).size)
+    }
+    @Test fun coreSurvivesTheCap() {
+        val n = names(listOf("draw a logo set an alarm a timer"), tiny)
+        assertEquals(listOf("web_search", "code_run", "memory_save"), n)
+    }
+    @Test fun remoteToolsJoinByKeywordOverlapAfterBuiltins() {
+        val remote = tool("issue_list", group = "Forge", label = "List issues", description = "List open issues in a repository")
+        val n = names(listOf("show my open issues"), tools = all + remote)
+        assertEquals("issue_list", n.last())
+        assertFalse("issue_list" in names(listOf("hello"), tools = all + remote))
+    }
+    @Test fun aRemoteToolIsPulledInByItsGroupName() {
+        val remote = tool("zzz", group = "Forge", description = "")
+        assertTrue("zzz" in names(listOf("check forge for me"), tools = all + remote))
+    }
+    @Test fun theHigherScoringRemoteToolWinsTheLastSlot() {
+        val a = tool("a_one", "Srv", "alpha", "alpha")
+        val b = tool("b_two", "Srv", "alpha", "alpha beta gamma")
+        val n = names(listOf("alpha beta gamma"), full.copy(maxTools = 6), tools = all + a + b)
+        assertTrue("b_two" in n); assertFalse("a_one" in n)
+    }
+    @Test fun aLaterRemoteHitNeverDisplacesAnEarlierOne() {
+        val a = tool("first_tool", "Srv", "zebra", "zebra")
+        val b = tool("second_tool", "Srv", "giraffe", "giraffe giraffe giraffe giraffe")
+        val cap = tiny.copy(maxTools = 4)
+        val one = names(listOf("zebra"), cap, all + a + b)
+        val two = names(listOf("zebra", "giraffe giraffe giraffe giraffe"), cap, all + a + b)
+        assertTrue("first_tool" in one); assertTrue(two.containsAll(one))
+    }
+    @Test fun sensorExtrasAreCarriedAndGrowOnly() {
+        assertTrue("device_info" in names(listOf("hello"), extra = setOf("device_info")))
+        val before = names(listOf("hello"), extra = setOf("device_info"))
+        assertTrue(names(listOf("hello", "set a timer"), extra = setOf("device_info")).containsAll(before))
+    }
+    @Test fun extrasForMissingToolsAreIgnored() = assertEquals(names(listOf("hello")), names(listOf("hello"), extra = setOf("nope")))
+
+    // ---- tail ----
+    private val at = ZonedDateTime.of(2030, 1, 2, 9, 5, 0, 0, ZoneId.of("UTC"))
+    @Test fun tailIsEmptyWhenNothingIsVolatile() = assertEquals("", buildTail("hello there", "sys", emptyList(), at))
+    @Test fun tailCarriesTheTimeOnlyForTimeWords() {
+        assertTrue(buildTail("remind me tomorrow", "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
+        assertFalse(buildTail("tell me a joke", "sys", emptyList(), at).contains("Now:"))
+    }
+    @Test fun tailAddsAtMostThreeMatchingMemoriesNotAlreadyInTheSystemPrompt() {
+        val mem = listOf("likes porridge milk", "porridge flour allergy", "porridge bran daily", "porridge cakes on friday", "unrelated fact")
+        val t = buildTail("what about porridge things", "known: porridge flour allergy", mem, at)
+        assertTrue(t.contains("likes porridge milk") && t.contains("porridge bran daily") && t.contains("porridge cakes on friday"))
+        assertFalse(t.contains("allergy")); assertFalse(t.contains("unrelated"))
+    }
+    @Test fun tailIsDeterministic() = assertEquals(buildTail("remind me today", "s", listOf("x today"), at), buildTail("remind me today", "s", listOf("x today"), at))
+    @Test fun withTailAppendsToPlainAndFirstTextPartOnly() {
+        val plain = kotlinx.serialization.json.buildJsonObject { put("role", kotlinx.serialization.json.JsonPrimitive("user")); put("content", kotlinx.serialization.json.JsonPrimitive("hi")) }
+        assertEquals("hi[t]", (withTail(plain, "[t]")["content"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val img = userImageMessage("look", "QUJD")
+        val w = withTail(img, "[t]").toString()
+        assertTrue(w.contains("look[t]")); assertTrue(w.contains("QUJD")); assertEquals(1, Regex("\\[t]").findAll(w).count())
+        assertSame(plain, withTail(plain, ""))
+    }
+
+    // ---- capResult ----
+    @Test fun shortResultsPassThrough() = assertEquals("abc", capResult("abc", 3))
+    @Test fun longResultsKeepHeadAndTailWithAFixedMarker() {
+        val r = ("H" + "x".repeat(3_000) + "T")
+        val c = capResult(r, 1_500)
+        assertTrue(c.startsWith("H")); assertTrue(c.endsWith("T"))
+        assertTrue(c.contains("…[${r.length - 1_500} characters left out]…"))
+        assertEquals(c, capResult(r, 1_500))
+        assertEquals(r.take(1_000), c.take(1_000)); assertEquals(r.takeLast(500), c.takeLast(500))
+    }
+}
+
+class MemTailTest {
+    @org.junit.Test fun rankedMemoriesRideTheTailWithoutWordOverlap() {
+        val now = java.time.ZonedDateTime.parse("2026-12-11T10:00:00+01:00")
+        val hits = listOf("Decision: tokens stay on the phone")
+        assertEquals("", buildTail("hello there", "sys", hits, now))
+        val t = buildTail("hello there", "sys", hits, now, ranked = true)
+        assertTrue(t.contains("tokens stay on the phone")); assertTrue(t.startsWith("\n\n[Background"))
+    }
+}

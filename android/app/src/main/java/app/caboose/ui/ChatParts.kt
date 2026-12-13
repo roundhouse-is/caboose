@@ -1,0 +1,115 @@
+package app.caboose.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+const val MAX_ATTACH = 4
+/** Characters of a text file that go to the model. */
+const val TEXT_CAP = 24_000
+private const val PDF_PAGES = 3
+
+sealed interface Attachment {
+    val name: String
+    data class Image(val uri: Uri, override val name: String) : Attachment
+    data class Doc(override val name: String, val text: String, val truncated: Boolean) : Attachment
+}
+
+enum class FileKind { Text, Image, Pdf, Unsupported }
+
+private val textExt = setOf("txt", "md", "csv", "tsv", "json", "xml", "yaml", "yml", "log", "kt", "java", "py", "js", "ts", "html", "css", "sh", "toml", "ini", "sql", "c", "h", "cpp", "rs", "go")
+private val textMime = setOf("application/json", "application/xml", "application/x-yaml", "application/javascript", "application/x-sh", "application/sql", "application/toml")
+
+fun classify(mime: String?, name: String): FileKind {
+    val m = mime.orEmpty().lowercase()
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when {
+        m.startsWith("image/") -> FileKind.Image
+        m == "application/pdf" || ext == "pdf" -> FileKind.Pdf
+        m.startsWith("text/") || m in textMime || ((m.isEmpty() || m == "application/octet-stream") && ext in textExt) -> FileKind.Text
+        else -> FileKind.Unsupported
+    }
+}
+
+private const val MARK = "\n\n[attached: "
+
+/** A file's text rides in the stored message so every later turn replays the same bytes. */
+fun withDocs(text: String, docs: List<Attachment.Doc>): String =
+    text + docs.joinToString("") { d -> MARK + d.name + (if (d.truncated) ", cut" else "") + "]\n```\n" + d.text + "\n```" }
+
+/** The typed text and the names of attached files, for showing a bubble without the file bodies. */
+fun splitDocs(content: String): Pair<String, List<String>> {
+    val i = content.indexOf(MARK)
+    if (i < 0) return content to emptyList()
+    val names = Regex("""\[attached: ([^\]\n]*)]\n```""").findAll(content, i).map { it.groupValues[1].substringBefore(", cut") }.toList()
+    return content.substring(0, i) to names
+}
+
+/** The header chip names the route when the model is an alias, the concrete id otherwise. */
+fun routeLabel(alias: Boolean?, id: String): String = if (alias == true) "auto" else id
+
+sealed interface Loaded {
+    data class Ok(val items: List<Attachment>, val note: String = "") : Loaded
+    data class No(val why: String) : Loaded
+}
+
+private fun displayName(ctx: Context, uri: Uri): String =
+    runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+        ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+
+/** Reads a picked file. [room] is how many more attachments fit, [vision] whether the chat model can see. */
+suspend fun loadFile(ctx: Context, uri: Uri, room: Int, vision: Boolean): Loaded = withContext(Dispatchers.IO) {
+    val name = displayName(ctx, uri)
+    when (classify(ctx.contentResolver.getType(uri), name)) {
+        FileKind.Image -> if (vision) Loaded.Ok(listOf(Attachment.Image(uri, name))) else Loaded.No("This model cannot read images.")
+        FileKind.Text -> runCatching {
+            val buf = CharArray(TEXT_CAP + 1)
+            val n = ctx.contentResolver.openInputStream(uri)!!.reader().use { it.read(buf, 0, buf.size) }
+            if (n <= 0) Loaded.No("$name is empty.") else Loaded.Ok(listOf(Attachment.Doc(name, String(buf, 0, minOf(n, TEXT_CAP)), n > TEXT_CAP)))
+        }.getOrElse { Loaded.No("Could not read $name.") }
+        FileKind.Pdf -> if (!vision) Loaded.No("PDFs are read as page images, and this model cannot read images.") else runCatching {
+            val out = mutableListOf<Attachment>()
+            val dir = File(ctx.cacheDir, "pdf").apply { mkdirs() }
+            ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd: ParcelFileDescriptor ->
+                PdfRenderer(pfd).use { r ->
+                    for (p in 0 until minOf(r.pageCount, PDF_PAGES, room)) r.openPage(p).use { page ->
+                        val s = 1400f / maxOf(page.width, page.height)
+                        val bmp = Bitmap.createBitmap((page.width * s).toInt().coerceAtLeast(1), (page.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val f = File(dir, "p_${System.nanoTime()}.jpg")
+                        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                        out += Attachment.Image(Uri.fromFile(f), "$name p${p + 1}")
+                    }
+                }
+            }
+            Loaded.Ok(out, if (out.isNotEmpty()) "Attached the first ${out.size} page${if (out.size > 1) "s" else ""} of $name." else "")
+        }.getOrElse { Loaded.No("Could not open $name.") }
+        FileKind.Unsupported -> Loaded.No("Caboose can attach text, PDF and image files. $name is none of those.")
+    }
+}
+
+
+/** "Always for this tool": only for classes [GateRule] allows. The caller has already checked the user's choice. */
+fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {
+    if (g.tool.isNotBlank() && app.caboose.agent.GateRule.canAlways(g.step.risk)) prefs.update { it.copy(toolPerm = it.toolPerm + (g.tool to "auto")) }
+}
+
+/** One line for a decided gate, e.g. "Added to calendar, once". */
+fun receiptText(label: String, decision: String): String {
+    val what = when (label) {
+        "calendar.add" -> "Added to calendar"
+        "alarm.set" -> "Alarm set"
+        "timer.set" -> "Timer started"
+        "message.draft" -> "Text drafted"
+        "phone.open" -> "Opened link"
+        else -> "$label done"
+    }
+    return what + if (decision == "always") ", always allowed" else ", once"
+}
