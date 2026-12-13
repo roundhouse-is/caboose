@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 import Testing
 @testable import Caboose
@@ -227,13 +228,37 @@ struct LookTests {
 }
 
 @MainActor struct StoreTests {
+    /// A value with the name of one that the system keeps about the same object is mixed up with it.
+    @Test func noNameIsOneOfTheSystem() {
+        let taken = Store.schema.entities.flatMap { e in e.storedProperties.map(\.name).filter { n in
+            [n, "is" + n.prefix(1).uppercased() + n.dropFirst()].contains { NSManagedObject.instancesRespond(to: Selector($0)) }
+        }.map { "\(e.name).\($0)" } }
+        #expect(taken.isEmpty)
+        #expect(NSManagedObject.instancesRespond(to: Selector(("isUpdated"))), "what clashed once")
+    }
+    @Test func datesComeBackFromTheStore() throws {
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), began = Date.now, s = try Store.saved(at: at)
+        let c = Chat(title: "a", system: ""), d = Document(name: "b", about: "", kind: .markdown), e = Entry(order: 0, role: .user, text: "c")
+        s.context.insert(c); s.context.insert(d); s.context.insert(e); d.chat = c; e.chat = c
+        d.add("text", whole: true); c.changed = .now
+        func right(_ c: Chat) -> Bool {
+            let d = c.documents[0]
+            return [c.created, c.changed, d.created, d.changed, d.newest?.created, c.entries[0].created].allSatisfy { $0.map { $0 > began - 1 && $0 < .now + 1 } == true }
+        }
+        #expect(right(c))
+        try s.context.save()
+        #expect(right(c), "after it was saved")
+        // The context does not keep its container alive.
+        let next = try Store.saved(at: at)
+        #expect(right(try #require(next.search("").first)), "after the next start")
+    }
     @Test func chatsAreFoundPinnedAndDeleted() throws {
         let at = URL.temporaryDirectory.appending(path: UUID().uuidString), s = try Store.saved(at: at)
         let a = Chat(title: "Platforms", system: "sys"), b = Chat(title: "Tea", system: "")
         for c in [a, b] { s.context.insert(c) }
         let file = try s.keep(Data([1]), as: "png")
         for e in [Entry(order: 1, role: .assistant, text: "The turntable is 23 m long."), Entry(order: 0, role: .user, text: "How long?", file: file)] { s.context.insert(e); e.chat = a }
-        b.updated = .now + 5; a.pinned = true
+        b.changed = .now + 5; a.pinned = true
         try s.context.save()
         #expect(a.ordered.map(\.text) == ["How long?", "The turntable is 23 m long."])
         #expect(s.search("turntable").map(\.title) == ["Platforms"] && s.search("TEA").map(\.title) == ["Tea"] && s.search(" ").map(\.title) == ["Tea", "Platforms"] && s.search("nothing").isEmpty)

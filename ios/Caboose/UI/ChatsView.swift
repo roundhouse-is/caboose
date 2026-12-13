@@ -5,7 +5,7 @@ import SwiftUI
 struct ChatsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @Query(sort: \Chat.updated, order: .reverse) private var chats: [Chat]
+    @Query(sort: \Chat.changed, order: .reverse) private var chats: [Chat]
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @Query private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
@@ -23,7 +23,7 @@ struct ChatsView: View {
     private var side: CGFloat { min(60, max(48, scaled)) }
 
     private func groups(_ found: [Chat]) -> [(String, [Chat])] {
-        let by = Dictionary(grouping: found) { historyGroup($0.updated, pinned: $0.pinned) }
+        let by = Dictionary(grouping: found) { historyGroup($0.changed, pinned: $0.pinned) }
         return ["Pinned", "Today", "This week", "Earlier"].compactMap { g in by[g].map { (g, $0) } }
     }
 
@@ -122,7 +122,7 @@ struct ChatsView: View {
 
     /// The time and what the chat did.
     private func detail(_ c: Chat) -> String {
-        let when = Calendar.current.isDateInToday(c.updated) ? c.updated.formatted(date: .omitted, time: .shortened) : c.updated.formatted(.dateTime.day().month(.abbreviated))
+        let when = Calendar.current.isDateInToday(c.changed) ? c.changed.formatted(date: .omitted, time: .shortened) : c.changed.formatted(.dateTime.day().month(.abbreviated))
         let did = c.ordered.flatMap(\.steps).filter { $0.state == .done }.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return ([when] + did.prefix(2) + (did.count > 2 ? ["\(did.count - 2) more"] : [])).joined(separator: ", ")
     }

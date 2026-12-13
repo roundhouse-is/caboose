@@ -157,7 +157,7 @@ import SwiftData
         e.another = asking
         store.context.insert(e)
         e.chat = chat
-        chat?.updated = .now
+        chat?.changed = .now
         entries.append(e)
         try? store.context.save()
     }
@@ -545,7 +545,7 @@ import SwiftData
         store.context.insert(w)
         files.forEach { $0.entry = nil; $0.waiting = w }
         w.chat = chat
-        chat?.updated = .now
+        chat?.changed = .now
         queue.append(w)
         queue.sort { $0.typed < $1.typed }
         try? store.context.save()

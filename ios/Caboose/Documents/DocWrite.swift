@@ -188,7 +188,7 @@ final class DocTurn {
     @discardableResult private func change(_ d: Document, _ text: String, _ whole: Bool) -> Document {
         // The second call of one answer goes on with the version of the first.
         if let top = d.newest, touched.contains(where: { $0.doc === d && $0.number == top.number }) {
-            top.text = text; top.whole = whole; top.created = .now; d.updated = .now
+            top.text = text; top.whole = whole; top.created = .now; d.changed = .now
         } else {
             let v = d.add(text, whole: whole)
             touched.removeAll { $0.doc === d }

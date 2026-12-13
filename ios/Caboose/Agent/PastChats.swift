@@ -94,11 +94,11 @@ nonisolated enum PastChats {
             guard let c = e.chat, c.id != here else { continue }
             by[c.id, default: (c, [], [])].lines.append(.init(user: e.role == .user, text: String(e.text.prefix(20_000)) + e.files.filter { !$0.gone }.map { "\n[attached: \($0.name)]" }.joined(), at: e.created, again: e.stepData?.range(of: mark) != nil, id: e.id))
         }
-        for d in (try? context.fetch(FetchDescriptor<Document>(predicate: #Predicate { $0.updated >= first && $0.updated < end }, sortBy: [SortDescriptor(\.created)]))) ?? [] {
+        for d in (try? context.fetch(FetchDescriptor<Document>(predicate: #Predicate { $0.changed >= first && $0.changed < end }, sortBy: [SortDescriptor(\.created)]))) ?? [] {
             guard let c = d.chat, c.id != here, let v = d.newest else { continue }
-            by[c.id, default: (c, [], [])].papers.append(.init(name: d.name, text: String(d.kind.words(v.text).prefix(60_000)), at: d.updated))
+            by[c.id, default: (c, [], [])].papers.append(.init(name: d.name, text: String(d.kind.words(v.text).prefix(60_000)), at: d.changed))
         }
-        return by.values.sorted { $0.chat.updated > $1.chat.updated }.map { PastChat(id: $0.chat.id.uuidString.lowercased(), title: $0.chat.title, lines: $0.lines, papers: $0.papers) }
+        return by.values.sorted { $0.chat.changed > $1.chat.changed }.map { PastChat(id: $0.chat.id.uuidString.lowercased(), title: $0.chat.title, lines: $0.lines, papers: $0.papers) }
     }
 
     // MARK: Search

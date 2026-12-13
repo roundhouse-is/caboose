@@ -8,7 +8,7 @@ enum Filed: Hashable, Identifiable {
     var id: UUID { switch self { case .chat(let c): c.id; case .picture(let e): e.id; case .document(let d): d.id; case .file(let f): f.id } }
     /// The chat it came from.
     var chat: Chat? { switch self { case .chat(let c): c; case .picture(let e): e.chat; case .document(let d): d.chat; case .file(let f): f.entry?.chat } }
-    var at: Date { switch self { case .chat(let c): c.updated; case .picture(let e): e.created; case .document(let d): d.updated; case .file(let f): f.created } }
+    var at: Date { switch self { case .chat(let c): c.changed; case .picture(let e): e.created; case .document(let d): d.changed; case .file(let f): f.created } }
     var what: String { switch self { case .chat: "Chat"; case .picture(let e): e.kind == .picture ? "Picture" : "Photo"; case .document: "Document"; case .file: "File" } }
     var name: String { switch self { case .chat(let c): c.title; case .picture(let e): e.kind == .picture && !e.text.isBlank ? e.text : what; case .document(let d): d.name; case .file(let f): f.name } }
     /// What it is about. A photo has the question that it came with.

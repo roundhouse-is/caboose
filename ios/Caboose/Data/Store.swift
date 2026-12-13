@@ -5,7 +5,8 @@ import SwiftData
     var id = UUID()
     var title = ""
     var created = Date.now
-    var updated = Date.now
+    /// Not `updated`: every object of the store has a Bool of that name below, and iOS 26 reads that one, which made each date 1 January 2001.
+    var changed = Date.now
     var pinned = false
     /// The system prompt, written once. See `Prompt.system`.
     var system = ""
@@ -254,7 +255,7 @@ final class Store {
     /// The chats whose title or messages hold the words, newest first.
     func search(_ words: String) -> [Chat] {
         let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.updated, order: .reverse)]))) ?? []
+        let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
         let hit = Set(said.filter { $0.kind != .fault && (![.card, .document].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })

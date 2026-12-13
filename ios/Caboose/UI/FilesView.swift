@@ -4,7 +4,7 @@ import SwiftUI
 /// Every document, picture and attached file of the saved chats.
 struct FilesView: View {
     @Environment(Router.self) private var router
-    @Query(sort: \Document.updated, order: .reverse) private var documents: [Document]
+    @Query(sort: \Document.changed, order: .reverse) private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }, sort: \Entry.created, order: .reverse) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }, sort: \Attached.created, order: .reverse) private var attached: [Attached]
     @State private var desk = FileDesk()

@@ -9,7 +9,8 @@ import SwiftData
     var about = ""
     var kindName = DocKind.markdown.rawValue
     var created = Date.now
-    var updated = Date.now
+    /// Not `updated`, see `Chat.changed`.
+    var changed = Date.now
     var chat: Chat?
     @Relationship(deleteRule: .cascade, inverse: \DocVersion.document) var versions: [DocVersion] = []
     @Relationship(deleteRule: .cascade, inverse: \Meaning.document) var meanings: [Meaning] = []
@@ -28,7 +29,7 @@ import SwiftData
         versions.filter { $0.number <= v.number - Self.kept }.forEach { old in versions.removeAll { $0 === old }; modelContext?.delete(old) }
         modelContext?.insert(v)
         v.document = self
-        updated = v.created
+        changed = v.created
         return v
     }
     /// Puts an earlier text on top again. Nothing is taken away, so this can be undone in the same way.
