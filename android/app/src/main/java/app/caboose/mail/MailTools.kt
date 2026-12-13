@@ -59,7 +59,7 @@ object MailTools {
                     put("action", buildJsonObject { put("type", "string"); put("description", "add, list or remove") })
                     put("rule", buildJsonObject {
                         put("type", "object")
-                        put("description", "For add: label, from, domain, subject_words (list), has_attachment, text_condition in plain words. For a reply reminder: remind_message_id, person, days. For remove: id.")
+                        put("description", "For add: label, from, domain, subject_words (list), has_attachment, text_condition in plain words. For a reply reminder: remind_message_id (an id from email.search, or the message_id email.send returned), person, days. For remove: id.")
                         put("properties", buildJsonObject { })
                     })
                 })

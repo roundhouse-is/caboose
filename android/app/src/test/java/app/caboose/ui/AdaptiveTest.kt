@@ -23,11 +23,28 @@ class AdaptiveTest {
         assertEquals(NavKind.Sidebar, Adaptive.nav(SizeClass.Expanded))
     }
 
-    @Test fun splitNeedsRoomAndShrinksAtBigFont() {
+    @Test fun splitCountsTheSpaceBesideTheNavigation() {
         assertFalse(Adaptive.split(SizeClass.Compact, 500, 1f))
-        assertTrue(Adaptive.split(SizeClass.Medium, 700, 1f))
+        // 600 dp less an 80 dp rail cannot hold a 240 dp list and a 320 dp detail.
+        assertFalse(Adaptive.split(SizeClass.Medium, 600, 1f))
+        assertTrue(Adaptive.split(SizeClass.Medium, 640, 1f))
+        assertTrue(Adaptive.split(SizeClass.Expanded, 840, 1f))
+    }
+
+    @Test fun splitNeedsMoreRoomAtBigFont() {
         assertFalse(Adaptive.split(SizeClass.Medium, 700, 2f))
-        assertTrue(Adaptive.split(SizeClass.Expanded, 900, 2f))
+        assertFalse(Adaptive.split(SizeClass.Expanded, 1000, 2f))
+        assertTrue(Adaptive.split(SizeClass.Expanded, 1280, 2f))
+    }
+
+    @Test fun detailNeverGetsLessThanAReadableColumn() {
+        for (w in 640..1600) {
+            val c = Adaptive.widthClass(w)
+            val detail = w - Adaptive.navDp(c) - Adaptive.listPaneDp(c, w)
+            assertTrue("$w dp leaves $detail", detail >= Adaptive.DETAIL_MIN_DP)
+        }
+        assertEquals(320, Adaptive.listPaneDp(SizeClass.Medium, 800))
+        assertEquals(360, Adaptive.listPaneDp(SizeClass.Expanded, 1000))
     }
 
     @Test fun navLabelsStopGrowingAt130Percent() {

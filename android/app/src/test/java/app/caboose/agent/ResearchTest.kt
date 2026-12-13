@@ -1,5 +1,11 @@
 package app.caboose.agent
 
+import app.caboose.data.one
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -52,5 +58,39 @@ class ResearchTest {
         val text = Citations.assemble("  What   is it? ", "Body [1][2] [5]", src, listOf("Could not read c.example: timeout"))
         assertEquals("# What is it?\n\nBody [1][2]\n\n## Sources\n[1] Page A - https://a.example/\n[2] Page B - https://b.example/\n\n## Notes\n- Could not read c.example: timeout", text)
         assertEquals("# Q\n\nnone\n\n## Sources\nNone.", Citations.assemble("Q", "none", emptyList(), emptyList()))
+    }
+
+    /** A gateway that takes notes and then answers the writing call with [write]. */
+    private fun run(write: MockResponse, hits: List<Builtins.Hit> = listOf(Builtins.Hit("Page A", "https://a.example/", ""))): Report = MockWebServer().use { s ->
+        s.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method != "POST") return MockResponse().setResponseCode(404)
+                return if ("Write a short, plain report" in request.body.readUtf8()) write
+                else MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"- cold air holds heat\"}}]}\n\ndata: [DONE]\n\n")
+            }
+        }
+        runBlocking { Research.execute(one(url = s.url("/").toString(), key = "k"), q, "m", planned = listOf("heat pumps"), search = { hits }, fetch = { Web.Page(it, "Page A", "text", emptyList(), false) }) }
+    }
+
+    @Test fun aFailedWritingStepKeepsTheNotes() {
+        val r = run(MockResponse().setResponseCode(500).setBody("broken"))
+        assertTrue(r.text, "cold air holds heat" in r.text)
+        assertTrue(r.partial); assertEquals(1, r.sources.size)
+    }
+
+    @Test fun aRunWithoutASourceIsNotAReport() {
+        val r = run(MockResponse().setResponseCode(500), hits = emptyList())
+        assertTrue(r.sources.isEmpty())
+        val j = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), r.sources.size, r.partial, 9)
+        assertEquals(ResearchRun.FAILED, j.status); assertEquals("FAULT", ResearchJob.label(j)); assertTrue(j.reason, "No usable sources" in j.reason)
+        assertEquals(ResearchRun.DONE, ResearchJob.ended(j, 2, true, 9).status)
+    }
+
+    @Test fun onlyACancelStopsTheJob() {
+        val j = ResearchRun(q, ResearchRun.WORKING, "3 of 8 sources read", startedAt = 1)
+        assertEquals(ResearchRun.STOPPED, ResearchJob.interrupted(j, cancelled = true, now = 9).status)
+        val again = ResearchJob.interrupted(j, cancelled = false, now = 9)
+        assertEquals(ResearchRun.QUEUED, again.status); assertEquals("Waiting to start again", again.stage); assertEquals(0, again.endedAt)
+        assertEquals("a wait for the network is not a fault", again, ResearchJob.effective(again, 10 * ResearchRun.STALE_MS))
     }
 }

@@ -4,7 +4,6 @@ import app.caboose.agent.Caps
 import app.caboose.agent.Fixtures
 import app.caboose.agent.Tier
 import app.caboose.agent.ToolRegistry
-import app.caboose.agent.planTools
 import app.caboose.agent.Budget
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -15,7 +14,7 @@ class OpsTest {
     private val now = 1_800_000_000_000L
     private fun args(s: String) = Json.parseToJsonElement(s).jsonObject
     private fun ops(b: FakeBackend, store: MailStore = MailStore(MapKv()), secrets: MailSecrets = MailSecrets { now }, judge: Judge = MailOps.NoJudge, opened: MutableList<String> = ArrayList()) =
-        MailOps({ b }, store, secrets, { now }, { opened += it }, { judge }, { })
+        MailOps({ b }, store, secrets, { now }, { u, done -> opened += u; done }, { judge }, { })
 
     private fun full(uid: Long, subject: String, text: String, from: String = "council@council.example", ageS: Long = 14) =
         Full(Header(uid, from, "", subject, now - ageS * 1000), "me@example.test", Parsed(emptyMap(), text, emptyList(), emptyList()))
@@ -81,7 +80,7 @@ class OpsTest {
         var t = now
         val b = FakeBackend(emptyList())
         var polls = 0
-        val o = MailOps({ b }, MailStore(MapKv()), MailSecrets { t }, { t }, {}, { MailOps.NoJudge }, { ms -> t += ms; if (++polls == 2) b.items = listOf(full(5, "Your code is 123456", "", ageS = 0).let { f -> Full(f.header.copy(dateMs = t), f.to, f.parsed) }) })
+        val o = MailOps({ b }, MailStore(MapKv()), MailSecrets { t }, { t }, { _, d -> d }, { MailOps.NoJudge }, { ms -> t += ms; if (++polls == 2) b.items = listOf(full(5, "Your code is 123456", "", ageS = 0).let { f -> Full(f.header.copy(dateMs = t), f.to, f.parsed) }) })
         val out = o.code(args("""{"wait_s":30}"""))
         assertTrue(out, out.contains("found")); assertEquals(2, polls)
         assertEquals("""{"status":"none"}""", ops(FakeBackend(emptyList())).code(args("""{"wait_s":0}""")))
@@ -163,6 +162,13 @@ class OpsTest {
         assertTrue(opened.single().startsWith("mailto:a@x.example?subject=Hi")); assertTrue(b.sent.isEmpty())
     }
 
+    @Test fun aDraftThatWaitsForATapSaysSo() = runBlocking<Unit> {
+        val waits = app.caboose.surfaces.PhoneStart.pending("open the email draft")
+        val o = MailOps({ FakeBackend() }, MailStore(MapKv()), openMailApp = { _, _ -> waits })
+        val out = o.draft(args("""{"to":"a@x.example","subject":"Hi","body":"text","mode":"app"}"""))
+        assertEquals("open the email draft", app.caboose.surfaces.PhoneStart.waiting(out))
+    }
+
     @Test fun draftToTheDraftsFolder() = runBlocking<Unit> {
         val b = FakeBackend()
         ops(b).draft(args("""{"to":"a@x.example","subject":"Hi","body":"text","mode":"drafts"}"""))
@@ -182,6 +188,21 @@ class OpsTest {
     @Test fun anEmptyRuleIsRefused() = runBlocking<Unit> {
         assertThrows(MailToolException::class.java) { runBlocking { ops(FakeBackend()).watch(args("""{"action":"add","rule":{"label":"All"}}""")) } }
         Unit
+    }
+
+    @Test fun aReminderOnFoundMailStoresItsMessageIdNotTheShortId() = runBlocking<Unit> {
+        val store = MailStore(MapKv())
+        val f = full(7, "Offer", "t").let { Full(it.header.copy(messageId = "<offer@x.example>"), it.to, it.parsed) }
+        ops(FakeBackend(listOf(f)), store).watch(args("""{"action":"add","rule":{"remind_message_id":"i7","person":"dana@work.example"}}"""))
+        assertEquals("<offer@x.example>", store.value.reminders.single().threadRef)
+    }
+
+    @Test fun aReminderThatCannotBeCheckedIsRefused() = runBlocking<Unit> {
+        val store = MailStore(MapKv())
+        val gone = ops(FakeBackend(), store); val noId = ops(FakeBackend(listOf(full(7, "Offer", "t"))), store)
+        for (o in listOf(gone, noId)) assertTrue(runCatching { o.watch(args("""{"action":"add","rule":{"remind_message_id":"i7","person":"dana@work.example"}}""")) }.exceptionOrNull() is MailToolException)
+        assertTrue(runCatching { noId.watch(args("""{"action":"add","rule":{"remind_message_id":"the offer","person":"dana@work.example"}}""")) }.exceptionOrNull() is MailToolException)
+        assertTrue(store.value.reminders.isEmpty())
     }
 
     @Test fun replyReminderKeepsOnlyTheReferenceAndAddress() = runBlocking<Unit> {
@@ -209,18 +230,18 @@ class OpsTest {
     @Test fun mailToolsSurfaceOnIntentWithoutChangingTheOrder() {
         val defs = Fixtures.builtins + MailTools.all
         val b = Budget.forCtx(32_000)
-        val a = planTools(defs, listOf("Log in to the council portal and download the March bill"), b).map { it.name }
+        val a = Fixtures.byWords(defs, listOf("Log in to the council portal and download the March bill"), b).map { it.name }
         assertTrue(a.toString(), "email_verification_code" in a)
-        val plain = planTools(defs, listOf("what is 2 plus 2"), b).map { it.name }
+        val plain = Fixtures.byWords(defs, listOf("what is 2 plus 2"), b).map { it.name }
         assertTrue(plain.none { it.startsWith("email_") })
-        val s = planTools(defs, listOf("Tell me when the visa office writes"), b).map { it.name }
+        val s = Fixtures.byWords(defs, listOf("Tell me when the visa office writes"), b).map { it.name }
         assertTrue(s.toString(), "email_watch" in s)
-        val m = planTools(defs, listOf("check my inbox for unread mail"), b).map { it.name }
+        val m = Fixtures.byWords(defs, listOf("check my inbox for unread mail"), b).map { it.name }
         assertTrue("email_search" in m && "email_read" in m)
         // A later message only adds: the first turn's tools stay, in registry order.
-        val later = planTools(defs, listOf("Log in to the council portal", "now check my inbox"), b).map { it.name }
+        val later = Fixtures.byWords(defs, listOf("Log in to the council portal", "now check my inbox"), b).map { it.name }
         assertEquals(defs.map { it.name }.filter { it in later }, later)
-        assertTrue(later.containsAll(planTools(defs, listOf("Log in to the council portal"), b).map { it.name }))
+        assertTrue(later.containsAll(Fixtures.byWords(defs, listOf("Log in to the council portal"), b).map { it.name }))
     }
 
     @Test fun capsHideMailWithoutAToolModel() {

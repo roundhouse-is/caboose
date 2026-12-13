@@ -276,8 +276,8 @@ class UiShowTest {
     }
     @Test fun uiShowIsInTheCoreSetOfEveryTierAtTheSamePlace() {
         for (b in listOf(Budget.forCtx(4_096), Budget.forCtx(16_384), Budget.forCtx(32_768), Budget.forCtx(131_072))) {
-            val one = planTools(Fixtures.builtins, listOf("hello"), b).map { it.name }
-            val later = planTools(Fixtures.builtins, listOf("hello", "set a timer", "draw", "research this"), b).map { it.name }
+            val one = Fixtures.byWords(Fixtures.builtins, listOf("hello"), b).map { it.name }
+            val later = Fixtures.byWords(Fixtures.builtins, listOf("hello", "set a timer", "draw", "research this"), b).map { it.name }
             assertTrue("ui_show in ${b.tier}", "ui_show" in one)
             assertTrue(later.containsAll(one))
         }

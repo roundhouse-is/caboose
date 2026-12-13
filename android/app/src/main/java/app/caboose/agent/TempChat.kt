@@ -29,9 +29,24 @@ object TempChat {
     fun memoryDb(ctx: Context): AppDb = Room.inMemoryDatabaseBuilder(ctx.applicationContext, AppDb::class.java).build()
 
     /** A temporary chat cannot outlive its process, so anything left in the folder at launch is a leftover. */
-    fun sweep(ctx: Context) { File(ctx.cacheDir, ROOT).deleteRecursively() }
+    fun sweep(ctx: Context) = sweep(ctx.cacheDir, System.currentTimeMillis())
+
+    /** The copies a draft makes go too: attachments do not survive a restart. A camera picture may be what the restart was for, so it gets a day. */
+    internal fun sweep(cache: File, now: Long) {
+        File(cache, ROOT).deleteRecursively(); File(cache, PAGES).deleteRecursively()
+        cache.listFiles { f -> f.isFile && f.name.startsWith(SHARED) }?.forEach { it.delete() }
+        File(cache, CAMERA).listFiles()?.forEach { if (now - it.lastModified() > 86_400_000L) it.delete() }
+    }
 
     private const val ROOT = "temp"
+    const val PAGES = "pdf"
+    const val CAMERA = "camera"
+    const val SHARED = "share-"
+
+    /** The copy Caboose made for a draft, when [path] is one. The message keeps its own file, so the copy can go once it is sent. */
+    fun draftCopy(cache: File, path: String?): File? = path?.let(::File)?.takeIf { f ->
+        f.parentFile == cache && f.name.startsWith(SHARED) || f.parentFile == File(cache, PAGES) || f.parentFile == File(cache, CAMERA)
+    }
 
     /** One temporary chat: its in-memory database and its cache folder. [discard] removes both. */
     class Session(val db: AppDb, val files: Files) {
@@ -45,15 +60,17 @@ object TempChat {
 
     /** The files of one temporary chat, all under one folder so that one delete removes them. */
     class Files(val dir: File) {
-        fun file(prefix: String, ext: String): File = dir.apply { mkdirs() }.resolve("${prefix}_${System.nanoTime()}.$ext")
-        fun discard() { dir.deleteRecursively() }
+        @Volatile var closed = false; private set
+        /** Once the chat is closed the folder is not made again, so what finishes late cannot be written. */
+        fun file(prefix: String, ext: String): File = dir.apply { if (!closed) mkdirs() }.resolve("${prefix}_${System.nanoTime()}.$ext")
+        fun discard() { closed = true; dir.deleteRecursively() }
     }
 
-    /** The sensor's per-chat notes, held in memory instead of preferences. */
+    /** The notes on which tools the chat was given, held in memory instead of preferences. */
     class Memo : Sensor.Memo {
         private val extras = HashMap<String, Set<String>>()
         private val seen = HashMap<String, List<String>>()
-        override fun extras(conv: String) = extras[conv].orEmpty()
+        override fun extras(conv: String) = extras[conv]
         override fun seen(conv: String, hash: String) = hash in seen[conv].orEmpty()
         override fun save(conv: String, hash: String, extras: Set<String>) {
             this.extras[conv] = extras

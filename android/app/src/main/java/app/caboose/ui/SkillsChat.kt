@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.Image
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,7 +36,7 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
             // Only this card's own proposal. One prepared from use never shows in a chat.
             val pending = row != null && sugg.any { s -> s.skillId == row.id && SkillRepo.read(s)?.let { it.description == d.description && it.body == d.body } == true }
             val saved = row != null && !pending
-            Panel(border = if (saved) C.green else C.amber) {
+            Panel(border = if (saved) C.green else if (discarded) C.line else C.amber) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Lamp(if (discarded) C.text3 else if (saved) C.green else C.amber, 10.dp)
@@ -107,10 +110,10 @@ fun SkillsRow(caps: Caps, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(if (!on) C.text3 else if (sugg.isNotEmpty()) C.amber else C.green, 10.dp)
         Column(Modifier.weight(1f)) {
-            Text(if (on) "Skills" else "Skills, off", style = T.monoB, color = C.text)
-            Text(when { !on -> "Not offered to the agent"; rows.isEmpty() && mem.isEmpty() -> "Skills, none yet"; else -> "${rows.size} saved" + (if (mem.isNotEmpty()) ", ${mem.size} in Mem" else "") + if (sugg.isNotEmpty()) ", ${plural(sugg.size, "suggestion")} ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
+            Text(if (on) "Skills" else "Skills, off", style = T.body, color = C.text)
+            Text(when { !on -> "Not offered to the agent"; rows.isEmpty() && mem.isEmpty() -> "None saved yet"; else -> "${rows.size} saved" + (if (mem.isNotEmpty()) ", ${mem.size} in Mem" else "") + if (sugg.isNotEmpty()) ", ${plural(sugg.size, "suggestion")} ready" else "" }, style = T.small.copy(fontSize = 13.sp), color = C.text3)
         }
-        Text(">", style = T.monoB, color = C.text3)
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
     }
     Rule()
 }
@@ -123,11 +126,10 @@ fun SkillsSettings(caps: Caps) {
     val on by prefs.on.collectAsStateWithLifecycle()
     val offer by prefs.offer.collectAsStateWithLifecycle()
     val vm: SkillsVm = androidx.lifecycle.viewmodel.compose.viewModel()
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Stencil("Skills")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!caps.skills) { Text("Skills need a model that can use tools.", style = T.small, color = C.text2); return@Column }
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("Skills", style = T.body, color = C.text, modifier = Modifier.weight(1f)); CabooseSwitch(on, "Skills") { prefs.setOn(it) } }
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("Offer to save skills", style = T.body, color = C.text, modifier = Modifier.weight(1f)); CabooseSwitch(offer, "Offer to save skills") { prefs.setOffer(it) } }
+        SwitchRow("Use skills", on) { prefs.setOn(it) }
+        SwitchRow("Offer to save skills", offer) { prefs.setOffer(it) }
         val every by prefs.suggestEvery.collectAsStateWithLifecycle()
         Text("Suggest improvements", style = T.body, color = C.text)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

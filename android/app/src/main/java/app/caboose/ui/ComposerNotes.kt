@@ -1,0 +1,31 @@
+package app.caboose.ui
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Why the attachments cannot go with this mode, or null. Shown above the text box, and nothing is sent until it is solved. */
+fun attachNote(mode: String, attached: Int): String? =
+    if (attached > 0 && mode in setOf("Research", "Audio")) "$mode does not use attachments. Remove them or pick Text." else null
+
+fun photoNote(bad: Int): String = if (bad == 1) "That photo could not be read." else "$bad photos could not be read."
+
+/** Reads only the size of the picture. A file that is broken further in is found when it is sent. */
+suspend fun readablePhoto(ctx: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+        o.outWidth > 0
+    }.getOrDefault(false)
+}
+
+/** [items] as saved by [save], or the ones that could not be. Either every photo of a message goes or none does. */
+internal fun <T> allOrBad(items: List<T>, save: (T) -> String?, undo: (String) -> Unit): Pair<List<String>, List<T>> {
+    val made = items.map { it to save(it) }
+    val bad = made.filter { it.second == null }.map { it.first }
+    val paths = made.mapNotNull { it.second }
+    if (bad.isNotEmpty()) { paths.forEach(undo); return emptyList<String>() to bad }
+    return paths to bad
+}

@@ -2,7 +2,7 @@ package app.caboose.agent
 
 import app.caboose.net.Http
 import app.caboose.net.RhException
-import app.caboose.net.await
+import app.caboose.net.whole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
@@ -115,13 +115,13 @@ object Web {
         var hops = 0
         while (true) {
             val rq = Request.Builder().url(url).header("User-Agent", UA).header("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5").get().build()
-            client.newCall(rq).await().use { r ->
+            client.newCall(rq).whole { r ->
                 if (r.code in setOf(301, 302, 303, 307, 308)) {
                     val loc = r.header("Location") ?: throw RhException("The page redirected nowhere.")
                     if (++hops > MAX_REDIRECTS) throw RhException("Too many redirects.")
                     val next = url.resolve(loc) ?: throw RhException("The page redirected to a bad address.")
                     url = withContext(Dispatchers.IO) { Ssrf.check(next.toString()) }
-                    return@use
+                    return@whole null
                 }
                 if (!r.isSuccessful) throw RhException("The page answered ${r.code}.")
                 val body = r.body ?: throw RhException("The page was empty.")
@@ -132,8 +132,8 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                return Page(url.toString(), doc.title, doc.text, doc.links, cut)
-            }
+                Page(url.toString(), doc.title, doc.text, doc.links, cut)
+            }?.let { return it }
         }
     }
 

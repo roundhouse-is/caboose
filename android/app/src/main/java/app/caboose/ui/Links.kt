@@ -1,0 +1,127 @@
+package app.caboose.ui
+
+import app.caboose.BuildConfig
+import app.caboose.agent.Catalog
+import app.caboose.agent.ListState
+import app.caboose.agent.SavedList
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
+import app.caboose.net.Checked
+import app.caboose.net.Rh
+import app.caboose.net.Unreachable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Link { Unknown, Checking, Ok, Down, Refused }
+data class LinkNote(val link: Link, val note: String = "")
+
+/** Whether each server can be reached, one answer for the whole app, so the chat can queue on it. A server that was never asked has no entry. */
+object GatewayLink {
+    val all = MutableStateFlow<Map<String, LinkNote>>(emptyMap())
+    /** False while the phone has no network at all, which is then the thing to say instead of a server's name. */
+    val network = MutableStateFlow(true)
+
+    fun of(id: String) = all.value[id]?.link ?: Link.Unknown
+    fun noteOf(id: String) = all.value[id]?.note.orEmpty()
+    fun down(s: Settings, job: ModelJob) = of(s.of(job).id) == Link.Down
+    /** The server chats run on. */
+    fun chat(): Flow<LinkNote> = combine(all, Catalog.chat) { l, id -> l[id] ?: LinkNote(Link.Unknown) }.distinctUntilChanged()
+    fun set(id: String, link: Link, note: String = "") = all.update { it + (id to LinkNote(link, note)) }
+    /** A request found its server gone. Only that one is marked. */
+    fun down(e: Unreachable) { if (e.server.isNotEmpty()) set(e.server, Link.Down, e.message.orEmpty()) }
+    fun forget(id: String) = all.update { it - id }
+}
+
+/** Looks at the servers that have a job: at start, when the network changes, when a login changes and when asked. Each has its own check, so a slow one holds nobody up. */
+class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, private val look: suspend (ModelServer) -> Checked = { Rh(it).look() }) {
+    private val checks = HashMap<String, Job>()
+
+    /** Checks each server with a job when it gets one, and again when its address or key changes. */
+    fun start() = scope.launch {
+        var seen = emptyMap<String, ModelServer>(); var spoke = ""
+        prefs.flow.map { s -> s.inUse to s.of(ModelJob.Tts).id }.distinctUntilChanged().collect { (now, speaks) ->
+            val due = now.filter { !it.sameLogin(seen[it.id]) }
+            due.forEach { check(it.id, quiet = GatewayLink.of(it.id) == Link.Ok) }
+            seen = now.associateBy { it.id }
+            // Speech moved to a server that is known already: its check is not due, but its voices are.
+            if (speaks != spoke && due.none { it.id == speaks } && GatewayLink.of(speaks) == Link.Ok) launch { voice() }
+            spoke = speaks
+        }
+    }
+
+    /** [again] also restarts a check that is running, for when its connection may be gone. */
+    fun all(quiet: Boolean, again: Boolean = false) = prefs.value.inUse.forEach { if (again || GatewayLink.of(it.id) != Link.Checking) check(it.id, quiet) }
+    fun down() = prefs.value.inUse.forEach { if (GatewayLink.of(it.id) == Link.Down) check(it.id, quiet = true) }
+
+    fun lost() {
+        synchronized(checks) { checks.values.forEach { it.cancel() }; checks.clear() }
+        val s = prefs.value
+        s.inUse.filter { it.url.isNotBlank() }.forEach { GatewayLink.set(it.id, Link.Down, cannot(s, it)) }
+    }
+
+    fun check(id: String, quiet: Boolean = false) {
+        val sv = prefs.value.server(id)
+        if (sv == null || sv.url.isBlank()) { GatewayLink.forget(id); return }
+        if (Catalog.lists.value[id]?.url?.let { it.isNotEmpty() && it != sv.url } == true) Catalog.forget(id)
+        if (sv.needsKey) { GatewayLink.set(id, Link.Refused, prefs.value.label(sv).ifBlank { "Your server" } + " needs its key. Enter it in Settings."); return }
+        if (!quiet) GatewayLink.set(id, Link.Checking, GatewayLink.noteOf(id))
+        synchronized(checks) {
+            checks.remove(id)?.cancel()
+            checks[id] = scope.launch {
+                val found = look(sv)
+                // A cancelled check must not overrule the newer one, and an answer from an old address or key says nothing about the new one.
+                ensureActive()
+                if (sv.sameLogin(prefs.value.server(id))) settle(sv, found)
+            }
+        }
+    }
+
+    /** A check somebody made on a form: its result holds for the server now, with no second look. */
+    fun settled(id: String, url: String, list: SavedList) {
+        synchronized(checks) { checks.remove(id)?.cancel() }
+        keep(id, url, list)
+    }
+
+    fun forget(id: String) {
+        synchronized(checks) { checks.remove(id)?.cancel() }
+        Catalog.forget(id); GatewayLink.forget(id)
+    }
+
+    private fun keep(id: String, url: String, list: SavedList) {
+        val drop = if (BuildConfig.DEBUG) DebugDrop.modalities else emptySet()
+        Catalog.put(id, list.copy(models = list.models.filter { it.modality !in drop }, url = url, at = System.currentTimeMillis()), keep = drop.isEmpty())
+        GatewayLink.set(id, Link.Ok, if (list.state == ListState.None) "No model list" else "${list.models.size} models")
+    }
+
+    private suspend fun settle(sv: ModelServer, found: Checked) {
+        val s = prefs.value
+        when (found) {
+            is Checked.Listed -> keep(sv.id, sv.url, found.list)
+            Checked.Empty -> keep(sv.id, sv.url, SavedList())
+            Checked.NoList -> keep(sv.id, sv.url, SavedList(state = ListState.None))
+            Checked.Refused, Checked.NeedsKey -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The gateway" } + " refused this key. Check it in Settings.")
+            is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Gateway error ${found.code}" else "${sv.name} error ${found.code}")
+            Checked.NotAServer, Checked.NoAnswer, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
+        }
+        if (GatewayLink.of(sv.id) == Link.Ok && s.of(ModelJob.Tts).id == sv.id) voice()
+    }
+
+    private fun cannot(s: Settings, sv: ModelServer) = "Cannot reach ${s.label(sv).ifBlank { "the gateway" }}."
+
+    /** A saved voice the server does not have would fail every read-aloud and Live turn. Fall back to its first one. */
+    private suspend fun voice() {
+        val sv = prefs.value.of(ModelJob.Tts)
+        val v = Rh(sv).voices().ifEmpty { return }
+        prefs.update { if (it.ttsVoice !in v && sv.sameLogin(it.of(ModelJob.Tts))) it.copy(ttsVoice = v.first()) else it }
+    }
+}

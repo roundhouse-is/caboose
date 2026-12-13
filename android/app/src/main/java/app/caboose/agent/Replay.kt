@@ -4,10 +4,9 @@ import app.caboose.data.Message
 import kotlinx.serialization.json.*
 
 const val IMAGE_PLACEHOLDER = "[an image was shown]"
-/** What a message with several takes of one prompt looks like to the model. It depends on the prompt only, so a take that arrives or is retried later never changes the bytes. */
-fun tilesPlaceholder(prompt: String) = "[an image was shown, prompt: \"${prompt.take(160)}\"]"
 /** Flat estimate for a replayed photo, so compaction is not late once images ride in the history. */
 const val IMAGE_TOKENS = 1_000
+private const val DRAWN_CHARS = 600
 const val IMAGE_PROMPT = "What is in this image?"
 
 /**
@@ -31,15 +30,33 @@ fun userImageMessage(text: String, jpegBase64: String): JsonObject = buildJsonOb
  * A photo is replayed with its image part, rebuilt from the saved file, whenever the chat's model can read
  * images ([keepImages]). A model that cannot gets [IMAGE_PLACEHOLDER] or the caption on every turn alike.
  * A file that is gone falls back to the same text, which is the only case where the bytes change.
+ *
+ * A picture the assistant drew is replayed as the tool call that draws one. As text of the assistant it taught the chat
+ * model to answer "make the hat red" with that text in place of a call. It depends on the prompt and the order of the
+ * messages only, so a take that arrives or is tried again later never changes the bytes.
  */
 fun replayMessages(live: List<Message>, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> =
-    live.map { m ->
+    live.flatMapIndexed { i, m ->
+        if (m.role == "assistant" && m.kind == "image") return@flatMapIndexed drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
         val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
-        b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
+        listOf(b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
             put("role", m.role)
-            put("content", if (m.tiles != null) tilesPlaceholder(m.content) else m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
-        }
+            put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
+        })
     }
+
+/** [last] adds the short answer that some chat templates need between a tool result and the next user message. */
+private fun drawnMessages(i: Int, prompt: String, last: Boolean): List<JsonObject> = listOfNotNull(
+    buildJsonObject {
+        put("role", "assistant"); put("content", "")
+        put("tool_calls", JsonArray(listOf(buildJsonObject {
+            put("id", "drawn_$i"); put("type", "function")
+            put("function", buildJsonObject { put("name", "image_generate"); put("arguments", buildJsonObject { put("prompt", prompt.take(DRAWN_CHARS)) }.toString()) })
+        })))
+    },
+    buildJsonObject { put("role", "tool"); put("tool_call_id", "drawn_$i"); put("content", "The image was created and shown to the user.") },
+    if (last) buildJsonObject { put("role", "assistant"); put("content", "Here is the image.") } else null,
+)
 
 /**
  * Which stored messages reach the model. Cards, memory chips and research jobs are role `system` and so never do:

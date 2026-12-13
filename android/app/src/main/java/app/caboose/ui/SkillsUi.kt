@@ -141,6 +141,7 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boolean) {
     val items by vm.items.collectAsStateWithLifecycle()
@@ -172,12 +173,12 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
             Column(Modifier.weight(1f)) { Tag("PROPOSAL", C.amberText); Text("A change is ready to review. Nothing is applied.", style = T.small, color = C.text) }
             TextAction("Review") { vm.go(SkillScreen.Diff(id)) }
         } }
-        Column { Stencil("When to use"); Text(c.description, style = T.body, color = C.text); Text("${c.description.length} chars", style = T.small, color = C.text3) }
+        Column { Stencil("When to use"); Text(c.description, style = T.body, color = C.text) }
         Column {
             Stencil("Steps"); var all by remember { mutableStateOf(false) }
             val lines = c.body.lines()
             Text((if (all) lines else lines.take(8)).joinToString("\n"), style = T.small, color = C.text)
-            Row { Text("${SkillText.tokensOf(c.body)} tokens", style = T.small, color = C.text3, modifier = Modifier.weight(1f)); if (lines.size > 8) TextAction(if (all) "Less" else "More", C.text2) { all = !all } }
+            if (lines.size > 8) TextAction(if (all) "Less" else "More", C.text2) { all = !all }
         }
         if (c.allowedTools.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Stencil("Needs")
@@ -188,8 +189,10 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Stencil("Usage, last 30 days")
             val recent = uses.filter { u -> u.at >= System.currentTimeMillis() - 30L * 86_400_000L && u.via != "TEST" }
+            if (recent.isEmpty()) Text("Not used yet.", style = T.small, color = C.text2) else {
             Text("${recent.size} uses, ${recent.count { u -> u.outcome == "OK" }} ended well, ${recent.count { u -> u.corrected == "EXPLICIT" }} corrected.", style = T.small, color = C.text)
             Text("Helped ${recent.count { u -> u.thumb == 1 }}, Not quite ${recent.count { u -> u.thumb == -1 }}", style = T.small, color = C.text3)
+            }
             recent.take(5).forEach { u -> Text("${day(u.at)}  v${u.v}  ${u.tier}  ${u.outcome}", style = T.mono.copy(fontSize = 12.sp), color = C.text2) }
         }
         Column {
@@ -211,7 +214,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
             }
             if (versions.size >= SkillLimits.VERSIONS) Text("Older versions removed.", style = T.small, color = C.text3)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (it.suggestion) PrimaryButton("Improve") { vm.go(SkillScreen.Diff(id)) } else OutlineButton("Improve") { improve = true }
             if (it.row.trust != "UNREVIEWED") OutlineButton("Test") { vm.go(SkillScreen.Test(c, id, it.row.head, it.row.source, SkillScreen.Detail(id))) }
             OutlineButton("Edit") { vm.go(SkillScreen.Edit(SkillForm("EDIT", id, c))) }
@@ -332,7 +335,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
     val token = SkillText.tokensOf(body)
     val title = when (form.mode) { "IMPORT" -> "Import"; "EDIT" -> "Edit skill"; else -> "Skill draft" }
     ScreenBar(title, leading = { IconBtn(Ic.Close, "Close") { if (form.id != null) vm.go(SkillScreen.Detail(form.id)) else vm.skip(form) } })
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (import) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tag("NOT REVIEWED", C.amberText) }; Text("Imported. Read it before it can run.", style = T.small, color = C.text2) }
         Stencil("Name")
         if (form.mode == "EDIT" || import && form.id != null) Text(name, style = T.monoB, color = C.text) else { Field(name, "weekly-report", mono = true) { name = it }; Text("Lowercase letters, digits and hyphens. 64 at most.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3) }
@@ -362,7 +365,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
         warn.forEach { Text(it.message, style = T.small, color = C.amberText) }
         if (import) Text("Skill text cannot change what Caboose may do. Tools keep their own settings.", style = T.small, color = C.text3)
     }
-    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().imePadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (form.mode == "DRAFT") OutlineButton("Not now", Modifier.weight(1f)) { vm.home() }
         if (import) {
             OutlineButton("Skip", Modifier.weight(1f)) { if (form.id != null) vm.go(SkillScreen.Detail(form.id)) else vm.skip(form) }

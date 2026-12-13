@@ -1,0 +1,116 @@
+package app.caboose.agent
+
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.Settings
+import app.caboose.net.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import java.io.File
+import java.util.Base64
+import kotlin.random.Random
+
+/** One finished picture: the file is the caller's to write. */
+class Drawn(val bytes: ByteArray, val prompt: String, val model: String, val made: Made)
+
+/**
+ * Turns a request into what is drawn, and draws it. A change is a real edit where the server has one. Where it has none the old
+ * prompt is rewritten and drawn with the old seed, which keeps the picture as close as a new drawing can be.
+ */
+class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private val models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) }) {
+    private val images = models.filter { it.modality == "image_generation" }
+    private fun find(id: String) = models.firstOrNull { it.id == id }
+    private val current get() = Jobs.use(s, ModelJob.Images)?.model ?: throw RhException("No image model is chosen. Pick one in Settings.")
+    /** The model that drew a picture, as long as the server lists it. When another one drew some of its takes, the last is taken. */
+    private fun listed(drew: String?) = drew?.substringAfterLast(", ")?.takeIf { models.isEmpty() || find(it) != null } ?: current
+
+    /** The model that would change a picture drawn by [drew], or null when this server cannot. One that lists image input comes first. */
+    suspend fun editor(drew: String?): RhModel? {
+        val own = find(listed(drew))
+        return listOfNotNull(own?.takeIf { it.vision } ?: images.firstOrNull { it.vision }, own).distinct().firstOrNull { edits.can(it) }
+    }
+
+    /** [chatModel] looks at a photo when the server cannot edit one. [step] names what is going on. */
+    suspend fun plan(a: ImageAsk, chatModel: String, step: (String) -> Unit = {}): Redraw {
+        val plain = Redraw(a.words, current, a.n)
+        val src = a.source ?: return plain
+        if (src.photo) {
+            val by = editor(null) ?: return if (sees(chatModel)) { step("Looking at the photo"); described(src, a.words, a.n, chatModel) } else plain
+            return Redraw(a.words, by.id, a.n, Made(how = Made.EDITED, from = src.message, words = a.words, photo = true), src)
+        }
+        step("Reading your change")
+        val v = if (a.sure) Word.Yes else judge(ImageChange.QUESTION, "picture" to src.prompt, "message" to a.said)
+        if (v == Word.No) return plain
+        val made = Made(src.seed, Made.REDRAWN, src.message, src.take, a.words, unsure = v == Word.Unsure)
+        val prompt = rewrite(src.prompt, a.words)
+        return editor(src.model)?.let { Redraw(prompt, it.id, a.n, made.copy(how = Made.EDITED), src) } ?: Redraw(prompt, listed(src.model), a.n, made)
+    }
+
+    /** What the chat model means by [prompt]: the photo just sent, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. */
+    suspend fun meant(messages: List<Message>, prompt: String): ImageAsk {
+        val said = messages.lastOrNull { it.role == "user" }
+        val photo = said?.mediaPath?.takeIf { said.kind == "image" }
+        if (photo != null && judge(ImageChange.PHOTO_QUESTION, "message" to said.content) != Word.No) return ImageAsk(said.content.ifBlank { prompt }, source = Source(said.id, null, photo), sure = true)
+        return ImageAsk(prompt, source = ImageChange.latest(messages), said = said?.content?.ifBlank { null } ?: prompt)
+    }
+
+    /** The same request without an edit, after the server turned one down. */
+    suspend fun without(r: Redraw, chatModel: String): Redraw {
+        val src = r.source ?: return r
+        return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, listed(src.model), r.n, r.made.copy(how = Made.REDRAWN))
+    }
+
+    /** One seed per picture. The first is the one the change came with, the others differ. Null for a model that takes none. */
+    fun seeds(r: Redraw): List<Long?> {
+        val takes = find(r.model)?.seed
+        return List(r.n) { i -> if (i == 0 && r.made.seed != null && takes != false) r.made.seed else if (takes == true) random() else null }
+    }
+
+    suspend fun bytes(r: Redraw, seed: Long?): ByteArray {
+        if (r.made.how == Made.EDITED && r.source == null) throw NoEdits(NoEdits.GONE)
+        val src = r.source ?: return Rh(s, ModelJob.Images).image(r.model, r.prompt, seed = seed)
+        val file = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw NoEdits(NoEdits.GONE)
+        return edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), file, r.made.words, seed)
+    }
+
+    /** Draws one picture, from words when an edit is turned down. */
+    suspend fun one(r: Redraw, chatModel: String): Drawn = try { drawn(r) } catch (e: NoEdits) { if (r.source == null) throw e; drawn(without(r, chatModel)) }
+    private suspend fun drawn(r: Redraw): Drawn { val seed = seeds(r).first(); return Drawn(bytes(r, seed), r.prompt, r.model, r.made.copy(seed = seed)) }
+
+    private suspend fun judge(question: String, vararg about: Pair<String, String>): Word {
+        val state = buildJsonObject { about.forEach { (k, v) -> put(k, v.take(1_500)) } }
+        return when (val r = Decide.of(s).score(question, state, 5_000, "interactive")) {
+            is Scored.Of -> ImageChange.verdict(r.p())
+            Scored.Missing -> Decide(s.of(ModelJob.Chat), null).word(small(), question, state.toString(), 8_000, SESSION, "interactive") ?: Word.Unsure
+            Scored.Silent -> Word.Unsure
+        }
+    }
+
+    private fun small() = Router.pick(Action.Background, s, "").model
+
+    private suspend fun rewrite(prompt: String, change: String): String {
+        val reply = try { Rh(s).ask(small(), ImageChange.REWRITE, ImageChange.rewriteInput(prompt, change), SESSION, "interactive", 900, Tally(8_000)) } catch (e: RhException) { "" }
+        return ImageChange.rewritten(prompt, change, reply)
+    }
+
+    private fun sees(chatModel: String): Boolean = Router.vision(looker(chatModel)) != Tri.No
+    /** A pool may hold members that cannot see, so it gives way to the model made for it. */
+    private fun looker(chatModel: String): String {
+        val own = Router.pick(Action.Vision, s, chatModel).model
+        return if (Router.vision(own) != Tri.Yes && Catalog.find("vision")?.modality == "text") "vision" else own
+    }
+
+    private suspend fun described(src: Source, words: String, n: Int, chatModel: String): Redraw {
+        val photo = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw RhException("The photo is no longer on this phone.")
+        val msgs = JsonArray(listOf(
+            buildJsonObject { put("role", "system"); put("content", ImageChange.DESCRIBE) },
+            userImageMessage(words, Base64.getEncoder().encodeToString(photo)),
+        ))
+        val prompt = ImageChange.clean(Rh(s).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first)
+        if (prompt.isBlank()) throw RhException("The photo could not be put into words. Try again.")
+        return Redraw(prompt, current, n, Made(how = Made.DESCRIBED, from = src.message, words = words, photo = true))
+    }
+
+    companion object { private const val SESSION = "image" }
+}

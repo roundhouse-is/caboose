@@ -7,13 +7,19 @@ import org.junit.Test
 
 class ScreenToolTest {
     private val full = Budget.forCtx(128_000)
+    /** A window where the base set is small, so that what a message adds can be seen. */
+    private val mid = Budget.forCtx(32_768)
     private val all = Builtins.all + ScreenTool.def
-    private fun names(vararg t: String, tools: List<ToolDef> = all, extra: Set<String> = emptySet()) = planTools(tools, t.toList(), full, extra).map { it.name }
+    private fun names(vararg t: String, tools: List<ToolDef> = all, extra: Set<String> = emptySet()) = Fixtures.byWords(tools, t.toList(), mid, extra).map { it.name }
 
     @Test fun wordsAboutAnAppBringTheOneToolAndOnlyWhenOffered() {
         listOf("open Spotify and play some jazz", "find my train tab in Chrome", "tap the first result", "use my phone to order").forEach { assertTrue(it, ScreenTool.NAME in names(it)) }
         assertFalse(ScreenTool.NAME in names("what is a roundhouse"))
         assertFalse(ScreenTool.NAME in names("open Spotify", tools = Builtins.all))
+    }
+
+    @Test fun aLargeWindowHasItWheneverItIsOffered() {
+        assertTrue(planTools(all, full).any { it.name == ScreenTool.NAME }); assertFalse(planTools(Builtins.all, full).any { it.name == ScreenTool.NAME })
     }
 
     @Test fun phoneModeBringsIt() {

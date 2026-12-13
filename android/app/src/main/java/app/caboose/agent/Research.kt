@@ -142,18 +142,20 @@ object Research {
             val left = b.timeMs - (System.currentTimeMillis() - t0)
             val input = "Question: $q\n\nNotes:\n" + sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" }
             val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
-            withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally) }
-                ?.takeIf { it.isNotBlank() }
-                ?: run { notes += "The writing step ran out of time; these are the raw notes."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
+            var why = "ran out of time"
+            val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { why = "failed (${(e.message ?: "no reason given").take(80)})"; null }
+            written?.takeIf { it.isNotBlank() }
+                ?: run { notes += "The writing step $why; these are the raw notes."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }
         }
         Report(Citations.assemble(q, body, sources, notes), sources, partial = notes.isNotEmpty() || sources.isEmpty())
     }
 
-    /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. */
+    /** Entry point for the UI: runs, stores the report as an assistant message in [convId] and returns it. Without a source there is no report, and nothing is stored. */
     suspend fun run(ctx: Context, convId: String, question: String, model: String = "", queries: List<String>? = null, progress: suspend (String) -> Unit = {}): Report {
         val s = Prefs.get(ctx).value
         val r = execute(s, question, model, ResearchBudget(), progress, queries)
-        AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
+        if (r.sources.isNotEmpty()) AppDb.get(ctx).dao().insert(Message(conversationId = convId, role = "assistant", content = r.text, createdAt = System.currentTimeMillis(), model = model.ifBlank { s.chatModel }))
         return r
     }
 

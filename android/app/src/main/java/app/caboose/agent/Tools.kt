@@ -8,6 +8,7 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import app.caboose.data.*
 import app.caboose.net.*
+import app.caboose.surfaces.PhoneStart
 import kotlinx.coroutines.*
 import org.mozilla.javascript.ContextFactory
 import kotlinx.serialization.Serializable
@@ -17,7 +18,6 @@ import okhttp3.Request
 import java.io.File
 import java.net.URLDecoder
 import java.time.*
-import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class ToolStep(
@@ -34,7 +34,7 @@ data class ToolStep(
 
 /** [model] is the chat's model; [progress] puts one short line on the running tool step. */
 class ToolEnv(
-    val ctx: Context, val db: AppDb, val prefs: Prefs, val onImage: suspend (String, String) -> Unit,
+    val ctx: Context, val db: AppDb, val prefs: Prefs, val onImage: suspend (AgentEvent.Image) -> Unit,
     val model: String = "", val progress: suspend (String) -> Unit = {},
     /** Set for a temporary chat: the folder its files go to, and that it keeps nothing. */
     val temporary: Boolean = false, val tempDir: File? = null,
@@ -78,15 +78,17 @@ object Builtins {
 
     data class Hit(val title: String, val url: String, val snippet: String)
 
+    private val searchHttp by lazy { Http.client.newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build() }
+
     suspend fun hits(q: String): List<Hit> {
         val form = FormBody.Builder().add("q", q).build()
         val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", ua).post(form).build()
-        Http.client.newCall(rq).await().use { r ->
+        return searchHttp.newCall(rq).whole { r ->
             if (!r.isSuccessful) throw RhException("Search is unavailable (${r.code}).")
             val html = withContext(Dispatchers.IO) { r.body!!.string() }
             val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
             val snips = Regex("""class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
-            return links.take(6).mapIndexed { i, m ->
+            links.take(6).mapIndexed { i, m ->
                 var u = m.groupValues[1].replace("&amp;", "&")
                 if (u.contains("uddg=")) u = URLDecoder.decode(u.substringAfter("uddg=").substringBefore("&"), "UTF-8")
                 if (u.startsWith("//")) u = "https:$u"
@@ -104,8 +106,8 @@ object Builtins {
     private var pyRuntime: PyRuntime? = null
     @Synchronized private fun py(c: Context): PyRuntime = pyRuntime ?: PyRuntime(c.applicationContext).also { pyRuntime = it }
 
-    /** Runs JavaScript in Rhino with an instruction and time limit. No Java access, no network, no files. */
-    fun runJs(code: String): String {
+    /** Runs JavaScript in Rhino with an instruction and time limit, and ends early once [stopped]. No Java access, no network, no files. */
+    fun runJs(code: String, stopped: () -> Boolean = { false }): String {
         val out = StringBuilder()
         val deadline = System.currentTimeMillis() + 5000
         val factory = object : ContextFactory() {
@@ -113,6 +115,7 @@ object Builtins {
                 optimizationLevel = -1; instructionObserverThreshold = 20000
             }
             override fun observeInstructionCount(cx: org.mozilla.javascript.Context, n: Int) {
+                if (stopped()) throw CancellationException("Stopped.")
                 if (System.currentTimeMillis() > deadline) throw RuntimeException("Stopped: the script ran longer than 5 seconds.")
             }
         }
@@ -138,8 +141,6 @@ object Builtins {
         fun print(a: Any?) = log(a)
     }
 
-    private fun launch(ctx: Context, i: Intent) { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-
     private fun parseTime(s: String): Long {
         val z = ZoneId.systemDefault()
         return runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }
@@ -156,7 +157,7 @@ object Builtins {
         ToolDef("code_run", "code.run", "Run code on the phone for calculations, parsing and data work. language is js (the default; ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only; use print, the last expression is returned). No network or files. Stops after 5 seconds.",
             obj("code" to "Source code", "language" to "js or python; js when left out", required = listOf("code")), "local", "auto", "Built in") { a, env ->
             when (CodeRun.lang(a)) {
-                CodeLang.Js -> withContext(Dispatchers.Default) { runJs(a.str("code")) }
+                CodeLang.Js -> withContext(Dispatchers.Default) { runJs(a.str("code")) { !isActive } }
                 CodeLang.Python -> py(env.ctx).run(CodeRun.code(a))
             }
         },
@@ -174,14 +175,14 @@ object Builtins {
             val hits = env.db.dao().memoriesOnce().filter { q.isBlank() || it.text.lowercase().contains(q) }.take(10)
             if (hits.isEmpty()) "Nothing remembered about that." else hits.joinToString("\n") { "- ${it.text}" }
         },
-        ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model. The image is shown to the user.",
-            obj("prompt" to "A detailed description of the image"), "remote", "auto", "Built in") { a, env ->
-            val p = a.str("prompt")
-            val bytes = Rh(env.prefs.value).image(env.prefs.value.imageModel, p)
+        ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model, or change the last one. The image is shown to the user.",
+            obj("prompt" to "A detailed description of the image, or only what to change in the last one"), "remote", "auto", "Built in") { a, env ->
+            val maker = ImageMaker(env.prefs.value)
+            val d = maker.one(maker.plan(maker.meant(env.db.dao().messagesOnce(env.chat), a.str("prompt")), env.model), env.model)
             val f = env.mediaDir().resolve("img_${System.currentTimeMillis()}.png")
-            f.writeBytes(bytes)
-            env.onImage(f.absolutePath, p)
-            "Image created and shown to the user."
+            f.writeBytes(d.bytes)
+            env.onImage(AgentEvent.Image(f.absolutePath, d.prompt, d.model, ImageChange.encode(d.made)))
+            ImageChange.said(d.made)
         },
         ToolDef("device_info", "device.info", "Battery level, charging state and network of this phone.",
             obj(required = emptyList()), "read", "auto", "Built in") { _, env ->
@@ -206,8 +207,7 @@ object Builtins {
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, s).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e)
                 .putExtra(CalendarContract.Events.EVENT_LOCATION, a.str("location"))
                 .putExtra(CalendarContract.Events.DESCRIPTION, a.str("notes"))
-            withContext(Dispatchers.Main) { launch(env.ctx, i) }
-            "Opened the calendar editor. The user still has to tap Save there."
+            PhoneStart.open(env.ctx, i, "open the new event \"${a.str("title")}\"", "Opened the calendar editor. The user still has to tap Save there.")
         },
         ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
             obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
@@ -216,8 +216,8 @@ object Builtins {
             val m = a["minute_n"]?.jsonPrimitive?.intOrNull ?: 0
             val i = Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m)
                 .putExtra(AlarmClock.EXTRA_MESSAGE, a.str("label")).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            withContext(Dispatchers.Main) { launch(env.ctx, i) }
-            "Alarm set for %02d:%02d.".format(h, m)
+            val at = "%02d:%02d".format(h, m)
+            PhoneStart.open(env.ctx, i, "set an alarm for $at", "Asked the clock app to set an alarm for $at. Caboose cannot see whether it did.")
         },
         ToolDef("timer_set", "timer.set", "Start a countdown timer on the phone.",
             obj("seconds_n" to "Length in seconds", "label" to "Label (optional)", required = listOf("seconds_n")),
@@ -225,20 +225,17 @@ object Builtins {
             val s = a["seconds_n"]?.jsonPrimitive?.intOrNull ?: throw RhException("Missing length.")
             val i = Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s)
                 .putExtra(AlarmClock.EXTRA_MESSAGE, a.str("label")).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            withContext(Dispatchers.Main) { launch(env.ctx, i) }
-            "Timer started for $s seconds."
+            PhoneStart.open(env.ctx, i, "start a timer for $s seconds", "Asked the clock app to start a timer of $s seconds. Caboose cannot see whether it did.")
         },
         ToolDef("message_draft", "message.draft", "Open a text message draft addressed to someone. The user reviews and sends it.",
             obj("to" to "Phone number", "body" to "Message text"), "phone", "ask", "Phone") { a, env ->
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(a.str("to"))}")).putExtra("sms_body", a.str("body"))
-            withContext(Dispatchers.Main) { launch(env.ctx, i) }
-            "Opened a draft. The user still has to press send."
+            PhoneStart.open(env.ctx, i, "open a text to ${a.str("to")}", "Opened a draft. The user still has to press send.")
         },
         ToolDef("open_url", "phone.open", "Open a web address in the browser.",
             obj("url" to "Full https address"), "phone", "ask", "Phone") { a, env ->
             val u = a.str("url"); if (!u.startsWith("http")) throw RhException("Only web addresses can be opened.")
-            withContext(Dispatchers.Main) { launch(env.ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
-            "Opened $u"
+            PhoneStart.open(env.ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u)), "open $u", "Opened $u")
         },
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.
         app.caboose.skills.SkillRuntime.def,
@@ -265,30 +262,24 @@ object Builtins {
 class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: File? = null) {
     private val prefs = Prefs.get(ctx)
     private val auth = McpAuth.get(ctx)
-    private val clients = ConcurrentHashMap<Long, McpClient>()
-    private val cache = ConcurrentHashMap<Long, List<McpTool>>()
-    val env get() = ToolEnv(ctx, db, prefs, { _, _ -> }, temporary = temporary, tempDir = tempDir)
+    private val servers = shared(auth)
+    val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), onImage: suspend (String, String) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools)
+    fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), onImage: suspend (AgentEvent.Image) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools)
 
-    fun client(s: McpServer) = clients.getOrPut(s.id) { McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url)) }
-    fun forget(id: Long) { clients.remove(id); cache.remove(id) }
+    fun forget(id: Long) = servers.forget(id)
+    suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)
+    /** See [ServerTools.sent] and [ServerTools.offline]. */
+    fun sent(chat: String) = servers.sent(chat)
+    fun offline() = servers.offline()
 
-    suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> {
-        if (refresh) forget(s.id)
-        cache[s.id]?.let { return it }
-        return try { client(s).tools().also { cache[s.id] = it; auth.report(s.url, null) } }
-        catch (e: Exception) { auth.report(s.url, e); throw e }
-    }
-
-    suspend fun all(): List<ToolDef> {
+    /** Every tool on offer. [chat] keeps the server tools it has, see [ServerTools]. */
+    suspend fun all(chat: String = ""): List<ToolDef> {
         val list = Builtins.all.toMutableList()
-        for (s in db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) {
-            if (auth.needsSignIn(s.url)) continue   // signed out: no tools, and no request that can only fail
-            val tools = runCatching { mcpTools(s) }.getOrDefault(emptyList())
+        for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
                 list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name) { a, _ ->
-                    client(s).call(t.name, a)
+                    servers.client(s).call(t.name, a)
                 }
             }
         }
@@ -304,6 +295,11 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     fun spec(defs: List<ToolDef>, tier: Tier = Tier.Full): JsonArray = render(defs.filter { enabled(it) && perm(it) != "off" }, tier)
 
     companion object {
+        @Volatile private var inst: ServerTools? = null
+        private fun shared(auth: McpAuth): ServerTools = inst ?: synchronized(this) {
+            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url)) }, auth::report).also { inst = it }
+        }
+
         fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {
             val desc = when (tier) {
                 Tier.Full -> it.description

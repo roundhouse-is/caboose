@@ -35,7 +35,6 @@ fun BrowserSettings() {
     var add by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stencil("Browser sites", color = C.text)
         Text("The agent browses only sites on this list, and asks before it opens another. Sign-ins stay in Caboose's own browser, not in Chrome.", style = T.small, color = C.text2)
         sites.forEach { h ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

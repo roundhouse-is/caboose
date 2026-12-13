@@ -20,7 +20,7 @@ fun capsReport(models: List<RhModel>, caps: Caps): CapsReport {
         if (caps.live) add("Live voice")
     }
     val hidden = buildList {
-        if (!caps.image) add("images (no image model on this server)")
+        if (!caps.image) add("images (no image model)")
         if (!caps.vision) add("pictures in chat (the chat model cannot read them)")
         if (!caps.stt) add("dictation (no speech to text model)")
         if (!caps.tts) add("read aloud (no text to speech model)")
@@ -29,7 +29,3 @@ fun capsReport(models: List<RhModel>, caps: Caps): CapsReport {
     }
     return CapsReport(true, offers, hidden)
 }
-
-/** The line shown after a successful connect: CONNECTED · 6 models · voice ready. Voice is ready only when both speech models exist. */
-fun connectedLine(models: List<RhModel>, caps: Caps): String =
-    "CONNECTED · ${models.size} ${if (models.size == 1) "model" else "models"}" + if (models.isNotEmpty() && caps.live) " · voice ready" else ""

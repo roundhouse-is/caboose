@@ -2,6 +2,7 @@ package app.caboose.automation
 
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
+import app.caboose.agent.stepRounds
 import app.caboose.net.RhException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,18 +53,12 @@ object ScreenTool {
         val c = call(a)
         val job = currentCoroutineContext()[Job] ?: throw RhException("Screen control needs a chat.")
         val words = if (c.action == "open") env.db.dao().messagesOnce(env.chat).lastOrNull { it.role == "user" }?.content.orEmpty() else ""
-        return ScreenHub.engine(env.ctx).act(job, ScreenTask(words.replace(Regex("\\s+"), " ").trim(), env.tools.any { it.name == "browser_open" }, env.temporary), c)
+        return ScreenHub.engine(env.ctx).act(job, ScreenTask(words.replace(Regex("\\s+"), " ").trim(), env.tools.any { it.name == "browser_open" }, env.temporary, env.chat), c)
     }
 
     /** Words that bring the tool into a chat. It is only ever offered while the service is on, so they can be broad. */
     val intent = Regex("\\b(apps?|chrome|firefox|screen control|(on|use|using|control) (my|the|this) (phone|screen)|open|launch|tap( on)?|scroll|swipe)\\b", RegexOption.IGNORE_CASE)
 
-    /**
-     * Rounds a turn may take once it uses the screen. A task is many small steps, so the ordinary limit is too low;
-     * half the model's window divided by the size of one screen keeps a small window from filling up.
-     */
-    fun rounds(ctx: Int, resultChars: Int): Int {
-        val one = minOf(resultChars, Screens.MAX_CHARS + 900) * 10 / 36 + 60
-        return (ctx.coerceAtLeast(8_192) / 2 / one).coerceIn(4, 30)
-    }
+    /** Rounds a turn may take once it uses the screen. */
+    fun rounds(ctx: Int, resultChars: Int): Int = stepRounds(ctx, resultChars, Screens.MAX_CHARS + 900)
 }

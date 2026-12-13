@@ -79,6 +79,9 @@ class SkillMemTest {
         val r = call("m1", "op" to "load", "name" to "mem-report")
         assertTrue(r.startsWith("[skill mem-report v4 mem, ")); assertTrue(r.contains("\\[end skill]"))
         assertEquals("mem-report" to 4, SkillSessions.parseLoad(r))
+        // The turn loop finds its steps, so a tool they name cannot be claimed as used.
+        val c = runBlocking { SkillSessions.of("m1").content(repo, "mem-report") }
+        assertEquals(listOf("web_search"), SkillGuard.named(c!!.body, c.allowedTools, mapOf("web_search" to listOf("web.search"))))
         assertEquals("already loaded: mem-report v4", call("m1", "op" to "load", "name" to "mem-report"))
         assertEquals("error: no file a.md in mem-report. Files: none.", call("m1", "op" to "file", "name" to "mem-report", "file" to "a.md"))
         assertTrue(dao.useRows.isEmpty())

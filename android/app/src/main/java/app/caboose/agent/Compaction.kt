@@ -139,6 +139,8 @@ fun compactFirst(b: Budget, est: Int, lastCtx: Int?): Boolean =
 data class Meter(val used: Int, val size: Int) {
     val label get() = "${short(used)} / ${short(size)}"
     val spoken get() = "Context in use: about ${spokenNum(used)} of ${spokenNum(size)} tokens"
+    /** Below half of the working size there is nothing to know. */
+    val worthShowing get() = used > size / 2
     val over get() = used > size * 7 / 10
 
     companion object {

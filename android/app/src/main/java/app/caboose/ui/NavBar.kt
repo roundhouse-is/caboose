@@ -45,7 +45,7 @@ fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = Capped
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Box(Modifier.width(36.dp).height(4.dp).offset(y = (-14).dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
                         Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp).offset(y = (-6).dp))
-                        Text(d.label.uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = if (on) C.text else C.text3, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-4).dp))
+                        FitLabel(d.label.uppercase(), T.label.copy(letterSpacing = 1.sp), if (on) C.text else C.text3, Modifier.offset(y = (-4).dp))
                     }
                 }
             }

@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 
 /** What the shared code may ask of the screen lane. The play flavor answers the same calls with nothing. */
 object ScreenLane {
+    const val available = true
     /** Words that bring the lane's tool into a chat. */
     val intents: List<Pair<String, Regex>> = listOf(ScreenTool.NAME to ScreenTool.intent)
     /** What the Phone mode adds. */
@@ -55,13 +56,22 @@ object ScreenLane {
     /** Rounds this turn may take after a call to [tool], or 0 when the ordinary limit holds. */
     fun rounds(tool: String, ctx: Int, resultChars: Int): Int = if (tool == ScreenTool.NAME) ScreenTool.rounds(ctx, resultChars) else 0
 
+    /** [chat] asks the user something, or has the answer. The user may be in the app this lane drives. */
+    fun question(chat: String, open: Boolean) { ScreenHub.running()?.question(chat, open) }
+    /** [chat] has written its answer. */
+    fun answered(chat: String) { ScreenHub.running()?.answered(chat) }
+
+    /** On or off, for the Settings list. */
+    fun state(ctx: Context): String = if (ScreenHub.live.value != null && ScreenStore.get(ctx).data.value.consented) "On" else "Off"
+    fun open(ctx: Context) = ctx.startActivity(Intent(ctx, ScreenConsentActivity::class.java))
+
     @Composable
     fun SettingsRow() {
         val ctx = LocalContext.current
         val live by ScreenHub.live.collectAsState()
         val data by remember { ScreenStore.get(ctx) }.data.collectAsState()
         val on = live != null && data.consented
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { ctx.startActivity(Intent(ctx, ScreenConsentActivity::class.java)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { open(ctx) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(if (on) C.green else C.text3)
             Text("Screen control", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
             Stencil(if (on) "On" else "Off")

@@ -32,10 +32,12 @@
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.Caboose.Splash">
+        android:theme="@style/Theme.Caboose">
+        <!-- Only this one calls installSplashScreen, which swaps the splash theme. Any other activity would keep its system title bar. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:theme="@style/Theme.Caboose.Splash"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop">
             <intent-filter>
@@ -120,12 +122,12 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-        <service android:name=".messages.MessageListener" android:exported="true" android:label="Caboose" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-        </service>
         <receiver android:name=".messages.MessageActionReceiver" android:exported="false" />
+        <activity android:name=".messages.OpenChatActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".surfaces.ApprovalActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".mail.MailActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
         <receiver android:name=".mail.MailActionReceiver" android:exported="false" />
-        <activity android:name=".messages.MessagesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".messages.MessagesActivity" android:exported="false" android:theme="@style/Theme.Caboose" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".widget.CabooseWidget" android:exported="true" android:label="Caboose">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_caboose_info" />

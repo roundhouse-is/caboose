@@ -14,6 +14,7 @@ class ConnectionsLogicTest {
         assertEquals("SIGN IN", v(McpState.NeedsSignIn).tag)
         assertEquals("Sign-in expired. Sign in again.", v(McpState.NeedsSignIn, "The sign-in expired.").line)
         assertEquals("FAULT", v(McpState.Failed, "Timed out after 10 s").tag)
+        assertEquals("Cannot connect. Nothing answers at this address. Check that the server is on.", v(McpState.Failed, "Failed to connect to /10.0.2.2:1").line)
         assertEquals("Cannot connect. Timed out after 10 s", v(McpState.Failed, "Timed out after 10 s").line)
         assertEquals("PARTIAL", v(McpState.Degraded).tag)
         assertEquals("OFF", v(McpState.Disabled).tag)
@@ -31,5 +32,11 @@ class ConnectionsLogicTest {
         assertTrue(ConnectionsLogic.validUrl("https://mcp2.readwise.io/mcp"))
         assertFalse(ConnectionsLogic.validUrl("https://")); assertFalse(ConnectionsLogic.validUrl("ftp://x.y")); assertFalse(ConnectionsLogic.validUrl("nope"))
         assertEquals("api.alphaxiv.org", ConnectionsLogic.host("https://api.alphaxiv.org/mcp/v1"))
+    }
+
+    @Test fun aSignInThatDidNotStartSaysWhy() {
+        assertNull(ConnectionsLogic.signInLine(null))
+        assertTrue(ConnectionsLogic.signInLine(app.caboose.net.BeginResult.NeedsClientId("This server has no automatic registration."))!!.contains("client id"))
+        assertTrue(ConnectionsLogic.signInLine(app.caboose.net.BeginResult.Failed("No answer."))!!.endsWith("No answer."))
     }
 }

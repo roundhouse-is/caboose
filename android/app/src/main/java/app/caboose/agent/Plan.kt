@@ -42,35 +42,52 @@ private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map 
 private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
     words(t.name.replace('_', ' ') + " " + t.label + " " + t.description).count { it in tw } + if (t.group.lowercase() in text.lowercase()) 3 else 0
 
-/** Names of the tools one message asks for beyond the core set: intent words first, then remote keyword overlap by score. */
+private val builtInGroups = setOf("Built in", "Phone", "Browser")
+
+/**
+ * Names of the tools one message asks for by its words: intent words first, then remote keyword overlap by score. Mostly
+ * English, so this is only used when no decision model answered, see [Sensor].
+ */
 fun ruleHits(all: List<ToolDef>, text: String): List<String> {
-    val builtin = all.filter { it.group == "Built in" || it.group == "Browser" || it.group == "Email" }.map { it.name }.toSet()
+    fun worded(t: ToolDef) = builtIn(t) || t.group == "Email"
+    val builtin = all.filter(::worded).map { it.name }.toSet()
     val tw = words(text)
     val intent = intents.filter { (n, re) -> n in builtin && re.containsMatchIn(text) }.map { it.first }
-    val remote = all.filter { it.group != "Built in" && it.group != "Browser" && it.group != "Email" }.map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
+    val remote = all.filterNot(::worded).map { t -> t to remoteScore(t, text, tw) }.filter { it.second > 0 }
         .sortedWith(compareByDescending<Pair<ToolDef, Int>> { it.second }.thenBy { it.first.name }).map { it.first.name }
     return intent + remote
 }
 
+/** Tools that come with the app, as opposed to those of a connected account or server. */
+fun builtIn(t: ToolDef) = t.group in builtInGroups
+
+/** What every chat with this budget starts with: all built-in tools where the window has room for them, a small fixed set elsewhere. */
+fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = if (b.allBuiltIn) all.filter(::builtIn) else core.getValue(b.tier).mapNotNull { n -> all.firstOrNull { it.name == n } }
+
 /**
- * Which tools this chat carries. Pure in (the user's messages so far, the tool list, the budget, [extra]).
- * Tools are ranked by when they first became relevant: core, then [extra] (the sensor's earlier additions),
- * then each user message's hits in order. The cap keeps the head of that ranking, so a later message can
- * only add and can never push out a tool already carried. The result is returned in registry order, so the
- * tool block, at the head of the prompt, does not change between turns.
+ * Which tools this chat carries. Pure in (the tool list, the budget, [extra]).
+ * [extra] is what the chat has been given beyond the base set, in the order it arrived (see [Sensor] and [ToolKit]). It only
+ * grows, and each tool is taken or left by what came before it, so a later one can only add and never pushes out one already
+ * carried. The result is in registry order, so the tool block, at the head of the prompt, does not change between turns.
  */
-fun planTools(all: List<ToolDef>, userTexts: List<String>, b: Budget, extra: Set<String> = emptySet()): List<ToolDef> {
-    val present = all.map { it.name }.toSet()
-    val ranked = linkedSetOf<String>()
-    val base = core.getValue(b.tier).filter { it in present }
-    // Where the cap leaves no room for it, skill takes the last core slot, but only for a first message that asks for it, so the choice stays fixed for the chat.
-    val skillFirst = "skill" in present && "skill" !in base && b.maxTools <= base.size && userTexts.firstOrNull()?.let { "skill" in ruleHits(all, it) } == true
-    if (skillFirst) { base.dropLast(1).forEach { ranked += it }; ranked += "skill"; ranked += base.last() } else base.forEach { ranked += it }
-    extra.filter { it in present }.forEach { ranked += it }
-    userTexts.forEach { t -> ruleHits(all, t).forEach { ranked += it } }
-    val keep = ranked.take(b.maxTools).toSet()
+fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySet()): List<ToolDef> {
+    val base = baseTools(all, b)
+    val keep = base.map { it.name }.toMutableSet()
+    var room = b.toolTokens - base.sumOf { toolTokens(it, b.tier) }
+    for (t in withPartners(extra).mapNotNull { n -> all.firstOrNull { it.name == n } }) {
+        if (t.name in keep) continue
+        if (keep.size >= b.maxTools) break
+        val cost = toolTokens(t, b.tier)
+        if (cost <= room) { keep += t.name; room -= cost }
+    }
     return all.filter { it.name in keep }
 }
+
+private fun toolTokens(t: ToolDef, tier: Tier) = estTokens(ToolRegistry.render(listOf(t), tier).toString())
+
+/** Tools that are of no use alone: a page that was opened has to be read and clicked, a mail that was found has to be read. */
+private val partners = mapOf("email_search" to listOf("email_read")) + app.caboose.browser.BrowserTools.names.associateWith { app.caboose.browser.BrowserTools.names.toList() }
+fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(LinkedHashSet()) { n -> listOf(n) + partners[n].orEmpty() }
 
 private val clock = Regex("\\b(today|tonight|tomorrow|yesterday|now|current|currently|time|date|day|week|weekend|morning|evening|remind|alarm|timer|schedule|deadline|later|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d+ ?(am|pm|min|sec|hour))\\b", RegexOption.IGNORE_CASE)
 

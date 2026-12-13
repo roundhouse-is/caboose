@@ -1,0 +1,85 @@
+package app.caboose.mail
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.Prefs
+import app.caboose.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+
+/** What a mail notification is about. [uid] counts only when the mail has no Message-ID. */
+data class MailRef(val messageId: String, val uid: Long = 0)
+
+object OpenMail {
+    /** The message, wherever it was filed since. Null when the server no longer has it. */
+    fun find(b: MailBackend, r: MailRef): Full? {
+        if (r.messageId.isBlank()) return if (r.uid > 0) b.get("inbox", r.uid) else null
+        for (folder in listOf("inbox", "all")) b.list(folder, ImapSearch.byId(r.messageId), 1).firstOrNull()?.let { return it }
+        return null
+    }
+
+    fun pending(ctx: Context, code: Int, r: MailRef): PendingIntent = PendingIntent.getActivity(ctx, code,
+        Intent(ctx, MailActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(X_MESSAGE, r.messageId).putExtra(X_UID, r.uid),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    const val X_MESSAGE = "message"
+    const val X_UID = "uid"
+}
+
+/** Shows the one mail a notification is about, read from the server on opening and kept nowhere. */
+class MailActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val ref = MailRef(intent.getStringExtra(OpenMail.X_MESSAGE).orEmpty(), intent.getLongExtra(OpenMail.X_UID, 0))
+        setContent {
+            val s by Prefs.get(this).flow.collectAsStateWithLifecycle()
+            CabooseTheme(s.theme) { MailScreen(ref) { finish() } }
+        }
+    }
+}
+
+@Composable
+private fun MailScreen(ref: MailRef, onBack: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var tries by remember { mutableIntStateOf(0) }
+    var mail by remember { mutableStateOf<Result<Full?>?>(null) }
+    LaunchedEffect(tries) {
+        mail = null
+        mail = withContext(Dispatchers.IO) { runCatching { OpenMail.find(MailHub.backend(ctx), ref) } }
+    }
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar("Mail", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val r = mail; val f = r?.getOrNull()
+            when {
+                r == null -> Text("Reading the mail.", style = T.body, color = C.text2)
+                f != null -> SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(MailText.clean(f.header.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
+                    Text(listOf(f.header.fromName, f.header.from).filter { it.isNotBlank() }.distinct().joinToString(", ") + "\n" + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.header.dateMs)), style = T.small, color = C.text2)
+                    Rule()
+                    Text(MailText.clean(f.parsed.text).ifBlank { "This mail has no text." }, style = T.body, color = C.text)
+                } }
+                r.isSuccess -> Text("The mail server no longer has this mail.", style = T.body, color = C.text)
+                else -> { Text(Faults.classify(r.exceptionOrNull()!!).message.orEmpty(), style = T.body, color = C.text); OutlineButton("Try again") { tries++ } }
+            }
+        }
+    }
+}

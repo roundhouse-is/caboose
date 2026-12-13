@@ -1,0 +1,20 @@
+package app.caboose.surfaces
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class LinksTest {
+    @Test fun aNotificationLeadsBackToItsChat() {
+        for (id in listOf("auto-12-1797040877000", "0b6c0c9e-8a52-4a42-9f5e-3f0a3c1d2e4f")) assertEquals(Place.Chat(id), Links.place(Links.of(Place.Chat(id))))
+        assertEquals(Place.Mail, Links.place(Links.of(Place.Mail)))
+    }
+
+    @Test fun otherLinksAreNotOurs() {
+        for (u in listOf(null, "", "is.roundhouse.caboose://live", "is.roundhouse.caboose://chat/", "is.roundhouse.caboose://chat/a b", "is.roundhouse.caboose://chat/../x", "https://chat/1")) assertNull(u, Links.place(u))
+    }
+
+    @Test fun anApprovalIsOpenUntilItIsAnswered() {
+        val book = ApprovalBook(); val (id, _) = book.open()
+        assertTrue(book.waiting(id)); book.resolve(id, false); assertFalse(book.waiting(id))
+    }
+}

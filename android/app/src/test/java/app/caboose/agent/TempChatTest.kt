@@ -31,7 +31,7 @@ class TempChatTest {
 
     @Test fun planningNeverAddsAMemoryToolBack() {
         val offered = TempChat.offer(everything, true)
-        val planned = planTools(offered, listOf("remember that I like tea", "what do you remember about me"), Budget.forCtx(32_768))
+        val planned = Fixtures.byWords(offered, listOf("remember that I like tea", "what do you remember about me"), Budget.forCtx(32_768))
         assertTrue(planned.none { it.name in TempChat.memoryTools })
         assertTrue(planned.any { it.name == "web_search" })
     }
@@ -93,6 +93,29 @@ class TempChatTest {
         m.save("c", "h1", setOf("web_fetch"))
         assertTrue(m.seen("c", "h1"))
         assertEquals(setOf("web_fetch"), m.extras("c"))
-        assertTrue(m.extras("other").isEmpty())
+        assertNull(m.extras("other"))
+    }
+
+    @Test fun nothingCanBeWrittenAfterTheChatCloses() {
+        val files = TempChat.Files(File(tmp.root, "temp/c1")); files.file("cam", "jpg").writeText("x")
+        files.discard()
+        // A clip or a PDF page that was still being made when the chat closed.
+        assertTrue(runCatching { files.file("clip", "wav").writeText("late") }.isFailure)
+        assertFalse(files.dir.exists())
+    }
+
+    @Test fun aRestartLeavesNothingOfADraft() {
+        val now = 1_000_000_000_000L; val cache = tmp.newFolder("cache")
+        fun put(path: String, age: Long = 0) = File(cache, path).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(now - age) }
+        val gone = listOf(put("temp/c1/page_1.jpg"), put("pdf/p_1.jpg"), put("share-1"), put("camera/cam_1.jpg", 2 * 86_400_000L))
+        val stay = listOf(put("camera/cam_2.jpg"), put("audio/clip_1.wav"))
+        TempChat.sweep(cache, now)
+        assertTrue(gone.none { it.exists() }); assertTrue(stay.all { it.exists() })
+    }
+
+    @Test fun onlyTheCopiesOfADraftAreDroppedOnceSent() {
+        val c = File("/cache")
+        for (p in listOf("/cache/share-1", "/cache/pdf/p_1.jpg", "/cache/camera/cam_1.jpg")) assertEquals(File(p), TempChat.draftCopy(c, p))
+        for (p in listOf("/data/files/media/up_1.jpg", "/cache/temp/c1/cam_1.jpg", "/sdcard/share-1", "/cache/audio/clip.wav", null)) assertNull(p, TempChat.draftCopy(c, p))
     }
 }

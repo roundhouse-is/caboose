@@ -1,0 +1,102 @@
+package app.caboose.net
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+/** One scored answer, as the decision API would give it. */
+fun scored(p: Double) = Scored.Of(buildJsonObject { put(Decide.ONE, buildJsonObject { put("type", "noul"); put("noul", p) }) })
+
+class DecideTest {
+    private val srv = MockWebServer()
+    private val asked = AtomicInteger(); private val chats = AtomicInteger()
+    private var api: () -> MockResponse = { answer(0.8) }
+    private var word = "yes"
+    private var last: RecordedRequest? = null
+    private var t = 1_000_000L
+
+    private fun answer(p: Double) = MockResponse().setBody("""{"model":"d","answers":{"answer":{"type":"noul","noul":$p}}}""")
+
+    @Before fun start() {
+        Decide.memory = Decide.InMemory()
+        srv.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when ("${request.method} ${request.path}") {
+                "POST /v1/systemone" -> { asked.incrementAndGet(); last = request; api() }
+                "POST /v1/chat/completions" -> { chats.incrementAndGet(); last = request
+                    MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"$word\"}}]}\n\ndata: [DONE]\n\n") }
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        srv.start()
+    }
+    @After fun stop() { srv.shutdown(); Decide.memory = Decide.InMemory() }
+
+    private fun client(model: String? = "d", key: String = "k") = Decide(srv.url("/").toString(), key, model) { t }
+    private fun ask(d: Decide = client(), limit: Long = 3_000) = runBlocking { d.score("Is it?", buildJsonObject { put("message", "m") }, limit, "background") }
+
+    @Test fun aScoreIsRead() {
+        assertEquals(0.8, (ask() as Scored.Of).p()!!, 0.0001)
+        val body = Json.parseToJsonElement(last!!.body.readUtf8()).jsonObject
+        assertEquals("d", body["model"]!!.jsonPrimitive.content)
+        assertEquals("noul", body["questions"]!!.jsonObject[Decide.ONE]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("Bearer k", last!!.getHeader("Authorization"))
+    }
+    @Test fun theOddsOfAChoiceAreRead() {
+        fun odds(v: String) { api = { MockResponse().setBody("""{"answers":{"answer":{"type":"choice","choice":"a","probabilities":$v}}}""") } }
+        odds("""{"a":0.7,"b":0.3}"""); assertEquals(mapOf("a" to 0.7, "b" to 0.3), (ask() as Scored.Of).odds())
+        odds("""{"a":7}"""); assertEquals(Scored.Missing, ask())
+    }
+    @Test fun aServerWithoutAKeyGetsNoAuthorizationHeader() { ask(client(key = "")); assertNull(last!!.getHeader("Authorization")) }
+    @Test fun noDecisionModelSendsNothing() { assertEquals(Scored.Missing, ask(client(model = null))); assertEquals(0, asked.get()) }
+
+    @Test fun aMissingApiIsRememberedForADayAndThenTriedAgain() {
+        for (code in listOf(404, 405, 501)) {
+            Decide.memory = Decide.InMemory(); asked.set(0); api = { MockResponse().setResponseCode(code) }
+            assertEquals(Scored.Missing, ask()); assertEquals(Scored.Missing, ask()); assertEquals("$code", 1, asked.get())
+            t += 24 * 3_600_000L + 1; api = { answer(0.2) }
+            assertTrue(ask() is Scored.Of); assertEquals(2, asked.get())
+        }
+    }
+    @Test fun anAnswerThatCannotBeReadCountsAsMissing() {
+        for (b in listOf("<html>", "{}", """{"answers":{}}""", """{"answers":{"answer":{"noul":7}}}""", """{"answers":{"answer":{"noul":"NaN"}}}""")) {
+            Decide.memory = Decide.InMemory(); api = { MockResponse().setBody(b) }
+            assertEquals(b, Scored.Missing, ask())
+        }
+    }
+    @Test fun aBusyOrFailingServerSaysNothingAboutTheApi() {
+        for (code in listOf(400, 401, 429, 500, 503)) {
+            api = { MockResponse().setResponseCode(code) }; assertEquals("$code", Scored.Silent, ask())
+        }
+        api = { answer(0.8) }; assertTrue(ask() is Scored.Of)
+    }
+    @Test fun aLateAnswerIsNotRemembered() {
+        api = { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }; assertEquals(Scored.Silent, ask(limit = 300))
+        api = { answer(0.8) }; assertTrue(ask() is Scored.Of)
+    }
+    @Test fun whatIsMissingIsKnownPerServerAndModel() {
+        api = { MockResponse().setResponseCode(404) }; ask()
+        api = { answer(0.8) }; assertTrue(ask(client(model = "other")) is Scored.Of)
+    }
+
+    private fun word(d: Decide = client()) = runBlocking { d.word("fast", "Is it?", "some text", 3_000, "s") }
+    @Test fun theSmallModelAnswersWithOneWord() {
+        assertEquals(Word.Yes, word()); assertEquals(1, chats.get()); assertEquals(0, asked.get())
+        val body = last!!.body.readUtf8(); assertTrue(body.contains("Is it?")); assertTrue(body.contains("some text"))
+        word = "maybe"; assertEquals(Word.Unclear, word())
+        word = ""; assertNull(word())
+    }
+    @Test fun onlyTheFixedFormatIsRead() {
+        assertEquals(Word.No, Decide.readWord(" No.")); assertEquals(Word.Unsure, Decide.readWord("**unsure**")); assertEquals(Word.Yes, Decide.readWord("yes, it does"))
+        for (x in listOf("not sure", "no idea", "yesterday", "I think yes")) assertEquals(x, Word.Unclear, Decide.readWord(x))
+        assertNull(Decide.readWord(" "))
+    }
+    @Test fun anUnreachableServerIsSilent() {
+        val d = Decide("http://gateway.invalid", "k", "d")
+        assertEquals(Scored.Silent, ask(d)); assertNull(word(d)); assertEquals(Scored.Silent, ask(Decide("not an address", "k", "d")))
+    }
+}

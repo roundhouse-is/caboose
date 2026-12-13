@@ -59,10 +59,22 @@ object ResearchJob {
 
     fun workName(messageId: Long) = "research-$messageId"
 
-    /** A job that was running when its process died shows as failed instead of working for ever. */
+    /** Not running now, but it starts by itself when it can. */
+    fun waiting(j: ResearchRun, why: String = "Waiting for the gateway") = j.copy(status = ResearchRun.QUEUED, stage = why, endedAt = 0, reason = "")
+
+    /** The worker was stopped. Only a cancel is the end: after a lost network or a system stop, Android starts the job again. */
+    fun interrupted(j: ResearchRun, cancelled: Boolean, now: Long) =
+        if (cancelled) j.copy(status = ResearchRun.STOPPED, stage = "", endedAt = now) else waiting(j, "Waiting to start again")
+
+    /** The end of a run that read [sources] pages. A run that read none has no report. */
+    fun ended(j: ResearchRun, sources: Int, partial: Boolean, now: Long) =
+        if (sources == 0) j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = "No usable sources were found, so there is no report.")
+        else j.copy(status = ResearchRun.DONE, stage = "", endedAt = now, found = sources, gaps = partial)
+
+    /** A job that was running when its process died shows as failed instead of working for ever. One that waits may wait long. */
     fun effective(j: ResearchRun, now: Long): ResearchRun =
         when {
-            j.active && j.startedAt > 0 && now - j.startedAt > ResearchRun.STALE_MS -> j.copy(status = ResearchRun.FAILED, reason = "Interrupted. Run it again.")
+            j.active && j.status != ResearchRun.QUEUED && j.startedAt > 0 && now - j.startedAt > ResearchRun.STALE_MS -> j.copy(status = ResearchRun.FAILED, reason = "Interrupted. Run it again.")
             j.preparing && j.startedAt > 0 && now - j.startedAt > ResearchRun.PREP_STALE_MS -> j.copy(status = ResearchRun.FAILED, reason = "Interrupted. Run it again.")
             else -> j
         }

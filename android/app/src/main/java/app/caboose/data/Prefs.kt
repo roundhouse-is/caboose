@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import app.caboose.agent.Catalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.security.KeyStore
@@ -56,12 +57,9 @@ object Vault {
 }
 
 data class Settings(
-    val url: String = "",
-    val key: String = "",
-    val chatModel: String = "auto",
-    val imageModel: String = "image",
-    val sttModel: String = "transcribe",
-    val ttsModel: String = "tts",
+    val servers: List<ModelServer> = emptyList(),
+    /** Who does what. Read it through [pick] and [of]: a job nobody chose for has no entry. */
+    val jobs: Map<ModelJob, JobPick> = emptyMap(),
     val ttsVoice: String = "af_heart",
     val theme: String = "system",           // system | dark | light
     val instructions: String = "",
@@ -82,8 +80,6 @@ data class Settings(
     val lastBackupSize: Long = 0,
     /** "N chats, M memories, K automations" of the last backup, written when the file is saved. */
     val lastBackupCounts: String = "",
-    /** Ask a decision model to add tools when keywords find none. Off by default. */
-    val sensor: Boolean = false,
     /** Nowledge Mem: the one global switch, the address, the sealed key, and whether new chats show the Working Memory card. */
     val memOn: Boolean = false,
     val memUrl: String = "",
@@ -94,23 +90,65 @@ data class Settings(
     /** Day (yyyy-MM-dd) on which the Working Memory card was hidden. */
     val memHideDay: String = "",
 ) {
-    /** A data class prints every field. The key and the passphrase must never reach a log or a crash report that way. */
-    override fun toString() = "Settings(url=$url, key=${if (key.isEmpty()) "" else "***"}, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=$chatModel)"
+    fun server(id: String): ModelServer? = servers.firstOrNull { it.id == id }
+    /** The server that does every job that was not given its own. The others are there for single jobs. */
+    val main: ModelServer get() = servers.firstOrNull() ?: ModelServer.None
+    /** The server that does [job]. */
+    fun of(job: ModelJob): ModelServer = jobs[job]?.let { server(it.server) } ?: main
+    /** The choice for [job], with the id of the server that does it now. */
+    fun pick(job: ModelJob): JobPick = JobPick(of(job).id, jobs[job]?.model.orEmpty())
+    /** The servers that have a job. Only these are contacted. */
+    val inUse: List<ModelServer> get() = ModelJob.entries.map { of(it) }.distinctBy { it.id }.filter { it.id.isNotEmpty() }
+    /** Its name once there are several servers, else blank: with one server nobody needs to be told which. */
+    fun label(job: ModelJob): String = label(of(job))
+    fun label(s: ModelServer): String = if (servers.size > 1) s.name else ""
+
+    val chatModel: String get() = named(ModelJob.Chat)
+    /** The chosen model name, or the usual one when nothing was chosen. What is really used also depends on the server's list. */
+    fun named(job: ModelJob): String = pick(job).model.ifBlank { job.usual }
+    /** Address and key of the server chats run on. */
+    val url: String get() = of(ModelJob.Chat).url
+    val key: String get() = of(ModelJob.Chat).key
+
+    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
+    fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
+    /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
+    fun at(url: String, key: String = "", id: String = main.id): Settings {
+        val was = server(id) ?: return put(ModelServer(id.ifEmpty { ModelServer.FIRST }, url, key = key))
+        val same = was.url == url
+        return put(was.copy(url = url, key = key, needsKey = false, sealed = "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap()))
+    }
+    /** Deletes the key of the only server and goes back to setup. Its address stays, to be offered there again. */
+    fun signedOut() = copy(servers = servers.map { it.copy(key = "", sealed = "", needsKey = true) }, onboarded = false)
+    /** Deletes a server with its key. Each of its jobs goes where [moves] says, or to the main server. When that is the one that goes, the next one takes its place. */
+    fun remove(id: String, moves: Map<ModelJob, JobPick> = emptyMap()): Settings {
+        val rest = copy(servers = servers.filter { it.id != id }, jobs = emptyMap())
+        return jobs.keys.plus(moves.keys).fold(rest) { n, job ->
+            val p = if (pick(job).server == id) moves[job] ?: return@fold n else pick(job)
+            n.choose(job, p.model, p.server)
+        }
+    }
+
+    /** A data class prints every field. The keys and the passphrase must never reach a log or a crash report that way. */
+    override fun toString() = "Settings(servers=$servers, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=$chatModel)"
 }
 
-class Prefs(ctx: Context) {
-    private val sp: SharedPreferences = ctx.getSharedPreferences("caboose", Context.MODE_PRIVATE)
+class Prefs(private val sp: SharedPreferences, private val box: SecretBox = VaultBox) {
+    constructor(ctx: Context) : this(ctx.getSharedPreferences("caboose", Context.MODE_PRIVATE))
+
+    private val store = ServerStore(sp, box).apply { migrate() }
     private val _s = MutableStateFlow(load())
     val flow: StateFlow<Settings> = _s
+    init { follow(_s.value) }
     val value: Settings get() = _s.value
 
+    private fun follow(s: Settings) { Catalog.chat.value = s.of(ModelJob.Chat).id.ifEmpty { ModelServer.FIRST } }
+
+    private fun open(name: String) = sp.getString(name, null)?.ifEmpty { null }?.let { runCatching { box.open(it) }.getOrNull() }.orEmpty()
+
     private fun load() = Settings(
-        url = sp.getString("url", "") ?: "",
-        key = Vault.open(sp.getString("key", "") ?: ""),
-        chatModel = sp.getString("chatModel", "auto") ?: "auto",
-        imageModel = sp.getString("imageModel", "image") ?: "image",
-        sttModel = sp.getString("sttModel", "transcribe") ?: "transcribe",
-        ttsModel = sp.getString("ttsModel", "tts") ?: "tts",
+        servers = store.servers(),
+        jobs = store.jobs(),
         ttsVoice = sp.getString("ttsVoice", "af_heart") ?: "af_heart",
         theme = sp.getString("theme", "system") ?: "system",
         instructions = sp.getString("instructions", "") ?: "",
@@ -121,46 +159,42 @@ class Prefs(ctx: Context) {
         onboarded = sp.getBoolean("onboarded", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupFreq", "off") ?: "off",
-        backupPass = Vault.open(sp.getString("backupPass", "") ?: ""),
+        backupPass = open("backupPass"),
         lastBackup = sp.getLong("lastBackup", 0),
         backupWifiOnly = sp.getBoolean("backupWifiOnly", true),
         backupEncrypt = sp.getBoolean("backupEncrypt", true),
         backupMedia = sp.getBoolean("backupMedia", true),
         lastBackupSize = sp.getLong("lastBackupSize", 0),
         lastBackupCounts = sp.getString("lastBackupCounts", "") ?: "",
-        sensor = sp.getBoolean("sensor", false),
         memOn = sp.getBoolean("memOn", false),
         memUrl = sp.getString("memUrl", "") ?: "",
-        memKey = Vault.open(sp.getString("memKey", "") ?: ""),
+        memKey = open("memKey"),
         memCard = sp.getBoolean("memCard", true),
         memSync = sp.getBoolean("memSync", false),
         memHideDay = sp.getString("memHideDay", "") ?: "",
     )
 
-    fun update(f: (Settings) -> Settings) {
-        val n = f(_s.value)
-        sp.edit()
-            .putString("url", n.url.trim().trimEnd('/'))
-            .putString("key", Vault.seal(n.key.trim()))
-            .putString("chatModel", n.chatModel).putString("imageModel", n.imageModel)
-            .putString("sttModel", n.sttModel).putString("ttsModel", n.ttsModel)
+    /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
+    @Synchronized fun update(f: (Settings) -> Settings) {
+        val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
+        sp.edit().also { store.write(it, n.servers, n.jobs) }
             .putString("ttsVoice", n.ttsVoice).putString("theme", n.theme)
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putBoolean("onboarded", n.onboarded)
             .putString("backupUri", n.backupUri).putString("backupFreq", n.backupFreq)
-            .putString("backupPass", Vault.seal(n.backupPass))
+            .putString("backupPass", box.seal(n.backupPass))
             .putLong("lastBackup", n.lastBackup)
             .putBoolean("backupWifiOnly", n.backupWifiOnly).putBoolean("backupEncrypt", n.backupEncrypt)
             .putBoolean("backupMedia", n.backupMedia).putLong("lastBackupSize", n.lastBackupSize)
             .putString("lastBackupCounts", n.lastBackupCounts)
-            .putBoolean("sensor", n.sensor)
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
-            .putString("memKey", Vault.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
+            .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)
             .apply()
-        _s.value = n.copy(url = n.url.trim().trimEnd('/'), key = n.key.trim(), memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())
+        follow(n)
+        _s.value = n.copy(memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())
     }
 
     private fun parseMap(s: String?): Map<String, String> =
@@ -168,6 +202,6 @@ class Prefs(ctx: Context) {
 
     companion object {
         @Volatile private var inst: Prefs? = null
-        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it } }
+        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it; app.caboose.net.Decide.memory = app.caboose.net.Decide.PrefsMemory(ctx) } }
     }
 }

@@ -5,8 +5,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** What one chat has loaded since its last compaction. Compaction clears it, so a skill can load again once its text left the context. */
 class SkillSession {
+    /** The steps of a skill this chat has loaded, from the phone or from Nowledge Mem. A skill on the phone comes first, as in a load. */
+    suspend fun content(repo: SkillRepo, name: String): SkillContent? = runCatching { repo.byName(name) }.getOrNull()?.content ?: mem[name]
+
     val loaded = HashMap<String, Int>()
     val useIds = HashMap<String, Long>()
+    /** The skills loaded from Nowledge Mem, which are not in the repo. */
+    val mem = HashMap<String, SkillContent>()
     var spent = 0
     /** The `summaryUpTo` this ledger was built for. */
     var upTo = -1L
@@ -116,7 +121,7 @@ class SkillEngine(
         if (was == m.version) return "already loaded: $name v$was"
         val (text, tokens) = SkillText.envelope(name, m.version, was, "mem", m.content.body, needs(m.content), emptyList(), b)
         if (ses.spent + tokens > b.perChat) return "error: skill budget used. Work with what is loaded."
-        ses.spent += tokens; ses.loaded[name] = m.version
+        ses.spent += tokens; ses.loaded[name] = m.version; ses.mem[name] = m.content
         return text
     }
 

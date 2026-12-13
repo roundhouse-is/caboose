@@ -28,14 +28,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.activity.compose.BackHandler
+import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolNames
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Builtins
+import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
 import app.caboose.data.*
 import app.caboose.mail.MailHub
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.ServerStatus
@@ -55,40 +63,59 @@ internal fun PermTag(perm: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
+fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: () -> Unit = {}) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
     val s by app.settings.collectAsStateWithLifecycle()
     val servers by dao.servers().collectAsStateWithLifecycle(emptyList())
     val registry = remember { ToolRegistry(ctx) }
-    var add by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<Long?>(null) }
-    var mail by remember { mutableIntStateOf(0) }   // 0 list, 1 add, 2 account
+    var add by rememberSaveable { mutableStateOf(false) }
+    var detail by rememberSaveable { mutableStateOf<Long?>(null) }
+    var tool by rememberSaveable { mutableStateOf("") }   // a built-in picked in two panes
+    var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add, 2 account
+    // A mail notification leads to the account page.
+    LaunchedEffect(Unit) { Links.wanted.collect { if (it == Place.Mail) { detail = null; add = false; mail = if (MailHub.get(ctx).state() == null) 0 else 2; Links.wanted.value = null } } }
     val caps by app.caps.collectAsStateWithLifecycle()
     val auth = remember { McpAuth.get(ctx) }
     val statuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())
     val model = remember { ConnModel(registry, scope) }
+    // Kept above the detail pages, so Back returns to the same place in the list.
+    val listScroll = rememberScrollState()
 
     // A server that just signed in has no tool list yet; one that has one keeps it until the user refreshes.
     LaunchedEffect(servers.map { it.id }, statuses.mapValues { it.value.state }) {
         servers.filter { it.enabled && it.permission != "off" && model.tools[it.id] == null && statuses[it.id]?.state != McpState.NeedsSignIn }.forEach { model.load(it) }
     }
     val open = servers.firstOrNull { it.id == detail }
-    if (open != null) {
-        ServerDetailScreen(open, statuses[open.id] ?: ServerStatus(McpState.Added), model, registry, s, onBack = { detail = null },
+    // One of these is open at a time: in place of the list, or beside it when there is room.
+    val sub: (@Composable () -> Unit)? = when {
+        open != null -> ({ key(open.id) {
+            ServerDetailScreen(open, statuses[open.id] ?: ServerStatus(McpState.Added), model, registry, s, onBack = { detail = null },
             onChange = { n -> scope.launch { dao.update(n); registry.forget(n.id); if (n.enabled && n.permission != "off") model.tools.remove(n.id) } },
             onSettings = { f -> app.prefs.update(f) },
             onRemove = { scope.launch { dao.deleteServer(open.id); registry.forget(open.id); auth.signOut(open); model.tools.remove(open.id); detail = null } })
-        return
+        } })
+        mail == 1 -> ({ MailAddScreen(onClose = { mail = if (MailHub.get(ctx).state() == null) 0 else 2 }) })
+        mail == 2 -> ({ MailDetailScreen(app, onBack = { mail = 0 }, onAdd = { mail = 1 }) })
+        add -> ({ AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }) })
+        else -> null
     }
-    if (mail == 1) { MailAddScreen(onClose = { mail = if (MailHub.get(ctx).state() == null) 0 else 2 }); return }
-    if (mail == 2) { MailDetailScreen(app, onBack = { mail = 0 }, onAdd = { mail = 1 }); return }
-    if (add) { AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }); return }
+    val picked = Builtins.all.firstOrNull { it.name == tool }
+    val builtin: @Composable (ToolDef) -> Unit = { t -> BuiltinPane(t, builtinLevel(s, t), beside = win.split, onLevel = { lv -> app.prefs.update { ToolLevels.set(it, t.name, lv) } }) { tool = "" } }
+    if (sub != null && !win.split) { sub(); return }
+    if (picked != null && !win.split) { BackHandler { tool = "" }; builtin(picked); return }
+    /** Only one thing beside the list: picking another puts the last one away. */
+    fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false) { detail = server; tool = builtin; mail = mailStep; add = adding }
+    ListDetail(win, win.split, "Tools", "Tool", detail = {
+        if (sub != null) sub()
+        else if (picked != null) builtin(picked)
+        else AuditPane(permissionAudit(s, Builtins.all.filter { it.name != "skill" }, servers.map { sv -> sv to model.tools[sv.id].orEmpty().map { it.name } }), servers.filter { it.enabled && model.tools[it.id] == null }.map { it.name }, s.autoMode)
+    }) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a server") { add = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a server") { show(adding = true) }; IconBtn(Ic.Gear, "Settings") { onSettings("") } }
+        Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val caps by app.caps.collectAsStateWithLifecycle()
             SkillsRow(caps, onSkills)
             Stencil("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -96,15 +123,16 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
             Builtins.all.filter { it.name != "skill" }.forEach { t ->
                 val on = s.toolOn[t.name] ?: true
                 val perm = s.toolPerm[t.name] ?: t.defaultPerm
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (win.split && sub == null && tool == t.name) C.surface2 else C.bg).focusRing(CardShape).clickable { show(builtin = t.name) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Lamp(if (!on || perm == "off") C.text3 else if (perm == "ask") C.amber else C.green, 10.dp)
-                    Column(Modifier.weight(1f)) { Text(t.label, style = T.monoB, color = C.text); Text(t.description.substringBefore(". ").take(200), style = T.small.copy(fontSize = 13.sp), color = C.text3, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                    PermTag(if (on) perm else "off") { val n = nextPerm(if (on) perm else "off"); app.prefs.update { it.copy(toolPerm = it.toolPerm + (t.name to n.takeIf { x -> x != "off" } .orEmpty().ifEmpty { perm }), toolOn = it.toolOn + (t.name to (n != "off"))) } }
+                    Text(ToolNames.plain(t.label), style = T.body, color = if (on && perm != "off") C.text else C.text3, modifier = Modifier.weight(1f))
+                    Text(levelWord(if (on) perm else "off"), style = T.small, color = C.text2)
+                    Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
                 }
                 Rule()
             }
-            ConnectionsSection(servers, statuses, model, s, onAdd = { add = true }, onOpen = { detail = it.id }, onMem = onSettings)
-            if (caps.email) MailRow(onAdd = { mail = 1 }, onOpen = { mail = 2 })
+            ConnectionsSection(servers, statuses, model, s, onAdd = { show(adding = true) }, onOpen = { show(server = it.id) }, onMem = { onSettings("Nowledge Mem") })
+            if (caps.email) MailRow(onAdd = { show(mailStep = 1) }, onOpen = { show(mailStep = 2) })
 
             Stencil("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -124,5 +152,6 @@ fun ToolsScreen(app: AppVm, onSettings: () -> Unit, onSkills: () -> Unit = {}) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }

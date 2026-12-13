@@ -45,9 +45,7 @@ fun MailOAuthStep(p: OAuthProvider, address: String, onBack: () -> Unit, onDone:
         else "Caboose asks Microsoft to read your mail over IMAP. It asks for the sending scope only if you switch on sending below.",
         style = T.small, color = C.text2)
     OAuthClientFields(p, core)
-    if (p == OAuthProvider.Microsoft) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Allow sending", style = T.bold, color = C.text, modifier = Modifier.weight(1f)); CabooseSwitch(send, "Allow sending") { send = it }
-    }
+    if (p == OAuthProvider.Microsoft) SwitchRow("Allow sending", send, strong = true) { send = it }
     when (val st = status) {
         MailSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2)
         MailSignIn.Status.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Checking the account", style = T.body, color = C.text) }

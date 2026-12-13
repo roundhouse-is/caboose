@@ -35,6 +35,7 @@ object ImapSearch {
     }
 
     /** Messages that answer [messageId]: they name it in In-Reply-To or References. */
+    fun byId(messageId: String): String = "HEADER Message-ID ${quote(messageId)}"
     fun replies(messageId: String): String = "OR HEADER In-Reply-To ${quote(messageId)} HEADER References ${quote(messageId)}"
 }
 

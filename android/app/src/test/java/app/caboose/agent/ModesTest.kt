@@ -8,8 +8,8 @@ import org.junit.Test
 class ModesTest {
     private fun user(text: String, path: String? = null) = Message(conversationId = "c", role = "user", content = text, createdAt = 0, mediaPath = path)
     private val all = Fixtures.builtins
-    private val full = Budget.forCtx(131_072)
-    private fun plan(h: List<Message>) = planTools(all, h.map { it.content }, full.copy(maxTools = 12), Modes.extra(h)).map { it.name }
+    private val mid = Budget.forCtx(32_768)
+    private fun plan(h: List<Message>) = Fixtures.byWords(all, h.map { it.content }, mid, Modes.extra(h)).map { it.name }
 
     @Test fun onlyKnownModesAreRead() {
         assertEquals("search", Modes.of(Modes.ref(Modes.SEARCH))); assertEquals("phone", Modes.of(Modes.ref(Modes.PHONE)))

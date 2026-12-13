@@ -54,23 +54,13 @@ fun TileGrid(m: Message, active: Boolean, onRetry: (Int) -> Unit, onOpen: (Viewi
     }
 }
 
-/** How many to draw, with what it costs in time. */
+/** The line above the pills for a mode that cannot run right now. */
 @Composable
-fun ImageCount(n: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Stencil("Images")
-        for (i in 1..Tiles.MAX) Chip("$i", n == i, Modifier.semantics { contentDescription = if (i == 1) "1 image" else "$i images" }) { onPick(i) }
-    }
-    Tiles.cost(n)?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp)) }
-}
-
-/** The line under the composer row for a mode that cannot run right now. */
-@Composable
-fun NeedsGateway() = Text(SendQueue.NEEDS, style = T.small, color = C.accentText, modifier = Modifier.padding(top = 6.dp))
+fun NeedsGateway(text: String = SendQueue.NEEDS) = Text(text, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp))
 
 /** The full-screen viewer. Swipes between takes of one request; Share and Save act on the one shown. */
 @Composable
-fun ImageViewer(v: Viewing, canSave: Boolean = true, onClose: () -> Unit) {
+fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit)? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = v.at) { v.paths.size }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -80,6 +70,7 @@ fun ImageViewer(v: Viewing, canSave: Boolean = true, onClose: () -> Unit) {
                 if (v.paths.size > 1) Stencil("${pager.currentPage + 1} of ${v.paths.size}", Color.White)
                 Row {
                     val path = v.paths.getOrNull(pager.currentPage)
+                    if (path != null && onChange != null) TextAction("Change", Color.White) { onChange(path); onClose() }
                     if (path != null) TextAction("Share", Color.White) { shareImage(ctx, path) }
                     if (path != null && canSave) TextAction("Save", Color.White) { saveImage(ctx, path) }
                 }

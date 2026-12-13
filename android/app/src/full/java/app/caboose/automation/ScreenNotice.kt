@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.caboose.R
+import app.caboose.surfaces.Links
 import app.caboose.work.Notif
 
 /** The notification's Stop button. */
@@ -30,7 +31,7 @@ object ScreenNotice {
             NotificationChannel(CHANNEL, "Screen control", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while Caboose is using another app" })
         val stop = PendingIntent.getBroadcast(ctx, ID_RUN, Intent(ctx, ScreenStopReceiver::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose is using another app")
-            .setContentText("Stop is here and on the screen.").setOngoing(true).setOnlyAlertOnce(true).addAction(0, "Stop", stop).build()
+            .setContentText("Stop is here and on the screen.").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.app(ctx, ID_RUN + 1)).addAction(0, "Stop", stop).build()
         try { NotificationManagerCompat.from(ctx).notify(ID_RUN, n) } catch (_: SecurityException) { /* notification permission was refused; the overlay still has Stop */ }
     }
 

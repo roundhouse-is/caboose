@@ -31,6 +31,7 @@ data class QueuedMessage(
 @Dao
 interface QueueDao {
     @Query("SELECT * FROM send_queue ORDER BY id") fun all(): Flow<List<QueuedMessage>>
+    @Query("SELECT * FROM send_queue ORDER BY id") suspend fun allOnce(): List<QueuedMessage>
     @Query("SELECT * FROM send_queue ORDER BY id LIMIT 1") suspend fun first(): QueuedMessage?
     @Query("SELECT * FROM send_queue WHERE id = :id") suspend fun byId(id: Long): QueuedMessage?
     @Query("SELECT COUNT(*) FROM send_queue WHERE conversationId = :id") suspend fun countIn(id: String): Int

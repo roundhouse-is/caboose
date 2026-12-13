@@ -27,7 +27,8 @@ class MailOps(
     private val store: MailStore,
     private val secrets: MailSecrets = MailSecrets.shared,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val openMailApp: suspend (String) -> Unit = {},
+    /** Opens the mail app on a mailto address. Returns the second argument when it did, else what still has to happen. */
+    private val openMailApp: suspend (String, String) -> String = { _, done -> done },
     private val judge: () -> Judge = { NoJudge },
     private val pause: suspend (Long) -> Unit = { delay(it) },
     /** Told of a code found, so the app can show it to the user. Not part of the tool result. */
@@ -36,8 +37,8 @@ class MailOps(
     object NoJudge : Judge {
         override val hasDecision = false
         override val hasSmall = false
-        override suspend fun decide(condition: String, wrapped: String): Double? = null
-        override suspend fun small(condition: String, wrapped: String): Boolean? = null
+        override suspend fun decide(condition: String, wrapped: String): app.caboose.net.Scored = app.caboose.net.Scored.Missing
+        override suspend fun small(condition: String, wrapped: String): app.caboose.net.Word? = null
     }
 
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -142,8 +143,8 @@ class MailOps(
         }
         val to = MailBuilder.recipients(a.str("to"))
         if (a.str("body").length > MailBuilder.MAX_BODY) throw MailToolException("The message is longer than ${MailBuilder.MAX_BODY} characters.")
-        openMailApp(MailBuilder.mailto(to, a.str("subject"), a.str("body")))
-        return """{"ok":true,"where":"mail app","note":"The user still has to tap Send there."}"""
+        val done = """{"ok":true,"where":"mail app","note":"The user still has to tap Send there."}"""
+        return openMailApp(MailBuilder.mailto(to, a.str("subject"), a.str("body")), done)
     }
 
     fun send(a: JsonObject): String {
@@ -192,11 +193,19 @@ class MailOps(
         }
     }
 
+    /** The Message-ID to follow. The model knows found mail only by its short id, which no server can search for. */
+    private fun threadRef(id: String): String {
+        if ('@' in id) return id.take(200)
+        val (folder, uid) = folderOf(id)
+        val m = backend().get(folder, uid) ?: throw MailToolException("That message is not in the mailbox any more.")
+        return m.header.messageId.ifBlank { throw MailToolException("That message has no Message-ID, so a reply to it cannot be found.") }
+    }
+
     private fun remind(r: JsonObject): String {
         val person = r.str("person")
         if (!MailBuilder.validAddress(person)) throw MailToolException("Give the person's address.")
         val days = r.int("days", 3).coerceIn(1, 30)
-        val rem = Reminder("m" + (clock() % 100000), r.str("remind_message_id").take(200), person.lowercase(), clock() + days * 86_400_000L, "No reply from ${person.substringBefore('@')} yet")
+        val rem = Reminder("m" + (clock() % 100000), threadRef(r.str("remind_message_id").trim()), person.lowercase(), clock() + days * 86_400_000L, "No reply from ${person.substringBefore('@')} yet")
         store.update { it.copy(reminders = it.reminders + rem) }
         return "Reminder ${rem.id} set for $days days. Only the thread reference and the address are kept."
     }

@@ -72,6 +72,7 @@ object Limits {
     const val MIN_CONFIDENCE = 0.7
     const val INSTRUCTION_MAX = 280
     const val CALLS_PER_MINUTE = 6
+    const val CHECKS_PER_MINUTE = 30
 }
 
 /** The permission gate. Pure, client-owned, and it only ever fails toward [Decision.Ask]. */
@@ -90,13 +91,14 @@ object Gate {
 
     fun decide(
         c: Contact, app: MsgApp, v: Verdict?, ctr: Counters, now: Long, hour: Int, today: String,
-        localSensitive: Boolean, replyAvailable: Boolean, paused: Boolean = false,
+        judged: Boolean, replyAvailable: Boolean, paused: Boolean = false,
     ): Decision {
         if (paused) return Decision.Drop
-        if (localSensitive) return Decision.Ask
         if (v == null || !v.ok || v.confidence < Limits.MIN_CONFIDENCE) return Decision.Ask
         if (v.sensitive) return Decision.Ask
         if (!v.needsReply) return Decision.Notify
+        // No decision model looked at it, so it waits for the user.
+        if (!judged) return Decision.Ask
         if (!autoEligible(c, app, today, now)) return Decision.Ask
         val a = c.auto
         if (!v.covered || !replyAvailable || v.draft.isBlank() || v.draft.length > Limits.MAX_DRAFT) return Decision.Ask
@@ -115,7 +117,7 @@ object Gate {
     fun afterUndo(streak: Int): Pair<Int, Boolean> = (streak + 1).let { it to (it >= 2) }
 }
 
-/** Cheap local checks, layer 1. Over-matching is fine: a hit only means ask the user. */
+/** The last fallback of [PrivacyCheck], for when no model can be reached. Mostly English, and not to be extended: a model judges better. */
 object Sniff {
     private val code = Regex("""\b\d{4,8}\b""")
     private val codeWords = Regex("""(?i)\b(code|otp|pin|passcode|verification|one[- ]time|2fa|cvv)\b""")

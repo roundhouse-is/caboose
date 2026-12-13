@@ -15,7 +15,7 @@ class SensorTest {
     }
     private class MemMemo : Sensor.Memo {
         val x = mutableMapOf<String, Set<String>>(); val s = mutableSetOf<String>()
-        override fun extras(conv: String) = x[conv].orEmpty()
+        override fun extras(conv: String) = x[conv]
         override fun seen(conv: String, hash: String) = "$conv:$hash" in s
         override fun save(conv: String, hash: String, extras: Set<String>) { x[conv] = extras; s += "$conv:$hash" }
     }
@@ -25,11 +25,6 @@ class SensorTest {
         assertEquals("small-judge", Sensor.model(Fixtures.models().filter { it.id != "decision" }))
     @Test fun noDecisionModelMeansNoSensor() = assertNull(Sensor.model(Fixtures.models().filter { !it.decision }))
 
-    @Test fun ambiguousMeansKeywordsFoundNothingInARealMessage() {
-        assertTrue(Sensor.ambiguous(all, "how cold will it be this weekend near the coast"))
-        assertFalse(Sensor.ambiguous(all, "set a timer for 5 minutes"))
-        assertFalse(Sensor.ambiguous(all, "hi"))
-    }
     @Test fun oneQuestionPerCandidateAndEachIsNoul() {
         val q = Sensor.questions(listOf(tool("a_x"), tool("b_y")))
         assertEquals(setOf("needs_tools", "tool:a_x", "tool:b_y"), q.keys)
@@ -42,51 +37,79 @@ class SensorTest {
     }
     @Test fun aToolIsAddedAtTheThreshold() {
         val c = listOf(tool("a"), tool("b"))
-        assertEquals(listOf("a"), Sensor.verdict(answers("needs_tools" to 0.9, "tool:a" to 0.75, "tool:b" to 0.74), c).add)
+        assertEquals(listOf("a"), Sensor.verdict(answers("needs_tools" to 0.9, "tool:a" to Sensor.ADD_AT, "tool:b" to Sensor.ADD_AT - 0.01), c).add)
     }
     @Test fun aMessageThatNeedsNoToolsAddsNothing() {
         val c = listOf(tool("a"))
-        assertEquals(emptyList<String>(), Sensor.verdict(answers("needs_tools" to 0.1, "tool:a" to 0.99), c).add)
+        assertEquals(emptyList<String>(), Sensor.verdict(answers("needs_tools" to 0.05, "tool:a" to 0.99), c).add)
     }
     @Test fun missingAnswersCountAsNo() = assertEquals(emptyList<String>(), Sensor.verdict(buildJsonObject {}, listOf(tool("a"))).add)
 
-    private suspend fun run(memo: Sensor.Memo, texts: List<String>, models: List<app.caboose.net.RhModel> = Fixtures.models(), ask: suspend (String, String, List<ToolDef>) -> Verdict?) =
-        Sensor.plan(memo, Settings(), models, "c", all, texts, full, ask)
+    private val connected = all + tool("home__lights", "Home", "Home/lights", "Turn the lights of a room on or off.") + tool("home__heating", "Home", "Home/heating", "Set the temperature of a room.")
+    private suspend fun run(memo: Sensor.Memo, texts: List<String>, models: List<app.caboose.net.RhModel> = Fixtures.models(), started: Boolean = texts.size > 1, b: Budget = full,
+        ask: suspend (String, String, List<ToolDef>) -> Verdict?) = Sensor.plan(memo, Settings(), models, "c", connected, texts, started, b, askFn = ask)
 
     @Test fun planAsksOncePerMessageAndRemembersTheAnswer() = runTest {
         val memo = MemMemo(); var calls = 0
-        val text = listOf("how cold will it be this weekend near the coast")
-        val first = run(memo, text) { _, _, _ -> calls++; Verdict(0.9, listOf("device_info")) }
-        val again = run(memo, text) { _, _, _ -> calls++; Verdict(0.9, listOf("open_url")) }
-        assertEquals(setOf("device_info"), first.extra); assertEquals(first, again); assertEquals(1, calls)
+        val first = run(memo, listOf("Mach das Licht aus")) { _, _, _ -> calls++; Verdict(0.9, listOf("home__lights")) }
+        val again = run(memo, listOf("Mach das Licht aus")) { _, _, _ -> calls++; Verdict(0.9, listOf("home__heating")) }
+        assertEquals(setOf("home__lights"), first.extra); assertEquals(SensorPlan.DECISION, first.by)
+        assertEquals(first.extra, again.extra); assertEquals(1, calls)
     }
-    @Test fun planNeverAsksWhenKeywordsAlreadyMatch() = runTest {
+    @Test fun onlyMissingToolsAreAskedAbout() = runTest {
+        var asked = emptyList<String>()
+        run(MemMemo(), listOf("Mach das Licht aus")) { _, _, c -> asked = c.map { it.name }; Verdict(0.9, emptyList()) }
+        assertEquals(listOf("home__lights", "home__heating"), asked)
+        run(MemMemo(), listOf("Stell einen Wecker"), b = Budget.forCtx(16_384)) { _, _, c -> asked = c.map { it.name }; Verdict(0.9, emptyList()) }
+        assertTrue("alarm_set" in asked && "web_search" !in asked)
+    }
+    @Test fun aChatThatCarriesEverythingAsksNothing() = runTest {
         var calls = 0
-        run(MemMemo(), listOf("set a timer for 5 minutes")) { _, _, _ -> calls++; null }
+        Sensor.plan(MemMemo(), Settings(), Fixtures.models(), "c", all, listOf("Set an alarm for 7:40"), false, full) { _, _, _ -> calls++; null }
         assertEquals(0, calls)
     }
-    @Test fun planNeverAsksWithoutADecisionModel() = runTest {
+    @Test fun theDecisionModelWinsOverWords() = runTest {
+        assertEquals(emptySet<String>(), run(MemMemo(), listOf("the lights of Paris are lovely")) { _, _, _ -> Verdict(0.02, emptyList()) }.extra)
+    }
+    @Test fun wordsAnswerOnlyWhenNoDecisionModelDoes() = runTest {
+        val silent = run(MemMemo(), listOf("turn off the lights")) { _, _, _ -> null }
+        assertTrue("home__lights" in silent.extra); assertEquals(SensorPlan.WORDS, silent.by)
         var calls = 0
-        run(MemMemo(), listOf("how cold will it be this weekend near the coast"), Fixtures.models().filter { !it.decision }) { _, _, _ -> calls++; null }
-        assertEquals(0, calls)
+        val none = run(MemMemo(), listOf("turn off the lights"), Fixtures.models().filter { !it.decision }) { _, _, _ -> calls++; null }
+        assertTrue("home__lights" in none.extra); assertEquals(0, calls)
     }
-    @Test fun aFailedCallLeavesThePlanUnchanged() = runTest {
+    @Test fun whatAChatWasGivenKeepsGrowing() = runTest {
         val memo = MemMemo()
-        assertEquals(emptySet<String>(), run(memo, listOf("how cold will it be this weekend near the coast")) { _, _, _ -> null }.extra)
+        run(memo, listOf("Mach das Licht aus")) { _, _, _ -> Verdict(0.9, listOf("home__lights")) }
+        val p = run(memo, listOf("Mach das Licht aus", "und jetzt wärmer bitte")) { _, _, _ -> Verdict(0.9, listOf("home__heating")) }
+        assertEquals(listOf("home__lights", "home__heating"), p.extra.toList())
     }
-    @Test fun extrasKeepGrowingAcrossMessages() = runTest {
+    @Test fun whatAModeBroughtIsNeverPushedOutByALaterTool() = runTest {
+        // Only room for one more than the mode brings: the tool of the second message must come after those, also in later turns.
+        val memo = MemMemo(); val b = Budget.forCtx(8_192); val mode = Modes.phoneTools.toSet()
+        suspend fun turn(texts: List<String>, add: List<String>) =
+            planTools(connected, b, Sensor.plan(memo, Settings(), Fixtures.models(), "c", connected, texts, texts.size > 1, b, mode) { _, _, _ -> Verdict(0.9, add) }.extra).map { it.name }
+        val first = turn(listOf("water the plants"), emptyList())
+        val later = turn(listOf("water the plants", "Mach das Licht aus"), listOf("home__lights", "home__heating"))
+        val last = turn(listOf("water the plants", "Mach das Licht aus", "danke dir"), emptyList())
+        assertTrue(first.containsAll(mode)); assertTrue("$later", later.containsAll(first)); assertTrue(last.containsAll(later)); assertEquals(b.maxTools, last.size)
+    }
+    @Test fun aChatFromBeforeTheNotesKeepsTheToolsItHadByWords() = runTest {
+        val p = run(MemMemo(), listOf("turn off the lights", "thanks a lot")) { _, _, _ -> Verdict(0.0, emptyList()) }
+        assertTrue("home__lights" in p.extra)
+        // A new chat has no such past, and one with notes goes by them.
+        assertFalse("home__lights" in run(MemMemo(), listOf("thanks a lot")) { _, _, _ -> Verdict(0.0, emptyList()) }.extra)
+        val memo = MemMemo(); run(memo, listOf("turn off the lights")) { _, _, _ -> Verdict(0.0, emptyList()) }
+        assertFalse("home__lights" in run(memo, listOf("turn off the lights", "thanks a lot")) { _, _, _ -> Verdict(0.0, emptyList()) }.extra)
+    }
+    @Test fun oneBrowserToolBringsTheOthers() = runTest {
+        val p = Sensor.plan(MemMemo(), Settings(), Fixtures.models(), "c", Builtins.all, listOf("Melde dich auf der Seite an"), false, Budget.forCtx(32_768)) { _, _, _ -> Verdict(0.9, listOf("browser_open")) }
+        assertTrue(p.extra.containsAll(app.caboose.browser.BrowserTools.names))
+    }
+    @Test fun whatTheChatModelAskedForStays() = runTest {
         val memo = MemMemo()
-        run(memo, listOf("how cold will it be this weekend near the coast")) { _, _, _ -> Verdict(0.9, listOf("device_info")) }
-        val p = run(memo, listOf("how cold will it be this weekend near the coast", "the history of this region is long")) { _, _, _ -> Verdict(0.9, listOf("open_url")) }
-        assertEquals(setOf("device_info", "open_url"), p.extra)
-    }
-    @Test fun extrasOnlyFillFreeSlotsSoNothingIsDisplaced() = runTest {
-        val small = Budget.forCtx(8_192)
-        var calls = 0
-        val plan = Sensor.plan(MemMemo(), Settings(), Fixtures.models(), "c", all, listOf("how cold will it be this weekend near the coast"), small) { _, _, _ -> calls++; Verdict(0.9, listOf("device_info")) }
-        assertTrue(plan.extra.isEmpty()); assertEquals(0, calls)
-    }
-    @Test fun theSensorCannotChangeThePlanWhenOff() {
-        assertEquals(planTools(all, listOf("hello"), full).map { it.name }, planTools(all, listOf("hello"), full, SensorPlan.None.extra).map { it.name })
+        run(memo, listOf("Mach das Licht aus")) { _, _, _ -> Verdict(0.9, emptyList()) }
+        Sensor.keep(memo, "c", listOf("Mach das Licht aus"), listOf("home__lights"))
+        assertEquals(setOf("home__lights"), run(memo, listOf("Mach das Licht aus", "danke dir")) { _, _, _ -> Verdict(0.0, emptyList()) }.extra)
     }
 }

@@ -22,6 +22,7 @@ class ActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             Approvals.ACTION_ALLOW -> Approvals.book.resolve(intent.getIntExtra(Approvals.EXTRA_ID, -1), true)
             Approvals.ACTION_DENY -> Approvals.book.resolve(intent.getIntExtra(Approvals.EXTRA_ID, -1), false)
+            app.caboose.browser.BrowserNotice.ACTION_STOP -> app.caboose.browser.Browser.stop()
             Scheduler.ACTION_SNOOZE -> if (auto >= 0) {
                 Scheduler.snooze(ctx, auto)
                 NotificationManagerCompat.from(ctx).cancel(intent.getIntExtra(Scheduler.EXTRA_NOTIF, 0))

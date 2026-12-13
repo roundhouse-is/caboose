@@ -1,5 +1,8 @@
 package app.caboose.mail
 
+import app.caboose.net.Scored
+import app.caboose.net.Word
+import app.caboose.net.scored
 import app.caboose.ui.AddressRoute
 import app.caboose.ui.LampTone
 import app.caboose.ui.MailLogic
@@ -53,10 +56,10 @@ class SyncTest {
 }
 
 class RulesTest {
-    private class J(override val hasDecision: Boolean, override val hasSmall: Boolean, val score: Double? = null, val yes: Boolean? = null) : Judge {
+    private class J(override val hasDecision: Boolean, override val hasSmall: Boolean, val score: Double? = null, val yes: Boolean? = null, val none: Scored = Scored.Silent) : Judge {
         var decisions = 0; var smalls = 0
-        override suspend fun decide(condition: String, wrapped: String): Double? { decisions++; return score }
-        override suspend fun small(condition: String, wrapped: String): Boolean? { smalls++; return yes }
+        override suspend fun decide(condition: String, wrapped: String): Scored { decisions++; return score?.let { scored(it) } ?: none }
+        override suspend fun small(condition: String, wrapped: String): Word? { smalls++; return yes?.let { if (it) Word.Yes else Word.No } }
     }
     private fun eval(r: WatchRule, h: Header, j: Judge) = runBlocking { Rules.evaluate(r, h, { "wrapped" }, j) }
 
@@ -74,6 +77,12 @@ class RulesTest {
 
     @Test fun lateDecisionModelIsNoMatchAndRetried() {
         assertEquals(RuleOutcome.Late, eval(WatchRule("r", "r", textCondition = "asks me for a document"), header(1), J(true, true, null)))
+    }
+
+    @Test fun aServerWithoutTheApiAsksTheSmallModelAtOnce() {
+        val r = WatchRule("r", "r", textCondition = "c")
+        assertEquals(RuleOutcome.Match, eval(r, header(1), J(true, true, null, yes = true, none = Scored.Missing)))
+        assertEquals(RuleOutcome.NeedsModel, eval(r, header(1), J(true, false, null, none = Scored.Missing)))
     }
 
     @Test fun decisionThresholds() {

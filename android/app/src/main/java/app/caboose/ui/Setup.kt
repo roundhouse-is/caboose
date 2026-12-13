@@ -13,10 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.caboose.agent.Caps
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.net.Checked
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,7 +81,7 @@ fun RestorePanel(bytes: ByteArray, finishLabel: String, cancelLabel: String, onC
                     if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse nor Caboose can recover it for you.", style = T.small, color = C.text3)
                 }
             }
-            Text("This replaces the chats, memory and automations on this phone. Your Roundhouse key stays as it is.", style = T.small, color = C.text2)
+            Text("This replaces the chats, memory and automations on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
             if (sealed) Field(pass, "Passphrase or 64-character key", secret = true, mono = true) { pass = it; err = "" }
             if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
             PrimaryButton("Restore", Modifier.fillMaxWidth(), enabled = parsed.isSuccess && (!sealed || pass.isNotBlank())) {
@@ -96,19 +98,19 @@ fun RestorePanel(bytes: ByteArray, finishLabel: String, cancelLabel: String, onC
     }
 }
 
+private const val SETUP = "setup"
+
 @Composable
 fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf("welcome") }
-    var url by rememberSaveable { mutableStateOf(app.prefs.value.url) }
-    var key by rememberSaveable { mutableStateOf("") }
-    var checking by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf("") }
-    var ok by remember { mutableStateOf("") }
+    val f = app.forms.of(SETUP, app.prefs.value.main)
+    val s by app.settings.collectAsStateWithLifecycle()
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var pickErr by remember { mutableStateOf("") }
 
+    fun connect() { scope.launch { f.check(s, s.main.id) } }
     fun finish() { app.prefs.update { it.copy(onboarded = true) }; app.refresh(); onDone() }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -121,38 +123,36 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     ArchMark(110.dp)
                     Spacer(Modifier.height(24.dp))
-                    Display("Caboose", 104)
+                    // As large as the width allows, on one line.
+                    BoxWithConstraints { Display("Caboose", with(LocalDensity.current) { (maxWidth.toPx() / 3.35f / (density * fontScale)).toInt() }.coerceAtMost(104), maxLines = 1) }
                     Spacer(Modifier.height(16.dp))
                     Text("Your assistant, on your phone. Chats and memory stay here. Roundhouse does the thinking.", style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text2)
                 }
                 PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "connect" }
             }
             "connect" -> {
+                // Scrolls by itself, so the button stays above the keyboard.
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Stencil("Step 1 of 2 · Connect")
                 Spacer(Modifier.height(10.dp))
                 Display("Connect Roundhouse", 52)
                 Text("Caboose sends each turn to your Roundhouse for models, images, speech and Live voice.", style = T.body, color = C.text2, modifier = Modifier.padding(top = 12.dp))
                 Spacer(Modifier.height(24.dp))
                 Stencil("Server"); Spacer(Modifier.height(6.dp))
-                Field(url, "https://roundhouse.example.net", mono = true) { url = it; err = ""; ok = "" }
+                Field(f.url, "https://roundhouse.example.net", mono = true, label = "Server address") { f.url = it; f.edited() }
                 Spacer(Modifier.height(16.dp))
-                Stencil("Key"); Spacer(Modifier.height(6.dp))
-                Field(key, "rh_…", secret = true, mono = true) { key = it; err = ""; ok = "" }
-                Spacer(Modifier.height(16.dp))
-                if (err.isNotBlank()) Row(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.accent, CardShape).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) { Lamp(C.accent); Text(err, style = T.small, color = C.text) }
-                if (ok.isNotBlank()) Row(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.green, CardShape).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.green); Text(ok, style = T.monoB, color = C.text) }
-                Text("Make a key with `rh keys mint` on your gateway. It stays on this phone, sealed by Android's keystore.", style = T.small.copy(fontSize = 13.sp), color = C.text3, modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.weight(1f))
-                if (ok.isBlank()) PrimaryButton(if (checking) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = url.isNotBlank() && key.isNotBlank() && !checking) {
-                    checking = true; err = ""
-                    scope.launch {
-                        var u = url.trim(); if (!u.startsWith("http")) u = "https://$u"
-                        app.verify(u, key).onSuccess { m -> url = u; ok = connectedLine(m, Caps.of(m, app.prefs.value)) }.onFailure { err = it.message ?: "Could not connect." }
-                        checking = false
-                    }
-                } else PrimaryButton("Continue", Modifier.fillMaxWidth()) {
-                    app.prefs.update { it.copy(url = url, key = key) }; app.refresh(); step = "restore"
+                Stencil("Key, if it needs one"); Spacer(Modifier.height(6.dp))
+                Field(f.key, "rh_…", secret = true, mono = true, label = "Key") { f.key = it; f.edited() }
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    f.found?.let { CheckCard(ServerLogic.card(it)) }
+                    if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
+                    if (f.list?.let { ServerLogic.asksChat(s.chatModel, s.main.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+                    Text("Make a key with `rh keys mint` on your gateway. It stays on this phone, sealed by Android's keystore.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
                 }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
+                else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s)) { app.saveServer(f, f.key.trim()); app.forms.close(SETUP); step = "restore" }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Back", C.text2) { step = "welcome" } }
             }
             else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

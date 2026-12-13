@@ -79,6 +79,9 @@ class McpAuth(
     fun statuses(servers: Flow<List<McpServer>>): Flow<Map<Long, ServerStatus>> =
         combine(servers, _states) { list, _ -> list.associate { it.id to status(it) } }
 
+    /** True when there is a sign-in to give up: an open server has none. */
+    fun signedIn(serverUrl: String) = store.get(key(serverUrl))?.signedIn == true
+
     fun needsSignIn(serverUrl: String) = _states.value[key(serverUrl)]?.state == McpState.NeedsSignIn
 
     /** Called by the tool registry after listing tools or when a request fails. */

@@ -12,14 +12,17 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import androidx.work.*
-import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
+import app.caboose.agent.Answer
 import app.caboose.data.*
 import app.caboose.surfaces.Approvals
+import app.caboose.surfaces.Links
 import app.caboose.surfaces.Plan
+import app.caboose.surfaces.RunTools
 import app.caboose.surfaces.ActionReceiver
 import android.app.AlarmManager
 import java.time.*
@@ -38,18 +41,20 @@ object Notif {
     fun canPost(ctx: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** A result notification. With [autoId] it carries Open (to the Timetable) and Snooze 1h (run again in an hour). */
-    fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null) {
+    /**
+     * A result notification. A tap opens [chat] when there is one. With [autoId] it is a scheduled run: without a chat it opens
+     * the Timetable, which says why, and it carries Open and Snooze 1h (run again in an hour).
+     */
+    fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null, chat: String? = null) {
         if (!canPost(ctx)) return
-        val open = PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = when { chat != null -> Links.chat(ctx, id, chat); autoId != null -> Links.timetable(ctx, id); else -> Links.app(ctx, id) }
         val b = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title)
             .setContentText(text.lineSequence().firstOrNull().orEmpty().take(120)).setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1200)))
             .setContentIntent(open).setAutoCancel(true)
         if (autoId != null) {
-            val link = PendingIntent.getActivity(ctx, id + 1, Intent(Intent.ACTION_VIEW, Uri.parse("is.roundhouse.caboose://timetable"), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val snooze = PendingIntent.getBroadcast(ctx, id + 2, Intent(ctx, ActionReceiver::class.java).setAction(Scheduler.ACTION_SNOOZE)
                 .putExtra(Scheduler.EXTRA_AUTO, autoId).putExtra(Scheduler.EXTRA_NOTIF, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(0, "Open", link).addAction(0, "Snooze 1h", snooze)
+            b.addAction(0, "Open", open).addAction(0, "Snooze 1h", snooze)
         }
         try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (_: SecurityException) { /* notification permission was refused */ }
     }
@@ -72,6 +77,10 @@ object Scheduler {
         Intent(ctx, ActionReceiver::class.java).setAction(ACTION_ALARM).putExtra(EXTRA_AUTO, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun net() = Constraints(requiredNetworkType = NetworkType.CONNECTED)
+    private fun OneTimeWorkRequest.Builder.retries() = setBackoffCriteria(BackoffPolicy.LINEAR, Reach.BACKOFF_S, TimeUnit.SECONDS)
+    /** Starts the system's job, and with it the network, at once. Older versions would need a foreground notification for this. */
+    private fun OneTimeWorkRequest.Builder.urgent() =
+        if (android.os.Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) else this
 
     fun schedule(ctx: Context, a: Automation) {
         val wm = WorkManager.getInstance(ctx)
@@ -89,16 +98,16 @@ object Scheduler {
                 val delay = Duration.between(ZonedDateTime.now(), next).toMillis().coerceAtLeast(1000)
                 wm.enqueueUniqueWork("auto-${a.id}", ExistingWorkPolicy.REPLACE,
                     OneTimeWorkRequestBuilder<AutomationWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                        .setInputData(workDataOf("id" to a.id)).setConstraints(net()).build())
+                        .setInputData(workDataOf("id" to a.id)).setConstraints(net()).retries().build())
             }
             Plan.Route.ALARM -> Unit
         }
     }
 
-    /** The exact alarm went off: run now. The worker then schedules the next one. */
+    /** The exact alarm went off: run now. The worker then schedules the next one. Its own name, because [schedule] replaces what waits under the other and would stop this run. */
     fun fire(ctx: Context, id: Long) {
-        WorkManager.getInstance(ctx).enqueueUniqueWork("auto-$id", ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<AutomationWorker>().setInputData(workDataOf("id" to id)).setConstraints(net()).build())
+        WorkManager.getInstance(ctx).enqueueUniqueWork("auto-fire-$id", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AutomationWorker>().setInputData(workDataOf("id" to id)).setConstraints(net()).retries().urgent().build())
     }
 
     /** Runs the automation once more in an hour. The regular schedule is not touched. */
@@ -106,7 +115,7 @@ object Scheduler {
         val delay = Plan.snoozeDelayMs(nowMs, Plan.snoozeAt(nowMs))
         WorkManager.getInstance(ctx).enqueueUniqueWork("auto-snooze-$id", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<AutomationWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .setInputData(workDataOf("id" to id, "now" to true)).setConstraints(net()).build())
+                .setInputData(workDataOf("id" to id, "now" to true, "later" to true)).setConstraints(net()).retries().build())
     }
 
     fun runNow(ctx: Context, a: Automation) {
@@ -115,7 +124,7 @@ object Scheduler {
     }
 
     fun cancel(ctx: Context, id: Long) {
-        WorkManager.getInstance(ctx).cancelUniqueWork("auto-$id")
+        WorkManager.getInstance(ctx).run { cancelUniqueWork("auto-$id"); cancelUniqueWork("auto-fire-$id") }
         ctx.getSystemService(AlarmManager::class.java).cancel(alarmIntent(ctx, id))
     }
 
@@ -136,43 +145,66 @@ object Scheduler {
     }
 }
 
+/**
+ * The schedule after a run. Only the outcome is written onto [fresh], the row as it is now, so an edit or a pause made while
+ * the run was going stays. A one-off is over only when its own time came ([scheduled]), and not when it was moved meanwhile.
+ */
+internal fun afterRun(fresh: Automation, started: Automation, scheduled: Boolean, at: Long, status: String, result: String): Automation {
+    val over = scheduled && fresh.kind == "once" && fresh.onceAt == started.onceAt
+    return fresh.copy(lastRun = at, lastStatus = status, lastResult = result, enabled = fresh.enabled && !over)
+}
+
 /** Runs one automation without a screen: the agent may only use tools that need no approval. */
 class AutomationWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val dao = AppDb.get(ctx).dao()
         val a = dao.automation(inputData.getLong("id", -1)) ?: return Result.success()
+        val st = Prefs.get(ctx).value
+        val waited = inputData.getBoolean("now", false) && !inputData.getBoolean("later", false)
+        if (st.of(ModelJob.Chat).ready &&
+            Reach.start(Reach.gateway(st), runAttemptCount, waited) == Reach.Start.LATER) return Result.retry()
         val now = System.currentTimeMillis()
-        val convId = "auto-${a.id}-$now"
+        val convId = RunHistory.chatId(a.id, now)
+        var chat: String? = null
         var out = StringBuilder()
         var status = "ok"
         var done = false
+        var steps: List<app.caboose.agent.ToolStep> = emptyList()
         try {
             val s = Prefs.get(ctx).value
-            if (s.url.isBlank() || s.key.isBlank()) throw IllegalStateException("Roundhouse is not set up.")
-            dao.upsert(Conversation(convId, a.name, now, now))
+            if (!s.of(ModelJob.Chat).ready) throw IllegalStateException("Roundhouse is not set up.")
+            app.caboose.agent.Catalog.load(s)
+            dao.upsert(Conversation(convId, a.name, now, now)); chat = convId
             val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now)
             dao.insert(user)
             // Interactive so that a tool needing approval raises a Gate; here the gate becomes a notification, and no answer means no.
-            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled) { ev ->
+            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt)) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> out.append(ev.delta)
-                    is AgentEvent.Gate -> ev.decide.complete(Approvals.ask(ctx, a.name, ev.summary))
-                    else -> Unit
+                    is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
+                    is AgentEvent.Gate -> { ev.answer = Approvals.ask(ctx, a.name, ev.summary); ev.decide.complete(ev.answer == Answer.Yes) }
+                    is AgentEvent.Steps -> steps = ev.steps
+                    else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }
                 }
             }
+            out = StringBuilder(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps))
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis()))
             done = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = "fault"; out = StringBuilder(e.message ?: "Failed")
+            status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + (e.message ?: "Failed")).trim())
         }
         val title = if (done) a.name else "${a.name} did not run"
-        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, out.toString().trim().ifBlank { "Done." }, autoId = a.id)
-        val updated = a.copy(lastRun = now, lastStatus = status, lastResult = out.toString().trim().take(600),
-            enabled = if (a.kind == "once") false else a.enabled)
-        dao.update(updated)
-        if (!inputData.getBoolean("now", false)) Scheduler.schedule(ctx, updated)
+        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, out.toString().trim().ifBlank { "The run ended without an answer." }, autoId = a.id, chat = convId.takeIf { done })
+        val scheduled = !inputData.getBoolean("now", false)
+        val updated = AppDb.get(ctx).withTransaction {
+            dao.automation(a.id)?.let { afterRun(it, a, scheduled, now, status, out.toString().trim().take(RunHistory.MAX_TEXT)) }?.also {
+                dao.update(it)
+                AppDb.get(ctx).runs().record(AutomationRun(automationId = a.id, at = now, status = status, text = it.lastResult, conversationId = chat))
+            }
+        }
+        if (scheduled && updated != null) Scheduler.schedule(ctx, updated)
         return Result.success()
     }
 }

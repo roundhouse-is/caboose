@@ -39,6 +39,8 @@ data class Message(
     val model: String? = null,
     /** An image message with several takes: serialized [app.caboose.agent.Tile] list. Such a message has no mediaPath. */
     val tiles: String? = null,
+    /** An image the assistant drew: serialized [app.caboose.agent.Made]. */
+    val made: String? = null,
 )
 
 @Entity(tableName = "memories")
@@ -134,6 +136,10 @@ interface ChatDao {
     suspend fun searchConversationIds(q: String): List<String>
     @Query("SELECT * FROM messages WHERE kind = 'image' ORDER BY id DESC")
     fun images(): Flow<List<Message>>
+    /** Every message that may name a file, see [ChatFiles]. */
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR tiles IS NOT NULL") suspend fun mediaMessages(): List<Message>
+    /** Messages a turn wrote after its chat was deleted. */
+    @Query("DELETE FROM messages WHERE conversationId NOT IN (SELECT id FROM conversations)") suspend fun deleteStrayMessages()
 
     @Query("SELECT * FROM memories ORDER BY pinned DESC, createdAt DESC")
     fun memories(): Flow<List<Memory>>
@@ -176,14 +182,15 @@ interface ChatDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 5, exportSchema = false,
+    version = 7, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
     abstract fun queue(): QueueDao
+    abstract fun runs(): RunDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -205,6 +212,10 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.skills.SKILL_MIGRATION_3_4.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(4, 5) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_4_5.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(5, 6) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_5_6.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(6, 7) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.agent.MIGRATION_6_7.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

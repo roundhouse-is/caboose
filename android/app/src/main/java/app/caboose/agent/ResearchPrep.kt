@@ -3,10 +3,6 @@ package app.caboose.agent
 import app.caboose.data.Settings
 import app.caboose.net.*
 import kotlinx.serialization.json.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /** What the plan card shows before anything is searched. */
 data class PlanDraft(val subs: List<String>, val sources: List<String>, val expected: String)
@@ -51,40 +47,27 @@ object ResearchPrep {
     fun refine(question: String, answers: String): String =
         if (answers.isBlank()) question.trim() else (question.trim() + "\nDetails from the user: " + answers.replace(Regex("\\s+"), " ").trim().take(500)).take(1_000)
 
-    /** Does a decision model score the question as ambiguous? Null when it could not say. */
-    suspend fun score(s: Settings, model: String, question: String): Double? = runCatching {
-        val body = buildJsonObject {
-            put("model", model)
-            put("state", buildJsonObject { put("question", question.take(500)) })
-            put("questions", buildJsonObject { put("ambiguous", buildJsonObject {
-                put("type", "noul"); put("instructions", "Is this research question too vague or underspecified to search well without asking the user for more detail?")
-            }) })
-        }
-        val rq = Request.Builder().url(s.url.trimEnd('/') + "/v1/systemone").header("Authorization", "Bearer ${s.key}").header("x-roundhouse-intent", "interactive")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        Http.client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build().newCall(rq).await().use { r ->
-            if (!r.isSuccessful) return@runCatching null
-            ((Json.parseToJsonElement(r.body!!.string()).jsonObject["answers"]?.jsonObject?.get("ambiguous") as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
-        }
-    }.getOrNull()
+    private const val VAGUE = "Is this research question too vague or underspecified to search well without asking the user for more detail?"
 
     /**
-     * Up to three clarifying questions, or none when the question is clear. A decision model, when the gateway has
-     * one, makes the cheap first check; otherwise the small model decides in the same call that writes the questions.
+     * Up to three clarifying questions, or none when the question is clear. The decision API makes the cheap first check; where
+     * there is none, the small model decides in the same call that writes the questions. No answer goes straight to the plan.
      */
-    suspend fun clarify(
-        question: String, decision: String?,
-        score: suspend () -> Double? = { null },
-        ask: suspend (String) -> String,
-    ): List<String> {
-        if (decision != null) { val p = score(); if (p != null && p < AMBIGUOUS_AT) return emptyList() }
-        return parseQuestions(ask(question))
+    suspend fun clarify(question: String, score: suspend () -> Scored, ask: suspend (String) -> String): List<String> {
+        val vague = when (val r = score()) {
+            is Scored.Of -> (r.p() ?: 1.0) >= AMBIGUOUS_AT
+            Scored.Missing -> true
+            Scored.Silent -> false
+        }
+        return if (vague) parseQuestions(ask(question)) else emptyList()
     }
 
-    suspend fun clarify(s: Settings, question: String, models: List<RhModel>, chatModel: String): List<String> {
+    suspend fun clarify(s: Settings, question: String, chatModel: String): List<String> {
         val pick = Router.pick(Action.Background, s, chatModel.ifBlank { s.chatModel })
-        val dm = Sensor.model(models)
-        return clarify(question, dm, { score(s, dm!!, question) }) { q -> Rh(s).ask(pick.model, CLARIFY, q, "research-prep", pick.intent, 250, Tally(4_000)) }
+        val state = buildJsonObject { put("question", question.take(500)) }
+        return clarify(question, { Decide.of(s).score(VAGUE, state, 5_000, "interactive") }) { q ->
+            Rh(s).ask(pick.model, CLARIFY, q, "research-prep", pick.intent, 250, Tally(4_000))
+        }
     }
 
     suspend fun draft(s: Settings, question: String, chatModel: String): PlanDraft {

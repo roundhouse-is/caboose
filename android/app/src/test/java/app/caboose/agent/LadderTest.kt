@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.data.Message
 import app.caboose.data.Settings
+import app.caboose.data.one
 import app.caboose.net.RhModel
 import org.junit.After
 import org.junit.Assert.*
@@ -60,12 +61,16 @@ class LadderTest {
         assertEquals(Ladder.RUNGS, Caps.of(emptyList(), Settings()).ladder)
         assertEquals(listOf("auto", "opus"), Caps.of(listOf(model("opus"), model("auto"), model("sonnet", modality = "speech")), Settings()).ladder)
     }
-    @Test fun theStrongerModelIsUsedAsAsked() = assertEquals("opus", Router.pick(Action.Harder, Settings(chatModel = "auto"), "opus").model)
+    @Test fun theStrongerModelIsUsedAsAsked() = assertEquals("opus", Router.pick(Action.Harder, one(chatModel = "auto"), "opus").model)
 
     @Test fun theNextTurnStillExtendsThePrefixTheChatHadBefore() {
         val before = listOf(m("user", "q"), m("assistant", "a"))
         val after = before + m("assistant", "better", ref = AnswerTag.think("opus")) + m("user", "next")
         val a = replayMessages(before, true) { null }; val b = replayMessages(after, true) { null }
         assertEquals(a, b.take(a.size)); assertEquals(setOf("role", "content"), b[2].keys)
+    }
+
+    @Test fun anAnswerNamesItsModel() {
+        assertEquals("qwen, asked for auto", AnswerTag.line("by:auto", "qwen")); assertEquals("qwen", AnswerTag.line("by:qwen", "qwen")); assertEquals("qwen", AnswerTag.line(null, "qwen"))
     }
 }

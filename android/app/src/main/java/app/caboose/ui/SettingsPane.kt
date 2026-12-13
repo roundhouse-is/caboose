@@ -1,0 +1,119 @@
+package app.caboose.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+/** What the list says about a section: its state in a word or two, whether that needs attention, and where it leads when it has a screen of its own. */
+data class SectionInfo(val state: String = "", val alert: Boolean = false, val open: (() -> Unit)? = null)
+
+/**
+ * The list of Settings sections: the first page on a phone, beside the section when there is room. Each section reports its
+ * own title and state here and draws itself only when picked, so a new section turns up in the list by itself.
+ */
+class SettingsIndex(selected: String) {
+    internal val found = mutableStateListOf<String>()
+    internal val info = mutableStateMapOf<String, SectionInfo>()
+    var selected by mutableStateOf(selected)
+    /** Beside the list one section is always open. On a phone none is until the user picks it. */
+    var beside by mutableStateOf(true)
+    val titles: List<String> get() = order(found)
+    /** The picked section, or the first one when the picked one is not offered by this server. Blank while a phone shows the list. */
+    val shown: String get() = titles.let { if (selected in it) selected else if (!beside) "" else it.firstOrNull() ?: selected }
+
+    companion object {
+        private val groups = listOf(
+            "" to listOf("Models", "Your instructions", "Skills", "Nowledge Mem"),
+            "On this phone" to listOf("Messages", "Calls", "Browser", "Screen control", "Python"),
+            "App" to listOf("Look", "Backup", "About"),
+        )
+        private val known = groups.flatMap { it.second }
+        /** Screen order. A title this list does not know goes before the closing section. */
+        fun order(titles: List<String>): List<String> = titles.distinct().sortedBy { t -> known.indexOf(t).takeIf { it >= 0 } ?: (known.lastIndex - 1) }
+        fun group(title: String): String = groups.firstOrNull { title in it.second }?.first ?: groups.last().first
+    }
+}
+
+val LocalSettingsIndex = staticCompositionLocalOf<SettingsIndex?> { null }
+
+/** Puts [title] in the list with its state, and says whether the section draws itself now. */
+@Composable
+fun sectionShown(title: String, info: SectionInfo = SectionInfo()): Boolean {
+    val ix = LocalSettingsIndex.current ?: return true
+    DisposableEffect(ix, title) { ix.found += title; onDispose { ix.found -= title; ix.info -= title } }
+    SideEffect { if (ix.info[title]?.let { it.state == info.state && it.alert == info.alert } != true) ix.info[title] = info }
+    return ix.shown == title
+}
+
+/** The first page on a phone: every section on one line with its state. */
+@Composable
+fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        ix.titles.forEachIndexed { i, t ->
+            val group = SettingsIndex.group(t)
+            if (group.isNotEmpty() && (i == 0 || SettingsIndex.group(ix.titles[i - 1]) != group)) Stencil(group, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() })
+            val info = ix.info[t] ?: SectionInfo()
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button) { info.open?.invoke() ?: onPick(t) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t, style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                if (info.alert) Lamp(C.accent)
+                if (info.state.isNotEmpty()) Text(info.state, style = T.small, color = if (info.alert) C.accentText else C.text2, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 180.dp))
+                Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+private const val LIST_DP = 240
+
+/** [start] names the section another screen asked for. Back from it leaves Settings, because that is where the user came from. */
+@Composable
+fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, onServer: (String) -> Unit) {
+    val from = rememberSaveable { start }
+    var picked by rememberSaveable { mutableStateOf(from) }
+    val ix = remember { SettingsIndex(picked) }
+    ix.beside = win.split
+    fun pick(t: String) { ix.selected = t; picked = t }
+    val inSection = !win.split && ix.shown.isNotEmpty()
+    val up = { if (inSection && ix.shown != from) pick("") else onBack() }
+    BackHandler(inSection && ix.shown != from) { pick("") }
+    Row(Modifier.fillMaxSize()) {
+        if (win.split) {
+            Column(Modifier.width(LIST_DP.dp).fillMaxHeight().background(C.bg).semantics { paneTitle = "Settings" }) {
+                ScreenBar("Settings", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    ix.titles.forEach { t ->
+                        val on = t == ix.shown
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(role = Role.Tab) { pick(t) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else C.bg))
+                            Text(t, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            CompositionLocalProvider(LocalSettingsIndex provides ix) { Constrained(win) { SettingsScreen(app, up, onServer, onPick = ::pick) } }
+        }
+    }
+}

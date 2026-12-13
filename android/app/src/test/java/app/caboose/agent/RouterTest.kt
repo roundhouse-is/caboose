@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.data.Settings
+import app.caboose.data.one
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -51,8 +52,8 @@ class RouterTest {
     }
 
     // ---- per action ----
-    private val s = Settings(chatModel = "auto")
-    @Test fun mainStaysOnThePinnedModel() {
+    private val s = one(chatModel = "auto")
+    @Test fun mainUsesTheChatModelUnlessAFeatureNamesOne() {
         assertEquals("local-think", Router.pick(Action.Main, s, "local-think").model)
         assertEquals("auto", Router.pick(Action.Main, s, "").model)
         assertEquals("interactive", Router.pick(Action.Main, s, "").intent)
@@ -67,7 +68,7 @@ class RouterTest {
         assertEquals("local-think", Router.pick(Action.Vision, s, "local-think").model)
     }
     @Test fun liveSwapsASlowModelForFastOnlyWhenFastExists() {
-        val slow = Settings(chatModel = "opus")
+        val slow = one(chatModel = "opus")
         assertEquals("fast", Router.pick(Action.Live, slow, "opus").model)
         assertEquals("fast", Router.pick(Action.Live, slow, "long").model)
         assertEquals("cloud-see", Router.pick(Action.Live, s, "cloud-see").model)
@@ -85,5 +86,11 @@ class RouterTest {
         assertEquals("batch", Router.pick(Action.Scheduled, s, "local-think").intent)
         Catalog.models = Catalog.models + Catalog.models.first { it.id == "fast" }.copy(id = "background")
         assertEquals("background", Router.pick(Action.Scheduled, s, "local-think").model)
+    }
+
+    @Test fun aChangedChatModelStartsANewSession() {
+        val new = app.caboose.data.Conversation("c", "t", 1, 1); val on = Router.follow(new, "auto")
+        assertEquals("a new chat", 0 to "auto", on.epoch to on.model); assertSame("nothing changed", on, Router.follow(on, "auto"))
+        assertEquals("an old chat with its own model", 4 to "auto", Router.follow(new.copy(model = "opus", epoch = 3), "auto").let { it.epoch to it.model })
     }
 }

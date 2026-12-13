@@ -1,6 +1,5 @@
 package app.caboose.agent
 
-import app.caboose.net.RhModel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class Tier { Minimal, Compact, Full }
@@ -13,6 +12,7 @@ enum class Tier { Minimal, Compact, Full }
 data class Budget(
     val tier: Tier,
     val ctx: Int,
+    /** The most tools a chat may ever carry, however it came by them. */
     val maxTools: Int,
     /** Estimated prompt tokens at which the chat is compacted: 70% of what the model handles well, not of its window. */
     val compactAt: Int,
@@ -22,7 +22,12 @@ data class Budget(
     val maxOut: Int?,
     val summaryWords: Int,
     val maxRounds: Int,
+    /** A chat starts with every built-in tool. Only where the window is large and the model is known to call tools. */
+    val allBuiltIn: Boolean = false,
 ) {
+    /** Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. */
+    val toolTokens: Int get() = minOf(ctx / 8, 16_000)
+
     /** After the answer is out: the chat has outgrown what the model handles well. */
     fun overCompactPoint(est: Int) = est > compactAt
 
@@ -37,16 +42,22 @@ data class Budget(
             val c = if (ctx <= 0) 8_192 else ctx
             val at = (practicalCap(c) * 0.7).toInt()
             val b = when {
-                c <= 8_192 -> Budget(Tier.Minimal, c, 4, at, 4, 1_500, 3, 1_024, 120, 3)
-                c <= 16_384 -> Budget(Tier.Minimal, c, 6, at, 6, 3_000, 8, 2_048, 160, 4)
-                c <= 32_768 -> Budget(Tier.Compact, c, 8, at, 8, 6_000, 20, 4_096, 200, 6)
-                c <= 131_072 -> Budget(Tier.Full, c, 12, at, 10, 12_000, 40, 8_192, 300, 6)
-                else -> Budget(Tier.Full, c, 12, at, 12, 16_000, 40, 16_384, 300, 6)
+                c <= 8_192 -> Budget(Tier.Minimal, c, 10, at, 4, 1_500, 3, 1_024, 120, 3)
+                c <= 16_384 -> Budget(Tier.Minimal, c, 12, at, 6, 3_000, 8, 2_048, 160, 4)
+                c <= 32_768 -> Budget(Tier.Compact, c, 16, at, 8, 6_000, 20, 4_096, 200, 6)
+                c <= 131_072 -> Budget(Tier.Full, c, 40, at, 10, 12_000, 40, 8_192, 300, 6, allBuiltIn = true)
+                else -> Budget(Tier.Full, c, 40, at, 12, 16_000, 40, 16_384, 300, 6, allBuiltIn = true)
             }
-            return if (toolsUnknown) b.copy(maxTools = minOf(b.maxTools, 6)) else b
+            return if (toolsUnknown) b.copy(maxTools = minOf(b.maxTools, 12), allBuiltIn = false) else b
         }
     }
 }
+
+/**
+ * Rounds for a turn whose every step returns a page or a screen of up to [chars] characters. Such a task is many small steps, so the
+ * ordinary limit is too low; half the window divided by the size of one step keeps a small window from filling up.
+ */
+fun stepRounds(ctx: Int, resultChars: Int, chars: Int): Int = (ctx.coerceAtLeast(8_192) / 2 / (minOf(resultChars, chars) * 10 / 36 + 60)).coerceIn(4, 30)
 
 /** What one delegated sub-agent may spend. Derived from the parent's budget so a small window gives a small worker. */
 data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val resultChars: Int, val maxOut: Int) {
@@ -79,20 +90,9 @@ data class ResearchBudget(
 /** Cheap token estimate. Errs high so compaction is never late. */
 fun estTokens(s: String): Int = s.length * 10 / 36 + 1
 
-/** The gateway's model list, shared so the agent can size a turn without asking the network again. */
-object Catalog {
-    @Volatile var models: List<RhModel> = emptyList()
-    fun find(id: String) = models.firstOrNull { it.id == id }
-    /** Unknown (nothing loaded) counts as available, so a flaky connection never strips features. */
-    fun has(modality: String) = models.isEmpty() || models.any { it.modality == modality }
-    /** A cheap text model for background work (summaries). Falls back to [fallback]. */
-    fun small(fallback: String): String =
-        listOf("fast", "haiku", "mini").firstOrNull { id -> models.any { it.id == id && it.modality == "text" } } ?: fallback
-}
-
 data class TurnStats(val model: String, val prompt: Int, val cached: Int, val completion: Int, val tools: Int, val tier: Tier, val at: Long,
-    /** How the tool set was planned: "rules" (keywords only) or "sensor" (a decision model added tools). */
-    val plan: String = "rules")
+    /** What chose the newest tools, see [SensorPlan.by]. */
+    val plan: String = SensorPlan.WINDOW)
 
 /** What the last turn cost, shown in Settings so prefix reuse can be seen rather than assumed. */
 object Telemetry {

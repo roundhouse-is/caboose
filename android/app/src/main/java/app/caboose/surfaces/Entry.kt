@@ -32,7 +32,7 @@ class ShareActivity : Activity() {
         // The grant on a shared image ends with this activity, so keep a private copy for the chat.
         thread {
             val copy = runCatching {
-                val f = File(cacheDir, "share-${System.nanoTime()}")
+                val f = File(cacheDir, "${app.caboose.agent.TempChat.SHARED}${System.nanoTime()}")
                 contentResolver.openInputStream(stream!!)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
                 Uri.fromFile(f)
             }.getOrNull()

@@ -1,0 +1,57 @@
+package app.caboose.ui
+
+import app.caboose.agent.Builtins
+import app.caboose.data.Automation
+import app.caboose.data.McpServer
+import app.caboose.data.Settings
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.ZonedDateTime
+
+class PanesTest {
+    private val friday = ZonedDateTime.parse("2026-12-11T12:00:00Z")
+    private fun run(kind: String, enabled: Boolean = true, onceAt: Long = 0) = Automation(1, "n", "p", kind, 7, 30, onceAt, enabled)
+
+    @Test fun nextFiveRunsSkipTheWeekendAndNeverRepeat() {
+        val r = nextRuns(run("weekdays"), friday)
+        assertEquals(listOf(14, 15, 16, 17, 18), r.map { it.dayOfMonth })
+    }
+
+    @Test fun aOneOffHasOneRunAndAPausedRunHasNone() {
+        assertEquals(1, nextRuns(run("once", onceAt = friday.plusDays(1).toInstant().toEpochMilli()), friday).size)
+        assertTrue(nextRuns(run("daily", enabled = false), friday).isEmpty())
+    }
+
+    @Test fun auditFollowsTheUsersChoiceAndTheServerSwitch() {
+        val search = Builtins.all.first { it.name == "web_search" }; val timer = Builtins.all.first { it.name == "timer_set" }
+        val on = McpServer(1, "Notes", "u"); val off = McpServer(2, "Old", "u", enabled = false)
+        val s = Settings(toolOn = mapOf("web_search" to false), toolPerm = mapOf("notes__read" to "auto"))
+        val a = permissionAudit(s, listOf(search, timer), listOf(on to listOf("read", "write"), off to listOf("read")))
+        assertEquals(listOf("Notes/read"), a["auto"])
+        assertEquals(listOf(timer.label, "Notes/write"), a["ask"])
+        assertEquals(listOf(search.label, "Old/read"), a["off"])
+    }
+
+    @Test fun settingsListKeepsScreenOrderWhateverOrderSectionsArrive() {
+        assertEquals(listOf("Models", "Look", "Something new", "About"), SettingsIndex.order(listOf("About", "Something new", "Look", "Models", "Look")))
+    }
+
+    @Test fun aSectionTheServerTookAwayFallsBackToTheFirst() {
+        val ix = SettingsIndex("Messages"); ix.found += listOf("Look", "Models")
+        assertEquals("Models", ix.shown)
+        ix.found += "Messages"
+        assertEquals("Messages", ix.shown)
+    }
+
+    @Test fun aPhoneShowsTheListUntilASectionIsPicked() {
+        val ix = SettingsIndex(""); ix.found += listOf("Look", "Models"); ix.beside = false
+        assertEquals("", ix.shown)
+        ix.selected = "Look"; assertEquals("Look", ix.shown)
+        // A section this server does not offer leads back to the list, not to another section.
+        ix.selected = "Messages"; assertEquals("", ix.shown)
+    }
+
+    @Test fun everySectionHasAGroupAndAnUnknownOneIsStillListed() {
+        assertEquals("On this phone", SettingsIndex.group("Calls")); assertEquals("App", SettingsIndex.group("Something new"))
+    }
+}

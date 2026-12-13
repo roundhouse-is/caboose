@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,11 +63,15 @@ class PyRuntime(private val appCtx: Context) {
     suspend fun run(code: String): String = mutex.withLock {
         idle?.cancel()
         if (!installed()) return NOT_INSTALLED
-        val s = session?.takeIf { !it.dead } ?: start()
-        val t0 = System.nanoTime()
-        val done = CompletableDeferred<String>().also { s.result = it }
-        withContext(Dispatchers.Main) { s.web.evaluateJavascript("__run(${CodeRun.jsLiteral(code)})", null) }
-        val raw = withTimeoutOrNull(RUN_MS) { done.await() }
+        var t0 = 0L
+        // The script runs in the page and knows nothing of the coroutine that waits for it. A page that did not finish loading goes too.
+        val (s, raw) = orEnd(::stop) {
+            val s = session?.takeIf { !it.dead } ?: start()
+            t0 = System.nanoTime()
+            val done = CompletableDeferred<String>().also { s.result = it }
+            withContext(Dispatchers.Main) { s.web.evaluateJavascript("__run(${CodeRun.jsLiteral(code)})", null) }
+            s to withTimeoutOrNull(RUN_MS) { done.await() }
+        }
         lastRunMs = (System.nanoTime() - t0) / 1_000_000
         if (raw == null) { stop(); return "Stopped: the script ran longer than ${RUN_MS / 1000} seconds." }
         if (s.dead) { stop(); return "Stopped: the script used too much memory." }
@@ -175,10 +180,11 @@ class PyRuntime(private val appCtx: Context) {
                     return true
                 }
             }
+            // Set here, so that a stop during the load finds the page.
+            session = s
             w.loadUrl(HOST + "index.html")
             s
         }
-        session = s
         val ok = withTimeoutOrNull(START_MS) { s.ready.await(); true }
         if (ok != true) { stop(); throw RhException("Python did not start in ${START_MS / 1000} seconds.") }
         lastLoadMs = (System.nanoTime() - t0) / 1_000_000
@@ -267,3 +273,7 @@ class PyRuntime(private val appCtx: Context) {
 </script>"""
     }
 }
+
+/** Runs [block]. When it is stopped or fails, [end] runs too, to its end. */
+internal suspend fun <T> orEnd(end: suspend () -> Unit, block: suspend () -> T): T =
+    try { block() } catch (e: Throwable) { withContext(NonCancellable) { end() }; throw e }

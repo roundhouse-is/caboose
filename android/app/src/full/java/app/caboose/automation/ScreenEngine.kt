@@ -34,15 +34,19 @@ interface ScreenDevice {
     fun back(): Boolean
     /** A notification: the task stopped, finished, was cut off or needs the user. */
     fun tell(title: String, text: String)
-    /** Brings Caboose to the front. */
-    fun toApp()
+    /** Says for a moment how the task ended. A tap calls [ScreenEngine.openChat]. */
+    fun ended(e: Ending)
+    /** Caboose itself is on the screen, so the chat already shows what there is to say. */
+    fun inFront(): Boolean
+    /** Brings Caboose to the front, at [chat] unless it is blank. */
+    fun toApp(chat: String)
 }
 
 /** One call of the tool, already read from its arguments. */
 data class ScreenCall(val action: String, val app: String = "", val element: Int? = null, val text: String = "", val down: Boolean = true)
 
-/** What the app knows about the request. [browser]: Caboose's own browser could do it. [quiet]: a temporary chat, which leaves no closing notice. */
-data class ScreenTask(val words: String = "", val browser: Boolean = false, val quiet: Boolean = false)
+/** What the app knows about the request. [chat] asked for it. [browser]: Caboose's own browser could do it. [quiet]: a temporary chat, which leaves no closing notice. */
+data class ScreenTask(val words: String = "", val browser: Boolean = false, val quiet: Boolean = false, val chat: String = "")
 
 /**
  * Drives one app at a time for one turn of one chat. Stop, pause and the answers to cards are plain methods that the
@@ -50,6 +54,8 @@ data class ScreenTask(val words: String = "", val browser: Boolean = false, val 
  */
 class ScreenEngine(
     private val dev: ScreenDevice, private val book: AppBook, private val auto: () -> Boolean,
+    /** What a tap, or Enter when the last value is true, does on that screen. Null when it only opens, reads or moves. */
+    private val judge: suspend (ScreenEl, Shot, Boolean) -> Act?,
     private val pollMs: Long = 250, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _ui = MutableStateFlow(ScreenUi())
@@ -70,6 +76,7 @@ class ScreenEngine(
     /** The kind of moment the user last handed back from, so that it is not raised again while it is still on screen. */
     private var handled: Attention? = null
     private var still = 0
+    private var answered = false
 
     // ---- the user's controls ----
 
@@ -85,8 +92,20 @@ class ScreenEngine(
         pending?.complete("no")
         dev.hideStop()
         if (!task.quiet) dev.tell(title, _ui.value.endLine())
-        if (toApp) dev.toApp()
+        if (toApp) openChat() else if (e == ScreenEvent.Stop && target != null && !dev.inFront()) dev.ended(Ending.Stopped)
     }
+
+    /** Caboose, at the chat of the last task. A temporary chat is the one that is open, or it is gone. */
+    fun openChat() = dev.toApp(if (task.quiet) "" else task.chat)
+
+    /** The chat asks the user something while the task is in another app, or has its answer. */
+    fun question(chat: String, open: Boolean) {
+        if (owner == null || task.chat != chat) return
+        on(ScreenEvent.Question(open))
+        if (open && _ui.value.question && !dev.inFront()) dev.tell("Caboose needs you", "A question is waiting in the chat.")
+    }
+    /** The turn of [chat] wrote its answer. */
+    fun answered(chat: String) { if (owner != null && task.chat == chat) answered = true }
 
     fun touched() = on(ScreenEvent.Touched)
     fun takeOver() = on(ScreenEvent.TakeOver)
@@ -102,7 +121,11 @@ class ScreenEngine(
         // A task that never got into an app has nothing to report.
         val used = target != null
         owner = null; target = null
-        if (was) { dev.hideStop(); if (used && !task.quiet) dev.tell("Caboose is finished", _ui.value.endLine() + " Open Caboose for the answer.") }
+        if (!was) return
+        dev.hideStop()
+        if (!used) return
+        if (!task.quiet) dev.tell("Caboose is finished", _ui.value.endLine() + if (answered) " Open Caboose for the answer." else " There is no answer. Open Caboose to see why.")
+        if (!dev.inFront()) dev.ended(if (answered) Ending.Answer else Ending.NoAnswer)
     }
 
     // ---- one step of the agent ----
@@ -129,7 +152,7 @@ class ScreenEngine(
     private suspend fun begin(job: Job, t: ScreenTask) {
         if (dev.locked()) throw RhException("The phone is locked. Ask the user to unlock it.")
         signal = CompletableDeferred(); pending = null; task = t; target = null
-        allowed.clear(); shown.clear(); next = 1; handled = null; still = 0
+        allowed.clear(); shown.clear(); next = 1; handled = null; still = 0; answered = false
         if (!dev.showStop()) throw RhException("The stop button could not be shown, so nothing was started.")
         on(ScreenEvent.Begin(now()))
         owner = job
@@ -333,8 +356,7 @@ class ScreenEngine(
             var (shot, e) = fresh(want) ?: return@timed moved()
             if (!e.enabled) throw RhException("That control is disabled.")
             if (enter && e.kind != "field") throw RhException("Enter works on a text field.")
-            fun act(): Act? = if (enter) ScreenPolicy.classifyEnter(e) else ScreenPolicy.classify(e, shot)
-            var act = act()
+            var act = judge(e, shot, enter)
             val app = target!!
             if (act != null && !auto() && ScreenRules.rule(book.data.value, app.first)?.trusted != true) {
                 var tries = 0
@@ -348,15 +370,19 @@ class ScreenEngine(
                     }
                     val again = fresh(e) ?: return@timed moved()
                     shot = again.first; e = again.second
-                    val b = act()
-                    if (b == a && ScreenPolicy.facts(e, shot, a) == facts) break
-                    if (b == null || ++tries >= 2) return@timed moved()
-                    act = b
+                    if (ScreenPolicy.facts(e, shot, a) == facts) break
+                    act = judge(e, shot, enter)
+                    if (act == null || ++tries >= 2) return@timed moved()
                 }
+            } else {
+                // Judging takes a moment, and what it judged must still be what is pressed.
+                val again = fresh(e) ?: return@timed moved()
+                if (ScreenPolicy.facts(again.second, again.first, act ?: Act.Submit) != ScreenPolicy.facts(e, shot, act ?: Act.Submit)) return@timed moved()
+                shot = again.first; e = again.second
             }
             if (!clear()) return@timed resumed()
             if (!(if (enter) dev.enter(e.key) else dev.tap(e.key))) throw RhException(if (enter) "This field does not take Enter. Tap its button instead." else "That could not be tapped.")
-            if (act != null) on(ScreenEvent.Acted("${act.tag.lowercase()} in ${app.second}"))
+            if (act != null) on(ScreenEvent.Acted(if (act == Act.Unsure) "an unclear tap in ${app.second}" else "${act.tag.lowercase()} in ${app.second}"))
             (if (enter) "Pressed Enter in \"${e.label}\".\n" else "Tapped \"${e.label}\".\n") + after(shot)
         }
     }

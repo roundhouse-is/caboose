@@ -1,15 +1,14 @@
 package app.caboose.calls
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import app.caboose.messages.openOriginal
 
 /** Hands over to the user's own apps. Each ends with a draft or a filled dial pad: the user presses Send or Call there. */
 object CallActions {
@@ -55,10 +54,7 @@ object CallActions {
     } catch (_: ActivityNotFoundException) { toast(ctx, fail); false }
 
     /** Fires what a tap on the phone app's own notice would have opened. */
-    fun original(ctx: Context, open: PendingIntent?) {
-        val opts = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
-        try { if (open == null) toast(ctx, "That notice is gone.") else open.send(ctx, 0, null, null, null, null, opts) } catch (_: PendingIntent.CanceledException) { toast(ctx, "That notice is gone.") }
-    }
+    fun original(ctx: Context, open: PendingIntent?) { if (!openOriginal(ctx, open)) toast(ctx, "That notice is gone.") }
 
     fun toast(ctx: Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
 

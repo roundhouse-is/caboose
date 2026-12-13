@@ -8,10 +8,12 @@ import java.time.ZonedDateTime
 
 class PlanTest {
     private val all = Fixtures.builtins
+    /** A window where the base set is small, so that what a message adds can be seen. */
+    private val mid = Budget.forCtx(32_768)
     private val full = Budget.forCtx(131_072)
     private val tiny = Budget.forCtx(8_192)
-    private fun names(texts: List<String>, b: Budget = full, tools: List<ToolDef> = all, extra: Set<String> = emptySet()) =
-        planTools(tools, texts, b, extra).map { it.name }
+    private fun names(texts: List<String>, b: Budget = mid, tools: List<ToolDef> = all, extra: Set<String> = emptySet()) =
+        Fixtures.byWords(tools, texts, b, extra).map { it.name }
 
     @Test fun sameChatSamePlan() {
         val t = listOf("set a timer for 5 minutes", "draw a logo")
@@ -47,13 +49,14 @@ class PlanTest {
     }
     @Test fun tierCapsTheCount() {
         val all7 = listOf("draw a logo set an alarm a timer a meeting text mom open the website battery")
-        assertEquals(4, names(all7, tiny).size); assertEquals(8, names(all7, Budget.forCtx(32_768)).size)
-        assertEquals(12, names(all7, full).size)
-        assertEquals(6, names(all7, Budget.forCtx(131_072, toolsUnknown = true)).size)
+        assertEquals(tiny.maxTools, names(all7, tiny).size)
+        assertEquals(12, names(all7, Budget.forCtx(131_072, toolsUnknown = true)).size)
+        val many = all + (1..90).map { tool("srv__$it", "Srv", "Srv/$it", "words") }
+        assertEquals(40, names(listOf("words"), full, many).size)
     }
     @Test fun coreSurvivesTheCap() {
-        val n = names(listOf("draw a logo set an alarm a timer"), tiny)
-        assertEquals(listOf("web_search", "code_run", "memory_save", "ui_show"), n)
+        val n = names(listOf("draw a logo set an alarm a timer a meeting text mom open the website battery"), tiny)
+        assertTrue(n.containsAll(listOf("web_search", "code_run", "memory_save", "ui_show")))
     }
     @Test fun remoteToolsJoinByKeywordOverlapAfterBuiltins() {
         val remote = tool("issue_list", group = "Forge", label = "List issues", description = "List open issues in a repository")
@@ -68,7 +71,7 @@ class PlanTest {
     @Test fun theHigherScoringRemoteToolWinsTheLastSlot() {
         val a = tool("a_one", "Srv", "alpha", "alpha")
         val b = tool("b_two", "Srv", "alpha", "alpha beta gamma")
-        val n = names(listOf("alpha beta gamma"), full.copy(maxTools = 7), tools = all + a + b)
+        val n = names(listOf("alpha beta gamma"), mid.copy(maxTools = 7), tools = all + a + b)
         assertTrue("b_two" in n); assertFalse("a_one" in n)
     }
     @Test fun aLaterRemoteHitNeverDisplacesAnEarlierOne() {

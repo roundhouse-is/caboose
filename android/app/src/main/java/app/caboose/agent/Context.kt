@@ -16,7 +16,7 @@ import java.util.Locale
 /**
  * Keeps each turn small and the prompt prefix byte-stable, from what we learned about KV-cache reuse:
  *  - the system prompt is written once per chat and stored, never rebuilt (no clock, no live memory list in it)
- *  - the tool set is a pure function of the chat's own user messages, only ever grows, and keeps a fixed order
+ *  - the tool set of a chat only ever grows, and keeps a fixed order (see planTools)
  *  - history is append-only; nothing slides. The chat is compacted once, late, into a summary
  *  - anything volatile (the time, memories that match this message) rides at the tail of the last user message
  */
@@ -39,7 +39,7 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
         val bundle = recall.bundle(convId)
         val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
         return buildString {
-            append(template(b.tier, temporary)).append('\n')
+            append(template(b.tier, temporary, if (Catalog.lists.value[s.of(ModelJob.Chat).id]?.roundhouse == false) "model server" else "Roundhouse")).append('\n')
             append("Chat started ").append(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))).append(" (").append(now.zone.id).append(").\n")
             if (s.instructions.isNotBlank()) append("\nUser instructions:\n").append(s.instructions.trim()).append('\n')
             if (bundle != null) append("\nWorking memory from the user's Nowledge Mem:\n").append(bundle.trim()).append('\n')
@@ -58,12 +58,6 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
         val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(convId, b, skillBlock).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
         return composeSystem(frozen, c?.summary.orEmpty())
     }
-
-    // ---- tools ---------------------------------------------------------------------------------
-
-    /** See [planTools] at top level; [extra] are tool names a sensor verdict added earlier in this chat. */
-    fun planTools(all: List<ToolDef>, userTexts: List<String>, b: Budget, extra: Set<String> = emptySet()): List<ToolDef> =
-        app.caboose.agent.planTools(all, userTexts, b, extra)
 
     // ---- tail ----------------------------------------------------------------------------------
 
@@ -106,13 +100,16 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
     }
 
     companion object {
-        /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. */
-        fun template(tier: Tier, temporary: Boolean = false): String = when (tier) {
-            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so." +
+        /** Small models answer "I will do that" or "I can't" where a tool call was due. */
+        private const val ACT = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
+
+        /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
+        fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT +
                 if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
-            else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their Roundhouse. " +
+            else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
                 "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n" +
-                "You have tools. Use them when they help; never say an action is done unless a tool result says so. " +
+                "You have tools. Use them when they help; never say an action is done unless a tool result says so. " + ACT + " " +
                 "Phone actions (calendar, alarms, messages) open the system app and the user confirms there. " +
                 if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                 else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
