@@ -60,7 +60,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")
         list = saved?.url == settings.url ? saved : nil
-        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []
+        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]
         if ready { key = Keychain.read(settings.url) ?? "" }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
@@ -102,7 +102,14 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return said
     }
     var budget: Budget { budget(of: model(.chat)) }
-    func budget(of chat: String) -> Budget { .of(window: list?.models.first { $0.id == chat }?.window ?? 0) }
+    func budget(of chat: String) -> Budget { .of(window: window(of: chat), reads: learned[sight(chat)]?.reads() ?? []) }
+    /// How much a model can read at once, 0 when nobody knows.
+    func window(of model: String) -> Int { (learned[sight(model)] ?? Learned()).window(list?.models.first { $0.id == model }) }
+    private var learned: [String: Learned] = [:] { didSet { save(learned, "learned") } }
+    /// A chat of about `sent` tokens was too long for `model`.
+    func tooLong(_ model: String, _ e: ServerError, sent: Int) { learned[sight(model), default: Learned()].refused(named: e.window, sent: sent, known: list?.models.first { $0.id == model }?.window ?? 0) }
+    /// The window each chat was last sent with, so that a change to a model with less room sums up first. Not kept: a chat that would not fit is found anyway.
+    @ObservationIgnored var sentWith: [UUID: Int] = [:]
 
     /// The server has no list of models, so only a person knows their names. A list that has not come yet is nil.
     var unlisted: Bool { list.map { $0.models.isEmpty && !$0.roundhouse } ?? false }
@@ -239,8 +246,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     }
     /// What answers a chat: the server, with a question before it where a long chat would be cut in silence.
     func chatBackend(of chat: String) -> ChatBackend {
-        guard list?.program == .ollama, let m = list?.models.first(where: { $0.id == chat }), m.window > 0, m.vision != true else { return server }
-        return OllamaChat(server: server, window: m.window)
+        let at = sight(chat)
+        func timed(_ b: ChatBackend) -> ChatBackend { ReadSpeed.Timed(backend: b) { [weak self] in self?.learned[at, default: Learned()].read($0) } }
+        guard list?.program == .ollama, let m = list?.models.first(where: { $0.id == chat }), m.window > 0, m.vision != true else { return timed(server) }
+        return timed(OllamaChat(server: server, window: m.window))
     }
 
     @ObservationIgnored private var looking: Task<Void, Never>?

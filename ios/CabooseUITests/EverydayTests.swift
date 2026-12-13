@@ -41,6 +41,23 @@ final class EverydayTests: ScreenTest {
         XCTAssert(app.staticTexts["Two beds."].isHittable && app.buttons["Regenerate"].isHittable)
     }
 
+    /// The line comes in above the newest answers, and the thread still stands at its end and keeps its margin.
+    func testALongChatSaysWhereItIsSummedUp() {
+        let list = StandIn.models.replacingOccurrences(of: "\"context_length\":131072", with: "\"context_length\":8192")
+        server.on("/v1/models") { _ in .json(200, list) }
+        server.on("/v1/chat/completions") { r in
+            r.headers["x-roundhouse-intent"] == "background" ? .words("They plan a garden.") : r.body.contains("They plan a garden.") ? .words("Two beds.")
+                : .words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 170))
+        }
+        open()
+        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: 10)); sleep(1) }
+        say("How many beds?"); seen("Two beds."); sleep(3)
+        let answer = app.staticTexts["Two beds."].frame, bar = app.buttons["Regenerate"].frame, box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
+        XCTAssertEqual(answer.minX, 16, accuracy: 1)
+        XCTAssert(bar.maxY < box.frame.minY && bar.maxY > box.frame.minY - 90, "the end of the thread is over the box")
+        seen("Earlier messages summarized")
+    }
+
     /// The way back to the end stands over the box, so it covers nothing of a wide table.
     func testTheWayToTheEndCoversNothing() {
         let rows = (1...30).map { "| Platform \($0) | 08:15 | Harbour and Old Town | three minutes late | Change at the junction |" }.joined(separator: "\n")

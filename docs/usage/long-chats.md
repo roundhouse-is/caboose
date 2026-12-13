@@ -24,4 +24,6 @@ When a chat moves to a model with a smaller window and is past the point where t
 
 A [temporary chat](temporary-chat.md) is summarized in memory only. Nothing of it is saved.
 
-Settings, **About** shows how much the last answer read and how much of what fits that was.
+On iPhone it is the same. When a message has to wait for the summary, the chat says "Summing up the older messages".
+
+Settings, **About** shows how much the last answer read and how much of what fits that was. On iPhone it shows how much was read.

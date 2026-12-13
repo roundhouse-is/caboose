@@ -21,9 +21,9 @@ nonisolated enum Meanings {
         func all<T: PersistentModel>(_ p: Predicate<T>? = nil) -> [T] { (try? c.fetch(FetchDescriptor(predicate: p))) ?? [] }
         func start(_ name: String, _ words: String) -> String { String("\(name)\n\(words.prefix(text * 4).trimmingCharacters(in: .whitespacesAndNewlines))".prefix(text)) }
         let memories = (all() as [Memory]).map { (Subject(kind: .memory, id: $0.id), String($0.text.prefix(text))) }
-        let papers = (all(#Predicate { $0.chat != nil }) as [Document]).map { d in (Subject(kind: .document, id: d.id, chat: d.chat?.id), start(d.name, d.kind.words(d.newest?.text ?? ""))) }
+        let papers = (all() as [Document]).filter { $0.chat != nil }.map { d in (Subject(kind: .document, id: d.id, chat: d.chat?.id), start(d.name, d.kind.words(d.newest?.text ?? ""))) }
         // A scan that nobody has read has no words.
-        let files = (all(#Predicate { !$0.gone && $0.entry != nil }) as [Attached]).map { f in
+        let files = (all(#Predicate { !$0.gone }) as [Attached]).filter { $0.entry != nil }.map { f in
             (Subject(kind: .file, id: f.id, chat: f.entry?.chat?.id), start(f.name, f.text?.parts.lazy.filter { !$0.isBlank }.prefix(20).joined(separator: "\n") ?? "")) }
         return memories + papers + files + PastChats.texts(c)
     }

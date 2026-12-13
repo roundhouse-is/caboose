@@ -47,11 +47,11 @@ nonisolated struct KeptTurn: Codable, Equatable {
         return keep == 0 ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).map(\.text).joined(), rounds: rounds.suffix(keep))
     }
 
-    /// How much of what tools said stays in a chat: a third of the working size, so that one long page does not push out what people said.
+    /// How much of what tools said stays in a chat: `Budget.part`, so that one long page does not push out what people said.
     /// Past it the oldest go, in one step down to half, because each step makes the server read the chat again from there. `turns` has the
     /// oldest first. With `full` only the newest stays.
     static func fitted(_ turns: [KeptTurn], _ b: Budget, full: Bool = false) -> [KeptTurn?] {
-        let share = b.full / 3
+        let share = b.part
         guard let newest = turns.last, full || turns.reduce(0, { $0 + $1.tokens }) > share else { return turns }
         let trimmed = newest.tokens <= share ? newest : newest.last(share)
         var room = full ? 0 : share / 2 - (trimmed?.tokens ?? 0)

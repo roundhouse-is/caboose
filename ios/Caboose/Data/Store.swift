@@ -9,6 +9,9 @@ import SwiftData
     var pinned = false
     /// The system prompt, written once. See `Prompt.system`.
     var system = ""
+    /// What stands for the older part of a long chat, and the place of the last entry that it covers. See `Summary`.
+    var summary = ""
+    var summed = -1
     /// The tools of servers this chat carries, in the order they came, with a comma between two.
     var carries = ""
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []

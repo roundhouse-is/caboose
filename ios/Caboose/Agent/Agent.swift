@@ -45,6 +45,8 @@ struct Agent {
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// The documents of this answer.
     var documents: DocTurn?
+    /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
+    var shorter: (ServerError) async -> [JSON]? = { _ in nil }
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
     /// Read at every call, because an answer to an earlier approval can change it.
     let level: (Tool) -> Permission
@@ -54,10 +56,11 @@ struct Agent {
     /// `front` is the system message, the history and the newest message with its tail. `first` holds the answer back where the question needs a tool, and has the call that the model left out.
     /// `plain` is the front without the calls of earlier turns, when there are any.
     func run(_ front: [JSON], plain: [JSON]? = nil, first: FirstTool? = nil, emit: (AgentEvent) -> Void) async throws {
-        var messages = front, plain = plain, refused: ServerError?
+        // `head` is how many of the messages are the front, as it was last sent.
+        var messages = front, head = front.count, plain = plain, refused: ServerError?, shortened = false
         var log: [KeptRound] = []
         var steps: [Step] = []
-        let kit = ToolKit(tools, budget, extra: extra, whole: ToolKit.fits(tools, budget))
+        let kit = ToolKit.of(tools, budget, extra: extra)
         if !kit.added.isEmpty { emit(.added(kit.added)) }
         var spec = kit.next()
         var first = first
@@ -92,8 +95,14 @@ struct Agent {
                 // What tools said in earlier turns goes first when the chat is too long. Servers also differ in which calls they take back, and
                 // some chat templates fail with them, so the turn is sent once more with the words only.
                 if let words = plain, e.tooLong || [400, 422, 500].contains(e.code), !PhotoRefusal.told(e) {
-                    messages = words + messages.dropFirst(front.count); plain = nil; round -= 1
+                    messages = words + messages.dropFirst(head); head = words.count; plain = nil; round -= 1
                     if e.tooLong { emit(.plain(e)) } else { refused = e }
+                    continue
+                }
+                // Once, and a second refusal is for the user to hear. The rounds of this turn stay.
+                if e.tooLong, !shortened, let short = await shorter(e) {
+                    try Task.checkCancellation()
+                    messages = short + messages.dropFirst(head); head = short.count; shortened = true; round -= 1
                     continue
                 }
                 if e.tooLong { throw ServerError(kind: .refused, code: e.code, message: once ? "This chat is too long for it." : "This chat is too long for \(model). Start a new chat, or pick another chat model in Settings.") }

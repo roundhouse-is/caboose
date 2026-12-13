@@ -298,3 +298,15 @@ private struct PinButton: View {
         .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target().disabled(done)
     }
 }
+
+/// Where the summary of a long chat ends. What stands above it is still there to read, and the model has it in short.
+struct SummedUp: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Rule()
+            Text("Earlier messages summarized").voice(.small, Ink.soft).multilineTextAlignment(.center).layoutPriority(1)
+            Rule()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

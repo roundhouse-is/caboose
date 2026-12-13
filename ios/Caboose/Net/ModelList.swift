@@ -41,6 +41,9 @@ nonisolated struct ModelList: Codable, Equatable {
         return ["decision", "decision-small"].first(where: all.contains) ?? all.min()
     }
 
+    /// What a Roundhouse has for short jobs on the side, such as a summary. Nil when the list declares nothing for them: then the chat model does it.
+    var helper: String? { ["fast", "background"].first { name in models.contains { $0.id == name && $0.alias && $0.kind == Job.chat.kind } } }
+
     /// Nil when the body is no model list, as when a web page answers.
     static func parse(_ body: Data, url: String = "") -> ModelList? {
         guard let o = JSON.parse(String(decoding: body, as: UTF8.self)) else { return nil }

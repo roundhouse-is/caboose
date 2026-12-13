@@ -65,7 +65,7 @@ struct KeptTurnTests {
     private func turn(_ n: Int, _ results: Int...) -> KeptTurn { KeptTurn(rounds: results.map { KeptRound("t\(n) ", [call(String(repeating: "word ", count: $0 / 5))]) }) }
     @Test func onePageDoesNotFillASmallWindow() throws {
         let long = turn(1, 1_500, 1_500, 1_500, 1_500, 1_500), left = try #require(KeptTurn.fitted([long], small)[0])
-        #expect(left.tokens <= small.full / 3 && (2...4).contains(left.rounds.count) && left.rest("t1\n\nt1\n\nt1\n\nt1\n\nt1\n\nDone.") == "Done.")
+        #expect(left.tokens <= small.part && (2...4).contains(left.rounds.count) && left.rest("t1\n\nt1\n\nt1\n\nt1\n\nt1\n\nDone.") == "Done.")
         #expect(KeptTurn.fitted([turn(1, 20_000)], small) == [nil], "a result larger than the share goes")
     }
     @Test func theOldestGoInOneStepAndNotOnEveryTurn() {
@@ -76,7 +76,7 @@ struct KeptTurnTests {
             if now.contains(nil) { cuts += 1 }
             #expect(now.last != .some(nil))
             rows = now.compactMap(\.self)
-            #expect(rows.reduce(0) { $0 + $1.tokens } <= small.full / 3)
+            #expect(rows.reduce(0) { $0 + $1.tokens } <= small.part)
         }
         #expect((5...20).contains(cuts))
     }

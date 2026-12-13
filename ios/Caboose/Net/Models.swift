@@ -43,34 +43,45 @@ nonisolated struct Budget: Equatable {
     let tier: Tier, resultChars: Int, memories: Int, maxOut: Int, rounds: Int
     /// How many tools of servers a chat may carry, and the tokens the whole tool block may take: an eighth of the window, because a server's tools can be long.
     let serverTools: Int, toolTokens: Int
-    /// The window this was made for, and the tokens at which a chat is full: 70 percent of what a model of this size handles well.
-    var window = 8_192
-    var full: Int {
-        let most = switch window { case ...8_192: 6_000; case ...16_384: 12_000; case ...32_768: 24_000; case ...131_072: 64_000; default: 96_000 }
-        return min(window, most) * 7 / 10
+    /// How many messages stay as they are when a chat is summed up, and the words of the summary.
+    let keepLast: Int, summaryWords: Int
+    /// The window this was made for, and the tokens at which a chat is full and summed up: 70 percent of it. In a very large one, and where a
+    /// model reads slowly, it comes earlier, see `ReadSpeed`.
+    var window = 8_192, full = 0
+    /// Before a message goes out: the turn would fill the window.
+    func overflows(_ size: Int) -> Bool { size > window * 85 / 100 }
+    /// Tokens that the files of one message may take whole, and that what tools said may take in a chat. It does not grow with `full`: the
+    /// words of people are to have the rest, and a file can still be read page by page.
+    var part: Int {
+        let most = switch window { case ...8_192: 1_400; case ...16_384: 2_800; case ...32_768: 5_600; case ...131_072: 15_000; default: 22_000 }
+        return min(window * 7 / 30, most)
     }
     /// What one read of a page returns. A small window still gets a whole part, or every answer would take ten calls.
     var pageChars: Int { max(resultChars, min(window * 54 / 100, 3_000)) }
     /// Characters of files that one message may hold whole.
-    var fileChars: Int {
-        let most = switch window { case ...8_192: 1_400; case ...16_384: 2_800; case ...32_768: 5_600; case ...131_072: 15_000; default: 22_000 }
-        return min(window * 7 / 30, most) * 36 / 10
-    }
+    var fileChars: Int { part * 36 / 10 }
     /// Rounds for work that is many steps of one size. It may take half the window.
     func steps(of chars: Int) -> Int { min(max(max(window, 8_192) / 2 / (chars * 10 / 36 + 60), 4), 30) }
     /// A rough count. Tokens are never shown, they only decide what fits.
     static func tokens(_ s: String) -> Int { s.utf16.count * 10 / 36 + 1 }
 
-    static func of(window: Int) -> Budget {
+    /// What one picture counts as.
+    static let photo = 1_000
+    /// 70 percent of a window of 128k. A larger one is filled further only once it is known how fast the model reads, since a chat is now and then read anew.
+    private static let unknown = 92_000
+
+    static func of(window: Int, reads: [ReadSpeed.Seen] = []) -> Budget {
         let size = window <= 0 ? 8_192 : window, tokens = max(2_048, min(size / 8, 16_000))
         var b = switch size {
-        case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens)
-        case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens)
-        case ...32_768: Budget(tier: .compact, resultChars: 6_000, memories: 20, maxOut: 4_096, rounds: 6, serverTools: 10, toolTokens: tokens)
-        case ...131_072: Budget(tier: .full, resultChars: 12_000, memories: 40, maxOut: 8_192, rounds: 6, serverTools: 30, toolTokens: tokens)
-        default: Budget(tier: .full, resultChars: 16_000, memories: 40, maxOut: 16_384, rounds: 6, serverTools: 30, toolTokens: tokens)
+        case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens, keepLast: 4, summaryWords: 120)
+        case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens, keepLast: 6, summaryWords: 160)
+        case ...32_768: Budget(tier: .compact, resultChars: 6_000, memories: 20, maxOut: 4_096, rounds: 6, serverTools: 10, toolTokens: tokens, keepLast: 8, summaryWords: 200)
+        case ...131_072: Budget(tier: .full, resultChars: 12_000, memories: 40, maxOut: 8_192, rounds: 6, serverTools: 30, toolTokens: tokens, keepLast: 10, summaryWords: 300)
+        default: Budget(tier: .full, resultChars: 16_000, memories: 40, maxOut: 16_384, rounds: 6, serverTools: 30, toolTokens: tokens, keepLast: 12, summaryWords: 300)
         }
         b.window = size
+        let most = size * 7 / 10
+        b.full = ReadSpeed.point(reads, usual: min(most, unknown), least: b.part * 3, most: most)
         return b
     }
 }

@@ -4,6 +4,8 @@ nonisolated struct ToolCall: Equatable, Sendable { var id: String, name: String,
 
 nonisolated struct Usage: Equatable, Codable, Sendable {
     var prompt = 0, cached = 0, completion = 0
+    /// The server said how much it had in its cache.
+    var told = true
     /// In dollars, when the service says it.
     var cost: Double?
 }
@@ -41,6 +43,10 @@ nonisolated struct ServerError: Told, Equatable {
         let m = said.lowercased()
         return kind == .refused && [0, 400, 413, 422].contains(code) && ["context length", "context_length", "context window", "context size", "maximum context", "prompt is too long", "too many tokens", "reduce the length", "exceeds the model"].contains { m.contains($0) }
     }
+
+    /// The window that such an error names.
+    var window: Int? { Self.named.first(said).flatMap { Int($0.groups[1]) }.flatMap { $0 >= 2_048 ? $0 : nil } }
+    private static let named = Pattern(#"(?:maximum|max|limit|window|context size)[^0-9]{0,40}(\d{3,7})"#, .caseInsensitive)
 
     static let unreachable = ServerError(kind: .unreachable, message: "Cannot reach the server.")
     static let lost = ServerError(kind: .cutOff, message: "The connection to the server was lost.")
@@ -111,8 +117,8 @@ nonisolated struct ChatStream {
         if let m = o["model"] as? String { served = m }
         var out: [ChatEvent] = []
         if let u = o["usage"] as? [String: Any] {
-            let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? 0
-            out.append(.usage(Usage(prompt: u["prompt_tokens"] as? Int ?? 0, cached: cached, completion: u["completion_tokens"] as? Int ?? 0, cost: (u["cost"] as? NSNumber)?.doubleValue)))
+            let cached = (u["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int
+            out.append(.usage(Usage(prompt: u["prompt_tokens"] as? Int ?? 0, cached: cached ?? 0, completion: u["completion_tokens"] as? Int ?? 0, told: cached != nil, cost: (u["cost"] as? NSNumber)?.doubleValue)))
         } else if let t = o["timings"] as? [String: Any], let cached = t["cache_n"] as? Int {
             out.append(.usage(Usage(prompt: (t["prompt_n"] as? Int ?? 0) + cached, cached: cached, completion: t["predicted_n"] as? Int ?? 0)))
         }

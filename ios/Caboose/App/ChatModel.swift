@@ -180,13 +180,13 @@ import SwiftData
         }
     }
 
-    func stop() { work?.cancel() }
+    func stop() { work?.cancel(); tidying?.cancel() }
     func wait() async { await work?.value }
 
     private func answer(search: Bool, wishes: Bool, again: [UUID]) async {
         guard let chat else { return }
         let documents = DocTurn(chat, again: again)
-        var served: String?, why: String?, service: ServiceFault?
+        var served: String?, why: String?, service: ServiceFault?, room: (budget: Budget, block: Int)?
         let another = asking, model = another ?? app.model(.chat), caps = app.caps(of: model)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
         do {
@@ -201,28 +201,30 @@ import SwiftData
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
             let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
-            if another == nil { fitKept() }
-            let searches = search && tools.contains { $0.name == Need.search.tool }
-            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
+            let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
+            if another == nil { try await makeRoom(budget, block) }
+            let searches = search && tools.contains { $0.name == Need.search.tool }
+            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
-                let tail = Prompt.tail(question, system: chat.system, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
+                let tail = Prompt.tail(question, system: sent, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
                 func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model))
                 asked?.tail = places + tail + written + (searches ? Prompt.searchHint : "")
             }
-            let turns = another == nil ? entries.compactMap(\.turn) : self.turns(to: at, budget)
+            // Of one moment, because a summary can be written while the answer comes.
+            var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
             let calls = !tools.isEmpty && !app.plain(model) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
-                [Prompt.message(.system, chat.system)] + Prompt.replay(turns, calls: calls) { [store] file in photos ? store.data(file)?.base64EncodedString() : nil }
+                [Prompt.message(.system, system)] + Prompt.replay(turns, calls: calls) { [store] file in photos ? store.data(file)?.base64EncodedString() : nil }
             }
             let searching = app.searching()
-            let agent = Agent(
-                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: chat.carries.split(separator: ",").map(String.init), once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+            var agent = Agent(
+                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw($0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
@@ -231,33 +233,43 @@ import SwiftData
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
-            func run(photos: Bool) async throws { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
-                // Everything but this comes after the server has read the prompt.
-                if case .added = e {} else { app.connections.tools.sent(id) }
-                switch e {
-                case .text(let t): say(t)
-                case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
-                case .card(let c): show(c)
-                case .document(let d): show(d)
-                case .reworded(let t): full = t; streaming = t
-                case .steps(let s): steps = s
-                case .rounds(let r): if another == nil { rounds = r }
-                case .plain(let e): if e.tooLong { if another == nil { entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code) }
-                case .remembered(let t): remembered.append(t)
-                case .added(let names) where another == nil:
-                    let had = chat.carries.split(separator: ",").map(String.init)
-                    chat.carries = (had + names.filter { !had.contains($0) }).joined(separator: ",")
-                case .added: break
-                case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
-                case .finished(let m, let cut): served = m; why = cut
+            func run(photos: Bool) async throws {
+                if another == nil { agent.shorter = { [unowned self] e in
+                    app.tooLong(model, e, sent: size(turns) + block)
+                    guard await sumUpNow(app.budget(of: model), force: true) else { return nil }
+                    turns = live.compactMap(\.turn); system = sent
+                    return front(photos, false)
+                } }
+                try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
+                    // Everything but this comes after the server has read the prompt.
+                    if case .added = e {} else { app.connections.tools.sent(id) }
+                    switch e {
+                    case .text(let t): say(t)
+                    case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
+                    case .card(let c): show(c)
+                    case .document(let d): show(d)
+                    case .reworded(let t): full = t; streaming = t
+                    case .steps(let s): steps = s
+                    case .rounds(let r): if another == nil { rounds = r }
+                    case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code) }
+                    case .remembered(let t): remembered.append(t)
+                    case .added(let names) where another == nil:
+                        let had = chat.carries.split(separator: ",").map(String.init)
+                        chat.carries = (had + names.filter { !had.contains($0) }).joined(separator: ",")
+                    case .added: break
+                    case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
+                    case .finished(let m, let cut): served = m; why = cut
+                    }
                 }
-            } }
+            }
             do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) }) {
                 app.refusedPhoto(model)
                 if entries.last(where: { $0.role == .user })?.file != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
             }
+            // The window may be another one now.
+            if another == nil { room = (app.budget(of: model), block) }
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
         } catch {
@@ -291,6 +303,7 @@ import SwiftData
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
+        if let room { tidy(room.budget, room.block) }
     }
     @ObservationIgnored private var remembered: [String] = []
 
@@ -302,7 +315,7 @@ import SwiftData
     }
     /// The places that the app looks up by itself, see `FileMessage.places`.
     private func places(_ asked: Entry?, _ budget: Budget, reads: Bool) -> String {
-        let part = (chat?.files ?? []).filter { !$0.whole }.suffix(8).compactMap { f in f.text.map { (name: f.name, text: $0, fresh: f.entry == asked) } }
+        let part = (chat?.files ?? []).filter { f in !f.whole || f.entry.map { !live.contains($0) } == true }.suffix(8).compactMap { f in f.text.map { (name: f.name, text: $0, fresh: f.entry == asked) } }
         let found = FileMessage.places(part, entries.filter { $0.role == .user && $0.kind == .text }.suffix(2).map(\.text), budget, reads: reads)
         looked = found.steps.map { Step(id: "file-\($0.file)", tool: DocRead.name, arguments: JSON.obj(("file", .string($0.file))).encoded, state: .done, result: $0.said) }
         return found.tail
@@ -313,25 +326,94 @@ import SwiftData
     /// The chat up to the question at `at`, for another model. What tools said earlier is cut to the window of that model, for this one time,
     /// and it finds out for itself what the first one had found for this question.
     private func turns(to at: Int, _ budget: Budget) -> [Turn] {
-        var turns = entries[...at].compactMap(\.turn)
+        let asked = live.prefix { $0.order <= entries[at].order }
+        var turns = asked.compactMap(\.turn)
         turns[turns.count - 1].kept = nil
         let with = turns.indices.filter { turns[$0].kept != nil }, kept = with.compactMap { turns[$0].kept }
-        let size = kept.reduce(Budget.tokens(chat?.system ?? "")) { $0 + $1.tokens } + turns.reduce(0) { $0 + Budget.tokens($1.text) }
-        for (i, now) in zip(with, KeptTurn.fitted(kept, budget, full: size > budget.full)) { turns[i].kept = now }
+        for (i, now) in zip(with, KeptTurn.fitted(kept, budget, full: size(turns) > budget.full)) { turns[i].kept = now }
         // A file that went out whole can be too long for this window.
-        for (i, e) in entries[...at].filter({ $0.turn != nil }).enumerated() where !e.files.isEmpty {
+        for (i, e) in asked.filter({ $0.turn != nil }).enumerated() where !e.files.isEmpty {
             let all = e.files.compactMap { f in f.text.map { (f.name, $0) } }, now = FileMessage.compose(all, budget).map(\.sent).joined() + e.tail
             if all.count == e.files.count, now.count < turns[i].tail.count { turns[i].tail = now }
         }
         return turns
     }
 
-    /// Cuts what tools said to its share of the window, and to the newest turn when the chat is full.
-    private func fitKept() {
-        let with = entries.filter { $0.keptData != nil }, turns = with.compactMap(\.kept), budget = app.budget
-        guard !turns.isEmpty, with.count == turns.count else { return }
-        let size = turns.reduce(Budget.tokens(chat?.system ?? "")) { $0 + $1.tokens } + entries.reduce(0) { $0 + Budget.tokens($1.text) + $1.files.reduce(0) { $0 + Budget.tokens($1.sent) } }
-        for (e, now) in zip(with, zip(turns, KeptTurn.fitted(turns, budget, full: size > budget.full))) where now.0 != now.1 { e.kept = now.1 }
+    // MARK: A long chat
+
+    /// The entries that the model still gets as they are. What came before them is in the summary.
+    private var live: ArraySlice<Entry> { entries.drop { $0.order <= chat?.summed ?? -1 } }
+    /// The first of them, when there is a summary.
+    var resumes: UUID? { chat.flatMap { $0.summed >= 0 ? live.first?.id : nil } }
+    /// The system message as it goes out.
+    private var sent: String { Summary.system(chat?.system ?? "", chat?.summary ?? "") }
+    private var carried: [String] { chat?.carries.split(separator: ",").map(String.init) ?? [] }
+    /// About how many tokens a turn reads, without the tools.
+    private func size(_ turns: [Turn]) -> Int { turns.reduce(Budget.tokens(sent)) { $0 + $1.tokens } }
+
+    /// Cuts what tools said to its share of the window, and to the newest turn when the chat is full. True when it is full all the same.
+    private func fitKept(_ budget: Budget, _ block: Int) -> Bool {
+        let with = live.filter { $0.keptData != nil }, turns = with.compactMap(\.kept)
+        func full() -> Bool { size(live.compactMap(\.turn)) + block > budget.full }
+        let over = full()
+        guard !turns.isEmpty, with.count == turns.count else { return over }
+        for (e, now) in zip(with, zip(turns, KeptTurn.fitted(turns, budget, full: over))) where now.0 != now.1 { e.kept = now.1 }
+        return over && full()
+    }
+    /// Before a message goes out. Only a chat that would not fit has to wait for its summary, and one that comes to a model with less room.
+    private func makeRoom(_ budget: Budget, _ block: Int) async throws {
+        guard let chat else { return }
+        func tight() -> Bool { fitKept(budget, block) && (budget.overflows(size(live.compactMap(\.turn)) + block) || app.sentWith[chat.id].map { $0 > budget.window } == true) }
+        if tight() { await sumUpNow(budget) { tight() } }
+        try Task.checkCancellation()
+        app.sentWith[chat.id] = budget.window
+    }
+    /// For an answer that waits for it. One summary may be on its way, and then `still` says whether another is needed.
+    @discardableResult private func sumUpNow(_ budget: Budget, force: Bool = false, still: () -> Bool = { true }) async -> Bool {
+        waitsFor = "Summing up the older messages"
+        defer { waitsFor = nil }
+        await tidying?.value
+        return still() ? await sumUp(budget, force: force) : true
+    }
+
+    @ObservationIgnored private(set) var tidying: Task<Void, Never>?
+    /// After an answer, so that nobody waits for it.
+    private func tidy(_ budget: Budget, _ block: Int) {
+        guard fitKept(budget, block), tidying == nil else { return }
+        tidying = Task {
+            let grace = UIApplication.shared.beginBackgroundTask { self.tidying?.cancel() }
+            _ = await sumUp(budget)
+            UIApplication.shared.endBackgroundTask(grace)
+            tidying = nil
+        }
+    }
+    /// Puts all but the last few messages into the summary. What stays as it was begins with a question, because some chat templates refuse
+    /// an answer at the start. `force` leaves little, for a chat that the server refused as too long.
+    private func sumUp(_ budget: Budget, force: Bool = false) async -> Bool {
+        guard let chat else { return false }
+        let all = live.compactMap { e in e.turn.map { (entry: e, turn: $0) } }
+        guard var at = all.indices.last(where: { all[$0].turn.role == .user && (force || $0 <= all.count - budget.keepLast) }) else { return false }
+        // The newest question, and the one before it when that is short.
+        if force, let before = all[..<at].dropFirst().lastIndex(where: { $0.turn.role == .user }), size(all[before...].map(\.turn)) < budget.window / 2 { at = before }
+        guard at > (force ? 0 : 2) else { return false }
+        let model = app.list?.helper ?? app.model(.chat), session = "\(chat.id.uuidString.lowercased())-sum"
+        var text = Summary.text(chat.summary)
+        // The rest of its window is for the summary so far and the new one.
+        for new in Summary.portions(all[..<at].map { Summary.said($0.turn) }, app.window(of: model) / 2) {
+            var said = ""
+            do {
+                for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.user, Summary.request(budget.summaryWords, soFar: text, new))], session: session, maxOut: budget.maxOut, intent: "background")) { said.collect(e) }
+            } catch { return false }
+            text = said.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The chat can be gone by now.
+            if text.isEmpty || Task.isCancelled || chat.isDeleted || chat.modelContext == nil { return false }
+        }
+        let old = entries.prefix { $0 != all[at].entry }
+        chat.summary = Summary.join(text, files: old.flatMap(\.files).filter { !$0.gone }.map(\.name), documents: chat.papers.map(\.name))
+        chat.summed = all[at].entry.order - 1
+        old.forEach { $0.kept = nil }
+        try? store.context.save()
+        return true
     }
 
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.

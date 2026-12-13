@@ -141,9 +141,12 @@ The iPhone app keeps the same things with its own code: `Agent/KeptTurn.swift` (
 | Part | What differs |
 |---|---|
 | Store | Two fields of the question in the thread, `Entry.tail` and `Entry.kept`, so they go with it. The iPhone app has no backup and no way to share a whole chat that could carry them |
-| Size | The share is the same. There is no summary, so a chat that passes its working size keeps the results of the newest turn only |
+| Size | The share is the same, and so are the points at which a chat is summarized, from `Budget` and `ReadSpeed` |
+| Summary | `Agent/LongChat.swift`, in two fields of the chat, `Chat.summary` and `Chat.summed`. `LongChatTests` has the cases of `CompactionTest` and `ReadSpeedTest`. Below the fixed line stand the names of files and documents. There are no skills and no research that it could carry |
+| What stays as it was | Always begins with a question of the user, because some chat templates refuse an answer at the start. After a refusal that is the newest question, and the one before it when both are short |
+| After an answer | The summary is written while the app is open, or in the half minute that iOS gives after leaving. If that is not enough, it is written after the next answer |
+| The window | The notes about a model, `Learned`, are in the preferences of the app |
 | A tail | Stays when the results of its turn are cut. It is short, and the message keeps its bytes |
-| Too long | The server gets the words of the chat only, once, and the results are dropped. If it is still too long, the chat says so |
 | An app that iOS ends | What the unfinished answer had found is lost with it |
 
 ## Visibility

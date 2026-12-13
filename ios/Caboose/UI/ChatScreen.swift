@@ -13,6 +13,10 @@ struct ChatScreen: View {
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
     @State private var follows = true
+    /// Where the thread stands when its end is seen.
+    @State private var end = 0.0
+    /// Neither a finger nor an animation moves it.
+    @State private var rests = true
     @FocusState private var typing: Bool
     @Environment(\.webAuthenticationSession) private var web
     @State private var signingIn = false
@@ -24,7 +28,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follows = true; withAnimation { position.scrollTo(edge: .bottom) } }) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follows = true; withAnimation { toEnd() } }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -148,40 +152,55 @@ struct ChatScreen: View {
     // MARK: Thread
 
     private var thread: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // A lazy stack only guesses how high its rows are. At its end the thread could then stop below all of them and look empty, so
-                // the last rows are always laid out.
-                let older = chat.entries.dropLast(Self.ready)
-                if !older.isEmpty { LazyVStack(alignment: .leading, spacing: 20) { rows(older) }.scrollTargetLayout() }
-                if !chat.entries.isEmpty { VStack(alignment: .leading, spacing: 20) { rows(chat.entries.suffix(Self.ready)) }.scrollTargetLayout() }
-                // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
-                if chat.busy { running }
-                ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    // A lazy stack only guesses how high its rows are. At its end the thread could then stop below all of them and look empty, so
+                    // the last rows are always laid out.
+                    let older = chat.entries.dropLast(Self.ready)
+                    if !older.isEmpty { LazyVStack(alignment: .leading, spacing: 20) { rows(older) } }
+                    if !chat.entries.isEmpty { VStack(alignment: .leading, spacing: 20) { rows(chat.entries.suffix(Self.ready)) } }
+                    // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
+                    if chat.busy { running }
+                    ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 16)
             }
-            .padding(.horizontal, 16).padding(.vertical, 16)
+            .scrollPosition($position)
+            // The position knows no rows. It would hold on to one when those above it grow, and lose the margin and the end.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end, !rests { follows = true } }
+            .onScrollPhaseChange { _, now in rests = now == .idle; if now == .interacting { follows = false } }
+            // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
+            .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in
+                end = now[0]
+                // The rows have their places now, and the thread takes another one only after it stands at its first.
+                if let p = chat.place { chat.place = nil; follows = false; Task { reader.scrollTo(p, anchor: .center) } }
+                else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
+            }
+            .onChange(of: chat.busy) { if chat.busy { follows = true; atOnce(toEnd) } }
+            .onChange(of: chat.approval?.id) { if chat.approval != nil { follows = true; withAnimation { toEnd() } } }
         }
-        .scrollPosition($position)
-        .task { if let p = chat.place { chat.place = nil; follows = false; position.scrollTo(id: p, anchor: .center) } }
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .scrollDismissesKeyboard(.interactively)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end { follows = true } }
-        .onScrollPhaseChange { _, now in if now == .interacting { follows = false } }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height - $0.containerSize.height } action: { _, _ in if follows { toEnd() } }
-        .onChange(of: chat.busy) { if chat.busy { follows = true; toEnd() } }
-        .onChange(of: chat.approval?.id) { if chat.approval != nil { follows = true; withAnimation { position.scrollTo(edge: .bottom) } } }
     }
 
     private static let ready = 10
     private func rows(_ some: ArraySlice<Entry>) -> some View {
-        ForEach(some) { e in EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 } }
+        ForEach(some) { e in
+            VStack(alignment: .leading, spacing: 20) {
+                if e.id == chat.resumes { SummedUp() }
+                EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 }
+            }
+        }
     }
 
+    /// To a place and not to the edge, which also moves the thread sideways when rows above have grown.
+    private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end)) }
     /// Without an animation, so it does not cut into the one of the keyboard.
-    private func toEnd() {
+    private func atOnce(_ move: () -> Void) {
         var t = Transaction()
         t.disablesAnimations = true
-        withTransaction(t) { position.scrollTo(edge: .bottom) }
+        withTransaction(t, move)
     }
 
     private var running: some View {

@@ -12,6 +12,8 @@ nonisolated struct Turn: Equatable {
     var tail = "", kept: KeptTurn? = nil
     /// The model of an answer that was added to the one before it.
     var another: String? = nil
+    /// About what it takes of the window.
+    var tokens: Int { Budget.tokens(text) + Budget.tokens(tail) + 4 + ((photo == nil ? 0 : 1) + pages.count) * Budget.photo + (kept?.tokens ?? 0) }
 }
 
 /// Builds what is sent. The front of a prompt stays the same bytes from turn to turn: the system prompt is written once per chat and

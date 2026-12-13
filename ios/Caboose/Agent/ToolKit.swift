@@ -58,6 +58,11 @@ final class ToolKit {
         if whole { added = servers.map(\.name).filter { !extra.contains($0) } }
     }
 
+    /// The tools that a chat starts its turn with.
+    static func of(_ all: [Tool], _ budget: Budget, extra: [String]) -> ToolKit { ToolKit(all, budget, extra: extra, whole: fits(all, budget)) }
+    /// About what the block takes of the window.
+    var tokens: Int { next().reduce(0) { $0 + Budget.tokens($1.encoded) } }
+
     /// The tools of the servers take no more than half of the room there is. A model often leaves a tool alone that it has to ask for first,
     /// so a chat carries them all when that is cheap.
     static func fits(_ all: [Tool], _ budget: Budget) -> Bool {

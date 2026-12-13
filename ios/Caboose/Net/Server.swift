@@ -2,6 +2,8 @@ import Foundation
 
 nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
+    /// What a Roundhouse lets go first.
+    var intent = "interactive"
 
     var body: String { body(marks: false) }
     /// `marks` asks the prompt cache of a Claude model to keep what the next turn sends again.
@@ -18,7 +20,7 @@ nonisolated struct ChatRequest: Sendable {
 }
 
 /// The part of a server the turn loop needs, so a test can stand in for it.
-nonisolated protocol ChatBackend {
+nonisolated protocol ChatBackend: Sendable {
     func chat(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error>
 }
 
@@ -224,7 +226,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
-        var r = try request(path(.chat))
+        var r = try request(path(.chat), intent: ask.intent)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")

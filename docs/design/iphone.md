@@ -17,7 +17,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Part | Built | Not built |
 |---|---|---|
 | Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when nothing can pick one | More than one server, QR code |
-| Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, one photo and four files per message, why a service said no, what an answer cost, a message that waits for the server, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone) | Summary of a long chat |
+| Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, one photo and four files per message, why a service said no, what an answer cost, a message that waits for the server, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone) | Backup to Files |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, reminder, alarm, timer | Code, research, mail, Nowledge Mem |
@@ -51,7 +51,7 @@ Read on 12 December 2026 from the log and the usage pages. "Next" is work that i
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
 | A long web page in parts, with its headings and a search in it | The same. There is no browser in the app that could read a page drawn by its scripts | Built |
-| Summary of a long chat, a window that is learned from a refusal | The chat ends with the error of the server | Later |
+| Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Several pictures at once | Not there | Later |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
