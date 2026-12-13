@@ -69,6 +69,9 @@ data class SearchResults(val chats: List<Conversation>, val memories: List<Memor
     val isEmpty get() = chats.isEmpty() && memories.isEmpty() && media.isEmpty()
 }
 
+/** Of [near], the nearest first, the few to show below what the words found. [all] are the keys there are, [found] those shown already. */
+fun similar(near: List<String>, all: Collection<String>, found: Collection<String>): List<String> = near.filter { it in all && it !in found }.take(2)
+
 /** 0 when [text] does not match. A match at the start of the text or of a word beats a match in the middle. */
 internal fun matchScore(text: String, q: String): Int {
     val i = text.indexOf(q, ignoreCase = true)

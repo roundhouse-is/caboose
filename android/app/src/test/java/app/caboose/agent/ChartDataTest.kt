@@ -41,7 +41,7 @@ class ChartDataTest {
     @Test fun aChartWithoutItsTypeIsAChart() {
         assertEquals("bar", chart("""{"kind":"bar","unit":"Euro","x":["a","b"],"y":[1,2],"title":"Prices"}""").kind)
         assertEquals(2, chart("""{"labels":["a","b"],"values":[1,2]}""").x.size)
-        assertEquals("error: type: required. Send ui.show again or answer in text.", UiShow.Turn().handle("""{"title":"Prices"}""", emptyList()).result)
+        assertEquals("error: type: required. Send ui_show again or answer in text.", UiShow.Turn().handle("""{"title":"Prices"}""", emptyList()).result)
     }
     /** A model that fills a form of strings sends lists as text, and others put names, points or a frame around the same data. */
     @Test fun otherWaysToWriteTheSameAreRead() {

@@ -2,7 +2,10 @@ package app.caboose.agent
 
 import app.caboose.data.MeaningDao
 import app.caboose.data.MeaningMark
-import app.caboose.data.TalkMeaning
+import app.caboose.data.MeaningRow
+import app.caboose.data.MeaningIn
+import app.caboose.data.Subject
+import app.caboose.data.similar
 import app.caboose.net.Embed
 import app.caboose.net.Embedded
 import app.caboose.net.RhModel
@@ -12,18 +15,19 @@ import org.junit.Test
 
 class MeaningTest {
     private class Rows : MeaningDao {
-        val all = LinkedHashMap<Long, TalkMeaning>()
-        override suspend fun marks() = all.values.map { MeaningMark(it.messageId, it.model, it.hash) }
+        val all = LinkedHashMap<Long, MeaningRow>()
+        override suspend fun marks() = all.values.map { MeaningMark(it.subject.key, it.model, it.hash) }
         override suspend fun model() = all.values.firstOrNull()?.model
         override suspend fun of(chat: String) = all.values.toList()
-        override suspend fun put(id: Long, model: String, hash: String, vector: ByteArray) { all[id] = TalkMeaning(id, model, hash, vector) }
-        override suspend fun drop(id: Long) { all -= id }
+        override suspend fun all(model: String) = all.values.map { MeaningIn(it, "") }
+        override suspend fun put(key: String, messageId: Long?, documentId: Long?, memoryId: Long?, model: String, hash: String, vector: ByteArray) { all[messageId!!] = MeaningRow(Subject(key, messageId), model, hash, vector) }
+        override suspend fun drop(key: String) { all.values.removeIf { it.subject.key == key } }
         override suspend fun dropOf(chat: String) = all.clear()
     }
     private val rows = Rows(); private val asked = mutableListOf<Pair<String, List<String>>>()
     private fun fine(texts: List<String>) = Embedded.Of(texts.map { floatArrayOf(1f, 0f) })
     private fun pass(texts: Map<Long, String>, models: List<String> = listOf("m"), reach: Boolean = true, answer: (String, List<String>) -> Embedded = { _, t -> fine(t) }) =
-        runBlocking { Meaning.pass(rows, texts, models, { reach }) { m, t -> asked += m to t; answer(m, t) } }
+        runBlocking { Meaning.pass(rows, texts.mapKeys { Subject.talk(it.key) }, models, { reach }) { m, t -> asked += m to t; answer(m, t) } }
 
     @Test fun onlyWhatIsNewIsSent() {
         assertEquals(Meaning.Left.Nothing, pass(mapOf(1L to "a", 2L to "b"))); asked.clear()
@@ -50,6 +54,16 @@ class MeaningTest {
     @Test fun oneTextThatIsRefusedDoesNotStopTheRest() {
         pass((1L..32L).associateWith { "$it" }) { _, t -> if ("20" in t) Embedded.Refused else fine(t) }; assertEquals((1L..16L).toSet(), rows.all.keys)
     }
+    @Test fun eachKindHasItsOrderAndAChatIsNamedOnce() {
+        fun row(x: Subject, a: Float, b: Float, chat: String? = null) = MeaningIn(MeaningRow(x, "m", "", Meaning.bytes(floatArrayOf(a, b))), chat)
+        val r = Meaning.rank(floatArrayOf(1f, 0f), listOf(row(Subject.talk(1), 0f, 1f, "a"), row(Subject.talk(2), 1f, 0f, "b"), row(Subject.talk(3), .8f, .6f, "b"), row(Subject("d2.doc-x.txt", 2), .6f, .8f, "b"),
+            row(Subject.document(1), 1f, 0f), row(Subject.memory(1), 0f, 1f), row(Subject.memory(2), .8f, .6f)))
+        assertEquals(listOf("b", "a"), r.chats); assertEquals(listOf("p1", "d2.doc-x.txt"), r.entries); assertEquals(listOf("r2", "r1"), r.memories)
+        assertEquals("one alone is the nearest", listOf("p1"), Meaning.rank(floatArrayOf(1f, 0f), listOf(row(Subject.document(1), 0f, 1f))).entries)
+        assertEquals("numbers of another model", emptyList<String>(), Meaning.rank(floatArrayOf(1f), listOf(row(Subject.document(1), 0f, 1f))).entries)
+    }
+    @Test fun whatTheWordsFoundIsNotShownTwice() =
+        assertEquals(listOf("c", "d"), similar(listOf("a", "gone", "c", "d", "e"), listOf("a", "c", "d", "e"), listOf("a")))
     @Test fun onlyAModelThatTheListCallsOneIsTaken() {
         fun m(id: String, kind: String, ctx: Int = 0) = RhModel(id, kind, id, false, ctx)
         val l = listOf(m("chat", "text"), m("tiny", "embedding", 128), m("b", "embedding", 8192), m("a", "embedding"))

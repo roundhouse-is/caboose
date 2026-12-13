@@ -12,6 +12,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,7 +67,7 @@ fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, why: String, tokens: Int, o
 
 @Composable
 private fun Asked(name: String, about: String, style: TextStyle, said: String = name, onAsk: () -> Unit) =
-    Column(Modifier.fillMaxWidth().focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Ask", onClick = onAsk).semantics(mergeDescendants = true) { contentDescription = said + if (about.isBlank()) "" else ". $about" }) {
+    Column(Modifier.fillMaxWidth().focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Ask", onClick = onAsk).clearAndSetSemantics { contentDescription = said + if (about.isBlank()) "" else ". $about" }) {
         Column(Modifier.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
             Text(name, style = style, color = C.text)
             if (about.isNotBlank()) Text(about, style = T.small, color = C.text2)

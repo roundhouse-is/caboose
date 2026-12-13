@@ -1,6 +1,6 @@
 package app.caboose.ui
 
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,12 +20,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.Meaning
 import app.caboose.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -68,23 +67,17 @@ private fun ChatRow(c: Conversation, subtitle: String, onOpen: () -> Unit, onPin
 @Composable
 internal fun MemoryRow(m: Memory, onPin: () -> Unit, onForget: () -> Unit, onSave: (String) -> Unit) {
     var editing by remember(m.id) { mutableStateOf(false) }
-    var t by remember(m.id, m.text) { mutableStateOf(m.text) }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(if (m.pinned) androidx.compose.ui.graphics.Color(0xFFE23A22) else androidx.compose.ui.graphics.Color(0xFF8B8B7F).copy(alpha = 0.4f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (editing) {
-                BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(10.dp)).padding(10.dp).semantics { contentDescription = "Memory" })
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextAction("Save") { if (t.isNotBlank()) onSave(t.trim()); editing = false }
-                    TextAction("Cancel", C.text2) { t = m.text; editing = false }
-                }
-            } else {
-                Text(m.text, style = T.body, color = C.text, modifier = Modifier.clickable(onClickLabel = "Edit this memory") { editing = true })
-                Text((if (m.source == "you") "you added" else "learned") + " ${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(m.createdAt))}" + if (m.pinned) " · pinned" else "", style = T.mono.copy(fontSize = 12.sp), color = C.text3)
-            }
+        // One group, or a screen reader says the date after the buttons.
+        Column(Modifier.weight(1f).semantics { isTraversalGroup = true }.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(m.text, style = T.body, color = C.text, modifier = Modifier.clickable(onClickLabel = "Edit this memory") { editing = true })
+            Text((if (m.source == "you") "you added" else "learned") + " ${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(m.createdAt))}" + if (m.pinned) " · pinned" else "", style = T.mono.copy(fontSize = 12.sp), color = C.text3)
         }
-        IconBtn(Ic.Pin, if (m.pinned) "Unpin" else "Pin", if (m.pinned) C.accentText else C.text3, onPin)
-        IconBtn(Ic.Close, "Forget this memory", C.text3, onForget)
+        val which = app.caboose.agent.shorten(m.text, 40)
+        IconBtn(Ic.Pin, "${if (m.pinned) "Unpin" else "Pin"} memory: $which", if (m.pinned) C.accentText else C.text3, onPin)
+        IconBtn(Ic.Close, "Forget memory: $which", C.text3, onForget)
     }
+    if (editing) WriteDialog("Edit memory", "What to remember", m.text, onClose = { editing = false }) { if (it.isNotBlank()) onSave(it.trim()); editing = false }
 }
 
 /** What is open beside the list, with what can be done with it. */
@@ -132,8 +125,15 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val searching = q.trim().length >= 2
     LaunchedEffect(q) { hits = if (searching) dao.searchConversationIds(likeEscape(q.trim())).toSet() else emptySet() }
     LaunchedEffect(q, allPapers) { paperHits = if (searching) documents.find(q.trim(), allPapers.orEmpty()) else emptyList() }
+    var near by remember { mutableStateOf<Meaning.Near?>(null) }
+    // One request when the typing stops, not one for each letter.
+    LaunchedEffect(q) { near = null; if (searching) { delay(600); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
     val foundPapers = remember(q, papers, paperHits) { searchDocuments(q, papers, paperHits) }
     val found = remember(q, convs, hits, mems, media) { search(q, convs, hits, mems, media) }
+
+    val alikeChats = remember(near, convs, found) { val by = convs.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
+    val alikeEntries = remember(near, entries, found, foundPapers) { val by = entries.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { Subject.document(it.first.id).key }).map(by::getValue) }
+    val alikeMems = remember(near, mems, found) { val by = mems.associateBy { Subject.memory(it.id).key }; similar(near?.memories.orEmpty(), by.keys, found.memories.map { Subject.memory(it.id).key }).map(by::getValue) }
 
     fun forget(m: Memory) = scope.launch {
         dao.deleteMemory(m.id)
@@ -175,6 +175,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
     if (beside != null) LaunchedEffect(view, entries) { if (view != null) beside.value = current?.let { LibraryOpen(it, act) { view = null; beside.value = null } } }
     BackHandler(chosen != null) { chosen = null }
+    @Composable fun row(c: Conversation) = ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) })
     @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { forget(m) }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
 
     // What is found stays above the keyboard. On a phone on its side the title makes way for it.
@@ -189,17 +190,25 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             if (!searching && !squeezed) Segmented(tabs, tab) { picked = it }
         }
         if (searching) {
-            if (found.isEmpty && foundPapers.isEmpty()) Empty("Nothing matches", "Try other words.")
+            val none = found.isEmpty && foundPapers.isEmpty(); val alike = alikeChats.isNotEmpty() || alikeEntries.isNotEmpty() || alikeMems.isNotEmpty()
+            if (none && !alike) Empty("Nothing matches", "Try other words.")
             else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (foundPapers.isNotEmpty()) { Section("Documents · ${foundPapers.size}"); foundPapers.forEach { (d, near) -> key("p${d.id}") { LibraryRow(LibraryEntry(d, null, d.title), near, null, act) } } }
                 if (found.chats.isNotEmpty()) {
                     Section("History · ${found.chats.size}", modifier = if (foundPapers.isEmpty()) Modifier else Modifier.padding(top = 8.dp))
-                    found.chats.forEach { c -> ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) }) }
+                    found.chats.forEach { row(it) }
                 }
                 if (found.memories.isNotEmpty()) { Section("Memory · ${found.memories.size}", modifier = Modifier.padding(top = 8.dp)); found.memories.forEach { mem(it) } }
                 if (found.media.isNotEmpty()) { Section("Files · ${found.media.size}", modifier = Modifier.padding(top = 8.dp));
                     val l = found.media.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }; val (pictures, rest) = l.partition { it.picture }
                     pictures.chunked(3).forEach { LibraryTiles(it, null, act) }; rest.forEach { key(it.key) { LibraryRow(it, chosen = null, act = act) } } }
+                if (alike) {
+                    Section("Similar", modifier = if (none) Modifier else Modifier.padding(top = 8.dp))
+                    if (none) Text("Nothing has these words. This comes closest.", style = T.body, color = C.text2)
+                    alikeEntries.forEach { key(it.key) { LibraryRow(it, chosen = null, act = act) } }
+                    alikeChats.forEach { key(it.id) { row(it) } }
+                    alikeMems.forEach { key(it.id) { mem(it) } }
+                }
                 Spacer(Modifier.height(16.dp))
             }
         } else when (if (choosing != null) "Files" else tab) {
@@ -210,7 +219,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
                     convs.forEach { c ->
                         val g = historyGroup(c.updatedAt, c.pinned)
                         if (g != last) { last = g; item("h$g") { Section(g, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) } }
-                        item(c.id) { ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) }) }
+                        item(c.id) { row(c) }
                     }
                 }
             }
@@ -244,14 +253,11 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             }
         }
     }
-    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
-    if (addMem) {
-        var t by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { addMem = false }, containerColor = C.surface, title = { Text("Remember something", style = T.bold, color = C.text) },
-            text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp).semantics { contentDescription = "What to remember" }) },
-            confirmButton = { TextAction("Save") { if (t.isNotBlank()) scope.launch { dao.insert(Memory(text = t.trim(), source = "you", createdAt = System.currentTimeMillis())) }; addMem = false } },
-            dismissButton = { TextAction("Cancel", C.text2) { addMem = false } })
+    if (addMem) WriteDialog("Remember something", "What to remember", onClose = { addMem = false }) { t ->
+        if (t.isNotBlank()) scope.launch { dao.insert(Memory(text = t.trim(), source = "you", createdAt = System.currentTimeMillis())) }
+        addMem = false
     }
     asked?.let { (l, shown) ->
         AlertDialog(onDismissRequest = { asked = null }, containerColor = C.surface, title = { Text("Delete it?", style = T.bold, color = C.text) },

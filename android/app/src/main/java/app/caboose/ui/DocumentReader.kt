@@ -100,7 +100,7 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
     var out by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(p.doc, p.at, p.version.takeIf { p.at }) { if (p.at) list.scrollToItem(0) }
     BackHandler { if (p.at) desk.show(null) else desk.close() }
-    Column(Modifier.fillMaxSize().background(C.bg).then(if (beside) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)).imePadding().semantics { paneTitle = "Document" }) {
+    Column(Modifier.fillMaxSize().background(C.bg).then(if (beside) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)).imePadding().pane("Document")) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 62.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (beside) IconBtn(Ic.Close, "Close document") { desk.close() } else IconBtn(Ic.Back, "Back") { desk.close() }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -117,7 +117,7 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
                 MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, if (beside) null else MsgAction("Show in chat") { vm.conv.value?.id?.let { vm.place.value = Place(it, doc = id) }; desk.close(); onChat() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
             }
         }
-        Rule(thick = true)
+        BarLine()
         if (p.at) FlowRow(Modifier.fillMaxWidth().background(C.surface2).padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Version ${p.version}, not the newest", style = T.small, color = C.text, modifier = Modifier.align(Alignment.CenterVertically).padding(top = 6.dp))
             TextAction("Go back to it") { desk.back(p.doc!!, p.version) }
@@ -162,7 +162,7 @@ private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.Lazy
             val parts = remember(p.text) { p.text.split("\n").chunked(60).map { Block.Code(it.joinToString("\n")) } }
             LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
                 item("title") { Title() }
-                itemsIndexed(parts) { _, b -> Selectable(remember(b) { listOf(b) }, label, vm::sharing, ask) { Text(b.text, style = T.mono, color = C.text, modifier = Modifier.fillMaxWidth()) } }
+                itemsIndexed(parts) { _, b -> Selectable(remember(b) { listOf(b) }, label, vm::sharing, ask) { Text(b.text, style = T.mono, color = C.text, modifier = Modifier.fillMaxWidth().askable(b.text)) } }
             }
         }
         else -> {

@@ -58,6 +58,13 @@ class ImageEditsTest {
         for (c in listOf(200, 401, 403, 429, 500, 503)) { answer = { code(c) }; assertFalse("$c", can()) }
         answer = { code(400) }; assertTrue(can())
     }
+    /** Roundhouse complains about the form before it looks at the model. */
+    @Test fun aListThatSaysWhoTakesPicturesIsBelievedAndNotThePath() {
+        answer = { code(400) }; assertTrue(can())
+        val c = ImageEdits(server(), listed = true) { t }
+        assertFalse(runBlocking { c.can(unlisted) }); assertFalse(runBlocking { c.can(unlisted.copy(vision = false)) }); assertTrue(runBlocking { c.can(listed) }); assertEquals(1, calls.get())
+    }
+    @Test fun aModelThatLearnsToEditIsUsedAtOnce() { assertFalse(can()); assertTrue(can(unlisted.copy(vision = true))); assertEquals(1, calls.get()) }
     @Test fun whatIsKnownIsKnownPerModel() { assertFalse(can()); answer = { code(400) }; assertTrue(can(unlisted.copy(id = "other"))) }
 
     @Test fun aServerWithoutEditsSaysNothingAboutAnotherPathOrServer() {

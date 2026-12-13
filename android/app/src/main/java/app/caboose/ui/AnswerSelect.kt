@@ -29,8 +29,12 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +45,17 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AnswerText(text: String, files: () -> java.io.File? = { null }, onAsk: (String) -> Unit) = Selectable(remember(text) { parseBlocks(text) }, "Ask about this", files, onAsk) { Markdown(text) }
 
+/** What a part of a text can be handed to, under the name [label]. */
+internal class AskPart(val label: String, val ask: (String) -> Unit)
+internal val LocalAskPart = staticCompositionLocalOf<AskPart?> { null }
+
+/** Words are selected by holding and dragging, which a screen reader has no way for. It finds the same among the actions of each part. */
+@Composable
+internal fun Modifier.askable(words: String): Modifier {
+    val to = LocalAskPart.current ?: return this
+    return semantics { customActions = listOf(CustomAccessibilityAction(to.label) { to.ask(words); true }) }
+}
+
 /** [content] draws [blocks]. [ask] is the entry that hands the selected part to [onAsk]. */
 @Composable
 internal fun Selectable(blocks: List<Block>, ask: String, files: () -> java.io.File?, onAsk: (String) -> Unit, content: @Composable () -> Unit) {
@@ -49,8 +64,9 @@ internal fun Selectable(blocks: List<Block>, ask: String, files: () -> java.io.F
     val go by rememberUpdatedState(onAsk)
     val bar = remember(view, ask) { SelectBar(view, ask) }
     val clip = remember(real, blocks, bar) { SelectClip(real, blocks, bar) { go(it) } }
+    val part = remember(ask) { AskPart(ask) { go(it) } }
     DisposableEffect(bar) { onDispose { bar.hide() } }
-    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip, LocalChartFiles provides files) { SelectionContainer(Modifier.stayPut()) { content() } }
+    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip, LocalChartFiles provides files, LocalAskPart provides part) { SelectionContainer(Modifier.stayPut()) { content() } }
 }
 
 /**
@@ -142,7 +158,7 @@ private fun flat(quote: String) = quote.replace(Regex("\\s+"), " ")
 /** Above the text box: the part of an answer that goes with the next message. */
 @Composable
 fun QuoteStrip(quote: String, onRemove: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).quoteBar(C.accent).semantics(mergeDescendants = true) {}) {
+    Column(Modifier.weight(1f).quoteBar(C.accent).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Stencil("About this part")
         Text(flat(quote), style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

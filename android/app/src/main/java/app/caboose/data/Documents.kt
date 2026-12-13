@@ -27,8 +27,8 @@ data class VersionHead(val number: Int, val byUser: Boolean, val createdAt: Long
 data class DocItem(val id: Long, val chat: String, val name: String, val about: String, val createdAt: Long, val updatedAt: Long, val title: String, val kind: String = DocKind.MARKDOWN)
 /** A document that holds the words looked for. [near] is the text around them, empty when they are only in its name. */
 data class DocHit(val id: Long, val near: String)
-/** The text of a document, for a search in past chats. */
-data class DocPast(val chat: String, val name: String, val text: String, val updatedAt: Long, val kind: String = DocKind.MARKDOWN) {
+/** The text of a document, for a search in past chats and by meaning. */
+data class DocPast(val chat: String, val name: String, val text: String, val updatedAt: Long, val kind: String = DocKind.MARKDOWN, val id: Long = 0) {
     /** As a person reads it. */
     val words get() = if (kind == DocKind.WEB) DocWeb.words(text) else text
 }
@@ -48,7 +48,7 @@ interface DocumentDao {
         val t = DocWeb.words(newest(d.id)?.text.orEmpty()); val at = t.indexOf(words, ignoreCase = true)
         if (at >= 0) h.copy(near = t.substring(maxOf(0, at - 40), minOf(t.length, at + 80))) else h.copy(near = "").takeIf { matchScore(d.name, words) + matchScore(d.about, words) > 0 }
     }
-    @Query("""SELECT d.conversationId AS chat, d.name AS name, SUBSTR(v.text, 1, 60000) AS text, d.updatedAt AS updatedAt, d.kind AS kind
+    @Query("""SELECT d.conversationId AS chat, d.name AS name, SUBSTR(v.text, 1, 60000) AS text, d.updatedAt AS updatedAt, d.kind AS kind, d.id AS id
         FROM documents d JOIN document_versions v ON v.documentId = d.id AND v.number = (SELECT MAX(number) FROM document_versions WHERE documentId = d.id)
         WHERE d.updatedAt >= :from AND d.updatedAt < :to ORDER BY d.id""")
     suspend fun past(from: Long, to: Long): List<DocPast>

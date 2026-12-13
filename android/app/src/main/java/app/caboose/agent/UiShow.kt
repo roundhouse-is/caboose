@@ -237,19 +237,28 @@ object UiShow {
     private fun typeOf(o: JsonObject): String = when {
         ChartData.kindOf(str(o["kind"], 16)) != null || ((o["x"] is JsonArray || o["labels"] is JsonArray) && listOf("y", "series", "values", "data", "datasets").any { it in o }) -> "chart"
         first(o, "cols", "columns", "headers") is JsonArray && first(o, "rows", "items", "data") is JsonArray -> "table"
+        str(o["kind"], 16)?.lowercase() in TYPES -> str(o["kind"], 16)!!.lowercase()
         else -> ""
     }
+
+    /** All that a row says, in the order it came, whatever its fields are called. */
+    private fun said(e: JsonElement): List<String> = when (e) {
+        is JsonObject -> e.values.flatMap(::said)
+        is JsonArray -> e.flatMap(::said)
+        is JsonPrimitive -> listOfNotNull(str(e, 60)?.takeIf { it.isNotBlank() })
+    }.distinct()
 
     private fun departures(o: JsonObject, title: String, alt: String): Checked {
         val raw = arr(first(o, "rows", "items", "options", "choices")) ?: return Checked.Invalid("rows", "need 2 or more", "")
         val kept = raw.take(12).mapNotNull { e ->
-            when (e) {
-                is JsonObject -> {
-                    val label = str(e["label"], 60)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    Pick(label, str(e["time"], 12).orEmpty(), str(first(e, "meta", "subtitle", "sub"), 60).orEmpty(), str(e["value"], 80)?.takeIf { it.isNotBlank() } ?: label)
+            val label = str((e as? JsonObject)?.get("label"), 60)?.takeIf { it.isNotBlank() }
+            when {
+                e is JsonObject && label != null -> {
+                    val meta = str(first(e, "meta", "subtitle", "sub"), 60) ?: cut(said(JsonObject(e - listOf("label", "time", "value"))).joinToString(", "), 60)
+                    Pick(label, str(e["time"], 12).orEmpty(), meta, str(e["value"], 80)?.takeIf { it.isNotBlank() } ?: label)
                 }
-                is JsonPrimitive -> str(e, 60)?.takeIf { it.isNotBlank() }?.let { Pick(it, "", "", it) }
-                else -> null
+                // Two rows may begin alike, so what is picked is all of it.
+                else -> said(e).takeIf { it.isNotEmpty() }?.let { Pick(it[0], "", cut(it.drop(1).joinToString(", "), 60), cut(it.joinToString(", "), 80)) }
             }
         }
         val more = (raw.size - 12).coerceAtLeast(0)
@@ -298,10 +307,13 @@ object UiShow {
 
     private fun card(o: JsonObject, title: String, alt: String): Checked {
         if (title.isBlank()) return Checked.Invalid("title", "required", "")
-        val text = str(first(o, "text", "body", "content", "message"), 600, true).orEmpty()
+        // A fact in one string has its name before the colon. One without is a line of the text.
+        val lines = arr(o["facts"])?.filter { it is JsonPrimitive && ": " !in it.content }.orEmpty().mapNotNull { str(it, 120) }
+        val text = cut((listOfNotNull(str(first(o, "text", "body", "content", "message"), 600, true)) + lines).filter { it.isNotBlank() }.joinToString("\n"), 600)
         val facts = arr(o["facts"])?.take(8)?.mapNotNull { f ->
             val k: String?; val v: String?
             if (f is JsonArray) { k = str(f.getOrNull(0), 24); v = str(f.getOrNull(1), 60) }
+            else if (f is JsonPrimitive) { k = cut(clean(f.content.substringBefore(": ", "")), 24); v = cut(clean(f.content.substringAfter(": ")), 60) }
             else { val fo = f as? JsonObject; k = str(fo?.let { first(it, "key", "label") }, 24); v = str(fo?.get("value"), 60) }
             if (k.isNullOrBlank() || v == null) null else k to v
         }.orEmpty()
@@ -321,7 +333,8 @@ object UiShow {
         val status = when (str(o["status"], 12)?.lowercase()) { "fail", "failed", "error" -> "fail"; "pending", "running" -> "pending"; else -> "ok" }
         val tool = str(o["tool"], 48).orEmpty()
         val (lk, issue) = link(o["link"])
-        return Checked.Valid(Receipt(title, alt, str(o["detail"], 120).orEmpty(), status, tool, lk, lamp("receipt", status, null, tool)), issue)
+        val detail = str(o["detail"], 120) ?: cut(arr(o["rows"]).orEmpty().joinToString(", ") { said(it).joinToString(" ") }, 120)
+        return Checked.Valid(Receipt(title, alt, detail, status, tool, lk, lamp("receipt", status, null, tool)), issue)
     }
 
     /** Runs the whole reader on arguments from the model. Lamps come from [trust], never from the model's words. */
@@ -484,7 +497,7 @@ object UiShow {
         private fun fail(path: String, reason: String, fallback: String): Out {
             failures++
             if (failures == 1 && failedChart) return Out("error: ${if (path.isBlank()) reason else "$path: $reason"}. Send ui_show again, like $EXAMPLE")
-            if (failures == 1) return Out("error: ${if (path.isBlank()) reason else "$path: $reason"}. Send ui.show again or answer in text.".take(160))
+            if (failures == 1) return Out("error: ${if (path.isBlank()) reason else "$path: $reason"}. Send ui_show again or answer in text.".take(160))
             return Out("error: not shown. Answer in text.", fallback = fallback.ifBlank { null })
         }
 

@@ -24,12 +24,12 @@ object IconMenu {
     /** [live] is whether the server can talk. */
     fun show(ctx: Context, live: Boolean) {
         val all: List<ShortcutInfoCompat> = listOfNotNull(
-            item(ctx, "menu-new", "New chat", Ic.Plus, WidgetSync.ASK),
-            item(ctx, "menu-temporary", "New temporary chat", Ic.ChatTemp, Links.of(Place.Temporary)),
-            if (live) item(ctx, TALK, "Talk to Caboose", Ic.Mic, WidgetSync.LIVE_LINK) else null,
-            item(ctx, "menu-search", "Search my chats", Ic.Search, Links.of(Place.Search))).mapIndexed { i, b -> b.setRank(i).build() }
+            item(ctx, "menu-new", "New chat", "New chat", Ic.Plus, WidgetSync.ASK),
+            item(ctx, "menu-temporary", "Temporary", "New temporary chat", Ic.ChatTemp, Links.of(Place.Temporary)),
+            if (live) item(ctx, TALK, "Talk", "Talk to Caboose", Ic.Mic, WidgetSync.LIVE_LINK) else null,
+            item(ctx, "menu-search", "Search", "Search my chats", Ic.Search, Links.of(Place.Search))).mapIndexed { i, b -> b.setRank(i).build() }
         runCatching {
-            // One that was dragged to the home screen goes grey and says why, as the tile does.
+            // One that was dragged to the home screen goes grey, as the tile does. Not every home screen shows the reason.
             if (live) ShortcutManagerCompat.enableShortcuts(ctx, all) else ShortcutManagerCompat.disableShortcuts(ctx, listOf(TALK), NO_TALK)
             ShortcutManagerCompat.setDynamicShortcuts(ctx, all)
         }
@@ -37,7 +37,8 @@ object IconMenu {
 
     fun hide(ctx: Context) { runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(ctx) } }
 
-    private fun item(ctx: Context, id: String, name: String, icon: ImageVector, uri: String) = ShortcutInfoCompat.Builder(ctx, id).setShortLabel(name).setLongLabel(name)
+    /** [short] is for a home screen that has no room for [name], and for the name under an icon that was dragged there. */
+    private fun item(ctx: Context, id: String, short: String, name: String, icon: ImageVector, uri: String) = ShortcutInfoCompat.Builder(ctx, id).setShortLabel(short).setLongLabel(name)
         .setIcon(IconCompat.createWithAdaptiveBitmap(arch(ctx) { c, p -> glyph(c, p, icon) })).setIntent(Links.open(ctx, uri))
 
     /** An icon of the app in the middle of the arch. */

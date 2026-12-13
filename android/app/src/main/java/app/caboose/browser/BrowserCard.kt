@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.caboose.ui.C
@@ -43,7 +42,7 @@ fun BrowserCard() {
             Text(ui.doing(), style = T.small, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             ButtonPair {
                 OutlineButton("Open") { Browser.show() }
-                PrimaryButton("Stop", Modifier.semantics { contentDescription = "Stop Caboose" }) { Browser.stop() }
+                PrimaryButton("Stop", spoken = "Stop Caboose") { Browser.stop() }
             }
         }
     }

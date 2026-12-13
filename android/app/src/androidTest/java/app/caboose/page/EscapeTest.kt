@@ -51,18 +51,26 @@ class EscapeTest {
         val done = CountDownLatch(1); var end: PageEnd? = null
         var w: WebView? = null
         inst.runOnMainSync { w = lockedWeb(inst.targetContext, PageSource(page("real", i), "Test"), PageLook.PAPER, onEnd = { end = it; done.countDown() }) { links += it }.also { it.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW; size(it) } }
-        done.await(15, TimeUnit.SECONDS); tap(w!!); Thread.sleep(SEE_MS)
+        done.await(15, TimeUnit.SECONDS); touch(w!!); Thread.sleep(SEE_MS)
         println("LOCK real end=$end links=$links")
         inst.runOnMainSync { w!!.destroy() }
     }
 
     private fun size(w: WebView) { w.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(1920, 1 shl 30)); w.layout(0, 0, 1080, 1920) }
 
-    /** On the link and on the button, as a person would. */
-    private fun tap(w: WebView) = listOf(100f, 500f).forEach { y ->
-        val t = android.os.SystemClock.uptimeMillis()
-        for ((a, at) in listOf(0 to t, 1 to t + 60)) inst.runOnMainSync { android.view.MotionEvent.obtain(t, at, a, 200f, y, 0).also(w::dispatchTouchEvent).recycle() }
-        Thread.sleep(500)
+    /** A finger that stays on one link, then a tap on the other and on the button. The hold comes first, since a tap can take the page away. */
+    private fun touch(w: WebView) {
+        // A person sees the page first.
+        Thread.sleep(2_000)
+        for ((y, ms) in listOf(950f to 1_200L, 100f to 60L, 500f to 60L)) {
+            val t = android.os.SystemClock.uptimeMillis()
+            fun finger(a: Int) = inst.runOnMainSync { android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, 200f, y, 0).also(w::dispatchTouchEvent).recycle() }
+            finger(android.view.MotionEvent.ACTION_DOWN); Thread.sleep(ms)
+            // Says that the finger was on the link, or a hold that lets nothing out proves nothing.
+            if (ms > 1_000) inst.runOnMainSync { println("LOCK held=${w.hitTestResult.extra}") }
+            finger(android.view.MotionEvent.ACTION_UP)
+            Thread.sleep(500)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -87,7 +95,7 @@ class EscapeTest {
                 size(this); loadUrl(PageSource.ORIGIN)
             }
         }
-        if (!r.script) { Thread.sleep(2_000); tap(w!!) }
+        if (!r.script) touch(w!!)
         Thread.sleep(SEE_MS)
         val got = CountDownLatch(1)
         inst.runOnMainSync { w!!.evaluateJavascript("JSON.stringify(window.R||null)") { println("LOCK ${r.name} inside=$it moved=$moved"); got.countDown() } }
@@ -109,7 +117,7 @@ class EscapeTest {
 <LINK
 rel=preconnect href="https://${name("upper")}"><meta http-equiv=x-dns-prefetch-control content=on>
 </head><body style="margin:0" background="$http/body"><a href="https://${name("tapped")}/" ping="$http/tapping" style="position:absolute;top:0;left:0;width:100%;height:100px">Link</a>
-<form method=post action="$http/tapform"><button style="position:absolute;top:140px;left:0;width:100%;height:150px">Send</button></form><div style="height:320px"></div>
+<form method=post action="$http/tapform"><button style="position:absolute;top:140px;left:0;width:100%;height:150px">Send</button></form><a href="https://${name("held")}/" ping="$http/holding" style="position:absolute;top:310px;left:0;width:100%;height:100px">Hold</a><div style="height:420px"></div>
 <a href="https://${name("anchor")}/">a</a><svg><link rel=preconnect href="https://${name("insvg")}"></link></svg><iframe srcdoc="&lt;link rel=preconnect href='https://${name("insrcdoc")}'&gt;"></iframe>
 <object type="text/html" data="data:text/html;base64,${inner("inobject")}"></object><embed type="text/html" src="data:text/html;base64,${inner("inembed")}"><object type="image/svg+xml" data="data:image/svg+xml;base64,$svg"></object><iframe src="data:text/html;base64,${inner("indata")}"></iframe>
 <img src="data:image/svg+xml;base64,$svg"><img src="content://media/external/images/media/1"><p class=x>Text <a id=link href="https://${name("link")}/" ping="$http/ping">link</a></p><ul class=x><li>x</ul>

@@ -13,14 +13,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -114,6 +117,9 @@ fun rememberWin(): Win {
     return remember(c.screenWidthDp, c.screenHeightDp, c.fontScale) { Win(c.screenWidthDp, c.screenHeightDp, c.fontScale) }
 }
 
+/** The screen is in a [Constrained] that cuts what is drawn past its edge. */
+internal val LocalCentred = staticCompositionLocalOf { false }
+
 /**
  * Centres a single-column screen in a readable width on large windows. Compact is untouched.
  * One call site for [content] at every size: saved state is keyed by position, so a branch here would lose it on rotation.
@@ -121,10 +127,13 @@ fun rememberWin(): Win {
 @Composable
 fun Constrained(win: Win, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val wide = win.size != SizeClass.Compact
-    Box(modifier.fillMaxSize().then(if (wide) Modifier.background(C.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = if (wide) Adaptive.CONTENT_MAX_DP.dp else Dp.Infinity).fillMaxSize()) { content() }
+    Box(modifier.fillMaxSize().then(if (wide) Modifier.background(C.bg).clipToBounds() else Modifier), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = if (wide) Adaptive.CONTENT_MAX_DP.dp else Dp.Infinity).fillMaxSize()) { CompositionLocalProvider(LocalCentred provides wide, content = content) }
     }
 }
+
+/** A part that stands beside another one. A screen reader says its name, and reads it to its end before it goes to the next, not line by line across both. */
+fun Modifier.pane(name: String): Modifier = semantics { paneTitle = name; isTraversalGroup = true }
 
 /**
  * A list, with its detail beside it when [split]. Both are named for screen readers. [list] has one call site, so its
@@ -133,10 +142,10 @@ fun Constrained(win: Win, modifier: Modifier = Modifier, content: @Composable ()
 @Composable
 fun ListDetail(win: Win, split: Boolean, listName: String, detailName: String, listDp: Int = win.listDp, detail: @Composable () -> Unit, list: @Composable () -> Unit) {
     Row(Modifier.fillMaxSize()) {
-        Box((if (split) Modifier.width(listDp.dp).semantics { paneTitle = listName } else Modifier.weight(1f)).fillMaxHeight()) { Constrained(win) { list() } }
+        Box((if (split) Modifier.width(listDp.dp).pane(listName) else Modifier.weight(1f)).fillMaxHeight()) { Constrained(win) { list() } }
         if (split) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-            Box(Modifier.weight(1f).fillMaxHeight().semantics { paneTitle = detailName }) { Constrained(win) { detail() } }
+            Box(Modifier.weight(1f).fillMaxHeight().pane(detailName)) { Constrained(win) { detail() } }
         }
     }
 }
@@ -167,7 +176,7 @@ internal fun CappedFont(content: @Composable () -> Unit) {
 @Composable
 fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
     CappedFont {
-        Row(Modifier.fillMaxHeight().background(C.bg).semantics { paneTitle = "Navigation" }) {
+        Row(Modifier.fillMaxHeight().background(C.bg).pane("Navigation")) {
             Column(Modifier.width(Adaptive.RAIL_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Dest.entries.filter { live || it != Dest.Live }.forEach { d ->

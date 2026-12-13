@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.agent.ToolLevels
@@ -49,7 +49,7 @@ fun ConnectionsSection(
     servers: List<McpServer>, statuses: Map<Long, ServerStatus>, model: ConnModel, mem: Settings,
     onAdd: () -> Unit, onOpen: (McpServer) -> Unit, onMem: () -> Unit,
 ) {
-    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Stencil("Services", modifier = Modifier.weight(1f)); if (servers.isNotEmpty()) TextAction("Add", onClick = onAdd) }
+    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Section("Services", modifier = Modifier.weight(1f)); if (servers.isNotEmpty()) TextAction("Add", onClick = onAdd) }
     if (servers.isEmpty()) {
         Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
         PrimaryButton("Add a service", Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = onAdd)
@@ -57,7 +57,7 @@ fun ConnectionsSection(
     servers.forEach { sv ->
         val v = ConnectionsLogic.rowView(statuses[sv.id] ?: ServerStatus(McpState.Added), model.tools[sv.id]?.size, model.busy[sv.id] == true)
         val desc = "${sv.name}, ${v.tag.lowercase()}" + (if (v.tag == "READY") ", ${v.line}" else "")
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpen(sv) }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = desc },
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpen(sv) }.padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = desc },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
             Column(Modifier.weight(1f)) {
@@ -140,7 +140,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
             when (val st = stage) {
                 AddStage.Form -> {
                     Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2)
-                    Stencil("Suggested")
+                    Section("Suggested")
                     ConnectionsLogic.catalogue.forEach { e ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { start(e.url, e.name, "") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
@@ -148,44 +148,44 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                         }
                         Rule()
                     }
-                    Stencil("Another one", modifier = Modifier.padding(top = 12.dp))
+                    Section("Another one", modifier = Modifier.padding(top = 12.dp))
                     Text("Its website shows the address. It is called MCP there.", style = T.small, color = C.text2)
                     Stencil("Address")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1f)) { Field(url, "https://host/mcp", mono = true) { url = it } }
+                        Box(Modifier.weight(1f)) { Field(url, "https://host/mcp", mono = true, label = "Address") { url = it } }
                         TextAction("Paste") { clip.getText()?.text?.trim()?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { url = it.trim() } }
                     }
                     Stencil("Name (optional)")
-                    Field(name, "Taken from the address") { name = it }
+                    Field(name, "Taken from the address", label = "Name, optional") { name = it }
                     TextAction(if (advanced) "It needs no key" else "It needs a key", C.text2) { advanced = !advanced }
                     if (advanced) {
                         Text("For a service that gave you a key, also called a token. It stays on this phone.", style = T.small, color = C.text3)
                         Field(token, "Key", secret = true, mono = true) { token = it }
                         Stencil("Header name (optional)")
-                        Field(header, "Authorization", mono = true) { header = it }
+                        Field(header, "Authorization", mono = true, label = "Header name, optional") { header = it }
                         Text("Leave it empty, unless the service names a header for the key.", style = T.small, color = C.text3)
                         ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
                     PrimaryButton("Add service", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
                     Text("Nowledge Mem and search services such as Kagi are set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
-                is AddStage.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text(st.line, style = T.body, color = C.text) }
+                is AddStage.Working -> TaskLine(st.line)
                 is AddStage.Confirm -> {
                     Display("Sign in to ${st.server.name}", 24)
-                    Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text)
+                    Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text, modifier = Told)
                     Text("Address: ${ConnectionsLogic.host(st.server.url)}. You sign in on its own page in your browser. Caboose never sees your password, and the sign-in stays on this phone.", style = T.small, color = C.text2)
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth()) { scope.launch { signIn(st.server) } }
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 }
                 is AddStage.NeedsClient -> {
-                    Text("${st.server.name} wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. ${st.reason}", style = T.small, color = C.text2)
+                    Text("${st.server.name} wants to know each app beforehand. Ask whoever runs it for a client id for Caboose. ${st.reason}", style = T.small, color = C.text2, modifier = Told)
                     Field(clientId, "Client id", mono = true) { clientId = it }
                     Field(clientSecret, "Client secret (if it has one)", secret = true, mono = true) { clientSecret = it }
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth(), enabled = clientId.isNotBlank()) { scope.launch { signIn(st.server, clientId, clientSecret) } }
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 }
                 is AddStage.Done -> {
-                    Text(st.line, style = T.body, color = C.text)
+                    Text(st.line, style = T.body, color = C.text, modifier = Told)
                     PrimaryButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
                 }
             }
@@ -221,7 +221,7 @@ fun ServerDetailScreen(
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${server.name}, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.clearAndSetSemantics { contentDescription = "${server.name}, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(tone(v.tone), 10.dp, pulse = v.pulse); Text(v.tag, style = T.label, color = C.text); Text(v.line, style = T.small, color = C.text2)
             }
             Text(ConnectionsLogic.host(server.url), style = T.mono, color = C.text3)
@@ -240,7 +240,7 @@ fun ServerDetailScreen(
             Rule()
             // Nothing to set until there are tools. A server that is off can still be turned back on here.
             if (names.isNotEmpty() || server.permission == "off") Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                Stencil("All tools")
+                Section("All tools")
                 LevelPicker(all, maxOf(names.size, 2)) { l ->
                     if (l == "off") onChange(server.copy(permission = "off")) else { if (server.permission == "off") onChange(server.copy(permission = "ask")); onSettings { ToolLevels.setAll(it, names, l) } }
                 }

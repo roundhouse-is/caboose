@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,9 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -122,14 +119,5 @@ fun QueuedRow(q: QueuedMessage, vm: ChatVm) {
             TextAction("Cancel", C.text2) { vm.cancelQueued(q) }
         }
     }
-    if (editing == q.id) EditQueued(Quote.split(typed).second, onSave = { vm.editQueued(q, it) }) { vm.editing.value = null }
-}
-
-@Composable
-private fun EditQueued(text: String, onSave: (String) -> Unit, onClose: () -> Unit) {
-    var t by remember { mutableStateOf(text) }
-    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Edit message", style = T.bold, color = C.text) },
-        text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = "Message" }) },
-        confirmButton = { TextAction("Save") { onSave(t) } },
-        dismissButton = { TextAction("Keep as it was", C.text2, onClose) })
+    if (editing == q.id) WriteDialog("Edit message", "Message", Quote.split(typed).second, no = "Keep as it was", onClose = { vm.editing.value = null }) { vm.editQueued(q, it) }
 }

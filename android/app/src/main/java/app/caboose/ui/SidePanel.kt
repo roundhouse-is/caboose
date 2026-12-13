@@ -79,7 +79,7 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
     val docked = page == null && PanelRules.shown(win, state.docked, messages.isNotEmpty())
     val toggle: (() -> Unit)? = if (win.size == SizeClass.Compact || page != null) null else ({ state.toggle(win, messages.isNotEmpty()) })
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxHeight().semantics { if (docked) paneTitle = "Thread" }) {
+        Box(Modifier.weight(1f).fillMaxHeight().then(if (docked || page != null) Modifier.pane("Thread") else Modifier)) {
             CompositionLocalProvider(LocalPanel provides PanelLink(docked || state.sheet, toggle) { state.pick(win, it) }) { Constrained(win) { thread() } }
         }
         if (page != null) {
@@ -88,7 +88,7 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
         }
         if (docked) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-            Column(Modifier.width(PanelRules.widthDp(win.size).dp).fillMaxHeight().background(C.bg).statusBarsPadding().semantics { paneTitle = "Details" }) {
+            Column(Modifier.width(PanelRules.widthDp(win.size).dp).fillMaxHeight().background(C.bg).statusBarsPadding().pane("Details")) {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Display("Details", 24, modifier = Modifier.weight(1f), maxLines = 1)
                     IconBtn(Ic.Close, "Close details") { state.docked = false }

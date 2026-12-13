@@ -78,7 +78,7 @@ object Wishes {
         "\\b(procura|procure|pesquisa|pesquise|busque|veja)\\b.{0,60}\\b(na (internet|web|net)|online)\\b", "\\b(cerca|cercami|guarda|controlla)\\b.{0,60}\\b(su internet|sul web|in rete|online)\\b",
         "\\b(zoek|kijk)\\b.{0,60}\\b(op (internet|het web)|online)\\b", "\\b(sök|søk|søg|leta|etsi|hae)(?!\\p{L}).{0,60}(nätet|nettet|internet|netistä|verkosta|online)",
         "(poszukaj|wyszukaj|sprawdź|znajdź).{0,60}(w internecie|w sieci|online)", "(vyhledej|najdi|podívej se).{0,60}(na internetu|na webu|online)",
-        "(найди|поищи|посмотри|загугли|знайди|пошукай).{0,60}(в интернете|в сети|онлайн|в інтернеті)", "(internette|web'?de|online).{0,60}(ara|bak|araştır)",
+        "(найди|поищи|посмотри|загугли|знайди|пошукай).{0,60}(в интернете|в сети|онлайн|в інтернеті)", "([iİ]nternette|web'?de|online).{0,60}(ara|bak|araştır)",
         "(ネット|ウェブ|web|インターネット|オンライン)で.{0,30}(検索|調べ|探)", "(上网|在网上|网上|上網|網上).{0,30}(搜|查|找)", "(인터넷|웹|온라인)(에서|으로)?.{0,30}(검색|찾아|알아)",
         "(ابحث|بحث|دور).{0,60}(الإنترنت|الانترنت|الويب|النت)", "(इंटरनेट|वेब|ऑनलाइन) (पर|में).{0,60}(खोज|ढूंढ|ढूँढ|देख|सर्च)",
     )

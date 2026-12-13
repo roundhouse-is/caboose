@@ -102,6 +102,11 @@ class PlanTest {
         assertTrue(t.contains("likes porridge milk") && t.contains("porridge bran daily") && t.contains("porridge cakes on friday"))
         assertFalse(t.contains("allergy")); assertFalse(t.contains("unrelated"))
     }
+    @Test fun theLanguageStandsLastRightBehindTheMessage() {
+        val t = buildTail("Plot my weight Jan 82.4", "sys", listOf("Möchte 78 kg weight."), at)
+        assertTrue(t, t.contains("Also known: Möchte 78 kg weight. Write the reply, cards and documents in the language of the user's words above") && t.endsWith("unless they ask for another.]"))
+        for (none in listOf("", "82.4?")) assertFalse("a photo or a number has no language", "language" in buildTail(none, "sys", emptyList(), at))
+    }
     @Test fun tailIsDeterministic() = assertEquals(buildTail("remind me today", "s", listOf("x today"), at), buildTail("remind me today", "s", listOf("x today"), at))
     @Test fun withTailAppendsToPlainAndFirstTextPartOnly() {
         val plain = kotlinx.serialization.json.buildJsonObject { put("role", kotlinx.serialization.json.JsonPrimitive("user")); put("content", kotlinx.serialization.json.JsonPrimitive("hi")) }

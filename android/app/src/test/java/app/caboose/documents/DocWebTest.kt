@@ -34,6 +34,9 @@ class DocWebTest {
         val r = turn.handle(0, call("<p onclick='a()'>Fern</p><img src='https://example.org/a.png'>")).result
         assertTrue(r, "Script does not run" in r && "1 thing from the web" in r)
         assertFalse("Script" in turn.handle(1, call("<p>Fern</p>")).result)
+        for (t in listOf("<form action='https://example.org/'><input name='a'></form>", "<button>Send</button>", "<input type='submit'>", "<INPUT name=a TYPE=button>"))
+            assertTrue(t, "forms and buttons do nothing" in DocWeb.missing(t, 0))
+        assertEquals("", DocWeb.missing("<p class='button'>Form</p><input type='checkbox'><a href='mailto:a@example.org'>Write</a>", 0))
     }
 
     @Test fun aSearchFindsWordsAndNotTags() = runBlocking {

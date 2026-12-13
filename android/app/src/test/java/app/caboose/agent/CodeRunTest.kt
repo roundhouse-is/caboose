@@ -76,4 +76,8 @@ class CodeRunTest {
         assertTrue(r, r.startsWith("Error: the code stopped before its end. Only the standard library is here.")); assertTrue(r, "matplotlib" in r); assertTrue(r, "3" in r)
         assertFalse(CodeRun.failed("", "", "ZeroDivisionError: division by zero").contains("standard library"))
     }
+    @Test fun aScriptPrintsInAnyOfTheUsualWays() {
+        assertEquals("1 2 3 4\n5\n6 x\n7", Builtins.runJs("console.log(1, 2, 3, 4); print(5); print(6, 'x'); console.log.apply(console, [7])"))
+        assertEquals("=> 8", Builtins.runJs("4 + 4"))
+    }
 }

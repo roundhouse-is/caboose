@@ -7,9 +7,12 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +56,7 @@ import app.caboose.surfaces.RunTools
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.time.*
@@ -127,7 +132,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
             if (list.isEmpty()) {
                 Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.")
             } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // A row below says these three by itself.
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!over) Text("TIME", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(timeW))
                     Text("RUN", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.weight(1f))
                     if (!stacked) Text("STATUS", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(80.dp))
@@ -154,8 +160,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                     if (status == "FAILED") {
                         if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
                         Row(Modifier.padding(start = timeW + 14.dp, bottom = 6.dp)) {
-                            TextAction("Retry", DarkC.amber) { Scheduler.runNow(ctx, a) }
-                            TextAction("Edit", DarkC.text) { editingId = a.id }
+                            TextAction("Retry", DarkC.amber, "Retry ${a.name}") { Scheduler.runNow(ctx, a) }
+                            TextAction("Edit", DarkC.text, "Edit ${a.name}") { editingId = a.id }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(BoardLine))
@@ -271,7 +277,8 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         }
     }
 
-    LaunchedEffect(dry) { if (dry.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
+    val view = LocalView.current
+    LaunchedEffect(dry) { if (dry.isNotEmpty()) { scroll.animateScrollTo(scroll.maxValue); delay(SETTLED_MS); view.announceForAccessibility(dry) } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(focus) { leaveField = { focus.clearFocus() } }
@@ -284,7 +291,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                 if (!drafted) PrimaryButton(if (drafting) "Drafting" else "Draft it", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && !drafting) { draft() }
             }
             if (drafted) {
-                if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
+                if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 Panel(border = C.amber) {
                     Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Stencil(if (initial == null) "Draft · nothing runs until you add it" else "Editing · saved when you press Save", C.text) }
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -294,8 +301,8 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                         Stencil("Repeats"); Segmented(Repeats, repeat) { repeat = it }
                         if (repeat == "Weekly") Segmented(Days.map { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) }, day.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)) { s -> day = Days.first { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) == s } }
                         ButtonPair {
-                            OutlineButton("%02d:%02d".format(hour, minute)) { TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() }
-                            if (repeat == "Once") OutlineButton(android.text.format.DateFormat.getMediumDateFormat(ctx).format(java.util.Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))) { DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show() }
+                            "%02d:%02d".format(hour, minute).let { OutlineButton(it, spoken = "Time, $it") { TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() } }
+                            if (repeat == "Once") android.text.format.DateFormat.getMediumDateFormat(ctx).format(java.util.Date(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())).let { OutlineButton(it, spoken = "Date, $it") { DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show() } }
                         }
                         Rule()
                         HeadedRow("When", trigger)
@@ -339,7 +346,8 @@ private fun exactKeys(hint: String, secret: Boolean) = androidx.compose.foundati
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine: Boolean = true, secret: Boolean = false, mono: Boolean = false, label: String = hint, onChange: (String) -> Unit) {
     Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
-        if (value.isEmpty()) Text(hint, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3, maxLines = if (singleLine) upTo(1) else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        // A hint of several lines is higher than the empty field, and would be a stop that says the name of the field again.
+        if (value.isEmpty()) Text(hint, modifier = if (label == hint) Modifier.clearAndSetSemantics {} else Modifier, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3, maxLines = if (singleLine) upTo(1) else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         BasicTextField(value, onChange, singleLine = singleLine, textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = if (secret || mono && singleLine) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,

@@ -30,6 +30,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
@@ -183,7 +185,9 @@ class MainActivity : ComponentActivity() {
                     val beside = page != null && route == "chat" && DocRules.beside(win)
                     // Over the chat it belongs to that place. Going elsewhere with the keyboard or a notification closes it.
                     var place by remember { mutableStateOf(route) }
-                    LaunchedEffect(route) { if (place != route && !DocRules.beside(win)) chat.papers.close(); place = route }
+                    LaunchedEffect(route) { if (place != route && (route == "library" || !DocRules.beside(win))) chat.papers.close(); place = route }
+                    // Where a document has room beside the chat, opening one leads there from Library too.
+                    LaunchedEffect(page != null, DocRules.beside(win)) { if (page != null && route == "library" && DocRules.beside(win)) goChat() }
                     val canAsk = caps.tools && settings.toolOn[DocWrite.NAME] != false && settings.toolPerm[DocWrite.NAME] != "off"
                     val sidebar = win.nav == NavKind.Sidebar
                     val chrome = route != "live" && ((route != "settings" && route != SERVER_ROUTE) || sidebar)
@@ -204,14 +208,14 @@ class MainActivity : ComponentActivity() {
                     val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
                     val convId by chat.convId.collectAsStateWithLifecycle()
                     // Over the chat where there is no room beside it. What is under it is not read out.
-                    val over = page?.takeIf { !beside && (route == "chat" || route == "library") }
+                    val over = page?.takeIf { !DocRules.beside(win) && (route == "chat" || route == "library") }
                     Row(Modifier.fillMaxSize().then(if (over != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                     KeyHost(win, route, caps, chat, live, panel, palette, nav, newChat, goChat, goDest) { shortcuts = it }
                     if (chrome && (win.nav == NavKind.Rail || sidebar && beside)) NavRail(route, caps.live, goDest)
                     if (chrome && sidebar && !beside) NavSidebar(route, caps.live, convId, goDest,
                         onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onDelete = { chat.deleteChat(it) })
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
-                    Column(Modifier.weight(1f).fillMaxHeight().then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }.then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
                         composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) })) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
@@ -222,12 +226,12 @@ class MainActivity : ComponentActivity() {
                                 image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null)
                             }) {
                                 LibraryScreen(chat, history = !sidebar, beside = shown.takeIf { win.split },
-                                    onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); if (DocRules.beside(win)) goChat() },
+                                    onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id) },
                                     onOpenChat = { if (win.split) shown.value = null else goChat() }, onSettings = goSettings)
                             }
                             image?.let { if (full) LibraryViewer(it.entry, it.act) { full = false } }
                         }
-                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onEnd = leaveLive) }
+                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
                         composable("tools") { ToolsScreen(app, win, goSettings, { nav.navigate("skills") }) }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
@@ -246,7 +250,7 @@ class MainActivity : ComponentActivity() {
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }
                     }
                     }
-                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { DocumentReader(chat, p, beside = false, canAsk) { if (route != "chat") goChat() } } }
+                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk) { if (route != "chat") goChat() } } } }
                 }
             }
         }

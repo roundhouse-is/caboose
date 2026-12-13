@@ -205,10 +205,10 @@ interface ChatDao {
 internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, TalkMeaning::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, MeaningRow::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 11, exportSchema = false,
+    version = 12, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -250,6 +250,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_9_10.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(10, 11) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_10_11.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(11, 12) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_11_12.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

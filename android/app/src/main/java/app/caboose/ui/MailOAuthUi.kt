@@ -56,12 +56,12 @@ fun MailOAuthStep(p: OAuthProvider, address: String, core: MailCore?, onBack: ()
     else { val c by accounts.clients.collectAsStateWithLifecycle(); OAuthClientFields(p, c, needed = p == OAuthProvider.Google) { accounts.setClients(it) } }
     if (p == OAuthProvider.Microsoft) SwitchRow("Allow sending", send, strong = true) { send = it }
     when (val st = status) {
-        MailSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2)
-        MailSignIn.Status.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Checking the account", style = T.body, color = C.text) }
-        is MailSignIn.Status.Failed -> Text(st.line, style = T.small, color = C.accentText)
+        MailSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2, modifier = Told)
+        MailSignIn.Status.Working -> TaskLine("Checking the account")
+        is MailSignIn.Status.Failed -> Text(st.line, style = T.small, color = C.accentText, modifier = Told)
         else -> {}
     }
-    if (note.isNotBlank()) Text(note, style = T.small, color = C.accentText)
+    if (note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Told)
     if (p == OAuthProvider.Microsoft && (admin || status == MailSignIn.Status.NeedsAdmin)) AdminCard(MailSignIn.client(ctx, p, core?.id.orEmpty()), address, send)
     // Microsoft may stop at its own page and send nothing back, so the person can say so.
     else if (p == OAuthProvider.Microsoft && AdminApproval.possible(address) && (status == MailSignIn.Status.Waiting || status is MailSignIn.Status.Failed)) TextAction("Microsoft asks for an administrator") { admin = true }

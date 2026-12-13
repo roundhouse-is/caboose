@@ -64,24 +64,30 @@ fun ImageCount(n: Int, onPick: (Int) -> Unit) = Stepper("Images", n, 1..Tiles.MA
 
 /**
  * The switches of the **+** menu that are on, as small buttons above the text box. One tap turns them off. With none on there is no row,
- * so the answer has the room.
+ * so the answer has the room. [onRetry] is set while the keyboard and large text leave one row in all: then "Offline" stands here too, and a
+ * tap on it tries again.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LitSwitches(auto: Boolean, onAutoOff: () -> Unit, aloud: Boolean, onAloudOff: () -> Unit) {
-    if (!auto && !aloud) return
+fun LitSwitches(auto: Boolean, onAutoOff: () -> Unit, aloud: Boolean, onAloudOff: () -> Unit, onRetry: (() -> Unit)? = null) {
+    if (!auto && !aloud && onRetry == null) return
     FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (auto) LitSwitch("Auto on", C.amberBg, C.amber, "Auto mode", "On. Nothing asks first", onAutoOff)
         if (aloud) LitSwitch("Aloud on", C.greenBg, C.green, "Read answers aloud", "On", onAloudOff)
+        onRetry?.let { LitPill("Offline", C.amberBg, C.amber, Modifier.clickable(onClickLabel = "Retry now", role = Role.Button, onClick = it).semantics { liveRegion = LiveRegionMode.Polite }) }
     }
 }
 
-/** 36 dp to look at, 48 dp to touch. */
 @Composable
 private fun LitSwitch(text: String, ground: Color, lamp: Color, label: String, state: String, onOff: () -> Unit) =
-    Box(Modifier.heightIn(min = 48.dp).clip(PillShape).focusRing(PillShape).toggleable(true, role = Role.Switch) { onOff() }.clearAndSetSemantics {
+    LitPill(text, ground, lamp, Modifier.toggleable(true, role = Role.Switch) { onOff() }.clearAndSetSemantics {
         contentDescription = label; stateDescription = state; role = Role.Switch; toggleableState = ToggleableState.On; onClick { onOff(); true }
-    }, contentAlignment = Alignment.Center) {
+    })
+
+/** 36 dp to look at, 48 dp to touch. */
+@Composable
+private fun LitPill(text: String, ground: Color, lamp: Color, touch: Modifier) =
+    Box(Modifier.heightIn(min = 48.dp).clip(PillShape).focusRing(PillShape).then(touch), contentAlignment = Alignment.Center) {
         Row(Modifier.heightIn(min = 36.dp).clip(PillShape).background(ground).border(2.dp, lamp, PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(lamp, size = iconSize(9))

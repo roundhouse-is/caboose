@@ -12,8 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,10 +44,11 @@ fun MailCodeCard() {
     }
     DisposableEffect(c.ref) { onDispose { cards.clear(c.ref) } }
 
-    Column(Modifier.fillMaxWidth().background(C.surface).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { contentDescription = "Code from ${c.fromDomain}, ${CodeCardLife.ageText(CodeCardLife.ageS(c, now))}" },
+    Column(Modifier.fillMaxWidth().background(C.surface).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
+            // Digit by digit, as it is typed.
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Code from ${c.fromDomain.ifBlank { "your mail" }}: ${c.code.toList().joinToString(" ")}. ${CodeCardLife.ageText(CodeCardLife.ageS(c, now))}" + box?.let { ", in $it" }.orEmpty() }) {
                 Text("CODE FROM ${c.fromDomain.ifBlank { "your mail" }}", style = T.label, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.code, style = T.monoB.copy(fontSize = 24.sp, letterSpacing = 3.sp), color = C.text)
                 Text(CodeCardLife.ageText(CodeCardLife.ageS(c, now)) + box?.let { ", in $it" }.orEmpty(), style = T.small, color = C.text3)

@@ -14,8 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolStep
 import app.caboose.browser.QuietRead
@@ -36,7 +34,7 @@ internal fun PageButtons(steps: List<ToolStep>, answer: String, modifier: Modifi
             val host = shownUrl(url).substringBefore('/')
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 // Two pages of one site have the same word on the button, so a screen reader says the address under it too.
-                OutlineButton("Open $host", Modifier.semantics { contentDescription = "Open ${shownUrl(url)}" }) {
+                OutlineButton("Open $host", spoken = "Open ${shownUrl(url)}") {
                     if (!plainAddress(url) || runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) ask = url
                 }
                 if (shownUrl(url) != host) Text(shownUrl(url), Modifier.clearAndSetSemantics {}, style = T.small, color = C.text3)

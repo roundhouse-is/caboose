@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolNames
@@ -41,12 +40,12 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
             if (autoMode) Panel(border = C.amber) { Text("Auto mode is on. Everything under Asks first runs without asking.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
             listOf("auto" to "Runs by itself", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
                 val names = audit[lv].orEmpty()
-                Stencil("$title · ${names.size}", modifier = Modifier.padding(top = 10.dp))
+                Section("$title · ${names.size}", modifier = Modifier.padding(top = 10.dp))
                 if (names.isEmpty()) Text("None", style = T.small, color = C.text3)
                 names.forEach { Text(ToolNames.full(it), style = T.small, color = if (lv == "off") C.text3 else C.text) }
             }
             if (unknown.isNotEmpty()) {
-                Stencil("Not known yet", modifier = Modifier.padding(top = 10.dp))
+                Section("Not known yet", modifier = Modifier.padding(top = 10.dp))
                 Text("${unknown.joinToString()}: the tools show once the service has answered.", style = T.small, color = C.text2)
             }
         }
@@ -72,17 +71,24 @@ fun EachTool(state: MutableState<Boolean> = rememberSaveable { mutableStateOf(fa
     if (open) Column(content = content)
 }
 
+private val LEVEL_BESIDE = 270.dp
+
 /** A line for one tool or one group: what it is set to, and the way to its page. */
 @Composable
 fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (picked) C.surface2 else C.bg).focusRing(CardShape).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(when (level) { "auto" -> C.green; "off" -> C.text3; else -> C.amber }, 10.dp)
-        val large = LocalDensity.current.fontScale > 1.3f
-        Column(Modifier.weight(1f)) {
-            Text(name, style = T.body, color = if (level != "off") C.text else C.text3)
-            if (large) Text(levelWord(level), style = T.small, color = C.text2)
+        // Under the name where the row is narrow for both.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val under = bigText() || maxWidth < LEVEL_BESIDE
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = T.body, color = if (level != "off") C.text else C.text3)
+                    if (under) Text(levelWord(level), style = T.small, color = C.text2)
+                }
+                if (!under) Text(levelWord(level), style = T.small, color = C.text2)
+            }
         }
-        if (!large) Text(levelWord(level), style = T.small, color = C.text2)
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
     }
     Rule()
@@ -111,7 +117,7 @@ fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) ->
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LevelPicker(level, 1, onLevel)
             Text(when (t.risk) { "read" -> "It only reads."; "local" -> "It saves to this phone."; "phone" -> "It opens something on this phone."; else -> "It talks to another service." }, style = T.small, color = C.text2)
-            Stencil("What the model is told about it", modifier = Modifier.padding(top = 14.dp))
+            Section("What the model is told about it", modifier = Modifier.padding(top = 14.dp))
             Text(t.label, style = T.mono, color = C.text3)
             Text(t.description, style = T.small, color = C.text2)
         }

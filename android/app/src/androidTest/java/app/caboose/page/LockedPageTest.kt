@@ -3,7 +3,9 @@ package app.caboose.page
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.print.PrintAttributes
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +44,22 @@ class LockedPageTest {
             val s = android.graphics.Bitmap.createBitmap(p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888); p.render(s, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
             assertEquals(0xFF00AA00.toInt(), s.getPixel(300, 200))
         } }
+    }
+
+    /** The engine does not ask the app before it goes where a form is posted. */
+    @Test fun aFormThatIsPostedLeavesThePageInPlace() {
+        val shown = CountDownLatch(1); var w: WebView? = null; var at: String? = null
+        val page = "<form method=post action='https://example.org/'><button style='position:fixed;inset:0;width:100%;height:100%'>Send</button></form>"
+        inst.runOnMainSync {
+            w = lockedWeb(inst.targetContext, PageSource(page, "Test"), PageLook.PAPER, onEnd = { shown.countDown() }) {}
+            w!!.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY)); w!!.layout(0, 0, 500, 500)
+        }
+        assertTrue(shown.await(15, TimeUnit.SECONDS)); Thread.sleep(500)
+        val t = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 60).forEach { (a, then) -> inst.runOnMainSync { MotionEvent.obtain(t, then, a, 200f, 200f, 0).also(w!!::dispatchTouchEvent).recycle() } }
+        Thread.sleep(2_000)
+        inst.runOnMainSync { at = w!!.url; w!!.destroy() }
+        assertEquals(PageSource.ORIGIN, at)
     }
 
     /** The process that draws can die, by memory for one. The page says so and the app goes on. */

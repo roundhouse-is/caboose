@@ -338,7 +338,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (import) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tag("NOT REVIEWED", C.amberText) }; Text("Imported. Read it before it can run.", style = T.small, color = C.text2) }
         Stencil("Name")
-        if (form.mode == "EDIT" || import && form.id != null) Text(name, style = T.monoB, color = C.text) else { Field(name, "weekly-report", mono = true) { name = it }; Text("Lowercase letters, digits and hyphens. 64 at most.", style = T.small, color = C.text3) }
+        if (form.mode == "EDIT" || import && form.id != null) Text(name, style = T.monoB, color = C.text) else { Field(name, "weekly-report", mono = true, label = "Name") { name = it }; Text("Lowercase letters, digits and hyphens. 64 at most.", style = T.small, color = C.text3) }
         Row(verticalAlignment = Alignment.CenterVertically) { Stencil("When to use", modifier = Modifier.weight(1f)); Text("${desc.length} / 100", style = T.mono, color = if (desc.length > 100) C.amberText else C.text3) }
         Field(desc, "Build the weekly status report. Use when asked for a weekly update.", singleLine = false, label = "When to use") { desc = it }
         Text("Caboose reads only this to decide. Say what it does, then \"Use when\" and what you would ask.", style = T.small, color = C.text3)

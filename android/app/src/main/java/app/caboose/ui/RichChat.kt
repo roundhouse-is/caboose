@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -118,7 +119,7 @@ private fun DeparturesView(c: UiShow.Departures, picked: List<Int>?, enabled: Bo
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .focusRing(CardShape)
                 .clickable(enabled = enabled && !locked, role = Role.Button) { if (c.multi) marks = if (i in marks) marks - i else marks + i else onPick(listOf(i)) }
-                .semantics(mergeDescendants = true) { contentDescription = say; if (chosen) stateDescription = "Picked" else if (on) stateDescription = "Selected" }
+                .clearAndSetSemantics { contentDescription = say; if (chosen) stateDescription = "Picked" else if (on) stateDescription = "Selected" }
                 .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val over = bigText()
                 if (r.time.isNotBlank() && !over) Text(r.time, style = T.monoB, color = if (locked && !chosen) C.text3 else C.amberText, modifier = Modifier.widthIn(min = 48.dp))

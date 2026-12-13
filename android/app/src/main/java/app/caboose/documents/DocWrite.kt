@@ -42,7 +42,7 @@ object DocWrite {
         put("properties", buildJsonObject {
             put("name", prop("Title, in the language of the user. The name of an existing document changes that one"))
             put("about", prop("One line on what it holds"))
-            put("kind", buildJsonObject { put("type", "string"); put("description", "markdown if left out. text is for code. html is a page with a look of its own, such as an invitation: style inside, any width, no script, nothing from the web. Colours of the app: var(--bg), var(--surface), var(--text), var(--accent)"); put("enum", JsonArray(listOf(DocKind.MARKDOWN, DocKind.CSV, DocKind.TEXT, DocKind.WEB).map(::JsonPrimitive))) })
+            put("kind", buildJsonObject { put("type", "string"); put("description", "markdown if left out. text is for code. html is a page with a look of its own, such as an invitation: style inside, any width, no script, no form or button, nothing from the web. Colours of the app: var(--bg), var(--surface), var(--text), var(--accent)"); put("enum", JsonArray(listOf(DocKind.MARKDOWN, DocKind.CSV, DocKind.TEXT, DocKind.WEB).map(::JsonPrimitive))) })
             put("text", prop("The whole text. Leave out to change a part. Items to tick: - [ ] item. A chart: a code block named chart with {\"kind\":\"bar\",\"x\":[names],\"series\":[{\"name\":\"\",\"y\":[numbers]}]}"))
             put("change", buildJsonObject {
                 put("type", "array")

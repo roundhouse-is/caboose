@@ -2,10 +2,13 @@ package app.caboose.ui
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
 import app.caboose.documents.DocCharts
@@ -25,6 +28,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,6 +60,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 
@@ -83,9 +90,23 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     onFocusChanged { focused = it.isFocused }.then(if (focused) Modifier.border(3.dp, C.amber, shape) else Modifier)
 }
 
+/** For a question that stops the work: it takes the focus of the keyboard. A screen reader keeps its place and hears it, as the card says itself. */
+fun Modifier.asksNow(): Modifier = composed {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    focusRequester(focus).focusRing(CardShape).focusTarget()
+}
+
 @Composable fun Lamp(color: Color, size: Dp = 9.dp, pulse: Boolean = false) {
     Box(Modifier.size(size).then(dot(color, pulse)))
 }
+
+/** A screen reader says these words when they come or change, wherever it stands. */
+internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+
+/** What is being done right now. [told] is false for a number that counts up. */
+@Composable fun TaskLine(text: String, told: Boolean = true) =
+    Row(Modifier.semantics(mergeDescendants = true) { if (told) liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text(text, style = T.body, color = C.text) }
 
 /** The light comes and goes in the drawing alone. A layer that fades tells a screen reader of a change with every frame, and it says the card around it without end. */
 @Composable private fun dot(color: Color, pulse: Boolean): Modifier {
@@ -107,6 +128,12 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 @Composable fun Rule(thick: Boolean = false, color: Color = if (thick) C.text else C.line) =
     Box(Modifier.fillMaxWidth().height(if (thick) 2.dp else 1.dp).background(color))
 
+/** The line under the bar of a screen. In a centred screen it runs on over the free room at the sides, up to the edge where [Constrained] cuts it. */
+@Composable fun BarLine() {
+    val ink = C.text; val past = if (LocalCentred.current) 4 else 0
+    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind { drawRect(ink, Offset(-past * size.width, 0f), Size((2 * past + 1) * size.width, size.height)) })
+}
+
 @Composable fun Arch(modifier: Modifier = Modifier, color: Color = C.accent, content: @Composable BoxScope.() -> Unit = {}) =
     Box(modifier.clip(ArchShape).background(color), contentAlignment = Alignment.BottomCenter, content = content)
 
@@ -119,17 +146,20 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
     }
 }
 
-@Composable fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+/** On the words themselves. On the button around them it would be spoken beside them. */
+private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text) this else semantics { contentDescription = spoken }
+
+@Composable fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 52.dp).clip(PillShape).background(if (enabled) C.accentFill else C.surface2)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center)
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }
 
-@Composable fun OutlineButton(text: String, modifier: Modifier = Modifier, color: Color = C.text, enabled: Boolean = true, onClick: () -> Unit) {
+@Composable fun OutlineButton(text: String, modifier: Modifier = Modifier, color: Color = C.text, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, if (enabled) color else C.edge, PillShape)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3, textAlign = TextAlign.Center)
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }
 
@@ -158,9 +188,12 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
         if (always != null) TextAction(always, C.text, onClick = onAlways)
     }
 
-@Composable fun TextAction(text: String, color: Color = C.accentText, onClick: () -> Unit) =
+@Composable fun TextAction(text: String, color: Color = C.accentText, onClick: () -> Unit) = TextAction(text, color, text, onClick)
+
+/** [spoken] is for a word that is enough only where the things around it are seen, as on the buttons. */
+@Composable fun TextAction(text: String, color: Color, spoken: String, onClick: () -> Unit) =
     Box(Modifier.heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp), color = color)
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp), color = color, modifier = Modifier.heardAs(text, spoken))
     }
 
 /**
@@ -244,7 +277,7 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
             }
             actions()
         }
-        Rule(thick = true)
+        BarLine()
     }
 }
 
@@ -331,7 +364,7 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
     @Composable fun line(t: String) = remember(t, link, own) { inline(t, link, own?.start) { if (own != null && it.startsWith(own.start)) own.open(it) else opening = it } }
     opening?.let { OpenLink(it) { opening = null } }
     // Words with a link in them are no stop of their own for a screen reader, which then leaves them out where they stand.
-    val stop = Modifier.semantics(mergeDescendants = true) {}
+    @Composable fun stop(t: String) = Modifier.semantics(mergeDescendants = true) {}.askable(plain(t))
     var box = page?.firstBox ?: 0
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (page == null) 8.dp else 0.dp)) {
         blocks.forEachIndexed { i, b ->
@@ -339,24 +372,24 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
             if (page != null && i > 0 && !(b.box && blocks[i - 1].box)) Spacer(Modifier.height(10.dp))
             when (b) {
                 is Block.Code -> remember(b, page != null) { if (page != null) DocCharts.of(b.lang, b.text) else null }?.let { c -> androidx.compose.foundation.text.selection.DisableSelection { ChartView(c, LocalChartFiles.current ?: { null }) } } ?: Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.surface2).horizontalScroll(rememberScrollState()).padding(12.dp)) {
-                    Text(b.text, style = T.mono.copy(fontSize = 12.5.sp), color = C.text)
+                    Text(b.text, style = T.mono.copy(fontSize = 12.5.sp), color = C.text, modifier = Modifier.askable(b.text))
                 }
-                is Block.Heading -> if (page != null) Text(line(b.text), style = T.bold.copy(fontSize = when (b.level) { 1 -> 24.sp; 2 -> 20.sp; else -> 17.sp }, lineHeight = when (b.level) { 1 -> 29.sp; 2 -> 25.sp; else -> 23.sp }), color = color, modifier = Modifier.padding(top = if (b.level < 3) 10.dp else 4.dp).semantics(mergeDescendants = true) { heading() })
-                    else Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color, modifier = Modifier.semantics(mergeDescendants = true) { heading() })
-                is Block.Bullet -> if (b.ticked != null) { val n = box++; CheckItem(b, line(b.text), color, page?.onTick?.let { f -> { f(n) } }) } else Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
+                is Block.Heading -> if (page != null) Text(line(b.text), style = T.bold.copy(fontSize = when (b.level) { 1 -> 24.sp; 2 -> 20.sp; else -> 17.sp }, lineHeight = when (b.level) { 1 -> 29.sp; 2 -> 25.sp; else -> 23.sp }), color = color, modifier = Modifier.padding(top = if (b.level < 3) 10.dp else 4.dp).then(stop(b.text)).semantics { heading() })
+                    else Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color, modifier = Modifier.then(stop(b.text)).semantics { heading() })
+                is Block.Bullet -> if (b.ticked != null) { val n = box++; CheckItem(b, line(b.text), color, page?.onTick?.let { f -> { f(n) } }) } else Row(Modifier.padding(start = (b.depth * 18).dp).then(stop(b.text))) {
                     // The mark is put back by what copies a selection, see AnswerParts.kt.
                     androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = (22 * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)) }
                     Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {
                     val bar = C.line
-                    Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop))
+                    Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
                 }
                 is Block.Table -> TableBlock(b) { line(it) }
-                is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop)
-                is Block.Picture -> if (page != null) page.picture(b) else Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop)
+                is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
+                is Block.Picture -> if (page != null) page.picture(b) else Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt))
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
-                is Block.Para -> Text(line(b.text), style = T.body, color = color, modifier = stop)
+                is Block.Para -> Text(line(b.text), style = T.body, color = color, modifier = stop(b.text))
             }
         }
     }
@@ -366,7 +399,7 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
 @Composable private fun CheckItem(b: Block.Bullet, text: AnnotatedString, color: Color, onTick: (() -> Unit)?) {
     val on = b.ticked == true
     val tick = if (onTick == null) Modifier else Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTick() }
-    Row(Modifier.fillMaxWidth().padding(start = (b.depth * 18).dp).then(tick).semantics(mergeDescendants = true) { if (onTick == null) stateDescription = if (on) "Ticked" else "Not ticked" }, verticalAlignment = if (onTick == null) Alignment.Top else Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = (b.depth * 18).dp).then(tick).semantics(mergeDescendants = true) { if (onTick == null) stateDescription = if (on) "Ticked" else "Not ticked" }.askable(text.text), verticalAlignment = if (onTick == null) Alignment.Top else Alignment.CenterVertically) {
         Box(Modifier.padding(top = if (onTick == null) 3.dp else 0.dp, end = 10.dp).size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.text3, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
             if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.bg), modifier = Modifier.size(14.dp))
         }
@@ -393,4 +426,15 @@ private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Uni
         text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(url, style = T.mono, color = C.text) } },
         confirmButton = { TextAction("Open") { onDone(); runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
         dismissButton = { TextAction("Cancel", C.text, onClick = onDone) })
+}
+
+/** A window to write a longer text in. A screen reader comes back from it to where it stood. [label] names the box, [no] leaves things as they are. */
+@Composable
+fun WriteDialog(title: String, label: String, start: String = "", no: String = "Cancel", onClose: () -> Unit, onSave: (String) -> Unit) {
+    // One goes on writing where the text ends.
+    var t by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(title, style = T.bold, color = C.text) },
+        text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = label }) },
+        confirmButton = { TextAction("Save") { onSave(t.text) } },
+        dismissButton = { TextAction(no, C.text2, onClose) })
 }

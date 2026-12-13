@@ -274,7 +274,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val transcribing = MutableStateFlow(false)
     val micLevel get() = recorder.level
     val transcript = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val notice = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** A passing message for the chat. One that comes while another screen is open waits for it. */
+    val notice = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
     private var stopRec: CompletableDeferred<Unit>? = null
 
     val busy: Boolean get() = turn.value.busy
@@ -296,12 +297,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         newChat()
         when (val o = SkillStart.find(ctx, id, name)) {
             is SkillOpen.Ready -> { pickSkill(o.skill); ComposerFocus.wanted.value = true; if (o.skill.row.name != name || o.skill.row.id != id) SkillIcon.refresh(ctx, id, o.skill.row.name) }
-            is SkillOpen.No -> tell(o.why)
-            is SkillOpen.Off -> { tell(o.why); SkillsBridge.request.value = SkillsBridge.Open.Skill(o.id); return true }
+            is SkillOpen.No -> notice.tryEmit(o.why)
+            // Its page opens now, and the chat is not there to say why.
+            is SkillOpen.Off -> { android.widget.Toast.makeText(ctx, o.why, android.widget.Toast.LENGTH_LONG).show(); SkillsBridge.request.value = SkillsBridge.Open.Skill(o.id); return true }
         }
         return false
     }
-    private fun tell(text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
 
     /** From a notification or an answer, which may be older than the chat's end. [id] can be the start of one, when only one chat has it. */
     fun openSaved(id: String) {
@@ -309,7 +310,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch {
             val to = saved.dao().conversation(id)?.id ?: if (id.length < 8) null else saved.dao().chatsByStart(id).singleOrNull()
             if (to != null) open(to)
-            else tell("That chat was deleted.")
+            else notice.tryEmit("That chat was deleted.")
         }
     }
 
