@@ -63,6 +63,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
 
     @ObservationIgnored var away = Away()
+    @ObservationIgnored var position = Position()
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets)

@@ -64,4 +64,8 @@ Android does not give a [run](timetable.md) your position. Name the town in its 
 
 ## On iPhone
 
-Caboose does not read the position of an iPhone. It opens Apple Maps with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it.
+"Where am I?", "near me", the weather here, how far it is and where you parked work as above. iOS asks the first time a question needs your position, and not before. The approximate place is enough for most of it: turn off **Precise** in that question, and Caboose knows the area and no street.
+
+When you said no, the answer says so. You can allow it in the Settings app of the iPhone, under **Caboose**, **Location**. **Find where you are** has a level of its own in Settings, **What Caboose may do**. iOS gives the position only while Caboose is on the screen. The address comes from Apple, and the link to share opens Apple Maps. Caboose does not follow a trip there yet.
+
+Caboose opens Apple Maps with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it.

@@ -19,6 +19,8 @@ enum MapLink {
         page("directions", [("destination", to)] + (by(how).map { [("mode", $0.rawValue)] } ?? []))
     }
     nonisolated static func search(_ q: String) -> URL? { page("search", [("query", q)]) }
+    /// A point that somebody else can open, for a message.
+    nonisolated static func place(_ s: Spot) -> URL? { page("place", [("coordinate", PlaceText.coords(s).replacingOccurrences(of: " ", with: ""))]) }
     private nonisolated static func page(_ path: String, _ fields: [(String, String)]) -> URL? {
         var free = CharacterSet.urlQueryAllowed
         free.remove(charactersIn: "&+=?#")

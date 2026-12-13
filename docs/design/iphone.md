@@ -74,7 +74,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 |---|---|---|---|
 | 1 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
 | 2 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
-| 3 | Location: where am I, how far is it, tell me when I am near | The way to a place and what is near open in Apple Maps | Yes, after a question |
+| 3 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
 | 4 | Backup and restore to a folder | Not there | Yes |
 | 5 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
 | 6 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |

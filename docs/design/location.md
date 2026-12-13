@@ -32,6 +32,17 @@ The text of all three is fixed. A position is only ever the result of a call, so
 | Approximate permission | Accepted. Android renews it every 10 minutes at most, so one that is younger is taken as it is. No street and no link, and coordinates with two decimals | A street next to a circle of two kilometres would be made up |
 | Route, turns, traffic | The maps app | A route needs a map service, which is a paid service or a large download |
 
+## On iPhone
+
+The iPhone has `location_read` with the same words, sums and limits, in `PlaceText.swift` and `Position.swift`.
+
+| Question | Choice | Why |
+|---|---|---|
+| Where a position comes from | `CLLocationUpdate` with a `CLServiceSession`, while the app is in use | It brings up the question of iOS when it is needed. The 20 seconds begin once the person has answered it |
+| Precise or approximate | What the person picks in the question of iOS. Both work | The approximate one is enough for a search or the weather |
+| Address | `MKReverseGeocodingRequest` and `MKGeocodingRequest`, at most 5 seconds | It needs no account. Apple gets the coordinates or the place asked about |
+| Following a trip | Not there yet | It needs the position with the screen off |
+
 ## What a run on the timetable can do
 
 Android gives an app its position only while it is on the screen or runs a foreground service of the type location that was started from the screen. A scheduled run is neither. The other way is `ACCESS_BACKGROUND_LOCATION`: the user has to pick "Allow all the time" in the settings, and Google Play asks for a declaration and a video and may refuse it. A weather brief does not justify that, so it is not requested. A run is not offered `location_read` or `trip_follow`, and the draft of a run that needs a place asks for its name.

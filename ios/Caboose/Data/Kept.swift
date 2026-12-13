@@ -6,32 +6,40 @@ import Foundation
 /// services are taken out there too. The rules and their tests are those of the Android app, see docs/architecture/context-engine.md.
 nonisolated enum Kept {
     static let hidden = "[not kept]"
-    /// The tools whose results stay. A new tool has to be thought about: one that reads where the user is, or anything else that should be
-    /// gone after the answer, does not belong here and needs a line of its own in place of its result.
+    /// The tools whose results stay. A new tool has to be thought about.
     static let whole: Set<String> = ["web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name]
 
-    /// `words` as a step may hold them. Doing it twice gives the same.
-    static func result(_ tool: String, _ words: String) -> String { whole.contains(tool) || tool == MoreTools.name ? keys(words) : blank(words) }
+    /// The tools whose results are gone after the answer, with what the person reads in their place.
+    static let gone = [WhereTool.name: "Position read. Not kept."]
+
+    /// `words` as the next turn may see them. Doing it twice gives the same.
+    static func result(_ tool: String, _ words: String) -> String { gone[tool] == nil ? clean(tool, words) : "[Not kept after the answer. Call the tool again if it is needed.]" }
+    /// `words` as a step may hold them. Why nothing was read is in the app's own words, and stays.
+    static func step(_ tool: String, _ words: String, _ state: Step.State) -> String {
+        guard let line = gone[tool], !words.isEmpty, state == .done, words != WhereTool.named else { return clean(tool, words) }
+        return line
+    }
+    private static func clean(_ tool: String, _ words: String) -> String { whole.contains(tool) || tool == MoreTools.name ? keys(words) : blank(words) }
 
     static func saved(_ s: Step) -> Step {
         var s = s
-        s.result = result(s.tool, s.result); s.arguments = arguments(s.tool, s.arguments)
+        s.result = step(s.tool, s.result, s.state); s.arguments = arguments(s.tool, s.arguments)
         return s
     }
 
     /// What a call sent can hold a password too. It stays JSON, because the steps of an old chat are read from it.
     static func arguments(_ tool: String, _ raw: String) -> String {
-        guard let all = JSON.parse(raw) else { return result(tool, raw) }
+        guard let all = JSON.parse(raw) else { return clean(tool, raw) }
         let server = !whole.contains(tool)
-        func clean(_ j: JSON) -> JSON {
+        func tidy(_ j: JSON) -> JSON {
             switch j {
-            case .string(let s): .string(result(tool, s))
-            case .array(let a): .array(a.map(clean))
-            case .object(let f): .object(f.map { .init($0.key, server && $0.value != .null && secretName.hit($0.key) ? .string(hidden) : clean($0.value)) })
+            case .string(let s): .string(clean(tool, s))
+            case .array(let a): .array(a.map(tidy))
+            case .object(let f): .object(f.map { .init($0.key, server && $0.value != .null && secretName.hit($0.key) ? .string(hidden) : tidy($0.value)) })
             default: j
             }
         }
-        let now = clean(all)
+        let now = tidy(all)
         return now == all ? raw : now.encoded
     }
 

@@ -192,6 +192,21 @@ final class EverydayTests: ScreenTest {
         XCTAssertEqual(first.value as? String, "0")
     }
 
+    /// iOS asks when an answer needs to know where the user is, and not before.
+    func testThePlaceIsAskedForWhenItIsNeeded() {
+        app.resetAuthorizationStatus(for: .location)
+        server.add(.call("location_read", "{}"), .words("You are in town."))
+        open()
+        say("What is near me?")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"].firstMatch
+        XCTAssert(allow.waitForExistence(timeout: 15))
+        allow.tap()
+        XCTAssert(app.staticTexts["You are in town."].waitForExistence(timeout: 60))
+        XCTAssertFalse(app.staticTexts["Needs your OK"].exists, "the permission of iOS is the consent")
+        let read = server.chats[1].body
+        XCTAssert(read.contains("Position: ") || read.contains("No position after"), read)
+    }
+
     /// A service is in use once it answered, and one that fails later does not stop the answer.
     func testASearchServiceIsCheckedAndUsed() {
         server.on("/search") { $0.path.contains("turntable") || $0.path.contains("lamps") ? .json(200, #"{"results":[{"url":"https://a.example/1","title":"Lamps","content":"Brass lamps"}]}"#) : .json(500, "") }

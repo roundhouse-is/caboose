@@ -1,0 +1,114 @@
+import CoreLocation
+import MapKit
+
+/// Where the iPhone is, and the address lookup of iOS. A test puts its own here.
+struct Position {
+    struct Got { let at: Fix; var precise = true, late = false }
+    /// Whether iOS has said yes before, so that no question comes up.
+    var allowed: () -> Bool = { [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus) }
+    var now: () async throws -> Got = { try await Looking().run() }
+    /// Nil when iOS could not look the address up.
+    var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }
+    /// What has this name. Empty when nothing has, nil when iOS could not look.
+    var find: (String) async -> [Target]? = { words in await first(within: .seconds(5)) { await Lookup.find(words) } ?? nil }
+}
+
+/// The tool. Its text is fixed: a position is only ever a result.
+enum WhereTool {
+    nonisolated static let name = "location_read"
+    static let missing = ToolFault("Location not read. iOS does not let Caboose see it. Allow it in the Settings app under Caboose, Location.")
+    static let switchedOff = ToolFault("Location not read. Location Services are off on this iPhone. The user can turn them on in the Settings app under Privacy & Security and ask again.")
+    static let notShown = ToolFault("Location not read. iOS gives it only while Caboose is on the screen. Open Caboose and ask again.")
+    static let none = ToolFault("No position after \(Int(Looking.limit)) seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")
+    nonisolated static let named = "Position not read: the message names the place that it is about. Answer for that place, and do not ask where the user is."
+
+    /// `elsewhere` says whether the message is about a place that it names.
+    static func read(_ to: String, from: String, _ p: Position, elsewhere: () async -> Bool) async throws -> String {
+        if !from.isEmpty {
+            guard !to.isEmpty else { throw ToolFault("Give to as well: the place to measure to.") }
+            let a = try await target(from, near: nil, p)
+            return PlaceText.way(from: a.name == PlaceText.point ? "there" : a.name, a.spot, try await target(to, near: a.spot, p))
+        }
+        // Models read the position for "the weather tomorrow in Vienna" as well, and then iOS asks the person for it.
+        if !p.allowed(), await elsewhere() { return named }
+        let got = try await p.now(), here = PlaceText.here(got.at, await p.place(got.at.spot), precise: got.precise, late: got.late)
+        if to.isEmpty { return here }
+        // The position is already there, so a place that is not found must not lose it.
+        do { return PlaceText.way(from: nil, got.at.spot, try await target(to, near: got.at.spot, p), within: got.at.within) + "\n" + here } catch let e as ToolFault { return "No distance. \(e.errorDescription ?? "")\n\(here)" }
+    }
+    private static func target(_ words: String, near: Spot?, _ p: Position) async throws -> Target {
+        if let s = PlaceText.spot(words) { return Target(spot: s, name: PlaceText.point) }
+        guard let all = await p.find(words) else { throw ToolFault("This phone could not look up \"\(PlaceText.flat(words, 80))\". It may be offline. Call this again with the coordinates of the place, like 47.3769, 8.5417.") }
+        guard let t = PlaceText.pick(all, near: near) else { throw ToolFault("The address lookup of this phone does not know \"\(PlaceText.flat(words, 80))\". It knows addresses and towns better than shops. Find the address first, or call this again with coordinates.") }
+        return t
+    }
+
+    /// For the decision model, before iOS asks the person. Only a clear no counts: without a decision model iOS asks.
+    static let needed = Question(name: "here", words: "Does the answer to the message depend on where the person is at this moment? It does when they ask about here or near them, or how far something is from them, or agree to have their position read, or ask about weather, shops or departures without naming a place. It does not when the message names the town, area or address that it is about.")
+    static func elsewhere(_ said: Scored) -> Bool { (said.chance(needed.name) ?? 1) < 0.2 }
+    static func state(_ message: String, before: String?) -> JSON {
+        .object((before.map { [.init("what the assistant said before", .string(String($0.suffix(500))))] } ?? []) + [.init("message", .string(String(message.prefix(1_500))))])
+    }
+}
+
+/// Looks for one position, sharp enough for a street where iOS gives the precise one.
+private final class Looking {
+    static let limit = 20.0
+    private var best: CLLocation?, since: Date?
+    private let manager = CLLocationManager()
+
+    func run() async throws -> Position.Got {
+        guard UIApplication.shared.applicationState != .background else { throw WhereTool.notShown }
+        // iOS asks its question for as long as this is held.
+        let session = CLServiceSession(authorization: .whenInUse)
+        defer { session.invalidate() }
+        let work = Task { try await listen() }
+        // Nothing comes while nothing changes, so the end is set from here. The person may take their time with the question of iOS.
+        let end = Task {
+            while since.map({ Date.now.timeIntervalSince($0) < Self.limit }) ?? true {
+                try await Task.sleep(for: .milliseconds(250))
+                if since == nil, manager.authorizationStatus != .notDetermined { since = .now }
+            }
+            work.cancel()
+        }
+        defer { end.cancel() }
+        do { try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() } } catch is CancellationError {}
+        try Task.checkCancellation()
+        let precise = manager.accuracyAuthorization == .fullAccuracy
+        if let best { return .init(at: Self.fix(best), precise: precise) }
+        guard let last = manager.location else { throw WhereTool.none }
+        return .init(at: Self.fix(last), precise: precise, late: true)
+    }
+    private func listen() async throws {
+        for try await u in CLLocationUpdate.liveUpdates() {
+            if u.authorizationDeniedGlobally { throw WhereTool.switchedOff }
+            if u.authorizationDenied || u.authorizationRestricted { throw WhereTool.missing }
+            if u.insufficientlyInUse { throw WhereTool.notShown }
+            let precise = manager.accuracyAuthorization == .fullAccuracy
+            // iOS may first hand out what it still had. It renews an approximate one only now and then.
+            guard let l = u.location, !precise || -l.timestamp.timeIntervalSinceNow < 15 else { continue }
+            if since == nil { since = .now }
+            if best.map({ l.horizontalAccuracy <= $0.horizontalAccuracy || -$0.timestamp.timeIntervalSinceNow > 5 }) ?? true { best = l }
+            if PlaceText.enough(l.horizontalAccuracy, waited: Date.now.timeIntervalSince(since ?? .now), precise: precise) { return }
+        }
+    }
+    private static func fix(_ l: CLLocation) -> Fix {
+        Fix(spot: Spot(lat: l.coordinate.latitude, lon: l.coordinate.longitude), within: l.horizontalAccuracy >= 0 ? l.horizontalAccuracy : PlaceText.rough, age: -l.timestamp.timeIntervalSinceNow, speed: l.speed, course: l.course)
+    }
+}
+
+private enum Lookup {
+    static func place(_ s: Spot) async -> Place? {
+        guard let item = try? await MKReverseGeocodingRequest(location: CLLocation(latitude: s.lat, longitude: s.lon))?.mapItems.first else { return nil }
+        let p = Place(line: line(item), area: PlaceText.flat(item.addressRepresentations?.cityWithContext(.full) ?? ""))
+        return p.line.isEmpty && p.area.isEmpty ? nil : p
+    }
+    static func find(_ words: String) async -> [Target]? {
+        do {
+            return try await MKGeocodingRequest(addressString: words)?.mapItems.map { i in
+                Target(spot: Spot(lat: i.location.coordinate.latitude, lon: i.location.coordinate.longitude), name: [line(i), PlaceText.flat(i.name ?? ""), PlaceText.flat(words)].first { !$0.isEmpty } ?? "")
+            } ?? []
+        } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    private static func line(_ i: MKMapItem) -> String { PlaceText.flat(i.addressRepresentations?.fullAddress(includingRegion: true, singleLine: true) ?? i.address?.fullAddress ?? "") }
+}

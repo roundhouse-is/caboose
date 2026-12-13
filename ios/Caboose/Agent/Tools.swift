@@ -31,6 +31,9 @@ struct ToolContext {
     var document: @MainActor (String, String, String) -> String = { _, _, _ in "No file is attached to this chat." }
     /// The calendars that are switched off for Caboose.
     var calendarsOff: Set<String> = []
+    var position = Position()
+    /// Whether the message is about a place that it names, so that it needs no position.
+    var elsewhere: @MainActor () async -> Bool = { false }
 }
 
 struct Tool: Identifiable {
@@ -148,6 +151,12 @@ enum Tools {
         Tool(name: MapLink.name, label: "Open Maps", icon: "map", description: "Open the maps app with the way to a place, or with a search near the user such as pharmacies. It shows the route, travel time and turns, which you cannot see.", usual: .ask,
              parameters: [("to", "Place, address or coordinates to go to", false), ("by", "walk, bike, transit or drive (optional)", false), ("search", "Instead of to: what to look for near the user, such as pharmacy", false)],
              ask: { a in a.text("to").isEmpty ? "Look for \"\(a.text("search"))\" in Maps" : "Show the way to \(a.text("to")) in Maps" + (MapLink.by(a.text("by")).map { "\n\($0.words)" } ?? "") }, receipt: "Opened in Maps") { a, _ in try await MapLink.open(a.text("to"), a.text("by"), a.text("search")) },
+        // Here too the question of iOS is the consent.
+        Tool(name: WhereTool.name, label: "Find where you are", icon: "location", description: "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.", usual: .auto,
+             parameters: [("to", "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is", false), ("from", "Measure from this place instead of from the user", false)],
+             ask: { a in a.text("from").isEmpty ? "Look up where you are" + (a.text("to").isEmpty ? "" : "\nHow far it is to \(a.text("to"))") : "Look up how far it is from \(a.text("from")) to \(a.text("to"))" }) { a, c in
+            try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere)
+        },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }
