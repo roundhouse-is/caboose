@@ -1,0 +1,75 @@
+name: Caboose
+options:
+  bundleIdPrefix: is.roundhouse.caboose
+  deploymentTarget:
+    iOS: "26.1"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Caboose:
+    type: application
+    platform: iOS
+    sources:
+      - path: Caboose
+      # One copy of the fonts for both apps.
+      - path: ../android/app/src/main/res/font
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Set by the Makefile for simulator builds without a signature, which would have no Keychain otherwise.
+        OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Caboose
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: Ground }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # The server is the user's own, often plain http at home or over a VPN, and the page reader opens http pages.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
+        NSMicrophoneUsageDescription: Live listens while it is open. The sound goes to your server to be written down.
+        NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. It cannot read your calendar.
+        NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
+        NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
+        ITSAppUsesNonExemptEncryption: false
+  CabooseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CabooseTests
+      - path: StandIn
+      # The contract vectors of both apps.
+      - path: ../android/app/src/test/resources
+        buildPhase: resources
+    dependencies:
+      - target: Caboose
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  CabooseUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [CabooseUITests, StandIn]
+    dependencies:
+      - target: Caboose
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+schemes:
+  Caboose:
+    build:
+      targets: { Caboose: all }
+    test:
+      targets: [CabooseTests, CabooseUITests]

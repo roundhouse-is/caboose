@@ -1,0 +1,134 @@
+import Foundation
+
+nonisolated enum Permission: String, Codable, CaseIterable {
+    case auto, ask, off
+    var word: String { switch self { case .auto: "Automatic"; case .ask: "Asks first"; case .off: "Off" } }
+}
+
+/// One call of a tool and how it went. It is stored with the answer.
+nonisolated struct Step: Codable, Identifiable, Equatable {
+    enum State: String, Codable { case running, waiting, done, failed, skipped }
+    enum Decision: String, Codable { case once, always, auto, skipped }
+    var id: String, tool: String, arguments: String, state = State.running
+    var result = "", seconds = 0.0, decision: Decision?
+    /// The alarm this call set, so it can be cancelled from its receipt.
+    var alarm: UUID?
+}
+
+/// What a tool can reach. A temporary chat gives no memory.
+struct ToolContext {
+    var memories: MemoryStore?
+    var draw: @MainActor (String) async throws -> String
+    var alarm: @MainActor (UUID) -> Void
+    var search: @MainActor (String) async throws -> String
+}
+
+struct Tool: Identifiable {
+    let name: String, label: String, icon: String, description: String
+    let usual: Permission
+    /// Name, what it is, and whether it is needed. A name that ends in `_n` is a number.
+    let parameters: [(String, String, Bool)]
+    /// What an approval says will happen.
+    var ask: @MainActor (Arguments) -> String = { _ in "" }
+    /// What the receipt says after it.
+    var receipt = ""
+    let run: @MainActor (Arguments, ToolContext) async throws -> String
+    var id: String { name }
+
+    /// Small models get fewer words, in the same order.
+    func spec(_ tier: Budget.Tier) -> JSON {
+        let words = switch tier {
+        case .full: description
+        case .compact: String(description.prefix(120))
+        case .minimal: String((description.range(of: ". ").map { String(description[..<$0.lowerBound]) } ?? description).prefix(80))
+        }
+        let fields = parameters.map { p in
+            JSON.Field(p.0, .object([.init("type", .string(p.0.hasSuffix("_n") ? "number" : "string"))] + (tier == .minimal ? [] : [.init("description", .string(p.1))])))
+        }
+        let schema = JSON.obj(("type", .string("object")), ("properties", .object(fields)), ("required", .array(parameters.filter(\.2).map { .string($0.0) })))
+        return .obj(("type", .string("function")), ("function", .obj(("name", .string(name)), ("description", .string(words)), ("parameters", schema))))
+    }
+}
+
+enum Tools {
+    /// The order is part of the prompt. A new tool goes at the end.
+    static let all: [Tool] = [
+        Tool(name: "web_search", label: "Search the web", icon: "magnifyingglass", description: "Search the web. Returns titles, links and snippets.", usual: .auto,
+             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" }) { a, c in try await c.search(a.text("query")) },
+        Tool(name: "web_fetch", label: "Read a web page", icon: "doc.text", description: "Fetch a web page and return its readable text.", usual: .auto,
+             parameters: [("url", "Full https address", true)], ask: { "Read \($0.text("url"))" }) { a, _ in try await Web.read(a.text("url")) },
+        Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,
+             parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" }) { a, c in
+            let t = a.text("text")
+            guard !t.isEmpty else { throw ToolFault("Nothing to remember.") }
+            c.memories?.save(t, learned: true)
+            return "Remembered on this phone: \(t)"
+        },
+        Tool(name: "memory_search", label: "Search memory", icon: "bookmark", description: "Search what is remembered about the user.", usual: .auto,
+             parameters: [("query", "Words to look for", true)], ask: { "Search memory for \"\($0.text("query"))\"" }) { a, c in
+            let hits = c.memories?.matching(a.text("query")).prefix(10) ?? []
+            return hits.isEmpty ? "Nothing remembered about that." : hits.map { "- \($0)" }.joined(separator: "\n")
+        },
+        Tool(name: "image_generate", label: "Draw an image", icon: "photo", description: "Draw an image from a description using the user's image model. The image is shown to the user.", usual: .auto,
+             parameters: [("prompt", "A detailed description of the image", true)], ask: { "Draw: \($0.text("prompt"))" }) { a, c in
+            let p = a.text("prompt")
+            guard !p.isEmpty else { throw ToolFault("There was no description to draw.") }
+            return try await c.draw(p)
+        },
+        Tool(name: "calendar_add", label: "Add to calendar", icon: "calendar", description: "Add an event to the user's calendar. Times are local, like 2026-12-19T21:40.", usual: .ask,
+             parameters: [("title", "Event title", true), ("start", "Start, local ISO time", true), ("end", "End, local ISO time (optional)", false), ("location", "Where (optional)", false), ("notes", "Notes (optional)", false)],
+             ask: { a in ["Add \"\(a.text("title"))\" on \(When.words(a.text("start")))", a.text("location")].filter { !$0.isEmpty }.joined(separator: "\n") },
+             receipt: "Event added to your calendar") { a, _ in try await Phone.addEvent(a) },
+        Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
+             parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
+             ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
+        Tool(name: "alarm_set", label: "Set an alarm", icon: "alarm", description: "Set an alarm on the phone for the next time the clock shows this time.", usual: .ask,
+             parameters: [("hour_n", "Hour, 0 to 23", true), ("minute_n", "Minute, 0 to 59", true), ("label", "Label (optional)", false)],
+             ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Alarm set") { a, c in
+            guard let h = a.int("hour_n"), (0..<24).contains(h) else { throw ToolFault("Missing hour.") }
+            let at = When.next(hour: h, minute: a.int("minute_n") ?? 0)
+            c.alarm(try await Phone.ring(at: at, title: a.text("label").isEmpty ? "Alarm" : a.text("label")))
+            return "The alarm is set for \(When.full(at))."
+        },
+        Tool(name: "timer_set", label: "Start a timer", icon: "timer", description: "Start a countdown timer on the phone.", usual: .ask,
+             parameters: [("seconds_n", "Length in seconds", true), ("label", "Label (optional)", false)],
+             ask: { a in "Start a \(When.length(a.int("seconds_n") ?? 0)) timer" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Timer set") { a, c in
+            guard let s = a.int("seconds_n"), s > 0, s <= 86_400 else { throw ToolFault("A timer takes 1 second to 24 hours.") }
+            let at = Date.now.addingTimeInterval(Double(s))
+            c.alarm(try await Phone.ring(at: at, title: a.text("label").isEmpty ? "Timer" : a.text("label")))
+            return "The timer runs. It rings at \(at.formatted(date: .omitted, time: .standard))."
+        },
+    ]
+    private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
+    static func named(_ name: String) -> Tool? { byName[name] }
+    static let memory: Set<String> = ["memory_save", "memory_search"]
+
+    /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn.
+    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, temporary: Bool) -> [Tool] {
+        guard caps.tools else { return [] }
+        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && !(temporary && memory.contains($0.name)) }
+    }
+}
+
+/// Times as a model writes them and as a person reads them.
+nonisolated enum When {
+    static func date(_ iso: String, zone: TimeZone = .current) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone
+        for format in ["yyyy-MM-dd'T'HH:mm:ssXXXXX", "yyyy-MM-dd'T'HH:mmXXXXX", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
+            f.dateFormat = format
+            if let d = f.date(from: iso) { return d }
+        }
+        return nil
+    }
+    static func words(_ iso: String) -> String { date(iso).map(full) ?? iso }
+    static func full(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()) }
+    static func clock(_ h: Int, _ m: Int) -> String { String(format: "%02d:%02d", h, m) }
+    static func next(hour: Int, minute: Int, after now: Date = .now, calendar: Calendar = .current) -> Date {
+        calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute, second: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
+    }
+    static func length(_ s: Int) -> String {
+        if s >= 3600, s % 3600 == 0 { return "\(s / 3600) hour" }
+        return s >= 60 && s % 60 == 0 ? "\(s / 60) minute" : "\(s) second"
+    }
+}

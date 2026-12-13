@@ -1,0 +1,252 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// An answer that stops early is a fault, never a short answer.
+struct StreamTests {
+    private let hel = "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n"
+    private func ask(_ replies: StandIn.Reply...) async throws -> (events: [ChatEvent], fault: ServerError?, tries: Int) {
+        let s = try StandIn(); replies.forEach { s.add($0) }
+        var got: [ChatEvent] = []
+        do {
+            for try await e in Server(url: s.url, key: "k").chat(ChatRequest(model: "m", messages: [], session: "s", maxOut: nil)) { got.append(e) }
+        } catch { return (got, try #require(error as? ServerError), s.chats.count) }
+        return (got, nil, s.chats.count)
+    }
+
+    @Test func anErrorInsideTheStreamIsToldInTheWordsOfTheServer() async throws {
+        let r = try await ask(.raw(hel + "data: {\"error\":{\"message\":\"The engine ran out of memory.\",\"code\":500}}\n\ndata: [DONE]\n\n"))
+        #expect(r.events == [.text("Hel")] && r.fault?.message == "The engine ran out of memory." && r.fault?.code == 500)
+        #expect(try await ask(.raw("data: {\"error\":\"overloaded\"}\n\n")).fault?.message == "overloaded")
+    }
+    @Test func aStreamWithNoEndIsCutOff() async throws {
+        let r = try await ask(.raw(hel))
+        #expect(r.events == [.text("Hel")] && r.fault?.kind == .cutOff)
+        #expect(try await ask(.raw(String(repeating: hel, count: 200), drops: true)).fault?.kind == .cutOff)
+    }
+    /// Half a tool call must never run.
+    @Test func aToolCallThatWasCutIsNotPassedOn() async throws {
+        let r = try await ask(.raw(hel + #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"alarm_set","arguments":"{\"hour_n\":"}}]}}]}"# + "\n\n"))
+        #expect(r.fault?.kind == .cutOff && !r.events.contains { if case .calls = $0 { true } else { false } })
+    }
+    @Test func aServerThatSkipsTheDoneLineIsFine() async throws {
+        let r = try await ask(.raw(hel + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
+        #expect(r.fault == nil && r.events.last == .done(finish: "stop", model: nil))
+    }
+    @Test func aStreamThatEndsBeforeItStartsIsTriedAgain() async throws {
+        let r = try await ask(.raw(""), .raw(hel + "data: [DONE]\n\n"))
+        #expect(r.fault == nil && r.events.first == .text("Hel") && r.tries == 2)
+    }
+    @Test func piecesOfACallAreJoined() async throws {
+        let r = try await ask(.raw(#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"web_search","arguments":"{\"query\":"}}]}}]}"# + "\n\n"
+            + #"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"x\"}"}}]}}]}"# + "\n\ndata: [DONE]\n\n"))
+        #expect(r.events.first == .calls([ToolCall(id: "c", name: "web_search", arguments: #"{"query":"x"}"#)]))
+    }
+    @Test func refusals() async throws {
+        #expect(try await ask(.json(401, "{}")).fault?.message == "The server refused this key. Check it in Settings.")
+        #expect(try await ask(.json(503, #"{"error":{"message":"No capacity."}}"#)).fault?.message == "No capacity.")
+    }
+}
+
+struct LookTests {
+    @Test func theCheckTellsWhatItFound() async throws {
+        let s = try StandIn()
+        guard case .listed(let l) = await Server(url: s.url, key: "").look() else { Issue.record("no list"); return }
+        #expect(l.models.count == 5 && l.url == s.url && l.kinds)
+        #expect(await Server(url: s.url, key: "").voices() == ["anna", "ben"])
+        let page = try StandIn(models: "<html>"), bare = try StandIn(models: #"{"data":[]}"#)
+        #expect(await Server(url: page.url, key: "").look() == .notAServer)
+        #expect(await Server(url: bare.url, key: "").look() == .empty)
+        #expect(await Server(url: "http://127.0.0.1:1", key: "").look() == .noAnswer)
+    }
+}
+
+/// The turn loop against a stand-in, with the screen's side of it played by the test.
+@MainActor struct AgentTests {
+    private func saved(_ s: StandIn) throws -> (AppModel, ChatModel) {
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        return (a, ChatModel(a))
+    }
+    private func until(_ what: () -> Bool) async throws {
+        for _ in 0..<500 { if what() { return }; try await Task.sleep(for: .milliseconds(10)) }
+        Issue.record("waited too long")
+    }
+
+    @Test func theFrontOfThePromptStaysTheSameFromTurnToTurn() async throws {
+        let s = try StandIn(.words("First answer."), .words("Second answer."), .words("Third answer."))
+        let (a, c) = try saved(s)
+        a.memories.save("Likes trains", learned: false)
+        c.submit("What time is it?"); await c.wait()
+        // What changes in between must not reach the front of an open chat.
+        a.memories.save("Lives by the sea", learned: true); a.settings.instructions = "Shout."; a.settings.autoMode = true
+        c.submit("Tell me more"); await c.wait()
+        c.mode = .search; c.submit("And the sea?", mode: .text); await c.wait()
+        let b = s.chats.map(\.body)
+        #expect(b.count == 3)
+        func tools(_ x: String) -> Substring { x[x.range(of: #""tools":["#)!.lowerBound...] }
+        func system(_ x: String) -> Substring { x[..<x.range(of: #"{"role":"user""#)!.lowerBound] }
+        #expect(system(b[0]) == system(b[1]) && system(b[1]) == system(b[2]))
+        #expect(tools(b[0]) == tools(b[1]) && tools(b[1]) == tools(b[2]))
+        #expect(b[0].contains("Likes trains") && b[0].contains("Now: ") && !b[1].contains("Lives by the sea") && !b[1].contains("Shout"))
+        // From the second request on, all but the newest message is what the next one starts with.
+        let open = b[1].range(of: #"{"role":"user","content":"Tell me more"#)!.lowerBound
+        #expect(b[2].hasPrefix(b[1][..<open]))
+        #expect(b[1].contains(#"{"role":"user","content":"What time is it?"},{"role":"assistant","content":"First answer."}"#), "the clock is not replayed")
+        #expect(Set(s.chats.compactMap { $0.headers["x-roundhouse-session"] }).count == 1)
+        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 9))
+    }
+
+    @Test func notNowStopsTheToolAndTheModelIsTold() async throws {
+        let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .words("Fine, I left it."))
+        let (_, c) = try saved(s)
+        c.submit("Remind me to water the plants")
+        try await until { c.approval != nil }
+        #expect(c.approval?.summary == "Remind you: Water the plants")
+        c.resolve(.no); await c.wait()
+        let e = try #require(c.entries.last)
+        #expect(e.text == "Fine, I left it." && e.steps.first?.state == .skipped && e.steps.first?.decision == .skipped)
+        #expect(s.chats[1].body.contains("The user said no."))
+    }
+
+    /// `memory_save` asks here, because it can run in a test without touching the phone.
+    @Test func onceAsksAgainAndAlwaysDoesNot() async throws {
+        let call = StandIn.Reply.call("memory_save", #"{"text":"Likes tea"}"#)
+        let s = try StandIn(call, .words("a"), call, .words("b"), call, .words("c"))
+        let (a, c) = try saved(s)
+        a.settings.levels["memory_save"] = .ask
+        c.submit("one"); try await until { c.approval != nil }; c.resolve(.once); await c.wait()
+        #expect(a.memories.all.map(\.text) == ["Likes tea"] && c.entries.contains { $0.kind == .memory })
+        c.submit("two"); try await until { c.approval != nil }; c.resolve(.always); await c.wait()
+        #expect(a.settings.levels["memory_save"] == .auto)
+        c.submit("three"); await c.wait()
+        #expect(c.approval == nil && c.entries.filter { $0.role == .assistant }.compactMap { $0.steps.first?.decision } == [.once, .always])
+    }
+
+    @Test func autoModeGrantsAndAToolThatIsOffIsNotOffered() async throws {
+        let s = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved."))
+        let (a, c) = try saved(s)
+        a.settings.levels = ["memory_save": .ask, "alarm_set": .off]; a.settings.autoMode = true
+        c.submit("Remember it"); await c.wait()
+        #expect(c.entries.compactMap { $0.steps.first?.decision } == [.auto])
+        #expect(!s.chats[0].body.contains("alarm_set") && s.chats[0].body.contains("timer_set"))
+    }
+
+    @Test func stopEndsAnApprovalAndAnAnswer() async throws {
+        let s = try StandIn(.call("timer_set", #"{"minutes_n":5}"#), .words(String(repeating: "slow ", count: 200), gap: 0.05))
+        let (_, c) = try saved(s)
+        c.submit("Timer"); try await until { c.approval != nil }
+        c.stop(); await c.wait()
+        #expect(c.approval == nil && c.entries.last?.steps.first?.state == .skipped && s.chats.count == 1)
+        c.submit("Talk"); try await until { !c.streaming.isEmpty }
+        c.stop(); await c.wait()
+        let last = try #require(c.entries.last)
+        #expect(last.kind == .text && last.text.hasPrefix("slow") && last.text.count < 900, "what was written stays")
+    }
+
+    @Test func searchModeSearchesEvenWhenTheModelDoesNot() async throws {
+        let s = try StandIn(.words("From memory."), .words("From the web."))
+        let (a, c) = try saved(s)
+        a.search = { "Found for \($0)" }
+        c.submit("platform length", mode: .search); await c.wait()
+        let e = try #require(c.entries.last)
+        #expect(e.text == "From the web." && e.steps.first?.tool == "web_search" && e.steps.first?.result == "Found for platform length")
+        #expect(s.chats[1].body.contains(#"{\"query\":\"platform length\"}"#))
+    }
+
+    @Test func aFaultIsKeptWithWhatWasWritten() async throws {
+        let s = try StandIn(.raw("data: {\"choices\":[{\"delta\":{\"content\":\"Half\"}}]}\n\n"), .words("Whole."))
+        let (_, c) = try saved(s)
+        c.submit("Go"); await c.wait()
+        #expect(c.entries.map(\.kind) == [.text, .text, .fault] && c.entries.last?.cut == true && c.entries.last?.text == "The connection to the server was lost.")
+        c.regenerate(); await c.wait()
+        #expect(c.entries.map(\.text) == ["Go", "Whole."])
+    }
+
+    @Test func aModelThatCannotTakeToolsIsAskedWithoutThem() async throws {
+        let s = try StandIn(.json(400, #"{"error":{"message":"tools are not supported"}}"#), .words("Plain."))
+        let (_, c) = try saved(s)
+        c.submit("Hi"); await c.wait()
+        #expect(c.entries.last?.text == "Plain." && !s.chats[1].body.contains("\"tools\""))
+    }
+
+    @Test func aTurnWithNoWordsIsClosedWithSome() async throws {
+        let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .raw("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"), .words("Nothing is known."))
+        let (_, c) = try saved(s)
+        c.submit("Tea?"); await c.wait()
+        #expect(c.entries.last?.text == "Nothing is known." && s.chats[2].body.contains(#""tool_choice":"none""#))
+    }
+
+    @Test func aTemporaryChatLeavesNothing() async throws {
+        let s = try StandIn(.words("Hello."))
+        let (a, _) = try saved(s)
+        a.memories.save("Likes trains", learned: false)
+        let c = ChatModel(a, store: try .temporary())
+        c.photo = Data([0xFF, 0xD8]); c.draft = "Tell me about trains"; c.send(); await c.wait()
+        #expect(a.store.search("").isEmpty && a.last == nil)
+        #expect(!s.chats[0].body.contains("Likes trains") && !s.chats[0].body.contains("memory_save") && s.chats[0].body.contains("This chat is temporary"))
+        let media = c.store.media
+        #expect(try !FileManager.default.contentsOfDirectory(atPath: media.path()).isEmpty)
+        c.close()
+        #expect(!FileManager.default.fileExists(atPath: media.path()))
+    }
+
+    @Test func drawingKeepsThePicture() async throws {
+        let s = try StandIn()
+        let (a, c) = try saved(s)
+        c.submit("A red train", mode: .image); await c.wait()
+        let e = try #require(c.entries.last)
+        let file = try #require(e.file)
+        #expect(e.kind == .picture && a.store.data(file) != nil && s.chats.isEmpty)
+    }
+}
+
+@MainActor struct StoreTests {
+    @Test func chatsAreFoundPinnedAndDeleted() throws {
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), s = try Store.saved(at: at)
+        let a = Chat(title: "Platforms", system: "sys"), b = Chat(title: "Tea", system: "")
+        for c in [a, b] { s.context.insert(c) }
+        let file = try s.keep(Data([1]), as: "png")
+        for e in [Entry(order: 1, role: .assistant, text: "The turntable is 23 m long."), Entry(order: 0, role: .user, text: "How long?", file: file)] { s.context.insert(e); e.chat = a }
+        b.updated = .now + 5; a.pinned = true
+        try s.context.save()
+        #expect(a.ordered.map(\.text) == ["How long?", "The turntable is 23 m long."])
+        #expect(s.search("turntable").map(\.title) == ["Platforms"] && s.search("TEA").map(\.title) == ["Tea"] && s.search(" ").map(\.title) == ["Tea", "Platforms"] && s.search("nothing").isEmpty)
+        s.delete(a)
+        #expect(s.search("").map(\.title) == ["Tea"] && s.data(file) == nil)
+        #expect(try s.context.fetch(.init(predicate: #Predicate<Entry> { _ in true })).isEmpty, "its messages go with it")
+        #expect(try at.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+    @Test func aStoreIsThereAfterARestart() throws {
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let first = try Store.saved(at: at)
+        MemoryStore(context: first.context).save("Likes trains", learned: true)
+        let second = try Store.saved(at: at)
+        #expect(MemoryStore(context: second.context).all.map(\.text) == ["Likes trains"])
+    }
+    @Test func memoryHoldsAThingOnce() throws {
+        // The context does not keep its container alive.
+        let store = try Store.temporary(), m = MemoryStore(context: store.context)
+        #expect(m.save(" Likes trains ", learned: false) && !m.save("likes TRAINS", learned: true) && !m.save("  ", learned: true))
+        #expect(m.matching("red trains") == ["Likes trains"] && m.matching("tea").isEmpty)
+        m.forget("Likes trains")
+        #expect(m.all.isEmpty)
+    }
+    @Test func groups() {
+        let now = Date(timeIntervalSince1970: 1_796_983_200)
+        #expect(historyGroup(now - 60, pinned: false, now: now) == "Today" && historyGroup(now - 3 * 86_400, pinned: false, now: now) == "This week" && historyGroup(now - 9 * 86_400, pinned: false, now: now) == "Earlier" && historyGroup(now - 9 * 86_400, pinned: true, now: now) == "Pinned")
+    }
+    @Test func theKeyIsKeptInTheKeychainOnly() throws {
+        let at = "https://\(UUID().uuidString).example"
+        defer { Keychain.remove(at) }
+        try Keychain.save("rh_test", for: at)
+        #expect(Keychain.read(at) == "rh_test")
+        let name = UUID().uuidString, d = UserDefaults(suiteName: name)!
+        let a = AppModel(store: try .temporary(), defaults: d)
+        try a.connect(url: at, key: "rh_test", list: nil, chatModel: "auto")
+        #expect(!String(describing: d.dictionaryRepresentation()).contains("rh_test"))
+        #expect(AppModel(store: try .temporary(), defaults: d).key == "rh_test")
+        a.signOut()
+        #expect(Keychain.read(at) == nil && !a.ready)
+    }
+}
