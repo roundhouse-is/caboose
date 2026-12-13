@@ -113,9 +113,11 @@ jobs:
 
   build-ios:
     needs: plan
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
+      # Xcode 26 refuses code in a release build that this one takes.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -193,9 +195,11 @@ jobs:
   testflight:
     needs: [build, build-ios]
     if: ${{ !cancelled() && needs.build-ios.result == 'success' && inputs.tag != '' && vars.IOS_SIGNING == 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     environment: release-signing
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
