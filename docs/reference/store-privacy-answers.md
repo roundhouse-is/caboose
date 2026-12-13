@@ -33,7 +33,7 @@ The answers are for the `play` flavor.
 
 | Data type | When it leaves the phone | Goes to |
 |---|---|---|
-| Other in-app messages | Every message in a chat | AI server |
+| Other in-app messages | Every message in a chat. The start of past chats, to find them by meaning | AI server |
 | Emails | When Caboose reads a mail or a mail rule judges one | AI server. Sent mail goes to the mail provider |
 | Email address | Signing in to mail or Google Drive | Mail provider, Google |
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
@@ -42,7 +42,7 @@ The answers are for the `play` flavor.
 | Calendar events | When a question needs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of Android | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
-| Other user-generated content | Instructions, memories and skills in the prompt | AI server |
+| Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
 | Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device | |
 | Crash logs, diagnostics | Not collected by the app. See the WebView below | |
 | Contacts, SMS, call log, health, payment | Not collected | |
