@@ -9,7 +9,8 @@ final class EverydayTests: ScreenTest {
         // The picker is a program of its own, which can take long to show its photos.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
         XCTAssert(photos.element(boundBy: 1).waitForExistence(timeout: 30))
-        for i in 0...1 { photos.element(boundBy: i).tap() }
+        // On iOS 26 none of them counts as one that can be touched, so the touch goes to its place.
+        for i in 0...1 { photos.element(boundBy: i).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         app.buttons["Add"].tap()
         XCTAssert(app.images["Attached photo"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(app.images.matching(identifier: "Attached photo").count, 2)
