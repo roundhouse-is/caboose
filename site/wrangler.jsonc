@@ -1,0 +1,18 @@
+{
+  // Cloudflare Workers Builds builds and deploys this Worker: root directory `site`, build command
+  // `make -C .. site/build`, deploy command `npx wrangler deploy`. The name must match the Worker in
+  // the Cloudflare dashboard, where the production domain, caboose.roundhouse.is, is attached.
+  "name": "caboose",
+  "compatibility_date": "2026-11-01",
+
+  // Pull request builds run `npx wrangler preview`, which refuses to run without this block.
+  "previews": {},
+  "workers_dev": true,
+  "preview_urls": true,
+
+  // Static assets only, no Worker script.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}
