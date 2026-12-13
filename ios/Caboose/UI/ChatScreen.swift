@@ -28,7 +28,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follows = true; withAnimation { toEnd() } }) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -170,17 +170,21 @@ struct ChatScreen: View {
             // The position knows no rows. It would hold on to one when those above it grow, and lose the margin and the end.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end, !rests { follows = true } }
-            .onScrollPhaseChange { _, now in rests = now == .idle; if now == .interacting { follows = false } }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end, !rests { follow() } }
+            .onScrollPhaseChange { _, now in
+                rests = now == .idle
+                if !rests { chat.place = nil }
+                if now == .interacting { follows = false }
+            }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
             .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in
                 end = now[0]
-                // The rows have their places now, and the thread takes another one only after it stands at its first.
-                if let p = chat.place { chat.place = nil; follows = false; Task { reader.scrollTo(p, anchor: .center) } }
+                // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
+                if let p = chat.place { follows = false; Task { if chat.place == p { reader.scrollTo(p, anchor: .center) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
             }
-            .onChange(of: chat.busy) { if chat.busy { follows = true; atOnce(toEnd) } }
-            .onChange(of: chat.approval?.id) { if chat.approval != nil { follows = true; withAnimation { toEnd() } } }
+            .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
+            .onChange(of: chat.approval?.id) { if chat.approval != nil { follow(); withAnimation { toEnd() } } }
         }
     }
 
@@ -194,6 +198,7 @@ struct ChatScreen: View {
         }
     }
 
+    private func follow() { chat.place = nil; follows = true }
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown.
     private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end)) }
     /// Without an animation, so it does not cut into the one of the keyboard.
