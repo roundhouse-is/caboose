@@ -95,6 +95,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     /** Lets the model read what the next message of this chat will start with, see [WarmUp]. It is the code of a turn up to the first request, and it only reads. */
     suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
 
+    /** How a tool call went. [since]: when it began to run, after the answer of the user. */
+    private class Used(val step: ToolStep, val result: String, val since: Long)
+
     private suspend fun turn(
         conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
     ) {
@@ -219,6 +222,105 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         var finish: String? = null
         val first = FirstTool.of(dao, usual, action, history, userTexts, passing, made.refs.isNotEmpty()) { kit.find(it) != null }
         suspend fun say(t: String) { said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) } }
+        /** One call of a tool, asked for first where that is set. [turn] is near the most that one JVM method can hold, so this and [retry] stand by themselves. */
+        suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep): Used {
+            var step = at
+            var t0 = System.currentTimeMillis()
+            val result: String
+            val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
+            val settled = given?.let { runCatching { app.caboose.mail.MailHub.pin(ctx, def.name, it) } }
+            val args = settled?.getOrNull()
+            if (settled == null) {
+                step = step.copy(status = "failed", result = "Bad arguments.")
+                result = "Error: the arguments were not valid JSON."
+            } else if (args == null) {
+                // A mail with no sender settled. Nobody is asked about a call that cannot run.
+                result = "Error: ${settled.exceptionOrNull()?.message}"
+                step = step.copy(status = "failed", result = result)
+            } else {
+                var allowed = true
+                var decision = ""
+                var answer = Answer.No
+                var told = ""
+                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES): Boolean {
+                    step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
+                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes)
+                    val ok = Gates.ask(gate) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
+                    ScreenLane.question(conversationId, false)
+                    // The time a person takes to answer is not the time the step took.
+                    t0 = System.currentTimeMillis()
+                    return ok
+                }
+                if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
+                    decision = "auto"
+                } else if (registry.perm(def) == "ask" && !interactive) {
+                    allowed = false; decision = "skipped"; answer = Answer.CannotAsk
+                } else if (registry.perm(def) == "ask" && !registry.asksItself(def, action, passing)) {
+                    allowed = asked(summarize(def.label, args), def.name)
+                    // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
+                    decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto") "always" else "once"
+                }
+                val attended = action != Action.Scheduled && action != Action.Background
+                val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
+                // The card names no tool, so it has no "Always" that would let code run unasked.
+                if (download && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
+                if (!allowed) {
+                    step = step.copy(status = "denied", result = answer.line, decision = decision)
+                    result = told.ifEmpty { answer.told }
+                } else {
+                    step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
+                    result = try {
+                        if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
+                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names) { emit(it) })
+                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
+                        if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
+                        r
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) {
+                        step = step.copy(status = "failed", result = e.told("It did not work."))
+                        "Error: ${e.message}"
+                    }
+                }
+            }
+            return Used(step, result, t0)
+        }
+        /** What a refused request teaches. True when the turn can be sent once more, and [msgs] are ready for it. [nothing]: no word of an answer came. */
+        suspend fun retry(e: RhException, nothing: Boolean): Boolean {
+            val asksPhoto = wantsImage || live.lastOrNull { it.role == "user" }?.kind == "image"
+            if (nothing && (wantsImage || photos && live.any { it.role == "user" && it.kind == "image" }) && PhotoRefusal.told(e.code, e.said)) {
+                // One member of a pool says nothing about the next.
+                if (prof?.pool != true) Catalog.photo(s.of(ModelJob.Chat).id, useModel, refused = true)
+                if (asksPhoto) throw PhotoRefused(useModel, e.code)
+                // Only an older message has a photo, so the chat goes on without it.
+                photos = false; rebase(); return true
+            }
+            // The prompt did not fit. Compact once and send the turn again; a second refusal is the user's to hear, never a loop.
+            val over = Overflow.parse(e.code, e.said)
+            if (over != null) {
+                val sent = est()
+                if (nothing && log.clear()) {
+                    if (!oneOff) ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, sent, prof?.ctx ?: 0))
+                    cut = true; syncSkills(); rebase(); return true
+                }
+                if (!recovered && nothing && action != Action.Background && !oneOff) {
+                    recovered = true
+                    ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, est(), prof?.ctx ?: 0))
+                    val before = conv?.summaryUpTo ?: 0
+                    runCatching { engine.compact(conversationId, budget, force = true) }; reload(); syncSkills()
+                    if ((conv?.summaryUpTo ?: 0) != before) { rebase(); return true }
+                }
+                throw RhException("This chat is too long for $useModel. Start a new chat, or pick a model that can read more.", e.code)
+            }
+            // Not every server or chat template takes the calls of earlier turns, above all when another model made them.
+            if (!plain && PlainHistory.told(e.code) && nothing && log.calls.isNotEmpty()) { plain = true; plainFor = e.code; cut = true; syncSkills(); rebase(); return true }
+            // A model that cannot take tools: retry the turn once without them.
+            if (e.code == 400 && sendTools != null && nothing) {
+                toolsDropped = true; sendTools = null
+                if (files.isNotEmpty() && found.steps.isEmpty() && msgs.size == baseSize) { found = look(false); steps += found.steps; emit(AgentEvent.Steps(steps.toList())); rebase() }
+                return true
+            }
+            return false
+        }
         while (round++ < maxRounds) {
             var text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
@@ -245,38 +347,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (wantsImage) Catalog.photo(s.of(ModelJob.Chat).id, useModel, refused = false)
             } catch (e: Unreachable) { registry.offline(); throw e
             } catch (e: RhException) {
-                val asksPhoto = wantsImage || live.lastOrNull { it.role == "user" }?.kind == "image"
-                if (text.isEmpty() && (wantsImage || photos && live.any { it.role == "user" && it.kind == "image" }) && PhotoRefusal.told(e.code, e.said)) {
-                    // One member of a pool says nothing about the next.
-                    if (prof?.pool != true) Catalog.photo(s.of(ModelJob.Chat).id, useModel, refused = true)
-                    if (asksPhoto) throw PhotoRefused(useModel, e.code)
-                    // Only an older message has a photo, so the chat goes on without it.
-                    photos = false; rebase(); round--; continue
-                }
-                // The prompt did not fit. Compact once and send the turn again; a second refusal is the user's to hear, never a loop.
-                val over = Overflow.parse(e.code, e.said)
-                if (over != null) {
-                    val sent = est()
-                    if (text.isEmpty() && log.clear()) {
-                        if (!oneOff) ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, sent, prof?.ctx ?: 0))
-                        cut = true; syncSkills(); rebase(); round--; continue
-                    }
-                    if (!recovered && text.isEmpty() && action != Action.Background && !oneOff) {
-                        recovered = true
-                        ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, est(), prof?.ctx ?: 0))
-                        val before = conv?.summaryUpTo ?: 0
-                        runCatching { engine.compact(conversationId, budget, force = true) }; reload(); syncSkills()
-                        if ((conv?.summaryUpTo ?: 0) != before) { rebase(); round--; continue }
-                    }
-                    throw RhException("This chat is too long for $useModel. Start a new chat, or pick a model that can read more.", e.code)
-                }
-                // Not every server or chat template takes the calls of earlier turns, above all when another model made them.
-                if (!plain && PlainHistory.told(e.code) && text.isEmpty() && log.calls.isNotEmpty()) { plain = true; plainFor = e.code; cut = true; syncSkills(); rebase(); round--; continue }
-                // A model that cannot take tools: retry the turn once without them.
-                if (e.code == 400 && sendTools != null && text.isEmpty()) { toolsDropped = true; sendTools = null; round--
-                    if (files.isNotEmpty() && found.steps.isEmpty() && msgs.size == baseSize) { found = look(false); steps += found.steps; emit(AgentEvent.Steps(steps.toList())); rebase() }
-                    continue }
-                throw e
+                if (!retry(e, nothing = text.isEmpty())) throw e
+                round--; continue
             }
             if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
             first.release()?.let { w ->
@@ -325,61 +397,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val (s, r) = docs.run(i, raw[i], step, emit)
                     step = s; result = r
                 } else {
-                    val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
-                    val settled = given?.let { runCatching { app.caboose.mail.MailHub.pin(ctx, def.name, it) } }
-                    val args = settled?.getOrNull()
-                    if (settled == null) {
-                        step = step.copy(status = "failed", result = "Bad arguments.")
-                        result = "Error: the arguments were not valid JSON."
-                    } else if (args == null) {
-                        // A mail with no sender settled. Nobody is asked about a call that cannot run.
-                        result = "Error: ${settled.exceptionOrNull()?.message}"
-                        step = step.copy(status = "failed", result = result)
-                    } else {
-                        var allowed = true
-                        var decision = ""
-                        var answer = Answer.No
-                        var told = ""
-                        suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES): Boolean {
-                            step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                            val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes)
-                            val ok = Gates.ask(gate) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
-                            ScreenLane.question(conversationId, false)
-                            // The time a person takes to answer is not the time the step took.
-                            t0 = System.currentTimeMillis()
-                            return ok
-                        }
-                        if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
-                            decision = "auto"
-                        } else if (registry.perm(def) == "ask" && !interactive) {
-                            allowed = false; decision = "skipped"; answer = Answer.CannotAsk
-                        } else if (registry.perm(def) == "ask" && !registry.asksItself(def, action, passing)) {
-                            allowed = asked(summarize(def.label, args), def.name)
-                            // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
-                            decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto") "always" else "once"
-                        }
-                        val attended = action != Action.Scheduled && action != Action.Background
-                        val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
-                        // The card names no tool, so it has no "Always" that would let code run unasked.
-                        if (download && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
-                        if (!allowed) {
-                            step = step.copy(status = "denied", result = answer.line, decision = decision)
-                            result = told.ifEmpty { answer.told }
-                        } else {
-                            step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                            result = try {
-                                if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                                val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names) { emit(it) })
-                                step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
-                                if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
-                                r
-                            } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                            } catch (e: Exception) {
-                                step = step.copy(status = "failed", result = e.told("It did not work."))
-                                "Error: ${e.message}"
-                            }
-                        }
-                    }
+                    val u = use(def, c, step)
+                    step = u.step; result = u.result; t0 = u.since
                 }
                 step = step.copy(ms = System.currentTimeMillis() - t0)
                 steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
