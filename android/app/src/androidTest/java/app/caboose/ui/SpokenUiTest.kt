@@ -3,7 +3,9 @@ package app.caboose.ui
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -11,9 +13,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.data.Memory
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +55,16 @@ class SpokenUiTest {
         assertTrue(find(reader.rootInActiveWindow)!!.isScreenReaderFocusable)
     }
 
+    @Test fun aPartOfAnAnswerCanBeAskedAboutWithoutHoldingIt() {
+        var part = ""
+        page.setContent { CabooseTheme("light") { AnswerText("Two trains go.\n\n- The **16:10** is cheaper") { part = it } } }
+        val ask = page.onNode(SemanticsMatcher("has an action") { n -> n.config.getOrNull(SemanticsActions.CustomActions).orEmpty().isNotEmpty() && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { "16:10" in it.text } })
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        assertEquals("Ask about this", ask.label)
+        page.runOnIdle { ask.action() }
+        assertEquals("The 16:10 is cheaper", part)
+    }
+
     /** Its lamp goes up and down all the time. A card that tells of that is spoken again with every frame, over everything else. */
     @Test fun aCardThatWaitsIsSpokenOnce() {
         val said = AtomicInteger()
@@ -60,5 +77,28 @@ class SpokenUiTest {
         Thread.sleep(500); reader.setOnAccessibilityEventListener(null)
         assertTrue("it told of ${said.get()} changes", said.get() <= 2)
         page.onAllNodesWithText("Not now").assertCountEquals(1)
+    }
+
+    @Test fun theButtonsOfAMemoryNameItAndItsDateIsWithItsText() {
+        page.setContent { CabooseTheme("light") { MemoryRow(Memory(text = "Likes window seats", source = "you", createdAt = 0), {}, {}, {}) } }
+        page.onNodeWithContentDescription("Pin memory: Likes window seats").assertExists()
+        page.onNodeWithContentDescription("Forget memory: Likes window seats").assertExists()
+        page.onNodeWithText("you added", substring = true).onParent().assert(SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true))
+    }
+
+    @Test fun aMemoryIsEditedInAWindow() {
+        var kept = ""
+        page.setContent { CabooseTheme("light") { MemoryRow(Memory(text = "Likes window seats", source = "you", createdAt = 0), {}, {}) { kept = it } } }
+        page.onNodeWithText("Likes window seats").performClick()
+        page.onNodeWithContentDescription("What to remember").performTextReplacement(" Likes the aisle ")
+        page.onNodeWithText("Save").performClick()
+        page.onNodeWithText("Edit memory").assertDoesNotExist()
+        assertEquals("Likes the aisle", kept)
+    }
+
+    @Test fun workIsToldButNotANumberThatCounts() {
+        page.setContent { CabooseTheme("light") { Column { TaskLine("Checking"); TaskLine("Fetching 3%", told = false) } } }
+        page.onNodeWithText("Checking").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        page.onNodeWithText("Fetching 3%").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
     }
 }

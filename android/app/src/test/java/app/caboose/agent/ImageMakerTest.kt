@@ -104,7 +104,7 @@ class ImageMakerTest {
         }
         val s = Settings(servers = listOf(at("talk").at(ModelJob.Chat, "/own/chat"), at("draw").editsAt("/own/edits"), at("judge")),
             jobs = mapOf(ModelJob.Chat to JobPick("talk", "fast"), ModelJob.Images to JobPick("draw", "flux"), ModelJob.Decisions to JobPick("judge", "d")))
-        Catalog.chat.value = "talk"; Catalog.put("talk", SavedList(listOf(small)), keep = false); Catalog.put("draw", SavedList(listOf(flux)), keep = false)
+        Catalog.chat.value = "talk"; Catalog.put("talk", SavedList(listOf(small)), keep = false); Catalog.put("draw", SavedList(listOf(flux), roundhouse = false), keep = false)
         try { runBlocking { ImageMaker(s).let { it.one(it.plan(ImageAsk("make the hat red", source = cat()), "fast"), "fast") } } }
         finally { Catalog.chat.value = ModelServer.FIRST; Catalog.forget("talk"); Catalog.forget("draw") }
         assertEquals(listOf("/judge/v1/systemone", "/talk/own/chat", "/draw/own/edits", "/talk/own/chat", "/draw/v1/images/generations"), seen.map { it.first.removePrefix("POST ") }.filter { it.startsWith("/") && !it.startsWith("GET") })
@@ -117,7 +117,12 @@ class ImageMakerTest {
         val d = run(ImageAsk("make the hat red", source = cat()), listOf(flux.copy(vision = true)) + models.drop(1))
         assertEquals(1, sent("/v1/images/edits").size); assertEquals(Made.REDRAWN, d.made.how); assertEquals("a cat with a red hat", drawn()["prompt"]!!.jsonPrimitive.content); assertEquals(42L, drawn()["seed"]!!.jsonPrimitive.long)
     }
+    @Test fun aRoundhouseThatListsNoEditorIsNotSentThePhoto() {
+        edits = 400; val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true))
+        assertEquals(Made.DESCRIBED, d.made.how); assertTrue(sent("/v1/images/edits").isEmpty()); assertEquals(listOf(ImageChange.NO_PHOTO_EDITS to 0), notes)
+    }
     @Test fun aPhotoIsDescribedWhereNothingCanEdit() {
+        Catalog.put(Catalog.chat.value, SavedList(models, roundhouse = false), keep = false)
         reply = "a watercolour of a man"; val d = run(ImageAsk("as a watercolour", source = Source(3, null, file()), sure = true))
         assertTrue(sent("/v1/chat/completions").single().contains("data:image/jpeg;base64,AQID")); assertEquals("a watercolour of a man", drawn()["prompt"]!!.jsonPrimitive.content)
         assertEquals(Made(555, Made.DESCRIBED, 3, null, "as a watercolour", photo = true), d.made)

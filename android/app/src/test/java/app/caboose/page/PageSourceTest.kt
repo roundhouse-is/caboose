@@ -42,6 +42,12 @@ class PageSourceTest {
         assertTrue(at(200).contains("h1{font-size:min(6.0vw,")); assertTrue(at(200).contains("h2{font-size:min(5.0vw,"))
     }
 
+    @Test fun aPageCannotMoveOnByItself() {
+        assertTrue(file("<meta http-equiv='&#114;efresh' content='1;url=//a.example'><p>Hello</p>").endsWith("</style>\n<p>Hello</p>"))
+        assertTrue("a drawing keeps its own", file("<svg><metadata>a</metadata></svg>").endsWith("<svg><metadata>a</metadata></svg>"))
+        val f = file("<me<meta>ta http-equiv=refresh content='1;url=//a.example'>Hello"); assertFalse(f, Regex("<meta\\b", RegexOption.IGNORE_CASE).containsMatchIn(f.substringAfter("</style>")))
+    }
+
     @Test fun aTagThatIsTakenOutLeavesNothingAroundTheRest() {
         assertTrue(file("<link rel=stylesheet href='https://example.org/a>b.css'><p>Hello</p>").endsWith("</style>\n<p>Hello</p>"))
         val f = file("<li<link>nk rel=preconnect href=//a.example>Hello"); assertFalse(f, Regex("<link", RegexOption.IGNORE_CASE).containsMatchIn(f))

@@ -4,24 +4,33 @@ import android.content.Context
 import androidx.work.*
 import app.caboose.data.AppDb
 import app.caboose.data.MeaningDao
+import app.caboose.data.MeaningIn
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.data.Subject
+import app.caboose.data.mediaItems
+import app.caboose.docs.DocText
 import app.caboose.net.Embed
 import app.caboose.net.Embedded
 import app.caboose.work.Reach
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlin.math.sqrt
 
 /**
- * Finds past chats by what they are about, where the server of the chats lists an embedding model. Each question with its answer becomes a
- * row of numbers in the database, and a search compares them in memory. Without such a model there are no rows, and words alone decide.
+ * Finds past chats, documents, files and memories by what they are about, where the server of the chats lists an embedding model. Each question
+ * with its answer, and the start of each other text, becomes a row of numbers in the database, and a search compares them in memory. Without
+ * such a model there are no rows, and words alone decide.
  */
 object Meaning {
     /** Characters of one text. Many home servers take no more than 512 tokens of it at once. */
@@ -54,35 +63,66 @@ object Meaning {
     /** How alike two texts are, 1 at most. Null when the numbers are not of one kind. */
     internal fun alike(a: FloatArray, b: ByteArray): Double? {
         if (b.size != a.size * 4) return null
-        val f = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer(); var sum = 0.0
-        for (i in a.indices) sum += a[i] * f.get(i)
+        val f = floats(b); var sum = 0.0
+        for (i in a.indices) sum += a[i] * f[i]
         return sum
+    }
+    private fun floats(b: ByteArray) = FloatArray(b.size / 4).also { ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }
+
+    /** The numbers of [question] and the model that made them and the rows. */
+    private suspend fun asked(dao: MeaningDao, s: Settings, question: String): Pair<String, FloatArray>? {
+        val model = dao.model()?.takeIf { it in listed(s) } ?: return null
+        return (client(s)?.of(model, listOf(question.take(TEXT)), ASK_MS, "interactive") as? Embedded.Of)?.let { model to it.vectors.single() }
+    }
+
+    /** What is in Library, the nearest first: chats by their id, the rest by [app.caboose.data.Subject.key]. */
+    class Near(val chats: List<String>, val entries: List<String>, val memories: List<String>)
+
+    /** Null when only words can be compared. */
+    suspend fun near(dao: MeaningDao, s: Settings, words: String): Near? {
+        if (off(s)) return null
+        val (model, q) = asked(dao, s, words) ?: return null
+        return withContext(Dispatchers.Default) { rank(q, dao.all(model)) }
+    }
+    /** A few words say little, and then a short text is near to all of them. So what all rows have in common is taken out first, and each kind has an order of its own. */
+    internal fun rank(q: FloatArray, rows: List<MeaningIn>): Near {
+        val l = rows.mapNotNull { r -> floats(r.row.vector).takeIf { it.size == q.size }?.let { r to it } }
+        val mean = FloatArray(q.size).also { m -> for ((_, v) in l) for (i in m.indices) m[i] += v[i] / l.size }
+        fun near(v: FloatArray): Double {
+            var sum = 0.0; var a = 0.0; var b = 0.0
+            for (i in v.indices) { val x = q[i] - mean[i]; val y = v[i] - mean[i]; sum += x * y; a += x * x; b += y * y }
+            return if (a == 0.0 || b == 0.0) 0.0 else sum / sqrt(a * b)
+        }
+        val order = l.map { (r, v) -> r to near(v) }.sortedByDescending { it.second }.map { it.first }
+        val (memories, rest) = order.partition { it.row.subject.memoryId != null }
+        val (talks, entries) = rest.partition { it.row.subject.run { messageId != null && this == Subject.talk(messageId) } }
+        return Near(talks.mapNotNull { it.chat }.distinct(), entries.map { it.row.subject.key }, memories.map { it.row.subject.key })
     }
 
     /** Rates the texts of one chat, given by the id of their first message, against [question]. Null when only words can be compared. */
     suspend fun of(dao: MeaningDao, s: Settings, question: String): (suspend (String, Map<Long, String>) -> Map<Long, Double>)? {
-        val model = dao.model()?.takeIf { it in listed(s) } ?: return null
-        val q = (client(s)?.of(model, listOf(question.take(TEXT)), ASK_MS, "interactive") as? Embedded.Of)?.vectors?.single() ?: return null
-        return { chat, texts -> dao.of(chat).mapNotNull { r -> texts[r.messageId]?.takeIf { r.model == model && hash(it) == r.hash }?.let { alike(q, r.vector) }?.let { r.messageId to it } }.toMap() }
+        val (model, q) = asked(dao, s, question) ?: return null
+        return { chat, texts -> val rows = dao.of(chat).filter { it.model == model }.associateBy { it.subject }
+            texts.mapNotNull { (id, t) -> rows[Subject.talk(id)]?.takeIf { hash(t) == it.hash }?.let { alike(q, it.vector) }?.let { id to it } }.toMap() }
     }
 
     /** What a run leaves to do. */
     internal enum class Left { Nothing, More, Later }
 
-    /** Brings the rows in line with [texts], the newest first. What is gone or has changed goes, and some of what is missing is made. */
-    internal suspend fun pass(dao: MeaningDao, texts: Map<Long, String>, models: List<String>, reach: suspend () -> Boolean, ask: suspend (String, List<String>) -> Embedded): Left {
-        val want = texts.mapValues { hash(it.value) }; val marks = dao.marks()
+    /** Brings the rows in line with [texts], the first ones first. What is gone or has changed goes, and some of what is missing is made. */
+    internal suspend fun pass(dao: MeaningDao, texts: Map<Subject, String>, models: List<String>, reach: suspend () -> Boolean, ask: suspend (String, List<String>) -> Embedded): Left {
+        val want = texts.entries.associate { it.key.key to hash(it.value) }; val marks = dao.marks()
         // A model that is still listed keeps the work, because numbers of two models cannot be compared.
         val kept = marks.firstOrNull { it.model in models }?.model
-        val good = marks.filter { (it.model == kept || models.isEmpty()) && want[it.messageId] == it.hash }.map { it.messageId }.toSet()
-        marks.forEach { if (it.messageId !in good) dao.drop(it.messageId) }
-        val due = texts.keys.filter { it !in good }
+        val good = marks.filter { (it.model == kept || models.isEmpty()) && want[it.key] == it.hash }.map { it.key }.toSet()
+        marks.forEach { if (it.key !in good) dao.drop(it.key) }
+        val due = texts.keys.filter { it.key !in good }
         if (due.isEmpty() || models.isEmpty()) return Left.Nothing
         if (!reach()) return Left.Later
         val untried = (if (kept != null) listOf(kept) else models).toMutableList(); var works = kept != null
-        for (ids in due.chunked(BATCH).take(REQUESTS)) while (true) {
-            when (val r = ask(untried[0], ids.map(texts::getValue))) {
-                is Embedded.Of -> { works = true; ids.zip(r.vectors) { id, v -> dao.put(id, untried[0], want.getValue(id), bytes(v)) } }
+        for (some in due.chunked(BATCH).take(REQUESTS)) while (true) {
+            when (val r = ask(untried[0], some.map(texts::getValue))) {
+                is Embedded.Of -> { works = true; some.zip(r.vectors) { x, v -> dao.put(x.key, x.messageId, x.documentId, x.memoryId, untried[0], want.getValue(x.key), bytes(v)) } }
                 Embedded.Busy -> return Left.Later
                 Embedded.Refused -> if (!works) { untried.removeAt(0); if (untried.isEmpty()) return Left.Nothing; continue }
             }
@@ -95,15 +135,22 @@ object Meaning {
         val s = Prefs.get(ctx).value; val client = client(s)?.takeUnless { off(s) } ?: return Left.Nothing
         Catalog.load(s)
         val db = AppDb.get(ctx); val dao = db.dao()
-        val texts = LinkedHashMap<Long, String>()
-        for (c in dao.pastChats()) texts += PastChats.texts(c, dao.pastLines(c.id, 0, Long.MAX_VALUE))
+        val texts = LinkedHashMap<Subject, String>()
+        for (m in dao.memoriesOnce()) texts[Subject.memory(m.id)] = m.text.take(TEXT)
+        for (d in db.documents().past(0, Long.MAX_VALUE)) texts[Subject.document(d.id)] = "${d.name}\n${d.words.trim()}".take(TEXT)
+        for (f in mediaItems(dao.mediaMessages(), emptyList(), File(ctx.filesDir, "media").path)) if (f.isText) texts[Subject.file(f)] = "${f.name}\n${start(File(f.path))}".take(TEXT)
+        for (c in dao.pastChats()) PastChats.texts(c, dao.pastLines(c.id, 0, Long.MAX_VALUE)).forEach { (id, t) -> texts[Subject.talk(id)] = t }
         return pass(db.meanings(), texts, listed(s), { Reach.gateway(s) }) { model, t -> client.of(model, t, BATCH_MS, "background") }
     }
 
-    /** Looks for something to do once the chats have been quiet for a while. Each new message starts the wait again. */
+    /** The first words of an attached file. A scan that nobody has read has none. */
+    private fun start(f: File) = runCatching { f.bufferedReader().use { r -> CharArray(TEXT * 4).let { String(it, 0, maxOf(0, r.read(it))) } } }.getOrNull()
+        ?.let(DocText::decode)?.pages.orEmpty().filter { it.isNotBlank() }.joinToString("\n") { it.trim() }
+
+    /** Looks for something to do once nothing has changed for a while. Each new message, document or memory starts the wait again. */
     fun watch(ctx: Context) {
         val app = ctx.applicationContext
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { AppDb.get(app).dao().lastMessageId().collect { later(app, QUIET_MIN, ExistingWorkPolicy.REPLACE) } }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { val db = AppDb.get(app); merge(db.dao().lastMessageId(), db.documents().items(), db.dao().memories()).collect { later(app, QUIET_MIN, ExistingWorkPolicy.REPLACE) } }
     }
     internal fun later(ctx: Context, minutes: Long, policy: ExistingWorkPolicy) {
         val s = Prefs.get(ctx).value

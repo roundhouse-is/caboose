@@ -133,12 +133,12 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
         Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val caps by app.caps.collectAsStateWithLifecycle()
             SkillsRow(caps, onSkills)
-            Stencil("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            Section("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
             ConnectionsSection(servers, statuses, model, s, onAdd = { show(adding = true) }, onOpen = { show(server = it.id) }, onMem = { onSettings("Nowledge Mem") })
             if (caps.email) MailRows(onAdd = { mailbox = ""; show(mailStep = 1) }, onOpen = { mailbox = it; show(mailStep = 2) })
 
-            Stencil("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
+            Section("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val notif = android.os.Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             Panel {

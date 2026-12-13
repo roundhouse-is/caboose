@@ -18,8 +18,8 @@ import app.caboose.agent.PastChats
 import app.caboose.agent.GateRule
 import app.caboose.agent.Catalog
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
 import app.caboose.surfaces.Handoff
@@ -140,8 +141,6 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // The choice must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val buttons = remember { BringIntoViewRequester() }
     val win = rememberWin()
@@ -150,7 +149,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
         repeat(2) { delay(400); buttons.bringIntoView() }
     }
     val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
-    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).focusRequester(focus).focusRing(CardShape).focusTarget()
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).asksNow()
         .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = "Permission request. ${g.summary}" }) {
         Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true)
@@ -441,7 +440,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val queue by vm.queue.collectAsStateWithLifecycle()
     val waiting = queue.filter { it.conversationId == convId }
     val offline = link == Link.Down
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     var foot by remember { mutableIntStateOf(0) }
     val links by GatewayLink.all.collectAsStateWithLifecycle()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
@@ -527,7 +526,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         }
     }
     LaunchedEffect(Unit) { vm.transcript.collect { input = (input + " " + it).trim() } }
-    val typeHere = remember { androidx.compose.ui.focus.FocusRequester() }
+    val typeHere = remember { FocusRequester() }; val button = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         Handoff.pending.collect { p ->
             if (p == null) return@collect
@@ -549,7 +548,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(Unit) { if (typing) { delay(150); runCatching { typeHere.requestFocus() } } }
     LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { delay(50); if (!vm.papers.covers) { runCatching { typeHere.requestFocus() }; ComposerFocus.wanted.value = false } } } }
     // A reason takes longer to read than "Copied".
-    LaunchedEffect(Unit) { vm.notice.collect { snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
     val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId) { vm.talked.also { vm.talked = false } }
 
@@ -564,11 +564,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     // A finished reply is announced once, not token by token: a live region would also be a stop with no words on the screen.
     val view = androidx.compose.ui.platform.LocalView.current
     var wasLive by remember(convId) { mutableStateOf(false) }
-    LaunchedEffect(live != null, messages.lastOrNull { it.role == "assistant" }?.id) {
-        if (live != null) wasLive = true
-        else if (wasLive) messages.lastOrNull { it.role == "assistant" }?.let {
-            // Stop is gone now. A screen reader that stood on it says where it goes next, and would cut off what came before that.
-            delay(SETTLED_MS); view.announceForAccessibility(spokenEnd(it)); wasLive = false
+    var before by remember(convId) { mutableStateOf<Long?>(null) }
+    val newest = messages.lastOrNull { it.role == "assistant" }
+    LaunchedEffect(live != null, newest?.id) {
+        if (live != null) { if (!wasLive) before = newest?.id; wasLive = true }
+        // A message that waits for the server ends the work without an answer, and the last one is not news.
+        else if (wasLive && newest != null && newest.id != before) {
+            // A screen reader first says what the button it stands on is now, and would cut off what came before that.
+            delay(SETTLED_MS); view.announceForAccessibility(spokenEnd(newest)); wasLive = false
         }
     }
     val photos = attach.count { it is Attachment.Image }
@@ -580,14 +583,19 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         val took = when (mode) { "Research" -> { vm.planResearch(input); true }; "Audio" -> { vm.makeAudio(input); true }; else -> vm.send(input, attach, mode, count = imageCount, about = if (vm.quotes(mode)) vm.quote.value else "") }
         if (took) { input = ""; attach = emptyList(); mode = "Text"; imageCount = 1; kb?.hide(); typing = false
             // A text box that keeps the focus opens the keyboard again when a window over the chat, such as the browser, closes. With real keys it stays, to type on.
-            if (!keys) focus.clearFocus() }
+            // A screen reader that loses its place, as when the words it stood on become the saved answer, goes to what has the focus.
+            if (!keys) { if (listens(ctx)) runCatching { button.requestFocus() } else focus.clearFocus() } }
     }
+    /** The card goes with the decision. A screen reader stands on Stop next, which is there for as long as the answer is. */
+    fun decide(allow: Boolean, always: Boolean = false) { if (listens(ctx)) runCatching { button.requestFocus() }; vm.resolveGate(allow, always) }
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
 
     val win = rememberWin(); val short = win.short; val big = win.bigFont
     Box(Modifier.fillMaxSize().background(C.bg)) {
     // A phone on its side, or a small one with large text, keeps a strip above the keyboard that is just high enough for the text box.
-    val squeezed = (short || Adaptive.tight(win.heightDp, win.fontScale)) && WindowInsets.isImeVisible
+    val tight = Adaptive.tight(win.heightDp, win.fontScale); val squeezed = (short || tight) && WindowInsets.isImeVisible
+    // Large text and the keyboard together leave one row above the text box, or nothing is left of the answer.
+    val crowded = big && WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
         if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Menu, "Conversations", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
@@ -672,7 +680,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)
                                 if (lt.note.isNotBlank()) Text(lt.note, style = T.small, color = C.text2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                lt.gate?.let { g -> GateCard(g, { vm.resolveGate(true) }, { vm.resolveGate(false) }, { vm.resolveGate(true, always = true) }) }
+                                lt.gate?.let { g -> GateCard(g, { decide(true) }, { decide(false) }, { decide(true, always = true) }) }
                             }
                         }
                     }
@@ -683,13 +691,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         }
 
+        // A passing message stands above all of this: the switches that are on, the text box and Send are never covered.
+        Column(Modifier.fillMaxWidth().onSizeChanged { foot = it.height }) {
+        val helped = (spare as? Spare.Use)?.name.orEmpty(); val retry = { app.refresh(quiet = true) }
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
-        LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } })
-        NoticeOffer()
+        LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && link == Link.Down && helped.isEmpty() })
+        if (!crowded) NoticeOffer()
         // The card says as much, and needs the room.
-        if (spareAsk == null) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = (spare as? Spare.Use)?.name.orEmpty(), onRetry = { app.refresh(quiet = true) }) { vm.open(it) }
+        if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
         // Composer
-        Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).onSizeChanged { foot = it.height }) {
+        Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             Rule(color = C.line)
             val audioLong = mode == "Audio" && input.length > AudioStore.MAX_CHARS
             val needsServer = mode in SendQueue.needsGateway && away(SendQueue.job(mode))
@@ -700,48 +711,52 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty(), if (mode == "Image") PictureCost.line(s) else null) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
-            OptionSlot(attach.isNotEmpty()) { Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                attach.forEachIndexed { i, a ->
-                    when (a) {
-                        is Attachment.Image -> AttachThumb(a.uri)
-                        is Attachment.Doc -> { DocCard(a.name, a.text.status, Modifier.widthIn(max = 320.dp), if (a.text.pasted) ({ pasted = a }) else null) { attach = attach - a }; return@forEachIndexed }
+            OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
+                // Never wider than the place for it, so the way to take a file off again is always in view.
+                val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    attach.forEachIndexed { i, a ->
+                        when (a) {
+                            is Attachment.Image -> AttachThumb(a.uri)
+                            is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a }) else null) { attach = attach - a }; return@forEachIndexed }
+                        }
+                        IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                     }
-                    IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                 }
             } }
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 if (attach.size < MAX_ATTACH || menu.isNotEmpty()) IconBtn(Ic.Plus, "Add") { showAttach = true } else Spacer(Modifier.width(12.dp))
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+                BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+                    val narrow = maxWidth < 150.dp * LocalDensity.current.fontScale
                     // Large text has one word here. The card or the line above says why a message waits.
-                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; else -> if (big || win.widthDp < 360) "Message" else "Message Caboose" }, style = T.body, color = C.text3, modifier = Modifier.padding(start = 3.dp))
+                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; else -> if (big || narrow) "Message" else "Message Caboose" }, style = T.body, color = C.text3, modifier = Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
                     BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default), modifier = Modifier.fillMaxWidth().focusRequester(typeHere).onFocusChanged { if (it.isFocused || (focused && life.currentState == androidx.lifecycle.Lifecycle.State.RESUMED)) typing = it.isFocused; focused = it.isFocused }.sendOnEnter { if (!busy && (input.isNotBlank() || attach.isNotEmpty()) && !cannotSend) submit() }.semantics { contentDescription = "Message" })
                 }
-                if (input.isBlank() && attach.isEmpty() && !busy) {
-                    if (caps.stt) Box(Modifier.size(48.dp).clip(CircleShape).background(if (recording) C.accent else Color.Transparent).focusRing(CircleShape).clickable(role = Role.Button) {
-                        if (recording) vm.stopDictation()
-                        else if (away(ModelJob.Stt)) blocked(ModelJob.Stt)
-                        else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                    }.semantics { contentDescription = if (recording) "Stop dictation" else "Dictate" }, contentAlignment = Alignment.Center) {
-                        if (transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
-                        else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (recording) Ic.Stop else Ic.Mic), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (recording) C.onAccent else C.text), modifier = Modifier.size(24.dp))
-                    }
-                    if (onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary)) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
-                } else {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(if (cannotSend && !busy) C.surface2 else C.accent).focusRing(CircleShape).clickable(enabled = busy || !cannotSend, role = Role.Button) {
-                        if (busy) vm.cancel() else submit()
-                    }.semantics { contentDescription = if (busy) "Stop" else if (mode == "Research") "Plan research" else "Send" }, contentAlignment = Alignment.Center) {
-                        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy) Ic.Stop else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.onAccent), modifier = Modifier.size(22.dp))
-                    }
+                // One button for all it can do: a screen reader that pressed it still stands on it when it turns into the next.
+                val idle = input.isBlank() && attach.isEmpty() && !busy
+                val dictates = idle && caps.stt
+                val can = if (idle) dictates else busy || !cannotSend
+                Box(Modifier.size(48.dp).clip(CircleShape).background(if (dictates && !recording) Color.Transparent else if (can) C.accent else C.surface2).focusRing(CircleShape).focusRequester(button).focusProperties { if (listens(ctx)) canFocus = true }.clickable(enabled = can, role = Role.Button) {
+                    if (busy) vm.cancel()
+                    else if (!dictates) submit()
+                    else if (recording) vm.stopDictation()
+                    else if (away(ModelJob.Stt)) blocked(ModelJob.Stt)
+                    else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                }.semantics { contentDescription = when { busy -> "Stop"; dictates -> if (recording) "Stop dictation" else "Dictate"; mode == "Research" -> "Plan research"; else -> "Send" } }, contentAlignment = Alignment.Center) {
+                    if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
+                    else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy || dictates && recording) Ic.Stop else if (dictates) Ic.Mic else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (dictates && !recording) C.text else C.onAccent), modifier = Modifier.size(if (dictates) 24.dp else 22.dp))
                 }
+                if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary)) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
             }
         }
+        }
     }
-    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = with(density) { foot.toDp() }))
+    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera() else camPerm.launch(Manifest.permission.CAMERA) },

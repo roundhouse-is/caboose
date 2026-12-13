@@ -39,9 +39,9 @@ object DriveLogic {
 @Composable
 private fun SignInState() {
     when (val st = DriveSignIn.status.collectAsStateWithLifecycle().value) {
-        DriveSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2)
-        DriveSignIn.Status.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Checking the account", style = T.body, color = C.text) }
-        is DriveSignIn.Status.Failed -> Text(st.line, style = T.small, color = C.accentText)
+        DriveSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2, modifier = Told)
+        DriveSignIn.Status.Working -> TaskLine("Checking the account")
+        is DriveSignIn.Status.Failed -> Text(st.line, style = T.small, color = C.accentText, modifier = Told)
         DriveSignIn.Status.Idle -> {}
     }
 }
@@ -93,8 +93,8 @@ fun DriveRestore(onFile: (File) -> Unit) {
             PrimaryButton(if (v == null) "Find it in Google Drive" else "Sign in again", Modifier.fillMaxWidth()) { DriveSignIn.begin(ctx, v?.email.orEmpty()) }
         } else {
             val l = list; val p = percent
-            if (p != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Fetching $p%", style = T.body, color = C.text) }
-            else if (l == null && err.isBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Looking in ${v.email}", style = T.body, color = C.text) }
+            if (p != null) TaskLine("Fetching $p%", told = false)
+            else if (l == null && err.isBlank()) TaskLine("Looking in ${v.email}")
             else if (l != null && l.isEmpty()) Text(DriveLogic.none(v.email), style = T.small, color = C.text2)
             else if (l != null) {
                 Text("In the Drive of ${v.email}", style = T.small, color = C.text2)

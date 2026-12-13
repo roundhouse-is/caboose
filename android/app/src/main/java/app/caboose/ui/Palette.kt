@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,6 +21,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
@@ -86,9 +88,9 @@ fun Palette(live: Boolean, skills: Boolean, onRun: (String) -> Unit, onClose: ()
     LaunchedEffect(Unit) { field.requestFocus() }
     LaunchedEffect(sel) { if (list.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && (sel <= v.first().index || sel >= v.last().index) }) list.scrollToItem(maxOf(sel - 2, 0)) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // The box fills the window to place the card near the top, so it takes the tap outside that closes the dialog.
-        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onClose).safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).heightIn(max = 520.dp).clip(CardShape).background(C.surface).border(2.dp, C.text, CardShape).clickable(interactionSource = null, indication = null) {}
+        // The box fills the window to place the card near the top, so it takes the tap outside that closes the dialog. It is no button: a screen reader would stop on it.
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } }.safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 560.dp).heightIn(max = 520.dp).clip(CardShape).background(C.surface).border(2.dp, C.text, CardShape).pointerInput(Unit) { detectTapGestures {} }
                 .semantics { paneTitle = "Search or jump to" }.onPreviewKeyEvent { e ->
                     val n = e.nativeKeyEvent
                     if (n.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
@@ -114,7 +116,7 @@ fun Palette(live: Boolean, skills: Boolean, onRun: (String) -> Unit, onClose: ()
                     itemsIndexed(rows, key = { _, r -> r.id }) { i, r ->
                         Column {
                             if (q.isBlank() && (i == 0 || rows[i - 1].group != r.group)) Section(r.group, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (i == sel) C.surface2 else C.surface).semantics { selected = i == sel }
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (i == sel) C.surface2 else C.surface).semantics { if (i == sel) selected = true }
                                 .clickable(role = Role.Button) { onRun(r.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(r.label, style = if (i == sel) T.bold else T.body, color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (keys && r.hint.isNotEmpty()) KeyHint(r.hint) else if (q.isNotBlank()) Text(r.group, style = T.small, color = C.text3)

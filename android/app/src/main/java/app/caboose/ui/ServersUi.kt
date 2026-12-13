@@ -532,7 +532,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
                                 Text(m.job.title, style = T.bold, color = C.text)
                                 Text(to?.let { "Moves to ${it.model} on ${s.server(it.server)?.name}" } ?: "${ServerLogic.nobody(m.job)}.", style = T.small, color = C.text2)
                             }
-                            if (pickGroups(s, lists, m.job, without = sv.id).any { it.models.isNotEmpty() }) TextAction("Change") { changing = m.job }
+                            if (pickGroups(s, lists, m.job, without = sv.id).any { it.models.isNotEmpty() }) TextAction("Change", C.accentText, "Change ${m.job.title}") { changing = m.job }
                         }
                     }
                 }

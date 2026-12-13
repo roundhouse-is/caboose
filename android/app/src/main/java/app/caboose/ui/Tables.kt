@@ -77,7 +77,7 @@ internal fun SideScroll(modifier: Modifier = Modifier, content: @Composable Colu
 @Composable
 private fun StackedRows(cols: List<AnnotatedString>, rows: List<List<AnnotatedString>>) = Column {
     rows.forEachIndexed { n, r ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}.askable(spokenRow(cols.map { it.text }, r.map { it.text })), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(r[0], style = T.bold, color = C.text)
             r.drop(1).forEachIndexed { i, v -> if (v.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (cols[i + 1].isNotBlank()) Text(cols[i + 1], style = T.small, color = C.text3)
@@ -91,7 +91,7 @@ private fun StackedRows(cols: List<AnnotatedString>, rows: List<List<AnnotatedSt
 /** One stop with [said]. Where there are [links], the words stay as they are, so that the links can be opened. */
 private fun Modifier.spoken(said: String, links: Boolean) = if (links) semantics(mergeDescendants = true) {} else clearAndSetSemantics { contentDescription = said }
 
-private fun plain(s: String) = parseInline(s).joinToString("") { it.text }
+internal fun plain(s: String) = parseInline(s).joinToString("") { it.text }
 
 /** A value with the name of its column, which a screen reader does not see above it. */
 internal fun spokenCell(col: String, value: String) = if (col.isBlank() || value.isBlank()) value else "$col: $value"
@@ -106,7 +106,8 @@ internal fun TableBlock(t: Block.Table, line: @Composable (String) -> AnnotatedS
     Column {
         if (bigText() && t.cols.size > 1) StackedRows(t.cols.map { line(it) }, t.rows.map { r -> r.map { line(it) } })
         else SideScroll {
-            @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp).spoken(if (head) cells.joinToString(", ", transform = ::plain) else spokenRow(t.cols.map(::plain), cells.map(::plain)), links = cells.any { c -> parseInline(c).any { it.url != null } })) {
+            fun said(cells: List<String>, head: Boolean) = if (head) cells.joinToString(", ", transform = ::plain) else spokenRow(t.cols.map(::plain), cells.map(::plain))
+            @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp).askable(said(cells, head)).spoken(said(cells, head), links = cells.any { c -> parseInline(c).any { it.url != null } })) {
                 cells.forEachIndexed { i, c ->
                     Text(line(c), style = if (head) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, textAlign = if (i in t.end) TextAlign.End else TextAlign.Start,
                         modifier = Modifier.width((widths[i] * scale).dp).padding(end = if (i < cells.lastIndex) 14.dp else 0.dp))

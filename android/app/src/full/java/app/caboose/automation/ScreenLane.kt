@@ -117,7 +117,7 @@ object ScreenLane {
                 }
                 ButtonPair {
                     if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back") { engine.handBack() }
-                    PrimaryButton("Stop", Modifier.semantics { contentDescription = "Stop Caboose" }) { engine.stop(toApp = false) }
+                    PrimaryButton("Stop", spoken = "Stop Caboose") { engine.stop(toApp = false) }
                 }
             }
         }

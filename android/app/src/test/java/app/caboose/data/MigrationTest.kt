@@ -14,7 +14,7 @@ class MigrationTest {
         val sql = mutableListOf<String>()
         val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SupportSQLiteDatabase::class.java)) { _, m, a -> if (m.name == "execSQL") sql += a[0] as String; null } as SupportSQLiteDatabase
         val c = Class.forName("app.caboose.data.AppDb_Impl\$1").declaredConstructors.single().apply { isAccessible = true }
-        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 11 else null }.toTypedArray()) as RoomOpenHelper.Delegate
+        val d = c.newInstance(*c.parameterTypes.map { if (it == Int::class.javaPrimitiveType) 12 else null }.toTypedArray()) as RoomOpenHelper.Delegate
         d.createAllTables(db)
         return sql
     }
@@ -42,13 +42,19 @@ class MigrationTest {
         assertEquals(want, MIGRATION_8_9.toSet())
     }
     @Test fun theDocumentTablesAreTheOnesRoomExpects() {
-        val want = created().filter { "`documents`" in it || "`document_versions`" in it }.toSet()
+        val want = created().filter { ("`documents`" in it || "`document_versions`" in it) && "`meanings`" !in it }.toSet()
         assertEquals(4, want.size)
         assertEquals(want, MIGRATION_9_10.toSet())
     }
-    @Test fun theMeaningsAreTheOnesRoomExpectsAndGoWithTheirMessage() {
-        assertEquals(created().filter { "talk_meanings" in it }, MIGRATION_10_11)
-        assertTrue("REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_10_11.single())
+    @Test fun theMeaningsAreTheOnesRoomExpectsAndGoWithWhatTheyAreAbout() {
+        val want = created().filter { "`meanings`" in it }.toSet()
+        assertEquals(4, want.size); assertEquals(want, MIGRATION_11_12.filter { it.startsWith("CREATE") }.toSet())
+        for (t in listOf("messages", "documents", "memories")) assertTrue(t, "REFERENCES `$t`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_11_12.first())
+    }
+    @Test fun theMeaningsOfChatsMoveBeforeTheirTableGoes() {
+        val (move, drop) = MIGRATION_11_12.filterNot { it.startsWith("CREATE") }
+        assertTrue(move.startsWith("INSERT INTO `meanings`") && move.endsWith("FROM `talk_meanings`")); assertEquals("DROP TABLE `talk_meanings`", drop)
+        assertTrue("as the app names it", "'${Subject.talk(0).key.dropLast(1)}' || `messageId`" in move)
     }
     @Test fun versionsGoWithTheirDocument() = assertTrue("REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_9_10[2])
     @Test fun whatAToolSaidGoesWithItsMessage() = assertTrue("REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_8_9.first())

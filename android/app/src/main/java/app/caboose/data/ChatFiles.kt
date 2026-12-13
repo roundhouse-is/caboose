@@ -77,7 +77,7 @@ object ChatFiles {
                 for (i in items) {
                     if (i.message == 0L) { dao.deleteFile(i.key.drop(1).toLong()); continue }
                     dao.message(i.message)?.let { dao.update(without(it, i.path)) }
-                    if (i.isText) forget(db, i.chat, i.name)
+                    if (i.isText) { forget(db, i.chat, i.name); db.meanings().drop(i.key) }
                 }
             }
             release(items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }, dirs(ctx), used(dao.mediaMessages(), db.queue().allOnce(), dao.filesOnce()))

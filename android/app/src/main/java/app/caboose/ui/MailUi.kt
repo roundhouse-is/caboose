@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,7 +55,7 @@ private fun MailRow(core: MailCore, several: Boolean, onOpen: () -> Unit) {
     val a = core.auth.who()
     val v = MailLogic.rowView(state, a?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
     val name = MailLogic.name(a?.address.orEmpty(), several)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$name, ${v.tag.lowercase()}, ${v.line}" },
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = "$name, ${v.tag.lowercase()}, ${v.line}" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(tone(v.tone), 10.dp, pulse = v.pulse)
         Column(Modifier.weight(1f)) {
@@ -172,8 +171,8 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 Step.Other -> {
                     Display("Mail server", 24)
                     Text("Both connections use TLS. A certificate that does not check out is refused and there is no way around it.", style = T.small, color = C.text2)
-                    Stencil("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true, label = "Incoming mail server") { imapHost = it.trim() }; Field(imapPort, "993", mono = true, label = "Port for incoming mail") { imapPort = it.filter(Char::isDigit) }
-                    Stencil("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true, label = "Outgoing mail server") { smtpHost = it.trim() }
+                    Section("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true, label = "Incoming mail server") { imapHost = it.trim() }; Field(imapPort, "993", mono = true, label = "Port for incoming mail") { imapPort = it.filter(Char::isDigit) }
+                    Section("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true, label = "Outgoing mail server") { smtpHost = it.trim() }
                     Segmented(listOf("TLS 465", "STARTTLS 587"), if (smtpPort == "587") "STARTTLS 587" else "TLS 465") { smtpPort = if (it.startsWith("STARTTLS")) "587" else "465" }
                     Stencil("User name"); Field(user, "Usually the address", mono = true, label = "User name") { user = it.trim() }
                     Field(secret, "Password or app password", secret = true, mono = true) { secret = it }
@@ -185,10 +184,10 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                         }
                     }
                 }
-                Step.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber, 10.dp, pulse = true); Text("Checking the account", style = T.body, color = C.text) }
+                Step.Working -> TaskLine("Checking the account")
                 is Step.Fault -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.accent, 10.dp); Text("FAULT", style = T.label, color = C.accentText) }
-                    Text(st.line, style = T.body, color = C.text)
+                    Text(st.line, style = T.body, color = C.text, modifier = Told)
                     if (st.refused && (st.from as? Step.Password)?.provider == Providers.gmail) NoAppPassword()
                     PrimaryButton("Try again", Modifier.fillMaxWidth()) { step = st.from }
                 }

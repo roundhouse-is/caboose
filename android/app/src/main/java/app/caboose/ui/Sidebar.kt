@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,7 +19,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -54,7 +52,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
     // At a large font the words need the room more than the hints do.
     val keys = hasKeyboard() && !rememberWin().bigFont
     Row(Modifier.fillMaxHeight().background(C.bg)) {
-        Column(Modifier.width(Adaptive.SIDEBAR_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().semantics { paneTitle = "Conversations" }) {
+        Column(Modifier.width(Adaptive.SIDEBAR_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().pane("Conversations")) {
             @Composable fun action(icon: ImageVector, label: String, hint: String, color: Color, onClick: () -> Unit) =
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(24.dp))
@@ -83,7 +81,8 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
                     }
                 }
             }
-            SnackbarHost(snack, Modifier.padding(8.dp))
+            // The keyboard of the chat beside it reaches under here, and would hide Undo.
+            PassingMessage(snack, Modifier.imePadding().padding(8.dp))
         }
         Box(Modifier.width(2.dp).fillMaxHeight().background(C.text))
     }
@@ -94,7 +93,7 @@ private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: 
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (on) C.surface2 else C.bg), verticalAlignment = Alignment.CenterVertically) {
         Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = if (on) Int.MAX_VALUE else upTo(1), overflow = TextOverflow.Ellipsis, // The open chat has its whole title here.
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { if (on) selected = true }.focusRing().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
         Box {
             IconBtn(Ic.More, "More for chat: ${c.title}", C.text3) { menu = true }
             DropdownMenu(menu, { menu = false }, containerColor = C.surface) {

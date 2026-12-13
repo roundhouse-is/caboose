@@ -201,7 +201,7 @@ class UiShowTest {
         val t = UiShow.Turn()
         val raw = """{"type":"departures","rows":[{"label":"Only"}]}"""
         val a = t.handle(raw, emptyList())
-        assertEquals("error: rows: need 2 or more. Send ui.show again or answer in text.", a.result); assertTrue(a.result.length <= 160); assertNull(a.stored); assertNull(a.fallback)
+        assertEquals("error: rows: need 2 or more. Send ui_show again or answer in text.", a.result); assertTrue(a.result.length <= 160); assertNull(a.stored); assertNull(a.fallback)
         val b = t.handle(raw, emptyList())
         assertEquals("error: not shown. Answer in text.", b.result); assertEquals("Options:\nOnly", b.fallback)
     }

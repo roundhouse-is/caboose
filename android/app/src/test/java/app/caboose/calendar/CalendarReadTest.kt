@@ -131,4 +131,9 @@ class CalendarReadTest {
         assertEquals(CalendarAccess.MISSING + "\n\nGood morning.", CalendarAccess.report("Good morning.", listOf(missing)))
         assertEquals("Good morning.", CalendarAccess.report("Good morning.", listOf(missing.copy(status = "done", result = "No events."))))
     }
+    @Test fun anEventEndsAfterItStarts() {
+        val start = 1_000_000L; val hour = start + 3_600_000
+        assertEquals(hour, app.caboose.agent.Builtins.eventEnd(start, null)); assertEquals("dinner at seven, until half past eight in the morning", hour, app.caboose.agent.Builtins.eventEnd(start, start - 1))
+        assertEquals(start + 5, app.caboose.agent.Builtins.eventEnd(start, start + 5))
+    }
 }

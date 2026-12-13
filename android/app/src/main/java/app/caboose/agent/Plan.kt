@@ -96,7 +96,10 @@ private fun toolTokens(t: ToolDef, tier: Tier) = estTokens(ToolRegistry.render(l
 private val partners = mapOf("email_search" to listOf("email_read")) + app.caboose.browser.BrowserTools.names.associateWith { app.caboose.browser.BrowserTools.names.toList() }
 fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(LinkedHashSet()) { n -> listOf(n) + partners[n].orEmpty() }
 
-/** The volatile suffix for one user message: the time, and up to three memories it mentions. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
+/** Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words right behind the message keep a model from that, see docs/architecture/context-engine.md. */
+private const val TONGUE = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
+
+/** The volatile suffix for one user message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
 fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = ""): String {
     val parts = mutableListOf<String>()
     parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
@@ -106,8 +109,10 @@ fun buildTail(userText: String, system: String, memories: List<String>, now: Zon
     if (tw.isNotEmpty() || ranked) {
         // [ranked] memories came from a search that already matched them to this message.
         val hits = memories.filter { it !in system && (ranked || words(it).any { w -> w in tw }) }.take(3)
-        if (hits.isNotEmpty()) parts += "Also known: " + hits.joinToString("; ") { it.take(160) }
+        if (hits.isNotEmpty()) parts += "Also known: " + hits.joinToString("; ") { it.take(160).trimEnd('.') } + "."
     }
+    // A photo alone has no words to go by.
+    if (userText.any { it.isLetter() }) parts += TONGUE
     val bg = if (parts.isEmpty()) "" else "\n\n[Background, do not mention unless asked. ${parts.joinToString(" ")}]"
     return if (skillHint.isEmpty()) bg else "$bg\n\n$skillHint"
 }

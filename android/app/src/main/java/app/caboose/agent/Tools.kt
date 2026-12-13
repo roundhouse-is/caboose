@@ -122,9 +122,9 @@ object Builtins {
         }
         return factory.call { cx ->
             val scope = cx.initSafeStandardObjects()
-            val console = JsConsole(out)
-            org.mozilla.javascript.ScriptableObject.putProperty(scope, "console", org.mozilla.javascript.Context.javaToJS(console, scope))
-            org.mozilla.javascript.ScriptableObject.putProperty(scope, "print", org.mozilla.javascript.Context.javaToJS(console, scope))
+            val print = JsPrint(out).apply { parentScope = scope; prototype = org.mozilla.javascript.ScriptableObject.getFunctionPrototype(scope) }
+            org.mozilla.javascript.ScriptableObject.putProperty(scope, "console", cx.newObject(scope).also { c -> listOf("log", "info", "warn", "error").forEach { org.mozilla.javascript.ScriptableObject.putProperty(c, it, print) } })
+            org.mozilla.javascript.ScriptableObject.putProperty(scope, "print", print)
             if (text != null) org.mozilla.javascript.ScriptableObject.putProperty(scope, "text", text)
             try {
                 val r = cx.evaluateString(scope, code, "script", 1, null)
@@ -136,12 +136,16 @@ object Builtins {
         }
     }
 
-    class JsConsole(private val out: StringBuilder) {
-        fun log(a: Any?) { out.append(org.mozilla.javascript.Context.toString(a)).append('\n') }
-        fun log(a: Any?, b: Any?) { log("${org.mozilla.javascript.Context.toString(a)} ${org.mozilla.javascript.Context.toString(b)}") }
-        fun log(a: Any?, b: Any?, c: Any?) { log("${org.mozilla.javascript.Context.toString(a)} ${org.mozilla.javascript.Context.toString(b)} ${org.mozilla.javascript.Context.toString(c)}") }
-        fun print(a: Any?) = log(a)
+    /** One line of output for each call, with all that it is given. */
+    private class JsPrint(private val out: StringBuilder) : org.mozilla.javascript.BaseFunction() {
+        override fun call(cx: org.mozilla.javascript.Context, scope: org.mozilla.javascript.Scriptable, self: org.mozilla.javascript.Scriptable?, args: Array<out Any?>): Any {
+            out.append(args.joinToString(" ") { org.mozilla.javascript.Context.toString(it) }).append('\n')
+            return org.mozilla.javascript.Undefined.instance
+        }
     }
+
+    /** One hour when there is no end, or one that no event can have. The user sees it before saving. */
+    internal fun eventEnd(start: Long, end: Long?): Long = end?.takeIf { it > start } ?: (start + 3600_000)
 
     internal fun parseTime(s: String, z: ZoneId = ZoneId.systemDefault()): Long {
         return runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }
@@ -199,7 +203,7 @@ object Builtins {
             obj("title" to "Event title", "start" to "Start, local ISO time", "end" to "End, local ISO time (optional)", "location" to "Where (optional)", "notes" to "Notes (optional)", required = listOf("title", "start")),
             "phone", "ask", "Phone") { a, env ->
             val s = parseTime(a.str("start"))
-            val e = a.str("end").ifBlank { null }?.let { parseTime(it) } ?: (s + 3600_000)
+            val e = eventEnd(s, a.str("end").ifBlank { null }?.let { parseTime(it) })
             val i = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                 .putExtra(CalendarContract.Events.TITLE, a.str("title"))
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, s).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e)

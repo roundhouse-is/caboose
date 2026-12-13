@@ -98,7 +98,6 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
 internal fun liveWhere(open: Boolean, temporary: Boolean = false, title: String = ""): String = when { !open -> "New chat"; temporary -> "In your temporary chat"; title.isBlank() -> "In this chat"; else -> "In the chat: $title" }
 
 /** A screen reader says these by itself. The words of the talk are not among them: the app speaks those. */
-private val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 
 private const val BACKGROUND_NOTE = "Runs with the screen off. A notification stays up while you are on air."
 
@@ -112,7 +111,7 @@ private fun hapticFor(phase: LivePhase): Int? = when (phase) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
-fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit) {
+fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (here: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val lookUi = rememberLookUi(vm.look)
     LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
@@ -172,7 +171,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onEnd: (here: Boolean) -> Unit)
         // In an open chat the words are there to see.
         val here = vm.into.value != null; val saved = vm.savedTurns > 0 && !here
         vm.end()
-        if (saved) android.widget.Toast.makeText(ctx, "Transcript saved", android.widget.Toast.LENGTH_SHORT).show()
+        if (saved) onSaved()
         onEnd(here)
     }
     androidx.activity.compose.BackHandler { finish() }

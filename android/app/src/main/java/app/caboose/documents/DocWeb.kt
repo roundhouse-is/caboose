@@ -37,9 +37,12 @@ object DocWeb {
     internal fun end(html: String): String = END.find(html)?.value.orEmpty()
 
     private val SCRIPT = Regex("<script\\b|<[a-z][^>]*\\son[a-z]+\\s*=", RegexOption.IGNORE_CASE)
+    /** Without script a button does nothing by itself, and a form cannot send. */
+    private val FORM = Regex("<(?:form|button)\\b|<input\\b[^>]*\\btype\\s*=\\s*[\"']?(?:submit|button|image)\\b", RegexOption.IGNORE_CASE)
     /** What of the page a person will not get, in words for the model. Blank when all of it is there. */
     fun missing(html: String, leftOut: Int): String = listOfNotNull(
         "Script does not run in it, so nothing may depend on it.".takeIf { SCRIPT.containsMatchIn(html) },
+        "Its forms and buttons do nothing. Use a link with mailto: or leave them out.".takeIf { FORM.containsMatchIn(html) },
         (if (leftOut == 1) "1 thing from the web is left out, because the page loads nothing." else "$leftOut things from the web are left out, because the page loads nothing.").takeIf { leftOut > 0 },
     ).joinToString(" ").let { if (it.isEmpty()) "" else " $it Change that if the page needs it." }
 }

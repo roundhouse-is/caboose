@@ -117,6 +117,8 @@ private fun serve(p: PageSource, bytes: ByteArray, r: WebResourceRequest): WebRe
     val u = r.url.toString()
     if (u == PageSource.ORIGIN) return answer("text/html", bytes)
     p.pictures[u.removePrefix(PageSource.ORIGIN + PageSource.PICTURES)]?.let { return answer(it.mime, it.bytes) }
+    // A form that is posted goes without asking [WebViewClient.shouldOverrideUrlLoading]. With no content as the answer the page stays where it is.
+    if (r.isForMainFrame) return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 }
 

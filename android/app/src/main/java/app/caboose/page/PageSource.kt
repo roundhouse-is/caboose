@@ -23,7 +23,7 @@ class PageSource(val html: String, val title: String, val pictures: Map<String, 
     /** The bytes the view gets. What comes first is a plain style for a page without one, so the page's own rules win. */
     internal fun file(look: PageLook, zoom: Int = 100): ByteArray {
         val body = NAMED.replace(html) { m -> m.groupValues[1] + ORIGIN + PICTURES + m.groupValues[2] }
-        return (HEAD + style(if (ownColours()) look.onPaper() else look) + held(zoom) + body.replace(CONNECTS, "").replace(AHEAD, "<no-")).toByteArray()
+        return (HEAD + style(if (ownColours()) look.onPaper() else look) + held(zoom) + body.replace(GONE, "").replace(AHEAD, "<no-")).toByteArray()
     }
 
     /**
@@ -51,12 +51,12 @@ class PageSource(val html: String, val title: String, val pictures: Map<String, 
 
         /**
          * A `link` can look up a name or connect before anything is loaded, which passes by the app, and a name can carry words out.
-         * An `iframe` can hold one, written as entities. A tag begins with exactly these letters or is another tag, so nothing is
+         * An `iframe` can hold one, written as entities. A `meta` can move the page on, and soon after a finger touched the page that passes for a tap. A tag begins with exactly these letters or is another tag, so nothing is
          * missed. They become tags that mean nothing.
          */
-        private val AHEAD = Regex("<(?=link|iframe)", RegexOption.IGNORE_CASE)
+        private val AHEAD = Regex("<(?=link|iframe|meta\\b)", RegexOption.IGNORE_CASE)
         /** Taken out whole first: one that only has another name is never closed, and the rest of the page would lie in it. What this does not see, or puts together, is left to [AHEAD] and [LOOSE]. */
-        private val CONNECTS = Regex("<link\\b$REST", RegexOption.IGNORE_CASE)
+        private val GONE = Regex("<(?:link|meta)\\b$REST", RegexOption.IGNORE_CASE)
         private val SINGLE = Regex("<(?:link|meta|base|embed)\\b$REST", RegexOption.IGNORE_CASE)
         private val SCRIPT = Regex("<script\\b.*?(?:</script\\s*>|$)", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         private val LOOSE = Regex("<(?=link|iframe|frame|script|object|embed|applet|base\\b|meta|portal)", RegexOption.IGNORE_CASE)

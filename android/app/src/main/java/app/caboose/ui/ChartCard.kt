@@ -69,8 +69,8 @@ internal fun ChartView(c: UiShow.Chart, files: () -> File? = { null }) {
     val st = rememberSaveable(c, saver = ChartState.Saver) { ChartState(false, "", false, emptySet(), -1) }
     var large by rememberSaveable { mutableStateOf(false) }
     CardFrame(c, emptyList(), actions = {
-        TextAction(if (st.table) "Chart" else "Table", C.text) { st.table = !st.table }
-        TextAction("Large", C.text) { large = true }
+        TextAction(if (st.table) "Chart" else "Table", C.text, if (st.table) "Show as a chart" else "Show as a table") { st.table = !st.table }
+        TextAction("Large", C.text, "Show the chart large") { large = true }
     }) { ChartBody(c, st, whole = false); SortChips(c, st) }
     if (large) Large(c, st, files) { large = false }
 }
@@ -83,7 +83,7 @@ private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: 
     val bg = C.bg
     Column(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
         FlowBar {
-            TextAction(if (st.table) "Chart" else "Table", C.text) { st.table = !st.table }
+            TextAction(if (st.table) "Chart" else "Table", C.text, if (st.table) "Show as a chart" else "Show as a table") { st.table = !st.table }
             TextAction("Share") { scope.launch { sharePicture(ctx, layer.toImageBitmap().asAndroidBitmap(), c, files()) } }
             IconBtn(Ic.Close, "Close", onClick = onClose)
         }
@@ -222,6 +222,9 @@ private fun Pair(one: Boolean, name: String, value: String) {
 
 // ---- from left to right ----------------------------------------------------------------------------
 
+/** How high the large view draws: what the window leaves beside the title and the bar, but not so high that a narrow window gets a tower. */
+internal fun largeChartDp(win: Win) = minOf(win.heightDp - 370, win.widthDp * 2 / 3).coerceAtLeast(360)
+
 @Composable
 private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
     val shown = c.series.indices.filter { it !in st.hidden }
@@ -240,7 +243,8 @@ private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
     val sp = LocalDensity.current
     val side = with(sp) { remember(scale, sp.fontScale) { scale.steps.maxOf { m.measure(ChartNumbers.text(it, d), small).size.width }.toFloat() + 8.dp.toPx() } }
     val foot = with(sp) { m.measure("0", small).size.height + 8.dp.toPx() }
-    val high = if (whole) 360.dp else 200.dp
+    val win = rememberWin()
+    val high = if (whole) largeChartDp(win).dp else 200.dp
     fun place(i: Int, w: Float) = if (along != null) side + (w - side) * along.at(xs[i]) else side + (w - side) * (i + 0.5f) / n
     fun pick(x: Float, w: Float) { st.sel = (0 until n).minBy { kotlin.math.abs(place(it, w) - x) } }
     Canvas(Modifier.fillMaxWidth().height(high + with(sp) { foot.toDp() })

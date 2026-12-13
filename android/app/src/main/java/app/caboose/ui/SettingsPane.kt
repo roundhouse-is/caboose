@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -101,7 +101,7 @@ fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, 
     BackHandler(inSection && ix.shown != from) { pick("") }
     Row(Modifier.fillMaxSize()) {
         if (win.split) {
-            Column(Modifier.width(LIST_DP.dp).fillMaxHeight().background(C.bg).semantics { paneTitle = "Settings" }) {
+            Column(Modifier.width(LIST_DP.dp).fillMaxHeight().background(C.bg).pane("Settings")) {
                 ScreenBar("Settings", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                     ix.titles.forEach { t ->
@@ -116,7 +116,7 @@ fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, 
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) {
             CompositionLocalProvider(LocalSettingsIndex provides ix) { Constrained(win) { SettingsScreen(app, up, onServer, onPick = ::pick) } }
         }
     }

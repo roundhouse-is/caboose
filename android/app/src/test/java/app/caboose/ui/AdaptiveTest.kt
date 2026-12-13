@@ -77,4 +77,9 @@ class AdaptiveTest {
         // Nothing lies beyond the edge of the window to be used.
         assertFalse(Adaptive.namesFit(listOf(70f, 20f, 20f), 70f)); assertFalse(Adaptive.namesFit(listOf(20f, 20f, 70f), 70f))
     }
+
+    @Test fun theLargeChartTakesTheHeightOfTheWindow() {
+        assertEquals("a phone", 360, largeChartDp(Win(411, 891, 1f))); assertEquals("a phone on its side", 360, largeChartDp(Win(891, 411, 1f)))
+        assertEquals("a tablet on its side", 430, largeChartDp(Win(1280, 800, 1f))); assertEquals("a tablet upright is no tower", 533, largeChartDp(Win(800, 1280, 1f)))
+    }
 }
