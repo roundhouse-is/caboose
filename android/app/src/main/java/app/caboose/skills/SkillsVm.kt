@@ -86,7 +86,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
     /** AUTO, ASK or OFF for a tool a skill names, or null when this phone has no such tool. */
     fun level(n: String): String? {
         val d = def(n) ?: return null
-        return if (toolState(n) == ToolState.Off) "OFF" else (settings.value.toolPerm[d.name] ?: d.defaultPerm).uppercase()
+        return if (toolState(n) == ToolState.Off) "OFF" else ToolLevels.of(settings.value, d).uppercase()
     }
 
     fun go(s: SkillScreen) { screen.value = s }

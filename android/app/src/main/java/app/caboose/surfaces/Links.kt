@@ -36,6 +36,9 @@ object Links {
         else -> null
     }
 
+    /** From inside the app. [start] is an id or its start, and comes from an answer, so it can be anything. */
+    fun toChat(start: String) { if (id.matches(start)) wanted.value = Place.Chat(start) }
+
     /** Called for every intent the app is opened with. One replayed from the recent apps list is old news. */
     fun handle(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return

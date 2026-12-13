@@ -76,6 +76,9 @@ object Sensor {
         fun save(conv: String, hash: String, extras: Set<String>)
     }
 
+    /** For a look at the plan that must not change it. */
+    class ReadOnly(m: Memo) : Memo by m { override fun save(conv: String, hash: String, extras: Set<String>) {} }
+
     class PrefsMemo(ctx: Context) : Memo {
         private val sp = ctx.getSharedPreferences("sensor", Context.MODE_PRIVATE)
         override fun extras(conv: String) = sp.getString("x:$conv", null)?.split(',')?.filter { it.isNotBlank() }?.toSet()

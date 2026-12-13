@@ -28,8 +28,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
+import app.caboose.documents.DocWrite
 import app.caboose.net.ModelSignIn
 import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
@@ -162,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 BrowserPanelHost()
                 if (!settings.onboarded) {
                     SetupScreen(app) { }
-                } else Row(Modifier.fillMaxSize().background(C.bg).then(if (route == "live") Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)))) {
+                } else Box(Modifier.fillMaxSize().background(C.bg).then(if (route == "live") Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)))) {
                     val win = rememberWin()
                     val goChat = { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
                     val talk = { live.about(chat.talkHere()); nav.navigate("live") { launchSingleTop = true } }
@@ -172,6 +175,12 @@ class MainActivity : ComponentActivity() {
                         if (d != Dest.Chat) nav.navigate(d.route) { popUpTo("chat") { saveState = true }; launchSingleTop = true; restoreState = true }
                         else if (nav.currentDestination?.route != "chat" && !nav.popBackStack("chat", inclusive = false, saveState = true)) goChat()
                     }
+                    val page by chat.papers.page.collectAsStateWithLifecycle()
+                    val beside = page != null && route == "chat" && DocRules.beside(win)
+                    // Over the chat it belongs to that place. Going elsewhere with the keyboard or a notification closes it.
+                    var place by remember { mutableStateOf(route) }
+                    LaunchedEffect(route) { if (place != route && !DocRules.beside(win)) chat.papers.close(); place = route }
+                    val canAsk = caps.tools && settings.toolOn[DocWrite.NAME] != false && settings.toolPerm[DocWrite.NAME] != "off"
                     val sidebar = win.nav == NavKind.Sidebar
                     val chrome = route != "live" && ((route != "settings" && route != SERVER_ROUTE) || sidebar)
                     val newChat = { chat.clearDraft(); chat.newChat(); goChat() }
@@ -186,14 +195,17 @@ class MainActivity : ComponentActivity() {
                     var settingsAt by rememberSaveable { mutableStateOf("") }
                     val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
                     val convId by chat.convId.collectAsStateWithLifecycle()
+                    // Over the chat where there is no room beside it. What is under it is not read out.
+                    val over = page?.takeIf { !beside && (route == "chat" || route == "library") }
+                    Row(Modifier.fillMaxSize().then(if (over != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                     KeyHost(win, route, caps, chat, live, panel, palette, nav, newChat, goChat, goDest) { shortcuts = it }
-                    if (chrome && win.nav == NavKind.Rail) NavRail(route, caps.live, goDest)
-                    if (chrome && sidebar) NavSidebar(route, caps.live, convId, goDest,
+                    if (chrome && (win.nav == NavKind.Rail || sidebar && beside)) NavRail(route, caps.live, goDest)
+                    if (chrome && sidebar && !beside) NavSidebar(route, caps.live, convId, goDest,
                         onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onDelete = { chat.deleteChat(it) })
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
                     Column(Modifier.weight(1f).fillMaxHeight().then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ThreadWithPanel(win, chat, panel) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) })) } }
+                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) })) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
                             var image by rememberSaveable(stateSaver = MediaSaver) { mutableStateOf(null) }
@@ -224,6 +236,8 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }
                     }
+                    }
+                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { DocumentReader(chat, p, beside = false, canAsk) } }
                 }
             }
         }

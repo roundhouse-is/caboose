@@ -44,7 +44,7 @@ fun RunAccess(names: Set<String>?, choices: List<ToolDef>, stacked: Boolean = fa
     val gone = names.orEmpty() - choices.map { it.name }.toSet()
     @Composable fun row(head: String, text: String) = if (stacked) RunFact(head, text) else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(head, modifier = Modifier.width(70.dp)); Text(text, style = T.small, color = C.text) }
     row("Does", when { tools == null -> "No tools were chosen for this run."; tools.isEmpty() && gone.isEmpty() -> "It answers from what the model knows, without tools."; else -> (tools.map { ToolNames.full(it.label) } + gone.map { "${ToolNames.plain(it)} (not available)" }).joinToString(", ") })
-    row("Access", RunTools.access(tools, { s.toolPerm[it.name] ?: it.defaultPerm }, s.autoMode))
+    row("Access", RunTools.access(tools, { app.caboose.agent.ToolLevels.of(s, it) }, s.autoMode))
 }
 
 /** One fact of a saved run: its heading, and the words under it. */

@@ -1,0 +1,258 @@
+package app.caboose.ui
+
+import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.PastChats
+import app.caboose.data.Message
+import app.caboose.data.VersionHead
+import app.caboose.documents.Csv
+import app.caboose.documents.DocKind
+import app.caboose.documents.DocPictures
+import kotlinx.coroutines.delay
+import java.io.File
+
+/** Where a document opens and how wide it is. */
+object DocRules {
+    private const val BESIDE_DP = 720
+    private const val BESIDE_BIG_DP = 1_040
+    /** Beside the chat where both keep a readable width, else over it. */
+    fun beside(win: Win) = !win.short && win.widthDp >= if (win.bigFont) BESIDE_BIG_DP else BESIDE_DP
+    /** The navigation is a rail while a document is open, so that is what stands beside the two. */
+    fun widthDp(win: Win): Int = (win.widthDp - Adaptive.RAIL_DP).let { free -> (free * 55 / 100).coerceIn(Adaptive.DETAIL_MIN_DP, maxOf(Adaptive.DETAIL_MIN_DP, free - Adaptive.DETAIL_MIN_DP)) }
+
+    /** A long text in pieces for a list, cut before a heading where one is near. Words can be selected within one. */
+    internal fun pieces(blocks: List<Block>, size: Int = 40): List<List<Block>> {
+        val out = mutableListOf<List<Block>>(); var now = mutableListOf<Block>()
+        for (b in blocks) {
+            if (now.size >= size || now.size >= size / 2 && b is Block.Heading) { out += now; now = mutableListOf() }
+            now += b
+        }
+        if (now.isNotEmpty()) out += now
+        return out
+    }
+    internal fun boxes(b: List<Block>) = b.count { it is Block.Bullet && it.ticked != null }
+
+    /** What was asked when version [v] came to be, in a few words. */
+    fun why(v: VersionHead, history: List<Message>): String = if (v.byUser) "An earlier version again" else
+        history.lastOrNull { it.role == "user" && it.createdAt <= v.createdAt }?.let { Quote.split(splitDocs(it.content).first).second }?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { app.caboose.agent.shorten(it.trim(), 60) }.orEmpty()
+}
+
+/** The open document of the chat in [vm]. [beside] the chat it has no text box of its own, because the chat has one. [canAsk]: the model can change it. */
+@Composable
+fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean) {
+    val desk = vm.papers
+    val list = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120 } }
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    var versions by rememberSaveable { mutableStateOf(false) }
+    var out by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(p.doc, p.at, p.version.takeIf { p.at }) { if (p.at) list.scrollToItem(0) }
+    BackHandler { if (p.at) desk.show(null) else desk.close() }
+    Column(Modifier.fillMaxSize().background(C.bg).then(if (beside) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)).imePadding().semantics { paneTitle = "Document" }) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 62.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (beside) IconBtn(Ic.Close, "Close document") { desk.close() } else IconBtn(Ic.Back, "Back to the chat") { desk.close() }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(if (scrolled) p.name else "Document", style = T.bold, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val state = if (p.busy) (if (p.doc == null) listOf("Writing", DocWords.pages(p.text.length)).filter { it.isNotEmpty() }.joinToString(", ") else "Changing") else DocWords.line("", p.version, p.whole)
+                if (state.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (p.busy) Lamp(C.amber, pulse = true)
+                    Text(state, style = T.small, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (p.doc != null && !p.busy) IconBtn(Ic.Share, "Share or save") { out = true }
+            p.doc?.let { id ->
+                MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, if (beside) null else MsgAction("Show in chat") { desk.close() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
+            }
+        }
+        Rule(thick = true)
+        if (p.at) Row(Modifier.fillMaxWidth().background(C.surface2).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Version ${p.version}, not the newest", style = T.small, color = C.text, modifier = Modifier.weight(1f))
+            TextAction("Go back to it") { desk.back(p.doc!!, p.version) }
+        }
+        val line = !beside && canAsk && !p.at && p.doc != null
+        DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f)) { if (!beside && !line) desk.close(); vm.askAbout(it) }
+        if (line) AskForChange(vm, p)
+    }
+    if (out) DocumentExport(vm, p) { out = false }
+    if (versions && p.doc != null) VersionSheet(desk, p, messages) { versions = false }
+}
+
+@Composable
+private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.LazyListState, vm: ChatVm, canAsk: Boolean, modifier: Modifier, ask: (String) -> Unit) {
+    val dir = remember(p.doc) { vm.filesDir() }
+    val label = if (canAsk) "Change this" else "Ask about this"
+    val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
+    @Composable fun Title() = Text(p.name, style = T.bold.copy(fontSize = 24.sp, lineHeight = 29.sp), color = C.text, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp).semantics { heading() })
+    when (p.kind) {
+        DocKind.CSV -> {
+            val rows = remember(p.text) { Csv.parse(p.text) }
+            val side = rememberScrollState()
+            // A column is as wide as its longest cell, within limits. Very long tables are measured at their start.
+            val widths = remember(rows) { rows.firstOrNull().orEmpty().indices.map { i -> (rows.take(300).maxOf { r -> r[i].lines().maxOf { it.length } } * 8 + 22).coerceIn(56, 200) } }
+            val scale = LocalDensity.current.fontScale
+            LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
+                item("title") { Title() }
+                itemsIndexed(rows) { n, r ->
+                    Column {
+                        Row(Modifier.padding(vertical = 9.dp).semantics(mergeDescendants = true) {}) {
+                            @Composable fun cell(i: Int) = Text(r[i], style = if (n == 0) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, modifier = Modifier.width((widths[i] * scale).dp).padding(end = 12.dp))
+                            if (r.isNotEmpty()) cell(0)
+                            Row(Modifier.weight(1f).horizontalScroll(side)) { for (i in 1..r.lastIndex) cell(i) }
+                        }
+                        Box(Modifier.fillMaxWidth().height(if (n == 0) 2.dp else 1.dp).background(if (n == 0) C.text else C.line))
+                    }
+                }
+            }
+        }
+        DocKind.TEXT -> {
+            val parts = remember(p.text) { p.text.split("\n").chunked(60).map { Block.Code(it.joinToString("\n")) } }
+            LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
+                item("title") { Title() }
+                itemsIndexed(parts) { _, b -> Selectable(remember(b) { listOf(b) }, label, vm::sharing, ask) { Text(b.text, style = T.mono, color = C.text, modifier = Modifier.fillMaxWidth()) } }
+            }
+        }
+        else -> {
+            val blocks = remember(p.text) { parseBlocks(p.text) }
+            val parts = remember(blocks) { DocRules.pieces(blocks) }
+            val first = remember(parts) { parts.runningFold(0) { n, b -> n + DocRules.boxes(b) } }
+            LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
+                if ((blocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
+                itemsIndexed(parts) { i, b ->
+                    val tick = p.doc?.takeIf { !p.busy && !p.at }?.let { id -> { n: Int -> vm.papers.tick(id, n) } }
+                    Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir) }) }
+                }
+            }
+        }
+    }
+}
+
+/** A picture of the chat, or the place of one that is on the web. That one is not loaded: its site would learn who reads this, and when. */
+@Composable
+private fun DocumentPicture(b: Block.Picture, dir: File) {
+    val file = if (b.src.startsWith("picture:")) File(dir, DocPictures.name(b.src.removePrefix("picture:"))).takeIf { it.isFile } else null
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (file != null) FileImage(file.path, Modifier.fillMaxWidth(), desc = b.alt.ifBlank { "Picture" }, maxHeight = 420.dp)
+        else Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(14.dp).semantics(mergeDescendants = true) {}) {
+            val host = Regex("^https?://([^/?#:]+)").find(b.src)?.groupValues?.get(1)
+            Text(if (host != null) "Picture from ${host.removePrefix("www.")}, not loaded" else "This picture is not on this phone", style = T.small, color = C.text2)
+        }
+        if (b.alt.isNotBlank()) Text(b.alt, style = T.small, color = C.text2)
+    }
+}
+
+/** One line at the bottom that sends to the chat of the document. The answer stands above it in short, with Undo when it changed the text. */
+@Composable
+private fun AskForChange(vm: ChatVm, p: DocPage) {
+    val live by vm.live.collectAsStateWithLifecycle()
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val queue by vm.queue.collectAsStateWithLifecycle()
+    val kb = LocalSoftwareKeyboardController.current
+    var typed by rememberSaveable(p.doc) { mutableStateOf("") }
+    /** The version that was there when the last change was asked for, 0 when none was. */
+    var before by rememberSaveable(p.doc) { mutableIntStateOf(0) }
+    val here = remember { FocusRequester() }
+    DisposableEffect(Unit) { vm.papers.covers = true; onDispose { vm.papers.covers = false } }
+    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { delay(50); runCatching { here.requestFocus() }; ComposerFocus.wanted.value = false } } }
+    fun send() { if (typed.isNotBlank() && live == null && vm.send(typed, emptyList(), "Text", about = vm.quote.value)) { before = p.version; typed = ""; kb?.hide() } }
+    val answer = remember(messages) { messages.drop(messages.indexOfLast { it.role == "user" } + 1).lastOrNull { it.role == "assistant" } }
+    val waits = queue.any { it.conversationId == vm.convId.value }
+    Column(Modifier.fillMaxWidth().background(C.bg)) {
+        Rule()
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)) {
+            if (vm.quote.value.isNotEmpty()) QuoteStrip(vm.quote.value) { vm.quote.value = "" }
+            if (before > 0) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val changed = live == null && p.version > before
+                val say = when {
+                    live?.gate != null -> "A question waits in the chat."
+                    live != null -> if (live!!.docs.any { it.busy }) "Changing" else live!!.working.ifBlank { "Working" }
+                    waits -> "This goes out when the server answers."
+                    answer == null -> "Nothing came back."
+                    else -> PastChats.plain(answer.content).replace(Regex("\\s+"), " ").trim().ifBlank { "Done." }
+                }
+                Lamp(if (changed) C.green else if (answer?.kind == "error" && live == null) C.accent else C.amber, pulse = live != null && live?.gate == null)
+                Text(say, style = T.small, color = C.text, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (changed) TextAction("Undo") { vm.papers.back(p.doc!!, before); before = 0 }
+                else if (live == null || live?.gate != null) TextAction("Open chat") { vm.papers.close() }
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.line, RoundedCornerShape(28.dp)).padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (typed.isEmpty()) Text("Ask for a change", style = T.body, color = C.text3)
+                    BasicTextField(typed, { typed = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth().focusRequester(here).sendOnEnter { send() }.semantics { contentDescription = "Ask for a change" })
+                }
+                val busy = live != null
+                Box(Modifier.size(48.dp).clip(CircleShape).background(if (busy || typed.isNotBlank()) C.accent else C.line).focusRing(CircleShape).clickable(enabled = busy || typed.isNotBlank(), role = Role.Button) { if (busy) vm.cancel() else send() }
+                    .semantics { contentDescription = if (busy) "Stop" else "Send" }, contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(rememberVectorPainter(if (busy) Ic.Stop else Ic.Send), null, colorFilter = ColorFilter.tint(C.onAccent), modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+/** The versions, the newest first. A tap shows one; going back to it is asked for there. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VersionSheet(desk: DocDesk, p: DocPage, history: List<Message>, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val all by remember(p.doc) { desk.versions(p.doc!!) }.collectAsStateWithLifecycle(emptyList())
+    ModalBottomSheet(onDismissRequest = onDone, containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Display("Versions", 28)
+            Spacer(Modifier.height(8.dp))
+            all.forEachIndexed { i, v ->
+                val on = v.number == p.version
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).focusRing(RoundedCornerShape(8.dp)).clickable(role = Role.RadioButton) { desk.show(if (i == 0) null else v.number); onDone() }.semantics(mergeDescendants = true) { selected = on }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(on, null, colors = RadioButtonDefaults.colors(C.text, C.text3))
+                    Column(Modifier.weight(1f)) {
+                        Text("Version ${v.number}" + if (i == 0) ", the newest" else "", style = T.bold, color = C.text)
+                        val at = DateUtils.formatDateTime(ctx, v.createdAt, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+                        Text(listOf(at, DocRules.why(v, history)).filter { it.isNotBlank() }.joinToString(". "), style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (i < all.lastIndex) Rule()
+            }
+            Text("The last 10 are kept.", style = T.small, color = C.text2, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}

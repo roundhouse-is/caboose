@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * Clips made by Audio mode. They live in the cache folder, which is not backed up, and are evicted oldest first.
+ * Clips that speak a text. They live in the cache folder, which is not backed up, and are evicted oldest first.
  * The gateway can make a clip again from its text, so a missing file is a normal state, not an error.
  */
 object AudioStore {

@@ -58,6 +58,17 @@ class WebPagesTest {
         serve("<title>T</title><body><p>Short.</p></body>")
         assertEquals("Title: T\nURL: ${web.url("/h")}\n\nShort.", read("/h")); assertEquals("Title: T\nURL: ${web.url("/h")}\n\nShort.", read("/h", search = "none"))
     }
+    @Test fun aPageThatIsEmptyOrShutSaysWhatElseCanReadIt() {
+        serve("<title>App</title><body><div id=root></div><script>draw()</script></body>")
+        val r = read("/i"); assertTrue(r, "browser_open" in r && "no text" in r)
+        for (code in listOf(401, 403, 429, 503)) {
+            web.enqueue(MockResponse().setResponseCode(code))
+            val e = runCatching { read("/j$code") }.exceptionOrNull()!!.message!!; assertTrue(e, "$code" in e && "browser_open" in e)
+        }
+        web.enqueue(MockResponse().setResponseCode(404))
+        val gone = runCatching { read("/k") }.exceptionOrNull()!!.message!!; assertFalse("a browser finds no page there either", "browser_open" in gone)
+        serve("<body><p>Short.</p></body>"); assertFalse("browser_open" in read("/l"))
+    }
     @Test fun aPassageFarDownAVeryLongPageIsReached() {
         val long = "<body><main>" + filler("length", 15_000) + "<h2>Last words</h2><p>The keeper waved.</p></main></body>"
         assertTrue("more than the app once read", long.length > 1_300_000)

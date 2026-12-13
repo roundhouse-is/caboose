@@ -73,7 +73,7 @@ fun JobPicker(app: AppVm, job: ModelJob, sv: ModelServer, say: (String) -> Unit,
     val here = s.of(job).id == sv.id
     val open = lists[sv.id]?.open(job) == true
     val path = remember(sv.id, job) { mutableStateOf(sv.path(job)) }
-    PickSheet(job.label, listOf(group(s, lists, job, sv)), JobPick(sv.id, if (here) Jobs.use(s, job, lists)?.model.orEmpty() else ""), typeFor = open, none = open && here && job != ModelJob.Chat, path = path, onMore = onMore, onClose = onClose) { m ->
+    PickSheet(job.label, listOf(group(s, lists, job, sv)), JobPick(sv.id, if (here) Jobs.use(s, job, lists)?.model.orEmpty() else ""), typeFor = open, none = if (!here) null else if (job == ModelJob.Second) "Not set" else if (open && job != ModelJob.Chat) "Not used" else null, path = path.takeIf { job != ModelJob.Second }, more = if (job == ModelJob.Second) "Another server" else "Server and path", onMore = onMore, onClose = onClose) { m ->
         val at = Address.path(path.value, sv.url)
         if (at == null) say(ServerLogic.BAD_PATH) else app.viewModelScope.launch { app.give(job, sv, m.model, at, say) }
     }
@@ -107,11 +107,14 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
         ModelJob.entries.filter { ServerLogic.shown(s, it, lists) }.forEachIndexed { i, job ->
             if (i > 0) Rule()
             val use = Jobs.use(s, job, lists)
-            ValueRow(job.label, use?.model ?: "Not used", under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use)) { note = ""; picking = job }
+            ValueRow(job.label, ServerLogic.shows(job, use), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use)) { note = ""; picking = job }
+            if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Chat) remember(s, lists) { Router.photos(s) }?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
             if (job == ModelJob.Chat) remember(s, lists) { HomeWords.tight(s, lists) }?.let { SelectionContainer { Text(HomeWords.room(it), style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) } }
+            if (job == ModelJob.Chat) Spare.asked(s, lists).forEach { (sv, ok) -> SwitchRow("Ask ${sv.name} while your computer is away", ok, "Your chat then goes there.") { on -> app.prefs.update { Spare.set(it, sv, on, lists) } } }
         }
     }
+    if (lists[s.main.id]?.unlisted == true) Text("Your server has no list of its models. Give the name of one to use it for pictures or speech.", style = T.small, color = C.text2)
     Spoken(note)
     picking?.let { job -> JobPicker(app, job, s.of(job), say = { note = it }, onMore = { picking = null; onServer(JOB_PAGE + job.key) }, onClose = { picking = null }) }
     TextAction("Add another server") { onServer(ADD_SERVER) }
@@ -122,11 +125,11 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
 internal fun Spoken(text: String) = Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { if (text.isNotEmpty()) Text(text, style = T.small, color = C.text) }
 
 /**
- * Picks one model, grouped by server. [typeFor] lets a name be typed, [none] adds the choice not to use any, and [onMore] leads to the
+ * Picks one model, grouped by server. [typeFor] lets a name be typed, [none] names the choice not to use any, and [onMore] leads to the
  * page where the job can have its own server and path.
  */
 @Composable
-fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor: Boolean = false, none: Boolean = false, typeLabel: String = "Type a model name", path: MutableState<String>? = null, onMore: (() -> Unit)? = null, onClose: () -> Unit, onPick: (JobPick) -> Unit) {
+fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor: Boolean = false, none: String? = null, typeLabel: String = "Type a model name", path: MutableState<String>? = null, more: String = "Server and path", onMore: (() -> Unit)? = null, onClose: () -> Unit, onPick: (JobPick) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
@@ -135,7 +138,7 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 if (long) { Field(search, "Search", mono = true, label = "Search") { search = it }; Spacer(Modifier.height(8.dp)) }
-                if (none && search.isBlank()) Option("Not used", current.model.isBlank()) { onPick(JobPick(current.server, "")); onClose() }
+                if (none != null && search.isBlank()) Option(none, current.model.isBlank()) { onPick(JobPick(current.server, "")); onClose() }
                 groups.forEach { g ->
                     if (g.heading.isNotBlank() && g.models.isNotEmpty()) Text(g.heading + if (g.note.isBlank()) "" else ", ${g.note}", style = T.bold, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() })
                     if (g.unsure && g.models.isNotEmpty()) Text("Could not tell what these do.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp))
@@ -151,7 +154,7 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
                 }
                 if (groups.all { it.models.isEmpty() } && !typeFor) Text("No model for this is listed.", style = T.small, color = C.text2)
             }
-        }, dismissButton = onMore?.let { go -> { TextAction("Server and path", onClick = go) } }, confirmButton = { TextAction("Close", C.text2, onClose) })
+        }, dismissButton = onMore?.let { go -> { TextAction(more, onClick = go) } }, confirmButton = { TextAction("Close", C.text2, onClose) })
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

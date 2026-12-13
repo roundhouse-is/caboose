@@ -15,7 +15,7 @@ import kotlinx.serialization.json.put
  */
 object Closing {
     /** A user message, because some chat templates refuse a system message after the first one. It is not stored. */
-    const val ASK = "[No more tool calls in this reply. Answer the user now from what you have. Say what was done and what was not done. Do not claim anything a tool result does not confirm.]"
+    const val ASK = "[No more tool calls in this reply. Answer the user now from what you have. Say what was done and what was not done. Do not claim anything a tool result does not confirm. Keep to the language the user writes in.]"
 
     /** Sends the request and passes on what comes back, except tool calls. When no words come, the app says what it knows itself. */
     suspend fun run(

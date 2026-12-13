@@ -1,0 +1,67 @@
+{
+  "about": "Documents an assistant writes: reading a call, changing a text, and its parts. The rules are in docs/design/documents.md. Both apps are held to these.",
+  "calls": [
+    {"why": "a new document", "raw": "{\"name\":\"Plants for a shady balcony\",\"about\":\"Three plants compared\",\"text\":\"# Plants\\n\\nFern, ivy.\"}", "name": "Plants for a shady balcony", "line": "Three plants compared", "kind": "markdown", "text": "# Plants\n\nFern, ivy.", "closed": true},
+    {"why": "names that models use instead", "raw": "{\"title\":\"Costs\",\"summary\":\"Per month\",\"type\":\"table\",\"content\":\"a,b\\n1,2\"}", "name": "Costs", "line": "Per month", "kind": "csv", "text": "a,b\n1,2", "closed": true},
+    {"why": "the title comes from the heading", "raw": "{\"text\":\"# **Packing** list\\n- Tent\"}", "name": "Packing list", "line": "", "kind": "markdown", "text": "# **Packing** list\n- Tent", "closed": true},
+    {"why": "a fence around all of it goes", "raw": "{\"name\":\"a\",\"text\":\"```markdown\\n# A\\n\\nText\\n```\"}", "name": "a", "line": "", "kind": "markdown", "text": "# A\n\nText", "closed": true},
+    {"why": "line breaks that were escaped twice", "raw": "{\"name\":\"a\",\"text\":\"# A\\\\n\\\\nText\"}", "name": "a", "line": "", "kind": "markdown", "text": "# A\n\nText", "closed": true},
+    {"why": "quotes that were not escaped", "raw": "{\"name\":\"a\",\"text\":\"He said \"yes\", and went.\",\"about\":\"b\"}", "name": "a", "line": "b", "kind": "markdown", "text": "He said \"yes\", and went.", "closed": true},
+    {"why": "JSON in a string", "raw": "\"{\\\"name\\\":\\\"a\\\",\\\"text\\\":\\\"b\\\"}\"", "name": "a", "line": "", "kind": "markdown", "text": "b", "closed": true},
+    {"why": "cut off in the text", "raw": "{\"name\":\"a\",\"text\":\"One.\\nTwo is\\", "name": "a", "line": "", "kind": "markdown", "text": "One.\nTwo is", "closed": false},
+    {"why": "cut off in a sign", "raw": "{\"name\":\"a\",\"text\":\"One \\u00e", "name": "a", "line": "", "kind": "markdown", "text": "One ", "closed": false},
+    {"why": "cut off before the text", "raw": "{\"name\":\"a\",\"abou", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": false, "fault": "text is needed"},
+    {"why": "a change", "raw": "{\"name\":\"a\",\"change\":[{\"find\":\"one\",\"put\":\"two\"},{\"part\":\"Costs\",\"put\":\"none\"},{\"put\":\"more\"}]}", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": true, "change": [["find", "one", "two"], ["part", "Costs", "none"], ["end", "", "more"]]},
+    {"why": "one change without its list", "raw": "{\"name\":\"a\",\"changes\":{\"old_text\":\"one\",\"new_text\":\"two\"}}", "name": "a", "line": "", "kind": "markdown", "text": null, "closed": true, "change": [["find", "one", "two"]]},
+    {"why": "a kind that does not exist", "raw": "{\"name\":\"a\",\"kind\":\"docx\",\"text\":\"b\"}", "name": "a", "line": "", "kind": null, "text": "b", "closed": true, "fault": "kind is markdown, csv or text"},
+    {"why": "no object", "raw": "write it", "none": true}
+  ],
+  "changes": [
+    {"why": "one place", "text": "# A\n\nOne two three.\n", "change": [["find", "two", "2"]], "out": "# A\n\nOne 2 three.\n"},
+    {"why": "line breaks and spaces do not count", "text": "One two\nthree four.", "change": [["find", "two  three", "2 3"]], "out": "One 2 3 four."},
+    {"why": "nor does the kind of quotes", "text": "It’s “fine”.", "change": [["find", "It's \"fine\"", "It is good"]], "out": "It is good."},
+    {"why": "a tick is not known to the model and stays", "text": "- [x] Milk\n- [ ] Eggs", "change": [["find", "- [ ] Milk\n- [ ] Eggs", "- [ ] Milk\n- [ ] Bread\n- [ ] Eggs"]], "out": "- [x] Milk\n- [ ] Bread\n- [ ] Eggs"},
+    {"why": "a whole line wins over the start of another", "text": "- Milk\n- Milk powder\n", "change": [["find", "- Milk", "- Oat milk"]], "out": "- Oat milk\n- Milk powder\n"},
+    {"why": "a line that goes leaves no gap", "text": "- a\n- b\n- c", "change": [["find", "- b", ""]], "out": "- a\n- c"},
+    {"why": "twice is not clear", "text": "cat and cat", "change": [["find", "cat", "dog"]], "fault": "2 places"},
+    {"why": "not there", "text": "The rent is 900 euros.\nThe deposit is two months.", "change": [["find", "The rent is 800 euros", "x"]], "fault": "Nearest line: \"The rent is 900 euros.\""},
+    {"why": "one fault stops all of them", "text": "a b", "change": [["find", "a", "1"], ["find", "z", "2"]], "fault": "change 2: "},
+    {"why": "places are those of the text before", "text": "a b", "change": [["find", "b", "a"], ["find", "a", "c"]], "out": "c a"},
+    {"why": "two changes to one place", "text": "one two three", "change": [["find", "one two", "1"], ["find", "two three", "2"]], "fault": "change 1 and change 2"},
+    {"why": "a part keeps its heading", "text": "# A\n\nIntro\n\n## Costs\n\nOld.\n\n## End\n\nBye", "change": [["part", "Costs", "New."]], "out": "# A\n\nIntro\n\n## Costs\n\nNew.\n\n## End\n\nBye"},
+    {"why": "a part that brings its heading", "text": "# A\n\n## 2. Costs\n\nOld.", "change": [["part", "costs", "## 2. Prices\n\nNew."]], "out": "# A\n\n## 2. Prices\n\nNew."},
+    {"why": "without headings of its own the parts under it stay", "text": "## A\n\nOld\n\n### B\n\nStays\n\n## C\n\nc", "change": [["part", "A", "New"]], "out": "## A\n\nNew\n\n### B\n\nStays\n\n## C\n\nc"},
+    {"why": "with some it takes their place", "text": "## A\n\nOld\n\n### B\n\nGoes\n\n## C\n\nc", "change": [["part", "A", "## A\n\nNew\n\n### B\n\nToo"]], "out": "## A\n\nNew\n\n### B\n\nToo\n\n## C\n\nc"},
+    {"why": "a part that becomes nothing takes its heading and the parts under it along", "text": "# A\n\na\n\n## Notes\n\nOld\n\n### More\n\nm\n\n## End\n\nBye", "change": [["part", "Notes", ""]], "out": "# A\n\na\n\n## End\n\nBye"},
+    {"why": "also the last one", "text": "# A\n\na\n\n## Notes\n\nOld\n", "change": [["part", "Notes", " "]], "out": "# A\n\na"},
+    {"why": "one find for each of the places it stands in", "text": "a silent owl, a silent night", "change": [["find", "silent", "quiet"], ["find", "silent", "dark"]], "out": "a quiet owl, a dark night"},
+    {"why": "what goes on does not say the last sentence again", "text": "It waits.\n\nThen the owl starts a silent attack. ", "change": [["end", "", "Then the owl starts a silent attack. It seldom fails."]], "out": "It waits.\n\nThen the owl starts a silent attack. It seldom fails."},
+    {"why": "nor the last item of a list", "text": "- three pots with a hole\n- twenty litres of soil", "change": [["end", "", "- twenty litres of soil\n- bark"]], "out": "- three pots with a hole\n- twenty litres of soil\n- bark"},
+    {"why": "a short word that is there twice stays", "text": "- one\n- two", "change": [["end", "", "- two\n- three"]], "out": "- one\n- two\n- two\n- three"},
+    {"why": "a part by its number", "text": "Intro\n\n## A\n\na\n\n## A\n\nb", "change": [["part", "3", "new"]], "out": "Intro\n\n## A\n\na\n\n## A\n\nnew"},
+    {"why": "two headings with one name", "text": "## A\n\na\n\n## A\n\nb", "change": [["part", "A", "new"]], "fault": "2 times"},
+    {"why": "no such part", "text": "## A\n\na\n\n## B\n\nb", "change": [["part", "C", "new"]], "fault": "There are: 1 A, 2 B"},
+    {"why": "a # in code is no heading", "text": "## A\n\n```\n# B\n```\n", "change": [["part", "B", "x"]], "fault": "no part \"B\""},
+    {"why": "a list goes on", "text": "- a\n- b\n", "change": [["end", "", "- c"]], "out": "- a\n- b\n- c"},
+    {"why": "a new paragraph at the end", "text": "One.", "change": [["end", "", "Two."], ["end", "", "Three."]], "out": "One.\n\nTwo.\n\nThree."},
+    {"why": "a row at the end of a table", "kind": "csv", "text": "a,b\n1,2\n", "change": [["end", "", "3,4"]], "out": "a,b\n1,2\n3,4"},
+    {"why": "a sentence goes on where it was cut", "text": "One. Two. ", "change": [["end", "", "Three."]], "out": "One. Two. Three."}
+  ],
+  "cut": [
+    {"text": "# A\n\n- one\n- tw", "out": "# A\n\n- one"},
+    {"text": "Just a few words of on", "out": "Just a few words of on "},
+    {"text": "First.\n\nThis is short. It ends he", "out": "First."},
+    {"text": "First.\n\n## B\n\n### C\n\nThe beg", "out": "First."},
+    {"text": "# A\n\nThe beg", "out": "# A"}
+  ],
+  "parts": [
+    {"text": "Intro\n\n# A\n\na\n\n## B\n\nb", "parts": ["1 (no heading)", "2 A", "3 B"]},
+    {"text": "# A\n\na", "parts": ["1 A"]},
+    {"text": "", "parts": []}
+  ],
+  "ticks": [
+    {"text": "- [ ] a\n```\n- [ ] code\n```\n1. [x] b", "nth": 1, "out": "- [ ] a\n```\n- [ ] code\n```\n1. [ ] b"},
+    {"text": "- [ ] a", "nth": 0, "out": "- [x] a"},
+    {"text": "- [ ] a", "nth": 1, "out": null}
+  ]
+}

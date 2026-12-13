@@ -18,6 +18,7 @@ data class Kept(val uri: Uri, val name: String, val mime: String)
 internal object ShareFiles {
     const val PDF = "application/pdf"
     const val MARKDOWN = "text/markdown"
+    const val PNG = "image/png"
     /** Characters that go to another app as words. Android passes about a megabyte between two apps, so a longer text goes as a file. */
     const val WORDS = 100_000
     private const val FOLDER = "out"
@@ -29,7 +30,7 @@ internal object ShareFiles {
     /** The app that got a file may still read it, so it stays for an hour. */
     fun sweep(cache: File, now: Long) { File(cache, FOLDER).listFiles()?.forEach { if (now - it.lastModified() > HOUR) it.delete() } }
 
-    fun ext(mime: String) = when (mime) { PDF -> "pdf"; MARKDOWN -> "md"; else -> "txt" }
+    fun ext(mime: String) = when (mime) { PDF -> "pdf"; MARKDOWN -> "md"; PNG -> "png"; "text/csv" -> "csv"; "text/html" -> "html"; else -> "txt" }
 
     /** Writes a new file in Downloads. Android adds a number when the name is taken. Nothing is left there when [write] fails. */
     fun download(ctx: Context, name: String, mime: String, write: (OutputStream) -> Unit): Kept {

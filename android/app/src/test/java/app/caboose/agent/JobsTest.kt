@@ -16,7 +16,19 @@ class JobsTest {
     private val s = one("http://home", "k").put(ModelServer("b", "http://studio", "Studio")).let { it.put(it.server("first")!!.copy(name = "Home")) }
     private val home = full(m("auto"), m("image", "image_generation"), m("transcribe", "audio"), m("tts", "speech"))
 
-    @Test fun aListThatHasNotLoadedHidesNothing() = ModelJob.entries.forEach { assertNotNull(it.key, Jobs.use(s, it, emptyMap())) }
+    @Test fun aListThatHasNotLoadedHidesNothing() = (ModelJob.entries - ModelJob.Second).forEach { assertNotNull(it.key, Jobs.use(s, it, emptyMap())) }
+    @Test fun nobodyGivesSecondOpinionsUntilChosenAndThenNobodyElse() {
+        assertNull(Jobs.use(s, ModelJob.Second, mapOf("first" to home))); assertNull(Jobs.use(s, ModelJob.Second, emptyMap()))
+        val st = s.choose(ModelJob.Second, "phi", "b")
+        assertEquals("Studio", Jobs.use(st, ModelJob.Second, emptyMap())!!.server.name); assertEquals("", Jobs.use(st, ModelJob.Second, mapOf("b" to full(m("phi"))))!!.gone)
+        Jobs.use(st, ModelJob.Second, mapOf("b" to full(m("other"))))!!.let { assertEquals("phi", it.model); assertEquals("Studio does not list phi, so Ask another model shows the list.", ServerLogic.gone(st, ModelJob.Second, it)) }
+        assertEquals("the server has nothing to do any more", listOf("first"), st.choose(ModelJob.Second, "", "b").inUse.map { it.id })
+        assertEquals(listOf(ServerLogic.Move(ModelJob.Second, null)), ServerLogic.moves(st, "b", mapOf("first" to home))); assertNull(st.remove("b").second)
+        assertNull("another server asks who", ServerLogic.modelOn(s, s.server("b")!!, full(m("a"), m("b")), ModelJob.Second))
+    }
+    @Test fun aSecondOpinionGoesWhereChatsGo() {
+        val sv = s.main.at(ModelJob.Chat, "/own/chat"); assertEquals("/own/chat", sv.path(ModelJob.Second)); assertEquals(sv, sv.at(ModelJob.Second, "/own/chat"))
+    }
     @Test fun theUsualModelIsTakenWhenNothingWasChosen() {
         assertEquals("image", Jobs.use(s, ModelJob.Images, mapOf("first" to home))!!.model)
         assertEquals("a", Jobs.use(s, ModelJob.Images, mapOf("first" to full(m("b", "image_generation"), m("a", "image_generation"))))!!.model)
@@ -38,6 +50,22 @@ class JobsTest {
     @Test fun aTypedNameIsUsedWithNoList() {
         val l = mapOf("b" to SavedList(state = ListState.None)); val st = s.choose(ModelJob.Tts, "say", "b")
         assertNull(Jobs.use(st, ModelJob.Tts, l)); assertEquals("say", Jobs.use(st.put(st.server("b")!!.type("say", ModelJob.Tts)), ModelJob.Tts, l)!!.model)
+    }
+    @Test fun anEmptyListGetsNoMadeUpNames() {
+        val none = mapOf("first" to SavedList())
+        listOf(ModelJob.Images, ModelJob.Stt, ModelJob.Tts, ModelJob.Decisions).forEach { assertNull(it.key, Jobs.use(s, it, none)) }
+        Caps.of(s, none).let { assertFalse(it.image); assertFalse(it.tts); assertFalse(it.live); assertTrue("chat goes on", it.tools) }
+        val named = s.choose(ModelJob.Images, "draw"); assertEquals("draw", Jobs.use(named, ModelJob.Images, none)!!.model); assertTrue(Caps.of(named, none).image)
+        assertTrue("a name can be typed", SavedList().open(ModelJob.Images)); assertTrue(ServerLogic.shown(s, ModelJob.Images, none))
+    }
+    @Test fun aChatModelNobodyNamedIsAskedFor() {
+        listOf(SavedList(), SavedList(state = ListState.None)).forEach { none ->
+            val l = mapOf("first" to none)
+            assertEquals("", Jobs.use(s, ModelJob.Chat, l)!!.model); assertEquals("Choose a chat model for Home.", ServerLogic.chatGone(s, l))
+            assertNull("a name that was typed", ServerLogic.chatGone(s.put(s.main.type("auto", ModelJob.Chat)), l)); assertNull(ServerLogic.chatGone(s.choose(ModelJob.Chat, "mine"), l))
+        }
+        assertEquals("Choose a chat model for your server.", ServerLogic.chatGone(one("http://home"), mapOf("first" to SavedList())))
+        assertNull("not loaded yet", ServerLogic.chatGone(s, emptyMap()))
     }
     @Test fun theSameNameOnTwoServersIsTwoChoices() {
         val l = mapOf("first" to home, "b" to full(m("image", "image_generation")))
@@ -78,7 +106,7 @@ class JobsTest {
     }
     @Test fun featuresOfAChatFollowItsServer() {
         val l = mapOf("first" to full(m("plain")), "b" to SavedList(Fixtures.models()))
-        assertEquals(Caps.of(one("http://h"), mapOf("first" to l.getValue("b"))).ladder, Caps.of(s.choose(ModelJob.Chat, "auto", "b"), l).ladder)
+        assertEquals(Caps.of(one("http://h"), mapOf("first" to l.getValue("b"))).tools, Caps.of(s.choose(ModelJob.Chat, "auto", "b"), l).tools)
         assertFalse(Caps.of(s.choose(ModelJob.Chat, "auto", "b"), l).image)
     }
 

@@ -24,6 +24,10 @@ import kotlinx.serialization.json.Json
 /** How much a server says: what each model does, only names, or no list at all. */
 enum class ListState { Full, Names, None }
 
+/** The window Caboose found a model has room for, how many bytes the model took with it, and until when that counts. A [ctx] of 0: no more than the program gives by itself. */
+@Serializable
+data class Room(val ctx: Int, val bytes: Long, val until: Long)
+
 /** The last good model list of a server: names and abilities, and the address it came from, so it never speaks for another one. */
 @Serializable
 data class SavedList(
@@ -34,16 +38,20 @@ data class SavedList(
     val noPhotos: Map<String, Long> = emptyMap(),
     /** The program on somebody's own computer that sent this list, when it is one Caboose knows. */
     val program: HomeProgram? = null,
+    val room: Map<String, Room> = emptyMap(),
 ) {
-    /** The list may leave out what can do [job]: it has names only, or it is not from a Roundhouse and has nothing for it. So a name can be typed. */
-    fun open(job: ModelJob) = state != ListState.Full || !roundhouse && forJob(job).isEmpty()
+    /** The server answered and has no list of its models, so only a person knows their names. */
+    val unlisted get() = state == ListState.None || models.isEmpty()
+
+    /** The list may leave out what can do [job]: it has names only or nothing at all, or it is not from a Roundhouse and has nothing for it. So a name can be typed. */
+    fun open(job: ModelJob) = unlisted || state != ListState.Full || !roundhouse && forJob(job).isEmpty()
 
     /** Whether [id] can read photos. A refusal beats what the list says. */
     fun photos(id: String, now: Long = System.currentTimeMillis()): Tri = if (now < (noPhotos[id] ?: 0)) Tri.No else when (claim(id)) { true -> Tri.Yes; false -> Tri.No; null -> Tri.Unknown }
     private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
 
     /** This list in place of [was]. A refusal is kept for as long as the server says the same about the model. */
-    fun after(was: SavedList?) = if (was == null || was.url != url) this else copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) })
+    fun after(was: SavedList?) = if (was == null || was.url != url) this else copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room)
 
     /** The models listed for [job]. A list of names says nothing about kinds, so it answers only for chat. */
     fun forJob(job: ModelJob): List<RhModel> = when {
@@ -91,6 +99,8 @@ object Catalog {
     /** A photo sent to [model] on the server [id] was [refused], or is worth another try. */
     fun photo(id: String, model: String, refused: Boolean) =
         revise(id) { l -> l.copy(noPhotos = if (refused) l.noPhotos + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS) else l.noPhotos - model) }
+    /** How large a window [model] has room for on the server [id], see [HomeStart]. */
+    fun room(id: String, model: String, ctx: Int, bytes: Long = 0) = revise(id) { it.copy(room = it.room + (model to Room(ctx, bytes, System.currentTimeMillis() + LearnedRule.YES_TTL_MS))) }
     /** What the server [id] has loaded now, see [running]. */
     fun running(id: String, now: Map<String, Int>) = revise(id) { it.running(now) }
 
@@ -127,9 +137,10 @@ object Catalog {
     }
 
     fun find(id: String) = models.firstOrNull { it.id == id }
-    /** A cheap text model for background work (summaries). Falls back to [fallback]. */
-    fun small(fallback: String): String =
-        listOf("fast", "haiku", "mini").firstOrNull { id -> models.any { it.id == id && it.modality == "text" } } ?: fallback
+    /** [name] when the server of the chats is a Roundhouse that declares it as an alias. A model that only has that name is a model like any other. */
+    fun role(name: String): String? = name.takeIf { models.any { it.id == name && it.modality == "text" && it.alias } }
+    /** What a Roundhouse has for short jobs on the side, such as a summary. Null when the server declares nothing for them: then the chat model does it. */
+    fun helper(): String? = role("fast") ?: role("background")
 }
 
 /** What does a job now. [gone] is the chosen model when its server no longer lists it and [model] stands in for it. */
@@ -140,15 +151,19 @@ object Jobs {
 
     /**
      * The server and model for [job], or null when its server has none, which hides the feature. Nothing here ever looks at a second server.
-     * A server whose list has not loaded, or is empty, hides nothing.
+     * A server whose list has not loaded hides nothing. One that answered with an empty list is asked only for what a person named, since a made-up name can only fail.
      */
     fun use(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Use? {
         val pick = s.pick(job); val server = s.of(job); val list = lists[pick.server]
         fun of(model: String, gone: String = "") = Use(server, model, gone, usual = pick.model.isBlank())
+        if (job == ModelJob.Chat && unnamed(server, list, s.chatModel)) return Use(server, "")
         // A chat says that its model is gone. It is never moved to another one.
         if (job == ModelJob.Chat) return of(s.chatModel, if (lists(server, list, s.chatModel)) "" else s.chatModel)
+        // Nobody is asked for a second opinion until somebody was chosen, and then nobody else is.
+        if (job == ModelJob.Second) return if (pick.model.isEmpty()) null else of(pick.model, if (lists(server, list, pick.model)) "" else pick.model)
         if (!server.does(job)) return null
-        if (list == null || list.state == ListState.Full && list.models.isEmpty()) return of(pick.model.ifBlank { job.usual })
+        if (list == null) return of(pick.model.ifBlank { job.usual })
+        if (list.state == ListState.Full && list.models.isEmpty()) return if (pick.model.isBlank()) null else of(pick.model)
         if (pick.model in server.typedFor(job)) return of(pick.model)
         if (list.open(job) && job != ModelJob.Decisions) return if (list.models.any { it.id == pick.model }) of(pick.model) else null
         val ids = list.forJob(job).map { it.id }
@@ -159,11 +174,14 @@ object Jobs {
         }
     }
 
+    /** Nobody has said which model chats use on a server without a list: [model] is only the usual name, and no person typed it. */
+    fun unnamed(server: ModelServer, list: SavedList?, model: String) = list?.unlisted == true && model == ModelJob.Chat.usual && model !in server.typedFor(ModelJob.Chat)
+
     /** The model taken when nothing was chosen. */
-    fun usual(job: ModelJob, list: SavedList): String? = list.forJob(job).map { it.id }.let { ids ->
+    fun usual(job: ModelJob, list: SavedList): String? = if (job == ModelJob.Second) null else list.forJob(job).map { it.id }.let { ids ->
         if (job == ModelJob.Decisions) Sensor.model(list.models) else job.usual.takeIf { it in ids } ?: ids.firstOrNull()
     }
 
     private fun lists(server: ModelServer, list: SavedList?, model: String) =
-        list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat)
+        list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat) || model in server.typedFor(ModelJob.Second)
 }

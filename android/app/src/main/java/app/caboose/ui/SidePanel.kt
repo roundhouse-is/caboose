@@ -72,13 +72,19 @@ fun PanelToggle() {
 /** The thread with its details: beside it when there is room, over it as a sheet when there is not. [thread] has one call site at every size. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, thread: @Composable () -> Unit) {
+fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage? = null, canAsk: Boolean = false, thread: @Composable () -> Unit) {
     val messages by chat.messages.collectAsStateWithLifecycle()
-    val docked = PanelRules.shown(win, state.docked, messages.isNotEmpty())
-    val toggle: (() -> Unit)? = if (win.size == SizeClass.Compact) null else ({ state.toggle(win, messages.isNotEmpty()) })
+    // A document beside the chat takes the place of the details.
+    val page = document?.takeIf { DocRules.beside(win) }
+    val docked = page == null && PanelRules.shown(win, state.docked, messages.isNotEmpty())
+    val toggle: (() -> Unit)? = if (win.size == SizeClass.Compact || page != null) null else ({ state.toggle(win, messages.isNotEmpty()) })
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight().semantics { if (docked) paneTitle = "Thread" }) {
             CompositionLocalProvider(LocalPanel provides PanelLink(docked || state.sheet, toggle) { state.pick(win, it) }) { Constrained(win) { thread() } }
+        }
+        if (page != null) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
+            Box(Modifier.width(DocRules.widthDp(win).dp).fillMaxHeight()) { DocumentReader(chat, page, beside = true, canAsk) }
         }
         if (docked) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))

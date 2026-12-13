@@ -91,20 +91,22 @@ fun SkillStartNote(f: SkillFull) {
     }
 }
 
-/** The line under a finished multi-step answer. Drawn by the client with no model tokens. */
+/** The line under an answer whose work may come up again, see [SkillOffer]. */
 @Composable
 fun SkillOfferLine(m: app.caboose.data.Message, steps: List<ToolStep>, onSave: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { SkillPrefs.get(ctx) }
     val offerOn by prefs.offer.collectAsStateWithLifecycle()
-    val pairs = steps.map { it.name to it.status }
-    var visible by remember(m.id) { mutableStateOf(SkillOffer.show(pairs, steps.any { it.status == "failed" } || m.kind == "error", offerOn, prefs.mutedUntil, System.currentTimeMillis(), prefs.wasOffered(m.conversationId))) }
-    LaunchedEffect(visible) { if (visible) prefs.markOffered(m.conversationId) }
-    if (!visible) return
+    var line by remember(m.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(m.id, offerOn) {
+        val go = SkillOffer.open(steps, steps.any { it.status == "failed" } || m.kind == "error", offerOn, prefs.mutedUntil, System.currentTimeMillis(), m.createdAt, prefs.wasOffered(m.conversationId))
+        if (go) line = SkillAsk.line(ctx, m, steps)?.also { prefs.markOffered(m.conversationId) }
+    }
+    val text = line ?: return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("This took ${SkillOffer.count(pairs)} steps. Save it as a skill?", style = T.small, color = C.text2, modifier = Modifier.weight(1f))
-        TextAction("Save as skill") { prefs.accepted(); visible = false; onSave() }
-        TextAction("No", C.text2) { prefs.dismissed(System.currentTimeMillis()); visible = false }
+        Text(text, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+        TextAction("Save as skill") { prefs.accepted(); line = null; onSave() }
+        TextAction("No", C.text2) { prefs.dismissed(System.currentTimeMillis()); line = null }
     }
 }
 
@@ -147,8 +149,6 @@ fun SkillsSettings(caps: Caps) {
             SuggestRule.CHOICES.forEach { n -> Chip(if (n == 0) "Off" else "After $n uses", every == n) { prefs.setSuggestEvery(n); if (n == 0) SkillCheckWorker.cancel(ctx) } }
         }
         Text("Caboose checks a skill after that many uses. If it went wrong often, it prepares a suggestion. It never changes a skill by itself.", style = T.small, color = C.text3)
-        val s by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
-        if (every > 0 && app.caboose.agent.Catalog.models.isNotEmpty() && SkillImprove.autoPick(s) == null) Text("This server has no small model, so nothing is checked.", style = T.small, color = C.amberText)
         TextAction("Forget the record of uses", C.accentText) { vm.clearUsage() }
     }
 }

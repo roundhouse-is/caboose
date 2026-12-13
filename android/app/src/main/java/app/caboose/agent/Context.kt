@@ -25,7 +25,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
     private val prefs = Prefs.get(ctx)
     private val recall: Recall = if (temporary) NoRecall else object : Recall {
         // A chat that starts while Mem is down stays on local memory, and the header says so.
-        override suspend fun bundle(chat: String) = MemHub.read(prefs.value).also { b -> if (b.offline) MemSyncStore.get(ctx).update { it.copy(offline = it.offline + chat) } }.text
+        override suspend fun bundle(chat: String) = MemHub.read(prefs.value).also { b -> if (b.offline && chat.isNotEmpty()) MemSyncStore.get(ctx).update { it.copy(offline = it.offline + chat) } }.text
         override suspend fun matches(text: String) = MemHub.matches(prefs.value, text)
         override suspend fun local() = dao.memoriesOnce().map { it.text }
     }
@@ -68,12 +68,10 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint)
     }
 
-    fun withTail(msg: JsonObject, tail: String): JsonObject = app.caboose.agent.withTail(msg, tail)
-
     // ---- compaction ----------------------------------------------------------------------------
 
     /**
-     * Summarise everything but the last few messages into the chat's rolling summary. Runs on a small model, in the background lane.
+     * Summarise everything but the last few messages into the chat's rolling summary. Runs in the background lane.
      * [force] keeps only two messages, for a turn the gateway refused as too long. Returns whether the chat was compacted.
      * A temporary chat's database is in memory, so its summary lives and dies with it.
      */
@@ -88,28 +86,31 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val transcript = cut.joinToString("\n") { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }
         val s = prefs.value
         val sb = StringBuilder()
-        Rh(s).chat(Catalog.small(s.chatModel), JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { sb.collect(it) }
+        Rh(s).chat(Catalog.helper() ?: s.chatModel, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, prior.text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = 700) { sb.collect(it) }
         val text = sb.toString().trim()
         if (text.isBlank()) return false
         val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } })
         val runs = all.filter { it.kind == ResearchJob.KIND && it.id <= cut.last().id }.mapNotNull { ResearchJob.decode(it.content) }
-        val kept = Survivors.join(text, Survivors.mergeSkills(prior.skills, fresh), Survivors.briefOf(runs), app.caboose.docs.DocTool.refs(all.filter { it.id <= cut.last().id }).map { it.name })
+        val kept = Survivors.join(text, Survivors.mergeSkills(prior.skills, fresh), Survivors.briefOf(runs), app.caboose.docs.DocTool.refs(all.filter { it.id <= cut.last().id }).map { it.name }, db.documents().of(convId).map { it.name })
         dao.conversation(convId)?.let { dao.upsert(it.copy(summary = kept, summaryUpTo = cut.last().id)) }
         db.turns().dropUpTo(convId, cut.last().id)
         true
     }
 
     companion object {
-        /** Small models answer "I will do that" or "I can't" where a tool call was due. */
+        /** Some models answer "I will do that" or "I can't" where a tool call was due. */
         private const val ACT = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
+
+        /** Without it the answer takes the language of what was read. */
+        private const val TONGUE = "Always answer in the language of the user's newest message, also when sources, tool results or earlier answers are in another one. "
 
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
-            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT +
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + "Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT +
                 if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
-                "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n" +
+                "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" +
                 "You have tools. Use them when they help; never say an action is done unless a tool result says so. " + ACT + " " +
                 "Phone actions (calendar, alarms, messages) open the system app and the user confirms there. " +
                 if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."

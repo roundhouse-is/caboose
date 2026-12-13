@@ -73,6 +73,10 @@ object Citations {
 class Report(val text: String, val sources: List<Citations.Src>, val partial: Boolean, val refused: String = "")
 
 object Research {
+    const val PLANNED = "Nothing was searched yet. The chat now shows a plan to the user, who can change it and has to start it. The report comes later, in the chat. Tell the user in one short sentence, and do not answer the question."
+    /** Whether the chat shows a plan before research starts: a saved chat with a person in front of it. */
+    fun plans(action: Action, passing: Boolean) = action == Action.Main && !passing
+
     private const val PLAN = "Write 3 to 6 short web search queries that together answer the user's question from different angles. " +
         "Reply with JSON only, no prose: {\"queries\":[\"...\"]}"
     private const val NOTE = "Read the page text and write notes that help answer the question: key facts, numbers, dates and claims, as short bullet points. " +
@@ -133,7 +137,7 @@ object Research {
                         try {
                             val page = fetch(hit.url)
                             if (tally.exceeded) { problems[100 + i] = "Skipped ${host(hit.url)}: enough was read."; return@withPermit }
-                            val body = "Question: $q\nPage: ${page.title}\n\n${page.text.take(b.pageChars)}"
+                            val body = "Question: $q\n\n" + WebText.wrap("web_fetch", "Page: ${page.title}\n\n${page.text.take(b.pageChars)}")
                             val note = rh.ask(small, NOTE, body, session, pick.intent, b.noteWords * 3, tally).trim()
                             if (note.isNotEmpty() && !note.equals("none", true)) gathered[i] = Triple(page.url, page.title.ifBlank { hit.title }, note)
                             else empty += host(hit.url)
@@ -159,7 +163,7 @@ object Research {
         val body = if (sources.isEmpty()) "No usable sources were found, so there is nothing to report." else {
             progress("Writing the report")
             val left = b.timeMs - (System.currentTimeMillis() - t0)
-            val input = "Question: $q\n\nNotes:\n" + sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" }
+            val input = "Question: $q\n\nNotes:\n" + WebText.wrap("web_fetch", sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" })
             val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
             var why = "ran out of time"
             val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
@@ -182,6 +186,8 @@ object Research {
     /** The `research` tool: the report goes back to the model, which answers from it. Nothing is stored here; the chat's reply is the record. */
     suspend fun tool(question: String, env: ToolEnv): String {
         if (question.isBlank()) throw RhException("Give a question to research.")
+        // The plan is the approval, so it is left out where none is needed.
+        if (env.plans && !env.prefs.value.autoMode && ToolLevels.of(env.prefs.value, env.tools.first { it.name == Wish.Report.tool }) == "ask") { env.show(AgentEvent.Plan(question)); return PLANNED }
         val by = Searching.of(env.prefs.value)
         return execute(env.prefs.value, question, env.model, ResearchBudget(), env.progress, search = by::hits, told = by::notes).text
     }

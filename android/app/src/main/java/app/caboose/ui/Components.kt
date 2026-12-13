@@ -8,6 +8,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
+import app.caboose.documents.DocCharts
+import app.caboose.surfaces.Approvals
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -138,11 +140,11 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
 }
 
 /** The answers on an approval card: no and yes at the same size, the lasting yes below and quieter. */
-@Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
+@Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, yes: String = Approvals.YES, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
     Column(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (always == null) 14.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ButtonPair {
             OutlineButton("Not now", Modifier.heightIn(min = 52.dp), onClick = onNo)
-            PrimaryButton("Allow once", onClick = onYes)
+            PrimaryButton(yes, onClick = onYes)
         }
         if (always != null) TextAction(always, C.text, onClick = onAlways)
     }
@@ -197,7 +199,7 @@ fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
         options.forEach { o ->
             val on = o == selected
             Box(Modifier.weight(1f).heightIn(min = 48.dp).background(if (on) C.text else Color.Transparent)
-                .semantics { this.selected = on }.focusRing(RoundedCornerShape(0.dp)).clickable(role = Role.Tab) { onSelect(o) }, contentAlignment = Alignment.Center) {
+                .semantics { this.selected = on }.focusRing(RoundedCornerShape(0.dp)).clickable(role = Role.Tab) { onSelect(o) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                 FitLabel(o.uppercase(), T.label.copy(letterSpacing = 1.sp), if (on) C.bg else C.text)
             }
         }
@@ -278,21 +280,34 @@ private fun Modifier.drawBehindRail(color: Color) = this.then(Modifier.drawWithC
 
 /** Addresses of one kind that the app opens itself, for a text that comes from the place they lead to. */
 class OwnLinks(val start: String, val open: (String) -> Unit)
+/** A saved chat that an answer names, see [app.caboose.agent.PastChats]. */
+internal val ToChat = OwnLinks(app.caboose.agent.PastChats.SCHEME) { app.caboose.surfaces.Links.toChat(it.removePrefix(app.caboose.agent.PastChats.SCHEME)) }
 
-@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = null) {
-    val blocks = remember(text) { parseBlocks(text) }
+@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = ToChat) =
+    Blocks(remember(text) { parseBlocks(text) }, modifier, color, own)
+
+private val Block.box get() = this is Block.Bullet && ticked != null
+
+/** What a document adds to the drawing of an answer. [onTick] gets the number of the box, counted from [firstBox] on. */
+internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = null, val picture: @Composable (Block.Picture) -> Unit)
+
+@Composable internal fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = ToChat, page: PageStyle? = null) {
     var opening by remember { mutableStateOf<String?>(null) }
     val link = C.accentText
     @Composable fun line(t: String) = remember(t, link, own) { inline(t, link, own?.start) { if (own != null && it.startsWith(own.start)) own.open(it) else opening = it } }
     opening?.let { OpenLink(it) { opening = null } }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { b ->
+    var box = page?.firstBox ?: 0
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (page == null) 8.dp else 0.dp)) {
+        blocks.forEachIndexed { i, b ->
+            // The boxes of a list are far enough apart by their own height.
+            if (page != null && i > 0 && !(b.box && blocks[i - 1].box)) Spacer(Modifier.height(10.dp))
             when (b) {
-                is Block.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.surface2).horizontalScroll(rememberScrollState()).padding(12.dp)) {
+                is Block.Code -> remember(b, page != null) { if (page != null) DocCharts.of(b.lang, b.text) else null }?.let { c -> androidx.compose.foundation.text.selection.DisableSelection { ChartView(c, LocalChartFiles.current ?: { null }) } } ?: Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.surface2).horizontalScroll(rememberScrollState()).padding(12.dp)) {
                     Text(b.text, style = T.mono.copy(fontSize = 12.5.sp), color = C.text)
                 }
-                is Block.Heading -> Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
-                is Block.Bullet -> Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
+                is Block.Heading -> if (page != null) Text(line(b.text), style = T.bold.copy(fontSize = when (b.level) { 1 -> 24.sp; 2 -> 20.sp; else -> 17.sp }, lineHeight = when (b.level) { 1 -> 29.sp; 2 -> 25.sp; else -> 23.sp }), color = color, modifier = Modifier.padding(top = if (b.level < 3) 10.dp else 4.dp).semantics { heading() })
+                    else Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color)
+                is Block.Bullet -> if (b.ticked != null) { val n = box++; CheckItem(b, line(b.text), color, page?.onTick?.let { f -> { f(n) } }) } else Row(Modifier.padding(start = (b.depth * 18).dp).semantics(mergeDescendants = true) {}) {
                     // The mark is put back by what copies a selection, see AnswerParts.kt.
                     androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = (22 * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)) }
                     Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
@@ -302,6 +317,8 @@ class OwnLinks(val start: String, val open: (String) -> Unit)
                     Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp))
                 }
                 is Block.Table -> TableBlock(b) { line(it) }
+                is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2)
+                is Block.Picture -> if (page != null) page.picture(b) else Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color)
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
                 is Block.Para -> Text(line(b.text), style = T.body, color = color)
             }
@@ -309,21 +326,15 @@ class OwnLinks(val start: String, val open: (String) -> Unit)
     }
 }
 
-/** Columns are as wide as their longest text, within limits. What does not fit the screen scrolls sideways. */
-@Composable private fun TableBlock(t: Block.Table, line: @Composable (String) -> AnnotatedString) {
-    val widths = remember(t) { t.cols.indices.map { i -> ((t.rows.map { it[i] } + t.cols[i]).maxOf { c -> c.lines().maxOf { l -> parseInline(l).sumOf { it.text.length } } } * 8 + 22).coerceIn(48, 190) } }
-    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    Column(Modifier.horizontalScroll(rememberScrollState())) {
-        @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp)) {
-            cells.forEachIndexed { i, c ->
-                Text(line(c), style = if (head) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, textAlign = if (i in t.end) TextAlign.End else TextAlign.Start,
-                    modifier = Modifier.width((widths[i] * scale).dp).padding(end = if (i < cells.lastIndex) 14.dp else 0.dp))
-            }
+/** An item of a checklist. Where it can be ticked, the whole line is the button. */
+@Composable private fun CheckItem(b: Block.Bullet, text: AnnotatedString, color: Color, onTick: (() -> Unit)?) {
+    val on = b.ticked == true
+    val tick = if (onTick == null) Modifier else Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTick() }
+    Row(Modifier.fillMaxWidth().padding(start = (b.depth * 18).dp).then(tick).semantics(mergeDescendants = true) { if (onTick == null) stateDescription = if (on) "Ticked" else "Not ticked" }, verticalAlignment = if (onTick == null) Alignment.Top else Alignment.CenterVertically) {
+        Box(Modifier.padding(top = if (onTick == null) 3.dp else 0.dp, end = 10.dp).size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.text3, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+            if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.bg), modifier = Modifier.size(14.dp))
         }
-        val full = (widths.sum() * scale).dp
-        row(t.cols, true)
-        Box(Modifier.width(full).height(2.dp).background(C.text))
-        t.rows.forEachIndexed { i, r -> row(r, false); if (i < t.rows.lastIndex) Box(Modifier.width(full).height(1.dp).background(C.line)) }
+        Text(text, style = T.body, color = if (on) C.text2 else color, modifier = Modifier.weight(1f))
     }
 }
 

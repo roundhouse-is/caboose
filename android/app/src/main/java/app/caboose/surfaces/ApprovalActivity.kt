@@ -29,7 +29,7 @@ class ApprovalActivity : ComponentActivity() {
                 AlertDialog(onDismissRequest = { finish() }, containerColor = C.surface,
                     title = { Text(intent.getStringExtra(RUN).orEmpty(), style = T.bold, color = C.text) },
                     text = { Text(if (waiting) intent.getStringExtra(SUMMARY).orEmpty() else "This request has ended. The run went on without it.", style = T.body, color = C.text) },
-                    confirmButton = { if (waiting) TextAction("Allow once") { answer(true) } else TextAction("Close", C.text2) { finish() } },
+                    confirmButton = { if (waiting) TextAction(intent.getStringExtra(OK) ?: Approvals.YES) { answer(true) } else TextAction("Close", C.text2) { finish() } },
                     dismissButton = { if (waiting) TextAction("Not now", C.text2) { answer(false) } })
             }
         }
@@ -38,9 +38,10 @@ class ApprovalActivity : ComponentActivity() {
     companion object {
         private const val RUN = "run"
         private const val SUMMARY = "summary"
+        private const val OK = "ok"
 
-        fun pending(ctx: Context, id: Int, run: String, summary: String): PendingIntent = PendingIntent.getActivity(ctx, id,
-            Intent(ctx, ApprovalActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Approvals.EXTRA_ID, id).putExtra(RUN, run).putExtra(SUMMARY, summary),
+        fun pending(ctx: Context, id: Int, run: String, summary: String, yes: String): PendingIntent = PendingIntent.getActivity(ctx, id,
+            Intent(ctx, ApprovalActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Approvals.EXTRA_ID, id).putExtra(RUN, run).putExtra(SUMMARY, summary).putExtra(OK, yes),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

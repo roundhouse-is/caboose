@@ -41,6 +41,8 @@ data class BackupDoc(
     val runs: List<AutomationRun> = emptyList(),
     /** The tools each automation may use, by its id. One that is missing had no list. */
     val runTools: Map<Long, Set<String>> = emptyMap(),
+    /** False in a file from when those lists did not hold for helpers, see [app.caboose.surfaces.RunTools.before]. */
+    val runToolsForHelpers: Boolean = false,
     /** Absent in files from before there could be several. The single model names above are still written, for an app that old. */
     val modelServers: List<ServerCopy> = emptyList(),
     val jobs: Map<String, JobPick> = emptyMap(),
@@ -49,6 +51,9 @@ data class BackupDoc(
     val searchUrls: Map<String, String> = emptyMap(),
     /** Null in a file from before there was a choice. */
     val ttsSpeed: Float? = null,
+    /** Documents of the chats with their last versions. Empty in a file from before there were any. */
+    val documents: List<Document> = emptyList(),
+    val documentVersions: List<DocVersion> = emptyList(),
 )
 
 /**
@@ -65,12 +70,14 @@ data class BackupHeader(
     val mediaFiles: Int = 0, val mediaBytes: Long = 0,
     val mediaIncluded: Boolean = true,
     val device: String = "",
+    val documents: Int = 0,
 ) {
-    fun counts() = countsLine(chats, memories, automations)
+    fun counts() = countsLine(chats, memories, automations, documents)
 }
 
-fun countsLine(chats: Int, memories: Int, automations: Int) =
-    "${plural(chats, "chat")}, ${plural(memories, "memory", "memories")}, ${plural(automations, "scheduled run")}"
+/** Documents are named only where there are some. */
+fun countsLine(chats: Int, memories: Int, automations: Int, documents: Int = 0) =
+    "${plural(chats, "chat")}, ${if (documents > 0) plural(documents, "document") + ", " else ""}${plural(memories, "memory", "memories")}, ${plural(automations, "scheduled run")}"
 
 fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 
@@ -186,7 +193,7 @@ object BackupCodec {
     fun headerOf(d: BackupDoc, mediaFiles: Int, mediaBytes: Long, mediaIncluded: Boolean, encrypted: Boolean, device: String = "") =
         BackupHeader(createdAt = d.createdAt, encrypted = encrypted, chats = d.conversations.size, memories = d.memories.size,
             automations = d.automations.size, servers = d.servers.size, files = d.files.size, mediaFiles = mediaFiles, mediaBytes = mediaBytes,
-            mediaIncluded = mediaIncluded, device = device)
+            mediaIncluded = mediaIncluded, device = device, documents = d.documents.size)
 
     /** What stands before the salt: the mark, and in a newer file the length of the header and the header. The whole of it is bound to the sealed part. */
     private fun prefix(input: InputStream): ByteArray {

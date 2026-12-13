@@ -18,6 +18,7 @@ object Ssrf {
     fun check(raw: String): HttpUrl {
         val url = raw.trim().toHttpUrlOrNull() ?: throw RhException("Only http and https web addresses can be fetched.")
         if (url.scheme != "http" && url.scheme != "https") throw RhException("Only http and https web addresses can be fetched.")
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw RhException("An address with a login in it is not read. Leave the login out.")
         return url
     }
 }
@@ -107,6 +108,12 @@ object HtmlText {
     }
 }
 
+/** [status] is not the code of the exception, which speaks of the server. */
+class PageAnswered(val status: Int) : RhException("The page answered $status.")
+
+/** A site that sends on and on, often because it waits for its cookie. */
+class PageLoops : RhException("Too many redirects.")
+
 /** One page, as text. Redirects are followed by hand, up to a small cap. See [WebPages] for the tool. */
 object Web {
     /** The markup of a long article is many times its text. */
@@ -114,7 +121,12 @@ object Web {
     const val MAX_REDIRECTS = 5
     private const val UA = "Mozilla/5.0 (Android 15; Mobile) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
 
-    data class Page(val url: String, val title: String, val text: String, val links: List<HtmlText.Link>, val cut: Boolean)
+    data class Page(val url: String, val title: String, val text: String, val links: List<HtmlText.Link>, val cut: Boolean,
+        /** Little more than a password field. Read from the markup, so it holds in every language. */
+        val signIn: Boolean = false)
+    private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
+    /** A longer text is a page of its own with a sign-in beside it. */
+    private const val SIGN_IN_CHARS = 1_500
 
     private val client by lazy {
         Http.client.newBuilder().followRedirects(false).followSslRedirects(false)
@@ -129,12 +141,12 @@ object Web {
             client.newCall(rq).whole { r ->
                 if (r.code in setOf(301, 302, 303, 307, 308)) {
                     val loc = r.header("Location") ?: throw RhException("The page redirected nowhere.")
-                    if (++hops > MAX_REDIRECTS) throw RhException("Too many redirects.")
+                    if (++hops > MAX_REDIRECTS) throw PageLoops()
                     val next = url.resolve(loc) ?: throw RhException("The page redirected to a bad address.")
                     url = withContext(Dispatchers.IO) { Ssrf.check(next.toString()) }
                     return@whole null
                 }
-                if (!r.isSuccessful) throw RhException("The page answered ${r.code}.")
+                if (!r.isSuccessful) throw PageAnswered(r.code)
                 val body = r.body ?: throw RhException("The page was empty.")
                 val type = body.contentType()
                 val sub = ((type?.type ?: "text") + "/" + (type?.subtype ?: "plain")).lowercase()
@@ -143,7 +155,7 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut)
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw))
             }?.let { return it }
         }
     }

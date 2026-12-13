@@ -3,7 +3,9 @@ package app.caboose.share
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -18,73 +20,132 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import app.caboose.agent.UiShow
+import app.caboose.documents.Csv
+import app.caboose.documents.DocCharts
+import app.caboose.documents.DocExport
+import app.caboose.documents.DocKind
+import app.caboose.documents.DocPictures
 import app.caboose.ui.Block
+import app.caboose.ui.numeric
 import app.caboose.ui.parseBlocks
 import app.caboose.ui.parseInline
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.OutputStream
 import java.util.Locale
 
-/** Draws an answer or a chat on paper. Always dark on white, whatever the theme. The text stays text, so it can be searched and copied. */
-internal class ChatPdf(private val alive: () -> Unit = {}) {
-    private val letter = Locale.getDefault().country in setOf("US", "CA", "MX", "PH", "CO", "CL")
-    private val w = if (letter) 612 else 595
-    private val h = if (letter) 792 else 842
-    private val room = w - 2 * EDGE
-    private val low = h - EDGE - 8f
+/** A sheet in points. [turns] allows a page that lies on its side. A printer may shrink such a page, so paper for a printer has none. */
+internal data class Paper(val w: Int, val h: Int, val turns: Boolean = true) {
+    companion object {
+        /** What a printer has in the country of the phone. */
+        fun here() = if (Locale.getDefault().country in setOf("US", "CA", "MX", "PH", "CO", "CL")) Paper(612, 792) else Paper(595, 842)
+    }
+}
+
+/**
+ * Draws an answer, a chat or a document on paper. Always dark on white, whatever the theme, in a size that is easy to read. The text stays
+ * text, so it can be enlarged, searched and copied. [find] finds a picture of the chat that a document names.
+ */
+internal class ChatPdf(private val alive: () -> Unit = {}, private val paper: Paper = Paper.here(), private val find: (String) -> File? = { null }) {
+    /** The page lies on its side, for a table that has too many columns for an upright one. */
+    private var side = false
+    private val w get() = if (side) paper.h else paper.w
+    private val h get() = if (side) paper.w else paper.h
+    private val edge = minOf(54f, paper.w * 0.1f)
+    private val room get() = w - 2 * edge
+    private val low get() = h - edge - 8f
+    private val heads = mutableListOf<PdfHead>()
+    private val links = mutableListOf<PdfLink>()
 
     private val doc = PdfDocument()
     private var page: PdfDocument.Page? = null
     private var pages = 0
     private var y = 0f
-    private val canvas: Canvas get() = page!!.canvas
+    /** A page begins with the first thing on it, so that none stays empty. */
+    private val canvas: Canvas get() = (page ?: doc.startPage(PdfDocument.PageInfo.Builder(w, h, pages).create()).also { page = it }).canvas
 
     private fun paint(size: Float, bold: Boolean = false, color: Int = INK, face: Typeface = Typeface.DEFAULT) =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; this.color = color; typeface = if (bold) Typeface.create(face, Typeface.BOLD) else face }
-    private val body = paint(11f)
-    private val quiet = paint(9f, color = SOFT)
-    private val mono = paint(8.5f, face = Typeface.MONOSPACE)
+    private val body = paint(12f)
+    private val quiet = paint(10f, color = SOFT)
+    private val mono = paint(9.5f, face = Typeface.MONOSPACE)
 
     /** [title] is blank for a single answer, which starts with its own words. */
     fun write(title: String, all: List<Said>, out: OutputStream) {
-        try {
-            turn()
+        file(title, out) {
             if (title.isNotBlank()) { text(layout(title, paint(21f, bold = true), room)); y += 14 }
             all.forEachIndexed { i, s ->
                 alive()
                 if (title.isNotBlank()) {
                     if (i > 0) y += 12
-                    val who = layout(ChatText.who(s), paint(10f, bold = true, color = if (s.you) SOFT else RED), room)
+                    val who = layout(ChatText.who(s), paint(11f, bold = true, color = if (s.you) SOFT else RED), room)
                     keep(who.height + 40f); text(who); y += 3
                 }
                 if (s.quote.isNotEmpty()) { quote(s.quote); y += 6 }
                 if (s.markdown) blocks(s.text) else if (s.text.isNotEmpty()) text(layout(s.text, body, room))
-                s.pictures.forEach(::picture)
+                s.pictures.forEach { picture(it) }
                 if (s.note.isNotEmpty()) { y += 3; text(layout(s.note, quiet, room)) }
             }
-            links(all.filter { it.markdown }.flatMap { ChatText.links(it.text) }.distinctBy { it.second })
-            end()
-            doc.writeTo(out)
+            links(ChatText.links(all.filter { it.markdown }.map { it.text }))
+        }
+    }
+
+    /** A document of one of the kinds of [DocKind]. Returns the number of pages. */
+    fun document(name: String, kind: String, text: String, out: OutputStream): Int {
+        file(name, out) {
+            fun title() { heading(name, 1); y += 10 }
+            when (kind) {
+                DocKind.CSV -> {
+                    val t = Csv.parse(text).takeIf { it.isNotEmpty() }?.let { Block.Table(it.first(), it.drop(1), numeric(it.drop(1))) }
+                    if (t != null) lay(wide(t, ::plain))
+                    title(); if (t != null) table(t, ::plain)
+                }
+                DocKind.TEXT -> { title(); text(layout(text.trimEnd().replace("\t", "    ").ifEmpty { " " }, mono, room, spacing = 1.2f)) }
+                else -> { if (DocExport.title(name, kind, parseBlocks(text)) != null) title(); blocks(text); links(ChatText.links(listOf(text))) }
+            }
+        }
+        return pages
+    }
+
+    private fun file(title: String, out: OutputStream, draw: () -> Unit) {
+        try {
+            turn(); draw(); end()
+            if (pages == 0) { turn(); canvas; end() }
+            val b = ByteArrayOutputStream(); doc.writeTo(b)
+            out.write(PdfMore.add(b.toByteArray(), title, heads, links))
         } finally { page?.let { doc.finishPage(it) }; page = null; doc.close() }
+    }
+
+    /** [need] is what has to follow on the same page. */
+    private fun heading(words: String, level: Int, need: Float = 48f) {
+        val l = layout(spans(words), paint(when (level) { 1 -> 21f; 2 -> 16f; 3 -> 13.5f; else -> 12f }, bold = true), room, spacing = 1.15f)
+        // A heading alone at the foot of a page belongs to the next one.
+        keep(minOf(l.height + need, low - edge))
+        heads += PdfHead(DocExport.words(words).replace('\n', ' '), level, pages - 1, h - y + 4)
+        text(l)
     }
 
     // ---- pages ----
 
-    private fun turn() {
+    private fun turn(aside: Boolean = side) {
         alive(); end()
+        side = aside
         pages++
-        page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, pages).create())
-        y = EDGE
+        y = edge
     }
     private fun end() {
-        page?.let { p ->
+        val p = page
+        if (p != null) {
             val t = "$pages"
-            p.canvas.drawText(t, (w - quiet.measureText(t)) / 2, h - EDGE / 2, quiet)
+            p.canvas.drawText(t, (w - quiet.measureText(t)) / 2, h - edge / 2, quiet)
             doc.finishPage(p)
-        }
+        } else if (pages > 0) pages--
         page = null
     }
+    private fun lay(aside: Boolean) { if (aside != side) turn(aside) }
     /** Starts a new page unless [need] points are left on this one. */
-    private fun keep(need: Float) { if (y + need > low && y > EDGE) turn() }
+    private fun keep(need: Float) { if (y + need > low && y > edge) turn() }
 
     // ---- text ----
 
@@ -97,17 +158,27 @@ internal class ChatPdf(private val alive: () -> Unit = {}) {
         val a = l.getLineTop(from).toFloat(); val b = l.getLineBottom(to - 1).toFloat()
         // Only the lines in the clip are drawn, so a page holds no hidden copy of the others.
         canvas.save(); canvas.clipRect(x - 4, top + 0.3f, x + l.width + 4, top + (b - a) - 0.3f); canvas.translate(x, top - a); l.draw(canvas); canvas.restore()
+        opens(l, from, to, x, top - a)
+    }
+    /** Where the links of the drawn lines are, so that a tap opens them in a reader. */
+    private fun opens(l: StaticLayout, from: Int, to: Int, x: Float, top: Float) {
+        val t = l.text as? Spanned ?: return
+        for (span in t.getSpans(l.getLineStart(from), l.getLineEnd(to - 1), Address::class.java)) for (n in from until to) {
+            val a = maxOf(t.getSpanStart(span), l.getLineStart(n)); val b = minOf(t.getSpanEnd(span), l.getLineVisibleEnd(n)); if (a >= b) continue
+            val p = l.getPrimaryHorizontal(a); val q = if (b == l.getLineVisibleEnd(n)) (if (l.getParagraphDirection(n) == Layout.DIR_RIGHT_TO_LEFT) l.getLineLeft(n) else l.getLineRight(n)) else l.getPrimaryHorizontal(b)
+            links += PdfLink(pages - 1, x + minOf(p, q), h - (top + l.getLineBottom(n)), x + maxOf(p, q), h - (top + l.getLineTop(n)), span.url)
+        }
     }
     /** How many lines from [from] on fit in [space]. */
     private fun fit(l: StaticLayout, from: Int, space: Float): Int { var n = from; while (n < l.lineCount && l.getLineBottom(n) - l.getLineTop(from) <= space) n++; return n }
 
     /** Draws [l] line by line over as many pages as it needs. [under] is drawn first on each page, for a bar or a ground. */
-    private fun text(l: StaticLayout, x: Float = EDGE, pad: Float = 0f, under: (Float, Float) -> Unit = { _, _ -> }) {
+    private fun text(l: StaticLayout, x: Float = edge, pad: Float = 0f, under: (Float, Float) -> Unit = { _, _ -> }) {
         var at = 0
         while (at < l.lineCount) {
             var to = fit(l, at, low - y - 2 * pad)
             // One line alone at the end of a page is moved on with the rest.
-            if (to < l.lineCount && y > EDGE && (to == at || (to == at + 1 && at == 0))) { turn(); continue }
+            if (to < l.lineCount && y > edge && (to == at || (to == at + 1 && at == 0))) { turn(); continue }
             if (to == at) to = at + 1
             val high = (l.getLineBottom(to - 1) - l.getLineTop(at)).toFloat()
             under(y, y + high + 2 * pad)
@@ -125,65 +196,102 @@ internal class ChatPdf(private val alive: () -> Unit = {}) {
             if (r.bold) set(StyleSpan(Typeface.BOLD))
             if (r.italic) set(StyleSpan(Typeface.ITALIC))
             if (r.code) { set(TypefaceSpan("monospace")); set(BackgroundColorSpan(GROUND)) }
-            if (r.url != null) set(UnderlineSpan())
+            if (r.url != null) { set(UnderlineSpan()); set(Address(r.url)) }
         }
     }
 
     private fun blocks(md: String) {
         var last: Block? = null
-        for (b in parseBlocks(md)) {
+        val all = parseBlocks(md)
+        all.forEachIndexed { i, b ->
             alive()
-            if (last != null) y += if (last is Block.Bullet && b is Block.Bullet) 3f else 8f
+            val first = (i until all.size).firstOrNull { all[it] !is Block.Heading }?.let { all[it] }
+            val aside = first is Block.Table && wide(first)
+            if (aside != side) { turn(aside); last = null }
+            if (last != null) y += if (last.let { it is Block.Bullet && b is Block.Bullet && (b.depth > 0 || it.depth > 0 || sort(it) == sort(b)) }) 3f else 8f
             when (b) {
-                is Block.Heading -> { val l = layout(spans(b.text), paint(when (b.level) { 1 -> 16f; 2 -> 14f; else -> 12f }, bold = true), room, spacing = 1.15f); if (last != null) y += 4; keep(l.height + 34f); text(l) }
+                is Block.Heading -> { if (last != null) y += if (b.level <= 2) 10 else 4; heading(b.text, b.level, start(all, i + 1)) }
                 is Block.Para -> text(layout(spans(b.text), body, room))
                 is Block.Bullet -> bullet(b)
                 is Block.Quote -> quote(b.text)
-                is Block.Code -> text(layout(b.text.replace("\t", "    ").ifEmpty { " " }, mono, room - 16, dir = TextDirectionHeuristics.LTR, spacing = 1.15f), EDGE + 8, 6f) { a, z -> canvas.drawRect(EDGE, a, EDGE + room, z, fill(GROUND)) }
+                is Block.Code -> DocCharts.of(b.lang, b.text)?.let(::chart) ?: text(layout(b.text.replace("\t", "    ").ifEmpty { " " }, mono, room - 16, dir = TextDirectionHeuristics.LTR, spacing = 1.15f), edge + 8, 6f) { a, z -> canvas.drawRect(edge, a, edge + room, z, fill(GROUND)) }
                 is Block.Table -> table(b)
+                is Block.Note -> text(layout(spans(b.mark + " " + b.text), paint(10.5f, color = SOFT), room))
+                is Block.Picture -> {
+                    val f = here(b)
+                    if (f != null && picture(f.path, b.alt)) Unit
+                    else if (b.src.startsWith("http")) text(layout(spans("[${b.alt.ifBlank { "Picture" }}](${b.src})"), body, room)) else if (b.alt.isNotBlank()) text(layout(b.alt, quiet, room))
+                }
                 Block.Rule -> { keep(10f); y += 4; line(y); y += 4 }
             }
             last = b
         }
     }
 
+    private fun sort(b: Block.Bullet) = if (b.ticked != null) 0 else if (b.marker.first().isDigit()) 1 else 2
+    /** How much of the page the beginning of block [i] takes: two lines of a text, but a chart or a picture as a whole. */
+    private fun start(all: List<Block>, i: Int): Float = when (val b = all.getOrNull(i)) {
+        is Block.Heading -> 34 + start(all, i + 1)
+        is Block.Code -> DocCharts.of(b.lang, b.text)?.let { c -> drawing(c).let { it.h * shrink(it) + 20 } } ?: 48f
+        is Block.Picture -> here(b)?.let { size(it.path) }?.let { it.second + 40 } ?: 48f
+        is Block.Table -> 70f
+        else -> 48f
+    }
+    private fun here(b: Block.Picture) = if (b.src.startsWith("http")) null else find(DocPictures.name(b.src.removePrefix("picture:")))
+
     private fun fill(c: Int) = Paint().apply { color = c }
-    private fun line(at: Float, c: Int = RULE, thick: Float = 0.7f, from: Float = EDGE, to: Float = EDGE + room) = canvas.drawRect(from, at, to, at + thick, fill(c))
+    private fun line(at: Float, c: Int = RULE, thick: Float = 0.7f, from: Float = edge, to: Float = edge + room) = canvas.drawRect(from, at, to, at + thick, fill(c))
 
     private fun bullet(b: Block.Bullet) {
-        val mark = b.marker
+        // A box can be ticked with a pen, and is still a letter that can be found.
+        val mark = when (b.ticked) { null -> b.marker; true -> "\u2611"; false -> "\u2610" }
         val indent = b.depth * 14f + maxOf(14f, body.measureText(mark) + 6)
         val l = layout(spans(b.text), body, room - indent)
         val right = rtl(l)
         var first = true
-        text(l, if (right) EDGE else EDGE + indent) { top, _ ->
-            if (first) canvas.drawText(mark, if (right) EDGE + room - indent + 6 else EDGE + indent - body.measureText(mark) - 6, top + l.getLineBaseline(0), body)
+        text(l, if (right) edge else edge + indent) { top, _ ->
+            if (first) canvas.drawText(mark, if (right) edge + room - indent + 6 else edge + indent - body.measureText(mark) - 6, top + l.getLineBaseline(0), body)
             first = false
         }
     }
 
     private fun quote(s: String) {
-        val l = layout(spans(s), paint(11f, color = SOFT), room - 12)
+        val l = layout(spans(s), paint(12f, color = SOFT), room - 12)
         val right = rtl(l)
-        text(l, if (right) EDGE else EDGE + 12) { a, z -> canvas.drawRect(if (right) EDGE + room - 2 else EDGE, a, if (right) EDGE + room else EDGE + 2, z, fill(RULE)) }
+        text(l, if (right) edge else edge + 12) { a, z -> canvas.drawRect(if (right) edge + room - 2 else edge, a, if (right) edge + room else edge + 2, z, fill(RULE)) }
     }
 
     // ---- tables ----
 
-    private fun table(t: Block.Table) {
-        val all = listOf(t.cols) + t.rows
-        for (size in listOf(10f, 8.5f, 7f)) {
+    /** [read] turns the words of a cell into text: marks of Markdown mean something, those in a CSV do not. */
+    /** The widths of the columns in a text of this [size], null when they do not fit side by side in [room]. */
+    private fun widths(cells: List<List<CharSequence>>, size: Float, room: Float): List<Float>? {
+        val plain = paint(size); val bold = paint(size, bold = true)
+        fun p(r: Int) = if (r == 0) bold else plain
+        val cols = cells[0].indices
+        val natural = cols.map { c -> cells.indices.maxOf { r -> Layout.getDesiredWidth(cells[r][c], p(r)) } + PAD + 1 }
+        if (natural.sum() <= room) return natural
+        val least = cols.map { c -> cells.indices.maxOf { r -> cells[r][c].split(SPACE).maxOf { p(r).measureText(it) } }.coerceAtMost(130f) + PAD + 1 }
+        return fitColumns(natural, least, room)
+    }
+    /** True for a table that fits a page only when that lies on its side. */
+    private fun wide(t: Block.Table, read: (String) -> CharSequence = ::spans): Boolean {
+        if (!paper.turns || paper.h <= paper.w) return false
+        val cells = (listOf(t.cols) + t.rows).map { it.map(read) }
+        return SIZES.none { widths(cells, it, paper.w - 2 * edge) != null } && SIZES.any { widths(cells, it, paper.h - 2 * edge) != null }
+    }
+
+    private fun table(t: Block.Table, read: (String) -> CharSequence = ::spans) {
+        val cells = (listOf(t.cols) + t.rows).map { it.map(read) }
+        for (size in SIZES) {
             val plain = paint(size); val bold = paint(size, bold = true)
             fun p(r: Int) = if (r == 0) bold else plain
-            val cells = all.map { r -> r.map(::spans) }
-            val natural = t.cols.indices.map { c -> cells.indices.maxOf { r -> Layout.getDesiredWidth(cells[r][c], p(r)) } + PAD + 1 }
-            val least = t.cols.indices.map { c -> cells.indices.maxOf { r -> cells[r][c].split(Regex("\\s+")).maxOf { p(r).measureText(it) } }.coerceAtMost(130f) + PAD + 1 }
-            val widths = fitColumns(natural, least, room) ?: continue
+            val widths = widths(cells, size, room) ?: continue
             val mirror = layout(t.cols.joinToString(" "), bold, room).let(::rtl)
-            val rows = all.indices.map { r -> t.cols.indices.map { c -> layout(cells[r][c], p(r), widths[c] - PAD, if (c in t.end) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL, spacing = 1.15f) } }
+            val rows = cells.indices.map { r -> t.cols.indices.map { c -> layout(cells[r][c], p(r), widths[c] - PAD, if (c in t.end) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL, spacing = 1.15f) } }
             val full = widths.sum()
-            fun x(c: Int) = if (mirror) EDGE + room - widths.take(c + 1).sum() + PAD else EDGE + widths.take(c).sum()
-            fun rule(at: Float, c: Int, thick: Float) = if (mirror) line(at, c, thick, EDGE + room - full) else line(at, c, thick, to = EDGE + full)
+            fun x(c: Int) = if (mirror) edge + room - widths.take(c + 1).sum() + PAD else edge + widths.take(c).sum()
+            fun rule(at: Float, c: Int, thick: Float) = if (mirror) line(at, c, thick, edge + room - full) else line(at, c, thick, to = edge + full)
             val head = rows[0].maxOf { it.height } + 8f
             fun header() { row(rows[0], ::x); rule(y, INK, 1.2f); y += 1.2f }
             keep(head + (rows.getOrNull(1)?.maxOf { it.height } ?: 0) + 10f)
@@ -191,15 +299,18 @@ internal class ChatPdf(private val alive: () -> Unit = {}) {
             rows.drop(1).forEachIndexed { i, r ->
                 alive()
                 val high = r.maxOf { it.height } + 8f
-                if (y + high > low && high < low - EDGE - head) { turn(); header() } else if (i > 0) { rule(y, RULE, 0.5f); y += 0.5f }
+                if (y + high > low && high < low - edge - head) { turn(); header() } else if (i > 0) { rule(y, RULE, 0.5f); y += 0.5f }
                 row(r, ::x)
             }
             return
         }
         // Too many columns for a page: every row becomes a short list that names its columns.
         t.rows.forEachIndexed { i, r ->
-            if (i > 0) { y += 5; keep(40f); line(y); y += 5 }
-            r.forEachIndexed { c, v -> if (v.isNotBlank()) text(layout(SpannableStringBuilder().append(spans("**${t.cols[c]}**")).append(": ").append(spans(v)), body, room)) }
+            val l = r.mapIndexedNotNull { c, v -> if (v.isBlank()) null else layout(SpannableStringBuilder().append(SpannableStringBuilder(read(t.cols[c])).apply { setSpan(StyleSpan(Typeface.BOLD), 0, length, 0) }).append(": ").append(read(v)), body, room, spacing = 1.15f) }
+            // A row stays on one page if a page can hold it.
+            val high = l.sumOf { it.height } + 10f
+            if (high < low - edge && y + high > low) turn() else if (i > 0) { y += 5; line(y); y += 5 }
+            l.forEach { text(it) }
         }
     }
 
@@ -216,36 +327,75 @@ internal class ChatPdf(private val alive: () -> Unit = {}) {
             y += high + 4
             if (cells.indices.all { at[it] >= cells[it].lineCount }) return
             // Nothing fits on an empty page either, which no font size here can cause. Never loop on it.
-            if (!moved && y <= EDGE + 8) return
+            if (!moved && y <= edge + 8) return
             turn()
         }
     }
 
     // ---- pictures and links ----
 
-    private fun picture(path: String) {
+    private fun plain(s: String): CharSequence = s
+
+    /** How large a picture stands on the page. */
+    private fun size(path: String): Pair<Float, Float>? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(path, o)
-        if (o.outWidth <= 0) return
+        if (o.outWidth <= 0) return null
+        val scale = minOf(room / o.outWidth, 320f / o.outHeight, 0.75f)
+        return o.outWidth * scale to o.outHeight * scale
+    }
+
+    /** False when it cannot be read. [caption] stays on its page. */
+    private fun picture(path: String, caption: String = ""): Boolean {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(path, o)
+        if (o.outWidth <= 0) return false
         var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 900) s *= 2
-        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s }) ?: return
-        val scale = minOf(room / bmp.width, 320f / bmp.height, 0.75f)
-        val bw = bmp.width * scale; val bh = bmp.height * scale
-        y += 4; keep(bh + 20)
-        canvas.drawBitmap(bmp, null, RectF(EDGE, y, EDGE + bw, y + bh), Paint(Paint.FILTER_BITMAP_FLAG))
-        y += bh + 4
+        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s }) ?: return false
+        val (bw, bh) = size(path) ?: return false
+        val under = caption.takeIf { it.isNotBlank() }?.let { layout(it, quiet, room) }
+        y += 4; keep(bh + (under?.height ?: 0) + 12)
+        canvas.drawBitmap(bmp, null, RectF(edge, y, edge + bw, y + bh), Paint(Paint.FILTER_BITMAP_FLAG))
+        y += bh + 4; under?.let(::text)
+        return true
+    }
+
+    private fun drawing(c: UiShow.Chart): Drawing { val p = paint(10f); return ChartPaper.of(c, minOf(room, 460f)) { s, size, bold -> p.textSize = size; p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT; p.measureText(s) } }
+    /** A chart that is longer than a page is made smaller and not cut. */
+    private fun shrink(d: Drawing) = minOf(1f, (low - edge - 60) / d.h)
+
+    private fun chart(c: UiShow.Chart) {
+        val d = drawing(c); val scale = shrink(d)
+        y += 4; keep(d.h * scale)
+        canvas.save(); canvas.translate(edge, y); canvas.scale(scale, scale)
+        fun ink(i: Ink) = when (i) { Ink.Red -> RED; Ink.Text -> INK; Ink.Soft -> SOFT; Ink.Rule -> RULE; Ink.Ground -> GROUND }
+        fun brush(i: Ink, hollow: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink(i); if (hollow) { style = Paint.Style.STROKE; strokeWidth = 1.2f } }
+        for (m in d.marks) when (m) {
+            is Mark.Box -> canvas.drawRect(m.x, m.y, m.x + m.w, m.y + m.h, brush(m.ink, m.hollow))
+            is Mark.Dot -> canvas.drawCircle(m.x, m.y, m.r, brush(m.ink, m.hollow))
+            is Mark.Line -> canvas.drawPath(Path().apply { moveTo(m.x1, m.y1); lineTo(m.x2, m.y2) }, brush(m.ink, true).apply { strokeWidth = m.thick; if (m.dash.isNotEmpty()) pathEffect = DashPathEffect(m.dash.toFloatArray(), 0f) })
+            is Mark.Words -> canvas.drawText(m.text, m.x, m.y, paint(m.size, m.bold, ink(m.ink)))
+        }
+        canvas.restore(); y += d.h * scale + 4
     }
 
     /** Nobody can tap paper, so the addresses behind words are printed at the end. */
     private fun links(all: List<Pair<String, String>>) {
         if (all.isEmpty()) return
-        y += 16; keep(50f); line(y); y += 8
-        text(layout("Links", paint(10f, bold = true), room)); y += 2
-        all.forEach { (t, url) -> y += 2; text(layout("$t: $url", quiet, room)) }
+        val title = layout("Links", paint(11f, bold = true), room)
+        val rows = all.map { (t, url) -> layout(SpannableStringBuilder("$t: $url").apply { setSpan(Address(url), t.length + 2, length, 0) }, quiet, room) }
+        // With less air above it, a short list may still find room under the text.
+        val need = 8f + title.height + 4 + minOf(rows.first().height, 60)
+        y += (low - y - need).coerceIn(4f, 16f)
+        keep(need); line(y); y += 8
+        text(title); y += 2
+        rows.forEach { y += 2; text(it) }
     }
 
+    private class Address(val url: String)
+
     private companion object {
-        const val EDGE = 54f
         const val PAD = 10f
+        val SIZES = listOf(11f, 10f, 9f)
+        val SPACE = Regex("\\s+")
         val INK = Color.rgb(20, 20, 18)
         val SOFT = Color.rgb(87, 87, 78)
         val RED = Color.rgb(196, 45, 23)

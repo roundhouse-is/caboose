@@ -9,8 +9,10 @@ import app.caboose.data.Message
 object MadeRows {
     /** Null for an event that leaves nothing behind. Role system keeps a "Remembered" note out of every replay. */
     fun row(ev: AgentEvent, conv: String, now: Long): Message? = when (ev) {
-        is AgentEvent.Image -> Message(conversationId = conv, role = "assistant", content = ev.prompt, createdAt = now, kind = "image", mediaPath = ev.path, model = ev.model, made = ev.made)
+        is AgentEvent.Image -> Message(conversationId = conv, role = "assistant", content = ev.prompt, createdAt = now, kind = "image", mediaPath = ev.path.ifEmpty { null }, model = ev.model, tiles = ev.tiles, made = ev.made)
+        is AgentEvent.Clip -> Message(conversationId = conv, role = "assistant", content = ev.text, createdAt = now, kind = "audio", mediaPath = ev.path)
         is AgentEvent.Remembered -> Message(conversationId = conv, role = "system", content = ev.text, createdAt = now, kind = "memory")
+        is AgentEvent.Doc -> ev.card.row(conv, now)
         else -> null
     }
 }

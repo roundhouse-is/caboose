@@ -46,6 +46,13 @@ class BrowserStateTest {
         val s = running.stop()
         listOf(s.need(YourTurn.Code), s.ask(card), s.answered(), s.handedBack(), s.touched(), s.finish()).forEach { assertEquals(Mode.Stopped, it.mode) }
     }
+    @Test fun nothingIsDrawnUntilAPageIsThere() {
+        val asked = BrowserUi().begin().ask(card)
+        assertTrue(asked.visible); assertFalse("behind the first question is no page", asked.drawn)
+        assertFalse("a no leaves nothing to see", asked.answered().finish().drawn)
+        val there = asked.answered().paged().drew()
+        assertTrue(there.drawn); assertTrue("it stays for the next question and the next reply", there.finish().begin().ask(card).drawn)
+    }
     @Test fun aClosedPanelStaysClosedUntilTheUserIsNeeded() {
         val shut = running.opened().closed()
         assertTrue(shut.mode.active); assertFalse(shut.paged().visible)

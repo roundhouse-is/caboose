@@ -38,14 +38,18 @@ import androidx.compose.ui.unit.dp
 
 /** An answer whose words can be held to select. [onAsk] gets the part to ask about. */
 @Composable
-fun AnswerText(text: String, onAsk: (String) -> Unit) {
+fun AnswerText(text: String, files: () -> java.io.File? = { null }, onAsk: (String) -> Unit) = Selectable(remember(text) { parseBlocks(text) }, "Ask about this", files, onAsk) { Markdown(text) }
+
+/** [content] draws [blocks]. [ask] is the entry that hands the selected part to [onAsk]. */
+@Composable
+internal fun Selectable(blocks: List<Block>, ask: String, files: () -> java.io.File?, onAsk: (String) -> Unit, content: @Composable () -> Unit) {
     val view = LocalView.current
     val real = LocalClipboardManager.current
-    val ask by rememberUpdatedState(onAsk)
-    val bar = remember(view) { SelectBar(view) }
-    val clip = remember(real, text) { SelectClip(real, text, bar) { ask(it) } }
+    val go by rememberUpdatedState(onAsk)
+    val bar = remember(view, ask) { SelectBar(view, ask) }
+    val clip = remember(real, blocks, bar) { SelectClip(real, blocks, bar) { go(it) } }
     DisposableEffect(bar) { onDispose { bar.hide() } }
-    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip) { SelectionContainer(Modifier.stayPut()) { Markdown(text) } }
+    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip, LocalChartFiles provides files) { SelectionContainer(Modifier.stayPut()) { content() } }
 }
 
 /**
@@ -71,15 +75,15 @@ private fun Modifier.stayPut(): Modifier {
 }
 
 /** Takes what the selection copies. Compose gives the selected words to nothing but the clipboard, so a question about them comes this way too. */
-private class SelectClip(private val real: ClipboardManager, private val answer: String, private val bar: SelectBar, private val onAsk: (String) -> Unit) : ClipboardManager by real {
+private class SelectClip(private val real: ClipboardManager, private val answer: List<Block>, private val bar: SelectBar, private val onAsk: (String) -> Unit) : ClipboardManager by real {
     override fun setText(annotatedString: AnnotatedString) {
-        val t = rejoin(annotatedString.text, pieces(parseBlocks(answer)))
+        val t = rejoin(annotatedString.text, pieces(answer))
         if (bar.asking) onAsk(t) else real.setText(AnnotatedString(t))
     }
 }
 
 /** The bar over a selection: Copy, Ask about this, Select all. It is the bar of Android itself, with one entry more than Compose gives it. */
-private class SelectBar(private val view: View) : TextToolbar {
+private class SelectBar(private val view: View, private val label: String) : TextToolbar {
     /** True while the words are fetched for a question and not for the clipboard. */
     var asking = false; private set
     private var mode: ActionMode? = null
@@ -101,7 +105,7 @@ private class SelectBar(private val view: View) : TextToolbar {
     private val callback = object : ActionMode.Callback2() {
         private fun fill(menu: Menu) {
             menu.clear()
-            menu.add(0, COPY, 0, "Copy"); menu.add(0, ASK, 1, "Ask about this")
+            menu.add(0, COPY, 0, "Copy"); menu.add(0, ASK, 1, label)
             if (all != null) menu.add(0, ALL, 2, "Select all")
             for (i in 0 until menu.size()) menu.getItem(i).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
         }

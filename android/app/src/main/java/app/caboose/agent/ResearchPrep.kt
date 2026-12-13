@@ -9,7 +9,7 @@ data class PlanDraft(val subs: List<String>, val sources: List<String>, val expe
 
 /**
  * The steps before a research run: decide whether the question needs clarifying, then draft the plan the user
- * approves. Both are short calls on a small model and nothing here searches or fetches. Model output is untrusted:
+ * approves. Both are short calls on the side and nothing here searches or fetches. Model output is untrusted:
  * every parser falls back to something safe.
  */
 object ResearchPrep {
@@ -51,7 +51,7 @@ object ResearchPrep {
 
     /**
      * Up to three clarifying questions, or none when the question is clear. The decision API makes the cheap first check; where
-     * there is none, the small model decides in the same call that writes the questions. No answer goes straight to the plan.
+     * there is none, the model decides in the same call that writes the questions. No answer goes straight to the plan.
      */
     suspend fun clarify(question: String, score: suspend () -> Scored, ask: suspend (String) -> String): List<String> {
         val vague = when (val r = score()) {

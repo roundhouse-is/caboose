@@ -39,7 +39,7 @@ class ServicesTest {
     @Test fun aJobTheServiceDoesNotDocumentIsHidden() {
         val m = ModelServer("m", plan("mammouth").api, key = "k")
         val names = SavedList(listOf("mammouth-recommended", "some-image-model").map { RhModel(it, "text", it, false) }, ListState.Names)
-        assertEquals(listOf(ModelJob.Chat), ModelJob.entries.filter { ServerLogic.can(m, names, it) })
+        assertEquals(listOf(ModelJob.Chat, ModelJob.Second), ModelJob.entries.filter { ServerLogic.can(m, names, it) })
         val s = Settings(servers = listOf(m)); assertNull("also before the list has loaded", Jobs.use(s, ModelJob.Images, emptyMap()))
         assertNotNull("other servers hide nothing then", Jobs.use(one("https://studio.example.net"), ModelJob.Images, emptyMap()))
         assertEquals("mammouth-recommended", ServerLogic.modelOn(Settings(), m, names, ModelJob.Chat))

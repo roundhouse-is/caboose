@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Builtins
+import app.caboose.agent.ToolGroups
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
 import app.caboose.calendar.CalendarRead
@@ -50,15 +51,12 @@ import app.caboose.net.McpState
 import app.caboose.net.ServerStatus
 import kotlinx.coroutines.launch
 
-private val perms = listOf("auto", "ask", "off")
-private fun nextPerm(p: String) = perms[(perms.indexOf(p) + 1) % perms.size]
-
 @Composable
 internal fun PermTag(perm: String, onClick: () -> Unit) {
     val col = when (perm) { "auto" -> C.green; "ask" -> C.amberText; else -> C.text3 }
     Box(Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.border(2.dp, col, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-            Text(perm.uppercase(), style = T.label.copy(fontSize = 10.sp, letterSpacing = 1.sp), color = col)
+            Text(levelWord(perm).uppercase(), style = T.label.copy(fontSize = 10.sp, letterSpacing = 1.sp), color = col)
         }
     }
 }
@@ -73,7 +71,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     val registry = remember { ToolRegistry(ctx) }
     var add by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
-    var tool by rememberSaveable { mutableStateOf("") }   // a built-in picked in two panes
+    var group by rememberSaveable { mutableStateOf("") }   // the built-in tools that are open
+    var tool by rememberSaveable { mutableStateOf("") }   // one of them
     var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
     var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
     val mails = remember { MailHub.accounts(ctx) }
@@ -105,14 +104,24 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
         add -> ({ AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }) })
         else -> null
     }
-    val picked = Builtins.all.firstOrNull { it.name == tool }
-    val builtin: @Composable (ToolDef) -> Unit = { t -> BuiltinPane(t, builtinLevel(s, t), beside = win.split, onLevel = { lv -> app.prefs.update { ToolLevels.set(it, t.name, lv) } }, more = {
-        if (t.name == CalendarRead.NAME) CalendarChoices(s.calendarsOff) { off -> app.prefs.update { it.copy(calendarsOff = off) } }
-    }) { tool = "" } }
+    // The skill tool has its own row above.
+    val groups = remember { ToolGroups.of(ToolGroups.builtin, Builtins.all.filter { it.name != "skill" }) }
+    val picked = groups.firstOrNull { it.first == group }
+    // Kept here, so that Back from one tool returns to the open list.
+    val each = rememberSaveable(group) { mutableStateOf(false) }
+    val back = { if (tool.isEmpty()) group = "" else tool = "" }
+    val builtin: @Composable (Pair<String, List<ToolDef>>) -> Unit = { (name, tools) ->
+        fun level(names: List<String>, lv: String) = app.prefs.update { ToolLevels.setAll(it, names, lv) }
+        val one = tools.singleOrNull() ?: tools.firstOrNull { it.name == tool }
+        if (one != null) BuiltinPane(one, builtinLevel(s, one), beside = win.split, onLevel = { level(listOf(one.name), it) }, onBack = back)
+        else GroupPane(name, tools, s, beside = win.split, each, onLevel = { level(tools.map { t -> t.name }, it) }, onTool = { tool = it.name }, more = {
+            if (tools.any { it.name == CalendarRead.NAME }) CalendarChoices(s.calendarsOff) { off -> app.prefs.update { it.copy(calendarsOff = off) } }
+        }, onBack = back)
+    }
     if (sub != null && !win.split) { sub(); return }
-    if (picked != null && !win.split) { BackHandler { tool = "" }; builtin(picked); return }
+    if (picked != null && !win.split) { BackHandler(onBack = back); builtin(picked); return }
     /** Only one thing beside the list: picking another puts the last one away. */
-    fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false) { detail = server; tool = builtin; mail = mailStep; add = adding }
+    fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false) { detail = server; group = builtin; tool = ""; mail = mailStep; add = adding }
     ListDetail(win, win.split, "Tools", "Tool", detail = {
         if (sub != null) sub()
         else if (picked != null) builtin(picked)
@@ -125,18 +134,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
             val caps by app.caps.collectAsStateWithLifecycle()
             SkillsRow(caps, onSkills)
             Stencil("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-            // The skill tool has its own row above.
-            Builtins.all.filter { it.name != "skill" }.forEach { t ->
-                val on = s.toolOn[t.name] ?: true
-                val perm = s.toolPerm[t.name] ?: t.defaultPerm
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (win.split && sub == null && tool == t.name) C.surface2 else C.bg).focusRing(CardShape).clickable { show(builtin = t.name) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lamp(if (!on || perm == "off") C.text3 else if (perm == "ask") C.amber else C.green, 10.dp)
-                    Text(ToolNames.plain(t.label), style = T.body, color = if (on && perm != "off") C.text else C.text3, modifier = Modifier.weight(1f))
-                    Text(levelWord(if (on) perm else "off"), style = T.small, color = C.text2)
-                    Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
-                }
-                Rule()
-            }
+            groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
             ConnectionsSection(servers, statuses, model, s, onAdd = { show(adding = true) }, onOpen = { show(server = it.id) }, onMem = { onSettings("Nowledge Mem") })
             if (caps.email) MailRows(onAdd = { mailbox = ""; show(mailStep = 1) }, onOpen = { mailbox = it; show(mailStep = 2) })
 

@@ -37,6 +37,14 @@ class PhotoRefusalTest {
         assertFalse("a limit is not about the model", PhotoRefusal.told(429, "image input is not supported"))
     }
 
+    @Test fun noChatGoesOutWithAModelNobodyNamed() = MockWebServer().use { s ->
+        val sv = ModelServer("first", s.url("/").toString()); Catalog.put("first", SavedList(url = sv.url))
+        fun ask(sv: ModelServer, model: String = "auto") = runBlocking { runCatching { Rh(sv).chat(model, JsonArray(emptyList()), null, "s") { } }.exceptionOrNull()?.message }
+        val before = s.requestCount; assertEquals("No model for chat is chosen. Choose one in Settings, Chat model.", ask(sv)); assertEquals(before, s.requestCount)
+        listOf(sv to "mine", sv.type("auto", ModelJob.Chat) to "auto").forEach { (v, m) -> s.enqueue(MockResponse().setResponseCode(418)); assertNotEquals("No model for chat is chosen. Choose one in Settings, Chat model.", ask(v, m)) }
+        s.enqueue(MockResponse().setResponseCode(418)); runBlocking { Rh(sv).test("auto") }; assertEquals("a name is tried before it is kept", before + 3, s.requestCount)
+    }
+
     // ---- a refused photo ----
     @Test fun aRefusalIsRememberedForThatServerAndModel() {
         Catalog.put("first", list("ollama")); Catalog.put("b", list("ollama").copy(url = "http://b")); val m = "qwen3:0.6b"; val s = one("http://x", chatModel = m)

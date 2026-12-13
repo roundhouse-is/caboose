@@ -8,6 +8,7 @@ import app.caboose.agent.ResearchJob
 import app.caboose.agent.SavedList
 import app.caboose.data.JobPick
 import app.caboose.data.Message
+import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
@@ -62,8 +63,8 @@ class AskAnotherTest {
         val all = (1..9).map { AskAnother.Choice("a", "a$it") } + AskAnother.Choice("b", "b1") + AskAnother.Choice("b", "b2")
         assertEquals(listOf("a7", "a1", "b1", "a2", "b2"), AskAnother.short(all, JobPick("a", "a7")).map { it.model })
         assertEquals(listOf("a1", "b1", "a2", "b2", "a3"), AskAnother.short(all, JobPick("gone", "x")).map { it.model })
-        val mixed = listOf(AskAnother.Choice("a", "cold", idle = true)) + all + AskAnother.Choice("a", "opus", step = true)
-        assertEquals(listOf("opus", "b1", "a1", "b2", "a2"), AskAnother.short(mixed, JobPick()).map { it.model })
+        val mixed = listOf(AskAnother.Choice("a", "cold", idle = true)) + all + AskAnother.Choice("a", "auto", pool = true)
+        assertEquals(listOf("a1", "b1", "a2", "b2", "a3"), AskAnother.short(mixed, JobPick()).map { it.model })
         assertEquals(6, AskAnother.short(all.take(6), JobPick()).size); assertEquals("a3", AskAnother.short(all.take(6), JobPick("a", "a3")).first().model)
         assertEquals(listOf("b2"), AskAnother.find(all, " B 2 ").map { it.model }); assertEquals(all, AskAnother.find(all, ""))
     }
@@ -72,6 +73,46 @@ class AskAnotherTest {
         assertEquals("Reads photos, not loaded yet", AskAnother.about(AskAnother.Choice("a", "x", can = listOf("reads photos"), idle = true), JobPick()))
         assertEquals("home, uses tools, asked last time", AskAnother.about(AskAnother.Choice("a", "x", "home", listOf("uses tools")), JobPick("a", "x")))
     }
+
+    // ---- a model for second opinions ----
+    private val two = settings("a", "b")
+    private val set = two.choose(ModelJob.Second, "phi", "b")
+    private val answered = listOf(m("user"), m("assistant", ref = AnswerTag.by("auto")).copy(model = "qwen"))
+    private val o = AskAnother.offer(answered, chat)!!
+    private fun names(vararg l: RhModel) = SavedList(l.toList())
+
+    @Test fun withoutAChoiceTheListOpens() { assertEquals(AskAnother.Tap(), AskAnother.tap(two, emptyMap(), o)); assertNull(two.second) }
+    @Test fun theChosenModelIsAskedAtOnceOnItsOwnServer() {
+        val t = AskAnother.tap(set, mapOf("b" to names(model("phi"))), o)
+        assertEquals(JobPick("b", "phi"), t.ask!!.pick); assertEquals("phi on b", AskAnother.who(set, t.ask)); assertEquals("chats go there anyway", "phi", AskAnother.who(set.choose(ModelJob.Chat, "auto", "b"), t.ask)); assertEquals("", t.why)
+        assertEquals("nothing is hidden before the list is there", "phi", AskAnother.tap(set, emptyMap(), o).ask?.model)
+        assertEquals("phi", AskAnother.who(settings("a"), AskAnother.tap(settings("a").choose(ModelJob.Second, "phi"), emptyMap(), o).ask!!))
+    }
+    @Test fun theListSaysWhyTheChosenModelIsNotAsked() {
+        fun why(s: Settings, offer: AskAnother.Offer = o, lists: Map<String, SavedList> = emptyMap(), away: Set<String> = emptySet()) = AskAnother.tap(s, lists, offer, away).let { assertNull(it.ask); it.why }
+        assertEquals("auto was asked this already.", why(two.choose(ModelJob.Second, "auto", "a")))
+        assertEquals("the pool gave it to this one", "qwen was asked this already.", why(two.choose(ModelJob.Second, "qwen", "a")))
+        assertEquals("phi was asked this already.", why(set, AskAnother.offer(answered + m("assistant", ref = AnswerTag.also("phi", "b")), chat)!!))
+        assertEquals("phi was asked this already.", why(set, AskAnother.offer(answered + AskAnother.card("c", AnswerTag.also("phi", "b"), null, false, true), chat)!!))
+        assertEquals("b does not list phi any more.", why(set, lists = mapOf("b" to names(model("gemma")))))
+        assertEquals("phi cannot read photos.", why(set, o.copy(photo = true), mapOf("b" to names(model("phi", vision = false)))))
+        assertEquals("b is not answering.", why(set, away = setOf("b")))
+        assertEquals("b needs its key.", why(set.put(set.server("b")!!.copy(needsKey = true))))
+    }
+    @Test fun aNameThatStandsForClaudeIsNotShownAsAModel() {
+        val claude = listOf("haiku", "sonnet", "opus").map { RhModel(it, "text", it, alias = true, pool = true) }
+        val l = mapOf("a" to names(*(claude + RhModel("fast", "text", "fast", alias = true, pool = true) + model("go/claude-opus-5-5")).toTypedArray()))
+        assertEquals(listOf("fast", "go/claude-opus-5-5"), AskAnother.choices(settings("a"), l, o).map { it.model })
+        assertEquals("one that really has that name", listOf("opus"), AskAnother.choices(settings("a"), mapOf("a" to names(model("opus"))), o).map { it.model })
+        assertTrue("sonnet" in ServerLogic.options(settings("a").main, l["a"], ModelJob.Chat))
+    }
+    @Test fun itIsOfferedAsAHabitUnderOneAnswerOnly() {
+        val a = m("assistant", ref = AnswerTag.also("phi", "b")); val later = m("assistant", ref = AnswerTag.also("gemma", "a"))
+        assertEquals(JobPick("b", "phi"), AskAnother.habit(two, a)); assertEquals(JobPick("b", "phi"), AskAnother.habit(two.copy(secondOffer = a.id), a))
+        assertNull(AskAnother.habit(two.copy(secondOffer = a.id), later)); assertNull(AskAnother.habit(set, a)); assertNull(AskAnother.habit(two, answered[1])); assertNull(AskAnother.habit(two, m("assistant", ref = "think:opus")))
+    }
+    @Test fun howMuchIsReadAgainIsSaidForALongChat() { assertEquals("It reads this chat again, about 24 pages.", AskAnother.reread(12_000)); assertEquals("", AskAnother.reread(300)) }
+
     @Test fun itSaysWhoAnswersNext() {
         val two = listOf(m("user"), m("assistant"), m("assistant", ref = AnswerTag.also("phi", "b")))
         assertEquals("Your next message goes to auto, as always. It reads both answers.", AskAnother.next(two, "auto"))
@@ -103,7 +144,7 @@ class AskAnotherTest {
         assertTrue(AskAnother.stale(h, h[1], tag).isEmpty()); val plain = Fault.row("c", "Lost.", true).copy(id = ++n); assertTrue(AskAnother.stale(h + plain, plain, tag).isEmpty())
     }
     @Test fun onlyAWholeFirstAnswerIsSaidToStand() {
-        val u = m("user"); val a = m("assistant"); val second = AskAnother.card("c", AnswerTag.think("opus"), null, false, true)
+        val u = m("user"); val a = m("assistant"); val second = AskAnother.card("c", "think:opus", null, false, true)
         assertTrue(AskAnother.answered(listOf(u, a))); assertTrue(AskAnother.answered(listOf(u, a, second)))
         assertFalse(AskAnother.answered(listOf(a, u))); assertFalse(AskAnother.answered(listOf(u, a, Fault.row("c", "Lost.", true))))
     }

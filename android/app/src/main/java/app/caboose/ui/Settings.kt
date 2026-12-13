@@ -90,7 +90,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            app.prefs.update { it.copy(backupUri = uri.toString(), backupDrive = false) }; Scheduler.scheduleBackup(ctx)
+            app.prefs.update { it.copy(backupUri = uri.toString(), backupDrive = false, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = true)
         }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -151,7 +151,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
 
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
             val driveEnded = s.backupDrive && drive?.ended != ""
-            Section("Backup", if (driveEnded) "Sign in again" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up", alert = driveEnded) {
+            val trouble = BackupPlan.trouble(s)
+            Section("Backup", if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up", alert = driveEnded || trouble != null) {
                 val sending by DriveBackup.status.collectAsStateWithLifecycle()
                 var toDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
                 val ready = if (toDrive) drive?.ended == "" else s.backupUri.isNotBlank()
@@ -159,20 +160,22 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                 Panel {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Lamp(if (doing.isNotBlank()) C.amber else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
-                            Display(if (doing.isNotBlank()) doing + (progress?.let { " $it%" } ?: "") else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
+                            Lamp(if (doing.isNotBlank()) C.amber else if (BackupPlan.fails(s)) C.accent else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
+                            Display(if (doing.isNotBlank()) doing + (progress?.let { " $it%" } ?: "") else if (BackupPlan.fails(s)) "Not working" else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
                         }
                         Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, the timetable and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
+                        if (!driveEnded && trouble != null) Text(trouble, style = T.small, color = C.accentText)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
                         if (toDrive && drive?.ended == "") (sending as? DriveBackup.Status.Failed)?.let { Text(it.line, style = T.small, color = C.accentText) }
                     }
                     Rule()
                     Row(Modifier.fillMaxWidth().clickable(enabled = doing.isBlank()) {
-                        if (toDrive) { if (ready) { msg = ""; DriveBackup.now(ctx) } else DriveSignIn.begin(ctx, drive?.email.orEmpty()) }
+                        if (ready && BackupPlan.needsKey(s)) passDialog = true
+                        else if (toDrive) { if (ready) { msg = ""; DriveBackup.now(ctx) } else DriveSignIn.begin(ctx, drive?.email.orEmpty()) }
                         else if (ready) backupNow() else folder.launch(null)
                     }.padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
-                        Text(if (doing.isNotBlank()) "Backing up" else if (ready) "Back up now" else if (!toDrive) "Choose a backup folder" else if (drive == null) "Sign in with Google" else "Sign in again", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
+                        Text(if (doing.isNotBlank()) "Backing up" else if (ready && BackupPlan.needsKey(s)) "Set a passphrase" else if (ready) "Back up now" else if (!toDrive) "Choose a backup folder" else if (drive == null) "Sign in with Google" else "Sign in again", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                     }
                 }
                 Stencil("Save to", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
@@ -184,6 +187,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                 if (toDrive) DrivePlace(drive, waiting = s.backupUri.isNotBlank() && !s.backupDrive)
                 else if (s.backupUri.isBlank()) Text("Any folder on this phone, or one a cloud drive app shows. A folder needs no sign-in." + (if (s.backupDrive) " Backups go to Google Drive until you choose one." else ""), style = T.small, color = C.text3)
                 else ActionRow("Folder", folderName, "Change") { folder.launch(null) }
+                if (!s.backupPlace && BackupPlan.every(s) != BackupPlan.OFF) Text("Once there is a place, Caboose makes a backup by itself. ${BackupPlan.line(s)}", style = T.small, color = C.text3)
                 // Nothing below means anything until there is a place to write to.
                 if (if (toDrive) drive != null else s.backupUri.isNotBlank()) BackupOptions(ctx, app.prefs, s, toDrive, mediaBytes, onPassphrase = { passDialog = true })
                 if (drive != null) OutlineButton("Restore from Google Drive", Modifier.fillMaxWidth()) { driveRestore = true }
@@ -201,20 +205,22 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     if (driveRestore) AlertDialog(onDismissRequest = { driveRestore = false }, containerColor = C.surface, title = { Text("Restore from Google Drive", style = T.bold, color = C.text) }, confirmButton = {},
         dismissButton = { TextAction("Cancel", C.text2) { driveRestore = false } },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { DriveRestore { driveRestore = false; restoreFile = it } } })
-    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true) }; DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
+    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
 }
 
 @Composable
 private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.Prefs, s: app.caboose.data.Settings, toDrive: Boolean, mediaBytes: Long, onPassphrase: () -> Unit) {
     Stencil("Automatically", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
-    Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), s.backupFreq.replaceFirstChar { it.uppercase() }) { v -> prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
-    if (s.backupFreq != "off") {
-        Text("While the phone is charging.", style = T.small, color = C.text3)
-        SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
+    Text(BackupPlan.line(s), style = T.small, color = C.text)
+    var more by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.offset(x = (-8).dp)) { TextAction(if (more) "Less" else "More", C.text) { more = !more } }
+    if (more) {
+        Segmented(listOf("Off", "Daily", "Weekly", "Monthly"), BackupPlan.every(s).replaceFirstChar { it.uppercase() }) { v -> prefs.update { it.copy(backupFreq = v.lowercase()) }; Scheduler.scheduleBackup(ctx) }
+        if (BackupPlan.every(s) != BackupPlan.OFF) SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
     }
     Stencil("What is saved", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
     SwitchRow("Pictures and files", s.backupMedia, "Chats, memory and the timetable are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
-    SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; if (v && s.backupPass.isEmpty()) onPassphrase() }
+    SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; Scheduler.scheduleBackup(ctx); if (v && s.backupPass.isEmpty()) onPassphrase() }
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()
         ActionRow("Passphrase", if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)

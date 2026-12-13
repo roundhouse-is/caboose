@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 enum class Tier { Minimal, Compact, Full }
 
 /**
- * What one turn may spend, derived from the model's window. Small models get fewer tools, a shorter
+ * What one turn may spend, derived from the model's window. It is about room and says nothing about the model. A small window gets fewer tools, a shorter
  * system prompt, smaller tool results and earlier compaction. Everything here is a pure function of
  * the window so the same model always gets the same prefix bytes.
  */
@@ -14,7 +14,7 @@ data class Budget(
     val ctx: Int,
     /** The most tools a chat may ever carry, however it came by them. */
     val maxTools: Int,
-    /** Estimated prompt tokens at which the chat is compacted: 70% of what the model handles well, not of its window. */
+    /** Estimated prompt tokens at which the chat is compacted: 70% of [practicalCap], not of the window. */
     val compactAt: Int,
     val keepLast: Int,
     val toolResultChars: Int,
@@ -28,14 +28,14 @@ data class Budget(
     /** Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. */
     val toolTokens: Int get() = minOf(ctx / 8, 16_000)
 
-    /** After the answer is out: the chat has outgrown what the model handles well. */
+    /** After the answer is out: the chat has outgrown its working size. */
     fun overCompactPoint(est: Int) = est > compactAt
 
     /** Before sending: the turn would pass 85% of the window, so compact first. */
     fun overHardLimit(est: Int) = est > (ctx * 0.85).toInt()
 
     companion object {
-        /** Quality and prefill time degrade well before the window ends, so the working size is capped. */
+        /** A long prompt takes longer to read and costs more, whatever the model, so a chat is tidied before its window is full. */
         fun practicalCap(ctx: Int) = minOf(ctx, when { ctx <= 8_192 -> 6_000; ctx <= 16_384 -> 12_000; ctx <= 32_768 -> 24_000; ctx <= 131_072 -> 64_000; else -> 96_000 })
 
         fun forCtx(ctx: Int, toolsUnknown: Boolean = false): Budget {

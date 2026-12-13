@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 private const val FEW = 12
 private const val SAMPLE = "Hello. This is how your answers will sound."
 
-/** The one voice of Read aloud, Audio mode and Live. A tap picks a voice and plays it, so it is heard before it is needed. */
+/** The one voice of Read aloud, clips and Live. A tap picks a voice and plays it, so it is heard before it is needed. */
 @Composable
 fun VoiceSettings(app: AppVm) {
     val s by app.settings.collectAsStateWithLifecycle()
@@ -74,9 +74,9 @@ fun VoiceSettings(app: AppVm) {
 
     Stencil("Speed", modifier = Modifier.padding(bottom = 2.dp).semantics { heading() })
     Segmented(SpeechSpeed.all.map { it.first }, SpeechSpeed.name(s.ttsSpeed)) { n -> app.prefs.update { it.copy(ttsSpeed = SpeechSpeed.of(n)) } }
-    Text("Read aloud and Live. Clips from Audio mode keep their normal speed.", style = T.small, color = C.text2)
+    Text("Read aloud and Live. Clips keep their normal speed.", style = T.small, color = C.text2)
     Stencil("Voice", modifier = Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() })
-    Text("For Read aloud, Audio mode and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)
+    Text("For Read aloud, clips and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)
     val language = java.util.Locale.getDefault().language
     // The order is made once, so that a tap does not move the rows.
     val all = remember(voices, language) { VoiceNames.order(VoiceNames.of(voices.ifEmpty { listOf(Voice(s.ttsVoice)) }), language, s.ttsVoice) }

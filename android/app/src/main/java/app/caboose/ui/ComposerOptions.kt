@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import app.caboose.agent.Tiles
 
 /**
- * The options of a mode open here, above the pills. The pills and the text box keep their place under the thumb and the
- * chat gives up the height. Every mode with options uses this slot. See docs/design/rich-chat.md.
+ * What belongs to the next message opens here, above the text box, which keeps its place under the thumb while the chat gives up the
+ * height. See docs/design/rich-chat.md.
  */
 @Composable
 fun OptionSlot(open: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -58,16 +58,15 @@ private fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onCli
 fun ImageCount(n: Int, onPick: (Int) -> Unit) = Stepper("Images", n, 1..Tiles.MAX, Tiles::spoken, onPick)
 
 /**
- * The one row above the pills: the options of the mode at the start, or else how full the chat is once that matters, and the
- * auto mode switch at the end. It wraps only when large text leaves no room. Auto mode is not a kind of message, so it does
- * not sit among the modes, and only the switch itself turns it on or off.
+ * The one row above the text box: [start] holds Read answers aloud or the number of pictures, and the auto mode switch is at the end.
+ * It wraps only when large text leaves no room.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ComposerStatus(auto: Boolean, onAuto: (Boolean) -> Unit, start: @Composable () -> Unit) {
+fun ComposerStatus(/** Null where no model can run tools. */ auto: Boolean?, onAuto: (Boolean) -> Unit, start: @Composable () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { start() }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (auto != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (auto) Lamp(C.amber)
             Text(if (auto) "Auto on" else "Auto mode", style = T.small, color = if (auto) C.text else C.text3, modifier = Modifier.clearAndSetSemantics { })
             CabooseSwitch(auto, "Auto mode. Runs every tool without asking", onAuto)
@@ -75,10 +74,10 @@ fun ComposerStatus(auto: Boolean, onAuto: (Boolean) -> Unit, start: @Composable 
     }
 }
 
-/** A setting kept at the end of the pills. A lamp and no pill, so it does not read as a second mode picked at once. */
+/** A setting in the composer, with a lamp that shows whether it is on. */
 @Composable
 fun LampToggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
-    Row(Modifier.heightIn(min = 48.dp).focusRing().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.heightIn(min = 48.dp).focusRing().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Lamp(if (on) C.green else C.line)
         Text(text, style = T.small, color = if (on) C.text else C.text2, maxLines = 1, softWrap = false)
     }
@@ -92,4 +91,14 @@ fun StayAtEnd(list: LazyListState) = LaunchedEffect(list) {
         if (h < height && atEnd) list.scrollBy((height - h).toFloat()) else if (h == height) atEnd = !more
         height = h
     }
+}
+
+/** What was picked for the next message, with a way to take it back. */
+@Composable
+fun PickedLine(text: String, note: String? = null, onRemove: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Text(text, style = T.small, color = C.text)
+        note?.let { Text(it, style = T.small, color = C.text2) }
+    }
+    IconBtn(Ic.Close, "Take it back", C.text2, onRemove)
 }

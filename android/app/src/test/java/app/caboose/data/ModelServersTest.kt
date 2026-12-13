@@ -109,6 +109,11 @@ class ModelServersTest {
     }
 
     // ---- jobs ----
+    @Test fun theModelForSecondOpinionsIsStoredLikeTheOtherJobs() {
+        val sp = FakePrefs(old()); Prefs(sp, box).update { it.put(ModelServer("b", "http://b", key = "k2")).choose(ModelJob.Second, "phi", "b") }
+        assertEquals(JobPick("b", "phi"), Prefs(sp, box).value.second)
+        assertEquals(JobPick("b", "phi"), doc(Prefs(sp, box).value).jobs["second"])
+    }
     @Test fun everyJobIsOnTheSameServerUntilItGetsItsOwn() {
         val s = one("http://home").put(ModelServer("b", "http://b", key = "k2")); ModelJob.entries.forEach { assertEquals("first", s.of(it).id) }
         ModelJob.entries.forEach { job -> val t = s.choose(job, "m", "b"); assertEquals(job.key, listOf(job), ModelJob.entries.filter { t.of(it).id == "b" }) }

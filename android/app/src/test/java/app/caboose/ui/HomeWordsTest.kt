@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import app.caboose.agent.ListState
+import app.caboose.agent.Room
 import app.caboose.agent.SavedList
 import app.caboose.data.*
 import app.caboose.net.*
@@ -10,7 +11,7 @@ import org.junit.Test
 class HomeWordsTest {
     private val at = "http://192.168.1.20:13305"
     private fun chat(ctx: Int, loaded: Boolean?, tools: Boolean? = true, vision: Boolean? = false) = RhModel("m", "text", "m", false, ctx = ctx, loaded = loaded, tools = tools, vision = vision)
-    private fun list(m: RhModel, p: HomeProgram? = HomeProgram.Ollama) = SavedList(listOf(m), url = at, program = p)
+    private fun list(m: RhModel, p: HomeProgram? = HomeProgram.Ollama) = SavedList(listOf(m), url = at, program = p, room = mapOf(m.id to Room(0, 0, 1)))
     private fun tight(m: RhModel, p: HomeProgram? = HomeProgram.Ollama) = HomeWords.tight(one(at, chatModel = "m"), mapOf("first" to list(m, p)))
 
     @Test fun eachFailureHasItsOwnCure() {
@@ -28,6 +29,11 @@ class HomeWordsTest {
     @Test fun aSmallWindowIsToldOnlyWhenItIsReal() {
         assertEquals(4_096, tight(chat(4_096, true))?.ctx); assertNotNull(tight(chat(16_384, true)))
         assertNull("enough", tight(chat(32_768, true))); assertNull("not loaded, so not decided", tight(chat(4_096, false))); assertNull("not said", tight(chat(0, true))); assertNull("a server elsewhere", tight(chat(4_096, true), null))
+    }
+    /** Caboose measures while somebody types. Until it has, there is nothing to change by hand. */
+    @Test fun aModelThatMayStillGetMoreIsNoWorry() {
+        fun said(p: HomeProgram) = chat(4_096, true).let { m -> HomeWords.tight(one(at, chatModel = "m"), mapOf("first" to list(m, p).copy(room = emptyMap()))) }
+        assertNull(said(HomeProgram.Ollama)); assertNotNull(said(HomeProgram.LmStudio))
     }
     @Test fun theCureIsInTheWordsOfTheProgram() {
         val words = HomeProgram.entries.map { HomeWords.room(HomeWords.Tight(it, "m", 4_096)) }

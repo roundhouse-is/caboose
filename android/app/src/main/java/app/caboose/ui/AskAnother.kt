@@ -3,7 +3,7 @@ package app.caboose.ui
 import app.caboose.net.told
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
-import app.caboose.agent.Ladder
+import app.caboose.agent.Jobs
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.Router
 import app.caboose.agent.SavedList
@@ -19,10 +19,10 @@ import app.caboose.net.ServiceFault
 /** The same question to one other model, once. The rules, apart from how they are drawn. */
 object AskAnother {
     /** [answer] is the last one of the chat, or the fault that stands in its place. [by] are the models that were asked already. */
-    data class Offer(val answer: Message, val photo: Boolean, val by: Set<JobPick>) { val failed get() = answer.kind == "error" }
+    data class Offer(val answer: Message, val photo: Boolean, val by: Set<JobPick>, /** The models that wrote the answers, as the server calls them. */ val wrote: Set<JobPick> = emptySet()) { val failed get() = answer.kind == "error" }
 
     /** A model that can be asked. [can] holds only what its server says about it. */
-    data class Choice(val server: String, val model: String, val on: String = "", val can: List<String> = emptyList(), val idle: Boolean = false, /** One of the four steps that Roundhouse documents. */ val step: Boolean = false) { val pick get() = JobPick(server, model) }
+    data class Choice(val server: String, val model: String, val on: String = "", val can: List<String> = emptyList(), val idle: Boolean = false, /** Not a model but a group of them, and the server picks one. */ val pool: Boolean = false) { val pick get() = JobPick(server, model) }
 
     /** Only for the end of the chat: the answer goes there, and nothing that was sent before changes. [chat] is the usual model. */
     fun offer(messages: List<Message>, chat: JobPick): Offer? {
@@ -33,29 +33,59 @@ object AskAnother {
         val turn = messages.subList(u + 1, at + 1)
         // A report is the work of many calls, and one answer is no second opinion on it.
         if (turn.any { it.kind == ResearchJob.KIND }) return null
-        val by = turn.filter { it.role == "assistant" && it.kind == "text" }.map { JobPick(AnswerTag.server(it.mediaPath) ?: chat.server, AnswerTag.model(it.mediaPath) ?: chat.model) }
-        return Offer(m, messages[u].kind == "image", (if (by.isEmpty()) listOf(chat) else by).toSet())
+        val texts = turn.filter { it.role == "assistant" && it.kind == "text" }
+        val by = texts.map { JobPick(AnswerTag.server(it.mediaPath) ?: chat.server, AnswerTag.model(it.mediaPath) ?: chat.model) }
+        return Offer(m, messages[u].kind == "image", (if (by.isEmpty()) listOf(chat) else by).toSet(), texts.mapNotNull { a -> a.model?.ifBlank { null }?.let { JobPick(AnswerTag.server(a.mediaPath) ?: chat.server, it) } }.toSet())
     }
 
     /** Every chat model of every server that has its key, without those that answered and those known not to read a photo that was sent. */
     fun choices(s: Settings, lists: Map<String, SavedList>, o: Offer): List<Choice> = s.servers.filter { it.ready }.flatMap { sv ->
         val list = lists[sv.id]
-        ServerLogic.options(sv, list, ModelJob.Chat).filter { JobPick(sv.id, it) !in o.by }.mapNotNull { id ->
+        ServerLogic.options(sv, list, ModelJob.Second).filter { JobPick(sv.id, it) !in o.by + o.wrote }.mapNotNull { id ->
             val sees = Router.vision(id, list); val m = list?.models?.firstOrNull { it.id == id }
             if (o.photo && sees == Tri.No) null
-            else Choice(sv.id, id, s.label(sv), listOfNotNull("reads photos".takeIf { sees == Tri.Yes }, when (m?.tools) { true -> "uses tools"; false -> "no tools"; null -> null }), m?.loaded == false, m?.pool == true && id in Ladder.RUNGS)
+            else Choice(sv.id, id, s.label(sv), listOfNotNull("reads photos".takeIf { sees == Tri.Yes }, when (m?.tools) { true -> "uses tools"; false -> "no tools"; null -> null }), m?.loaded == false, m?.pool == true)
         }
     }
+
+    /** What a tap does: it asks [ask] at once, or opens the list. [why] says why the model for second opinions is not asked. */
+    data class Tap(val ask: Choice? = null, val why: String = "")
+
+    /** [away] are the servers that do not answer. A list that has not loaded rules nothing out. */
+    fun tap(s: Settings, lists: Map<String, SavedList>, o: Offer, away: Set<String> = emptySet()): Tap {
+        val p = s.second ?: return Tap()
+        val sv = s.server(p.server) ?: return Tap(); val on = s.label(sv)
+        val failed = Fault.asked(o.answer)?.let { f -> AnswerTag.added(f)?.let { JobPick(AnswerTag.server(f) ?: s.pick(ModelJob.Chat).server, it) } }
+        val why = when {
+            p in o.by || p in o.wrote || p == failed -> "${p.model} was asked this already."
+            !sv.ready -> "${sv.name} needs its key."
+            p.server in away -> "${on.ifBlank { "Your server" }} is not answering."
+            Jobs.use(s, ModelJob.Second, lists)?.gone?.isNotEmpty() == true -> "${on.ifBlank { "Your server" }} does not list ${p.model} any more."
+            o.photo && Router.vision(p.model, lists[sv.id]) == Tri.No -> "${p.model} cannot read photos."
+            else -> return Tap(Choice(sv.id, p.model, on))
+        }
+        return Tap(why = why)
+    }
+
+    /** Said under the action that asks [c]. The server has a name only when the chat leaves its own. */
+    fun who(s: Settings, c: Choice) = c.model + if (c.on.isBlank() || c.server == s.of(ModelJob.Chat).id) "" else " on ${c.on}"
+
+    /** The model that gave [m], when it can be offered as the one for second opinions: none is set, and the offer was never made under another answer. */
+    fun habit(s: Settings, m: Message): JobPick? =
+        if (s.second != null || m.kind != "text" || s.secondOffer != 0L && s.secondOffer != m.id) null else AnswerTag.server(m.mediaPath)?.let { JobPick(it, AnswerTag.added(m.mediaPath)!!) }
+
+    /** What a second answer reads again, in pages of about 500 tokens. Nothing for a short chat, where it does not matter. */
+    fun reread(tokens: Int): String = if (tokens < 2_000) "" else "It reads this chat again, about ${tokens / 500} pages."
 
     /** Whether the menu has the line at all. A list that has not loaded hides nothing. */
     fun offered(s: Settings, lists: Map<String, SavedList>, o: Offer): Boolean = s.servers.any { it.ready && it.id !in lists } || choices(s, lists, o).isNotEmpty()
 
     private const val SHORT = 5
-    /** The first few: the one asked last time, then one of each server in turn. Known steps come first and models that have to be loaded last, else the order is that of the list. */
+    /** The first few: the one asked last time, then one of each server in turn. Models that have to be loaded come after the others and groups last, else the order is that of the list. */
     fun short(all: List<Choice>, last: JobPick): List<Choice> {
         // One line behind a button is no shorter than the line itself.
         if (all.size <= SHORT + 1) return all.sortedBy { it.pick != last }
-        val each = all.filter { it.pick != last }.sortedBy { if (it.step) 0 else if (it.idle) 2 else 1 }.groupBy { it.server }.values
+        val each = all.filter { it.pick != last }.sortedBy { if (it.pool) 2 else if (it.idle) 1 else 0 }.groupBy { it.server }.values
         val turns = (0 until SHORT).flatMap { i -> each.mapNotNull { it.getOrNull(i) } }
         return (all.filter { it.pick == last } + turns).take(SHORT)
     }
@@ -104,6 +134,9 @@ object AskAnother {
         val turn = all.subList(all.indexOfLast { it.role == "user" } + 1, all.size).filter { it.role == "assistant" }
         return turn.any { it.kind != "error" && it.content.isNotBlank() } && turn.none { it.kind == "error" && Fault.asked(it) == null }
     }
+
+    /** The messages that answer somebody with no answer before them. */
+    fun firsts(all: List<Message>): Set<Long> = all.zipWithNext().filter { (a, b) -> a.role == "user" && b.role == "assistant" }.map { it.second.id }.toSet()
 
     /** What an answer with [tag] takes the place of when it is asked for at [card]: that card, and the part that came when it is the same model again. */
     fun stale(all: List<Message>, card: Message, tag: String): List<Message> {

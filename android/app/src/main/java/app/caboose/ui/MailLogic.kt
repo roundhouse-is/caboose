@@ -20,7 +20,7 @@ data class MailRowView(val tone: LampTone, val tag: String, val line: String, va
 object MailLogic {
     /** What a send does, from the level of the send tool ([perm]) and auto mode. [askMailRecipients]: an address found only in mail still asks in auto mode. */
     fun sendLine(perm: String, auto: Boolean, askMailRecipients: Boolean): String = when {
-        perm == "auto" -> "Sends without asking, because email.send is set to AUTO"
+        perm == "auto" -> "Sends without asking, as you chose under Approvals"
         auto && askMailRecipients -> "Auto mode is on: asks only for an address found in mail text"
         auto -> "Auto mode is on: sends without asking"
         else -> "Asks first, unless you allow it for good"

@@ -10,8 +10,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -68,6 +70,12 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
         const val CUT = "[This answer was cut off.]"
         private fun size(r: KeptRound) = estTokens(r.text) + r.calls.sumOf { estTokens(it.args) + estTokens(it.result) + 20 }
         fun decode(raw: String): KeptTurn? = if (raw.isEmpty()) null else runCatching { Json.decodeFromString<KeptTurn>(raw) }.getOrNull()?.takeIf { it.rounds.isNotEmpty() }
+        /** A row of an earlier version by the rules of now. Null when nothing is to change, or when it cannot be read. */
+        fun tidy(raw: String): String? {
+            val was = decode(raw) ?: return null
+            val now = was.copy(rounds = was.rounds.map { r -> r.copy(calls = r.calls.map { it.copy(args = KeepRules.args(it.name, it.args), result = KeepRules.result(it.name, it.result)) }) })
+            return if (now == was) null else now.encode()
+        }
         /** What one row adds to a request. */
         fun size(l: TurnLog): Int = (if (l.tail.isEmpty()) 0 else estTokens(l.tail)) + decode(l.rounds)?.let { t -> t.rounds.sumOf { size(it) } }.let { it ?: 0 }
     }
@@ -112,14 +120,21 @@ object KeepRules {
     private val blanked = MailTools.names
     /** Kept as they were. Listed so that a new tool has to be thought about. */
     val kept = setOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add", "alarm_set", "timer_set", "message_draft", "open_url",
-        "calendar_read", "maps_open", "document_read", "skill", "delegate", "research", "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE)
+        "calendar_read", "maps_open", "document_read", "document_write", PastChats.NAME, "skill", "delegate", "research", ClipTool.NAME, "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE)
     fun sorted(name: String) = name in never || name in blanked || name in kept
 
     private val secret = listOf(
         Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
         Regex("\\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]+)"),
     )
-    private val named = Regex("(?i)(\\b(?:password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token)\\b\\s*(?:is\\s*)?[:=]\\s*\"?)(?!\\[not kept])([^\\s\"<,;]{4,})")
+    /** The quotes are those of JSON, which are written with a backslash where the JSON stands in a string. Both apps write it like this. */
+    private val named = Regex("(?i)(\\b(?:password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token)\\b\\\\?\"?\\s*(?:is\\s*)?[:=]\\s*\\\\?\"?)(?!\\[not)([^\\s\"\\\\<,;}\\]]{4,})")
+    /** The name of a field that holds a secret, with what people write before it, such as db_password and userPassword. */
+    private const val FIELD = "(?:[\\w .-]{0,40}?(?:password|passwort|passwd|passphrase|passcode|secret|(?:api|secret|private|access)[ _-]?key|(?:access|refresh|auth|bearer|session|id)[ _-]?token)|(?:[\\w .-]{0,40}[ _.-])?(?:pin|pwd|otp))"
+    /** Such a field in JSON, or in JSON inside a string, with all of its value: a password can have spaces and commas. The end can be cut off. */
+    private val field = Regex("(?is)((\\\\*)\"$FIELD\\2\"\\s*:\\s*\\2\")(?!\\[not|\\2\").*?(?=(?<!\\\\)\\2\"|$)")
+    /** In a call, where a code is as secret as a password. */
+    private val asked = Regex("(?i)(?:$FIELD|token|code|(?:verification|security|login|one[ _-]?time|auth|sms)[ _-]?code)")
     private val link = Regex("https?://[^\\s<>\"')\\]]+")
     private val signIn = Regex("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
 
@@ -127,22 +142,23 @@ object KeepRules {
         name in never -> GONE
         // A tool of a connected server can be a mailbox or a password store, and nothing says which.
         name in blanked || !sorted(name) -> blank(result)
-        else -> secret.fold(result) { s, r -> r.replace(s, HIDDEN) }
+        else -> keys(result)
     }
+    private fun keys(s: String) = secret.fold(s) { t, r -> r.replace(t, HIDDEN) }
     /** For the person, in place of a result that is not saved. */
     private val lines = mapOf("location_read" to "Position read. Not kept.", "trip_follow" to "The details of the trip are not kept.", "screen" to "Screen read. Not kept.",
         "device_info" to "Battery and network read. Not kept.", "email_verification_code" to "Looked for a code. Not kept.")
 
     /** [s] as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
     fun saved(s: ToolStep): ToolStep {
-        if (s.result.isBlank()) return s.copy(keep = null)
-        val tool = tool(s.name); val line = lines[tool]
+        val tool = tool(s.name); val line = lines[tool]; val args = args(tool, s.args)
+        if (s.result.isBlank()) return s.copy(args = args, keep = null)
         val text = when {
             line == null -> s.keep ?: result(tool, s.result)
             s.status == "failed" || s.status == "denied" -> blank(s.result.lineSequence().first())
             else -> line
         }
-        return s.copy(result = text, keep = null)
+        return s.copy(args = args, result = text, keep = null)
     }
 
     /** The name behind [label], which is what a step has. An added server's tool stays as it is, and so is not [sorted]. */
@@ -154,13 +170,30 @@ object KeepRules {
         else -> if ('/' in label) label else label.replaceFirst('.', '_')
     }
 
-    /** The arguments are the words of the model. Only a reference to a code is taken out, and it is used up by then. */
-    fun args(args: String): String = reference.replace(args, MailSecrets.PREFIX + "used")
+    /** False when something was taken out of the call, so that it can no longer be made as it was. */
+    fun whole(s: ToolStep): Boolean = HIDDEN !in s.args
+
+    /**
+     * What the call [name] was sent, by the rules of [result]. For a connected server the name of a field counts too. It stays JSON, because
+     * steps are read again and a server refuses a call that is not. Without a secret in it, it keeps its bytes. A reference to a code is used up by now.
+     */
+    fun args(name: String, args: String): String {
+        val raw = reference.replace(args, MailSecrets.PREFIX + "used")
+        val server = name !in never && (name in blanked || !sorted(name))
+        fun words(s: String) = if (server) blank(s) else keys(s)
+        fun clean(j: JsonElement): JsonElement = when (j) {
+            is JsonObject -> JsonObject(j.mapValues { (k, v) -> if (server && v != JsonNull && asked.matches(k)) JsonPrimitive(HIDDEN) else clean(v) })
+            is JsonArray -> JsonArray(j.map(::clean))
+            is JsonPrimitive -> if (j.isString) words(j.content).let { if (it == j.content) j else JsonPrimitive(it) } else j
+        }
+        val all = runCatching { Json.parseToJsonElement(raw) }.getOrNull()?.takeIf { it !is JsonPrimitive } ?: return words(raw)
+        return clean(all).let { if (it == all) raw else it.toString() }
+    }
     private val reference = Regex(Regex.escape(MailSecrets.PREFIX) + "\\w+")
 
     /** Doing it twice gives the same: steps of an earlier version are gone over again when a backup is made or put back. */
     private fun blank(s: String): String {
-        val text = link.replace(secret.fold(s) { t, r -> r.replace(t, HIDDEN) }) { m -> if (signIn.containsMatchIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
-        return Codes.candidates(text).sortedByDescending { it.length }.fold(named.replace(text) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }
+        val text = link.replace(keys(s)) { m -> if (signIn.containsMatchIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
+        return Codes.candidates(text).sortedByDescending { it.length }.fold(named.replace(field.replace(text) { it.groupValues[1] + HIDDEN }) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }
     }
 }

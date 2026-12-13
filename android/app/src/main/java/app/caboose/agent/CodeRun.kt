@@ -43,6 +43,12 @@ object CodeRun {
         return if (s.length <= max) s else s.take(max) + "\n[output cut at $max characters]"
     }
 
+    /** A script that did not end well. The first word marks the step as failed, for the user and for the model. */
+    fun failed(stdout: String, stderr: String, why: String): String =
+        "Error: the code stopped before its end." + (if (MODULE.containsMatchIn(why)) " Only the standard library is here." else "") + "\n" +
+            shape(stdout, (stderr.trimEnd() + "\n" + why).trim(), "")
+    private val MODULE = Regex("ModuleNotFoundError|ImportError")
+
     /** A JavaScript string literal for [s]: JSON is a subset of it, and the serializer escapes quotes, backslashes and controls. */
     fun jsLiteral(s: String): String = JsonPrimitive(s).toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 }

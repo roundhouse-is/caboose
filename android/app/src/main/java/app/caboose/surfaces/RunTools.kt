@@ -16,9 +16,12 @@ import kotlinx.serialization.json.Json
  * may use any tool, and its details say so.
  */
 class RunTools(private val sp: SharedPreferences) {
-    /** [prompt] is a hash, so a list never passes to another run that was restored under the same id. */
+    /**
+     * [prompt] is a hash, so a list never passes to another run that was restored under the same id. [helpers] says that the list was
+     * made when it already held for the helpers of `delegate` too.
+     */
     @Serializable
-    private data class Grant(val prompt: Int, val tools: Set<String>)
+    private data class Grant(val prompt: Int, val tools: Set<String>, val helpers: Boolean = false)
 
     fun of(id: Long, prompt: String): Set<String>? = sp.getString("$id", null)?.let { read(it, prompt) }
 
@@ -27,8 +30,12 @@ class RunTools(private val sp: SharedPreferences) {
     }.apply()
 
     companion object {
-        fun write(prompt: String, tools: Set<String>) = Json.encodeToString(Grant(prompt.hashCode(), tools))
-        fun read(raw: String, prompt: String): Set<String>? = runCatching { Json.decodeFromString<Grant>(raw) }.getOrNull()?.takeIf { it.prompt == prompt.hashCode() }?.tools
+        fun write(prompt: String, tools: Set<String>) = Json.encodeToString(Grant(prompt.hashCode(), tools, helpers = true))
+        fun read(raw: String, prompt: String): Set<String>? = runCatching { Json.decodeFromString<Grant>(raw) }.getOrNull()?.takeIf { it.prompt == prompt.hashCode() }?.let { if (it.helpers) it.tools else before(it.tools) }
+
+        /** A list from when helpers had the web whatever it said: with the web on it the run goes on as it did, and the person can take it out. */
+        fun before(tools: Set<String>): Set<String> = if ("delegate" in tools) tools + web else tools
+        private val web = listOf("web_search", "web_fetch")
 
         /** A run never gets a tool that [only] does not name. */
         fun hold(offered: List<ToolDef>, only: Set<String>?): List<ToolDef> = if (only == null) offered else offered.filter { it.name in only }
@@ -37,13 +44,13 @@ class RunTools(private val sp: SharedPreferences) {
 
         /** What a scheduled run can be offered at all, by the same rules as the agent. */
         fun available(all: List<ToolDef>, caps: Caps, level: (ToolDef) -> String): List<ToolDef> = all.filter {
-            level(it) != "off" && (it.name != "image_generate" || caps.image) && (it.name !in Caps.researchTools || caps.research) &&
+            level(it) != "off" && caps.offers(it.name) &&
                 it.name !in Caps.cardTools && it.name !in app.caboose.place.PlaceTools.needScreen && (it.name != "skill" || caps.skills) && MailTools.mayOffer(it.name, caps.email, attended = false)
         }
 
-        /** The tools a draft starts with: those the model named and the run may have. Search gives titles and snippets only, so it brings the reading of a page along. */
+        /** The tools a draft starts with: those the model named and the run may have. Search gives titles and snippets only, so it brings the reading of a page along. Helpers have only tools of the list, so they bring the web. */
         fun drafted(named: List<String>, choices: Set<String>): Set<String> =
-            (if ("web_search" in named) named + "web_fetch" else named).filterTo(LinkedHashSet()) { it in choices }
+            (named + web.filter { "delegate" in named || "web_search" in named }).filterTo(LinkedHashSet()) { it in choices }
 
         /** What a run with [tools] will do without a person and what it asks about, under today's settings. Null: no list was kept. */
         fun access(tools: List<ToolDef>?, level: (ToolDef) -> String, auto: Boolean): String {

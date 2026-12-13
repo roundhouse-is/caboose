@@ -36,6 +36,11 @@ class SendQueueTest {
         assertEquals(SendQueue.Banner("1 queued in another chat.", "d"), SendQueue.banner(false, listOf(q(1), q(2, chat = "d")), "c"))
         assertEquals("c", SendQueue.banner(false, listOf(q(1)), null)?.open)
     }
+    @Test fun aComputerAtHomeIsSpokenOfPlainly() {
+        fun says(n: Int, by: String = "", offline: Boolean = true) = SendQueue.banner(offline, (1..n).map { q(it.toLong()) }, "c", "PC", home = true, by = by)?.text
+        assertEquals("Your computer is not answering.", says(0)); assertEquals("Your computer is not answering.", says(2))
+        assertEquals("Studio answers while your computer is away.", says(1, "Studio")); assertNull(says(1, offline = false))
+    }
     @Test fun whatSpendsMoneyOrNeedsYouNeverQueues() {
         assertEquals(setOf("Image", "Audio", "Research"), SendQueue.needsGateway)
         assertFalse("Text" in SendQueue.needsGateway || "Search" in SendQueue.needsGateway || "Phone" in SendQueue.needsGateway)

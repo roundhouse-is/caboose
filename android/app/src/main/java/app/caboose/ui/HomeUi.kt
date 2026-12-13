@@ -1,15 +1,20 @@
 package app.caboose.ui
 
-import android.content.Context
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.caboose.agent.Budget
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
@@ -20,6 +25,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Checked
+import app.caboose.net.HomeBeacon
 import app.caboose.net.HomeProgram
 import app.caboose.net.HomeServer
 import app.caboose.net.RhModel
@@ -60,33 +66,17 @@ object HomeWords {
         val use = Jobs.use(s, ModelJob.Chat, lists) ?: return null
         val list = lists[use.server.id] ?: return null
         val m = list.models.firstOrNull { it.id == use.model } ?: return null
+        // In Ollama the next warm-up may still find more.
+        if (list.program == HomeProgram.Ollama && m.id !in list.room) return null
         return Tight(list.program ?: return null, m.id, m.ctx).takeIf { m.loaded == true && m.ctx > 0 && Budget.forCtx(m.ctx).tier == Tier.Minimal }
     }
 
     /** The whole of it, for Settings. A word takes about one and a half tokens. */
-    fun room(t: Tight): String = String.format(Locale.ENGLISH, "This model got room for about %,d words on your computer. Caboose sums up long chats early and offers it fewer tools. ", t.ctx * 2 / 3 / 100 * 100) + when (t.program) {
+    fun room(t: Tight): String = String.format(Locale.ENGLISH, "This model has room for about %,d words, so long chats are summed up early. ", t.ctx * 2 / 3 / 100 * 100) + when (t.program) {
         HomeProgram.Lemonade -> "For more, run there:\nlemonade load ${t.model} --ctx-size 32768 --save-options"
         HomeProgram.Ollama -> "For more, open Settings in the Ollama app and set the context length to 32k or higher. Without the app, start it with OLLAMA_CONTEXT_LENGTH=32768."
         HomeProgram.LmStudio -> "For more, unload the model there, then load it with a context length of 32768 or higher."
     }
-    const val TIGHT = "Your computer gives this model little room for long chats."
-}
-
-/** Said over the chat until it is closed, once for each model and window. Settings keeps saying it. */
-@Composable
-fun TightNote(s: Settings, lists: Map<String, SavedList>, onHow: () -> Unit) {
-    val t = remember(s, lists) { HomeWords.tight(s, lists) } ?: return
-    val ctx = LocalContext.current
-    val sp = remember { ctx.getSharedPreferences("learned", Context.MODE_PRIVATE) }
-    val key = "room:${s.of(ModelJob.Chat).url}:${t.model}:${t.ctx}"
-    var seen by remember(key) { mutableStateOf(sp.getBoolean(key, false)) }
-    if (seen) return
-    fun close() { seen = true; sp.edit().putBoolean(key, true).apply() }
-    val back = Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(start = 16.dp, top = 2.dp, bottom = 2.dp)
-    val words = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.amber); Text(HomeWords.TIGHT, style = T.small, color = C.text) } }
-    val doing = @Composable { Row(verticalAlignment = Alignment.CenterVertically) { TextAction("Change") { close(); onHow() }; IconBtn(Ic.Close, "Dismiss", C.text2) { close() } } }
-    if (rememberWin().bigFont) Column(back, horizontalAlignment = Alignment.End) { words(Modifier.fillMaxWidth().padding(end = 16.dp, top = 6.dp)); doing() }
-    else Row(back, verticalAlignment = Alignment.CenterVertically) { words(Modifier.weight(1f)); doing() }
 }
 
 /** The computer at home, from Settings. What it finds is handed to the form for a new server, which asks what it is for. */
@@ -106,5 +96,24 @@ fun ColumnScope.AddHome(app: AppVm, onFound: () -> Unit) {
             val twin = s.servers.firstOrNull { o -> Address.same(o.url, f.at) }
             if (twin != null) it.twin = twin.id else { it.found = f.found; it.offer(s, Catalog.lists.value) } }
         app.forms.close(SERVICE_PAGE + HOME); onFound()
+    }
+}
+
+/** The computers that say where they are, while this is on screen. Nothing is shown before there is one. */
+@Composable
+fun OnWifi(enabled: Boolean, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current; val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var there by remember { mutableStateOf(emptyList<HomeBeacon.Heard>()) }
+    LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { HomeBeacon.listen(ctx).collect { there = it } } }
+    if (there.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Found on your Wi-Fi", style = T.bold, color = C.text)
+        Panel { there.forEachIndexed { i, h ->
+            if (i > 0) Rule()
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).focusRing(CardShape).clickable(enabled, onClickLabel = "Connect", role = Role.Button) { onPick(h.url) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { Text(h.name, style = T.bold, color = C.text); Text(h.at, style = T.mono, color = C.text2) }
+                Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+            }
+        } }
     }
 }

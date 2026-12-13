@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.MotionEvent
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -72,6 +74,13 @@ object Browser {
     private fun update(f: (BrowserUi) -> BrowserUi) = _ui.update(f)
 
     fun stopped() = _ui.value.mode == Mode.Stopped
+    /** The reply [job] uses the browser, or was stopped in it. */
+    internal fun ownedBy(job: Job?) = job != null && owner === job
+    /** The user allowed this site and the browser holds cookies of it, so they may be signed in there. */
+    internal fun knows(ctx: Context, url: String): Boolean {
+        val host = BrowserUrl.check(url).host.lowercase(); val store = BrowserStore.get(ctx)
+        return (host in oneShot || SiteList.allows(store.sites.value, host)) && store.hasCookies(host)
+    }
 
     // ---- whose browser it is ----
 
@@ -157,7 +166,7 @@ object Browser {
             return false
         }
 
-        // Runs off the main thread, so the full DNS check can run here for page loads.
+        // Android calls this for the first address of a load only, not for the hops of a redirect.
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (!driving) return null
             val u = r.url.toString()
@@ -169,7 +178,15 @@ object Browser {
         }
 
         override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { update { it.copy(url = url) } }
-        override fun onPageFinished(v: WebView, url: String) { update { it.copy(url = url, title = v.title.orEmpty()) }; loadDone?.complete(Unit) }
+        override fun onPageCommitVisible(v: WebView, url: String) { update { it.drew() } }
+        override fun onPageFinished(v: WebView, url: String) { update { it.copy(url = url, title = v.title.orEmpty()).drew() }; loadDone?.complete(Unit) }
+        /** Every page in the app is drawn by one process. Without this the app went down with it. The next open makes a new view. */
+        override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
+            if (web === v) { web = null; snap = null; hide() }
+            loadDone?.complete(Unit)
+            (v.parent as? ViewGroup)?.removeView(v); v.destroy()
+            return true
+        }
     }
 
     private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream("Blocked by Caboose.".toByteArray()))

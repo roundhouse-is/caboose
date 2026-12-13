@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.ToolGroups
+import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolNames
 import app.caboose.data.Prefs
 import app.caboose.mail.*
@@ -283,19 +285,20 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             val tools = MailTools.offered(listOf(p))
             if (tools.isNotEmpty()) {
                 Stencil(if (several) "Approvals, all mail accounts" else "Approvals", modifier = Modifier.padding(top = 12.dp))
-                tools.forEach { t ->
-                    val perm = s.toolPerm[t.name] ?: t.defaultPerm
-                    val on = s.toolOn[t.name] ?: true
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(ToolNames.plain(t.label), style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                        PermTag(if (on) perm else "off") {
-                            val n = listOf("auto", "ask", "off").let { l -> l[(l.indexOf(if (on) perm else "off") + 1) % l.size] }
-                            app.prefs.update { it.copy(toolPerm = it.toolPerm + (t.name to (if (n == "off") perm else n)), toolOn = it.toolOn + (t.name to (n != "off"))) }
+                fun level(names: List<String>, lv: String) = app.prefs.update { ToolLevels.setAll(it, names, lv) }
+                ToolGroups.of(ToolGroups.mail, tools).forEach { (name, some) -> key(name) {
+                    Text(name, style = T.bold, color = C.text, modifier = Modifier.padding(top = 8.dp))
+                    LevelPicker(ToolLevels.one(some.map { builtinLevel(s, it) }), some.size) { level(some.map { t -> t.name }, it) }
+                    EachTool { some.forEach { t ->
+                        val lv = builtinLevel(s, t)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(ToolNames.plain(t.label), style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                            PermTag(lv) { level(listOf(t.name), ToolLevels.next(lv)) }
                         }
-                    }
-                    Rule()
-                }
-                Text("ASK checks with you each time. AUTO is Always for that tool. Auto mode in chat also grants these, except a send to an address found only in mail text.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
+                        Rule()
+                    } }
+                } }
+                Text("Auto mode in a chat also allows what asks first here, except a send to an address found only in mail text.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
                 SwitchRow("Ask about addresses from mail", p.askMailRecipients, "In auto mode, still ask before sending to an address that appeared only in mail text.", strong = true) { on -> core.store.update { it.copy(askMailRecipients = on) } }
             }
 

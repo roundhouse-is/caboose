@@ -61,7 +61,7 @@ object CalendarRead {
         }
     }
 
-    /** The days [s] names, as first and last, or null when it is a time. Small models count weekdays wrongly, so they may send the name. */
+    /** The days [s] names, as first and last, or null when it is a time. Models count weekdays wrongly, so they may send the name. */
     private fun days(s: String, today: LocalDate, after: LocalDate, weekStart: DayOfWeek): Pair<LocalDate, LocalDate>? {
         val w = s.lowercase()
         fun week(n: Long) = today.with(TemporalAdjusters.previousOrSame(weekStart)).plusWeeks(n).let { it to it.plusDays(6) }

@@ -207,7 +207,7 @@ class UiShowTest {
     }
     @Test fun anUnknownTypeIsShownAsTextAtOnce() {
         val o = UiShow.Turn().handle("""{"type":"hologram","title":"x","text":"y"}""", emptyList())
-        assertEquals("shown", o.result); assertEquals("x\ny", o.fallback); assertNull(o.stored)
+        assertEquals(UiShow.AS_TEXT, o.result); assertEquals("x\ny", o.fallback); assertNull(o.stored)
     }
     @Test fun nothingSurvivingMeansNoFallbackText() {
         val t = UiShow.Turn(); val raw = """{"type":"departures","rows":[]}"""
@@ -270,7 +270,12 @@ class UiShowTest {
 
     // ---- prefix stability ----
     @Test fun theToolTextIsFrozen() {
-        assertEquals("Show one card in the chat. Use only when it beats plain text, and still answer in text. type: departures (pick one), table, code, chart, card, receipt. Short fields only.", UiShow.DESCRIPTION)
+        assertTrue(UiShow.DESCRIPTION.startsWith("Show a chart, table or card; the only way to visualize, plot or compare numbers. Call it, do not write its JSON. "))
+        // What the small tiers get has to say when to call it, whole.
+        fun words(t: Tier) = ToolRegistry.render(listOf(UiShow.def), t)[0].jsonObject["function"]!!.jsonObject["description"]!!.jsonPrimitive.content
+        assertEquals("Show a chart, table or card; the only way to visualize, plot or compare numbers", words(Tier.Minimal))
+        assertTrue(words(Tier.Compact).contains("do not write its JSON"))
+        assertTrue(ToolRegistry.render(listOf(UiShow.def), Tier.Minimal).toString().contains(""""series":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"y":{"type":"array","items":{"type":"number"}}}}}"""))
         for (tier in Tier.values()) assertEquals(ToolRegistry.render(listOf(UiShow.def), tier).toString(), ToolRegistry.render(listOf(UiShow.def), tier).toString())
         assertEquals(UiShow.TYPES, UiShow.schema["properties"]!!.jsonObject["type"]!!.jsonObject["enum"]!!.jsonArray.map { it.jsonPrimitive.content })
     }

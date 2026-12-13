@@ -40,12 +40,18 @@ object ServerLogic {
     }
 
     /** What the server says it has. It is not proof that a model works, so the word is "lists". */
+    /** Every chat model can give a second opinion, so a list says nothing new about that job. */
+    private val listed = ModelJob.entries - ModelJob.Second
+
     fun offers(l: SavedList): String {
         if (l.state != ListState.Full) return if (l.state == ListState.None) "It has no model list." else "It gives names but not what each model does."
-        val (yes, no) = ModelJob.entries.partition { l.forJob(it).isNotEmpty() }
+        val (yes, no) = listed.partition { l.forJob(it).isNotEmpty() }
         return listOfNotNull(yes.takeIf { it.isNotEmpty() }?.let { "Lists: " + it.joinToString(", ") { j -> j.noun } + "." },
             no.takeIf { it.isNotEmpty() }?.let { "Does not list: " + it.joinToString(", ") { j -> j.noun } + "." }).joinToString("\n")
     }
+
+    /** Why a feature is not there: the server has nothing for [job], or only a person can say what it has. */
+    fun none(list: SavedList?, job: ModelJob) = if (list?.open(job) == true) "Name a model for it in Settings, if your server has one." else "Not from this server."
 
     /** The jobs [id] does now. One that falls to it only because nothing was chosen counts when the server can do it. */
     fun jobsOf(s: Settings, id: String, lists: Map<String, SavedList>): List<ModelJob> = ModelJob.entries.filter { s.of(it).id == id && Jobs.use(s, it, lists) != null }
@@ -87,6 +93,7 @@ object ServerLogic {
      * speak against it, and another job gets every name, those that speak for it first.
      */
     fun options(sv: ModelServer, list: SavedList?, job: ModelJob): List<String> {
+        if (job == ModelJob.Second) return (options(sv, list, ModelJob.Chat).filterNot { borrowed(list, it) } + sv.typedFor(job)).distinct()
         if (!sv.does(job)) return sv.typedFor(job)
         val listed = when {
             list == null -> emptyList()
@@ -96,6 +103,10 @@ object ServerLogic {
         }.map { it.id }
         return (listed + sv.typedFor(job)).distinct()
     }
+    /** Names of Claude models that a server gives to models of its own, so that a program which asks for Claude works with it. Nobody would know who answers. */
+    private val claude = setOf("haiku", "sonnet", "opus")
+    private fun borrowed(list: SavedList?, id: String) = id in claude && list?.models?.firstOrNull { it.id == id }?.alias == true
+
     /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out. */
     fun can(sv: ModelServer, list: SavedList?, job: ModelJob) = sv.does(job) && (list == null || list.open(job)) || options(sv, list, job).isNotEmpty()
 
@@ -110,11 +121,16 @@ object ServerLogic {
     fun gone(s: Settings, job: ModelJob, use: Use?): String = when {
         use == null || use.gone.isEmpty() -> ""
         job == ModelJob.Chat -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}."
+        job == ModelJob.Second -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}, so Ask another model shows the list."
         else -> "${use.gone} is not listed. Using ${use.model} for now."
     }
 
-    /** Said over a chat when the server does not list the chosen chat model. */
-    fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = gone(s, ModelJob.Chat, Jobs.use(s, ModelJob.Chat, lists)).ifBlank { null }
+    /** Said over a chat that has no model, or one that the server does not list. */
+    fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = Jobs.use(s, ModelJob.Chat, lists).let { use ->
+        if (use?.model?.isEmpty() == true) "Choose a chat model for ${s.label(use.server).ifBlank { "your server" }}." else gone(s, ModelJob.Chat, use).ifBlank { null } }
+
+    /** The model of [job] in a row of Settings. */
+    fun shows(job: ModelJob, use: Use?) = use?.model?.ifEmpty { "Not chosen" } ?: if (job == ModelJob.Second) "Not set" else "Not used"
 
     /** The server of a job that runs on another one than chats do, else blank. */
     fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id) "" else s.label(job)
@@ -125,10 +141,11 @@ object ServerLogic {
      */
     fun modelOn(s: Settings, sv: ModelServer, list: SavedList?, job: ModelJob): String? {
         val now = s.pick(job).model
-        if (list == null) return now
+        if (list == null) return now.ifEmpty { if (job == ModelJob.Second) null else "" }
         val there = options(sv, list, job)
         return when {
             now.isNotEmpty() && now in there -> now
+            job == ModelJob.Second -> null
             job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there) "" else there.singleOrNull()
             list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""
             else -> there.singleOrNull()
@@ -137,12 +154,12 @@ object ServerLogic {
 
     /** A name the list does not vouch for is tried before it is kept, where one short request can tell. */
     fun tryFirst(sv: ModelServer, list: SavedList?, job: ModelJob, model: String): Boolean =
-        job in setOf(ModelJob.Chat, ModelJob.Decisions) && model.isNotBlank() && list != null && list.forJob(job).none { it.id == model } && model !in sv.typedFor(job)
+        job in setOf(ModelJob.Chat, ModelJob.Second, ModelJob.Decisions) && model.isNotBlank() && list != null && list.forJob(job).none { it.id == model } && model !in sv.typedFor(job.at) && model !in sv.typedFor(job)
 
     const val BAD_PATH = "This is not a path. It starts with / and has no ? or #. For another address, add a server."
     /** What testing a path does, said before it is done. */
     fun testCost(job: ModelJob): String = when (job) {
-        ModelJob.Chat -> "The test sends one short message."; ModelJob.Images -> "The test makes one picture."; ModelJob.Stt -> "The test sends half a second of silence."
+        ModelJob.Chat, ModelJob.Second -> "The test sends one short message."; ModelJob.Images -> "The test makes one picture."; ModelJob.Stt -> "The test sends half a second of silence."
         ModelJob.Tts -> "The test speaks one word."; ModelJob.Decisions -> "The test asks one yes or no question." }
 
     /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. */
@@ -150,9 +167,9 @@ object ServerLogic {
         listOf(ModelJob.Stt, ModelJob.Chat, ModelJob.Tts).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
 
     /** Who does [job] now, for the rows that offer it to another server. */
-    fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
-    fun nobody(job: ModelJob) = "No other server lists " + when (job) {
-        ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat -> "a chat model" }
+    fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
+    fun nobody(job: ModelJob) = if (job == ModelJob.Second) "No model is set" else "No other server lists " + when (job) {
+        ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat, ModelJob.Second -> "a chat model" }
 
     /** The chat model has to be asked for when [list] does not have the one in use: a server without `auto` would fail the first chat. */
     fun asksChat(model: String, sv: ModelServer?, list: SavedList?): Boolean =
@@ -163,7 +180,7 @@ object ServerLogic {
     fun moves(s: Settings, id: String, lists: Map<String, SavedList>): List<Move> {
         val others = s.servers.filter { it.id != id }
         return jobsOf(s, id, lists).map { job ->
-            Move(job, others.firstNotNullOfOrNull { o -> lists[o.id]?.let { l -> if (l.state == ListState.Full) Jobs.usual(job, l) else o.typedFor(job).firstOrNull() }?.let { JobPick(o.id, it) } })
+            if (job == ModelJob.Second) Move(job, null) else Move(job, others.firstNotNullOfOrNull { o -> lists[o.id]?.let { l -> if (l.state == ListState.Full) Jobs.usual(job, l) else o.typedFor(job).firstOrNull() }?.let { JobPick(o.id, it) } })
         }
     }
 

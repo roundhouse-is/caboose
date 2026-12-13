@@ -66,7 +66,7 @@ class ServiceFaultTest {
         assertEquals(0.01, m.total!!, 1e-9)
         assertEquals(listOf("$0.0021", "$0.04", "$1.20", "less than $0.0001"), listOf(0.0021, 0.04, 1.2, 0.00001).map(CostMeter::line))
     }
-    @Test fun theUsualModelIsNotNamedAsAnotherOne() { assertNull(AnswerTag.about("by:openrouter/auto", "a/b")); assertNotNull(AnswerTag.about("by:big", "a/b")) }
+    @Test fun theUsualModelIsNotNamedAsAnotherOne() { assertEquals("Written by a/b.", AnswerTag.about("by:openrouter/auto", "a/b")); assertTrue("big" in AnswerTag.about("by:big", "a/b")) }
 
     private val picture = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
     @Test fun picturesGoToTheirOwnPath() {

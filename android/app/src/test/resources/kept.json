@@ -1,0 +1,21 @@
+[
+  {"tool": "server", "says": "Your verification code is 482913. Lunch on Friday?", "kept": "Your verification code is [not kept]. Lunch on Friday?"},
+  {"tool": "server", "says": "Enter A7K2P9 as your code: A7K2P9", "kept": "Enter [not kept] as your code: [not kept]"},
+  {"tool": "server", "says": "Wifi password: hunter2xyz, router in the hall", "kept": "Wifi password: [not kept], router in the hall"},
+  {"tool": "server", "says": "Sign in: https://login.a.example/x?t=abc now", "kept": "Sign in: https://login.a.example/[not kept] now"},
+  {"tool": "server", "says": "The plan is at https://a.example/plan.html", "kept": "The plan is at https://a.example/plan.html"},
+  {"tool": "server", "says": "The code of conduct is from 2024, call 0800 1234 5678", "kept": "The code of conduct is from 2024, call 0800 1234 5678"},
+  {"tool": "server", "says": "Code for 1200 EUR, ref #48291", "kept": "Code for 1200 EUR, ref #48291"},
+  {"tool": "web_search", "says": "Your verification code is 482913", "kept": "Your verification code is 482913"},
+  {"tool": "web_search", "says": "Use sk-abcdefghijklmnopqrst1234 here", "kept": "Use [not kept] here"},
+  {"tool": "calendar_read", "says": "Dentist, Thursday 15:00, Bahnhofstrasse 1", "kept": "Dentist, Thursday 15:00, Bahnhofstrasse 1"},
+  {"tool": "server", "says": "{\"user\":\"robin\",\"password\":\"hunter2xyz\",\"api_key\": \"abcd1234\",\"pin\":4821}", "kept": "{\"user\":\"robin\",\"password\":\"[not kept]\",\"api_key\": \"[not kept]\",\"pin\":[not kept]}"},
+  {"tool": "server", "says": "{\"text\":\"{\\\"user\\\":\\\"robin\\\",\\\"password\\\":\\\"hunter2xyz\\\"}\"}", "kept": "{\"text\":\"{\\\"user\\\":\\\"robin\\\",\\\"password\\\":\\\"[not kept]\\\"}\"}"},
+  {"tool": "server", "says": "{\"kind\":\"pineapple\",\"secretary\":\"Robin\"}", "kept": "{\"kind\":\"pineapple\",\"secretary\":\"Robin\"}"},
+  {"tool": "web_search", "says": "{\"password\":\"hunter2xyz\"}", "kept": "{\"password\":\"hunter2xyz\"}"},
+  {"tool": "server", "says": "{\"password\":\"correct horse, battery\",\"x\":1}", "kept": "{\"password\":\"[not kept]\",\"x\":1}"},
+  {"tool": "server", "says": "{\"userPassword\":\"a\\\"b c\",\"y\":\"z\"}", "kept": "{\"userPassword\":\"[not kept]\",\"y\":\"z\"}"},
+  {"tool": "server", "says": "{\"db_password\":\"ab\",\"accessToken\":\"t 1\"}", "kept": "{\"db_password\":\"[not kept]\",\"accessToken\":\"[not kept]\"}"},
+  {"tool": "server", "says": "{\\\"password\\\":\\\"correct horse\\\",\\\"y\\\":1}", "kept": "{\\\"password\\\":\\\"[not kept]\\\",\\\"y\\\":1}"},
+  {"tool": "server", "says": "{\"password\":\"cut off in the mid", "kept": "{\"password\":\"[not kept]"}
+]

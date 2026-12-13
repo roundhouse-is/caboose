@@ -1,0 +1,11 @@
+[
+  {"tool": "server", "asks": "{\"user\":\"robin\",\"password\":\"abc\",\"note\":\"the code is 482913\",\"n\":3,\"pin\":4821}", "kept": "{\"user\":\"robin\",\"password\":\"[not kept]\",\"note\":\"the code is [not kept]\",\"n\":3,\"pin\":\"[not kept]\"}"},
+  {"tool": "server", "asks": "{\"login\":{\"client_secret\":\"a b, c\",\"otp\":\"12\"},\"tags\":[\"x\",\"password: hunter2xyz\"]}", "kept": "{\"login\":{\"client_secret\":\"[not kept]\",\"otp\":\"[not kept]\"},\"tags\":[\"x\",\"password: [not kept]\"]}"},
+  {"tool": "server", "asks": "{\"code\":\"A1\",\"country_code\":\"CH\",\"password\":null}", "kept": "{\"code\":\"[not kept]\",\"country_code\":\"CH\",\"password\":null}"},
+  {"tool": "server", "asks": "{ \"city\" : \"Bern\" }", "kept": "{ \"city\" : \"Bern\" }"},
+  {"tool": "server", "asks": "password: hunter2xyz", "kept": "password: [not kept]"},
+  {"tool": "web_search", "asks": "{\"query\":\"password: how to choose one\"}", "kept": "{\"query\":\"password: how to choose one\"}"},
+  {"tool": "web_search", "asks": "{\"query\":\"sk-abcdefghijklmnopqrst1234\"}", "kept": "{\"query\":\"[not kept]\"}"},
+  {"tool": "server", "asks": "{\"db_password\":\"a b\",\"userPassword\":\"c, d\",\"postcode\":\"8001\"}", "kept": "{\"db_password\":\"[not kept]\",\"userPassword\":\"[not kept]\",\"postcode\":\"8001\"}"},
+  {"tool": "server", "asks": "{\"authToken\":\"t 1\",\"login_code\":\"x\",\"tokens\":3}", "kept": "{\"authToken\":\"[not kept]\",\"login_code\":\"[not kept]\",\"tokens\":3}"}
+]

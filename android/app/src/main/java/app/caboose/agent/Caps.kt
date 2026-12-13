@@ -17,7 +17,7 @@ data class Caps(
     val visionKnown: Boolean = true,
     /** web_fetch, delegate and research need a model that can call tools. */
     val research: Boolean = true,
-    /** Cards (ui_show), the Search and Phone modes and Research all ride on a model that may call tools. */
+    /** Cards (ui_show), Search the web, Do something on this phone and Research all ride on a model that may call tools. */
     val tools: Boolean = true,
     /** The Decisions job has a model, so the optional sensor can be offered. */
     val decision: Boolean = true,
@@ -27,11 +27,12 @@ data class Caps(
     val skills: Boolean = true,
     /** The mail connection and its tools ride on a model that may call tools. */
     val email: Boolean = true,
-    /** The rungs of Think harder this server lists. */
-    val ladder: List<String> = Ladder.RUNGS,
 ) {
     /** Live needs to hear and to speak. */
     val live get() = stt && tts
+
+    /** Whether the tool called [name] can work at all. */
+    fun offers(name: String) = when (name) { "image_generate" -> image; ClipTool.NAME -> tts; in researchTools -> research; else -> true }
 
     companion object {
         /** Tools that exist only when [research] is true. */
@@ -57,7 +58,6 @@ data class Caps(
                 drafting = models.any { Router.mayTool(it) },
                 skills = models.any { Router.mayTool(it) },
                 email = models.any { Router.mayTool(it) },
-                ladder = Ladder.RUNGS.filter { r -> models.any { it.id == r && it.modality == "text" } },
             )
         }
     }

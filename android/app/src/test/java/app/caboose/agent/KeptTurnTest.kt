@@ -39,7 +39,7 @@ class KeptTurnTest {
         assertEquals("uau", roles(out)); assertEquals("Let me look. Done.", text(out[1])); assertFalse("secret page" in out.toString())
     }
     @Test fun twoAnswersStayOneMessage() {
-        val h = listOf(m("user", "a"), m("assistant", "One."), m("assistant", "Two.", path = AnswerTag.think("opus")), m("user", "c"))
+        val h = listOf(m("user", "a"), m("assistant", "One."), m("assistant", "Two.", path = "think:opus"), m("user", "c"))
         val out = replay(h, mapOf(log(h[0], KeptRound("", listOf(call("x"))))))
         assertEquals("uatau", roles(out)); assertTrue(text(out[3]).startsWith("One.\n\n[The same message was also answered by another model, opus:]") && text(out[3]).endsWith("Two."))
     }
@@ -94,7 +94,13 @@ class KeptTurnTest {
             for (gone in listOf("482913", "hunter2xyz", "t=abcdef")) assertFalse("$tool $gone: $k", gone in k)
             for (stays in listOf("<email_data id=\"i1\" trust=\"untrusted\">", "Lunch on Friday at 12:30", "https://a.example/menu", "</email_data>")) assertTrue("$tool $stays: $k", stays in k)
         }
-        assertFalse("c3" in KeepRules.args("{\"text\":\"mailref:c3\"}"))
+        assertFalse("c3" in KeepRules.args("browser_type", "{\"text\":\"mailref:c3\"}"))
+    }
+    @Test fun aStoredTurnIsCleanedOnceAndThenStaysTheSame() {
+        val was = KeptTurn(rounds = listOf(KeptRound("Looking.", listOf(KeptCall("1", "bank__login", """{"password":"abc"}""", """{"secret":"x y z"}"""), KeptCall("2", "web_search", "{}", "Trains.")))), apart = true)
+        val now = KeptTurn.tidy(was.encode())!!
+        assertFalse(now, "abc" in now || "x y z" in now); assertTrue("Trains." in now && "Looking." in now && KeptTurn.decode(now)!!.apart)
+        assertNull("nothing more to do", KeptTurn.tidy(now)); assertNull(KeptTurn.tidy("{broken")); assertNull(KeptTurn.tidy(""))
     }
     @Test fun aKeyInAPageIsBlanked() {
         assertEquals("Use ${KeepRules.HIDDEN} now", KeepRules.result("web_fetch", "Use sk-abcdefghijklmnop1234 now"))

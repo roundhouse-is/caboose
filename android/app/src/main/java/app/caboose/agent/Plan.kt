@@ -12,6 +12,7 @@ private val core = mapOf(
 )
 private val intents = listOf(
     "image_generate" to Regex("\\b(draw|drawing|image|picture|illustrat|render|logo|sketch|paint|wallpaper)", RegexOption.IGNORE_CASE),
+    ClipTool.NAME to Regex("\\b(audio|clip|mp3|voice message|read (it|this|that) out|spoken)\\b", RegexOption.IGNORE_CASE),
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
     "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
     "location_read" to Regex("\\b(where am i|near me|nearby|near here|around here|around me|weather|how far|distance|closest|nearest|my location|i parked|did i park|are we there|am i there)\\b", RegexOption.IGNORE_CASE),
@@ -27,10 +28,11 @@ private val intents = listOf(
     "delegate" to Regex("\\b(delegate|in parallel|sub-?agents?|helpers?|at the same time|independently)\\b", RegexOption.IGNORE_CASE),
     "research" to Regex("\\b(research|investigate|deep dive|look into|literature|citations?|cite|sources|write-?up|report on|compare)\\b", RegexOption.IGNORE_CASE),
     // Browser lane: pages that need a login, clicks or forms.
-    "browser_open" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out)|click (on|the)|web ?site)\\b", RegexOption.IGNORE_CASE),
+    "browser_open" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out)|click (on|the))\\b", RegexOption.IGNORE_CASE),
     "browser_read" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in)\\b", RegexOption.IGNORE_CASE),
     "browser_click" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|click (on|the))\\b", RegexOption.IGNORE_CASE),
     "browser_type" to Regex("\\b(browse|browser|log ?in to|sign ?in to|log me in|sign me in|fill (in|out))\\b", RegexOption.IGNORE_CASE),
+    PastChats.NAME to Regex("\\b((past|earlier|previous|old|other|last) (chats?|conversations?)|last time|(did|had|have) (we|i) (already |ever )?(say|said|decided?|discuss(ed)?|talk(ed)?|ask(ed)?)|(we|i) (decided|discussed|talked about|asked you)|you (said|told me|suggested|recommended))\\b", RegexOption.IGNORE_CASE),
     "skill" to Regex("\\b(skills?|save this as|remember how|procedure|workflow)\\b", RegexOption.IGNORE_CASE),
     // Mail. Only present in the registry while an account is connected, so these words add nothing otherwise.
     "email_search" to Regex("\\b(e-?mails?|inbox|mailbox|gmail|unread|newsletters?|mail from)\\b", RegexOption.IGNORE_CASE),

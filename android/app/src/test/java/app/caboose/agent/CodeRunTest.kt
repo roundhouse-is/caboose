@@ -69,4 +69,11 @@ class CodeRunTest {
         assertEquals(null, PyPins.item("../index.html"))
         assertEquals("00ff", PyPins.hex(byteArrayOf(0, -1)))
     }
+
+    /** A step is marked as failed by this first word. A traceback without it had a green lamp. */
+    @Test fun aScriptThatStopsSaysSoFirst() {
+        val r = CodeRun.failed("3\n", "", "Traceback (most recent call last):\nModuleNotFoundError: No module named 'matplotlib'")
+        assertTrue(r, r.startsWith("Error: the code stopped before its end. Only the standard library is here.")); assertTrue(r, "matplotlib" in r); assertTrue(r, "3" in r)
+        assertFalse(CodeRun.failed("", "", "ZeroDivisionError: division by zero").contains("standard library"))
+    }
 }

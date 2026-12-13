@@ -55,7 +55,7 @@ fun TileGrid(m: Message, active: Boolean, onRetry: (Int) -> Unit, onOpen: (Viewi
     }
 }
 
-/** The line above the pills for a mode that cannot run right now. */
+/** The line above the text box for a pick that cannot run right now. */
 @Composable
 fun NeedsGateway(text: String = SendQueue.NEEDS) = Text(text, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp))
 

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
 /** A voice of a speech server. [about] is its language or kind, only as the server says it. */
 data class Voice(val id: String, val about: String = "")
 
-/** The one voice of Read aloud, Audio mode and Live. */
+/** The one voice of Read aloud, clips and Live. */
 object Voices {
     private val lists = ConcurrentHashMap<String, List<Voice>>()
     private fun key(sv: ModelServer, model: String) = sv.id + " " + sv.url + if (sv.service != null) " $model" else ""

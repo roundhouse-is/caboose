@@ -258,7 +258,8 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             val problem = ServerLogic.nameProblem(f.name, s, null)
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
             val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), f.key.trim())) { sv, (job, p) -> sv.at(job, p) }
-            val jobs = ModelJob.entries.filter { (only == null || it == only) && ServerLogic.can(temp, l, it) }
+            // Who gives a second opinion is asked when somebody wants one.
+            val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second else it == only) && ServerLogic.can(temp, l, it) }
             if (only == null) Stencil("Use it for", C.text2)
             else if (jobs.isEmpty()) Text("This server lists no model for ${only.noun}. You can still add it and use it for another job.", style = T.small, color = C.text)
             if (jobs.isNotEmpty()) Panel {
@@ -319,9 +320,10 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
         }
         TextAction("Add a server for this") { onOpen(ADD_SERVER + job.key) }
         Stencil("Model", C.text2)
-        ValueRow(job.label, use?.model ?: "Not used", note = ServerLogic.gone(s, job, use)) { note = ""; picking = sv.id }
+        ValueRow(job.label, ServerLogic.shows(job, use), note = ServerLogic.gone(s, job, use)) { note = ""; picking = sv.id }
         Spoken(note)
-        Advanced(app, s, job, sv, use?.model)
+        // A second opinion uses the path of chats.
+        if (job != ModelJob.Second) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
     }
     picking?.let { id -> s.server(id)?.let { JobPicker(app, job, it, say = { t -> note = t }) { picking = null } } }
 }
@@ -412,7 +414,7 @@ private fun NameRow(job: ModelJob, picked: String?, names: List<String>, note: S
     var open by remember { mutableStateOf(false) }
     val path = remember(job) { mutableStateOf(job.path) }
     ValueRow(job.title, picked ?: "Not used", Modifier.padding(horizontal = 12.dp), note = note) { open = true }
-    if (open) PickSheet(job.label, listOf(PickGroup("", "", "", (names + listOfNotNull(picked)).distinct())), JobPick("", picked.orEmpty()), typeFor = typed, none = true, path = path, onClose = { open = false }) { onPick(it.model, path.value) }
+    if (open) PickSheet(job.label, listOf(PickGroup("", "", "", (names + listOfNotNull(picked)).distinct())), JobPick("", picked.orEmpty()), typeFor = typed, none = "Not used", path = path, onClose = { open = false }) { onPick(it.model, path.value) }
 }
 
 /** The page of one server. Its name is saved at once when nothing else changed; an address or key only after it was checked. */

@@ -36,6 +36,20 @@ class SavedStepsTest {
         assertEquals("only the result changes", steps.map { it.copy(result = "") }, r.map { it.copy(result = "") })
         assertNull(SavedSteps.encode(emptyList()))
     }
+    @Test fun whatACallSentIsCleanedToo() {
+        val s = listOf(ToolStep("1", "bank/login", """{"user":"robin","password":"abc def"}""", "done", "Welcome."), ToolStep("2", "bank/login", """{"password":"abc def"}""", "denied"))
+        val r = read(SavedSteps.encode(s)!!)
+        assertEquals("""{"user":"robin","password":"[not kept]"}""", r[0].args); assertEquals("also without a result", """{"password":"[not kept]"}""", r[1].args)
+        assertFalse("it cannot be run again as it was", KeepRules.whole(r[1])); assertTrue(KeepRules.whole(s[1].copy(args = "{}")))
+        assertNotNull("a chat of an earlier version", SavedSteps.tidy(Json.encodeToString(s)))
+    }
+    @Test fun storedTurnsAreTidiedOnce() = runTest {
+        val was = app.caboose.agent.KeptTurn(rounds = listOf(app.caboose.agent.KeptRound("", listOf(app.caboose.agent.KeptCall("1", "bank__login", """{"password":"abc"}""", "ok"))))).encode()
+        val rows = linkedMapOf(1L to was, 2L to "", 3L to "{broken"); var wrote = 0
+        suspend fun go() = SavedSteps.tidyTurns({ rows.keys.toList() }, { rows[it] }) { id, w, now -> if (rows[id] == w) { rows[id] = now; wrote++ } }
+        go(); go()
+        assertEquals(1, wrote); assertFalse("abc" in rows.getValue(1)); assertEquals("{broken", rows[3])
+    }
     @Test fun theFileOfAnUnfinishedAnswerFollowsTheSameRules() {
         val rows = Journal.rows(OpenAnswer("c1", "Half", steps), 5)
         for (g in gone) assertFalse(g, g in rows[0].toolJson!!)

@@ -47,7 +47,7 @@ object Tiles {
     fun label(i: Int, n: Int) = "MAKING ${i + 1} OF $n"
     fun spoken(n: Int) = if (n == 1) "1 image" else "$n images"
 
-    /** Marks a prompt sent in Image mode, so Try again draws the same number again instead of asking the chat model. */
+    /** Marks a prompt sent with Make a picture, so Try again draws the same number again instead of asking the chat model. */
     fun ref(n: Int) = "mode:image:$n"
     fun countOf(ref: String?): Int? = ref?.takeIf { it.startsWith("mode:image:") }?.removePrefix("mode:image:")?.substringBefore(':')?.toIntOrNull()?.coerceIn(1, MAX)
 }

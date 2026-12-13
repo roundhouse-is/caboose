@@ -109,6 +109,7 @@ private fun MediaRows(items: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
 fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -> Unit)? = null, onOpenChat: () -> Unit, onSettings: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
+    val documents = remember { AppDb.get(ctx).documents() }
     val scope = rememberCoroutineScope()
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -148,7 +149,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
         going = going + c.id
         snack.currentSnackbarData?.dismiss()
         var undo = false
-        try { undo = snack.showSnackbar("Deleted: " + app.caboose.agent.shorten(c.title, 40), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
+        try { undo = snack.showSnackbar(DocWords.deleted(c.title, documents.count(c.id)), "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed }
         finally { if (undo) going = going - c.id else chat.deleteChat(c.id) }
     }
     @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { forget(m) }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
@@ -192,7 +193,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, onImage: ((MediaItem) -
                             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Lock), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(22.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Stored on this phone", style = T.bold, color = C.text)
-                                Text(if (s.lastBackup > 0) "Last backup ${whenLabel(s.lastBackup)}" else "Not backed up yet", style = T.small, color = C.text2)
+                                Text(if (s.lastBackup > 0) "Last backup ${whenLabel(s.lastBackup)}" + (if (BackupPlan.fails(s)) ". New ones do not work" else "") else if (BackupPlan.fails(s)) "Backups do not work" else "Not backed up yet", style = T.small, color = C.text2)
                             }
                             Text("Backup", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                         }

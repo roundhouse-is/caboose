@@ -19,9 +19,13 @@ object UiShow {
     const val MAX_STORED = 12 * 1024
     val TYPES = listOf("departures", "table", "code", "chart", "card", "receipt")
 
-    /** Frozen text: it sits in the tool block at the head of the prompt, so it never changes between turns. */
-    const val DESCRIPTION = "Show one card in the chat. Use only when it beats plain text, and still answer in text. " +
-        "type: departures (pick one), table, code, chart, card, receipt. Short fields only."
+    /**
+     * Frozen text: it sits in the tool block at the head of the prompt, so it never changes between turns. A model with little room gets the
+     * first 80 or 120 characters only, so those say when to call it. The schema shows what the fields of a chart look like.
+     */
+    const val DESCRIPTION = "Show a chart, table or card; the only way to visualize, plot or compare numbers. " +
+        "Call it, do not write its JSON. Still answer in text. " +
+        "chart: x has the names, y the numbers, kind range has two series, low and high. Other types: table (cols, rows), departures (rows to pick one from), card, code, receipt."
 
     val schema: JsonObject = buildJsonObject {
         put("type", "object")
@@ -34,8 +38,15 @@ object UiShow {
             })
             p("type", "string", enum = TYPES)
             p("title", "string"); p("alt", "string"); p("rows", "array"); p("cols", "array", items = "string")
-            p("text", "string"); p("lang", "string"); p("exit", "integer"); p("x", "array"); p("series", "array")
-            p("kind", "string"); p("unit", "string"); p("facts", "array"); p("actions", "array"); p("detail", "string")
+            p("text", "string"); p("lang", "string"); p("exit", "integer"); p("x", "array", items = "string")
+            put("series", buildJsonObject {
+                put("type", "array")
+                put("items", buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject { put("name", buildJsonObject { put("type", "string") }); put("y", buildJsonObject { put("type", "array"); put("items", buildJsonObject { put("type", "number") }) }) })
+                })
+            })
+            p("kind", "string", enum = ChartData.KINDS); p("unit", "string"); p("facts", "array"); p("actions", "array"); p("detail", "string")
             p("status", "string"); p("tool", "string"); p("link", "object"); p("multi", "boolean")
         })
     }
@@ -96,7 +107,20 @@ object UiShow {
     private fun repair(s: String): String = s.trim()
         .replace(Regex("^```[a-zA-Z]*\\s*"), "").replace(Regex("\\s*```$"), "")
         .replace('\u201C', '"').replace('\u201D', '"')
-        .replace(Regex(",\\s*([}\\]])"), "$1")
+        .replace(Regex(",\\s*(?=,)"), "").replace(Regex(",\\s*([}\\]])"), "$1")
+
+    /** The first object in [s], with the brackets that are missing at its end. Null when a word or a number is cut off, since then data is missing. */
+    private fun whole(s: String): String? {
+        val from = s.indexOf('{').takeIf { it >= 0 } ?: return null
+        val open = ArrayDeque<Char>(); var quote = ' '; var i = from
+        while (i < s.length) {
+            val c = s[i]
+            if (quote != ' ') { if (c == '\\') i++ else if (c == quote) quote = ' ' }
+            else when (c) { '"' -> quote = c; '{' -> open += '}'; '[' -> open += ']'; '}', ']' -> { if (open.removeLastOrNull() != c) return null; if (open.isEmpty()) return s.substring(from, i + 1) } }
+            i++
+        }
+        return s.substring(from).trimEnd().takeIf { quote == ' ' && it.last() in "]}" }?.let { it + open.reversed().joinToString("") }
+    }
 
     private fun tryParse(s: String): JsonElement? = runCatching { Json.parseToJsonElement(s) }.getOrNull()
 
@@ -105,7 +129,7 @@ object UiShow {
         if (raw.toByteArray().size > MAX_ARGS) return Args.Bad("", "too large")
         var s = raw
         repeat(2) {
-            val el = tryParse(s.trim()) ?: tryParse(repair(s)) ?: return Args.Bad("", "bad JSON")
+            val el = tryParse(s.trim()) ?: repair(s).let { r -> tryParse(r) ?: whole(r)?.let(::tryParse) ?: tryParse(CardText.pythonAsJson(r)) as? JsonObject } ?: return Args.Bad("", "bad JSON")
             when {
                 el is JsonObject -> return Args.Ok(el)
                 el is JsonPrimitive && el.isString -> s = el.content
@@ -119,7 +143,7 @@ object UiShow {
 
     private val typeAlias = mapOf(
         "list" to "departures", "options" to "departures", "choices" to "departures", "picker" to "departures",
-        "grid" to "table", "bar" to "chart", "line" to "chart", "graph" to "chart",
+        "grid" to "table", "graph" to "chart", "plot" to "chart",
         "output" to "code", "result" to "code", "summary" to "card", "done" to "receipt",
     )
 
@@ -156,7 +180,7 @@ object UiShow {
     private fun num(e: JsonElement?): Double? {
         val p = e as? JsonPrimitive ?: return null
         if (p is JsonNull) return null
-        val d = if (!p.isString) p.doubleOrNull else p.content.replace(",", "").replace("%", "").trim().toDoubleOrNull()
+        val d = if (!p.isString) p.doubleOrNull else ChartNumbers.one(p.content)
         return d?.takeIf { it.isFinite() }
     }
 
@@ -177,11 +201,24 @@ object UiShow {
 
     private fun fb(title: String, vararg parts: String) = (listOf(title) + parts).filter { it.isNotBlank() }.joinToString("\n")
 
+    /** `{"chart": {...}}` or `{"name": "ui_show", "arguments": {...}}`: the card with one more frame around it. */
+    private fun unframed(o: JsonObject): JsonObject {
+        if (FRAMED.any { it in o }) return o
+        val (k, inner) = FRAMES.firstNotNullOfOrNull { k -> (o[k] as? JsonObject)?.let { k to it } } ?: return o
+        return JsonObject((if (k in CHARTS) mapOf("type" to JsonPrimitive("chart")) else emptyMap()) + (o - k) + inner)
+    }
+    private val CHARTS = listOf("chart", "graph", "plot")
+    private val FRAMES = listOf("arguments", "parameters", "args", "input", "props", "spec", "card") + CHARTS
+    private val FRAMED = listOf("x", "y", "series", "labels", "rows", "cols", "values", "data", "text", "facts")
+    private val CHART_WORD = Regex("[\\s_-]*(chart|graph|plot|diagram)$")
+
     /** Steps 2 to 8. [lamp] decides the receipt and code lamps, so a load from storage can reuse what the client decided. */
-    internal fun build(o: JsonObject, lamp: (kind: String, status: String, exit: Int?, tool: String) -> Lamp): Checked {
-        var type = str(o["type"], 40)?.lowercase().orEmpty()
-        val kindHint = if (type == "bar" || type == "line") type else null
-        type = typeAlias[type] ?: type
+    internal fun build(raw: JsonObject, lamp: (kind: String, status: String, exit: Int?, tool: String) -> Lamp): Checked {
+        val o = unframed(raw)
+        var type = str(o["type"], 40)?.lowercase().orEmpty().ifEmpty { typeOf(o) }
+        val kindHint = ChartData.kindOf(type) ?: ChartData.kindOf(type.replace(CHART_WORD, ""))
+        type = if (kindHint != null) "chart" else typeAlias[type] ?: type
+        if (type !in TYPES) typeOf(o).takeIf { it == "chart" }?.let { type = it }
         val title = str(o["title"], 60).orEmpty()
         val alt = altOf(o)
         return when (type) {
@@ -191,8 +228,16 @@ object UiShow {
             "chart" -> chart(o, title, alt, kindHint)
             "card" -> card(o, title, alt)
             "receipt" -> receipt(o, title, alt, lamp)
+            "" -> Checked.Invalid("type", "required", fb(title, str(first(o, "text", "body", "content", "message"), 600, true).orEmpty()))
             else -> Checked.Unknown(fb(title, str(first(o, "text", "body", "content", "message"), 600, true).orEmpty()))
         }
+    }
+
+    /** Models leave the type out where the other fields say it all. */
+    private fun typeOf(o: JsonObject): String = when {
+        ChartData.kindOf(str(o["kind"], 16)) != null || ((o["x"] is JsonArray || o["labels"] is JsonArray) && listOf("y", "series", "values", "data", "datasets").any { it in o }) -> "chart"
+        first(o, "cols", "columns", "headers") is JsonArray && first(o, "rows", "items", "data") is JsonArray -> "table"
+        else -> ""
     }
 
     private fun departures(o: JsonObject, title: String, alt: String): Checked {
@@ -245,20 +290,10 @@ object UiShow {
     }
 
     private fun chart(o: JsonObject, title: String, alt: String, hint: String?): Checked {
-        val kind = (str(o["kind"], 8)?.lowercase() ?: hint).let { if (it == "line") "line" else "bar" }
-        val xRaw = arr(o["x"]).orEmpty()
-        val x = xRaw.take(24).mapNotNull { e ->
-            val p = e as? JsonPrimitive ?: return@mapNotNull null
-            if (p is JsonNull) null else if (!p.isString) cut(clean(p.doubleOrNull?.let(::numText) ?: p.content), 24) else str(p, 24)
-        }
-        if (x.size < 2) return Checked.Invalid("x", "need 2 to 24", "")
-        val seriesRaw = arr(o["series"])
-        val series = if (seriesRaw != null) seriesRaw.take(3).mapNotNull { s ->
-            val ys = if (s is JsonArray) s else (s as? JsonObject)?.get("y") as? JsonArray ?: return@mapNotNull null
-            Series(str((s as? JsonObject)?.get("name"), 24).orEmpty(), List(x.size) { i -> num(ys.getOrNull(i)) })
-        } else arr(first(o, "rows", "values", "data"))?.let { ys -> listOf(Series("", List(x.size) { i -> num(ys.getOrNull(i)) })) }.orEmpty()
-        if (series.isEmpty()) return Checked.Invalid("series", "need 1 to 3", "")
-        return Checked.Valid(Chart(title, alt, kind, x, series, str(o["unit"], 8).orEmpty(), (xRaw.size - 24).coerceAtLeast(0)))
+        val asked = ChartData.kindOf(str(first(o, "kind", "chart_type", "chartType"), 16)) ?: hint
+        val raw = ChartData.read(o, asked) { t, max -> cut(clean(t), max) } ?: return Checked.Invalid("x and series", "need 2 or more names in x and a number for each in y", "")
+        val kind = ChartData.kind(asked, raw.x, raw.series, raw.numericX, raw.range)
+        return Checked.Valid(Chart(title, alt, kind, raw.x, raw.series, str(o["unit"], ChartData.MAX_UNIT).orEmpty().ifEmpty { clean(raw.unit).takeIf { it.length <= ChartData.MAX_UNIT }.orEmpty() }, raw.more))
     }
 
     private fun card(o: JsonObject, title: String, alt: String): Checked {
@@ -322,7 +357,7 @@ object UiShow {
             }
             is Code -> { put("text", c.text); optional("lang", c.lang); c.exit?.let { put("exit", it) }; optional("tool", c.tool); put("lamp", c.lamp.name) }
             is Chart -> {
-                put("kind", c.kind); put("x", JsonArray(c.x.map { JsonPrimitive(it) })); optional("unit", c.unit)
+                put("kind", c.kind); if (c.more > 0) put("more", c.more); put("x", JsonArray(c.x.map { JsonPrimitive(it) })); optional("unit", c.unit)
                 put("series", JsonArray(c.series.map { s -> buildJsonObject { optional("name", s.name); put("y", JsonArray(s.y.map { d -> if (d == null) JsonNull else JsonPrimitive(d) })) } }))
             }
             is Note -> {
@@ -359,6 +394,7 @@ object UiShow {
         n <= 0 -> this
         this is Departures -> copy(more = n)
         this is Table -> copy(more = n)
+        this is Chart -> copy(more = n)
         else -> this
     }
 
@@ -376,6 +412,8 @@ object UiShow {
         is Receipt -> (if (c.status == "fail") "Failed: " else "Done: ") + c.title + "." + if (c.detail.isNotBlank()) " ${c.detail}" else ""
     }
 
+    private val CHART_SAID = mapOf("line" to "line chart", "pie" to "chart of shares", "point" to "point chart", "range" to "chart of ranges")
+
     /** One spoken summary per card, used as the content description. A plain model-written `alt` replaces it. */
     fun summary(c: Card, picked: List<Int> = emptyList()): String {
         if (c.alt.isNotBlank()) return c.alt
@@ -386,7 +424,7 @@ object UiShow {
             is Chart -> {
                 val pts = c.series.flatMap { s -> s.y.mapIndexedNotNull { i, v -> v?.let { c.x[i] to it } } }
                 val hi = pts.maxByOrNull { it.second }; val lo = pts.minByOrNull { it.second }
-                (c.title.ifBlank { "Chart" }) + ". ${c.kind} chart, ${c.series.size} series, ${c.x.size * c.series.size} points." + if (hi != null && lo != null) " Highest ${hi.first} ${numText(hi.second)}, lowest ${lo.first} ${numText(lo.second)}." else ""
+                (c.title.ifBlank { "Chart" }) + ". ${CHART_SAID[c.kind] ?: "bar chart"}, ${c.series.size} series, ${c.x.size * c.series.size} points." + if (hi != null && lo != null) " Highest ${hi.first} ${numText(hi.second)}, lowest ${lo.first} ${numText(lo.second)}." else ""
             }
             is Note -> buildString {
                 append(c.title).append('.')
@@ -424,27 +462,48 @@ object UiShow {
     /** What came out of one `ui_show` call: the tool result, a card to store, or text to show instead. */
     data class Out(val result: String, val stored: String? = null, val fallback: String? = null)
 
+    /** The model must not say that there is a card. */
+    const val AS_TEXT = "not shown as a card, only its title and text."
+
+    /** The shortest chart there is, for a model whose own one could not be read. */
+    const val EXAMPLE = """{"type":"chart","x":["Jan","Feb"],"series":[{"name":"Weight","y":[82.4,81.9]}],"unit":"kg"}"""
+    private val CHART_LIKE = Regex("\\b(chart|series|labels|datasets)\\b")
+
     /** Counts the calls of one assistant reply: three cards at most, one retry on a bad card, then text. */
     class Turn {
         private var calls = 0
-        private var failures = 0
+        var failures = 0; private set
         private var warned = false
+        private val drawn = HashSet<Pair<List<String>, List<Series>>>()
+        /** Whether a chart was drawn in this reply, and whether one was sent that could not be. */
+        val charts get() = drawn.isNotEmpty()
+        var failedChart = false; private set
+        /** The last table that was shown, whose numbers a chart could have. */
+        var table: Table? = null; private set
 
         private fun fail(path: String, reason: String, fallback: String): Out {
             failures++
+            if (failures == 1 && failedChart) return Out("error: ${if (path.isBlank()) reason else "$path: $reason"}. Send ui_show again, like $EXAMPLE")
             if (failures == 1) return Out("error: ${if (path.isBlank()) reason else "$path: $reason"}. Send ui.show again or answer in text.".take(160))
             return Out("error: not shown. Answer in text.", fallback = fallback.ifBlank { null })
         }
 
         fun handle(raw: String, steps: List<ToolStep>): Out {
+            val read = parseArgs(raw)
+            val c = (read as? Args.Ok)?.let { check(it.o, Trust.of(steps)) }
+            val chart = (c as? Checked.Valid)?.card as? Chart
+            // The app may have drawn it already, from what a script printed.
+            if (chart != null && chart.x to chart.series in drawn) return Out("shown")
             if (++calls > MAX_CARDS) return Out("error: limit $MAX_CARDS cards per reply.")
-            val o = when (val a = parseArgs(raw)) { is Args.Ok -> a.o; is Args.Bad -> return fail(a.path, a.reason, "") }
-            return when (val c = check(o, Trust.of(steps))) {
-                is Checked.Invalid -> fail(c.path, c.reason, c.fallback)
-                is Checked.Unknown -> Out("shown", fallback = c.fallback.ifBlank { null })
+            return when (c) {
+                null -> (read as Args.Bad).let { if (CHART_LIKE.containsMatchIn(raw)) failedChart = true; fail(it.path, it.reason, "") }
+                is Checked.Invalid -> { if (c.path == "x and series") failedChart = true; fail(c.path, c.reason, c.fallback) }
+                is Checked.Unknown -> Out(AS_TEXT, fallback = c.fallback.ifBlank { null })
                 is Checked.Valid -> {
                     val json = toJson(c.card).toString()
                     if (json.toByteArray().size > MAX_STORED) return fail("", "too large", fallback(c.card))
+                    (c.card as? Table)?.let { table = it }
+                    if (chart != null) drawn += chart.x to chart.series
                     val note = if (c.issue != null && !warned) { warned = true; "error: ${c.issue}. Card shown without the link." } else "shown"
                     Out(note, stored = json)
                 }

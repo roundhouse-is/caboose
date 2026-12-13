@@ -40,7 +40,7 @@ class JournalTest {
 
     @Test fun `thinking that was taken back is not in an answer that is then cut off`() = runTest {
         val live = MutableStateFlow<LiveTurn?>(null); val words = Words(live); val old = Journal(tmp.root, "one")
-        val j = backgroundScope.launch { old.follow("a", live, AnswerTag.think("opus")) }
+        val j = backgroundScope.launch { old.follow("a", live, "think:opus") }
         fun kept() = tmp.root.resolve("a.one").readText()
         // One round that stands, and one that turns out to be thinking.
         words.add(AgentEvent.Text("Let me look. ")); words.add(AgentEvent.Text("The user wants Oslo.")); advanceTimeBy(Journal.EVERY_MS + 1); runCurrent()
@@ -115,7 +115,7 @@ class JournalTest {
     }
 
     @Test fun `a second answer that had not begun is named`() {
-        val r = Journal.rows(OpenAnswer("a", tag = AnswerTag.think("opus")), 5, first = true).single()
+        val r = Journal.rows(OpenAnswer("a", tag = "think:opus"), 5, first = true).single()
         assertEquals("Did not run", Fault.title(r)); assertEquals("opus did not answer. ${Journal.WHY_EMPTY} Your first answer stands.", r.content)
         assertEquals("opus", AnswerTag.added(Fault.asked(r))); assertNull(AnswerTag.server(Fault.asked(r)))
     }

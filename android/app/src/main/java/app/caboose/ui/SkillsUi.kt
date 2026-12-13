@@ -342,7 +342,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
         Row(verticalAlignment = Alignment.CenterVertically) { Stencil("When to use", modifier = Modifier.weight(1f)); Text("${desc.length} / 100", style = T.mono, color = if (desc.length > 100) C.amberText else C.text3) }
         Field(desc, "Build the weekly status report. Use when asked for a weekly update.", singleLine = false) { desc = it }
         Text("Caboose reads only this to decide. Say what it does, then \"Use when\" and what you would ask.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
-        if (desc.length > 240) Text("Too long. Caboose may not see the end.", style = T.small, color = C.amberText) else if (desc.length > 100) Text("A small model sees only the first 100 letters.", style = T.small, color = C.amberText)
+        if (desc.length > 240) Text("Too long. Caboose may not see the end.", style = T.small, color = C.amberText) else if (desc.length > 100) Text("A model with little room sees only the first 100 letters.", style = T.small, color = C.amberText)
         Field(sample, "Check it: a phrase you would say") { sample = it }
         if (sample.isNotBlank()) {
             val sc = SkillText.score(SkillText.tokens(sample), SkillEntry(name, desc))
@@ -353,7 +353,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
             Text("The whole text", style = T.label, color = C.text3)
             Panel { SelectionContainer { Text(form.raw.orEmpty(), style = T.mono.copy(fontSize = 12.sp), color = C.text, modifier = Modifier.padding(10.dp)) } }
         } else Field(body, "1. List this week's calendar events.", singleLine = false, mono = true) { body = it }
-        if (token > 500) Text("Long. A small model reads only the first part, so put the important steps first.", style = T.small, color = C.amberText)
+        if (token > 500) Text("Long. A model with little room reads only the first part, so put the important steps first.", style = T.small, color = C.amberText)
         if (c.allowedTools.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Stencil("Needs")
             c.allowedTools.forEach { n -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Text(n, style = T.mono, color = C.text); val l = vm.level(n); Tag(l ?: "NOT AVAILABLE HERE", if (l == null || l == "OFF") C.text3 else C.green) } }

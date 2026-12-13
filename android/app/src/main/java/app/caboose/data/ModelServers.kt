@@ -18,7 +18,12 @@ enum class ModelJob(val key: String, val label: String, val noun: String, val ki
     Images("images", "Image model", "images", "image_generation", "image", "/v1/images/generations"),
     Stt("stt", "Speech to text", "speech to text", "audio", "transcribe", "/v1/audio/transcriptions"),
     Tts("tts", "Text to speech", "text to speech", "speech", "tts", "/v1/audio/speech"),
-    Decisions("decisions", "Decisions", "decisions", "decision", "decision", "/v1/systemone");
+    Decisions("decisions", "Decisions", "decisions", "decision", "decision", "/v1/systemone"),
+    /** Who answers the same question again. It is a chat like any other, and nobody does it until a person chooses. */
+    Second("second", "Second opinion", "second opinions", "text", "", "/v1/chat/completions");
+
+    /** The job whose endpoint this one uses. */
+    val at get() = if (this == Second) Chat else this
 
     /** At the start of a line. */
     val title get() = noun.replaceFirstChar { it.uppercase() }
@@ -45,16 +50,16 @@ data class ModelServer(
     /** The known service behind this address, if it is one. */
     val service: Service? by lazy { Service.at(url) }
     /** Where this kind of server has the endpoint of [job]. */
-    fun standard(job: ModelJob) = service?.paths?.get(job.key) ?: job.path
+    fun standard(job: ModelJob) = service?.paths?.get(job.at.key) ?: job.path
     val standardEdits get() = service?.paths?.get(EDITS) ?: EDITS_PATH
-    fun path(job: ModelJob) = paths[job.key] ?: standard(job)
-    fun at(job: ModelJob, path: String) = copy(paths = if (path == standard(job)) paths - job.key else paths + (job.key to path))
+    fun path(job: ModelJob) = paths[job.at.key] ?: standard(job)
+    fun at(job: ModelJob, path: String) = copy(paths = if (path == standard(job)) paths - job.at.key else paths + (job.at.key to path))
     /** Where a picture is changed. It belongs to the Images job, which has two endpoints. */
     val edits get() = paths[EDITS] ?: standardEdits
     fun editsAt(path: String) = copy(paths = if (path == standardEdits) paths - EDITS else paths + (EDITS to path))
     val listPath get() = service?.list ?: "/v1/models"
     /** False for a job of which a known service does not say where it is. */
-    fun does(job: ModelJob) = service?.does(job) != false || job.key in paths
+    fun does(job: ModelJob) = service?.does(job.at) != false || job.at.key in paths
     /** Another address or key for the same server. */
     fun sameLogin(o: ModelServer?) = o != null && url == o.url && key == o.key && needsKey == o.needsKey
 

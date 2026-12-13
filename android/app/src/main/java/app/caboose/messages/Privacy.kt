@@ -43,7 +43,7 @@ object PrivacyCheck {
     suspend fun judge(s: Settings, text: String): Judged {
         if (s.url.isBlank()) return words(text)
         return judge(text, { Decide.of(s).score(QUESTION, buildJsonObject { put("message", text) }, 4_000, "background") }) {
-            Decide(s.of(ModelJob.Chat), null).word(Catalog.small(s.chatModel), QUESTION, text, 20_000, "messages")
+            Decide(s.of(ModelJob.Chat), null).word(Catalog.helper() ?: s.chatModel, QUESTION, text, 20_000, "messages")
         }
     }
 }

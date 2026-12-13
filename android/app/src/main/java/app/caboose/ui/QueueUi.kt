@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -37,7 +36,7 @@ private const val RECHECK_MS = 15_000L
 /** Looks again for each server in use that is away, now and until it answers. */
 private suspend fun AppVm.recheckAway() {
     recheck()
-    GatewayLink.all.map { l -> l.values.any { it.link == Link.Down } }.distinctUntilChanged().collectLatest { while (it) { delay(RECHECK_MS); recheck() } }
+    GatewayLink.all.map { l -> l.values.any { it.link == Link.Down } }.distinctUntilChanged().collectLatest { if (it) lookForSpare(); while (it) { delay(RECHECK_MS); recheck() } }
 }
 
 /** The same for a screen that shows how the servers are. */
@@ -61,17 +60,31 @@ fun QueueRunner(vm: ChatVm, app: AppVm) {
 
 /** The one line above the composer while the gateway is away, or while another chat holds waiting messages. */
 @Composable
-fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
+fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val offline = link == Link.Down
-    val b = SendQueue.banner(offline, all, chat, server) ?: return
+    val b = SendQueue.banner(offline, all, chat, server, home, by) ?: return
     Row(Modifier.fillMaxWidth().background(C.amber.copy(alpha = 0.16f)).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(C.amber)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(b.text, style = T.small, color = C.text)
-            if (offline && server.isBlank()) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (offline && server.isBlank() && !home) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
         if (offline) TextAction("Retry now", onClick = onRetry)
+    }
+}
+
+/** Asked once, under a message that waits. Waiting goes on until there is a yes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SpareCard(a: Spare.Ask, onAnswer: (Boolean) -> Unit) = Panel(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(Spare.title(a), style = T.bold, color = C.text)
+        Text(Spare.body(a), style = T.small, color = C.text2)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextAction("Wait for my computer") { onAnswer(false) }
+            TextAction("Ask ${a.name}") { onAnswer(true) }
+        }
     }
 }
 
@@ -106,8 +119,3 @@ private fun EditQueued(text: String, onSave: (String) -> Unit, onClose: () -> Un
         confirmButton = { TextAction("Save") { onSave(t) } },
         dismissButton = { TextAction("Keep as it was", C.text2, onClose) })
 }
-
-/** A mode chip that stays in place but says why it cannot be used while the gateway is away. */
-@Composable
-fun GatewayChip(text: String, on: Boolean, offline: Boolean, needs: String, onBlocked: () -> Unit, onClick: () -> Unit) =
-    Chip(text, on, if (offline) Modifier.alpha(0.5f).semantics { stateDescription = needs } else Modifier) { if (offline) onBlocked() else onClick() }

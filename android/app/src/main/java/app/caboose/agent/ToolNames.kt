@@ -22,13 +22,13 @@ import java.util.concurrent.ConcurrentHashMap
 object ToolNames {
     private val plain = mapOf(
         "web.search" to "Search the web", "web.fetch" to "Read a web page", "code.run" to "Run code", "research" to "Research a question",
-        "delegate" to "Work on several tasks at once", "memory.save" to "Save to memory", "memory.search" to "Search memory",
-        "image.generate" to "Draw an image", "document.read" to "Read a file", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
+        "delegate" to "Work on several tasks at once", "memory.save" to "Save to memory", "memory.search" to "Search memory", PastChats.LABEL to "Look in past chats",
+        "image.generate" to "Draw an image", ClipTool.LABEL to "Make an audio clip", "document.read" to "Read a file or document", "document.write" to "Write a document", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
         "location.read" to "Find where you are", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
-        "alarm.set" to "Set an alarm", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Open a link",
+        "alarm.set" to "Set an alarm", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Offer a link",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",
         "email.draft" to "Draft an email", "email.send" to "Send an email", "email.watch" to "Watch for mail",
-        "browser.open" to "Open a page in the browser", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
+        "browser.open" to "Open a page", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
         "browser.type" to "Type on the page", "screen" to "Use another app", "skill" to "Skills", UiShow.LABEL to "Show a card", MoreTools.LABEL to "Get more tools",
         "Nowledge Mem/search" to "Search Nowledge Mem", "Nowledge Mem/save" to "Save to Nowledge Mem",
     )
@@ -64,7 +64,7 @@ object ToolNames {
     private fun split(name: String) = name.replace(Regex("[_-]+"), " ").replace(Regex("(?<=[a-z0-9])[A-Z](?=[a-z])")) { " " + it.value.lowercase() }.trim()
 
     /** Arguments of the app's own tools whose names are for the model. The tool block keeps them, so only the screen says it in words. */
-    private val said = mapOf("seconds_n" to "length", "hour_n" to "hour", "minute_n" to "minute", "index_n" to "number", "metres_n" to "metres")
+    private val said = mapOf("seconds_n" to "length", "hour_n" to "hour", "minute_n" to "minute", "index_n" to "number", "metres_n" to "metres", "count_n" to "pictures")
     private fun arg(k: String, v: JsonElement): Pair<String, String> {
         val p = v as? JsonPrimitive
         return (said[k] ?: split(k)) to (p?.intOrNull?.takeIf { k == "seconds_n" }?.let { duration(it) + if (it in setOf(1, 60, 3600)) "" else "s" } ?: p?.contentOrNull?.let(::time) ?: v.toString())

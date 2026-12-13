@@ -76,8 +76,8 @@ object DriveSignIn {
         if (store.account()?.email != email) store.putUpload(null)
         store.put(DriveAccount(email, p.client, ok.access, ok.refresh, ok.expiresAt, ok.scope))
         DriveBackup.clearStatus()
-        Prefs.get(ctx).update { it.copy(backupDrive = true) }
-        Scheduler.scheduleBackup(ctx)
+        Prefs.get(ctx).update { it.copy(backupDrive = true, backupFailedAt = 0, backupFault = "") }
+        Scheduler.scheduleBackup(ctx, soon = true)
         return Status.Idle
     }
 }
