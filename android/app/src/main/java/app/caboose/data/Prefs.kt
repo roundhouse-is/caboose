@@ -89,6 +89,8 @@ data class Settings(
     val memUrl: String = "",
     val memKey: String = "",
     val memCard: Boolean = true,
+    /** Send finished chats to Mem as threads. Off until the user turns it on. */
+    val memSync: Boolean = false,
     /** Day (yyyy-MM-dd) on which the Working Memory card was hidden. */
     val memHideDay: String = "",
 ) {
@@ -131,6 +133,7 @@ class Prefs(ctx: Context) {
         memUrl = sp.getString("memUrl", "") ?: "",
         memKey = Vault.open(sp.getString("memKey", "") ?: ""),
         memCard = sp.getBoolean("memCard", true),
+        memSync = sp.getBoolean("memSync", false),
         memHideDay = sp.getString("memHideDay", "") ?: "",
     )
 
@@ -154,7 +157,7 @@ class Prefs(ctx: Context) {
             .putString("lastBackupCounts", n.lastBackupCounts)
             .putBoolean("sensor", n.sensor)
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
-            .putString("memKey", Vault.seal(n.memKey.trim())).putBoolean("memCard", n.memCard)
+            .putString("memKey", Vault.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)
             .apply()
         _s.value = n.copy(url = n.url.trim().trimEnd('/'), key = n.key.trim(), memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())

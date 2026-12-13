@@ -21,8 +21,11 @@ class ConnectionsLogicTest {
         assertEquals("1 tool", v(McpState.Connected, n = 1).line)
     }
     @Test fun catalogueHasOnlyPublicAddresses() {
-        assertEquals(setOf("https://api.alphaxiv.org/mcp/v1", "https://mcp2.readwise.io/mcp"), ConnectionsLogic.catalogue.map { it.url }.toSet())
+        assertEquals(setOf("https://api.alphaxiv.org/mcp/v1", "https://mcp2.readwise.io/mcp", "https://mcp.kagi.com/mcp"), ConnectionsLogic.catalogue.map { it.url }.toSet())
         ConnectionsLogic.catalogue.forEach { assertFalse(it.url.contains("?") || it.url.contains("@")) }
+    }
+    @Test fun kagiTakesAKeyAndTheOthersSignIn() {
+        assertEquals(listOf("Kagi Search"), ConnectionsLogic.catalogue.filter { it.kind == CatalogueKind.Key }.map { it.name })
     }
     @Test fun addressChecks() {
         assertTrue(ConnectionsLogic.validUrl("https://mcp2.readwise.io/mcp"))

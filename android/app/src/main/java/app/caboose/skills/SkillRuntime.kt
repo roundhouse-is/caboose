@@ -4,11 +4,12 @@ import android.content.Context
 import androidx.room.withTransaction
 import app.caboose.agent.*
 import app.caboose.data.AppDb
+import app.caboose.data.Prefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Skill settings. Kept beside the skill tables so the feature owns its own switches; a later pass may fold them into Prefs. */
-class SkillPrefs private constructor(ctx: Context) {
+class SkillPrefs private constructor(ctx: Context) : SuggestStore {
     private val sp = ctx.getSharedPreferences("skills", Context.MODE_PRIVATE)
     private val _on = MutableStateFlow(sp.getBoolean("on", true))
     private val _offer = MutableStateFlow(sp.getBoolean("offer", true))
@@ -16,6 +17,19 @@ class SkillPrefs private constructor(ctx: Context) {
     val on: StateFlow<Boolean> = _on
     /** The offer line after a multi-step task. */
     val offer: StateFlow<Boolean> = _offer
+    private val _every = MutableStateFlow(sp.getInt("suggestEvery", SuggestRule.DEFAULT))
+    /** Suggest improvements after this many uses. 0 is off. */
+    val suggestEvery: StateFlow<Int> = _every
+    fun setSuggestEvery(v: Int) { sp.edit().putInt("suggestEvery", v).apply(); _every.value = v }
+    override fun checkedAt(id: String) = sp.getLong("checked:$id", 0)
+    override fun setChecked(id: String, at: Long) { sp.edit().putLong("checked:$id", at).apply() }
+    @Synchronized override fun takeRequest(now: Long): Boolean {
+        val day = now / 86_400_000L
+        val n = if (sp.getLong("suggestDay", -1) == day) sp.getInt("suggestCount", 0) else 0
+        if (n >= SuggestRule.DAILY) return false
+        sp.edit().putLong("suggestDay", day).putInt("suggestCount", n + 1).apply()
+        return true
+    }
     fun setOn(v: Boolean) { sp.edit().putBoolean("on", v).apply(); _on.value = v }
     fun setOffer(v: Boolean) { sp.edit().putBoolean("offer", v).apply(); _offer.value = v }
 
@@ -33,7 +47,7 @@ class SkillPrefs private constructor(ctx: Context) {
 
 /** Wires the pure skill code to the app: the database, the tool registry and the chat. */
 object SkillRuntime {
-    fun repo(ctx: Context): SkillRepo { val db = AppDb.get(ctx); return SkillRepo(db.skills()) { b -> db.withTransaction { b() } } }
+    fun repo(ctx: Context): SkillRepo { val db = AppDb.get(ctx); return SkillRepo(db.skills(), { SkillMem.on(Prefs.get(ctx).value) }) { b -> db.withTransaction { b() } } }
 
     /** What the user's registry holds for a tool name, by name or by label. */
     fun toolState(env: ToolEnv): (String) -> ToolState = { n ->
@@ -48,7 +62,7 @@ object SkillRuntime {
     /** A helper may use a skill only when every tool it names is a read-only tool in the registry. */
     fun readOnly(env: ToolEnv): (String) -> Boolean = { n -> env.tools.firstOrNull { it.name == n || it.label == n }?.risk == "read" }
 
-    fun engine(env: ToolEnv) = SkillEngine(repo(env.ctx), toolState(env), readOnly(env))
+    fun engine(env: ToolEnv) = SkillEngine(repo(env.ctx), toolState(env), readOnly(env), mem = { SkillMem.read(env.prefs.value, it) })
 
     private fun window(env: ToolEnv) = Catalog.find(env.model)?.ctx ?: 0
 

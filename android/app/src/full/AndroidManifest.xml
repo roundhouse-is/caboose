@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Apps with a launcher icon, so that the user can pick which ones Caboose may use. -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
     <application>
-        <!-- Scaffold only: the service listens to nothing and does nothing until the screen lane is built. -->
         <service
             android:name=".automation.ScreenService"
             android:exported="false"
@@ -12,9 +17,21 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_service" />
         </service>
+        <receiver android:name=".automation.ScreenStopReceiver" android:exported="false" />
         <activity
             android:name=".automation.ScreenConsentActivity"
             android:exported="false"
-            android:label="@string/screen_service_label" />
+            android:label="@string/screen_service_label"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".calls.CallsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".calls.CallSheetActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".calls.CallActionActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name=".calls.CallReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

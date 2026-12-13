@@ -3,10 +3,13 @@ package app.caboose.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import app.caboose.BuildConfig
 import app.caboose.agent.Caps
 import app.caboose.vision.Look
@@ -21,6 +24,8 @@ import app.caboose.net.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import java.io.ByteArrayOutputStream
@@ -32,6 +37,9 @@ data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList
 
 enum class Link { Unknown, Checking, Ok, Down, Refused }
 
+/** One answer for the whole app to "can the gateway be reached", so the chat can queue on it. */
+object GatewayLink { val state = MutableStateFlow(Link.Unknown) }
+
 /** Debug builds only: pretend the server has no model of these kinds, to see the UI adapt. */
 object DebugDrop { var modalities: Set<String> = emptySet() }
 
@@ -40,18 +48,32 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs.get(app)
     val settings = prefs.flow
     val models = MutableStateFlow<List<RhModel>>(emptyList())
-    val link = MutableStateFlow(Link.Unknown)
+    val link = GatewayLink.state
     val caps: StateFlow<Caps> = combine(models, prefs.flow) { m: List<RhModel>, st: Settings -> Caps.of(m, st) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Caps())
     val linkNote = MutableStateFlow("")
 
-    init { refresh() }
+    private var check: Job? = null
+    private val net = app.getSystemService(ConnectivityManager::class.java)
+    private val netWatch = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { if (link.value != Link.Checking) refresh(quiet = true) }
+        override fun onLost(network: Network) { if (prefs.value.url.isNotBlank()) { check?.cancel(); link.value = Link.Down; linkNote.value = "Cannot reach the gateway." } }
+    }
 
-    fun refresh() {
+    init {
+        refresh()
+        // The default network: a VPN that comes up counts as a new one, which is when a gateway behind it can be reached.
+        runCatching { net.registerDefaultNetworkCallback(netWatch) }
+    }
+    override fun onCleared() { runCatching { net.unregisterNetworkCallback(netWatch) }; super.onCleared() }
+
+    /** [quiet] keeps the last state on show until the answer is in, for checks the user did not ask for. */
+    fun refresh(quiet: Boolean = false) {
         val s = prefs.value
         if (s.url.isBlank() || s.key.isBlank()) { link.value = Link.Unknown; return }
-        link.value = Link.Checking
-        viewModelScope.launch {
+        if (!quiet) link.value = Link.Checking
+        check?.cancel()
+        check = viewModelScope.launch {
             try {
                 models.value = Rh(prefs.value).models().filter { BuildConfig.DEBUG.not() || it.modality !in DebugDrop.modalities }
                 app.caboose.agent.Catalog.models = models.value
@@ -67,7 +89,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 runCatching { Rh(prefs.value).voices() }.getOrDefault(emptyList()).takeIf { it.isNotEmpty() }?.let { v ->
                     if (prefs.value.ttsVoice !in v) prefs.update { it.copy(ttsVoice = v.first()) }
                 }
+                // The voice lookup swallows a cancel, and a cancelled check must not overrule the newer one.
+                ensureActive()
                 link.value = Link.Ok; linkNote.value = "${models.value.size} models"
+            } catch (e: CancellationException) { throw e
             } catch (e: RhException) {
                 link.value = if (e.code == 401 || e.code == 403) Link.Refused else Link.Down; linkNote.value = e.message ?: ""
             } catch (e: Exception) {
@@ -121,8 +146,7 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     fun repin(model: String) {
         prefs.update { it.copy(chatModel = model) }
         val id = convId.value ?: return
-        val dao = dao
-        viewModelScope.launch(Dispatchers.IO) { dao.conversation(id)?.let { c -> if (c.model != model) dao.upsert(c.copy(model = model, epoch = c.epoch + 1)) } }
+        switchModel(id, model)
     }
     val live = MutableStateFlow<LiveTurn?>(null)
     val speakingId = MutableStateFlow<Long?>(null)
@@ -137,6 +161,7 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     val busy: Boolean get() = job?.isActive == true
 
     fun open(id: String?) {
+        moved = true
         // The store is switched before the id, so the message flows never look a saved id up in the temporary database.
         if (convId.value != id || temp != null) { cancel(); endTemporary(); convId.value = id; live.value = null }
     }
@@ -144,9 +169,10 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
 
     /** A chat that saves and syncs nothing. Whatever chat was open is closed first. */
     fun newTemporaryChat() {
+        moved = true
         cancel(); endTemporary()
         val t = TempChat.start(ctx)
-        temp = t; tempAgent = Agent(ctx, t.db, temporary = true, tempDir = t.files.dir); temporary.value = true
+        temp = t; tempAgent = Agent(ctx, t.db, temporary = true, tempDir = t.files.dir); temporary.value = true; store.value = t.db
         convId.value = null; live.value = null
     }
 
@@ -154,7 +180,7 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     private fun endTemporary() {
         val t = temp ?: return
         val j = job
-        temp = null; tempAgent = null; temporary.value = false
+        temp = null; tempAgent = null; temporary.value = false; store.value = saved
         // The screen has already moved to another chat; the delay lets its flows leave the old database before it closes.
         ContextEngine.scope.launch { j?.join(); delay(1_500); t.discard() }
     }
@@ -179,76 +205,284 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
         ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }.getOrNull()
 
-    /** [ref] tags a typed message with the card it answers (`ui:`); Search and Phone tag themselves with `mode:`. */
-    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null) {
+    // ----- sending -----
+
+    /** The store, agent and folder of the chat that was open when a turn started. The turn stays there even if the user opens another chat meanwhile. */
+    private class Here(val db: AppDb, val agent: Agent, val dir: File, val temp: Boolean) { val dao = db.dao() }
+    private fun here() = Here(temp?.db ?: saved, agent, filesDir(), temp != null)
+
+    private fun savePhotos(attach: List<Attachment>, dir: File): List<String> =
+        attach.filterIsInstance<Attachment.Image>().mapNotNull { a -> jpeg(a.uri)?.let { b -> dir.resolve("up_${System.nanoTime()}.jpg").also { it.writeBytes(b) }.absolutePath } }
+
+    /** True when a feature that cannot wait was asked for with no gateway. The user is told. */
+    private fun needsGateway(): Boolean = offline.also { if (it) notice.tryEmit(SendQueue.NEEDS) }
+
+    /**
+     * Sends, or queues when the gateway cannot be reached. False when nothing was taken, so the caller keeps the text.
+     * [ref] tags a typed message with the card it answers (`ui:`); Search and Phone tag themselves with `mode:`. [count] is for Image mode.
+     */
+    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1): Boolean {
         val typed = text.trim()
-        if (typed.isEmpty() && attach.isEmpty()) return
-        if (busy) return
+        if (typed.isEmpty() && attach.isEmpty()) return false
+        if (busy) return false
         val docs = attach.filterIsInstance<Attachment.Doc>()
         val t = withDocs(typed, docs)
-        // This turn belongs to the chat that was open when it started, even if the user opens another meanwhile.
-        val dao = dao; val agent = agent; val dir = filesDir(); val isTemp = temp != null
+        val tag = ref ?: when (mode) { "Search" -> Modes.ref(Modes.SEARCH); "Phone" -> Modes.ref(Modes.PHONE); "Image" -> Tiles.ref(count); else -> null }
+        val name = typed.ifBlank { docs.firstOrNull()?.name ?: "Photo" }
+        val s = here()
+        if (mode == "Image") { if (needsGateway()) return false }
+        else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, attach, tag)
         job = viewModelScope.launch(Dispatchers.Default) {
-            val partial = StringBuilder()
-            var steps: List<ToolStep> = emptyList()
-            var served: String? = null
-            val remembered = mutableListOf<String>()
-            val cards = mutableListOf<AgentEvent.Card>()
-            val tag = ref ?: when (mode) { "Search" -> Modes.ref(Modes.SEARCH); "Phone" -> Modes.ref(Modes.PHONE); else -> null }
-            val id = ensureConversation(dao, typed.ifBlank { docs.firstOrNull()?.name ?: "Photo" })
-            try {
-                val imgs = attach.filterIsInstance<Attachment.Image>().mapNotNull { a -> jpeg(a.uri) }
-                val paths = imgs.map { img ->
-                    val f = dir.resolve("up_${System.nanoTime()}.jpg"); f.writeBytes(img); f.absolutePath
-                }
-                val now = System.currentTimeMillis()
-                // One message per image; the last one carries the words.
-                paths.dropLast(1).forEach { dao.insert(Message(conversationId = id, role = "user", content = "", createdAt = now, kind = "image", mediaPath = it)) }
-                dao.insert(Message(conversationId = id, role = "user", content = t, createdAt = now, kind = if (paths.isNotEmpty()) "image" else "text", mediaPath = paths.lastOrNull() ?: tag))
-                touch(dao, id)
-                live.value = LiveTurn(working = if (mode == "Image") "Drawing" else "Thinking")
-                if (mode == "Image") {
-                    val bytes = Rh(prefs.value).image(prefs.value.imageModel, t)
-                    val f = dir.resolve("img_${System.currentTimeMillis()}.png"); f.writeBytes(bytes)
-                    dao.insert(Message(conversationId = id, role = "assistant", content = t, createdAt = System.currentTimeMillis(), kind = "image", mediaPath = f.absolutePath, model = prefs.value.imageModel))
-                    return@launch
-                }
-                val history = dao.messagesOnce(id)
-                val lastUser = imgs.lastOrNull()?.let { userImageMessage(t, Base64.encodeToString(it, Base64.NO_WRAP)) }
-                agent.run(id, history, lastUser, useTools = true) { ev ->
-                    when (ev) {
-                        is AgentEvent.Text -> { partial.append(ev.delta); live.update { (it ?: LiveTurn()).copy(text = partial.toString(), working = "") } }
-                        is AgentEvent.Steps -> { steps = ev.steps; live.update { (it ?: LiveTurn()).copy(steps = ev.steps) } }
-                        is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool)) }
-                        is AgentEvent.Image -> dao.insert(Message(conversationId = id, role = "assistant", content = ev.prompt, createdAt = System.currentTimeMillis(), kind = "image", mediaPath = ev.path, model = prefs.value.imageModel))
-                        is AgentEvent.Remembered -> remembered += ev.text
-                        is AgentEvent.Card -> cards += ev
-                        is AgentEvent.Finished -> served = ev.model
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                dao.insert(Message(conversationId = id, role = "assistant", content = e.message ?: "Something went wrong.", createdAt = System.currentTimeMillis(), kind = "error"))
-            } finally {
-                withContext(NonCancellable) {
-                    val text = partial.toString().trim()
-                    // The ui.show call is shown as its card, not as a tool step.
-                    steps = steps.filter { it.name != UiShow.LABEL }
-                    if (text.isNotEmpty() || steps.isNotEmpty()) {
-                        val m = Message(conversationId = id, role = "assistant", content = text, createdAt = System.currentTimeMillis(),
-                            toolJson = if (steps.isNotEmpty()) Json.encodeToString(steps) else null, model = served)
-                        val mid = dao.insert(m)
-                        if (prefs.value.speakReplies && text.isNotEmpty() && (!isTemp || temp != null)) speak(m.copy(id = mid))
-                    }
-                    // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
-                    cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
-                    remembered.forEach { dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
-                    live.value = null
-                    touch(dao, id)
-                }
+            val id = ensureConversation(s.dao, name)
+            val paths = runCatching { savePhotos(attach, s.dir) }.getOrDefault(emptyList())
+            turn(s, id, t, paths, tag, if (mode == "Image") count else 0)
+        }
+        return true
+    }
+
+    /** Collects what one turn of the agent produces and stores it when the turn ends, however it ends. */
+    private inner class Collect(val s: Here, val id: String) {
+        private val partial = StringBuilder()
+        private var steps: List<ToolStep> = emptyList()
+        private var done: AgentEvent.Finished? = null
+        private val remembered = mutableListOf<String>()
+        private val cards = mutableListOf<AgentEvent.Card>()
+        val nothingYet get() = partial.isEmpty() && steps.isEmpty()
+
+        suspend fun on(ev: AgentEvent) {
+            when (ev) {
+                is AgentEvent.Text -> { partial.append(ev.delta); live.update { (it ?: LiveTurn()).copy(text = partial.toString(), working = "") } }
+                is AgentEvent.Steps -> { steps = ev.steps; live.update { (it ?: LiveTurn()).copy(steps = ev.steps) } }
+                is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool)) }
+                is AgentEvent.Image -> s.dao.insert(Message(conversationId = id, role = "assistant", content = ev.prompt, createdAt = System.currentTimeMillis(), kind = "image", mediaPath = ev.path, model = prefs.value.imageModel))
+                is AgentEvent.Remembered -> remembered += ev.text
+                is AgentEvent.Card -> cards += ev
+                is AgentEvent.Finished -> done = ev
             }
         }
+
+        /** [thought] is the rung Think harder asked, null for an ordinary answer. */
+        suspend fun store(thought: String? = null) {
+            val text = partial.toString().trim()
+            // The ui.show call is shown as its card, not as a tool step.
+            steps = steps.filter { it.name != UiShow.LABEL }
+            if (text.isNotEmpty() || steps.isNotEmpty()) {
+                val m = Message(conversationId = id, role = "assistant", content = text, createdAt = System.currentTimeMillis(),
+                    mediaPath = thought?.let { AnswerTag.think(it) } ?: done?.asked?.ifBlank { null }?.let { AnswerTag.by(it) },
+                    toolJson = if (steps.isNotEmpty()) Json.encodeToString(steps) else null, model = done?.model)
+                val mid = s.dao.insert(m)
+                if (prefs.value.speakReplies && text.isNotEmpty() && (!s.temp || temp != null)) speak(m.copy(id = mid))
+            }
+            // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
+            cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
+            remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
+        }
+    }
+
+    /** One turn. [draw] is how many pictures to make, 0 for a chat turn. [from] is the waiting message this turn sends, if it came from the queue. */
+    private suspend fun turn(s: Here, id: String, t: String, paths: List<String>, tag: String?, draw: Int, from: QueuedMessage? = null) {
+        val dao = s.dao
+        val c = Collect(s, id)
+        val mine = mutableListOf<Long>()
+        var back = false
+        try {
+            val now = from?.typedAt ?: System.currentTimeMillis()
+            // Leaving the queue and entering the thread is one step, so a message is never in both or in neither.
+            val taken = s.db.withTransaction {
+                if (from != null && s.db.queue().delete(from.id) == 0) return@withTransaction false
+                // One message per image; the last one carries the words.
+                paths.dropLast(1).forEach { mine += dao.insert(Message(conversationId = id, role = "user", content = "", createdAt = now, kind = "image", mediaPath = it)) }
+                mine += dao.insert(Message(conversationId = id, role = "user", content = t, createdAt = now, kind = if (paths.isNotEmpty()) "image" else "text", mediaPath = paths.lastOrNull() ?: tag))
+                true
+            }
+            if (!taken) return
+            touch(dao, id)
+            live.value = LiveTurn(working = if (draw > 1) "Drawing $draw images" else if (draw == 1) "Drawing" else "Thinking")
+            if (draw > 0) { this.draw(s, id, t, draw); return }
+            val lastUser = paths.lastOrNull()?.let { userImageMessage(t, Base64.encodeToString(File(it).readBytes(), Base64.NO_WRAP)) }
+            s.agent.run(id, dao.messagesOnce(id), lastUser, useTools = true) { c.on(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is Unreachable) {
+                GatewayLink.state.value = Link.Down
+                // The gateway never saw it, so the message waits instead of failing. Once anything has come back it is an ordinary fault.
+                back = c.nothingYet
+            }
+            if (!back) dao.insert(Message(conversationId = id, role = "assistant", content = e.message ?: "Something went wrong.", createdAt = System.currentTimeMillis(), kind = "error"))
+        } finally {
+            withContext(NonCancellable) {
+                if (back) s.db.withTransaction {
+                    mine.forEach { dao.deleteMessage(it) }
+                    s.db.queue().insert(from ?: QueuedMessage(conversationId = id, content = t, photos = paths.joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))
+                } else c.store()
+                live.value = null
+                touch(dao, id)
+            }
+        }
+    }
+
+    // ----- the offline queue -----
+
+    val offline: Boolean get() = GatewayLink.state.value == Link.Down
+    private val store = MutableStateFlow(saved)
+    /** Every waiting message of the open store: all saved chats, or the one temporary chat, whose queue is in memory like the rest of it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val queue: StateFlow<List<QueuedMessage>> = store.flatMapLatest { it.queue().all() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** The waiting message open for editing. It is not sent until the edit is done. */
+    val editing = MutableStateFlow<Long?>(null)
+    private val enqueueing = Mutex()
+    private var moved = false
+
+    init {
+        // After a restart the app comes back to the chat that still has something to send.
+        viewModelScope.launch { saved.queue().first()?.let { if (!moved && temp == null && convId.value == null) convId.value = it.conversationId } }
+    }
+
+    private fun enqueue(s: Here, name: String, t: String, attach: List<Attachment>, tag: String?): Boolean {
+        if (queue.value.size >= SendQueue.MAX) { notice.tryEmit(SendQueue.FULL); return false }
+        viewModelScope.launch(Dispatchers.IO) {
+            enqueueing.withLock {
+                val id = ensureConversation(s.dao, name)
+                s.db.queue().insert(QueuedMessage(conversationId = id, content = t, photos = savePhotos(attach, s.dir).joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))
+                touch(s.dao, id)
+            }
+        }
+        return true
+    }
+
+    /** Sends what waits in the open chat, one at a time. Run it only while the chat is on screen: a turn may need an approval. */
+    suspend fun runQueue() {
+        while (true) {
+            val next = combine(GatewayLink.state, queue, convId, live, editing) { l, all, id, now, held ->
+                if (l != Link.Ok || now != null) null else SendQueue.next(all.filter { it.conversationId == id }, held, System.currentTimeMillis())
+            }.filterNotNull().first()
+            job?.join()
+            val s = here()
+            val row = s.db.queue().byId(next.id)
+            if (row != null && !busy && convId.value == row.conversationId && editing.value != row.id && !offline)
+                job = viewModelScope.launch(Dispatchers.Default) { turn(s, row.conversationId, row.content, row.photoPaths, row.ref, 0, row) }
+            else delay(100)
+            job?.join()
+        }
+    }
+
+    fun editQueued(q: QueuedMessage, typed: String) {
+        val s = here()
+        viewModelScope.launch(Dispatchers.IO) {
+            // Only the typed words are edited. The text of attached files follows them unchanged.
+            val files = q.content.removePrefix(splitDocs(q.content).first)
+            if (typed.isNotBlank() || files.isNotEmpty() || q.photos.isNotBlank()) s.db.queue().edit(q.id, typed.trim() + files)
+            editing.value = null
+        }
+    }
+
+    fun cancelQueued(q: QueuedMessage) {
+        val s = here()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (s.db.queue().delete(q.id) == 0) return@launch
+            q.photoPaths.forEach { File(it).delete() }
+            // A chat that never held anything else goes with its last waiting message.
+            if (s.db.queue().countIn(q.conversationId) == 0 && s.dao.messagesOnce(q.conversationId).isEmpty()) {
+                if (convId.value == q.conversationId) convId.value = null
+                s.dao.deleteConversation(q.conversationId)
+            }
+        }
+    }
+
+    fun sendAnyway(q: QueuedMessage) { val s = here(); viewModelScope.launch(Dispatchers.IO) { s.db.queue().agree(q.id) } }
+
+    // ----- several takes of one image -----
+
+    /** Image messages whose takes are being made now. A take marked as being made in any other message was cut off. */
+    val drawing = MutableStateFlow<Set<Long>>(emptySet())
+
+    private suspend fun draw(s: Here, id: String, prompt: String, n: Int) {
+        val model = prefs.value.imageModel
+        val m = Message(conversationId = id, role = "assistant", content = prompt, createdAt = System.currentTimeMillis(), kind = "image", model = model)
+        if (n <= 1) {
+            val f = s.dir.resolve("img_${System.currentTimeMillis()}.png"); f.writeBytes(Rh(prefs.value).image(model, prompt))
+            s.dao.insert(m.copy(createdAt = System.currentTimeMillis(), mediaPath = f.absolutePath)); return
+        }
+        val start = Tiles.start(n)
+        val row = m.copy(tiles = Tiles.encode(start)).let { it.copy(id = s.dao.insert(it)) }
+        val end = fill(s, row, start, start.indices.toList())
+        Tiles.failure(end)?.let { s.dao.deleteMessage(row.id); throw RhException(it) }
+    }
+
+    /** Makes the takes at [which], each as its own request, and stores every one as it ends. */
+    private suspend fun fill(s: Here, m: Message, from: List<Tile>, which: List<Int>): List<Tile> {
+        val lock = Mutex()
+        var tiles = from.mapIndexed { i, t -> if (i in which) Tile() else t }
+        suspend fun save(f: (List<Tile>) -> List<Tile>) = lock.withLock { tiles = f(tiles); s.dao.setTiles(m.id, Tiles.encode(tiles)) }
+        val model = m.model ?: prefs.value.imageModel
+        val seeded = Catalog.find(model)?.seed == true
+        drawing.update { it + m.id }
+        try {
+            save { it }
+            coroutineScope {
+                which.forEach { i ->
+                    launch {
+                        val made = try {
+                            val f = s.dir.resolve("img_${System.nanoTime()}_$i.png")
+                            f.writeBytes(Rh(prefs.value).image(model, m.content, seed = if (seeded) kotlin.random.Random.nextLong(1, Int.MAX_VALUE.toLong()) else null))
+                            Tile(Tile.READY, f.absolutePath)
+                        } catch (e: CancellationException) { throw e
+                        } catch (e: Exception) { Tile(Tile.FAILED, why = (e.message ?: "Could not draw that.").take(120)) }
+                        save { l -> l.mapIndexed { j, t -> if (j == i) made else t } }
+                    }
+                }
+            }
+        } finally {
+            withContext(NonCancellable) { save { Tiles.settle(it) }; drawing.update { it - m.id } }
+        }
+        return tiles
+    }
+
+    fun retryTile(m: Message, i: Int) {
+        if (busy) { notice.tryEmit("Wait for this reply to end, then retry."); return }
+        if (needsGateway()) return
+        val s = here()
+        job = viewModelScope.launch(Dispatchers.Default) {
+            live.value = LiveTurn(working = "Drawing image ${i + 1}")
+            try {
+                val now = s.dao.messagesOnce(m.conversationId).firstOrNull { it.id == m.id } ?: return@launch
+                fill(s, now, Tiles.settle(Tiles.decode(now.tiles)), listOf(i))
+            } finally { live.value = null }
+        }
+    }
+
+    // ----- Think harder -----
+
+    /** Answers the turn of [o] again with the stronger model and adds that answer at the end. The chat's model, session and summary are not touched. */
+    fun thinkHarder(o: Ladder.Offer) {
+        if (busy || needsGateway()) return
+        val s = here(); val id = o.answer.conversationId
+        job = viewModelScope.launch(Dispatchers.Default) {
+            val all = s.dao.messagesOnce(id)
+            val u = all.subList(0, all.indexOfFirst { it.id == o.answer.id }.coerceAtLeast(0)).indexOfLast { it.role == "user" }
+            if (u < 0) return@launch
+            if ((s.dao.conversation(id)?.summaryUpTo ?: 0) >= all[u].id) { notice.tryEmit("That message is already summarized. Ask it again."); return@launch }
+            val c = Collect(s, id)
+            try {
+                live.value = LiveTurn(working = "Thinking with ${o.to}")
+                s.agent.run(id, all.subList(0, u + 1), null, useTools = true, model = o.to, action = Action.Harder) { c.on(it) }
+                if (c.nothingYet) notice.tryEmit(NO_SECOND)
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                if (e is Unreachable) GatewayLink.state.value = Link.Down
+                notice.tryEmit(NO_SECOND)
+            } finally {
+                withContext(NonCancellable) { c.store(thought = o.to); live.value = null; touch(s.dao, id) }
+            }
+        }
+    }
+
+    /** Keep: this chat moves to [model] for good. Unlike [repin] the default for new chats stays. */
+    fun keepModel(model: String) { convId.value?.let { switchModel(it, model) } }
+    private fun switchModel(id: String, model: String) {
+        val dao = dao
+        viewModelScope.launch(Dispatchers.IO) { dao.conversation(id)?.let { c -> if (c.model != model) dao.upsert(c.copy(model = model, epoch = c.epoch + 1)) } }
     }
 
     private suspend fun touch(dao: ChatDao, id: String) { dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) } }
@@ -262,7 +496,8 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     /** Re-runs the chat from the user message at or before [m], dropping everything after it. */
     fun regenerateFrom(m: Message) {
         val id = convId.value ?: return
-        if (busy) return
+        // It drops the old answer first, so it must not start without a gateway to give the new one.
+        if (busy || needsGateway()) return
         val dao = dao
         viewModelScope.launch {
             val msgs = dao.messagesOnce(id)
@@ -275,9 +510,10 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
             val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
             val text = msgs[u].content
             // An image drawn in Image mode carries the same words as its prompt.
-            val mode = if (m.role == "assistant" && m.kind == "image" && m.content == text) "Image" else when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
+            val drawn = Tiles.countOf(msgs[u].mediaPath) ?: if (m.role == "assistant" && m.kind == "image" && m.content == text) 1 else null
+            val mode = if (drawn != null) "Image" else when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
             msgs.drop(first).forEach { dao.deleteMessage(it.id) }
-            send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") })
+            send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, count = drawn ?: 1)
         }
     }
 
@@ -303,7 +539,7 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
     fun pickCard(m: Message, picks: List<Int>) {
         if (busy) return
         val card = (UiShow.load(m.content) as? UiShow.Loaded.Shown)?.card ?: return
-        if (messages.value.any { UiShow.picksOf(it.mediaPath)?.first == m.id }) return
+        if ((messages.value.map { it.mediaPath } + queue.value.map { it.ref }).any { UiShow.picksOf(it)?.first == m.id }) return
         val text = UiShow.pickText(card, picks) ?: return
         send(text, emptyList(), "Text", ref = UiShow.refOf(m.id, picks))
     }
@@ -476,6 +712,9 @@ class ChatVm(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+/** Think harder never removes what is there. */
+private const val NO_SECOND = "That model did not answer. Your first answer stands."
 
 enum class LivePhase { Idle, Listening, Thinking, Speaking, Error }
 

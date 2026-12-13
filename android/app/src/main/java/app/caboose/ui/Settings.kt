@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import app.caboose.agent.Router
 import app.caboose.automation.ScreenLane
+import app.caboose.calls.CallLane
 import app.caboose.browser.BrowserSettings
 import app.caboose.agent.Tri
 import app.caboose.agent.Telemetry
@@ -119,7 +120,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
                 Text("Caboose talks to one Roundhouse gateway. There is no other account.", style = T.small, color = C.text3)
                 Field(url, "https://your-gateway", mono = true) { url = it }
                 Field(key, if (s.key.isNotBlank()) "Key saved. Paste a new one to replace." else "Gateway key", secret = true, mono = true) { key = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton(if (verifying) "Checking" else "Save and check", enabled = !verifying && url.isNotBlank()) {
                         verifying = true; verifyMsg = ""
                         scope.launch {
@@ -128,8 +130,10 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
                             verifying = false
                         }
                     }
-                    Lamp(when (link) { Link.Ok -> C.green; Link.Checking -> C.amber; Link.Unknown -> C.text3; else -> C.accent })
-                    Text(verifyMsg.ifBlank { when (link) { Link.Ok -> "Connected"; Link.Down -> "Unreachable"; Link.Refused -> "Key refused"; else -> "" } }, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Lamp(when (link) { Link.Ok -> C.green; Link.Checking -> C.amber; Link.Unknown -> C.text3; else -> C.accent })
+                        Text(verifyMsg.ifBlank { when (link) { Link.Ok -> "Connected"; Link.Down -> "Unreachable"; Link.Refused -> "Key refused"; else -> "" } }, style = T.small, color = C.text2)
+                    }
                 }
                 val stats by Telemetry.last.collectAsStateWithLifecycle()
                 stats?.let { t ->
@@ -161,11 +165,13 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onSignedOut: () -> Unit) {
             }
 
             if (caps.drafting) Section("Messages") { MessagesEntry() }
+            if (CallLane.available) Section("Calls") { CallLane.SettingsRow() }
             if (caps.research) Section("Browser") {
                 BrowserSettings()
                 ScreenLane.SettingsRow()
             }
             SkillsSettings(caps)
+            Section("Python") { PythonSettings() }
 
             Section("Look") { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
 

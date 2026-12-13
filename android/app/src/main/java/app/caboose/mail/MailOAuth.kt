@@ -50,6 +50,19 @@ object TokenPlan {
 
 object MailOAuth {
     const val REDIRECT = OAuthEngine.REDIRECT
+    /** Microsoft only accepts http, https or `scheme://`, so its redirect has two slashes and a host; Google keeps the single-slash form. */
+    const val REDIRECT_MS = "is.roundhouse.caboose://oauth"
+    /**
+     * Caboose's own public clients. An installed app cannot keep a secret, so these are identifiers and not credentials. The Google one
+     * works only with this package name and signing certificate. An id typed under "Use my own OAuth client" wins over these.
+     */
+    const val GOOGLE_CLIENT = ""
+    const val MS_CLIENT = "ee3b6c4f-d821-41f8-8e34-1bc81ae32870"
+    fun clientId(p: OAuthProvider, s: MailPrefs): String = when (p) {
+        OAuthProvider.Google -> s.googleClientId.ifBlank { GOOGLE_CLIENT }
+        OAuthProvider.Microsoft -> s.microsoftClientId.ifBlank { MS_CLIENT }
+    }
+    fun redirect(p: OAuthProvider) = if (p == OAuthProvider.Microsoft) REDIRECT_MS else REDIRECT
     const val GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     const val GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
     /** Google has one scope for IMAP and SMTP. It is restricted, so only an unverified client of the owner's own works. */
@@ -88,7 +101,7 @@ object MailOAuth {
         val b = authEndpoint(c.provider, c.tenant).toHttpUrl().newBuilder()
             .addQueryParameter("client_id", c.clientId.trim())
             .addQueryParameter("response_type", "code")
-            .addQueryParameter("redirect_uri", REDIRECT)
+            .addQueryParameter("redirect_uri", redirect(c.provider))
             .addQueryParameter("scope", scopes(c.provider, send).joinToString(" "))
             .addQueryParameter("code_challenge", challenge)
             .addQueryParameter("code_challenge_method", "S256")
@@ -101,7 +114,7 @@ object MailOAuth {
 
     data class Redirect(val code: String, val state: String, val error: String)
 
-    /** Reads `app.caboose:/oauth?code=..&state=..`. Missing parts come back blank. */
+    /** Reads `is.roundhouse.caboose:/oauth?code=..&state=..`. Missing parts come back blank. */
     fun parseRedirect(uri: String): Redirect {
         val q = runCatching { java.net.URI(uri).rawQuery }.getOrNull().orEmpty()
         val m = q.split('&').filter { it.contains('=') }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
@@ -132,7 +145,7 @@ object MailOAuth {
 
     private fun configLine(err: String, desc: String): String = when {
         desc.contains("client_secret", true) -> "This OAuth client wants a secret. Make an Android client for Google, or a public client for Microsoft."
-        err == "redirect_uri_mismatch" -> "The OAuth client does not list $REDIRECT as a redirect. Add it and try again."
+        err == "redirect_uri_mismatch" -> "The OAuth client does not list its redirect address. Add it and try again."
         err == "invalid_client" || err == "unauthorized_client" -> "The OAuth client id was not accepted. Check it."
         else -> "The OAuth client is not set up for this sign-in."
     }
@@ -155,7 +168,7 @@ object MailOAuth {
     }
 
     fun exchange(http: OkHttpClient, c: OAuthClient, code: String, verifier: String, send: Boolean, now: Long): TokenOutcome {
-        val f = FormBody.Builder().add("grant_type", "authorization_code").add("code", code).add("redirect_uri", REDIRECT)
+        val f = FormBody.Builder().add("grant_type", "authorization_code").add("code", code).add("redirect_uri", redirect(c.provider))
             .add("client_id", c.clientId.trim()).add("code_verifier", verifier)
         if (c.provider == OAuthProvider.Microsoft) f.add("scope", scopes(c.provider, send).joinToString(" "))
         return post(http, tokenEndpoint(c.provider, c.tenant), f.build(), now, "", scopes(c.provider, send).joinToString(" "))
@@ -170,11 +183,7 @@ object MailOAuth {
 
 /** The one place that hands out a working account. For an OAuth account it refreshes the access token first. */
 class MailTokens(private val core: MailCore, private val http: OkHttpClient = Http.client, private val clock: () -> Long = System::currentTimeMillis) {
-    fun clientFor(p: OAuthProvider): OAuthClient? {
-        val s = core.store.value
-        val id = if (p == OAuthProvider.Google) s.googleClientId else s.microsoftClientId
-        return id.takeIf { it.isNotBlank() }?.let { OAuthClient(p, it, s.microsoftTenant) }
-    }
+    fun clientFor(p: OAuthProvider): OAuthClient = core.store.value.let { OAuthClient(p, MailOAuth.clientId(p, it), it.microsoftTenant) }
 
     /** Blocking. Throws [MailException]: [Fault.SignInAgain] when the sign-in is over, [Fault.Offline] for a transient failure. */
     @Synchronized fun fresh(): MailAccount {
@@ -187,7 +196,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
             TokenPlan.Step.SignIn -> throw signInAgain(p, MailOAuth.explain(p))
             TokenPlan.Step.Refresh -> {}
         }
-        val client = clientFor(p) ?: throw signInAgain(p, "The OAuth client id is missing. Add it, then sign in.")
+        val client = clientFor(p)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
             is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { core.auth.put(it) }
             TokenOutcome.SignInAgain -> throw signInAgain(p, MailOAuth.explain(p))

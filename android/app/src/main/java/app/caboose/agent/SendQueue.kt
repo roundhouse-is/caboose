@@ -1,0 +1,36 @@
+package app.caboose.agent
+
+import app.caboose.data.QueuedMessage
+
+/** When a typed message waits, and which one goes next. Pure: the view model does the sending. */
+object SendQueue {
+    const val MAX = 5
+    const val STALE_MS = 24 * 3_600_000L
+    const val FULL = "5 messages are waiting. Send or cancel one first."
+    const val NEEDS = "Needs the gateway."
+
+    /** These spend money or need you present, so they never queue. */
+    val needsGateway = setOf("Image", "Audio", "Research")
+
+    fun stale(q: QueuedMessage, now: Long) = !q.agreed && now - q.typedAt > STALE_MS
+
+    /** A new message waits when there is no gateway, or when this chat has messages ahead of it that will still go out. */
+    fun waits(offline: Boolean, chat: List<QueuedMessage>, now: Long) = offline || chat.any { !stale(it, now) }
+
+    /** The oldest message of the open chat that may go out by itself. One being edited holds its place and everything after it. */
+    fun next(chat: List<QueuedMessage>, editing: Long?, now: Long): QueuedMessage? =
+        chat.sortedBy { it.id }.firstOrNull { !stale(it, now) }?.takeIf { it.id != editing }
+
+    data class Banner(val text: String, val open: String? = null)
+
+    /** The line above the composer, or null. [open] names another chat that holds waiting messages. */
+    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?): Banner? {
+        val other = all.firstOrNull { it.conversationId != chat }?.conversationId
+        val away = all.count { it.conversationId != chat }
+        return when {
+            offline -> Banner(if (all.isEmpty()) "OFFLINE" else "OFFLINE. ${all.size} queued.", other)
+            away > 0 -> Banner("$away queued in another chat.", other)
+            else -> null
+        }
+    }
+}

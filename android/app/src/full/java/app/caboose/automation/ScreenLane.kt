@@ -2,68 +2,105 @@ package app.caboose.automation
 
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.caboose.agent.ToolDef
 import app.caboose.ui.C
-import app.caboose.ui.CabooseTheme
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
+import app.caboose.ui.Panel
+import app.caboose.ui.PrimaryButton
 import app.caboose.ui.Stencil
 import app.caboose.ui.T
+import app.caboose.ui.TextAction
+import app.caboose.ui.Track
+import app.caboose.ui.TrackStop
+import kotlinx.coroutines.delay
 
-/** The full flavor carries the screen lane scaffold. It is off: this only explains and opens Android's own switch. */
+/** What the shared code may ask of the screen lane. The play flavor answers the same calls with nothing. */
 object ScreenLane {
-    const val available = true
+    /** Words that bring the lane's tool into a chat. */
+    val intents: List<Pair<String, Regex>> = listOf(ScreenTool.NAME to ScreenTool.intent)
+    /** What the Phone mode adds. */
+    val phoneTools: List<String> = listOf(ScreenTool.NAME)
+
+    /** The tool for this chat, or none. [first]: the chat has no reply yet. */
+    fun tools(ctx: Context, chat: String, first: Boolean, temporary: Boolean): List<ToolDef> {
+        val store = ScreenStore.get(ctx)
+        val on = ScreenHub.live.value != null && store.data.value.consented
+        return if (store.offers(chat, first, temporary, on)) listOf(ScreenTool.def) else emptyList()
+    }
+
+    /** Rounds this turn may take after a call to [tool], or 0 when the ordinary limit holds. */
+    fun rounds(tool: String, ctx: Int, resultChars: Int): Int = if (tool == ScreenTool.NAME) ScreenTool.rounds(ctx, resultChars) else 0
 
     @Composable
     fun SettingsRow() {
         val ctx = LocalContext.current
+        val live by ScreenHub.live.collectAsState()
+        val data by remember { ScreenStore.get(ctx) }.data.collectAsState()
+        val on = live != null && data.consented
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { ctx.startActivity(Intent(ctx, ScreenConsentActivity::class.java)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(C.text3)
+            Lamp(if (on) C.green else C.text3)
             Text("Screen control", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-            Stencil("Off")
+            Stencil(if (on) "On" else "Off")
         }
     }
-}
 
-/** Plain-words consent for the screen lane. Nothing here turns anything on: Android asks the user to do that. */
-class ScreenConsentActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            CabooseTheme("system") {
-                Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Stencil("Screen control", color = C.text)
-                    Text("Caboose can use other apps for you by looking at the screen and tapping and typing. It is slower than apps that offer a direct link, and it can make mistakes.", style = T.body, color = C.text)
-                    Text("While it works, it can read text and buttons on the screen of an app you allow. It does not read password fields. It does not watch apps you have not allowed.", style = T.body, color = C.text)
-                    Text("It never submits, buys, posts or sends without your OK, and it stops when you tap Stop.", style = T.body, color = C.text)
-                    Text("Android does not let Caboose control Chrome or Firefox directly. For most web tasks Caboose uses its own browser. Your sign-ins in Chrome and Firefox are not shared with it.", style = T.body, color = C.text)
-                    Text("This version only declares the service. It is off and does nothing yet. On Android 13 and later, open Caboose in App info, tap the menu and choose Allow restricted settings before you can switch it on.", style = T.small, color = C.text2)
-                    OutlineButton("Open Accessibility settings", Modifier.fillMaxWidth()) { open(this@ScreenConsentActivity) }
+    /** The task as the chat shows it: state, steps and a Stop. The steps also stay in the thread as tool steps. */
+    @Composable
+    fun TaskCard() {
+        val ctx = LocalContext.current
+        val engine = remember { ScreenHub.engine(ctx) }
+        val ui by engine.ui.collectAsState()
+        if (!ui.mode.active) return
+        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
+        var open by remember { mutableStateOf(false) }
+        Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), border = C.amber) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Using ${ui.app}. ${ui.mode.tag}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Lamp(C.amber, pulse = ui.mode == ScreenMode.Running)
+                    Stencil("Using ${ui.app.ifBlank { "an app" }}", color = C.text, modifier = Modifier.weight(1f))
+                    Stencil(ui.mode.tag)
+                }
+                Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
+                if (ui.trace.isNotEmpty()) {
+                    Track {
+                        ui.trace.takeLast(if (open) 12 else 2).forEach { s ->
+                            TrackStop(when (s.state) { "running" -> C.amber; "done" -> C.green; "failed" -> C.accent; else -> C.text3 }) {
+                                Text("${s.verb} ${s.target}".take(120) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2, maxLines = 2)
+                            }
+                        }
+                    }
+                    if (ui.trace.size > 2) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back", Modifier.weight(1f)) { engine.handBack() }
+                    PrimaryButton("Stop", Modifier.weight(1f).semantics { contentDescription = "Stop Caboose" }) { engine.stop(toApp = false) }
                 }
             }
         }
     }
-
-    private fun open(ctx: Context) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 }

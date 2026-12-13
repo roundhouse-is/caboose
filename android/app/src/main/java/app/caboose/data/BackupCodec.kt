@@ -35,6 +35,8 @@ data class BackupDoc(
     val skills: List<app.caboose.skills.SkillRow> = emptyList(),
     val skillVersions: List<app.caboose.skills.SkillVersionRow> = emptyList(),
     val skillFiles: List<app.caboose.skills.SkillFileRow> = emptyList(),
+    /** Ids of chats set to "do not sync" with Mem, so a restore does not send one. */
+    val memSkip: Set<String> = emptySet(),
 )
 
 /**
@@ -58,7 +60,7 @@ data class BackupHeader(
 fun countsLine(chats: Int, memories: Int, automations: Int) =
     "${plural(chats, "chat")}, ${plural(memories, "memory", "memories")}, ${plural(automations, "automation")}"
 
-private fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
+fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 
 fun humanSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"

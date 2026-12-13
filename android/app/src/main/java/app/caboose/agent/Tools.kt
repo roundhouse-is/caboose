@@ -101,6 +101,9 @@ object Builtins {
         return h.mapIndexed { i, x -> "${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}" }.joinToString("\n")
     }
 
+    private var pyRuntime: PyRuntime? = null
+    @Synchronized private fun py(c: Context): PyRuntime = pyRuntime ?: PyRuntime(c.applicationContext).also { pyRuntime = it }
+
     /** Runs JavaScript in Rhino with an instruction and time limit. No Java access, no network, no files. */
     fun runJs(code: String): String {
         val out = StringBuilder()
@@ -150,8 +153,13 @@ object Builtins {
             obj("query" to "What to search for"), "read", "auto", "Built in") { a, _ -> search(a.str("query")) },
         ToolDef("web_fetch", "web.fetch", "Fetch a web page and return its readable text.",
             obj("url" to "Full https address"), "read", "auto", "Built in") { a, _ -> Web.fetch(a.str("url")) },
-        ToolDef("code_run", "code.run", "Run JavaScript (ES5 only: use var and function, no let, const, arrow functions or template strings) on the phone for calculations, parsing and data work. Use console.log for output. No network or files.",
-            obj("code" to "JavaScript source"), "local", "auto", "Built in") { a, _ -> withContext(Dispatchers.Default) { runJs(a.str("code")) } },
+        ToolDef("code_run", "code.run", "Run code on the phone for calculations, parsing and data work. language is js (the default; ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only; use print, the last expression is returned). No network or files. Stops after 5 seconds.",
+            obj("code" to "Source code", "language" to "js or python; js when left out", required = listOf("code")), "local", "auto", "Built in") { a, env ->
+            when (CodeRun.lang(a)) {
+                CodeLang.Js -> withContext(Dispatchers.Default) { runJs(a.str("code")) }
+                CodeLang.Python -> py(env.ctx).run(CodeRun.code(a))
+            }
+        },
         ToolDef("memory_save", "memory.save", "Remember a lasting fact or preference about the user. Keep it to one short sentence.",
             obj("text" to "The fact to remember"), "local", "auto", "Built in") { a, env ->
             val t = a.str("text").trim()
@@ -263,7 +271,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
 
     fun env(model: String = "", progress: suspend (String) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), onImage: suspend (String, String) -> Unit) = ToolEnv(ctx, db, prefs, onImage, model, progress, temporary, tempDir, chat, tools)
 
-    fun client(s: McpServer) = clients.getOrPut(s.id) { McpClient(s.url, s.token, auth.bearer(s.url)) }
+    fun client(s: McpServer) = clients.getOrPut(s.id) { McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url)) }
     fun forget(id: Long) { clients.remove(id); cache.remove(id) }
 
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> {

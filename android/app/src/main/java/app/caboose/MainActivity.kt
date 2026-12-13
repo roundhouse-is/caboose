@@ -41,6 +41,7 @@ class CabooseApp : Application() {
         Notif.channels(this)
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
+        app.caboose.mem.MemSync.watch(this)
         app.caboose.agent.TempChat.sweep(this)
     }
 }
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) WidgetSync.handle(intent)
         app.caboose.mail.MailIdle.resume(this)
+        app.caboose.skills.SkillMem.open(this)
         // Debug builds only: preload a gateway from adb so a test device skips typing.
         if (BuildConfig.DEBUG) intent?.let { i ->
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
@@ -138,8 +140,8 @@ class MainActivity : ComponentActivity() {
                             if (win.split) TwoPane(win, "Library", "Thread", { library {} }, { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }) { } })
                             else Constrained(win) { library { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
                         }
-                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://live" })) { LiveScreen(live, look = caps.vision) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
-                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "app.caboose://timetable" })) { Constrained(win) { TimetableScreen(app) } }
+                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision) { nav.navigate("chat") { popUpTo("chat") { inclusive = true } } } }
+                        composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { Constrained(win) { TimetableScreen(app) } }
                         composable("tools") { Constrained(win) { ToolsScreen(app, { nav.navigate("settings") }, { nav.navigate("skills") }) } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { Constrained(win) { SettingsScreen(app, onBack = { nav.popBackStack() }, onSignedOut = { }) } }

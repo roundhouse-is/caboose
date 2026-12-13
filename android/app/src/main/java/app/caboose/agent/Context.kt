@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.content.Context
 import app.caboose.data.*
 import app.caboose.mem.MemHub
+import app.caboose.mem.MemSyncStore
 import app.caboose.net.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -23,18 +24,19 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
     private val dao = db.dao()
     private val prefs = Prefs.get(ctx)
     private val recall: Recall = if (temporary) NoRecall else object : Recall {
-        override suspend fun bundle() = MemHub.bundle(prefs.value)
+        // A chat that starts while Mem is down stays on local memory, and the header says so.
+        override suspend fun bundle(chat: String) = MemHub.read(prefs.value).also { b -> if (b.offline) MemSyncStore.get(ctx).update { it.copy(offline = it.offline + chat) } }.text
         override suspend fun matches(text: String) = MemHub.matches(prefs.value, text)
         override suspend fun local() = dao.memoriesOnce().map { it.text }
     }
 
     // ---- system prompt -------------------------------------------------------------------------
 
-    private suspend fun freeze(b: Budget, skillBlock: suspend () -> String): String {
+    private suspend fun freeze(convId: String, b: Budget, skillBlock: suspend () -> String): String {
         val s = prefs.value
         val now = ZonedDateTime.now()
         // With Mem on, its Working Memory is written once here and the local list is left out. If Mem is down, local memory is used.
-        val bundle = recall.bundle()
+        val bundle = recall.bundle(convId)
         val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
         return buildString {
             append(template(b.tier, temporary)).append('\n')
@@ -53,7 +55,7 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
     /** The system message: the frozen text, plus the summary once the chat has been compacted. */
     suspend fun system(convId: String, b: Budget, skillBlock: suspend () -> String = { "" }): String {
         val c = dao.conversation(convId)
-        val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(b, skillBlock).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
+        val frozen = if (c != null && c.sys.isNotBlank()) c.sys else freeze(convId, b, skillBlock).also { f -> if (c != null) dao.upsert(c.copy(sys = f)) }
         return composeSystem(frozen, c?.summary.orEmpty())
     }
 
@@ -66,9 +68,9 @@ class ContextEngine(private val ctx: Context, db: AppDb = AppDb.get(ctx), privat
     // ---- tail ----------------------------------------------------------------------------------
 
     /** The volatile bits for this one message. Never written into the system prompt. */
-    suspend fun tail(userText: String, system: String, skillHint: String = ""): String {
+    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = ""): String {
         val s = prefs.value
-        return if (!temporary && MemHub.active(s)) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint)
+        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint)
         else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint)
     }
 

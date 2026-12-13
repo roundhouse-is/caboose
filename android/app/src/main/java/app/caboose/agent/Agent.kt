@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import android.content.Context
+import app.caboose.automation.ScreenLane
 import app.caboose.data.*
 import app.caboose.net.*
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +20,8 @@ sealed interface AgentEvent {
     data class Remembered(val text: String) : AgentEvent
     /** A validated card to store, or [fallback] text to show instead of one. */
     data class Card(val stored: String?, val fallback: String?) : AgentEvent
-    data class Finished(val model: String?) : AgentEvent
+    /** [model] is what the gateway says served the turn, [asked] the name the app asked for. */
+    data class Finished(val model: String?, val asked: String = "") : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
@@ -44,6 +46,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         action: Action = if (interactive) Action.Main else Action.Scheduled,
         emit: suspend (AgentEvent) -> Unit,
     ) {
+        val go: suspend () -> Unit = { turn(conversationId, history, lastUser, useTools, model, interactive, action, emit) }
+        // Only a person stops a chat turn. The system ending a scheduled run says nothing about the skill it used.
+        if (temporary || (action != Action.Main && action != Action.Live)) go()
+        else SkillTurns.guard(conversationId, { SkillRuntime.repo(ctx) }, { if (!SkillSessions.of(conversationId).test) SkillCheckWorker.idle(ctx) }, go)
+    }
+
+    private suspend fun turn(
+        conversationId: String, history: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, emit: suspend (AgentEvent) -> Unit,
+    ) {
         val s = prefs.value
         val rh = Rh(s)
         val dao = db.dao()
@@ -60,12 +71,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
         val ctxWindow = ContextWindow.of(ctx, s.url, useModel, prof?.ctx ?: 0)
         val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown)
-        val session = conversationId + if ((conv?.epoch ?: 0) > 0) ".${conv!!.epoch}" else ""
+        // One stronger answer must leave the chat as it was: its own session and skill ledger, and no compaction.
+        val oneOff = action == Action.Harder
+        val session = conversationId + (if ((conv?.epoch ?: 0) > 0) ".${conv!!.epoch}" else "") + if (oneOff) ".think" else ""
+        val ledger = if (oneOff) "$conversationId.think".also { SkillSessions.forget(it) } else conversationId
 
         val userTexts = history.filter { it.role == "user" }.map { it.content }
         val capsNow = Caps.of(Catalog.models, s)
         val skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
-        val offered = registry.all().filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || capsNow.research) && (it.name !in Caps.cardTools || (capsNow.tools && action == Action.Main)) && (it.name != SkillTool.NAME || skillsOn) && app.caboose.mail.MailTools.mayOffer(it.name, capsNow.email, interactive && action != Action.Scheduled && action != Action.Background) }
+        // Not in the registry: this tool belongs to a chat that started with it, and only one with the user in front of it.
+        val lane = if (action == Action.Main && interactive && capsNow.tools) ScreenLane.tools(ctx, conversationId, history.none { it.role == "assistant" }, temporary) else emptyList()
+        val offered = (registry.all() + lane).filter { (it.name != "image_generate" || Catalog.has("image_generation")) && (it.name !in Caps.researchTools || capsNow.research) && (it.name !in Caps.cardTools || (capsNow.tools && (action == Action.Main || oneOff))) && (it.name != SkillTool.NAME || skillsOn) && app.caboose.mail.MailTools.mayOffer(it.name, capsNow.email, interactive && action != Action.Scheduled && action != Action.Background) }
         val sensed = if (s.sensor && toolsState != Tri.No) Sensor.plan(memo, s, Catalog.models, conversationId, offered, userTexts, budget) else SensorPlan.None
         val defs = if (toolsState != Tri.No) engine.planTools(offered, userTexts, budget, sensed.extra + Modes.extra(history)) else emptyList()
         val toolSpec = if (defs.isNotEmpty()) registry.spec(defs, budget.tier) else null
@@ -81,16 +97,16 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun est() = estTokens(sys) + (toolSpec?.let { estTokens(it.toString()) } ?: 0) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
         // Re-reads the summary after a compaction, so the prompt and the skill ledger follow it.
         suspend fun reload() { conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock); live = window(conv) }
-        val skillSes = SkillSessions.of(conversationId)
-        fun syncSkills() = SkillSessions.sync(conversationId, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
+        val skillSes = SkillSessions.of(ledger)
+        fun syncSkills() = SkillSessions.sync(ledger, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().map { it.name to it.result } }, skillBudget)
         // A switch to a smaller window compacts before the send; the same chat on the same window waits for the end of the turn.
-        if (compactFirst(budget, est(), ctxSeen[conversationId]) && action != Action.Background) {
+        if (compactFirst(budget, est(), ctxSeen[conversationId]) && action != Action.Background && !oneOff) {
             runCatching { engine.compact(conversationId, budget) }; reload()
         }
-        ctxSeen[conversationId] = budget.ctx
+        if (!oneOff) ctxSeen[conversationId] = budget.ctx
         syncSkills()
-        SkillSessions.beginReply(conversationId)
+        SkillSessions.beginReply(ledger)
         skillSes.tracker.onUserMessage(userTexts.lastOrNull().orEmpty())
 
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
@@ -103,7 +119,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // Volatile context rides on the newest user message only, so the prefix before it never changes.
             if (out.size > 1) {
                 val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-                val tail = engine.tail(userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath))
+                val tail = engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath))
                 out[out.size - 1] = engine.withTail(out.last().jsonObject, tail)
             }
             return out
@@ -116,9 +132,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val cards = UiShow.Turn()
         var served: String? = null
         var sendTools = toolSpec
+        // Tools a loaded skill names that matter (not read-only), and those that have run to a result in this turn.
+        val skillNamed = LinkedHashSet<String>()
+        val skillOk = HashSet<String>()
         var round = 0
+        var maxRounds = budget.maxRounds
         var firstUsage: ChatEvent.Usage? = null
-        while (round++ < budget.maxRounds) {
+        while (round++ < maxRounds) {
             var text = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             try {
@@ -135,7 +155,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 // The prompt did not fit. Compact once and send the turn again; a second refusal is the user's to hear, never a loop.
                 val over = Overflow.parse(e.code, e.message)
                 if (over != null) {
-                    if (!recovered && text.isEmpty() && action != Action.Background) {
+                    if (!recovered && text.isEmpty() && action != Action.Background && !oneOff) {
                         recovered = true
                         ContextWindow.record(ctx, s.url, useModel, ContextWindow.learnFrom(over.limit, est(), prof?.ctx ?: 0))
                         val before = conv?.summaryUpTo ?: 0
@@ -152,7 +172,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (e.code == 400 && sendTools != null && text.isEmpty()) { Learned.record(ctx, s.url, useModel, false); sendTools = null; round--; continue }
                 throw e
             }
-            if (calls.isEmpty()) break
+            if (calls.isEmpty()) {
+                val miss = SkillGuard.pending(skillNamed.toList(), skillOk)
+                if (miss.isNotEmpty()) emit(AgentEvent.Text(SkillGuard.correction(miss)))
+                break
+            }
             if (sendTools != null) Learned.record(ctx, s.url, useModel, true)
 
             msgs += buildJsonObject {
@@ -206,7 +230,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         } else {
                             step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                             result = try {
-                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, conversationId, offered) { p, pr -> emit(AgentEvent.Image(p, pr)) })
+                                val r = def.run(args, registry.env(useModel, { line -> steps[steps.lastIndex] = steps.last().copy(result = line); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered) { p, pr -> emit(AgentEvent.Image(p, pr)) })
                                 step = step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = r.take(400))
                                 if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                                 r
@@ -220,14 +244,28 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 }
                 step = step.copy(ms = System.currentTimeMillis() - t0)
                 steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                msgs += buildJsonObject { put("role", "tool"); put("tool_call_id", c.id); put("content", capResult(result, budget.toolResultChars)) }
+                maxRounds = maxOf(maxRounds, ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars))
+                var shown = capResult(result, budget.toolResultChars)
+                if (def != null && step.status == "done") {
+                    skillOk += def.name
+                    if (def.name == SkillTool.NAME && skillRepo != null) SkillSessions.parseLoad(result)?.let { (n, _) ->
+                        val f = runCatching { skillRepo.byName(n) }.getOrNull()
+                        if (f != null) {
+                            val acts = defs.filter { it.risk != "read" && it.name != SkillTool.NAME }.associate { it.name to listOf(it.label) }
+                            skillNamed += SkillGuard.named(f.content.body, f.content.allowedTools, acts)
+                            shown += SkillGuard.loadNote(SkillGuard.pending(skillNamed.toList(), skillOk))
+                        }
+                    }
+                }
+                msgs += buildJsonObject { put("role", "tool"); put("tool_call_id", c.id); put("content", shown) }
             }
         }
         if (!temporary) firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, defs.size, budget.tier, System.currentTimeMillis(), if (sensed.extra.isNotEmpty()) "sensor" else "rules") }
-        if (skillRepo != null) skillSes.tracker.onTurnEnd(steps.size, steps.any { it.status == "failed" }).forEach { d ->
-            runCatching { skillRepo.updateUse(d.useId) { it.copy(steps = d.steps, outcome = d.outcome, corrected = if (d.weak && it.corrected == "NONE") "WEAK" else it.corrected) } }
+        if (skillRepo != null) {
+            SkillTurns.record(skillRepo, skillSes.tracker.onTurnEnd(steps.size, steps.any { it.status == "failed" }))
+            if (skillSes.useIds.isNotEmpty() && !skillSes.test) SkillCheckWorker.idle(ctx)
         }
-        emit(AgentEvent.Finished(served))
+        emit(AgentEvent.Finished(served, useModel))
         // Past the threshold: compact after the answer is out, so nobody waits for it.
         if (action == Action.Main && budget.overCompactPoint(est())) ContextEngine.scope.launch { runCatching { engine.compact(conversationId, budget) } }
     }

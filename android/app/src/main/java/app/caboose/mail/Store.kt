@@ -45,7 +45,7 @@ data class MailPrefs(
     val askMailRecipients: Boolean = true,
     /** The cause of the last fault notification, so one cause raises one notification. */
     val faultNotified: String = "",
-    /** The OAuth client the user made for each provider. Public clients: an id and no secret. Never shipped in the app. */
+    /** The user's own OAuth client for each provider, an id and no secret. Blank means the one built into the app. */
     val googleClientId: String = "",
     val microsoftClientId: String = "",
     /** Blank means `common`. */

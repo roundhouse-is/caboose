@@ -37,6 +37,8 @@ data class Message(
     val mediaPath: String? = null,
     val toolJson: String? = null,
     val model: String? = null,
+    /** An image message with several takes: serialized [app.caboose.agent.Tile] list. Such a message has no mediaPath. */
+    val tiles: String? = null,
 )
 
 @Entity(tableName = "memories")
@@ -94,7 +96,10 @@ data class StoredFile(
 )
 
 /** The few columns of a message that the History subtitle needs, so a list does not load every chat body. */
-data class MsgFacts(val conversationId: String, val kind: String, val toolJson: String?)
+data class MsgFacts(val conversationId: String, val kind: String, val toolJson: String?, val tiles: String? = null)
+
+/** The newest message of one chat. */
+data class ChatHead(val id: String, val lastId: Long, val lastAt: Long)
 
 @Dao
 interface ChatDao {
@@ -106,7 +111,7 @@ interface ChatDao {
     fun conversationFlow(id: String): Flow<Conversation?>
     @Upsert suspend fun upsert(c: Conversation)
     @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id") suspend fun setPinned(id: String, pinned: Boolean)
-    @Query("SELECT conversationId, kind, toolJson FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
+    @Query("SELECT conversationId, kind, toolJson, tiles FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
     fun facts(): Flow<List<MsgFacts>>
     @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: String)
     @Query("DELETE FROM messages WHERE conversationId = :id") suspend fun deleteMessages(id: String)
@@ -117,7 +122,12 @@ interface ChatDao {
     suspend fun messagesOnce(id: String): List<Message>
     @Insert suspend fun insert(m: Message): Long
     @Update suspend fun update(m: Message)
+    @Query("UPDATE messages SET tiles = :tiles WHERE id = :id") suspend fun setTiles(id: Long, tiles: String)
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
+
+    @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
+    suspend fun chatHeads(): List<ChatHead>
+    @Query("SELECT MAX(id) FROM messages") fun lastMessageId(): Flow<Long?>
 
     /** [q] must already be escaped with [likeEscape]. */
     @Query("SELECT DISTINCT conversationId FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\'")
@@ -166,13 +176,14 @@ interface ChatDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class,
+    entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class],
-    version = 4, exportSchema = false,
+    version = 5, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
+    abstract fun queue(): QueueDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -192,6 +203,8 @@ abstract class AppDb : RoomDatabase() {
                     }
                 }, object : androidx.room.migration.Migration(3, 4) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.skills.SKILL_MIGRATION_3_4.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(4, 5) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_4_5.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

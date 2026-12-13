@@ -24,6 +24,8 @@ data class Caps(
     val skills: Boolean = true,
     /** The mail connection and its tools ride on a model that may call tools. */
     val email: Boolean = true,
+    /** The rungs of Think harder this server lists. */
+    val ladder: List<String> = Ladder.RUNGS,
 ) {
     /** Live needs to hear and to speak. */
     val live get() = stt && tts
@@ -48,6 +50,7 @@ data class Caps(
                 drafting = models.any { Router.mayTool(it) },
                 skills = models.any { Router.mayTool(it) },
                 email = models.any { Router.mayTool(it) },
+                ladder = Ladder.RUNGS.filter { r -> models.any { it.id == r && it.modality == "text" } },
             )
         }
     }

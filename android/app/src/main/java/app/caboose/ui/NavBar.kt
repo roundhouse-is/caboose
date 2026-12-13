@@ -38,14 +38,14 @@ fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = Capped
                                 Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(C.onAccent), modifier = Modifier.size(24.dp))
                             }
                         }
-                        Text("LIVE", style = T.label.copy(letterSpacing = 1.sp), color = C.accentText, modifier = Modifier.offset(y = (-16).dp))
+                        Text("LIVE", style = T.label.copy(letterSpacing = 1.sp), color = C.accentText, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-16).dp))
                     }
                 } else {
                     Column(Modifier.weight(1f).fillMaxHeight().semantics { role = Role.Tab; selected = on }.clickable { onGo(d) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Box(Modifier.width(36.dp).height(4.dp).offset(y = (-14).dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
                         Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp).offset(y = (-6).dp))
-                        Text(d.label.uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = if (on) C.text else C.text3, modifier = Modifier.offset(y = (-4).dp))
+                        Text(d.label.uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = if (on) C.text else C.text3, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-4).dp))
                     }
                 }
             }

@@ -27,6 +27,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
     val scope = rememberCoroutineScope()
     var url by remember(s.memUrl) { mutableStateOf(s.memUrl) }
     var key by remember { mutableStateOf("") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val status by MemHub.status.collectAsStateWithLifecycle()
     val (tone, line) = ConnectionsLogic.memLine(if (s.memOn || status != MemStatus.NotChecked) status else MemStatus.NotChecked)
     Panel {
@@ -36,7 +37,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
                     Text("Use Nowledge Mem", style = T.bold, color = C.text)
                     Text("Memory and context come from your Mem. When off, Caboose uses its own memory.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
-                CabooseSwitch(s.memOn, "Use Nowledge Mem") { on -> prefs.update { it.copy(memOn = on) } }
+                CabooseSwitch(s.memOn, "Use Nowledge Mem") { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
             }
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true) { url = it }
@@ -44,7 +45,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlineButton("Save and check") {
                     prefs.update { it.copy(memUrl = url, memKey = key.ifBlank { it.memKey }) }; key = ""
-                    scope.launch { MemHub.check(prefs.value) }
+                    scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
                 }
                 Lamp(tone(tone), 10.dp, pulse = status == MemStatus.Checking)
                 Text(line, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
@@ -52,6 +53,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
             Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem. Nothing goes to Roundhouse for this.", style = T.small.copy(fontSize = 12.5.sp), color = C.text3)
             if (s.memOn) {
                 Rule()
+                MemSyncRows(prefs, s)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Show Working Memory in new chats", style = T.body, color = C.text, modifier = Modifier.weight(1f))
                     CabooseSwitch(s.memCard, "Show Working Memory in new chats") { on -> prefs.update { it.copy(memCard = on) } }
@@ -87,7 +89,7 @@ fun WorkingMemoryCard(prefs: Prefs, s: Settings, onUse: (String) -> Unit) {
     Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) { contentDescription = "Working Memory, ${lines.size} items" }) {
         Column(Modifier.clickable { expanded = !expanded }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row { Stencil("Working memory", modifier = Modifier.weight(1f)); Stencil("Nowledge Mem") }
-            if (expanded && full != null) Text(full!!, style = T.small, color = C.text) else lines.forEach { Text(it, style = T.small, color = C.text, maxLines = 2) }
+            if (expanded && full != null) Text(full!!.replace("**", ""), style = T.small, color = C.text) else lines.forEach { Text(it, style = T.small, color = C.text, maxLines = 2) }
             Row {
                 TextAction("Use as context") { onUse(lines.first()) }
                 TextAction("Hide today", C.text2) { prefs.update { it.copy(memHideDay = today) } }

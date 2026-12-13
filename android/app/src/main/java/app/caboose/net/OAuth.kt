@@ -240,5 +240,5 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         throw OAuthException("Could not reach the sign-in service.", OAuthException.Kind.Network)
     }
 
-    companion object { const val REDIRECT = "app.caboose:/oauth" }
+    companion object { const val REDIRECT = "is.roundhouse.caboose:/oauth" }
 }

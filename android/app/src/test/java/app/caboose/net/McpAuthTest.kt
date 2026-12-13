@@ -93,12 +93,12 @@ class McpAuthTest {
         assertEquals(BeginResult.Launched, a.begin("$base/mcp"))
         val url = launched!!; val q = query(url)
         assertTrue(url.startsWith("$base/as/authorize?"))
-        assertEquals("code", q["response_type"]); assertEquals("client-1", q["client_id"]); assertEquals("app.caboose:/oauth", q["redirect_uri"])
+        assertEquals("code", q["response_type"]); assertEquals("client-1", q["client_id"]); assertEquals("is.roundhouse.caboose:/oauth", q["redirect_uri"])
         assertEquals("S256", q["code_challenge_method"]); assertEquals("$base/mcp", q["resource"])
         assertEquals("read write offline_access", q["scope"])
         val reg = Json.parseToJsonElement(bodies[requestsTo("/as/register").single()]).jsonObject
         assertEquals("none", reg["token_endpoint_auth_method"]!!.jsonPrimitive.content)
-        assertEquals("app.caboose:/oauth", reg["redirect_uris"]!!.jsonArray[0].jsonPrimitive.content)
+        assertEquals("is.roundhouse.caboose:/oauth", reg["redirect_uris"]!!.jsonArray[0].jsonPrimitive.content)
         assertEquals(McpState.NeedsSignIn, a.states.value[a.key("$base/mcp")]!!.state)
     }
 
@@ -125,7 +125,7 @@ class McpAuthTest {
         a.begin("$base/mcp")
         val q = query(launched!!)
         tokenReplies += tokens(access, refresh, exp)
-        val r = a.complete("app.caboose:/oauth?code=abc&state=${q["state"]}")
+        val r = a.complete("is.roundhouse.caboose:/oauth?code=abc&state=${q["state"]}")
         assertTrue(r.toString(), r is CompleteResult.SignedIn)
     }
 
@@ -142,19 +142,19 @@ class McpAuthTest {
     @Test fun rejectsStateMismatchWithoutExchangingCode() = runBlocking {
         val a = auth(); a.begin("$base/mcp")
         tokenReplies += tokens("evil", "evil")
-        val r = a.complete("app.caboose:/oauth?code=abc&state=forged")
+        val r = a.complete("is.roundhouse.caboose:/oauth?code=abc&state=forged")
         assertTrue(r is CompleteResult.Rejected)
         assertTrue(requestsTo("/as/token").isEmpty()); assertTrue(store.recs.isEmpty())
         // the real state still works once, and only once
         val real = query(launched!!)["state"]
-        assertTrue(a.complete("app.caboose:/oauth?code=abc&state=$real") is CompleteResult.SignedIn)
-        assertTrue(a.complete("app.caboose:/oauth?code=abc&state=$real") is CompleteResult.Rejected)
+        assertTrue(a.complete("is.roundhouse.caboose:/oauth?code=abc&state=$real") is CompleteResult.SignedIn)
+        assertTrue(a.complete("is.roundhouse.caboose:/oauth?code=abc&state=$real") is CompleteResult.Rejected)
     }
 
     @Test fun rejectsReplyFromAnotherIssuer() = runBlocking {
         val a = auth(); a.begin("$base/mcp")
         tokenReplies += tokens("x", "y")
-        val r = a.complete("app.caboose:/oauth?code=abc&state=${query(launched!!)["state"]}&iss=https%3A%2F%2Fother.example")
+        val r = a.complete("is.roundhouse.caboose:/oauth?code=abc&state=${query(launched!!)["state"]}&iss=https%3A%2F%2Fother.example")
         assertTrue(r is CompleteResult.Rejected); assertTrue(requestsTo("/as/token").isEmpty())
     }
 

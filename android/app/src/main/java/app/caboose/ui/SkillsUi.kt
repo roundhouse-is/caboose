@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.caboose.data.plural
 import app.caboose.skills.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -31,7 +32,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-private fun Tag(text: String, color: androidx.compose.ui.graphics.Color = C.text3) {
+fun Tag(text: String, color: androidx.compose.ui.graphics.Color = C.text3) {
     Box(Modifier.border(2.dp, color, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
         Text(text, style = T.label.copy(fontSize = 10.sp, letterSpacing = 1.sp), color = color)
     }
@@ -43,16 +44,22 @@ private fun day(t: Long) = SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date
 @Composable
 fun SkillsScreen(onBack: () -> Unit) {
     val vm: SkillsVm = viewModel()
+    val test: SkillTestVm = viewModel()
     val screen by vm.screen.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val req by SkillsBridge.request.collectAsStateWithLifecycle()
     LaunchedEffect(req) { req?.let { vm.consume(it) } }
-    BackHandler(screen != SkillScreen.List) { vm.home() }
+    LaunchedEffect(Unit) { vm.refreshMem() }
+    // Leaving a test run by any way ends it and drops its scratch chat.
+    LaunchedEffect(screen) { if (screen !is SkillScreen.Test) test.close() }
+    BackHandler(screen != SkillScreen.List) { (screen as? SkillScreen.Test)?.let { vm.go(it.back) } ?: vm.home() }
     Column(Modifier.fillMaxSize().background(C.bg)) {
         when (val s = screen) {
             SkillScreen.List -> SkillList(vm, onBack)
-            is SkillScreen.Detail -> SkillDetail(vm, s.id)
+            is SkillScreen.Detail -> SkillDetail(vm, s.id, s.improve)
+            is SkillScreen.Mem -> MemSkillDetail(vm, s.name)
+            is SkillScreen.Test -> SkillTestScreen(test, s, vm::go)
             is SkillScreen.Edit -> SkillReview(vm, s.form)
             is SkillScreen.Diff -> SkillDiffScreen(vm, s.id)
         }
@@ -68,6 +75,7 @@ fun SkillsScreen(onBack: () -> Unit) {
 @Composable
 private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
     val items by vm.items.collectAsStateWithLifecycle()
+    val mem by vm.memItems.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
@@ -83,8 +91,9 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Export skills"))
     }
     val shown = items.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.content.description.contains(q.trim(), true) }
+    val shownMem = mem.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.row.description.contains(q.trim(), true) }
     val waiting = items.count { it.suggestion }
-    ScreenBar("Skills ${items.size}", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+    ScreenBar("Skills ${items.size + mem.count { !it.shadowed }}", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
         IconBtn(Ic.Plus, "Add a skill") { vm.go(SkillScreen.Edit(SkillForm("NEW", null, SkillContent("", "", "")))) }
         Box {
             IconBtn(Ic.Menu, "Menu") { menu = true }
@@ -96,9 +105,9 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
         }
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (waiting > 0) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, 10.dp); Text("$waiting suggestion ready", style = T.small, color = C.amberText) }
-        if (items.size > 6) Field(q, "Search skills") { q = it }
-        if (items.isEmpty()) {
+        if (waiting > 0) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, 10.dp); Text("${plural(waiting, "suggestion")} ready", style = T.small, color = C.amberText) }
+        if (items.size + mem.size > 6) Field(q, "Search skills") { q = it }
+        if (items.isEmpty() && mem.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ArchMark(48.dp)
                 Text("No skills yet.", style = T.bold, color = C.text)
@@ -125,12 +134,15 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
                 }
             }
             Rule()
+            shownMem.filter { m -> m.shadowed && m.row.name == it.row.name }.forEach { m -> MemRow(m) { vm.openMem(m.row.name) } }
         }
+        // A shadowed Mem skill sits under the local one, or here when the search hides that one.
+        shownMem.filter { m -> !m.shadowed || shown.none { it.row.name == m.row.name } }.forEach { m -> MemRow(m) { vm.openMem(m.row.name) } }
     }
 }
 
 @Composable
-private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String) {
+private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boolean) {
     val items by vm.items.collectAsStateWithLifecycle()
     val it = items.firstOrNull { x -> x.row.id == id }
     val ctx = LocalContext.current
@@ -140,7 +152,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String) {
     val uses by dao.usesFlow(id, SkillLimits.USES).collectAsStateWithLifecycle(emptyList())
     var confirmDelete by remember { mutableStateOf(false) }
     var restoreV by remember { mutableStateOf<Int?>(null) }
-    var improve by remember { mutableStateOf(false) }
+    var improve by remember { mutableStateOf(openImprove) }
     var openV by remember { mutableStateOf<Int?>(null) }
     ScreenBar(it?.row?.name ?: "Skill", leading = { IconBtn(Ic.Back, "Back") { vm.home() } })
     if (it == null) { Text("That skill is gone.", style = T.small, color = C.text2, modifier = Modifier.padding(16.dp)); return }
@@ -201,6 +213,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             if (it.suggestion) PrimaryButton("Improve") { vm.go(SkillScreen.Diff(id)) } else OutlineButton("Improve") { improve = true }
+            if (it.row.trust != "UNREVIEWED") OutlineButton("Test") { vm.go(SkillScreen.Test(c, id, it.row.head, it.row.source, SkillScreen.Detail(id))) }
             OutlineButton("Edit") { vm.go(SkillScreen.Edit(SkillForm("EDIT", id, c))) }
             OutlineButton(if (it.row.pinned) "Unpin" else "Pin") { vm.setPinned(id, !it.row.pinned) }
             OutlineButton("Export") { scope.launch {
@@ -213,7 +226,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String) {
         Spacer(Modifier.height(24.dp))
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = C.surface,
-        title = { Text("Delete ${it.row.name} and its ${versions.size} versions?", style = T.bold, color = C.text) },
+        title = { Text("Delete ${it.row.name} and its ${plural(versions.size, "version")}?", style = T.bold, color = C.text) },
         text = { Text("This also removes its usage log.", style = T.small, color = C.text2) },
         confirmButton = { TextAction("Delete") { confirmDelete = false; vm.delete(id) } }, dismissButton = { TextAction("Cancel", C.text2) { confirmDelete = false } })
     restoreV?.let { v -> AlertDialog(onDismissRequest = { restoreV = null }, containerColor = C.surface,
@@ -357,7 +370,11 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
                 if (form.id != null) { vm.review(form.id); vm.go(SkillScreen.Detail(form.id)) }
                 else if (form.exists) conflict = true else scope.launch { errs = vm.enable(form, c, "keep") }
             }
-        } else PrimaryButton("Save skill", Modifier.weight(1f), enabled = err.isEmpty()) { scope.launch { errs = vm.save(form, c) } }
+        } else {
+            // The text under test may differ from the saved version, so the run is not logged against it.
+            OutlineButton("Test run", Modifier.weight(1f), enabled = err.isEmpty()) { vm.go(SkillScreen.Test(c, null, 1, "LOCAL", SkillScreen.Edit(form.copy(content = c)))) }
+            PrimaryButton("Save skill", Modifier.weight(1f), enabled = err.isEmpty()) { scope.launch { errs = vm.save(form, c) } }
+        }
     }
     if (conflict) AlertDialog(onDismissRequest = { conflict = false }, containerColor = C.surface,
         title = { Text("A skill named ${c.name} exists.", style = T.bold, color = C.text) },

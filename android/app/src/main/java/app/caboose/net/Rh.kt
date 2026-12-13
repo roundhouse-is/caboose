@@ -17,6 +17,12 @@ val Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = t
 
 class RhException(message: String, val code: Int = 0) : IOException(message)
 
+/** No connection was made, so the gateway never saw the request and it is safe to send later. */
+class Unreachable(cause: IOException) : IOException("Cannot reach the gateway.", cause)
+
+/** Set on a request once it has a connection. */
+private class Connected { @Volatile var yes = false }
+
 data class RhModel(
     val id: String, val modality: String, val name: String, val alias: Boolean,
     /** Usable prompt window in tokens, 0 when the gateway does not say. */
@@ -30,6 +36,8 @@ data class RhModel(
     val pool: Boolean = false,
     /** The gateway flags it as a decision model (System One wire), not a chat model. */
     val decision: Boolean = false,
+    /** An image model that takes a seed, so several takes of one prompt are sure to differ. */
+    val seed: Boolean = false,
 )
 
 sealed interface ChatEvent {
@@ -64,6 +72,7 @@ fun parseModels(body: String): List<RhModel> =
             local = rhx?.get("runs")?.jsonPrimitive?.contentOrNull?.let { it == "local" },
             reasoning = o["reasoning"] != null,
             decision = ((rhx?.get("caps") as? JsonObject)?.get("decision") as? JsonPrimitive)?.booleanOrNull == true,
+            seed = params?.contains("seed") == true,
         )
     }
 
@@ -73,6 +82,8 @@ object Http {
         .readTimeout(0, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        // A network interceptor runs only once there is a connection to write to.
+        .addNetworkInterceptor { c -> c.request().tag(Connected::class.java)?.yes = true; c.proceed(c.request()) }
         .build()
 }
 
@@ -87,7 +98,9 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
 /** Client for a Roundhouse gateway: OpenAI-compatible paths on one listener. */
 class Rh(private val s: Settings) {
     private val base get() = s.url.trimEnd('/')
-    private fun req(path: String) = Request.Builder().url("$base$path")
+    private fun req(path: String) = Request.Builder().also { b ->
+        try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException("The gateway address is not valid. Check it in Settings.") }
+    }
         .header("Authorization", "Bearer ${s.key}")
         .header("x-roundhouse-intent", "interactive")
 
@@ -130,7 +143,8 @@ class Rh(private val s: Settings) {
         try {
             chatOnce(model, messages, tools, session, intent, maxTokens) { started = true; onEvent(it) }
         } catch (e: IOException) {
-            if (started || e is RhException) throw e
+            // A connect that timed out has already cost 15 seconds and would again.
+            if (started || e is RhException || e.cause is java.net.SocketTimeoutException) throw e
             chatOnce(model, messages, tools, session, intent, maxTokens, onEvent)
         }
     }
@@ -158,11 +172,12 @@ class Rh(private val s: Settings) {
             val parts = messages.mapIndexed { i, m -> "$i:${m.jsonObject["role"]?.jsonPrimitive?.contentOrNull?.take(1)}${h(m)}/${m.toString().length}" }
             android.util.Log.d("CabooseReq", "model=$model session=$session intent=$intent tools=${tools?.let { h(it) + "/" + it.size }} msgs=${parts.joinToString(" ")}")
         }
-        val rq = req("/v1/chat/completions").header("x-roundhouse-session", session)
+        val conn = Connected()
+        val rq = req("/v1/chat/completions").tag(Connected::class.java, conn).header("x-roundhouse-session", session)
             .header("x-roundhouse-intent", intent)
             .header("Accept", "text/event-stream")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val resp = Http.client.newCall(rq).await()
+        val resp = try { Http.client.newCall(rq).await() } catch (e: IOException) { throw if (conn.yes) e else Unreachable(e) }
         resp.use { r ->
             if (!r.isSuccessful) fail(r)
             val src = r.body!!.source()
@@ -210,8 +225,8 @@ class Rh(private val s: Settings) {
         }
     }
 
-    suspend fun image(model: String, prompt: String, size: String = "1024x1024"): ByteArray {
-        val body = buildJsonObject { put("model", model); put("prompt", prompt); put("size", size); put("n", 1); put("response_format", "b64_json") }
+    suspend fun image(model: String, prompt: String, size: String = "1024x1024", seed: Long? = null): ByteArray {
+        val body = buildJsonObject { put("model", model); put("prompt", prompt); put("size", size); put("n", 1); put("response_format", "b64_json"); if (seed != null) put("seed", seed) }
         val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         val r = c.newCall(req("/v1/images/generations").post(body.toString().toRequestBody("application/json".toMediaType())).build()).await()
         r.use {

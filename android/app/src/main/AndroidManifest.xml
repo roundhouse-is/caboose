@@ -46,8 +46,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="app.caboose" android:host="timetable" />
-                <data android:scheme="app.caboose" android:host="live" />
+                <data android:scheme="is.roundhouse.caboose" android:host="timetable" />
+                <data android:scheme="is.roundhouse.caboose" android:host="live" />
                 <data android:scheme="app" android:host="library" />
             </intent-filter>
         </activity>
@@ -57,12 +57,19 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <!-- A custom scheme has no host; the redirect is app.caboose:/oauth. -->
+            <!-- A custom scheme has no host; the redirect is is.roundhouse.caboose:/oauth. -->
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="app.caboose" android:path="/oauth" />
+                <data android:scheme="is.roundhouse.caboose" android:path="/oauth" />
+            </intent-filter>
+            <!-- Microsoft only takes scheme://host, so its redirect is is.roundhouse.caboose://oauth. -->
+            <intent-filter tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="is.roundhouse.caboose" android:host="oauth" />
             </intent-filter>
         </activity>
         <activity

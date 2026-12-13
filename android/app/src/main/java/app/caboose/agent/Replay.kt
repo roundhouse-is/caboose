@@ -4,6 +4,8 @@ import app.caboose.data.Message
 import kotlinx.serialization.json.*
 
 const val IMAGE_PLACEHOLDER = "[an image was shown]"
+/** What a message with several takes of one prompt looks like to the model. It depends on the prompt only, so a take that arrives or is retried later never changes the bytes. */
+fun tilesPlaceholder(prompt: String) = "[an image was shown, prompt: \"${prompt.take(160)}\"]"
 /** Flat estimate for a replayed photo, so compaction is not late once images ride in the history. */
 const val IMAGE_TOKENS = 1_000
 const val IMAGE_PROMPT = "What is in this image?"
@@ -35,7 +37,7 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, imageBase64: (Strin
         val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
         b64?.let { userImageMessage(m.content, it) } ?: buildJsonObject {
             put("role", m.role)
-            put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
+            put("content", if (m.tiles != null) tilesPlaceholder(m.content) else m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
         }
     }
 

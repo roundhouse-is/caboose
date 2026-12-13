@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.calls.CallLane
 import app.caboose.data.Prefs
 import app.caboose.ui.*
 import java.text.SimpleDateFormat
@@ -85,7 +86,7 @@ fun MessagesScreen(onBack: () -> Unit) {
                             "OFF" -> "Caboose is not reading messages."
                             "NEEDS ACCESS" -> "Notification access is off. Drafts are paused."
                             "PAUSED" -> "Paused. No drafts."
-                            else -> "Reading ${st.contacts.size} senders. Everyone else is ignored."
+                            else -> "Reading ${Apps.readable(st.contacts).size} senders. Everyone else is ignored."
                         }, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
                     }
                     CabooseSwitch(st.on, "Read messages from allowed senders") { v -> edit { it.copy(on = v) } }
@@ -116,7 +117,7 @@ fun MessagesScreen(onBack: () -> Unit) {
                     if (log.isEmpty()) Text("Nothing yet.", style = T.small, color = C.text3)
                     else OutlineButton("Clear log", Modifier.fillMaxWidth()) { clearAsk = true }
                 }
-                Group("CALLS AND SMS ROLE") {
+                if (Apps.readsSms) Group("SMS ROLE") {
                     Text("Not yet. Caboose can draft an SMS reply. You send it from the notification.", style = T.small, color = C.text3)
                 }
                 Text("The log keeps no message text. Drafts live in the notification and end with it. Nothing here is included in backups.", style = T.small, color = C.text3, modifier = Modifier.padding(vertical = 24.dp))
@@ -146,9 +147,9 @@ private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: (
             }
             1 -> {
                 Stencil("CABOOSE CAN SEE")
-                Text("Notifications from WhatsApp and SMS apps, with sender name and preview. Whether a notification has a reply action.", style = T.small, color = C.text2)
+                Text("Notifications from ${if (Apps.readsSms) "WhatsApp and SMS apps" else "WhatsApp"}, with sender name and preview. Whether a notification has a reply action.", style = T.small, color = C.text2)
                 Stencil("CABOOSE CANNOT SEE")
-                Text("Your chats, history or media. Messages that never made a notification. Calls and contacts. Other apps: their notifications are dropped on arrival. Codes are never drafted.", style = T.small, color = C.text2)
+                Text("Your chats, history or media. Messages that never made a notification. ${if (CallLane.available) "Calls, unless you turn on Calls. Contacts." else "Calls and contacts."} Other apps: their notifications are dropped on arrival. Codes are never drafted.", style = T.small, color = C.text2)
                 Text("Android gives this permission as all or nothing. Caboose reads only the senders you allow. You can switch it off here or in system settings at any time.", style = T.small, color = C.text3)
             }
             else -> {
@@ -174,10 +175,11 @@ private fun Senders(st: MsgState, edit: ((MsgState) -> MsgState) -> Unit) {
     var app by remember { mutableStateOf("WhatsApp") }
     var kind by remember { mutableStateOf("1 to 1") }
     var open by remember { mutableStateOf<String?>(null) }
+    val contacts = Apps.readable(st.contacts)
     Group("ALLOWED SENDERS") {
         Text("Everyone not on this list is ignored.", style = T.small, color = C.text3)
-        if (st.contacts.isEmpty()) Text("No one is allowed yet. Caboose reads nothing.", style = T.body, color = C.text)
-        st.contacts.forEach { c ->
+        if (contacts.isEmpty()) Text("No one is allowed yet. Caboose reads nothing.", style = T.body, color = C.text)
+        contacts.forEach { c ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { open = if (open == c.id) null else c.id }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(c.name, style = T.body, color = c.name.let { C.text }); Text(c.apps.joinToString(" ") { it.name } + if (c.group) " (group, no drafts)" else "", style = T.small, color = C.text3) }
                 if (!c.group) CabooseSwitch(c.draft, "Draft replies for ${c.name}") { v -> edit { s -> s.copy(contacts = s.contacts.map { if (it.id == c.id) it.copy(draft = v) else it }) } }
@@ -185,7 +187,7 @@ private fun Senders(st: MsgState, edit: ((MsgState) -> MsgState) -> Unit) {
             if (open == c.id) ContactPage(c, edit)
         }
         Field(name, "Name as shown in the notification") { name = it }
-        Segmented(listOf("WhatsApp", "SMS"), app) { app = it }
+        if (Apps.readsSms) Segmented(listOf("WhatsApp", "SMS"), app) { app = it }
         Segmented(listOf("1 to 1", "Group"), kind) { kind = it }
         OutlineButton("Allow sender", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {
             val a = if (app == "SMS") MsgApp.Sms else MsgApp.WhatsApp
@@ -235,22 +237,23 @@ private fun Rules(st: MsgState, edit: ((MsgState) -> MsgState) -> Unit) {
     var word by remember { mutableStateOf("") }
     var act by remember { mutableStateOf("Draft") }
     var preview by remember { mutableStateOf<Rule?>(null) }
-    if (st.contacts.none { !it.group }) return
+    val people = Apps.readable(st.contacts).filter { !it.group }
+    if (people.isEmpty()) return
     Group("RULES") {
         st.rules.forEach { r ->
-            val c = st.contacts.firstOrNull { it.id == r.contactId }
+            val c = people.firstOrNull { it.id == r.contactId } ?: return@forEach
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${(c?.name ?: "?").uppercase()}  ${if (r.keyword.isBlank()) "any message" else r.keyword}  ${r.action.name.lowercase()}", style = T.mono, color = C.text, modifier = Modifier.weight(1f))
+                Text("${c.name.uppercase()}  ${if (r.keyword.isBlank()) "any message" else r.keyword}  ${r.action.name.lowercase()}", style = T.mono, color = C.text, modifier = Modifier.weight(1f))
                 CabooseSwitch(!r.paused, "Rule on") { v -> edit { s -> s.copy(rules = s.rules.map { if (it.id == r.id) it.copy(paused = !v) else it }) } }
                 TextAction("Delete", C.text2) { edit { s -> s.copy(rules = s.rules.filter { it.id != r.id }) } }
             }
         }
         Text("A rule can draft or tell you. It never sends.", style = T.small, color = C.text3)
-        Segmented(st.contacts.filter { !it.group }.map { it.name }, who) { who = it }
+        Segmented(people.map { it.name }, who) { who = it }
         Field(word, "Keyword, or blank for any message") { word = it }
         Segmented(listOf("Draft", "Tell me"), act) { act = it }
         OutlineButton("Review rule", Modifier.fillMaxWidth(), enabled = who.isNotBlank() && st.rules.size < Limits.MAX_RULES) {
-            st.contacts.firstOrNull { it.name == who }?.let { preview = Rule(java.util.UUID.randomUUID().toString().take(8), it.id, word.trim(), if (act == "Draft") RuleAction.Draft else RuleAction.TellMe) }
+            people.firstOrNull { it.name == who }?.let { preview = Rule(java.util.UUID.randomUUID().toString().take(8), it.id, word.trim(), if (act == "Draft") RuleAction.Draft else RuleAction.TellMe) }
         }
     }
     preview?.let { r ->

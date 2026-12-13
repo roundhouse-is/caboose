@@ -40,7 +40,7 @@ class FakeSkillDao : SkillDao {
     override suspend fun use(id: Long) = useRows[id]
     override suspend fun uses(id: String, n: Int) = useRows.values.filter { it.skillId == id }.sortedWith(compareByDescending<SkillUseRow> { it.at }.thenByDescending { it.id }).take(n)
     override fun usesFlow(id: String, n: Int) = flowOf(useRows.values.filter { it.skillId == id }.take(n))
-    override suspend fun usesOfVersion(id: String, v: Int, n: Int) = useRows.values.filter { it.skillId == id && it.v == v }.take(n)
+    override suspend fun usesOfVersion(id: String, v: Int, n: Int) = useRows.values.filter { it.skillId == id && it.v == v }.sortedWith(compareByDescending<SkillUseRow> { it.at }.thenByDescending { it.id }).take(n)
     override suspend fun allUses() = useRows.values.toList()
     override fun recentCount(id: String, since: Long) = flowOf(useRows.values.count { it.skillId == id && it.at >= since && it.via != "TEST" })
     override suspend fun deleteUse(id: Long) { useRows.remove(id) }
@@ -52,7 +52,11 @@ class FakeSkillDao : SkillDao {
     override fun suggestionFlow(id: String) = flowOf(sugg[id])
     override fun suggestions() = flowOf(sugg.values.toList())
     override suspend fun deleteSuggestion(id: String) { sugg.remove(id) }
-    override suspend fun memCache() = emptyList<SkillMemRow>()
+    val memRows = LinkedHashMap<String, SkillMemRow>()
+    override suspend fun memCache() = memRows.values.sortedBy { it.name }
+    override fun memCacheFlow() = flowOf(memRows.values.sortedBy { it.name })
+    override suspend fun putMem(r: List<SkillMemRow>) { r.forEach { memRows[it.name] = it } }
+    override suspend fun clearMem() { memRows.clear() }
     override suspend fun putSkills(r: List<SkillRow>) { r.forEach { rows[it.id] = it } }
     override suspend fun putVersions(r: List<SkillVersionRow>) { r.forEach { vers[it.skillId to it.v] = it } }
     override suspend fun clearSkills() { rows.clear() }

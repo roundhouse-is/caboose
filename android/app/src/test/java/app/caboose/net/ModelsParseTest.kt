@@ -25,6 +25,10 @@ class ModelsParseTest {
         assertTrue(m.getValue("decision").decision); assertTrue(m.getValue("small-judge").decision)
         assertFalse(m.getValue("local-think").decision); assertFalse(m.getValue("mystery").decision)
     }
+    @Test fun aSeedIsSentOnlyToAModelThatListsIt() {
+        fun one(params: String) = parseModels("{\"data\":[{\"id\":\"paint\",\"modality\":\"image_generation\",\"supported_parameters\":$params}]}").single().seed
+        assertTrue(one("[\"n\",\"seed\"]")); assertFalse(one("[\"n\"]")); assertFalse(m.getValue("auto").seed)
+    }
     @Test fun modalitiesAreKept() {
         assertEquals("image_generation", m.getValue("paint").modality)
         assertEquals("audio", m.getValue("hear").modality); assertEquals("speech", m.getValue("speak").modality)

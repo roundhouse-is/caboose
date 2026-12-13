@@ -1,5 +1,6 @@
 package app.caboose.data
 
+import app.caboose.agent.Tiles
 import app.caboose.agent.ToolStep
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -36,7 +37,7 @@ fun rowSubtitle(steps: List<ToolStep>, images: Int): String {
 fun subtitles(facts: List<MsgFacts>): Map<String, String> =
     facts.groupBy { it.conversationId }.mapValues { (_, rows) ->
         val steps = rows.flatMap { r -> r.toolJson?.let { runCatching { stepsJson.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
-        rowSubtitle(steps, rows.count { it.kind == "image" })
+        rowSubtitle(steps, rows.sumOf { if (it.kind != "image") 0 else if (it.tiles == null) 1 else Tiles.paths(it.tiles).size })
     }.filterValues { it.isNotBlank() }
 
 /** A generated image or a saved file, for the Files tab and for search. [path] is where it lives on this phone. */
@@ -45,9 +46,10 @@ data class MediaItem(val key: String, val path: String, val name: String, val mi
 }
 
 fun mediaItems(images: List<Message>, files: List<StoredFile>, sizeOf: (String) -> Long = { 0 }): List<MediaItem> =
-    (images.filter { it.mediaPath != null }.map {
-        val p = it.mediaPath!!
-        MediaItem("m${it.id}", p, p.substringAfterLast('/'), "image/*", sizeOf(p), it.createdAt, it.content)
+    (images.flatMap { m ->
+        (listOfNotNull(m.mediaPath) + Tiles.paths(m.tiles)).mapIndexed { i, p ->
+            MediaItem(if (i == 0) "m${m.id}" else "m${m.id}.$i", p, p.substringAfterLast('/'), "image/*", sizeOf(p), m.createdAt, m.content)
+        }
     } + files.map { MediaItem("f${it.id}", it.path, it.name, it.mime, it.size, it.createdAt) }).sortedByDescending { it.createdAt }
 
 data class SearchResults(val chats: List<Conversation>, val memories: List<Memory>, val media: List<MediaItem>) {
