@@ -39,41 +39,45 @@
 
 <h2>Who we are</h2>
 <p>Caboose is a free app made by Arun Babu Neelicattu ("we" or "us"). Caboose does not send us your chats, your mail or anything else from your phone. We cannot read it, sell it or share it, because we do not have it.</p>
-<!-- When the source is public, add here: <p>The source of Caboose is public at [address].</p> -->
+<p>The source of Caboose is public at <a href="https://github.com/roundhouse-is/caboose">github.com/roundhouse-is/caboose</a>, so anyone can check what the apps do.</p>
 
 <h2>What Caboose keeps on your phone</h2>
 <ul>
-  <li>Your chats with their pictures and documents, your memories, your instructions and your settings.</li>
-  <li>What Caboose looked up for a chat, such as web pages and, on Android, mail, so that it does not have to read them again. Caboose leaves out your position, the text on your screen and verification codes. It takes out other passwords and codes where it recognises them, but it can miss some. The list of steps under an answer keeps the start of each result by the same rules. If an answer itself names your position, it stays in the chat like any other words.</li>
+  <li>Your chats with their pictures, files and documents, your memories, your instructions and your settings.</li>
+  <li>What Caboose looked up for a chat, such as web pages and, on Android, mail, so that it does not have to read them again. Caboose leaves out your position, the text on your screen and verification codes. In mail and in the answers of connected services it also takes out passwords and codes where it recognises them, but it can miss some. The list of steps under an answer keeps the start of each result by the same rules. If an answer itself names your position, it stays in the chat like any other words.</li>
   <li>On Android also your skills, your timetable with the last 20 runs of each entry, and the rules and reminders you set for mail.</li>
+  <li>If your server can search by meaning, rows of numbers that say what your chats, files and memories are about. How that works is below.</li>
   <li>Keys and sign-ins for the servers and services you connect. On Android they are locked with a key held by the phone's own key store. On iPhone they are in the Keychain, for this phone only.</li>
 </ul>
 <p>Chats and memories are in the app's own storage, which other apps cannot open. They have the protection of your phone's screen lock, and no second lock by Caboose.</p>
-<p>A message you have not sent yet is kept on Android with its pictures and documents, until you send it, empty it or delete its chat.</p>
-<p>A temporary chat on Android is not saved. It ends when you close it.</p>
+<p>A message you have not sent yet is kept on Android with its pictures and files, until you send it, empty it or delete its chat. On iPhone it is gone when the app ends.</p>
+<p>A temporary chat is not saved. It ends when you close it.</p>
 
 <h2>What leaves your phone</h2>
 <p>Caboose connects from your phone straight to each place below. Each of them sees your internet address, as any website does.</p>
 
 <h3>The AI server you choose</h3>
-<p>Caboose has no AI model of its own. You choose who runs it: a server of your own, a computer at home, or a company such as OpenRouter, Mammouth, Mistral, Google or Ollama. You can give jobs such as speech or pictures to other servers. Caboose sends your messages only to servers that you gave a job.</p>
+<p>Caboose has no AI model of its own. You choose who runs it: a server of your own, a computer at home, or a company such as OpenRouter, Mammouth, Mistral, Google or Ollama. On Android you can give jobs such as speech or pictures to other servers, and Caboose sends your messages only to servers that you gave a job. The iPhone app uses one server at a time.</p>
 <p>For each answer, that server gets what it needs to write it:</p>
 <ul>
-  <li>the chat so far, with the text, pictures and documents you add. Caboose reads documents on the phone and sends their words, only the parts it needs of a long one. On Android a scanned page goes as a picture. The iPhone reads scanned pages itself, and only pages where it finds no words go as pictures, three at most for each file;</li>
-  <li>your instructions, some of your memories, your skills, and the date, the time and your time zone;</li>
-  <li>what Caboose looked up for you, such as web pages, calendar entries, mail, your position, or answers of a service you connected;</li>
+  <li>the chat so far, with the text, photos and files you add, one or several at a time. Caboose reads files on the phone and sends their words, only the parts it needs of a long one. On Android a scanned page goes as a picture. The iPhone reads scanned pages itself, and only pages where it finds no words go as pictures, three at most for each file;</li>
+  <li>your instructions, some of your memories, on Android your skills, and the date, the time and your time zone;</li>
+  <li>what Caboose looked up for you, such as web pages, calendar entries, your position, on Android mail, or answers of a service you connected;</li>
   <li>parts of your past chats, when Caboose looks there for an answer;</li>
   <li>on Android, when it is asked for, the battery level, the kind of network, the phone's model and its Android version.</li>
 </ul>
-<p>When you speak, the sound goes to the server you gave the speech job, and text goes there to be read aloud. Caboose has no microphone open outside Live and the recordings you start. A camera picture in Live goes only when you tap Look or turn on sending one with each turn. Caboose takes the place and the camera details out of photos before it sends them.</p>
-<p>When you add a server, Caboose asks it for its list of models, and a computer at home also which program it runs. A test you start sends a short fixed text. With a computer at home, the Android app can also send the open chat before you write, so that the answer starts sooner.</p>
-<p>Caboose can find past chats, documents, attached files and memories by what they are about. If the server of your chats has a model for this, the app sends it the start of each of them in the background, and what you search for among them. The server answers with numbers, which stay on your phone and are deleted with the text they belong to. Caboose does not do this with a paid service or with temporary chats. To stop it, switch off searching past chats under Tools, on iPhone under What Caboose may do.</p>
+<p>When you speak, the sound goes to your server to be written down, on Android to the one you gave that job. Caboose has no microphone open outside Live and the recordings you start.</p>
+<p>When Caboose reads an answer aloud or speaks in Live, either your server or your phone makes the voice. With the voice of a server, the text goes to that server. Your phone does it when you choose its voice, or when the server has no voice or cannot speak at the moment. Caboose then uses only voices that are on the phone and work without a connection.</p>
+<p>On Android, a camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn. Caboose takes the place and the camera details out of photos before it sends them.</p>
+<p>When you add a server, Caboose asks it for its list of models, and a computer at home also which program it runs. A test you start sends a short fixed text. With a computer at home, the Android app can also send the open chat before you write, so that the answer starts sooner. To find such a computer, the Android app can listen in your Wi-Fi for one that says where it is. It sends nothing for this.</p>
+<p>Caboose can find past chats, documents, attached files and memories by what they are about. If the server of your chats has a model for this, the app sends it the start of each file, document and memory, and of each question with its answer, in the background. What you search for among them goes there too. The server answers with numbers, which stay on your phone and are deleted with the text they belong to. Caboose does not do this with a paid service or with temporary chats. To stop it on Android, switch off Look in past chats under Tools, in Memory and past chats. On iPhone, switch off Search past chats in Settings, under What Caboose may do.</p>
 <p><strong>What you send to an AI service is handled under the terms and the privacy policy of that service.</strong> It may keep your messages, let people read them, or learn from them, depending on the service and on your settings there. Read its policy before you use it for private things. A service such as OpenRouter or Mammouth also passes your messages to the company that runs the model.</p>
+<p>An answer you asked for can go on after you leave the app. The iPhone shows that it is running, and tells you when it is ready if you allow notifications. What it shows there does not say what the chat is about.</p>
 <p>The timetable, mail rules and other things you set up on Android work in the background and send to your server without a new tap. You can switch each of them off.</p>
 <p>To stop: remove the server in Settings. Without one, Caboose cannot answer.</p>
 
 <h3>Web search and web pages</h3>
-<p>When an answer needs the web, your search words go to DuckDuckGo, or to Wikipedia when DuckDuckGo turns the phone away. If you choose Kagi, Tavily, Staan or a SearXNG server in Settings, they go there first. Caboose opens the pages it needs from your phone, so those websites see a visit. For a weather forecast on Android it can ask Open-Meteo, which gets the coordinates of the place. You can switch web search and opening pages off under Tools, on iPhone under What Caboose may do.</p>
+<p>When an answer needs the web, your search words go to DuckDuckGo, or to Wikipedia when DuckDuckGo turns the phone away. If you choose Kagi, Tavily, Staan or a SearXNG server in Settings, they go there first. Caboose opens the pages it needs from your phone, so those websites see a visit. A picture from the web in a document is loaded from its website only when you ask for it. For a weather forecast on Android it can ask Open-Meteo, which gets the coordinates of the place. You can switch web search and opening pages off under Tools, on iPhone in Settings under What Caboose may do.</p>
 <p>On Android, Caboose can also use a browser inside the app. Websites there can set cookies, kept apart from your own browser. You can clear them in Settings. This browser is part of Android. It may check addresses with Google Safe Browsing, and it may send diagnostic data to Google if you allowed that for your phone.</p>
 
 <h3>Services you connect</h3>
@@ -82,15 +86,23 @@
 <h3>Mail, on Android</h3>
 <p>If you add a mailbox, your phone talks straight to your mail provider to find, read and send mail. Caboose asks before it sends, unless you allow it for good. Sending is off until you turn it on. The text of mails that Caboose reads for you goes to your AI server. For a mail rule, that includes new mails that the rule has to judge. You can switch mail off, switch off single rules, or remove the account.</p>
 
-<h3>Backup, on Android</h3>
-<p>Nothing is backed up until you choose a place for it. From then on Caboose makes a backup every week by itself. You can change that or switch it off. It goes to a folder you choose or to your own Google Drive. It holds your chats, memories, timetable, skills, instructions, connections, server addresses and settings, and the pictures if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted.</p>
-<p>It is encrypted with your passphrase unless you turn that off. Nobody can open it without the passphrase, and we cannot reset it. The time, the size, the number of chats and the phone's model stay readable. If you turn encryption off, anyone with the file can read it, and with Google Drive that includes Google. Caboose keeps the newest three backups of a phone and deletes older ones.</p>
+<h3>Backup</h3>
+<p>Nothing is backed up until you set it up or ask for it.</p>
+<ul>
+  <li><strong>On Android</strong> you choose a folder or your own Google Drive. From then on Caboose makes a backup every week by itself. You can change that or switch it off. Caboose keeps the newest three backups of a phone in that place and deletes older ones.</li>
+  <li><strong>On iPhone</strong> Caboose makes a backup only when you tap Back up now, and you pick where the file goes. Caboose does not delete it there.</li>
+</ul>
+<p>If you pick a folder or place that belongs to a cloud service, such as iCloud Drive, that service gets the file.</p>
+<p>A backup holds your chats with their documents, your memories, instructions, connections, server addresses and settings, and the pictures and files if you leave that on. On Android it also holds your timetable and your skills. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted.</p>
+<p>It is encrypted with your passphrase unless you turn that off. Nobody can open it without the passphrase, and we cannot reset it. Android keeps the passphrase locked on the phone for the next backup. The iPhone app does not keep it. The time, the size, the kind of phone, and how many chats, memories and other things are in it stay readable. If you turn encryption off, anyone with the file can read it, and that includes the cloud service it is in.</p>
 
-<h3>Places and maps, on Android</h3>
-<p>To turn your position into an address, or a name into a place, Caboose asks the address service of Android. On most phones that is Google, and it gets the position or the name. When you open the way to a place, your maps app gets that place. While you follow a trip, the distance is worked out on the phone. Caboose does not use your position when it is closed, apart from a trip that you are following.</p>
+<h3>Places and maps</h3>
+<p>Caboose finds out where you are when an answer needs it. The position goes to your AI server for that answer. You can allow only the approximate position.</p>
+<p>To turn your position into an address, or a name into a place, Caboose asks the address service of your phone. On iPhone that is Apple. On most Android phones it is Google. It gets the position or the name. When you open the way to a place, your maps app gets that place.</p>
+<p>The iPhone app reads your position only while it is on the screen. The Android app does not use it when it is closed, apart from a trip that you are following. During a trip, the distance is worked out on the phone.</p>
 
 <h3>A download you start, on Android</h3>
-<p>To run Python on the phone, Caboose needs one large file. It comes from jsDelivr when you tap the button for it in Settings. jsDelivr sees which file was fetched, and nothing of yours is sent. The app does not look for updates by itself.</p>
+<p>To run Python on the phone, Caboose needs one large file. It comes from jsDelivr when you tap Download in a chat or in Settings. jsDelivr sees which file was fetched, and nothing of yours is sent. The app does not look for updates by itself.</p>
 
 <h3>Other apps and links</h3>
 <p>When you share something, or open a link, a draft, an alarm or an event in another app, that app gets what you hand over. Its own policy applies.</p>
@@ -108,25 +120,25 @@
 <table>
   <thead><tr><th>Permission</th><th>Why</th></tr></thead>
   <tbody>
-    <tr><td>Microphone</td><td>For Live and for speaking a message, while you do it.</td></tr>
+    <tr><td>Microphone</td><td>For Live, and on Android for speaking a message, while you do it.</td></tr>
     <tr><td>Camera (Android)</td><td>For photos you take in a chat, and for Look in Live.</td></tr>
     <tr><td>Calendar</td><td>To read your events when you ask about them. They go to your AI server for the answer. On Android a new event opens in your calendar app for you to save. On iPhone, Caboose adds the events you approve.</td></tr>
     <tr><td>Reminders and alarms (iPhone)</td><td>To add the reminders, alarms and timers you approve.</td></tr>
-    <tr><td>Location (Android)</td><td>To answer questions about where you are and to follow a trip you started. The position goes to your AI server with the answer it is needed for.</td></tr>
-    <tr><td>Notifications (Android)</td><td>To show reminders, finished work, and what is running.</td></tr>
+    <tr><td>Location</td><td>To answer questions about where you are, and on Android to follow a trip you started. The position goes to your AI server for the answer that needs it.</td></tr>
+    <tr><td>Notifications</td><td>To tell you that an answer is ready, was cut off or needs your OK. On Android also for reminders, finished work, and what is running.</td></tr>
     <tr><td>Local network (iPhone)</td><td>To reach an AI server in your own network.</td></tr>
     <tr><td>Alarms, start with the phone, run in the background (Android)</td><td>To set alarms you ask for, to run your timetable on time, also after a restart, to finish an answer after you leave the app, and to keep Live, mail watching and a trip running. While one of these runs in the background, a notification shows it, if you allow notifications.</td></tr>
-    <tr><td>Internet (Android)</td><td>To reach the places named above.</td></tr>
+    <tr><td>Internet, network and Wi-Fi (Android)</td><td>To reach the places named above, to see whether there is a connection, and to hear a computer at home say where it is. Android does not ask you about these.</td></tr>
     <tr><td>Notification access, accessibility (Android, full version only)</td><td>For reply help and missed calls, and for screen control. Android turns these on only in its own settings.</td></tr>
   </tbody>
 </table>
 <p>On iPhone, you choose photos in the phone's own picker, so Caboose sees only those you choose. To take a permission back, open your phone's settings, then Caboose.</p>
 
 <h2>Google user data</h2>
-<p>Caboose for Android can use your Google account for two things, if you choose to.</p>
+<p>Caboose for Android can use your Google account for two things, if you choose to. The iPhone app has no sign-in to Google.</p>
 <ul>
-  <li><strong>Backup to Google Drive.</strong> Caboose can reach only the files it makes or that you open with it, not the rest of your Drive. It also reads your mail address, to show which account is in use. It uses this to save, list, restore and delete your backups.</li>
-  <li><strong>Gmail through a Google client of your own.</strong> Most people connect Gmail with an app password. If you sign in through your own Google client, Google gives the app on your phone access to your mail. Caboose uses it to find, read and send mail for you. The text of mails it reads goes to the AI server you chose, because you asked for an answer that needs it. A few accounts signed in with Caboose's own client before, and the same holds for them.</li>
+  <li><strong>Backup to Google Drive.</strong> This sign-in asks Google for one permission, which Google calls drive.file. With it Caboose can reach only the files it makes or that you open with it, not the rest of your Drive, and not your mail. It also reads your mail address, to show which account is in use. Caboose makes a folder for your backups. It saves, lists, restores and deletes backups there, and uses the permission for nothing else. With each backup it notes the time, the phone's model and a random name for the phone, so that one phone does not delete the backups of another.</li>
+  <li><strong>Gmail through a Google client of your own.</strong> Caboose's own client does not ask a new account for mail. Most people connect Gmail with an app password, which needs no such sign-in. If you made a client of your own at Google and sign in through it, Google gives the app on your phone access to your mail. Caboose uses it to find, read and send mail for you. The text of mails it reads goes to the AI server you chose, because you asked for an answer that needs it or set up a mail rule. A few accounts signed in to mail with Caboose's own client before. They can go on and sign in again, and the same holds for them.</li>
 </ul>
 <p>Caboose's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <p>We do not use this data for advertising, and we do not sell it. We do not use it to create, train or improve general AI models. It is not sent to us, so nobody here reads it. If you do not want your mail to reach an AI service that may learn from it, choose another server before you connect your mailbox.</p>
@@ -134,8 +146,8 @@
 
 <h2>Seeing, exporting and deleting your data</h2>
 <ul>
-  <li>You can see your chats in Library and your memories in Memory, and delete each of them there. Deleting a chat also deletes its pictures, its documents and what Caboose looked up for it from the phone. Memories made from a chat stay until you delete them.</li>
-  <li>On Android, a backup is your copy to take along.</li>
+  <li>You can see your chats in Library, on iPhone in Chats, and your memories in Memory, and delete each of them there. Deleting a chat also deletes its pictures, its documents and what Caboose looked up for it from the phone. Memories made from a chat stay until you delete them.</li>
+  <li>A backup is your copy to take along. Caboose on either kind of phone can open it.</li>
   <li>Removing an account, a server or a connection deletes its key from the phone.</li>
   <li>Removing the app deletes what it kept on the phone. On iPhone, the phone itself can hold on to the keys. Caboose deletes them when you install it again. To be rid of them at once, remove your server and connections before you remove the app.</li>
   <li>Backups stay where you put them until you delete them.</li>
@@ -143,7 +155,7 @@
 <p>Android's own backup and copy to a new phone leave Caboose out. On iPhone, your chats, memories, pictures, connections and keys are left out of the phone's backup. Your settings, such as the server's address, your instructions and your model choices, can be in it.</p>
 
 <h2>Copies held by others you chose</h2>
-<p>Your AI server, a service you connected, your mail provider or Google Drive may hold copies of what Caboose sent there. Deleting it on your phone does not delete those copies. Ask them, or use their settings. Their own policies apply.</p>
+<p>Your AI server, a service you connected, your mail provider or the cloud service with your backup may hold copies of what Caboose sent there. Deleting it on your phone does not delete those copies. Ask them, or use their settings. Their own policies apply.</p>
 
 <h2 id="mail">When you write to us</h2>
 <p>Caboose has an action called Report this answer. It puts together the name of the model, the version of the app and the answer, with the picture if the answer is one. It shows you this text first. You can share it with anyone, or write a mail. The mail opens in your own mail app, addressed to @CONTACT@, and you send it yourself. Nothing else of the chat is in it.</p>

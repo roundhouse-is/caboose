@@ -35,7 +35,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 ## The privacy policy
 
-The policy is served at `/privacy/` and linked in the footer, and the Android app links to it in Settings under About. It is a draft: it says so at the top, asks search engines to leave it out, and has a placeholder for its date.
+The policy is served at `/privacy/` and linked in the footer, and both apps link to it in Settings under About. It is a draft: it says so at the top, asks search engines to leave it out, and has a placeholder for its date.
 
 | To publish | Change |
 |---|---|

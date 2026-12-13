@@ -37,10 +37,10 @@ The answers are for the `play` flavor.
 | Emails | When Caboose reads a mail or a mail rule judges one | AI server. Sent mail goes to the mail provider |
 | Email address | Signing in to mail or Google Drive | Mail provider, Google |
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
-| Voice or sound recordings | Live, and speaking a message | The server with the speech job |
+| Voice or sound recordings | Live, and speaking a message. Nothing leaves for reading aloud with a voice of the phone | The server with the speech job |
 | Files and docs | A file added to a chat, a backup to Google Drive | AI server, Google |
 | Calendar events | When a question needs them | AI server |
-| Approximate and precise location | When a question needs it, and the address lookup of Android | AI server, the address service (Google on most phones) |
+| Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
 | Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device | |
@@ -58,12 +58,12 @@ The `full` flavor is not on Google Play. There, text of allowed notifications an
 | Question | Answer |
 |---|---|
 | Is data collected | "Data Not Collected" fits if the AI server, which the person picks and whose terms they accept, is not a partner of the maker. This is the one point that needs a decision, because the server may keep what it gets |
-| Otherwise | Photos or Videos, Audio Data, Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
+| Otherwise | Photos or Videos, Audio Data, Precise Location, Coarse Location, Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
 | Tracking | No |
 
 The safe choice is the second row. Declaring more than needed does no harm, and a wrong "not collected" can end in a rejection.
 
-The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The setup of the iPhone app asks for the address of a server, so the person picks it. It does not yet say in words what goes there.
+The review rules ask an app to say where personal data goes to a third-party AI and to get permission first [4]. The pages for OpenRouter and for the known plans say what leaves the iPhone and to whom, and their button begins with "Agree". The page for an address or a computer at home does not say it.
 
 The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to the privacy policy in Settings, which rule 5.1.1 wants [4]. The manifest says that nothing is collected. If the second row above is declared, the manifest has to say the same.
 
@@ -76,7 +76,15 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 
 ## What differs on the iPhone
 
-The iPhone app has no mail, backup, location, camera, timetable, skills or Nowledge Mem. It reads and adds calendar events and adds reminders and alarms. Settings, with the address of the server and the instructions, can be in the phone's own backup. Chats, memories, pictures, connections and keys are not.
+| | On iPhone |
+|---|---|
+| Not there | Mail, the camera, a timetable, skills, Nowledge Mem, sign-in to Google, backups by themselves |
+| Calendar, reminders, alarms | It reads and adds calendar events, and adds reminders and alarms |
+| Location | Read once for an answer, only while the app is on the screen. Apple looks the address up |
+| Backup | A file, only when the person asks for one, to a place they pick in Files |
+| Voice | A voice of the iPhone can read answers. What iOS lists is on the phone |
+| After leaving the app | An answer goes on for a while. The notice and the Live Activity hold nothing of the chat |
+| The phone's own backup | Settings can be in it, with the address of the server and the instructions. Chats, memories, pictures, connections and keys are not |
 
 ## Sources
 
