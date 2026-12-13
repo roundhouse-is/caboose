@@ -172,11 +172,11 @@ struct ChatScreen: View {
             // The position knows no rows. It would hold on to one when those above it grow, and lose the margin and the end.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height + $0.contentInsets.bottom - 60 } action: { _, end in if end, !rests { follow() } }
-            .onScrollPhaseChange { _, now in
+            // A chat that a finger left near its end is followed again.
+            .onScrollPhaseChange { _, now, seen in
                 rests = now == .idle
                 if !rests { chat.place = nil }
-                if now == .interacting { follows = false }
+                if now == .interacting { follows = false } else if rests, chat.place == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
             .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in

@@ -92,6 +92,13 @@ final class EverydayTests: ScreenTest {
         XCTAssert(end.waitForNonExistence(timeout: 5))
     }
 
+    func testAChatThatFitsHasNoWayToTheEnd() {
+        server.add(.words("In May."))
+        open(); say("When do beans go in?"); seen("In May.")
+        app.swipeUp(); app.swipeDown()
+        XCTAssert(app.buttons["Go to the end"].waitForNonExistence(timeout: 3))
+    }
+
     /// Nothing stands over the box until it is turned on behind the plus, and a tap turns it off again.
     func testOnlyWhatIsOnStandsOverTheBox() {
         for size in ["L", "AccessibilityXXXL"] {
