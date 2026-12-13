@@ -254,7 +254,8 @@ private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
     fun send() { if (typed.isNotBlank() && live == null && vm.send(typed, emptyList(), "Text", about = vm.quote.value)) { before = p.version; typed = ""; kb?.hide() } }
     val answer = remember(messages) { messages.drop(messages.indexOfLast { it.role == "user" } + 1).lastOrNull { it.role == "assistant" } }
     val big = rememberWin().bigFont
-    val waits = queue.any { it.conversationId == vm.convId.value }
+    val chat by vm.convId.collectAsStateWithLifecycle()
+    val waits = queue.any { it.conversationId == chat }
     Column(Modifier.fillMaxWidth().background(C.bg)) {
         Rule()
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)) {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -16,7 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 /** The message that led to adding someone, so that their page can draft a reply to it at once. Gone with the process. */
@@ -57,7 +57,7 @@ internal fun AddPage(st: MsgState, granted: Boolean, edit: Edit, open: (String) 
     }
     Group("When the next message comes") {
         if (st.askUntil > now) {
-            Note("Caboose asks in a notification when someone new writes, until ${SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(st.askUntil))}.")
+            Note("Caboose asks in a notification when someone new writes, until ${SimpleDateFormat("H:mm", LocalLocale.current.platformLocale).format(Date(st.askUntil))}.")
             OutlineButton("Stop asking", Modifier.fillMaxWidth()) { edit { it.copy(askUntil = 0) } }
         } else {
             Note("Get a notification with the name of whoever writes next, and an Add button.")
@@ -139,7 +139,7 @@ private fun Auto(c: Contact, set: ((AutoSend) -> AutoSend) -> Unit) = Group("Sen
         !exact -> "Not working yet. Allow alarms first."
         a.pausedDay == MsgStore.day(now) -> "Stopped for today because you undid two in a row. It goes on tomorrow."
         used >= a.dailyCap -> "Done for today, with $used sent. New drafts wait for you until tomorrow."
-        now - a.enabledAt < Limits.COOLING_MS -> "Starts ${SimpleDateFormat("EEEE H:mm", Locale.getDefault()).format(Date(a.enabledAt + Limits.COOLING_MS))}. Until then you get drafts."
+        now - a.enabledAt < Limits.COOLING_MS -> "Starts ${SimpleDateFormat("EEEE H:mm", LocalLocale.current.platformLocale).format(Date(a.enabledAt + Limits.COOLING_MS))}. Until then you get drafts."
         else -> "On. " + Say.limits(a)
     }) { v -> if (!v) set { it.copy(on = false, enabledAt = 0) } else if (what.isNotBlank()) gate = true }
     if (a.on && !exact) {

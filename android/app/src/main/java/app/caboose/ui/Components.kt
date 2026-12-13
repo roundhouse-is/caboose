@@ -29,7 +29,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +86,11 @@ val PillShape = RoundedCornerShape(percent = 50)
     }
     return off
 }
+
+/** For a sheet that opens to its full height and closes from there, with no stop in between. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun wholeSheet() = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
 
 /** A 3dp amber outline while the element has keyboard or switch focus. Place it before the clickable. */
 fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {

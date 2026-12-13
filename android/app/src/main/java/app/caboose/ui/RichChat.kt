@@ -364,8 +364,9 @@ internal fun AudioPlayer(path: String) {
         }
         Column(Modifier.weight(1f)) {
             val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.edge)
-            @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-            Slider(value = pos.toFloat(), onValueChange = { pos = it.toInt(); player?.seekTo(it.toInt()) }, valueRange = 0f..maxOf(dur, 1).toFloat(),
+            val place = remember(dur) { SliderState(trackRange = 0f..maxOf(dur, 1).toFloat()) }
+            place.value = pos.toFloat()
+            Slider(place, onValueChange = { pos = it.toInt(); player?.seekTo(it.toInt()) },
                 // Red is for the main action and for faults, so the place in the clip is ink, like the switch.
                 thumb = { Box(Modifier.size(16.dp).background(C.text, CircleShape)) },
                 track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = ink, drawStopIndicator = null, thumbTrackGapSize = 0.dp) }, modifier = Modifier.semantics { contentDescription = "Position" })

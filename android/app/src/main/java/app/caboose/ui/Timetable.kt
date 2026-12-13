@@ -279,7 +279,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
 
     val view = LocalView.current
     LaunchedEffect(dry) { if (dry.isNotEmpty()) { scroll.animateScrollTo(scroll.maxValue); delay(SETTLED_MS); view.announceForAccessibility(dry) } }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(focus) { leaveField = { focus.clearFocus() } }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {

@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -186,7 +187,7 @@ private fun ServerVoiceList(app: AppVm, s: Settings, trying: Trying) {
     }) { e -> if (e is Unreachable) { GatewayLink.down(e); "" } else ReadAloud.why(e, v).let { if (it == ReadAloud.UNREADABLE) "The server could not speak in the voice ${Voices.name(s, v)}.${if (keep) " Check its name." else ""}" else it } }
 
     Text("For Read aloud, clips and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)
-    val language = Locale.getDefault().language
+    val language = LocalLocale.current.platformLocale.language
     // The order is made once, so that a tap does not move the rows.
     val all = remember(voices, language) { VoiceNames.order(VoiceNames.of(voices.ifEmpty { listOf(Voice(s.ttsVoice)) }), language, s.ttsVoice) }
     val long = all.size > FEW

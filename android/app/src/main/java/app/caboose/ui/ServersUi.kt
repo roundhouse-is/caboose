@@ -329,7 +329,7 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
 
 @Composable
 private fun ServerOption(title: String, sub: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).selectable(on, enabled, Role.RadioButton, onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).selectable(on, enabled, Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioMark(on)
         Column(Modifier.weight(1f)) {
             Text(title, style = T.bold, color = if (enabled) C.text else C.text2)
@@ -517,7 +517,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
     val chosen = remember { mutableStateMapOf<ModelJob, JobPick>() }
     var changing by remember { mutableStateOf<ModelJob?>(null) }
     val moves = remember(s, lists) { ServerLogic.moves(s, sv.id, lists) }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Display("Remove ${sv.name}?", 28)
             Text(if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.body, color = C.text2)
