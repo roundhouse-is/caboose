@@ -1,0 +1,125 @@
+import Foundation
+
+/// `backup.json` of a backup, in the fields of the Android app. What is optional here has a value of its own there when it is missing. What
+/// only one of the two apps knows is passed over by the other.
+nonisolated struct BackupDoc: Codable, Sendable {
+    struct Talk: Codable { var id: String, title: String, createdAt: Int, updatedAt: Int, pinned: Bool?, summary: String?, summaryUpTo: Int? }
+    struct Message: Codable {
+        var id: Int, conversationId: String, role: String, content: String, createdAt: Int
+        var kind: String?, mediaPath: String?, toolJson: String?, model: String?, tiles: String?, cost: Double?
+        /// Pages of its files that go as pictures, which only the iPhone has.
+        var shots: [String]?
+    }
+    struct Fact: Codable { var id: Int, text: String, source: String?, createdAt: Int }
+    struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
+    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool? }
+    struct Pick: Codable { var server: String?, model: String? }
+    struct Paper: Codable { var id: Int, conversationId: String, name: String, about: String?, kind: String, createdAt: Int, updatedAt: Int }
+    struct Version: Codable { var id: Int, documentId: Int, number: Int, text: String, whole: Bool?, byUser: Bool?, createdAt: Int }
+    /// What the iPhone does not have, such as a scheduled run. It is counted and no more.
+    struct Other: Codable {}
+    /// One picture of several for one prompt.
+    struct Take: Codable { var state: String?, path: String?, why: String? }
+    /// A step under an answer.
+    struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String? }
+    struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
+
+    var version = 1, createdAt: Int
+    var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Other], servers: [Service]
+    var chatModel: String, imageModel: String, sttModel: String, ttsModel: String, ttsVoice: String
+    var theme: String, instructions: String
+    var toolOn: [String: Bool], toolPerm: [String: String]
+    var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, phoneSpeaks: Bool?
+    var documents: [Paper]?, documentVersions: [Version]?, skills: [Other]?
+    /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
+    var app: String?
+    static let iPhone = "iphone"
+
+    /// Of a file that has none.
+    var header: BackupHeader {
+        BackupHeader(createdAt: createdAt, encrypted: false, chats: conversations.count, memories: memories.count, automations: automations.count, servers: servers.count, documents: documents?.count)
+    }
+}
+
+/// Where the two apps write the same thing in another way.
+nonisolated enum BackupWords {
+    /// The file of a picture. Android keeps the whole way to it, and only its name means something on another phone.
+    static func path(_ file: String) -> String { "/media/\(file)" }
+    static func file(_ path: String?) -> String? { path.flatMap { $0.hasPrefix("/") ? $0.split(separator: "/").last.map(String.init) : nil } }
+    static let deleted = "deleted"
+
+    // MARK: Who was asked
+
+    /// The model that was asked, and the same again for an answer that was added to another one.
+    static func asked(_ tag: String?) -> (asked: String, added: Bool)? {
+        guard let tag else { return nil }
+        for (front, added) in [("by:", false), ("instead:", false), ("think:", true)] where tag.hasPrefix(front) { return (String(tag.dropFirst(front.count)), added) }
+        return tag.hasPrefix("also:") ? tag.firstIndex(of: "|").map { (String(tag[tag.index(after: $0)...]), true) } : nil
+    }
+    static func tag(asked: String?, another: String?) -> String? { another.map { "also:|\($0)" } ?? asked.map { "by:\($0)" } }
+
+    // MARK: Faults
+
+    /// What Android keeps of a fault beside its words.
+    static func fault(_ ref: String?) -> (cut: Bool, reason: String?, tag: String?) {
+        guard var r = ref else { return (false, nil, nil) }
+        var cut = r == "cut", tag: String?
+        for (front, above) in [("cut:", true), ("none:", false)] where r.hasPrefix(front) {
+            cut = above
+            let parts = r.dropFirst(front.count).split(separator: "\n", maxSplits: 1).map(String.init)
+            tag = parts.last; r = parts.count > 1 ? parts[0] : ""
+        }
+        let why = r.hasPrefix("service:") ? r.split(separator: ":").dropFirst().first.map { $0.prefix(1).lowercased() + $0.dropFirst() } : nil
+        return (cut, why, tag)
+    }
+    static func ref(cut: Bool, reason: String?, another: String?) -> String? {
+        let why = reason.map { "service:\($0.prefix(1).uppercased() + $0.dropFirst()):\(server)" }
+        guard let tag = tag(asked: nil, another: another) else { return why ?? (cut ? "cut" : nil) }
+        return (cut ? "cut:" : "none:") + (why.map { "\($0)\n" } ?? "") + tag
+    }
+    /// The one model server of the iPhone.
+    static let server = "first"
+
+    // MARK: Steps
+
+    static func steps(_ json: String?) -> [Step] {
+        let all = json.flatMap { try? JSONDecoder().decode([BackupDoc.Act].self, from: Data($0.utf8)) } ?? []
+        return all.map { a in
+            let state: Step.State = switch a.status { case "done": .done; case "denied": .skipped; default: .failed }
+            let cut = a.name.firstIndex(of: "/")
+            let tool = cut.map { Connection(name: String(a.name[..<$0]), url: "").prefix + "__" + a.name[a.name.index(after: $0)...] } ?? (a.name == "phone.open" ? "open_url" : a.name.replacing(".", with: "_", maxReplacements: 1))
+            let title = cut.map { "\(ToolWords.plain(String(a.name[a.name.index(after: $0)...]))) on \(a.name[..<$0])" }
+            return Step(id: a.id, tool: tool, arguments: a.args ?? "", state: state, result: a.result ?? "", seconds: Double(a.ms ?? 0) / 1000, decision: a.decision.flatMap(Step.Decision.init), title: title)
+        }
+    }
+    static func json(_ steps: [Step]) -> String? {
+        let all = steps.map { s in
+            let name = if let at = s.tool.range(of: "__") { (s.title?.range(of: " on ", options: .backwards).map { String(s.title![$0.upperBound...]) } ?? String(s.tool[..<at.lowerBound])) + "/" + s.tool[at.upperBound...] } else { s.tool.replacing("_", with: ".", maxReplacements: 1) }
+            return BackupDoc.Act(id: s.id, name: name, args: s.arguments, status: s.state == .done ? "done" : s.state == .skipped ? "denied" : "failed", result: s.result, ms: Int(s.seconds * 1000), decision: s.decision?.rawValue ?? "")
+        }
+        return all.isEmpty ? nil : text(all)
+    }
+    static func text(_ v: some Encodable) -> String { (try? JSONEncoder().encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+
+    // MARK: Questions
+
+    private static let files = Pattern(#"\n\n\[attached: ([^|\]\n]*) \| ([^|\]\n]*) \| (doc-[a-z0-9]+\.txt|deleted)(, start)?]\n"#)
+    private static let head = Pattern(#"^\n\n\[attached: [^|\]\n]* \| ([^|\]\n]*)]\n"#)
+    struct File { let name: String, status: String, file: String?, whole: Bool, sent: String }
+    /// The typed words, the part that they are about, and the files. Android keeps all of it in one text.
+    static func question(_ content: String) -> (part: String, words: String, files: [File]) {
+        let t = content as NSString, marks = files.each(content)
+        let found = marks.enumerated().map { i, m in
+            let end = i + 1 < marks.count ? marks[i + 1].range.location : t.length, body = t.substring(with: NSRange(location: m.range.upperBound, length: end - m.range.upperBound))
+            return File(name: m.groups[1], status: m.groups[2], file: m.groups[3] == deleted ? nil : m.groups[3], whole: m.groups[4].isEmpty, sent: FileMessage.head(m.groups[1], m.groups[2]) + body)
+        }
+        let (part, words) = Quote.split(marks.first.map { t.substring(to: $0.range.location) } ?? content)
+        return (part, words, found)
+    }
+    /// `sent` as Android keeps it, with the name of the file that holds the words.
+    static func sent(_ f: File) -> String {
+        // What went out says itself how much of the file was read.
+        let front = head.first(f.sent), status = front?.groups[1] ?? f.status, body = front.map { (f.sent as NSString).substring(from: $0.range.upperBound) } ?? f.sent
+        return "\n\n[attached: \(f.name) | \(status) | \(f.file ?? deleted)\(f.whole || f.file == nil ? "" : ", start")]\n\(body)"
+    }
+}

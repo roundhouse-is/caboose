@@ -18,7 +18,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 |---|---|---|
 | Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when nothing can pick one | More than one server, QR code |
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
-| History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone) | Backup to Files |
+| History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backup to a file](../usage/backup-and-restore.md#on-iphone) that the Android app opens too | Backups by themselves |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, reminder, alarm, timer, a way or a search in Apple Maps | Code, research, mail, Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
@@ -51,6 +51,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
 | A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research and changes to a picture | Built |
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
+| Backup and restore with a passphrase | The same file, by hand, to and from Files. The passphrase is typed each time | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
 | Android has | Why it makes no sense here |
@@ -75,7 +76,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | 1 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
 | 2 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
 | 3 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
-| 4 | Backup and restore to a folder | Not there | Yes |
+| 4 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
 | 5 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
 | 6 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
 | 7 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |

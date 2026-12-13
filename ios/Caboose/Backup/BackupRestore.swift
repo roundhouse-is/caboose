@@ -1,0 +1,216 @@
+import Foundation
+import SwiftData
+
+/// What a restore brought back, and what it could not.
+struct BackupReport: Equatable { var counts = "", missing: [String] = [] }
+
+/// Puts a backup in the place of what is on this iPhone.
+struct BackupRestore {
+    let app: AppModel, doc: BackupDoc
+    /// The names of the files that came with it, and the folder that they are in.
+    let media: Set<String>, folder: URL
+    private var store: Store { app.store }
+
+    /// Opens all of the file before anything on the phone is touched. `ready` is called in between.
+    static func run(_ app: AppModel, _ url: URL, pass: String, ready: () throws -> Void = {}) async throws -> BackupReport {
+        let folder = url.deletingLastPathComponent().appending(path: "media")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let header = try await BackupFile.look(url).header, opened = try await BackupFile.open(url, pass: pass, to: folder)
+        guard let doc = try? JSONDecoder().decode(BackupDoc.self, from: opened.doc) else { throw BackupFile.notOurs }
+        try ready()
+        return try BackupRestore(app: app, doc: doc, media: Set(opened.media), folder: folder).put(pictures: header?.mediaIncluded ?? !opened.media.isEmpty)
+    }
+
+    private func put(pictures: Bool) throws -> BackupReport {
+        let context = store.context, files = FileManager.default
+        var old = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named))
+        for c in try context.fetch(FetchDescriptor<Chat>()) { old.formUnion(c.waiting.flatMap { $0.photos + $0.files.flatMap(\.shots) }); context.delete(c) }
+        for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
+        for m in doc.memories {
+            let new = Memory(text: m.text, learned: m.source != "you")
+            new.created = Date(milliseconds: m.createdAt)
+            context.insert(new)
+        }
+        let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
+        for t in doc.conversations { chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts) }
+        let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
+        // The pictures come first and the old ones go last, so a chat is never without its own.
+        var moved: [String] = []
+        do {
+            for n in used where media.contains(n) {
+                let to = store.media.appending(path: n)
+                if files.fileExists(atPath: to.path) { continue }
+                try files.moveItem(at: folder.appending(path: n), to: to)
+                moved.append(n)
+            }
+            try context.save()
+        } catch {
+            context.rollback()
+            store.removeMedia(moved)
+            throw BackupFile.full(error) ? ToolFault("This iPhone has too little free space to open the backup.") : error
+        }
+        store.removeMedia(Array(old.subtracting(used)))
+        let (services, search) = settings()
+        return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures))
+    }
+
+    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) }
+
+    // MARK: Chats
+
+    private func chat(_ t: BackupDoc.Talk, _ rows: [BackupDoc.Message], _ papers: [BackupDoc.Paper], _ texts: [Int: [BackupDoc.Version]]) {
+        // The prompt of a chat names the phone and its tools, so it is written again with the next message.
+        let c = Chat(title: t.title, system: "")
+        c.id = UUID(uuidString: t.id) ?? c.id
+        c.created = Date(milliseconds: t.createdAt); c.pinned = t.pinned ?? false
+        store.context.insert(c)
+        var documents: [Int: Document] = [:]
+        for p in papers {
+            guard let all = texts[p.id], !all.isEmpty else { continue }
+            let d = Document(name: p.name, about: p.about ?? "", kind: DocKind.of(p.kind) ?? .markdown)
+            d.created = Date(milliseconds: p.createdAt); d.changed = Date(milliseconds: p.updatedAt)
+            store.context.insert(d)
+            d.chat = c
+            for v in all {
+                let new = DocVersion(number: v.number, text: v.text, whole: v.whole ?? true, byUser: v.byUser ?? false)
+                new.created = Date(milliseconds: v.createdAt)
+                store.context.insert(new)
+                new.document = d
+            }
+            documents[p.id] = d
+        }
+        var cards: [Int: Entry] = [:], order = 0, carded = Set(rows.compactMap { $0.kind == "document" ? card($0.content)?.doc : nil })
+        func add(_ e: Entry, at: Int) {
+            e.order = order; e.created = Date(milliseconds: at); order += 1
+            store.context.insert(e)
+            e.chat = c
+        }
+        /// A report of research on Android is a document without a card.
+        func way(to p: BackupDoc.Paper) {
+            guard let d = documents[p.id], carded.insert(p.id).inserted else { return }
+            add(Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: d.name, about: d.about, version: d.newest?.number ?? 1).kept), at: p.createdAt)
+        }
+        for (i, m) in rows.enumerated() {
+            for e in entries(m, next: i + 1 < rows.count ? rows[i + 1] : nil, documents) {
+                add(e, at: m.createdAt)
+                if e.kind == .card { cards[m.id] = e }
+            }
+            if let p = m.mediaPath?.split(separator: ":", omittingEmptySubsequences: false), p.count == 3, p[0] == "ui" { Int(p[1]).flatMap { cards[$0] }?.picks = p[2].split(separator: ",").compactMap { Int($0) } }
+            papers.filter { $0.createdAt == m.createdAt }.forEach(way)
+            if m.id <= t.summaryUpTo ?? 0 { c.summed = order - 1 }
+        }
+        papers.forEach(way)
+        c.summary = c.summed >= 0 ? t.summary ?? "" : ""
+        if c.summary.isEmpty { c.summed = -1 }
+        c.changed = Date(milliseconds: t.updatedAt)
+    }
+    private func card(_ json: String) -> BackupDoc.Card? { try? JSONDecoder().decode(BackupDoc.Card.self, from: Data(json.utf8)) }
+
+    /// A message of Android can be more than one entry here, such as a prompt with several pictures, and one that nothing here can show is none.
+    private func entries(_ m: BackupDoc.Message, next: BackupDoc.Message?, _ documents: [Int: Document]) -> [Entry] {
+        guard let role = Turn.Role(rawValue: m.role) else { return [] }
+        func picture(_ kind: Entry.Kind, _ path: String?) -> Entry {
+            let e = Entry(order: 0, role: role, kind: kind, text: m.content, file: BackupWords.file(path).flatMap { media.contains($0) ? $0 : nil })
+            e.gone = e.file == nil; e.model = m.model
+            return e
+        }
+        switch m.kind ?? "text" {
+        case "image" where role == .user && m.content.isEmpty && next?.role == m.role: return [picture(.photo, m.mediaPath)]
+        case "image" where role == .user:
+            let e = question(m), p = picture(.text, m.mediaPath)
+            e.file = p.file; e.gone = p.gone
+            return [e]
+        case "image":
+            guard let all = m.tiles.flatMap({ try? JSONDecoder().decode([BackupDoc.Take].self, from: Data($0.utf8)) }), !all.isEmpty else {
+                let e = picture(.picture, m.mediaPath)
+                e.cost = m.cost
+                return [e]
+            }
+            let there = all.filter { ["ready", BackupWords.deleted].contains($0.state) }.map { picture(.picture, $0.path) }
+            if there.isEmpty { return [Entry(order: 0, role: .system, kind: .fault, text: all.compactMap(\.why).first { !$0.isEmpty } ?? "Could not draw that.")] }
+            there[0].cost = m.cost
+            return there
+        case "error":
+            let e = Entry(order: 0, role: .system, kind: .fault, text: m.content), f = BackupWords.fault(m.mediaPath)
+            e.cut = f.cut; e.reason = f.reason
+            if let a = BackupWords.asked(f.tag) { e.asked = a.asked; e.another = a.asked }
+            return [e]
+        case "memory": return [Entry(order: 0, role: .system, kind: .memory, text: m.content)]
+        case "ui": return [Entry(order: 0, role: .system, kind: .card, text: m.content)]
+        case "document":
+            guard let k = card(m.content), let d = documents[k.doc] else { return [] }
+            return [Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: k.name, about: k.about ?? "", version: k.version ?? 1, whole: k.whole ?? true).kept)]
+        // The words of a clip stay. The iPhone makes none.
+        case "text", "audio":
+            if role == .user { return [question(m)] }
+            guard role == .assistant else { return [] }
+            let e = Entry(order: 0, role: role, text: m.content)
+            e.model = m.model; e.cost = m.cost; e.steps = BackupWords.steps(m.toolJson)
+            if let a = BackupWords.asked(m.mediaPath) { e.asked = a.asked; e.another = a.added ? a.asked : nil }
+            return [e]
+        default: return []
+        }
+    }
+    private func question(_ m: BackupDoc.Message) -> Entry {
+        let q = BackupWords.question(m.content), e = Entry(order: 0, role: .user, text: q.words)
+        e.part = q.part; e.search = m.mediaPath == "mode:search"; e.found = m.mediaPath == "mode:web"
+        var shots = (m.shots ?? []).filter(media.contains)[...]
+        for (i, f) in q.files.enumerated() {
+            let words = f.file.flatMap { media.contains($0) ? try? Data(contentsOf: folder.appending(path: $0)) : nil }, text = words.flatMap { FileText($0) }
+            let a = Attached(order: i, name: f.name, text: text ?? FileText(unit: FileText.part, parts: [], total: 0))
+            a.status = f.status; a.sent = f.sent; a.whole = f.whole; a.gone = text == nil; a.created = Date(milliseconds: m.createdAt)
+            a.shots = Array(shots.prefix(text?.shown.count ?? 0)); shots = shots.dropFirst(a.shots.count)
+            store.context.insert(a)
+            a.entry = e
+        }
+        return e
+    }
+
+    // MARK: Settings
+
+    /// The addresses and keys that are on this iPhone stay. Returns how many services still need a sign-in, and the search that needs its key.
+    private func settings() -> (services: Int, search: SearchKind?) {
+        var s = app.settings
+        let main = doc.modelServers?.first, at = main.flatMap { Address.clean($0.url)?.url } ?? ""
+        let jobs = doc.jobs ?? [:]
+        for j in Job.allCases {
+            // The other servers that Android can have are not here, and neither are their models.
+            guard let p = jobs[j.saved], let name = p.model, !name.isEmpty, (p.server ?? "").isEmpty || p.server == main?.id else { continue }
+            // A name means something on the server that it was chosen for.
+            if !app.ready || s.url == at || app.list?.models.contains(where: { $0.id == name }) == true { s.models[j.rawValue] = name }
+        }
+        if !app.ready { s.lastURL = at }
+        s.voice = doc.ttsVoice; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
+        for t in Tools.all {
+            guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
+            // What runs by itself on Android may only open a draft there, and do the thing itself here. So here it asks until somebody says so.
+            s.levels[t.name] = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone ? .ask : level
+        }
+        s.searchURLs.merge((doc.searchUrls ?? [:]).filter { !$0.value.isEmpty }) { $1 }
+        let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
+        if ready { s.searchBy = wanted.rawValue }
+        app.settings = s
+
+        var open = 0
+        for c in doc.servers where Address.whole(c.url) {
+            let token = c.token ?? "", on = c.enabled != false && c.permission != "off"
+            if app.connections.all.contains(where: { $0.url == c.url }) { continue }
+            guard let new = try? app.connections.add(name: c.name, url: c.url, key: token) else { continue }
+            if !on { app.connections.turn(new, on: false) }
+            if token.isEmpty { open += 1 }
+        }
+        return (open, ready ? nil : wanted)
+    }
+
+    private func missing(services: Int, search: SearchKind?, pictures: Bool) -> [String] {
+        let runs = doc.automations.count, skills = doc.skills?.count ?? 0, servers = max((doc.modelServers?.count ?? 0) - 1, 0)
+        return [
+            app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
+            servers > 0 ? "\(plural(servers, "more model server")). The iPhone uses one server at a time." : nil,
+            search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
+            services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
+            runs + skills > 0 ? "\([runs > 0 ? plural(runs, "scheduled run") : nil, skills > 0 ? plural(skills, "skill") : nil].compactMap(\.self).joined(separator: " and ")). The iPhone does not have these yet." : nil,
+            pictures ? nil : "Pictures and files. This backup was made without them.",
+        ].compactMap(\.self)
+    }
+}

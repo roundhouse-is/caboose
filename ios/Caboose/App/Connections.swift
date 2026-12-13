@@ -217,7 +217,8 @@ final class Secrets {
         all[i].on = on; save(); tools.forget(c.id)
     }
     func remove(_ c: Connection) { all.removeAll { $0.id == c.id }; save(); tools.forget(c.id); signIns.forget(c.id); secrets.remove(c.id) }
-    func hasKey(_ c: Connection) -> Bool { !secrets[c.id].key.isEmpty }
+    func key(_ c: Connection) -> String { secrets[c.id].key }
+    func hasKey(_ c: Connection) -> Bool { !key(c).isEmpty }
 
     func signIn(_ c: Connection, client: String = "", clientSecret: String = "", browser: (URL) async throws -> URL) async -> SignIns.Outcome {
         let r = await signIns.signIn(c, client: client, clientSecret: clientSecret, browser: browser)

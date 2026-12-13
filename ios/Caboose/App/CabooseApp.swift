@@ -101,6 +101,19 @@ extension ChatModel: Hashable {
         path = [.chat(next)]
     }
 
+    /// Puts a backup in the place of the chats. No answer may be on its way into one of them.
+    func restore(_ file: URL, pass: String) async throws -> BackupReport {
+        let busy = ToolFault("An answer is still being written. Wait for it or stop it first.")
+        if answers { throw busy }
+        let report = try await BackupRestore.run(app, file, pass: pass) {
+            if answers { throw busy }
+            removal.finish(); now?.removal.finish()
+            path = []
+        }
+        if app.ready { new() }
+        return report
+    }
+
     /// Takes the chat out of sight at once and out of the store when the time for Undo is over.
     func delete(_ chat: Chat) {
         running.filter { $0.chat?.id == chat.id }.forEach { $0.stop() }
@@ -115,7 +128,7 @@ extension ChatModel: Hashable {
     @Environment(\.scenePhase) private var phase
 
     init() {
-        Store.sweep()
+        Store.sweep(); BackupFolder.clear()
         if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
         #if DEBUG
         if Debug.fresh { Debug.reset() }

@@ -1,0 +1,106 @@
+import Foundation
+import SwiftData
+
+/// What a backup holds of this iPhone.
+struct BackupMake {
+    let app: AppModel
+    private var store: Store { app.store }
+    private(set) var media: [BackupFile.Media] = []
+    private var named: Set<String> = []
+
+    init(_ app: AppModel) { self.app = app }
+
+    /// Writes the phone as it is now to `url`. An empty `pass` leaves the file open.
+    static func write(_ app: AppModel, pass: String, pictures: Bool, to url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> BackupHeader {
+        var make = BackupMake(app)
+        let doc = make.doc(keys: !pass.isEmpty), media = pictures ? make.media : []
+        var h = doc.header
+        h.encrypted = !pass.isEmpty; h.device = "iPhone"; h.files = 0
+        h.mediaFiles = media.count; h.mediaBytes = media.reduce(0) { $0 + $1.size }; h.mediaIncluded = pictures
+        try await BackupFile.write(JSONEncoder().encode(doc), h, media, pass: pass, to: url, progress: progress)
+        return h
+    }
+    /// Bytes of the pictures and files that can be left out.
+    static func size(_ app: AppModel) -> Int {
+        var make = BackupMake(app)
+        _ = make.doc(keys: false)
+        return make.media.reduce(0) { $0 + $1.size }
+    }
+
+    private mutating func add(_ file: String) {
+        let url = store.media.appending(path: file)
+        if FileManager.default.fileExists(atPath: url.path), named.insert(file).inserted { media.append(.init(name: file, source: .file(url))) }
+    }
+    private mutating func add(_ f: Attached) -> BackupWords.File {
+        let name = "doc-\(f.id.uuidString.lowercased().replacing("-", with: "")).txt"
+        if !f.gone { media.append(.init(name: name, source: .data(f.words))) }
+        f.shots.forEach { add($0) }
+        // One that never went out has only its name.
+        let sent = f.sent.isEmpty ? FileMessage.head(f.name, f.status) + (f.text.map { FileMessage.wrap(f.name, $0.unit, $0.total, "", pasted: $0.pasted) } ?? "") : f.sent
+        return .init(name: f.name, status: f.gone ? "File deleted" : f.status, file: f.gone ? nil : name, whole: f.whole, sent: sent)
+    }
+
+    /// `keys` says whether the fixed keys of connected services go along. Those of model servers and searches and every sign-in never do.
+    mutating func doc(keys: Bool) -> BackupDoc {
+        let s = app.settings, chats = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
+        var talks: [BackupDoc.Talk] = [], messages: [BackupDoc.Message] = [], papers: [BackupDoc.Paper] = [], versions: [BackupDoc.Version] = []
+        for c in chats {
+            let id = c.id.uuidString.lowercased()
+            var numbers: [UUID: Int] = [:], summed = 0
+            for d in c.papers {
+                let n = papers.count + 1
+                numbers[d.id] = n
+                papers.append(.init(id: n, conversationId: id, name: d.name, about: d.about, kind: d.kindName, createdAt: d.created.milliseconds, updatedAt: d.changed.milliseconds))
+                for v in d.ordered.reversed() {
+                    DocPictures.used(v.text).forEach { add($0) }
+                    versions.append(.init(id: versions.count + 1, documentId: n, number: v.number, text: v.text, whole: v.whole, byUser: v.byUser, createdAt: v.created.milliseconds))
+                }
+            }
+            // A pick is kept with the question that it sent.
+            var picked: String?
+            for e in c.ordered {
+                var m = BackupDoc.Message(id: messages.count + 1, conversationId: id, role: e.roleName, content: e.text, createdAt: e.created.milliseconds, model: e.model, cost: e.cost)
+                if let f = e.file { add(f) }
+                switch e.kind {
+                case .text where e.role == .user:
+                    m.content = Quote.join(e.part, e.text) + e.files.map { BackupWords.sent(add($0)) }.joined()
+                    let shots = e.files.flatMap(\.shots)
+                    if !shots.isEmpty { m.shots = shots }
+                    if e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
+                case .text:
+                    m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another); m.toolJson = BackupWords.json(e.steps)
+                case .photo, .picture:
+                    m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted
+                case .fault:
+                    m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another)
+                case .memory: m.kind = "memory"
+                case .card:
+                    m.kind = "ui"
+                    if let p = e.picked { picked = "ui:\(m.id):\(p)" }
+                case .document:
+                    guard let card = DocCard.of(e), let n = numbers[card.doc] else { continue }
+                    m.kind = "document"
+                    m.content = BackupWords.text(BackupDoc.Card(doc: n, name: card.name, about: card.about, version: card.version, whole: card.whole, kind: c.paper(card.doc)?.kindName))
+                }
+                messages.append(m)
+                if e.order <= c.summed { summed = m.id }
+            }
+            talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed))
+        }
+        let facts = app.memories.all.reversed().enumerated().map { BackupDoc.Fact(id: $0.offset + 1, text: $0.element.text, source: $0.element.learned ? "learned" : "you", createdAt: $0.element.created.milliseconds) }
+        let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
+        let address = s.url.isEmpty ? s.lastURL : s.url
+        return BackupDoc(
+            createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: [], servers: services,
+            chatModel: app.model(.chat), imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, theme: s.look.rawValue, instructions: s.instructions,
+            toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
+            modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty)],
+            jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.models[j.rawValue].map { (j.saved, .init(server: "", model: $0)) } }),
+            searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions, app: BackupDoc.iPhone)
+    }
+}
+
+extension Job {
+    /// Its name in a backup.
+    nonisolated var saved: String { switch self { case .chat: "chat"; case .second: "second"; case .images: "images"; case .hear: "stt"; case .speak: "tts" } }
+}

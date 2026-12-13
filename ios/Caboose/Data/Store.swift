@@ -233,6 +233,7 @@ final class Store {
         }
         try? context.save()
     }
+    var chats: Int { (try? context.fetchCount(FetchDescriptor<Chat>())) ?? 0 }
     /// How many messages wait, in all chats.
     var waiting: Int { (try? context.fetchCount(FetchDescriptor<Waiting>())) ?? 0 }
     /// The one that has waited longest.

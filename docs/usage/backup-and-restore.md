@@ -8,6 +8,8 @@ tags: [backup, setup]
 
 # Backup and restore
 
+This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
+
 Caboose backs up to one place at a time, which you choose under Settings, Backup, Save to.
 
 | Place | What it is |
@@ -72,3 +74,22 @@ Restore is step 2 of 2 at setup, and is also in Settings under Backup.
 Restore replaces the chats with their documents, memory and automations on the phone. A backup from before there were documents brings back none. A static MCP bearer key comes back from an encrypted backup. OAuth sign-ins expire, so they are never exported: sign in again. Chats set to not sync with Nowledge Mem keep that setting. Keys already on the phone are kept for servers with the same address.
 
 The server your chats ran on becomes the one they run on here, so the phone keeps its own address and key. Other [model servers](model-servers.md) in the file are added and say "Needs its key" until you enter it. A backup from before there could be several servers brings back the model names only.
+
+## On iPhone
+
+The iPhone app makes the same file, so a backup can go from an Android phone to an iPhone and back. Open **Back up or restore** in Settings.
+
+1. Type a passphrase twice. It is not kept, so you type it for each backup. Switch off **Lock with a passphrase** only for a file that nobody else gets.
+2. Tap **Back up now** and pick a place in the Files sheet: this iPhone, iCloud Drive or another drive that Files shows.
+3. To put one back, tap **Choose a backup file**, or **Restore a backup** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
+
+Restoring takes the place of the chats, documents and memory on the phone. Before it starts it names how many there are. If anything fails, nothing is changed.
+
+| | What comes over from the other kind of phone |
+|---|---|
+| Comes over | Chats with their pictures, files and documents, memory, instructions, the look, model choices, connected services, the search service, what a tool may do |
+| Comes over once | The address of your server is filled in. Enter its key |
+| Does not | Keys and sign-ins, as above. Scheduled runs and skills, which the iPhone app does not have. Research comes over as its question and its report |
+| Asks first again | A tool that only opens a draft on Android but writes on an iPhone, such as adding to the calendar |
+
+There are no backups by itself on iPhone, and none in Google Drive, except through Files.

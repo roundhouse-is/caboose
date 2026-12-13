@@ -246,8 +246,8 @@ import SwiftData
             let before = app.budget.tier
             try await app.startModel(model) { waitsFor = $0 }
             let budget = app.budget(of: model)
-            // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now.
-            if entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }), budget.tier != before { chat.system = system() }
+            // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.
+            if chat.system.isEmpty || entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }) && budget.tier != before { chat.system = system() }
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()

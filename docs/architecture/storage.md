@@ -72,3 +72,24 @@ The database says which files are in use: images, takes, clips and the text of d
 ## Backup file
 
 Format `CBK2`: a header of counts, then the sealed data. The header is plain JSON (time, counts, media size, device name) and is bound to the sealed part as authenticated data, so an edited header makes the file refuse to open. The sealed part is a zip of `backup.json` and `media/`, under AES-256-GCM with a key from PBKDF2-SHA256 (210000 rounds) over the passphrase or the 64-character key. The file is written and read as a stream, because one with images can be larger than the memory an app gets. Android's AES-GCM keeps the whole text in memory, so `GcmStream` takes counter mode from the platform and works out the GHASH tag itself; the bytes are the same. To open a file, the tag over all of it is checked first. Then the zip is read to its end and its images are put aside, and only after that is anything on the phone replaced. A backup made with encryption off is a zip with `header.json` first. Older `CBK1` files still open; their counts show after unlock. `backup.json` carries `skill`, `skill_version` and `skill_file`; a backup from before skills existed leaves the library alone on restore. It also carries the schedule runs; from a backup made before they were kept, each schedule's last run becomes its only one. `documents` and `documentVersions` carry the documents of the chats in the file, with their ids, because the cards in the chats name them. The pictures they show count as files of the chat. From a file without them none come back. The usage log, proposals and Mem cache are never written, and a restored skill whose text no longer matches what the user reviewed returns to off and unreviewed.
+
+### On iPhone
+
+The iPhone app writes and reads the same file. `BackupAcrossTest` and `BackupTests` open one file of each app, from `app/src/test/resources/backups/`.
+
+| File | What it does |
+|---|---|
+| `Backup/BackupFile.swift` | The frame of `CBK2` and `CBK1`, the header, the passphrase rules |
+| `Backup/Sealing.swift` | AES-256-GCM as a stream. The cipher is that of iOS, and the GHASH tag is worked out here as in `GcmStream`, because CryptoKit wants the whole text in memory. A test compares it with CryptoKit |
+| `Backup/ZipStream.swift` | The zip as a stream. Files over 4 GB are refused in words |
+| `Backup/BackupDoc.swift` | The records of `backup.json` in the fields of Android, and the way between the two ways to keep an entry |
+| `Backup/BackupMake.swift`, `Backup/BackupRestore.swift` | From the phone to the file and back. All is read and checked before anything is replaced |
+
+| Part | What differs |
+|---|---|
+| Added fields | `app` is `iphone`, and `shots` of a message names the page pictures of its files. Android does not know them and reads on |
+| Prompt | Never written and never taken over, because it names the phone. A restored chat gets a new one with its next message |
+| Paths | The file name counts. Both apps look for it in their own media folder, so `Backup.here` on Android changes a path from another phone |
+| Passphrase | Typed each time and never kept |
+| Tool levels | A tool that only opens a draft on Android but writes on iPhone asks first after a restore |
+| Auto mode | Never in a backup |

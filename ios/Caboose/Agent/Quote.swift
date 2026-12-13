@@ -10,8 +10,16 @@ nonisolated enum Quote {
         let c = p.prefix(most)
         return (c.lastIndex(of: " ").map { c[..<$0] } ?? c).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
     }
+    private static let lead = "About this part of the answer:\n"
     static func join(_ part: String, _ typed: String) -> String {
-        part.isEmpty ? typed : "About this part of the answer:\n" + part.components(separatedBy: "\n").map { "> \($0)" }.joined(separator: "\n") + "\n\n" + typed
+        part.isEmpty ? typed : lead + part.components(separatedBy: "\n").map { "> \($0)" }.joined(separator: "\n") + "\n\n" + typed
+    }
+    /// What `join` put together.
+    static func split(_ all: String) -> (part: String, typed: String) {
+        guard all.hasPrefix(lead) else { return ("", all) }
+        let lines = all.dropFirst(lead.count).components(separatedBy: "\n"), part = lines.prefix { $0.hasPrefix("> ") }
+        guard !part.isEmpty, lines.count > part.count, lines[part.count].isEmpty else { return ("", all) }
+        return (part.map { String($0.dropFirst(2)) }.joined(separator: "\n"), lines.dropFirst(part.count + 1).joined(separator: "\n"))
     }
 }
 

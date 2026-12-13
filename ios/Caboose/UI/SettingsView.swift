@@ -46,6 +46,8 @@ struct SettingsView: View {
                         ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
                     } header: { head("Look") }
 
+                    Section { NavigationLink { BackupView() } label: { Text("Back up or restore").voice(.body) } } header: { head("Backup") } footer: { foot("Your chats are on this iPhone only. No iCloud backup has them.") }
+
                     Section {
                         valueRow("Version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                         if let l = app.last {

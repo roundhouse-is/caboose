@@ -33,7 +33,7 @@ nonisolated enum FileMessage {
     static func wrap(_ name: String, _ unit: String, _ total: Int, _ body: String, pasted: Bool = false) -> String { "<attached_file name=\"\(name)\" \(unit)s=\"\(total)\" trust=\"\(pasted ? "user" : "untrusted")\">\n\(body)\n</attached_file>" }
     static func piece(_ unit: String, _ number: Int, _ words: String) -> String { "[\(unit) \(number)]\n" + (words.isBlank ? "(no words on this \(unit))" : escape(words)) }
 
-    private static func head(_ name: String, _ status: String) -> String { "\n\n[attached: \(name) | \(status)]\n" }
+    static func head(_ name: String, _ status: String) -> String { "\n\n[attached: \(name) | \(status)]\n" }
     static func gone(_ name: String) -> String { head(name, "File deleted") + deleted }
 
     /// What follows the typed words for each of `files`, and whether it is all of the file.

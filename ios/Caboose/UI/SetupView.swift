@@ -14,7 +14,7 @@ struct SetupView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .leading) }.scrollBounceBehavior(.basedOnSize) }
-            .safeAreaInset(edge: .bottom) { Button("Get started") { path = [.choose] }.buttonStyle(MainButton()).padding(.horizontal, 24).padding(.vertical, 16).background(Ink.ground) }
+            .safeAreaInset(edge: .bottom) { VStack(spacing: 4) { Button("Get started") { path = [.choose] }.buttonStyle(MainButton()); RestoreRow(quiet: true) }.padding(.horizontal, 24).padding(.vertical, 16).background(Ink.ground) }
             .background(Ink.ground)
             .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path) { app.greeting = false } }
         }

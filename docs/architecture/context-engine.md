@@ -140,7 +140,7 @@ The iPhone app keeps the same things with its own code: `Agent/KeptTurn.swift` (
 
 | Part | What differs |
 |---|---|
-| Store | Two fields of the question in the thread, `Entry.tail` and `Entry.kept`, so they go with it. The iPhone app has no backup and no way to share a whole chat that could carry them |
+| Store | Two fields of the question in the thread, `Entry.tail` and `Entry.kept`, so they go with it. A [backup](storage.md#on-iphone) leaves them out, as on Android, and there is no way to share a whole chat |
 | Size | The share is the same, and so are the points at which a chat is summarized, from `Budget` and `ReadSpeed` |
 | Summary | `Agent/LongChat.swift`, in two fields of the chat, `Chat.summary` and `Chat.summed`. `LongChatTests` has the cases of `CompactionTest` and `ReadSpeedTest`. Below the fixed line stand the names of files and documents. There are no skills and no research that it could carry |
 | What stays as it was | Always begins with a question of the user, because some chat templates refuse an answer at the start. After a refusal that is the newest question, and the one before it when both are short |
