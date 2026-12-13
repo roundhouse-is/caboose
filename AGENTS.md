@@ -29,4 +29,4 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 
 ## Verify
 
-`make check` runs the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
+Checks fit the change, see step 4 of `docs/contribution/working-procedure.md`. `make check` runs all of them: the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
