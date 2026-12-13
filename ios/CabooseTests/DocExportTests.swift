@@ -78,13 +78,14 @@ struct DocExportTests {
         #expect(top.child(at: 1)?.destination?.page == p.page(at: p.pageCount - 1))
         #expect(p.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Plants")
     }
-    /// Upright, then on its side, then as lists.
-    @Test func aWideTableFindsItsRoom() async throws {
+    /// Upright, then on its side, then as lists, on the paper of both worlds.
+    @Test(arguments: [CGSize(width: 595, height: 842), CGSize(width: 612, height: 792)]) func aWideTableFindsItsRoom(_ sheet: CGSize) async throws {
         func table(_ n: Int) -> String { (0..<40).map { r in (0..<n).map { r == 0 ? "Column\($0)" : "Words\(r)x\($0)" }.joined(separator: ",") }.joined(separator: "\n") }
-        let small = try await pdf("Small", .csv, table(4)), wide = try await pdf("Wide", .csv, table(12)), huge = try await pdf("Huge", .csv, table(30))
-        func size(_ d: PDFDocument) -> CGRect { d.page(at: 0)?.bounds(for: .mediaBox) ?? .zero }
-        #expect(size(small).width < size(small).height && size(wide).width > size(wide).height && size(huge).width < size(huge).height)
-        #expect(huge.string?.contains("Column29: Words39x29") == true && small.string?.contains("Words39x3") == true)
+        func pdf(_ n: Int) async throws -> PDFDocument { try #require(PDFDocument(data: try await DocPaper.pdf("Table", .csv, table(n), on: sheet) { _ in nil })) }
+        let small = try await pdf(4), wide = try await pdf(10), huge = try await pdf(30)
+        func size(_ d: PDFDocument) -> CGSize { d.page(at: 0)?.bounds(for: .mediaBox).size ?? .zero }
+        #expect(size(small) == sheet && size(wide) == CGSize(width: sheet.height, height: sheet.width) && size(huge) == sheet, "\(size(small)), \(size(wide)), \(size(huge))")
+        #expect(huge.string?.contains("Column29: Words39x29") == true && small.string?.contains("Words39x3") == true && wide.string?.contains("Words39x9") == true)
         #expect(small.page(at: 1)?.string?.contains("Column0") == true, "the names stand on each page")
     }
     /// Without the model, so it also works with one that cannot call tools.

@@ -54,8 +54,10 @@ final class ShareUITests: ScreenTest {
         safari.launch()
         safari.open(URL(string: server.url + path)!)
         let share = safari.buttons["ShareButton"].firstMatch
-        if !share.waitForExistence(timeout: 5) { safari.buttons["MoreMenuButton"].firstMatch.tap() }
-        (share.exists ? share : safari.buttons["Share"].firstMatch).tap()
+        // Safari has it in the bar or behind More, where a tip of its own can take the first tap.
+        let inMenu = safari.buttons["Share"].firstMatch
+        if !share.waitForExistence(timeout: 5) { tapFirst(safari.buttons["MoreMenuButton"].firstMatch, until: inMenu) }
+        (share.exists ? share : inMenu).tap()
         let caboose = safari.cells.matching(NSPredicate(format: "label CONTAINS 'Caboose'")).firstMatch
         XCTAssert(caboose.waitForExistence(timeout: 10))
         caboose.tap()

@@ -6,9 +6,10 @@ final class EverydayTests: ScreenTest {
         server.add(.words("A waterfall and a flower."))
         open()
         turnOn("Photo")
-        // The picker is a program of its own and gives its photos no name that stays the same.
-        sleep(3)
-        for x in [0.5, 0.17] { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.42)).tap() }
+        // The picker is a program of its own, which can take long to show its photos.
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
+        XCTAssert(photos.element(boundBy: 1).waitForExistence(timeout: 30))
+        for i in 0...1 { photos.element(boundBy: i).tap() }
         app.buttons["Add"].tap()
         XCTAssert(app.images["Attached photo"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(app.images.matching(identifier: "Attached photo").count, 2)
@@ -20,13 +21,15 @@ final class EverydayTests: ScreenTest {
 
     func testAPictureIsDeletedAndBroughtBack() {
         server.add(.call("image_generate", #"{"prompt":"A small red train"}"#), .words("Here it is."))
+        // Long enough for a slow machine to find Undo, and not so long that its end is missed.
+        app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
         open(); say("A train, please"); seen("Here it is.")
         let picture = app.buttons["A small red train"]
         picture.tap(); tap("Delete")
         seen("Picture deleted"); tap("Undo")
         XCTAssert(picture.waitForExistence(timeout: 5))
         picture.tap(); tap("Delete")
-        XCTAssert(app.buttons["Undo"].waitForExistence(timeout: 5) && app.buttons["Undo"].waitForNonExistence(timeout: 10))
+        XCTAssert(app.buttons["Undo"].waitForExistence(timeout: 5) && app.buttons["Undo"].waitForNonExistence(timeout: 25))
         seen("Picture deleted")
         XCTAssertFalse(picture.exists)
     }

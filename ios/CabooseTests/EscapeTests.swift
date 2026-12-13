@@ -15,11 +15,14 @@ struct EscapeTests {
         let c = WKWebViewConfiguration()
         c.defaultWebpagePreferences.allowsContentJavaScript = false; c.websiteDataStore = .nonPersistent()
         let free = WKWebView(frame: .zero, configuration: c)
-        let (open, openCalls) = try await attack("open") { free.loadHTMLString($0, baseURL: nil); return free }
-        #expect(open.count >= 12 && open.isSuperset(of: ["img", "stylesheet", "video"]) && openCalls > 0, "these ways work: \(open.sorted())")
+        // What plays a video starts late on a slow machine. The locked page gets the same time, so the ways that work have had it too.
+        let sure: Set = ["img", "stylesheet", "video"], began = ContinuousClock.now
+        let (open, openCalls) = try await attack("open", until: sure) { free.loadHTMLString($0, baseURL: nil); return free }
+        #expect(open.count >= 12 && open.isSuperset(of: sure) && openCalls > 0, "these ways work: \(open.sorted())")
 
+        let time = ContinuousClock.now - began
         var links: [String] = [], end: PageEnd?, page: LockedWeb?
-        let (out, calls) = try await attack("locked") { html in
+        let (out, calls) = try await attack("locked", for: time) { html in
             let w = LockedWeb(PageSource(html: html, title: ""), .paper)
             w.onLink = { links.append($0.absoluteString) }
             page = w
@@ -32,8 +35,10 @@ struct EscapeTests {
         if !ear.names("none").isEmpty { #expect(!ear.names("open").isEmpty && ear.names("locked").isEmpty, "\(ear.names("open")), \(ear.names("locked"))") }
     }
 
-    /// What arrived: the paths that were asked for, and how often somebody connected without asking.
-    private func attack(_ name: String, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int) {
+    /// What arrived: the paths that were asked for, and how often somebody connected without asking. It waits for `until`, at most half a
+    /// minute, and at least as long as `time`.
+    private func attack(_ name: String, until: Set<String> = [], for time: Duration = .zero, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int) {
+        let began = ContinuousClock.now
         let server = try StandIn(), door = try Door(), web = show(Self.page(name, server.url, door.port))
         web.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
         // A page that is not on the screen loads less.
@@ -45,8 +50,10 @@ struct EscapeTests {
             try await Task.sleep(for: .milliseconds(300))
         }
         try await Task.sleep(for: .seconds(3))
+        func came() -> Set<String> { Set(server.paths.compactMap { $0.hasPrefix("/\(name)/") ? String($0.dropFirst(name.count + 2)) : nil }) }
+        while ContinuousClock.now - began < time || (!came().isSuperset(of: until) && ContinuousClock.now - began < .seconds(30)) { try await Task.sleep(for: .milliseconds(100)) }
         web.removeFromSuperview(); window?.isHidden = true
-        return (Set(server.paths.compactMap { $0.hasPrefix("/\(name)/") ? String($0.dropFirst(name.count + 2)) : nil }), door.count)
+        return (came(), door.count)
     }
 
     private static func page(_ run: String, _ server: String, _ door: UInt16) -> String {

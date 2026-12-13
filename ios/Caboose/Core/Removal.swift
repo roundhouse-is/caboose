@@ -9,7 +9,12 @@ import UIKit
     init(_ gone: @escaping (Thing) -> Void) { self.gone = gone }
 
     /// Who listens to the screen has to hear of Undo first and then find it.
-    static var seconds: Double { seconds(reads: UIAccessibility.isVoiceOverRunning) }
+    static var seconds: Double {
+        #if DEBUG
+        if let s = Debug.undo { return s }
+        #endif
+        return seconds(reads: UIAccessibility.isVoiceOverRunning)
+    }
     static func seconds(reads: Bool) -> Double { reads ? 60 : 5 }
 
     func start(_ t: Thing, seconds: Double = Removal.seconds) {

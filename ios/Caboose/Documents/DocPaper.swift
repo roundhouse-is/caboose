@@ -12,8 +12,8 @@ enum DocPaper {
     /// WebKit lays a page out this much wider than the paper and draws it smaller.
     private static let fine: CGFloat = 1.25
 
-    static func pdf(_ name: String, _ kind: DocKind, _ text: String, picture: (String) -> PagePicture?) async throws -> Data {
-        let sheet = sheet, lying = CGSize(width: sheet.height, height: sheet.width)
+    static func pdf(_ name: String, _ kind: DocKind, _ text: String, on sheet: CGSize = DocPaper.sheet, picture: (String) -> PagePicture?) async throws -> Data {
+        let lying = CGSize(width: sheet.height, height: sheet.width)
         // A table that is too wide gets a page on its side when it is all there is, then smaller letters. In the end each row is a short list.
         let ways: [(CGSize, String)] = kind == .csv ? [(sheet, ""), (lying, ""), (lying, "small"), (sheet, "list")] : [(sheet, ""), (sheet, "small"), (sheet, "list")]
         let c = WKWebViewConfiguration()

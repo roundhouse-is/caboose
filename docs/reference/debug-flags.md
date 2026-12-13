@@ -42,6 +42,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
 | `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
 | `CABOOSE_FRESH` | Start as after an install: chats, memory, settings and keys are deleted |
+| `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
 | `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service |
 | `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |

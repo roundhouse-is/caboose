@@ -12,7 +12,7 @@ The app is in `ios/`. [Caboose on iPhone](../design/iphone.md) says what it hold
 
 ## What you need
 
-- A Mac with Xcode 26.1 or newer and an iOS simulator runtime of 26.1 or newer. The app was tested on iOS 27.2 only.
+- A Mac with Xcode 26.1 or newer and an iOS simulator runtime of 26.1 or newer. The app was built on iOS 27.2, and GitHub runs the tests on iOS 26.5.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen). `ios/project.yml` is the project. `Caboose.xcodeproj` is made from it and is not in the repository.
 
 There are no third-party packages and nothing to sign for a simulator. The fonts and the test vectors are read from `android/`, so the whole repository has to be there.

@@ -130,7 +130,7 @@ nonisolated enum ToolWords {
     /// One line for each value of a call.
     static func values(_ a: JSON) -> String {
         (a.fields ?? []).map { f in
-            let v = line(f.value.text.map(time) ?? f.value.encoded), k = split(f.key)
+            let v = f.value.text.map { time(line($0)) } ?? f.value.encoded, k = split(f.key)
             return "\(k.prefix(1).uppercased() + k.dropFirst()): \(v.count > 200 ? v.prefix(200) + "…" : v)"
         }.joined(separator: "\n")
     }
