@@ -1,0 +1,60 @@
+---
+type: Guide
+title: Skills
+description: Save a procedure, test it, improve it by hand or from use, and read skills from Nowledge Mem.
+status: draft
+tags: [skills, agent]
+---
+
+# Skills
+
+A skill is a saved procedure the assistant loads when a request fits. Skills are at the top of the Tools tab. Design: [Skills](../design/skills.md). Contract: [Skills architecture](../architecture/skills.md).
+
+## Make one
+
+Finish a task and say "make this a skill", or open **More** under an answer and tap **Save this answer as a skill**. A draft card appears. Nothing is stored until you review it and tap **Save skill**.
+
+Now and then Caboose asks by itself, when an answer did several things for you or you asked for much the same before. It does not ask after looking something up.
+
+## Test one
+
+**Test** on a skill, or **Test run** on a draft, opens a scratch chat with the steps already loaded.
+
+| Thing | In a test run |
+|---|---|
+| Model | Your chat model by default. Tap it to pick another before the first run. |
+| Tools | They act for real and ask as usual. A calendar entry made in a test is a real entry. |
+| The chat | Not kept. It is gone when you leave the screen. |
+| At the end | Tokens loaded and steps taken, then **Works** or **Needs work**. Needs work opens Improve. |
+
+## Put one on the home screen
+
+**Add to home screen** on a skill puts its icon there, with its name. A tap opens a new chat that starts with the skill loaded. You type the first message, and nothing is sent before that. The skill holds for the whole chat.
+
+| When | A tap |
+|---|---|
+| The skill is switched off, or not read yet | Opens its page, where you can switch it on |
+| The skill was deleted | Says so. The icon turns grey, and only you can take it away |
+| Setup is not finished | Waits until it is |
+
+The button is missing when the skill is off, and on home screens that take no icons from apps. A [temporary chat](temporary-chat.md) uses no skills.
+
+## Improve one
+
+| Way | What happens |
+|---|---|
+| Ask in a chat | Say "make the weekly-report skill shorter". The assistant proposes a change. |
+| **Improve** on the skill | Say what should change, or leave it blank. |
+| From use | Settings, Skills, **Suggest improvements**: Off, or after 5, 10 or 20 uses. After 10 uses by default. |
+
+Every way ends in the same review: the old and new lines, with Keep or Drop for each change. Nothing changes until **Approve**, and **Restore** under Versions brings back an older version.
+
+A suggestion from use is prepared when at least 30 percent of the counted uses failed, were stopped or were marked **Not quite**. It shows as a line and a tag on the Skills screen and on the Skills row in Tools, never as a notification or in a chat. Only numbers, your own notes on **Not quite** and the skill itself are sent to the model. **Not now** drops it, and the count starts again.
+
+## Skills from Nowledge Mem
+
+With Nowledge Mem on, its active skills are listed with a MEM tag and the assistant can load them. They are read only here and keep no usage. **Copy to my skills** makes a copy on this phone, which you review before it can run. A skill on the phone with the same name is used instead, and the Mem one shows as SHADOWED. If Mem is off or does not answer, its skills leave the list.
+
+## What is recorded
+
+For each use: the version, tokens, steps, how it ended, your vote and your note. No chat text. It stays on the phone, is not in backups, and **Forget the record of uses** in Settings empties it. Nothing from a [temporary chat](temporary-chat.md) is recorded, and skills are not used there.

@@ -1,0 +1,74 @@
+---
+type: Architecture
+title: Storage
+description: What is stored on the phone, how secrets are sealed, and the backup file format.
+status: stable
+tags: [storage, security, backup]
+---
+
+# Storage
+
+Everything lives on the phone. There is no server component.
+
+| Data | Where | Notes |
+|---|---|---|
+| chats, messages, memory, automations, MCP servers, files | Room database `caboose.db` | schema version 12 |
+| what each question, document, attached file and memory is about, as numbers | the same database, table `meanings` | Only with an embedding model on the server. Deleted with its message, document or memory by a foreign key. Not in a backup. See [finding past chats](past-chats.md#by-meaning) |
+| runs of each schedule | the same database, table `automation_runs` | the last 20 of each; deleted with the schedule by a foreign key |
+| what tools said in a turn, and the tail of its message | the same database, table `turn_log` | Deleted with its message by a foreign key. Not in a backup or a shared chat. See [context engine](context-engine.md#what-tools-said-stays-in-the-chat) |
+| [documents the model wrote](written-documents.md) | the same database, tables `documents` and `document_versions` | The last 10 versions as whole texts. Deleted with their chat. In a backup with their chat |
+| the steps under an answer | column `toolJson` of `messages` | Name, arguments, time and the first 400 characters of each result, by [the rules of what is kept](context-engine.md#what-is-not-kept). In a backup with their message |
+| the unsent message of each chat | `no_backup/drafts/<chat id>/`, and `new/` for the chat that has not begun | `ui/Drafts.kt`. The words, a copy of each photo, the text of each file and long paste, and the PDF of a scan. Written 0.4 seconds after the last change, and deleted when the message is sent or emptied, or with its chat. Not in a backup. Never written for a temporary chat |
+| messages waiting for the gateway | the same database, table `send_queue` | deleted with their chat by a foreign key, so a restore also clears them; not in a backup |
+| skills, their versions and files, usage log, proposals, Mem name cache | the same database, tables `skill*` | no destructive fallback: a missing migration fails loudly, because these rows hold what the user wrote |
+| generated images and saved files | `files/media/` | listed in Library under Files |
+| photos of a message | `files/media/up_*.jpg` | `vision/Photo.kt` turns the pixels upright, limits the long edge to 1280 and writes a new JPEG, so no EXIF is kept. Before 12 December 2026 the pixels were stored as they came and EXIF was lost, so a photo may lie on its side with nothing to tell. `Photo.turn` turns one on request. The preview in the composer uses the same decoder |
+| words of attached [documents](documents.md) | `files/media/doc-*.txt` | named by the message they came with, listed in Library. A scan has its `doc-*.pdf` beside it while pages are unread |
+| settings | app preferences | not copied by Android auto-backup (`allowBackup` is off) |
+| keys of [model servers](model-servers.md), backup passphrase | app preferences, sealed | AES-256-GCM under a non-exportable Android Keystore key |
+| Google Drive sign-in, and an upload that was begun | preferences `drive_auth`, sealed | Same key. Never in a backup; see [Drive backup](drive-backup.md) |
+| a packed backup on its way | `no_backup/backup/` | deleted when it arrived, or when its upload cannot go on |
+| static key of an MCP server | the `token` column of its row, sealed | Same key. Opened only to call the server and to write an encrypted backup |
+| Mem sync cursors and per-chat opt-outs | preferences `mem_sync` | ids, counts, times and the Mem address, no text; see [Nowledge Mem source](memory-source.md) |
+| a [temporary chat](temporary-chat.md) | memory, and `cache/temp/` for its files | never in `caboose.db`, Library or a backup; removed when the chat closes |
+
+## Sealed secrets
+
+`Sealer` seals a short secret as base64 of IV, ciphertext and tag. Every seal uses a fresh IV, and a changed byte opens to an empty string. `Vault` supplies the Keystore key. `Settings.toString` prints neither secret, so a log line or crash report cannot leak them through a data class.
+
+## Files of a chat
+
+The database says which files are in use: images, takes, clips and the text of documents named by a message or a waiting message, photos of a waiting message, and entries of the `files` table. `data/ChatFiles.kt` compares them by file name, because a restore can put another folder in front.
+
+| When | What is deleted |
+|---|---|
+| A chat is deleted | Its messages, waiting messages, research jobs and the note of which tools it was given, then each of its files that nothing else names. A running turn is stopped first |
+| A message is deleted | What tools said in the turn it began, its research job, and its files that nothing else names |
+| Something is deleted in Library | The file, also when a document shows it, and its place in the message. See [deleting](written-documents.md#deleting) |
+| The app starts | Messages whose chat is gone, and files in `files/media/` and `cache/audio/` that nothing names and that are more than a day old |
+| A backup is made | Nothing, but messages of a deleted chat and files that nothing names are left out |
+
+## Files table
+
+`files` holds anything saved that is not a chat image: path, name, type, size, source and time. Library lists these beside generated images. Nothing writes to it, and only an old backup may have some. They belong to no chat, so there is none to open.
+
+## Schedule runs
+
+`automation_runs` holds one row for each scheduled run that ended: time, outcome, the first 600 characters of the result or the error, and the id of the chat it wrote. `RunDao.record` adds a row and drops the oldest past 20 in one transaction. The link is checked when the list is read, so a run whose chat was deleted has none. `MIGRATION_5_6` creates the table and copies the one last run each schedule had. `automations` still keeps its last result for the board.
+
+## Automatic backups
+
+`BackupPlan` (`data/BackupPlan.kt`) holds the rules. `backupEvery` is blank for somebody who never chose, and then a place for backups is enough for a weekly one. Versions before this wrote `backupFreq = off` for everybody. It counts as a choice only where there is or was a place, because the choice was not shown without one.
+
+| Case | What happens |
+|---|---|
+| Locked, and no passphrase was ever set | Nothing is planned. Settings asks for the passphrase, and setting it plans the first one |
+| Locked, and the passphrase is gone after backups that worked | The backup is tried, refused by `Backup.requireKey` and reported. It is never written without its lock |
+| A new place or a new passphrase after a fault | Planned anew, so the next one does not wait for the old day |
+| A fault that says what to do | Not tried again until the next day it is due. Other faults are tried three times, see [Drive backup](drive-backup.md) for Drive |
+
+`backupFailedAt` keeps the first failure since the last good backup, and `backupFault` why the last one failed. `Backup.saved` clears both.
+
+## Backup file
+
+Format `CBK2`: a header of counts, then the sealed data. The header is plain JSON (time, counts, media size, device name) and is bound to the sealed part as authenticated data, so an edited header makes the file refuse to open. The sealed part is a zip of `backup.json` and `media/`, under AES-256-GCM with a key from PBKDF2-SHA256 (210000 rounds) over the passphrase or the 64-character key. The file is written and read as a stream, because one with images can be larger than the memory an app gets. Android's AES-GCM keeps the whole text in memory, so `GcmStream` takes counter mode from the platform and works out the GHASH tag itself; the bytes are the same. To open a file, the tag over all of it is checked first. Then the zip is read to its end and its images are put aside, and only after that is anything on the phone replaced. A backup made with encryption off is a zip with `header.json` first. Older `CBK1` files still open; their counts show after unlock. `backup.json` carries `skill`, `skill_version` and `skill_file`; a backup from before skills existed leaves the library alone on restore. It also carries the schedule runs; from a backup made before they were kept, each schedule's last run becomes its only one. `documents` and `documentVersions` carry the documents of the chats in the file, with their ids, because the cards in the chats name them. The pictures they show count as files of the chat. From a file without them none come back. The usage log, proposals and Mem cache are never written, and a restored skill whose text no longer matches what the user reviewed returns to off and unreviewed.

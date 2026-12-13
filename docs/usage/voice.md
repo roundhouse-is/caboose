@@ -1,0 +1,29 @@
+---
+type: Guide
+title: Voice
+description: "Choose the voice and the speed for Read aloud and Live, and hear a voice before you need it."
+status: stable
+tags: [usage, voice, settings]
+---
+
+# Voice
+
+Settings has a **Voice** section when a server has a speech model. There is one voice for Read aloud, clips and Live.
+
+| What you do | What happens |
+|---|---|
+| Pick a speed | 0.8x, 1x, 1.25x or 1.5x, above the voices. The phone changes the speed and keeps the pitch, so it works with every server. Clips play at normal speed. |
+| Tap a voice | Caboose uses it from now on and plays one sentence in it. Tap it again to stop. Only one plays at a time, and leaving the screen stops it. |
+| Type a name | Shown when the server does not list its voices. The name is kept only after the server has spoken in it. |
+
+A list of more than 12 voices starts with the voice in use and the ones that speak the language of the phone. A button opens the rest, and a search field finds a voice by its name or language.
+
+Many servers name a voice with a code, such as `multi_female_skye_v3_uranus_bigtts`. Caboose shows the part that is a name, here Skye, and adds a word when two voices would read the same. Where that is not enough, the code stays. The server always gets the code. A language or gender is shown under a voice only when the server or its code names one.
+
+On iPhone, **Read answers aloud** in the **+** menu reads every answer when it is there. While it is on, **Aloud on** stands above the text box, and a tap turns it off and stops the voice. An answer that you stop is not read.
+
+## When a voice is missing
+
+Servers have different voices. When the speech server changes, a backup is restored or the app starts for the first time, a voice that the server does not list is replaced by the first one it lists in the language of the phone, or by the first of all. When the list could not be read, the voice stays. If the server then refuses it, the app reads the list again and goes on with a voice that is there. If there is still no list, it says that the server does not have this voice.
+
+On iPhone Settings has the voice under **Models**, with the names that the server lists. A server that lists none is sent no name and speaks with its own voice. When it refuses that, the app says that it wants the name of a voice, and **Voice** in Settings takes one.

@@ -1,0 +1,99 @@
+---
+type: Architecture
+title: "Capability-aware model selection"
+description: "How the app learns what each model can do and picks a model per action."
+status: stable
+tags: [routing, models]
+---
+
+# Capability-aware model selection
+
+Rules only, no model call, except the sensor below. Code: `net/Rh.kt` (parse), `agent/Router.kt`, `agent/Budget.kt`, `agent/Caps.kt`.
+
+## What the app knows about a model
+
+`GET /v1/models` gives, per model: context length, supported parameters, input modalities, reasoning, and a gateway block with the kind (alias, local, cloud, pool), the usable context of a pool (`context_min`) and capability flags.
+
+The open app loads the list. A worker, the notification listener and the mail service can run in a process that no screen has opened, so each calls `Catalog.load` first, which fetches the missing list of every server that has a job. When the gateway does not answer, the list stays unknown: nothing is ruled out, and work that needs a model for its answer is tried again later.
+
+| Field | Source | Notes |
+|---|---|---|
+| `ctx` | `context_min` if present, else `context_length` | A pool alias advertises its largest member; what every member can take is `context_min`. |
+| `tools` | `supported_parameters` | Unknown (null) when a pool alias lists only `encoding_format`. Absence is never read as "no". |
+| `vision` | input modalities | Pool aliases are unknown except `vision` and `ocr`. |
+| `pool` | gateway block | Tells the app that an alias can be served by several models. |
+| `decision` | `roundhouse.caps.decision` | A decision model. Without a stated kind it is not offered for chat. Asked by the sensor. |
+
+## Tool support
+
+| Evidence | Result |
+|---|---|
+| A streamed tool call from this model | Yes for 7 days |
+| A 400 with no output when tools were sent | No for 24 hours; the turn is retried without tools |
+| `supported_parameters` lists `tools` | Yes |
+| An alias of a Roundhouse made for chat and agents (`auto`, `chat`, `fast`, `sonnet`, ...), where its entry says nothing | Yes until a request says otherwise |
+| Pool alias `embed`, `extract`, `vision`, `ocr`, `savant` | No |
+| Anything else | Unknown, treated as yes with a smaller tool cap |
+
+## No guesses about models
+
+Caboose never takes a name, a size, a price or a window as a sign of how clever, quick or good a model is. It goes by three things:
+
+| Allowed | Such as |
+|---|---|
+| What the person chose | The chat model, the model of a job in Settings |
+| What the server states as a fact | Tools, photos, the window, the price, that it runs there, and the job of an alias that a Roundhouse declares |
+| What a real request showed | A refused photo, a tool call that came, the seconds until the first words |
+
+Otherwise the chat model does it. A model called `fast`, `mini`, `pro` or `opus` is a model like any other, unless a Roundhouse lists that name as its alias. `Catalog.role` is the one place that looks for such an alias.
+
+The window decides how much goes into a request: the number of tools, the length of the instructions and of results. That is about room, not about the model.
+
+## Model per action
+
+| Action | Model | Intent header |
+|---|---|---|
+| Main chat turn | The chat model in Settings, for every chat. After a change the next turn of each chat starts a new session id. | `interactive` |
+| Ask another model | The model of the job **Second opinion**, else the one the person picks, on any of their servers, for one answer. See [the same page](queue-and-ladder.md#ask-another-model). | `interactive` |
+| Photo in the message | The chat model if it can read images or is unknown; otherwise the alias `vision` of a Roundhouse, when there is one. See [what is remembered](model-servers.md#features) | `interactive` |
+| Live voice | The chat model. When its first words took 8 seconds or more, Live says how long, once, and changes nothing | `interactive` |
+| Compaction, research plan and notes, helpers, mail and message checks, skill improvements | The alias `fast`, or else `background`, of a Roundhouse. Without one, the chat model | `background` |
+| Scheduled automation | The alias `background` of a Roundhouse, else the chat model | `batch` |
+
+Nothing in the app moves the main turn to another model by itself: a different model is a cold prefill. Only the person does, in Settings. See [context engine](context-engine.md).
+
+## Budgets by context window
+
+`Budget.forCtx` turns the usable window into a compaction point (70%), the room for files and tool results, the number of tools, how many messages stay verbatim, the tool-result limit and the maximum output. When tool support is unknown the tool cap is at most 12.
+
+## Features follow the server
+
+`Caps.of` reads the list of the server of each job. See [model servers](model-servers.md) and [features follow the server](../usage/capabilities-follow-the-server.md).
+
+## Decisions
+
+One client, `net/Decide.kt`, asks every yes-or-no question the app needs: is a research question vague, does a mail fit a rule, is a message a change to the last image, and the sensor below. It takes the server's address, its key and a model name. `Decide.of` fills them from the Decisions job, which may be on another server than chats. With no choice and no list yet there is no model, so nothing is asked.
+
+The requests to one model wait for each other, also when they come from two chats. A server may hand a second request at the same time to another model. Its chances are of another size, so a limit that was measured on the first one lets too much through. The wait counts as part of the time that the feature gives. One answer takes about 0.3 s.
+
+| What came back | Meaning | Next |
+|---|---|---|
+| A chance from 0 to 1 | The decision API (`/v1/systemone`) answered | The feature applies its own limit |
+| No decision model in the list, or a 404, 405, 501 or an answer that cannot be read | The server does not have the API. The second case is remembered for 24 hours per server and model, then tried once more | The small chat model gets the same question and must answer `yes`, `no` or `unsure`. The sensor skips this step and uses its last fallback, and research lets it decide while it writes its questions |
+| A timeout, 429, 5xx or no connection | Nothing is known about the API, and nothing is remembered | The feature's own last fallback, for this one question |
+
+| Feature | Last fallback |
+|---|---|
+| Research question | Straight to the plan |
+| Mail rule | No match now, tried again for 24 hours. With no model at all the rule does not run |
+| Sensor | Intent words and word overlap pick the tools for this message |
+
+## Sensor
+
+`Sensor.plan` asks the decision model (`decision` if listed, else the first by id) which tools a new message needs that its chat does not carry. It sends one batched question set to `/v1/systemone`: one noul question for "does this message need a tool at all" and one per missing tool. Code applies the thresholds: below 0.1 on the first question nothing is added, otherwise a tool at 0.6 or more is added. What happens before and after it is described in [which tools a chat carries](context-engine.md#which-tools-a-chat-carries).
+
+| Property | How it holds |
+|---|---|
+| Never in the prompt | The call happens before the tool plan, with the message text only; nothing from it is sent to the chat model. |
+| Prefix stays stable | Added tools are remembered per chat and the tool set only grows. One ask per message, and a retry reuses the answer. |
+| Visible | Settings, About shows what picked the newest tools in the figures of the last answer: `window size`, `decision model`, `words` or `the chat model`. |

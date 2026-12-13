@@ -1,0 +1,27 @@
+# Usage
+
+- [Build and run](build-and-run.md) - Build the debug app, install it and connect it to a gateway.
+- [Model servers](model-servers.md) - Use one server for everything, or give chats, images, speech or decisions a server of their own, and what happens when a server is away.
+- [Use your own computer](own-computer.md) - Connect Caboose to Lemonade, Ollama, LM Studio or another program on a computer at home, and what to do when it does not answer or forgets early.
+- [Features follow the server](capabilities-follow-the-server.md) - The app hides features the connected server has no model for.
+- [Services](connections.md) - Connect services that give Caboose more tools, sign in, set tool permissions, and turn on Nowledge Mem.
+- [Web search](web-search.md) - Use the built-in search, or Kagi, Tavily, Staan or your own SearXNG.
+- [Calendar](calendar.md) - Ask what is on or when you are free, allow it, choose the calendars, and use it in a scheduled run.
+- [Location](location.md) - Ask where you are, what is near, how far or how to get there, follow a trip, allow it, and see where your position goes.
+- [Mail](email.md) - Connect one or several mailboxes with a Google or Microsoft sign-in or an app password, the mail tools, approvals, rules and what is kept.
+- [Chat, approvals and attachments](chat.md) - Approval cards, message actions, sharing and saving, asking about a part of an answer, attachments, Live cues and accessibility.
+- [Library](library.md) - Documents, pictures and files: open their chat, share, delete, and search.
+- [Documents](documents.md) - Reports, plans, lists and tables to keep: read them, ask for a change, go back to an earlier version.
+- [Voice](voice.md) - Choose the voice and the speed for Read aloud and Live, and hear a voice before you need it.
+- [Look in Live](live-vision.md) - Show Caboose what the camera sees in Live, when a frame is sent and when the camera turns off.
+- [Screen control](screen-control.md) - Let Caboose use other apps in the full build: setup, the app list, approvals, pause and stop.
+- [Temporary chat](temporary-chat.md) - A chat that saves and syncs nothing: how to start one, what it keeps and when it is discarded.
+- [Skills](skills.md) - Save a procedure, test it, improve it from use, and read skills from Nowledge Mem.
+- [Long chats](long-chats.md) - The context meter, the summary marker, and what is kept when an older chat is summarized.
+- [Cards, pictures, clips and research](rich-chat.md) - Cards from the model, what to write and what to pick, several images at once, asking another model, the offline queue, and how a research job runs.
+- [Backup and restore](backup-and-restore.md) - Back up to Google Drive or a folder you pick, lock it, and restore it at setup or later.
+- [Layouts on tablets, foldables and large text](adaptive-layouts.md) - Bar, rail or sidebar by window width, two panes, the details panel, keyboard shortcuts, large text and TalkBack.
+- [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved.
+- [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
+- [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.
+- [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states.

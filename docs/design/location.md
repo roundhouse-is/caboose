@@ -1,0 +1,52 @@
+---
+type: Design
+title: Location
+description: How Caboose reads where the user is, what it does with it, what Android allows without background location, how a trip is followed, and what was left out.
+status: stable
+tags: [location, tools, permissions, privacy]
+---
+
+# Location
+
+The assistant can answer "what is near me", "weather here", "how far is it" and "remember where I parked". The use is described in [Location](../usage/location.md).
+
+## The shape
+
+| Part | What it does | Level |
+|---|---|---|
+| `location_read` | A position of now, its address, and the distance and direction to a place | Runs by itself |
+| `maps_open` | Hands a place or a search to the maps app | Asks first, as every action in another app |
+| `trip_follow` | Compares the position with one place until the user is close | Runs by itself, with a notification and Stop |
+
+The text of all three is fixed. A position is only ever the result of a call, so the prompt prefix stays the same. They are chosen per chat like every built-in tool: the decision model first, words only when it does not answer.
+
+## Choices
+
+| Question | Choice | Why |
+|---|---|---|
+| Where a position comes from | Android's `LocationManager`: the fused provider from Android 12, the satellites and the network | No Google Play services, so it works on phones without them |
+| Fresh or last known | Fresh. It asks for updates for at most 20 seconds and takes the first one that is sharp enough: 25 m at first, 60 m after 7 seconds, 200 m after 12 | The last known position can be hours old. It is used only when nothing new came, and then the answer says how old it is |
+| A message that names its place | Not a reason to ask for the position. Before Android asks the person, the decision model is asked whether the answer depends on where they are. On a clear no the call ends and the model answers for the named place. Without a decision model Android asks | Models read the position for "the weather tomorrow in Vienna" as well |
+| Address | Android's `Geocoder`, at most 5 seconds | Nothing to sign up for. Without it the coordinates are still there |
+| Distance and direction | Computed in the app, in a straight line | Models are poor at it. The distance by road needs a map, which the maps app has |
+| Approximate permission | Accepted. Android renews it every 10 minutes at most, so one that is younger is taken as it is. No street and no link, and coordinates with two decimals | A street next to a circle of two kilometres would be made up |
+| Route, turns, traffic | The maps app | A route needs a map service, which is a paid service or a large download |
+
+## What a run on the timetable can do
+
+Android gives an app its position only while it is on the screen or runs a foreground service of the type location that was started from the screen. A scheduled run is neither. The other way is `ACCESS_BACKGROUND_LOCATION`: the user has to pick "Allow all the time" in the settings, and Google Play asks for a declaration and a video and may refuse it. A weather brief does not justify that, so it is not requested. A run is not offered `location_read` or `trip_follow`, and the draft of a run that needs a place asks for its name.
+
+## Following a trip
+
+`trip_follow` starts a foreground service while Caboose is on the screen. The service compares each new position with one place, on the phone. Nothing goes to the server while it runs. It ends at the place, after two hours, or with Stop, and does not start again by itself.
+
+While it runs, `location_read` also works with the screen off, so "am I there yet?" in Live is answered from the pocket.
+
+## Left out
+
+| Idea | Size | Note |
+|---|---|---|
+| Say the arrival aloud in Live | Small | Live is either listening or answering. It needs a way to break into the listening |
+| Start a run on arriving at or leaving a place | Large | Needs `ACCESS_BACKGROUND_LOCATION`, a geofence for each place and the Play declaration |
+| "Tell me when to turn" | Large | Needs a route. The maps app does this, with its own voice |
+| A map in the chat | Medium | Needs map images from a third party, who would then learn the position |

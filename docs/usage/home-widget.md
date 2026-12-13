@@ -1,0 +1,36 @@
+---
+type: Guide
+title: Home-screen widget
+description: The 4x2 widget with the next scheduled run, a text entry and a voice entry, and the states it shows.
+status: stable
+tags: [android, widget, surfaces]
+---
+
+# Home-screen widget
+
+Add "Caboose" from the launcher's widget list. The default size is 4x2. It follows the system light or dark setting and uses the fixed Caboose colours.
+
+| Part | Tap result |
+|---|---|
+| Top area: the next run, its day and time, and how long until it | Timetable |
+| `Ask Caboose` field | A new chat with the keyboard up. A message you had not sent yet is still there |
+| Red arch button (`Talk to Caboose`) | Live opens and listens. Nothing is recorded before the Live screen is up and ON AIR shows |
+
+## States
+
+| State | Top area | Bottom area |
+|---|---|---|
+| Next run | `NEXT RUN`, name, day and time, relative time | entry and voice |
+| Last run failed | red lamp, `FAILED`, name, `Open to retry` | entry and voice |
+| No runs | `No runs scheduled`, `Add one` (opens Timetable) | entry and voice |
+| All runs paused | `Automations are off` | entry and voice |
+| Not set up | `Set up Caboose` | one `Open Caboose` button |
+| Server has no speech or voice model | as above | entry only, full width |
+
+The voice button follows the same rule as the Live tab: it is drawn only when the server has what Live needs. Nothing is hidden until the model list has loaded.
+
+## Size and privacy
+
+- A widget one row high shows only the entry row, in the middle. The run shows as soon as there is room for its name, and the relative-time line when there is room for that too. Larger text needs more room.
+- On the lock screen the run name reads `Scheduled run`. Chat text never appears in the widget.
+- The widget makes no network call. It reads the automation list on the phone and refreshes when an automation or the setup state changes, and about once an hour.

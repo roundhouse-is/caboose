@@ -1,0 +1,33 @@
+# Architecture
+
+- [Context engine](context-engine.md) - How each turn is kept small and its prompt prefix stable for KV-cache reuse.
+- [Finding past chats](past-chats.md) - How the model searches the saved chats by words, by meaning and by time, and what leaves the phone.
+- [Model servers](model-servers.md) - How servers, keys and jobs are stored, how old settings move over, and how lists, link state and features are kept per server.
+- [Programs on one's own computer](own-computer.md) - How Lemonade, Ollama and LM Studio are found and recognized, when a model is loaded, and where the size of its window comes from.
+- [Capability-aware model selection](model-routing.md) - How the app derives model capabilities from the gateway and picks a model per action.
+- [Queue, second answers and image takes](queue-and-ladder.md) - How messages wait for the gateway, how a second answer leaves the chat's prefix alone, and how several images are stored.
+- [Answers without a screen](background-answers.md) - How an answer goes on after the user left, which Android service keeps it alive, what is posted, and how Live joins an open chat.
+- [Generative UI wire format](generative-ui.md) - The ui.show tool, its component schemas, validation, fallback, return path and limits.
+- [Documents](documents.md) - How words are taken from attached files, how a long one reaches a model with little room, and which Android versions can read a PDF.
+- [Documents the model writes](written-documents.md) - One tool that writes and changes documents, how changes find their place, and what the model is told in later turns.
+- [The locked page](locked-page.md) - The one place where HTML that a model wrote is shown: what it takes, its locks, what was tried to get past them, and why pages with script wait.
+- [Research and sub-agents](research-and-subagents.md) - How web_fetch, delegate and research work, what helpers may touch and what they may spend.
+- [Service sign-in and plans](service-sign-in.md) - How Caboose signs in to OpenRouter, takes the key of a plan, tells limit, credit and a lost sign-in apart, and what it sends differently to a known service.
+- [MCP sign-in](mcp-auth.md) - How the app signs in to MCP servers with OAuth and keeps the tokens on the phone.
+- [Nowledge Mem source](memory-source.md) - How the app reads and writes one shared Nowledge Mem and keeps its content out of the stable prompt prefix.
+- [Storage](storage.md) - What is stored on the phone, how secrets are sealed, and the backup file format.
+- [Drive backup](drive-backup.md) - How backups reach Google Drive: sign-in, resumable upload, what is deleted when, faults and the Google Cloud project.
+- [Temporary chat](temporary-chat.md) - How a temporary chat swaps in an in-memory store and closes each path to memory, files and telemetry.
+- [Speech](speech.md) - How an answer becomes sound: the words a voice says, parts a speech model can take, and what happens when it refuses one.
+- [Live vision](live-vision.md) - How Look takes a camera frame, bounds it, sends it with one Live turn and keeps nothing.
+- [Scheduling](scheduling.md) - How timed runs are computed and fired, and how approvals reach a background run.
+- [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
+- [Message replies](messages.md) - How the notification listener drafts replies for allowed senders and sends only after a tap or an undo window.
+- [Missed calls](missed-calls.md) - How the full flavor recognises a missed call from a notification and hands over to the user's own apps.
+- [In-app browser lane](browser-lane.md) - The four browser tools, the site list, approvals, untrusted page text, sign-ins and stop.
+- [Screen lane](screen-lane.md) - How the full flavor drives other apps: one tool, the allow-list, approvals, what is never read, pause and stop.
+- [Build flavors](build-flavors.md) - The play and full flavors, where the screen lane lives and the manual check that play has no automation code.
+- [Email](email.md) - Mail accounts, tool contract, the untrusted-mail wrapper, watch rules, consent, storage and test vectors.
+- [Adaptive layouts](adaptive-layouts.md) - The window rules, two panes, the details panel, keyboard shortcuts, and what is tested.
+- [Home-screen widget](home-widget.md) - How the widget is drawn from local data, what it stores and how its taps reach the app.
+- [Python in code_run](python-code-run.md) - How code_run runs Python in a hidden WebView with no network or files, the pinned download, limits and timing numbers.

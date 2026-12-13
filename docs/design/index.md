@@ -1,0 +1,28 @@
+# Design
+
+- [Design foundations](foundations.md) - Concept, principles, information architecture, flows, generative UI catalogue and visual system.
+- [Caboose on iPhone](iphone.md) - What the first iPhone version holds, what iOS does not allow, the screens and the look (draft).
+- [Connections](connections.md) - MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision.
+- [Research and sub-agents](research.md) - Research mode as a background job with a cited report, and delegate with read-only sub-agents. Mock at `design/mocks/research.html`.
+- [A job in parts](subtasks.md) - A bigger job as a short list in the chat that ticks itself off, with a stop for each part, and what a part may read. Mock at `design/mocks/subtasks.html`.
+- [Browser and automation](browser-and-automation.md) - In-app browser the agent drives and sideload-only screen automation, with trace, stop control and approvals.
+- [Proactive help with messages and calls](messages.md) - Notification drafts, rules, per-contact auto-send, activity log, states and limits.
+- [Calls](calls.md) - Missed-call follow-up, a note while someone rings, unknown numbers and a busy text, with what Android does not allow. Mock at `design/mocks/calls.html`.
+- [Rich chat content](rich-chat.md) - Components, composer modes, image and audio messages, which model answers and offline behaviour.
+- [Finding by meaning](find-by-meaning.md) - Where a search should find other words for the same thing, what was measured, how the numbers are stored, and what is left to words (draft).
+- [Documents](documents.md) - Reports, plans, lists and tables that an assistant writes to keep: when one is made, reading, changing, versions, export, storage and web pictures (draft). Mock at `design/mocks/documents.html`.
+- [Live visuals and the locked page](live-visuals.md) - Cards that calculate, and the one locked page for HTML that a model writes, in a chat or as a document: interface, locks, printing, attacks and the order to build (draft). Mock at `design/mocks/live-visuals.html`.
+- [Live vision, home widget and adaptive layouts](live-vision-widget-adaptive.md) - Camera frames in Live, the 4x2 widget, and medium and expanded window layouts (draft).
+- [Skills](skills.md) - Reusable procedures the agent can create, load and improve, with the Skills screen, draft review, import and export. Mock at `design/mocks/skills.html`.
+- [Email](email.md) - Connect mailboxes for sign-in codes, alerts, reply reminders and drafts. Routes compared, one default, states, several accounts and open questions. Mock at `design/mocks/email.html`.
+- [Location](location.md) - Where a position comes from, how exact it is, following a trip, scheduled runs without background location, and what was left out.
+- [Backup to Google Drive](drive-backup.md) - Which Drive permission and why, sign-in, upload, what is kept, restore on a new phone and what goes wrong.
+- [On-device models](on-device-models.md) - Whether a small model on the phone is worth it, job by job, with runtimes and models compared, one slice for private messages and a spike plan (draft).
+- [Model servers](providers.md) - More than one model server: one server for everything, a server and path for a single job, decisions, failure, keys, migration and slices (first slice built). Mock at `design/mocks/providers.html`.
+- [Hosted and home servers](hosted-providers.md) - How someone who never heard of an API powers Caboose: which services and plans may be used, sign-in, cost, home servers, model-list quirks and a build plan (draft). Mock at `design/mocks/hosted-providers.html`.
+- [No modes](no-modes.md) - How Caboose decides between an answer, a search, an action, a picture, a report and a clip by itself, with what was measured and what gets worse.
+- [Quick answers](quick-answers.md) - Where the time goes between a message and its answer, measured on everyday messages, and what Caboose does about it.
+- [Plain words](plain-words.md) - Every screen read as someone who knows none of the technical words: what is there, what a person can do with it, what became of it, and what is left for the owner.
+- [Effortless home models](effortless-home-models.md) - What Caboose does by itself for a model on one's own computer: warm up, room, waiting, a computer that is off, and finding one (draft).
+- [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what can come with one server, and why finding Lemonade needs a permission from Apple (draft).
+- [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.
