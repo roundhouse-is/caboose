@@ -56,17 +56,19 @@ object MailOAuth {
     const val REDIRECT_MS = "is.roundhouse.caboose://oauth"
     /**
      * Caboose's own public clients. An installed app cannot keep a secret, so these are identifiers and not credentials. The Google one
-     * works only with this package name and signing certificate. An id the user typed wins over these.
+     * works only with this package name and signing certificate. It comes from the build, since Google's terms keep it out of public sources,
+     * and is empty in a build that was given none. An id the user typed wins over these.
      */
-    const val GOOGLE_CLIENT = ""
+    const val GOOGLE_CLIENT: String = app.caboose.BuildConfig.GOOGLE_CLIENT
     const val MS_CLIENT = "ee3b6c4f-d821-41f8-8e34-1bc81ae32870"
-    fun clientId(p: OAuthProvider, own: String): String = own.ifBlank { if (p == OAuthProvider.Google) GOOGLE_CLIENT else MS_CLIENT }
+    fun clientId(p: OAuthProvider, own: String, google: String = GOOGLE_CLIENT): String = own.ifBlank { if (p == OAuthProvider.Google) google else MS_CLIENT }
     fun clientId(p: OAuthProvider, s: MailPrefs): String = clientId(p, if (p == OAuthProvider.Google) s.googleClientId else s.microsoftClientId)
     /**
      * Google restricts the mail scope, and an app that asks for it with one client for everybody needs a paid security assessment. So ours
      * asks only for an account that already has it ([connected]); a new one brings its own client or an app password. See ADR 0006.
      */
-    fun mayAsk(c: OAuthClient, connected: Boolean): Boolean = c.provider != OAuthProvider.Google || connected || c.clientId.trim() != GOOGLE_CLIENT
+    fun mayAsk(c: OAuthClient, connected: Boolean, google: String = GOOGLE_CLIENT): Boolean = c.provider != OAuthProvider.Google || c.clientId.isNotBlank() && (connected || c.clientId.trim() != google)
+    const val NO_CLIENT = "This build of Caboose cannot renew the Google sign-in. Use an app password, or a Google client of your own."
     fun redirect(p: OAuthProvider) = if (p == OAuthProvider.Microsoft) REDIRECT_MS else REDIRECT
     const val GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     const val GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
@@ -205,6 +207,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
             TokenPlan.Step.Refresh -> {}
         }
         val client = clientFor(p)
+        if (client.clientId.isBlank()) throw signInAgain(p, MailOAuth.NO_CLIENT)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
             is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.PasswordRefused, "Mail is not connected.") }
             TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(p, MailOAuth.explain(p))

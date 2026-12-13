@@ -164,8 +164,12 @@ class DriveTest {
     }
 
     @Test fun aNewSignInUsesOurClientAndAnAccountKeepsTheOneThatSeesItsBackups() {
-        assertEquals(app.caboose.mail.MailOAuth.GOOGLE_CLIENT, DriveAuth.client(null))
-        assertEquals("client-1", DriveAuth.client(store.account()))
+        assertEquals("ours", DriveAuth.client(null, ours = "ours"))
+        assertEquals("client-1", DriveAuth.client(store.account(), ours = "ours"))
+    }
+
+    @Test fun withoutAClientOfOursDriveIsOfferedOnlyToWhoIsSignedIn() {
+        assertTrue(DriveAuth.offered(signedIn = false, ours = "ours")); assertFalse(DriveAuth.offered(signedIn = false, ours = "")); assertTrue(DriveAuth.offered(signedIn = true, ours = ""))
     }
 
     @Test fun anEndedTokenIsRenewedOnceForMany() {

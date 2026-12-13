@@ -30,6 +30,8 @@ import app.caboose.data.*
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
+import app.caboose.drive.DriveAuth
+import app.caboose.drive.DriveStore
 import app.caboose.net.Checked
 import app.caboose.net.HomeServer
 import app.caboose.net.ModelSignIn
@@ -333,8 +335,10 @@ private fun ColumnScope.Restore(onBack: () -> Unit, finishLabel: String, onFresh
     SetupPage("Restore a backup", onBack) {
         val b = found
         if (b == null) {
-            Text("Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder. Your chats, memory and timetable come back.", style = T.body, color = C.text2)
-            DriveRestore { found = it; pickErr = "" }
+            val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
+            val offerDrive = DriveAuth.offered(drive != null)
+            Text((if (offerDrive) "Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder." else "Pick the backup file.") + " Your chats, memory and timetable come back.", style = T.body, color = C.text2)
+            if (offerDrive) DriveRestore { found = it; pickErr = "" }
             OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
             if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Start fresh instead", C.text, onFresh) }

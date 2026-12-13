@@ -62,7 +62,7 @@ Some organisations let only an administrator approve an app for Microsoft accoun
 
 For Microsoft, Caboose has its own client, so you can sign in straight away. It is a public client: an id and no secret.
 
-For Google mail you need a client of your own, under "Other ways", then "Use my own Google client". Google restricts access to mail, and an app that asks for it for everybody needs a paid assessment every year. Caboose is free and does not do that. An account you signed in with Google before goes on working and can sign in again.
+For Google mail you need a client of your own, under "Other ways", then "Use my own Google client". Google restricts access to mail, and an app that asks for it for everybody needs a paid assessment every year. Caboose is free and does not do that. An account you signed in with Google before goes on working and can sign in again, unless you built Caboose yourself without a [Google client](build-and-run.md#google-drive).
 
 To use your own client for Microsoft, tap "Use my own Microsoft client" on the sign-in step. A client id stays on the phone in the mail settings, which backups leave out.
 

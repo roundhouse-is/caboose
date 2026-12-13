@@ -12,6 +12,10 @@ plugins {
 val reportTo = (findProperty("caboose.reportTo") as String? ?: System.getenv("CABOOSE_REPORT_TO") ?: "hello@caboose.roundhouse.is").trim()
 require(reportTo.isEmpty() || Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+").matches(reportTo)) { "caboose.reportTo is not a mail address" }
 
+/** The OAuth client of the app at Google, for backups to Google Drive. Google does not allow one in public sources. Without it the app does not offer what needs it. */
+val googleClient = (findProperty("caboose.googleClient") as String? ?: System.getenv("CABOOSE_GOOGLE_CLIENT")).orEmpty().trim()
+require(googleClient.isEmpty() || Regex("[A-Za-z0-9-]+\\.apps\\.googleusercontent\\.com").matches(googleClient)) { "caboose.googleClient is not a Google client id" }
+
 /** The properties file of the release key: storeFile (next to it, or a full path), storePassword, keyAlias, keyPassword. Without it release builds are unsigned. */
 val signing = (findProperty("caboose.signing") as String? ?: System.getenv("CABOOSE_SIGNING")).orEmpty().trim().ifEmpty { null }?.let { path ->
     val f = File(path)
@@ -34,6 +38,7 @@ android {
         versionName = version
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "REPORT_TO", "\"$reportTo\"")
+        buildConfigField("String", "GOOGLE_CLIENT", "\"$googleClient\"")
     }
     // play: store build, no screen automation. full: sideload build, carries the screen lane.
     flavorDimensions += "dist"

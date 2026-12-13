@@ -75,6 +75,8 @@ A download goes on with `Range` after a break, and is compared with Drive's MD5 
 
 ## Google Cloud project
 
+The client id of the app comes from the build (`caboose.googleClient`, see [Build and run](../usage/build-and-run.md#google-drive)) and is not in the sources, because Google's terms forbid that. In a build without one, `DriveAuth.offered` hides Drive in Settings and at setup, except for an account that is signed in already.
+
 A new sign-in uses the app's own client (`DriveAuth.client`), whatever client is set for mail, and asks for `drive.file` alone, never for mail. An account that signed in with another client keeps it, because Google shows a client only the files that client made.
 
 | Needed in the project of the OAuth client | Why |

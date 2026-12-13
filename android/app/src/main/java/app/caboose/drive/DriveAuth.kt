@@ -26,7 +26,9 @@ object DriveAuth {
         "It ends when you remove Caboose from your Google account, when it is not used for six months, and after 7 days while the Google Cloud project is in Testing mode."
 
     /** Ours for a new sign-in. An account keeps its own, because Google shows a client only the files that client made. */
-    fun client(a: DriveAccount?): String = a?.client?.ifBlank { null } ?: app.caboose.mail.MailOAuth.GOOGLE_CLIENT
+    fun client(a: DriveAccount?, ours: String = MailOAuth.GOOGLE_CLIENT): String = a?.client?.ifBlank { null } ?: ours
+    /** A build without a client of ours offers Drive only to who is signed in already. */
+    fun offered(signedIn: Boolean, ours: String = MailOAuth.GOOGLE_CLIENT): Boolean = signedIn || ours.isNotEmpty()
 
     fun url(hosts: DriveHosts, client: String, challenge: String, state: String, hint: String = ""): String = hosts.auth.toHttpUrl().newBuilder()
         .addQueryParameter("client_id", client).addQueryParameter("response_type", "code").addQueryParameter("redirect_uri", OAuthEngine.REDIRECT)

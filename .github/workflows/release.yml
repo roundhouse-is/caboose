@@ -73,7 +73,16 @@ jobs:
           java-version: "17"
       # No cache: what is released is built from its sources only.
       - name: Build
-        run: make build/release
+        env:
+          TAG: ${{ inputs.tag }}
+          # Not a secret: everybody can read it in the APK. Google only does not want it in public sources.
+          CABOOSE_GOOGLE_CLIENT: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          if [ -z "$CABOOSE_GOOGLE_CLIENT" ]; then
+            [ -z "$TAG" ] || { echo "::error::The repository variable GOOGLE_CLIENT_ID is empty, so this release would have no backup to Google Drive."; exit 1; }
+            echo "::warning::The repository variable GOOGLE_CLIENT_ID is empty. These APKs have no backup to Google Drive."
+          fi
+          make build/release
       - name: Collect the files
         env:
           TAG: ${{ inputs.tag }}

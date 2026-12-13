@@ -19,7 +19,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
 | `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service. Kept until it is set to blank or the app's data is cleared. |
 | `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
-| `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. |
+| `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
 
 Debug builds also log a per-message hash and length for each request under the tag `CabooseReq`, never message text, so prompt-prefix stability can be checked.
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.drive.DriveAuth
 import app.caboose.drive.DriveBackup
 import app.caboose.drive.DriveSignIn
 import app.caboose.drive.DriveStore
@@ -154,7 +155,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val trouble = BackupPlan.trouble(s)
             Section("Backup", if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up", alert = driveEnded || trouble != null) {
                 val sending by DriveBackup.status.collectAsStateWithLifecycle()
-                var toDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
+                var pickDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
+                val offerDrive = DriveAuth.offered(drive != null); val toDrive = pickDrive && offerDrive
                 val ready = if (toDrive) drive?.ended == "" else s.backupUri.isNotBlank()
                 val doing = busy.ifBlank { DriveLogic.doing(sending) }
                 Panel {
@@ -179,10 +181,10 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                     }
                 }
                 Section("Save to", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
-                Segmented(listOf("Folder", "Google Drive"), if (toDrive) "Google Drive" else "Folder") { v ->
-                    toDrive = v == "Google Drive"
+                if (offerDrive) Segmented(listOf("Folder", "Google Drive"), if (toDrive) "Google Drive" else "Folder") { v ->
+                    pickDrive = v == "Google Drive"
                     // A place that is not set up yet takes over only once it is.
-                    if (if (toDrive) drive != null else s.backupUri.isNotBlank()) { app.prefs.update { it.copy(backupDrive = toDrive) }; Scheduler.scheduleBackup(ctx) }
+                    if (if (pickDrive) drive != null else s.backupUri.isNotBlank()) { app.prefs.update { it.copy(backupDrive = pickDrive) }; Scheduler.scheduleBackup(ctx) }
                 }
                 if (toDrive) DrivePlace(drive, waiting = s.backupUri.isNotBlank() && !s.backupDrive)
                 else if (s.backupUri.isBlank()) Text("Any folder on this phone, or one a cloud drive app shows. A folder needs no sign-in." + (if (s.backupDrive) " Backups go to Google Drive until you choose one." else ""), style = T.small, color = C.text3)

@@ -15,7 +15,7 @@ Caboose backs up to one place at a time, which you choose under Settings, Backup
 | Place | What it is |
 |---|---|
 | Folder | Any folder from the system picker: on the phone, or one that a cloud drive app shows. No sign-in |
-| Google Drive | Your own Drive. You sign in to Google once |
+| Google Drive | Your own Drive. You sign in to Google once. Not in a build [without a Google client](build-and-run.md#google-drive) |
 
 ## Google Drive
 

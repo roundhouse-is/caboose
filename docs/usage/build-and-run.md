@@ -37,6 +37,16 @@ The app allows cleartext `http://` so a gateway on a private network works witho
 
 Set it empty and the app offers only the share sheet. A value that is not a mail address stops the build.
 
+## Google Drive
+
+A build has no backup to Google Drive until you give it an OAuth client, and then does not show it. Backups to a folder work without one. Make a client of type Android in a [Google Cloud project](../architecture/drive-backup.md#google-cloud-project), with the package `is.roundhouse.caboose` and the fingerprint of the key that signs your build:
+
+```sh
+./gradlew :app:assemblePlayDebug -Pcaboose.googleClient=<id>.apps.googleusercontent.com   # or CABOOSE_GOOGLE_CLIENT in the environment
+```
+
+A value that is not a Google client id stops the build.
+
 ## Known limits
 
 - Backup writes to a folder chosen in the system picker, which can be a cloud drive folder. There is no cloud API sign-in.

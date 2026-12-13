@@ -40,7 +40,7 @@ User-facing design and the comparison of routes: [Email design](../design/email.
 
 ## OAuth sign-in
 
-The app has a public OAuth client for each provider (`MailOAuth.GOOGLE_CLIENT`, `MS_CLIENT`). The Google one asks for the mail scope only for an account that already signed in with Google: `MailOAuth.mayAsk` refuses a new one before the browser opens ([ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md)). Renewing does not pass that gate. One the user types (`MailPrefs.googleClientId`, `microsoftClientId`, `microsoftTenant`, for each account) wins over it. No secret or tenant is in the repository. Both clients are public. Code: `MailOAuth` (URLs, scopes, token parsing), `MailTokens` (the refresh decision), `MailSignIn` (the browser round trip).
+The app has a public OAuth client for each provider (`MailOAuth.GOOGLE_CLIENT`, `MS_CLIENT`). The Google one comes from the [build](../usage/build-and-run.md#google-drive) and can be empty; then Google mail works with an app password or a client of the user. The Google one asks for the mail scope only for an account that already signed in with Google: `MailOAuth.mayAsk` refuses a new one before the browser opens ([ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md)). Renewing does not pass that gate. One the user types (`MailPrefs.googleClientId`, `microsoftClientId`, `microsoftTenant`, for each account) wins over it. No secret or tenant is in the repository. Both clients are public. Code: `MailOAuth` (URLs, scopes, token parsing), `MailTokens` (the refresh decision), `MailSignIn` (the browser round trip).
 
 | Step | Rule |
 |---|---|

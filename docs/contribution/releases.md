@@ -36,7 +36,7 @@ The certificate of the release key has this SHA-256 digest. Anyone can compare a
 ## Before the merge
 
 1. `ci.yml` has passed on the last commit of `main`. The checks do not start by themselves on the release pull request, because a workflow made it.
-2. Run `make build/release` with `CABOOSE_SIGNING=<path to keystore.properties>`. Without it the APKs come out unsigned, with `unsigned` in their names. Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
+2. Run `make build/release` with `CABOOSE_SIGNING=<path to keystore.properties>`. Without it the APKs come out unsigned, with `unsigned` in their names. Set `CABOOSE_GOOGLE_CLIENT` to the Google client id of the app, or the build has no [backup to Google Drive](../usage/build-and-run.md#google-drive). Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
 3. Install the APK over the previous release on a phone and open it. Chats and sign-ins must still be there.
 4. Read the notes in the pull request. They become the notes of the release, so edit them there when they are hard to understand.
 
@@ -47,6 +47,7 @@ The certificate of the release key has this SHA-256 digest. Anyone can compare a
 | Environment `release-signing`, with a required reviewer, only for `main` | Each signing waits for a yes, and no other job can read the key |
 | Secrets of that environment: `CABOOSE_KEYSTORE` (the PKCS12 file in base64), `CABOOSE_KEYSTORE_PASSWORD`, `CABOOSE_KEY_ALIAS`, `CABOOSE_KEY_PASSWORD` | The key. They are never secrets of the repository, which every workflow on a branch can read |
 | Repository variable `ANDROID_SIGNING` set to `true` | Switches the signing job on. It fails when the certificate is not the one above |
+| Repository variable `GOOGLE_CLIENT_ID`: the [Google client](../architecture/drive-backup.md#google-cloud-project) of the app | Backups to Google Drive. A release without it stops with an error. It is no secret, but [Google does not allow it in public sources](https://developers.google.com/terms) |
 | A rule for `v*` tags: nobody moves or deletes them | A release keeps the sources it was built from |
 | A rule for `main`: the check `gate` is required | See [Checks on GitHub](ci.md) |
 | Actions may create pull requests | release-please opens one |

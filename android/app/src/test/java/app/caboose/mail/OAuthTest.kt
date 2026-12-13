@@ -19,7 +19,7 @@ class OAuthTest {
     }
 
     @Test fun theBuiltInClientIsUsedUntilTheUserTypesTheirOwn() {
-        assertEquals(MailOAuth.GOOGLE_CLIENT, MailOAuth.clientId(OAuthProvider.Google, MailPrefs()))
+        assertEquals("ours", MailOAuth.clientId(OAuthProvider.Google, "", google = "ours"))
         assertEquals(MailOAuth.MS_CLIENT, MailOAuth.clientId(OAuthProvider.Microsoft, MailPrefs(googleClientId = "mine")))
         assertEquals("mine", MailOAuth.clientId(OAuthProvider.Google, MailPrefs(googleClientId = "mine")))
     }
@@ -185,10 +185,15 @@ class GoogleMailScopeTest {
     private fun g(id: String) = OAuthClient(OAuthProvider.Google, id)
 
     @Test fun ourClientAsksForTheMailScopeOnlyForAnAccountThatHasIt() {
-        assertFalse(MailOAuth.mayAsk(g(MailOAuth.GOOGLE_CLIENT), connected = false))
-        assertFalse("also when the id was typed", MailOAuth.mayAsk(g(" ${MailOAuth.GOOGLE_CLIENT} "), connected = false))
-        assertTrue(MailOAuth.mayAsk(g(MailOAuth.GOOGLE_CLIENT), connected = true))
-        assertTrue(MailOAuth.mayAsk(g("mine"), connected = false))
+        assertFalse(MailOAuth.mayAsk(g("ours"), connected = false, google = "ours"))
+        assertFalse("also when the id was typed", MailOAuth.mayAsk(g(" ours "), connected = false, google = "ours"))
+        assertTrue(MailOAuth.mayAsk(g("ours"), connected = true, google = "ours"))
+        assertTrue(MailOAuth.mayAsk(g("mine"), connected = false, google = "ours"))
         assertTrue(MailOAuth.mayAsk(OAuthClient(OAuthProvider.Microsoft, MailOAuth.MS_CLIENT), connected = false))
+    }
+
+    @Test fun aBuildWithoutAClientOfOursAsksOnlyWithOneOfTheUser() {
+        val none = MailOAuth.clientId(OAuthProvider.Google, "", google = ""); assertEquals("", none)
+        for (connected in listOf(false, true)) { assertFalse(MailOAuth.mayAsk(g(none), connected, google = "")); assertTrue(MailOAuth.mayAsk(g("mine"), connected, google = "")) }
     }
 }

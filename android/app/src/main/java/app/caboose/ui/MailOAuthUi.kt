@@ -52,7 +52,7 @@ fun MailOAuthStep(p: OAuthProvider, address: String, core: MailCore?, onBack: ()
             if (connected) "" else " For a new account this needs a client that you made in Google Cloud. If you do not have one, go back and use an app password."
         else "Caboose asks Microsoft to read your mail over IMAP. It asks for the sending scope only if you switch on sending below.",
         style = T.small, color = C.text2)
-    if (core != null) AccountClientFields(p, core, needed = p == OAuthProvider.Google && !connected)
+    if (core != null) AccountClientFields(p, core, needed = p == OAuthProvider.Google && (!connected || MailOAuth.GOOGLE_CLIENT.isEmpty()))
     else { val c by accounts.clients.collectAsStateWithLifecycle(); OAuthClientFields(p, c, needed = p == OAuthProvider.Google) { accounts.setClients(it) } }
     if (p == OAuthProvider.Microsoft) SwitchRow("Allow sending", send, strong = true) { send = it }
     when (val st = status) {
