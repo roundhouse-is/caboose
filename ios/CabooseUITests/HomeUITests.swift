@@ -63,7 +63,7 @@ final class WaitingUITests: ScreenTest {
         app.buttons.matching(identifier: "Edit").firstMatch.tap()
         let box = app.textViews["Message that waits"].exists ? app.textViews["Message that waits"] : app.textFields["Message that waits"]
         XCTAssert(box.waitForExistence(timeout: 5))
-        box.typeText(" Outside, I mean.")
+        write(" Outside, I mean.")
         app.buttons["Save"].tap()
         seen("Outside, I mean.")
         server.sleep(false)

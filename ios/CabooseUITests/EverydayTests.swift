@@ -42,7 +42,7 @@ final class EverydayTests: ScreenTest {
         app.staticTexts["Water them twice a week."].press(forDuration: 1)
         tap("Ask about this"); seen("About this part")
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.typeText("Why?"); app.buttons["Send"].tap(); seen("Because of the heat.")
+        send("Why?"); seen("Because of the heat.")
         XCTAssert(server.chats[1].body.contains("> Water them twice a week.\\n\\nWhy?"))
     }
 
@@ -235,7 +235,7 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(app.buttons["Save and check"].isEnabled, "Kagi needs a key")
         tap("SearXNG")
         let address = app.textFields["Address"]
-        address.tap(); address.typeText(server.url + "/nothing")
+        address.tap(); write(server.url + "/nothing")
         app.buttons["Save and check"].tap()
         seen("Nothing is at this address. Not in use.")
         address.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()

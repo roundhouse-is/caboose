@@ -55,7 +55,7 @@ final class DocumentUITests: ScreenTest {
         app.staticTexts["Two nights by the lake."].press(forDuration: 1)
         tap("Change this"); seen("About this part")
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.typeText("One more night"); app.buttons["Send"].tap(); seen("Three nights by the lake.")
+        send("One more night"); seen("Three nights by the lake.")
         XCTAssert(server.chats[2].body.contains("> Two nights by the lake.\\n\\nOne more night"))
     }
 
@@ -69,8 +69,7 @@ final class DocumentUITests: ScreenTest {
         let tent = app.switches["Tent"]
         XCTAssert(tent.waitForExistence(timeout: 5)); tent.tap()
         let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Ask for a change' AND (elementType == 49 OR elementType == 52)")).firstMatch
-        XCTAssert(ask.waitForExistence(timeout: 5)); ask.tap(); ask.typeText("No stove, a lamp")
-        app.buttons["Send"].tap()
+        XCTAssert(ask.waitForExistence(timeout: 5)); ask.tap(); send("No stove, a lamp")
         seen("The stove is a lamp now."); XCTAssert(app.switches["Lamp"].exists)
         tap("Undo")
         XCTAssert(app.switches["Stove"].waitForExistence(timeout: 5))

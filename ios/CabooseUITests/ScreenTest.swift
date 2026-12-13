@@ -37,9 +37,18 @@ import XCTest
     func say(_ text: String) {
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
         tapFirst(box, until: app.keyboards.firstMatch)
-        box.typeText(text)
-        app.buttons["Send"].tap()
+        send(text)
     }
+    /// Types where the cursor is. On a slow machine the letters still come in when `typeText` is done, and a button that is tapped then takes
+    /// only the first of them.
+    func write(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssert(field.waitForExistence(timeout: 10), "nothing to type into", file: file, line: line)
+        field.typeText(text)
+        let whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: 30), .completed, "the field holds \(field.value ?? "nothing")", file: file, line: line)
+    }
+    func send(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) { write(text, file, line); app.buttons["Send"].tap() }
     /// A button by the start of its label, for rows that also read their value.
     func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     func tap(_ start: String, _ file: StaticString = #filePath, _ line: UInt = #line) {

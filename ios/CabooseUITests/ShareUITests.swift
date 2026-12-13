@@ -34,7 +34,7 @@ final class ShareUITests: ScreenTest {
         open()
         let box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
         tapFirst(box, until: app.keyboards.firstMatch)
-        box.typeText("Is this too much? "); box.press(forDuration: 1.2)
+        write("Is this too much? "); box.press(forDuration: 1.2)
         let paste = app.menuItems["Paste"].firstMatch
         XCTAssert(paste.waitForExistence(timeout: 5)); paste.tap()
         tap("The plan of the day")
@@ -42,7 +42,7 @@ final class ShareUITests: ScreenTest {
         XCTAssert(text.waitForExistence(timeout: 5)); sleep(1)
         // A tap on the element itself brings no keyboard, while one at any place in it does.
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).tap()
-        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5)); text.typeText("Changed. ")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5)); write("Changed. ")
         app.buttons["Done"].tap()
         app.buttons["Send"].tap(); seen("A long day.")
         XCTAssert(server.chats[0].body.contains("Changed. ") && server.chats[0].body.contains("Line 60 of the plan."))
