@@ -29,7 +29,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 
 ## Compared with Android
 
-Read on 12 December 2026 from the log and the usage pages. "Next" is work that is planned in this order. "Later" has no date.
+Read on 13 December 2026 from the log and the usage pages. What is not there yet stands in [Still missing](#still-missing).
 
 | Android has | On iPhone | |
 |---|---|---|
@@ -37,31 +37,21 @@ Read on 12 December 2026 from the log and the usage pages. "Next" is work that i
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
 | Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
 | Photos turned upright, and a line when a server cannot edit photos | Photos are upright and carry no place. The app never edits a photo, whatever the server can do, and says so | Built |
-| Changing a photo or a picture on a server that can | A new picture is drawn from words | Later |
 | Ask another model, and a model set for second opinions | The same, on the one server there is. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
 | Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
 | Pages that are pictures, read by a chat model that sees | Read by the iPhone itself, with any chat model. Up to three pages without words go as pictures to a model that sees | Built |
 | Long pasted text as a card | The same | Built |
-| A question about a part of an answer | Copy, Read aloud | Next, 4 |
-| Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Next, 5 |
-| An answer goes on after leaving, with a notification | About half a minute more, then the answer is cut off | Next, 6 |
-| More than one server, and a server per job | One server. Connecting to another one replaces it | Later |
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
 | A long web page in parts, with its headings and a search in it | The same. There is no browser in the app that could read a page drawn by its scripts | Built |
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
-| Several pictures at once | Not there | Later |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
 | A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research and changes to a picture | Built |
-| Research, skills, code, mail, backup to a folder, location | Not there | Later |
-| Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Later, in part |
-| Look in Live, Live in the open chat | Live opens from a chat and writes into it, without a camera | Later |
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
-| Tools chosen by a decision model, a larger set on a large window | The same short list for every chat | Later |
 
 | Android has | Why it makes no sense here |
 |---|---|
@@ -75,6 +65,30 @@ Read on 12 December 2026 from the log and the usage pages. "Next" is work that i
 | Rail, sidebar, two panes, shortcuts for a keyboard | The app is for iPhone. They are for an iPad version |
 | Two builds, one for the store and one with everything | There is one way to an iPhone, the App Store. What its rules do not allow is left out |
 | The Python download | Code from the web may run only inside a web view. It comes with code, if at all |
+
+## Still missing
+
+What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built.
+
+| | Missing | On iPhone today | What Apple allows |
+|---|---|---|---|
+| 1 | An answer goes on after leaving, with a notification | About half a minute more, then the answer is cut off | In part. No service may run for as long as it likes |
+| 2 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
+| 3 | Several photos in one message, also from the share sheet | One | Yes |
+| 4 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
+| 5 | Location: where am I, what is near, how to get there | Not there | Yes, after a question |
+| 6 | A question about a part of an answer, and **Change this** for a part of a document | Copy, Read aloud | Yes |
+| 7 | Backup and restore to a folder | Not there | Yes |
+| 8 | Research as a job in parts | Not there | While the app is open, see 1 |
+| 9 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 10 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 11 | Changing a photo or a picture on a server that can | A new picture is drawn from words | Yes |
+| 12 | Skills, and code that the assistant runs | Not there | Code from the web only inside a web view |
+| 13 | Numbers read as words, a place for the voice with its speed | A voice picker in Settings, or a field for the name when the server lists no voices and wants one | Yes |
+| 14 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 15 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+
+What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
 ## What iOS does not allow
 
