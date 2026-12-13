@@ -247,6 +247,7 @@ struct Agent {
         } catch {
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
+            if (error as? ToolFault)?.settings == true { step.settings = true }
             // The model gets the whole reason and puts it into words.
             let said = (error as? Told)?.said ?? "", why = error.told("It did not work.")
             end(.failed, why)

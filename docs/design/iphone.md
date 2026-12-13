@@ -186,7 +186,7 @@ The words of the chat are never changed. What earlier versions saved is gone ove
 
 ## Approval
 
-The card is the one from Android: an amber frame, a lamp, what will happen in one line, then Not now and Allow once side by side and Always for this tool below. iOS adds its own question the first time a tool needs the calendar, reminders or alarms. It comes after the approval, so the user knows what it is for. Reading the calendar has no card of its own: it changes nothing, and the question of iOS is the consent. When iOS access was refused, the tool says so and names the place in Settings. It does not look like an answer.
+The card is the one from Android: an amber frame, a lamp, what will happen in one line, then Not now and Allow once side by side and Always for this tool below. iOS adds its own question the first time a tool needs the calendar, reminders or alarms. It comes after the approval, so the user knows what it is for. Reading the calendar has no card of its own: it changes nothing, and the question of iOS is the consent. When iOS access was refused, the receipt says so and has **Open Settings**, which opens the page of Caboose there. It does not look like an answer. Only a no counts as a refusal, and a timer starts after the question is answered.
 
 ## Words
 

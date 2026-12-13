@@ -2,7 +2,12 @@ import Foundation
 
 nonisolated struct WebHit: Equatable, Sendable { var title: String, url: String, snippet: String }
 
-nonisolated struct ToolFault: Told { let errorDescription: String?; init(_ m: String) { errorDescription = m } }
+nonisolated struct ToolFault: Told {
+    let errorDescription: String?
+    /// iOS refused, and only the page of Caboose in the Settings app can change that.
+    let settings: Bool
+    init(_ m: String, settings: Bool = false) { errorDescription = m; self.settings = settings }
+}
 
 /// Web search without an account, and reading of a page. Both go from the phone straight to the site and not through the server.
 nonisolated enum Web {

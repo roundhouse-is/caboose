@@ -16,7 +16,7 @@ struct Position {
 /// The tool. Its text is fixed: a position is only ever a result.
 enum WhereTool {
     nonisolated static let name = "location_read"
-    static let missing = ToolFault("Location not read. iOS does not let Caboose see it. Allow it in the Settings app under Caboose, Location.")
+    static let missing = ToolFault("Location not read. iOS does not let Caboose see it. Allow it in the Settings app under Caboose, Location.", settings: true)
     static let switchedOff = ToolFault("Location not read. Location Services are off on this iPhone. The user can turn them on in the Settings app under Privacy & Security and ask again.")
     static let notShown = ToolFault("Location not read. iOS gives it only while Caboose is on the screen. Open Caboose and ask again.")
     static let none = ToolFault("No position after \(Int(Looking.limit)) seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")

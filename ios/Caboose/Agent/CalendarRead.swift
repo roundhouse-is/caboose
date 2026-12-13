@@ -156,7 +156,7 @@ nonisolated struct CalendarRead {
         let read = CalendarRead()
         // Before the question, so that a bad call does not bring it up.
         let w = try read.window(from, to, searching: !words.isEmpty)
-        guard await ask() else { throw ToolFault(missing) }
+        guard await ask() else { throw ToolFault(missing, settings: true) }
         let store = EKEventStore(), all = store.calendars(for: .event)
         guard !all.isEmpty else { throw ToolFault("There is no calendar to read: this iPhone has none.") }
         let use = all.filter { !off.contains($0.calendarIdentifier) }

@@ -110,7 +110,7 @@ struct LiveView: View {
         if live.denied {
             Display("Microphone off", 36)
             Text("Allow the microphone for Caboose in the Settings app to talk.").voice(.body, Ink.soft)
-            Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(WordButton())
+            OpenSettings().buttonStyle(WordButton())
         } else if !live.caption.isEmpty {
             // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
             Display(live.caption, live.caption.count > 110 ? 24 : 30).dynamicTypeSize(...(live.caption.count > 50 ? DynamicTypeSize.accessibility2 : .accessibility5))

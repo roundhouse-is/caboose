@@ -15,6 +15,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var alarm: UUID?
     /// What the tool of a server was called, so that an old chat reads the same when the server is gone.
     var title: String?
+    /// iOS refused it, and the way out is in the Settings app.
+    var settings: Bool?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -114,6 +116,7 @@ enum Tools {
              parameters: [("hour_n", "Hour, 0 to 23", true), ("minute_n", "Minute, 0 to 59", true), ("label", "Label (optional)", false)],
              ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Alarm set") { a, c in
             guard let h = a.int("hour_n"), (0..<24).contains(h) else { throw ToolFault("Missing hour.") }
+            try await Phone.mayRing()
             let at = When.next(hour: h, minute: a.int("minute_n") ?? 0)
             c.alarm(try await Phone.ring(at: at, title: a.text("label").isEmpty ? "Alarm" : a.text("label")))
             return "The alarm is set for \(When.full(at))."
@@ -122,6 +125,8 @@ enum Tools {
              parameters: [("seconds_n", "Length in seconds", true), ("label", "Label (optional)", false)],
              ask: { a in "Start a \(When.length(a.int("seconds_n") ?? 0)) timer" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Timer set") { a, c in
             guard let s = a.int("seconds_n"), s > 0, s <= 86_400 else { throw ToolFault("A timer takes 1 second to 24 hours.") }
+            // The time runs from the answer to the question of iOS, so that a short timer is not over before it is set.
+            try await Phone.mayRing()
             let at = Date.now.addingTimeInterval(Double(s))
             c.alarm(try await Phone.ring(at: at, title: a.text("label").isEmpty ? "Timer" : a.text("label")))
             return "The timer runs. It rings at \(at.formatted(date: .omitted, time: .standard))."

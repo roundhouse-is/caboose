@@ -127,14 +127,21 @@ struct ApprovalCard: View {
 struct ReceiptView: View {
     let step: Step
     @State private var set = false
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        // In large text the words need the whole line.
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
         let edge = step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.line
-        HStack(spacing: 10) {
-            Lamp(color: step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.faint)
-            Text(words).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+        l {
+            HStack(spacing: 10) {
+                Lamp(color: step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.faint)
+                Text(words).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 10)
+            if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
         }
-        .padding(.horizontal, 14).padding(.vertical, set ? 2 : 10).frame(minHeight: 44).card(edge, fill: step.state == .done ? Ink.green.opacity(0.12) : .clear)
+        .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done ? Ink.green.opacity(0.12) : .clear)
         .accessibilityElement(children: .combine)
         .onAppear { set = step.alarm.map(Phone.stillSet) ?? false }
     }

@@ -45,7 +45,7 @@ The questions and the answers are the same. These parts differ:
 |---|---|
 | Which calendars | Every calendar iOS syncs or holds, also one that is hidden in the Calendar app, because iOS does not tell apps which are hidden |
 | Allow it | iOS asks the first time an answer needs the calendar. That answer is the consent, so **Read the calendar** runs by itself afterwards |
-| After "Don't Allow" | iOS does not ask again. Allow **Full Access** in the Settings app, under Caboose, Calendars |
+| After "Don't Allow" | iOS does not ask again. Allow **Full Access** in the Settings app, under Caboose, Calendars. An event that could not be added has **Open Settings** under it |
 | Access that can only add | Enough for **Add to calendar**. The first question about your events asks for full access |
 | Level and calendars | Settings, **What Caboose may do**. **Calendars** has a switch for each one |
 | Adding an event | Caboose writes it itself after your approval |

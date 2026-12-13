@@ -181,6 +181,19 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats.count == 1 && server.chats[0].body.contains(#""model":"local-small""#))
     }
 
+    /// After a no iOS does not ask again, so the receipt has the way to the place where it can be changed.
+    func testWhatIOSRefusedIsOneTapFromItsSetting() {
+        app.resetAuthorizationStatus(for: .calendar)
+        server.add(.call("calendar_add", #"{"title":"Dentist","start":"2027-01-12T09:00"}"#), .words("It was not added."))
+        open(); say("Dentist on 12 January at nine")
+        tap("Allow once")
+        allow("Don\u{2019}t Allow")
+        seen("It was not added.")
+        tap("Open Settings")
+        XCTAssert(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: patience))
+        app.resetAuthorizationStatus(for: .calendar)
+    }
+
     /// iOS asks when an answer needs the calendar and not before, and one calendar can be left out.
     func testTheCalendarIsAskedForAndRead() {
         app.resetAuthorizationStatus(for: .calendar)

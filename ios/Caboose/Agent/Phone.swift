@@ -5,7 +5,7 @@ import SwiftUI
 /// What Caboose may do on the phone. iOS asks its own question the first time, after the user approved the call.
 enum Phone {
     private static func refused(_ what: String) -> ToolFault {
-        ToolFault("iOS does not let Caboose use \(what). Allow it in the Settings app under Caboose.")
+        ToolFault("iOS does not let Caboose use \(what). Allow it in the Settings app under Caboose.", settings: true)
     }
 
     static func addEvent(_ a: Arguments) async throws -> String {
@@ -47,14 +47,22 @@ enum Phone {
 
     private nonisolated struct NoDetails: AlarmMetadata {}
 
+    /// Lets iOS put its question the first time. Only a no is a refusal: a question that could not be put says nothing about the person, and
+    /// iOS puts it again by itself when the alarm is set.
+    static func mayRing() async throws {
+        let manager = AlarmManager.shared
+        var state = manager.authorizationState
+        if state == .notDetermined, let said = try? await manager.requestAuthorization() { state = said }
+        if state == .denied { throw refused("alarms") }
+    }
     /// A timer is an alarm at the moment it ends. A countdown on the Lock Screen needs a widget, which the app does not have yet.
     static func ring(at date: Date, title: String) async throws -> UUID {
         let manager = AlarmManager.shared
-        if manager.authorizationState == .notDetermined { _ = try? await manager.requestAuthorization() }
-        guard manager.authorizationState == .authorized else { throw refused("alarms") }
         let id = UUID()
         let look = AlarmAttributes<NoDetails>(presentation: AlarmPresentation(alert: .init(title: "\(title)")), tintColor: Color("Brand"))
-        _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: look))
+        do { _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: look)) } catch {
+            throw manager.authorizationState == .denied ? refused("alarms") : ToolFault("iOS did not take it. Try again.")
+        }
         return id
     }
     static func stillSet(_ id: UUID) -> Bool { (try? AlarmManager.shared.alarms.contains { $0.id == id }) ?? false }

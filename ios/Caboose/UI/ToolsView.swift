@@ -40,7 +40,6 @@ struct LevelRow: View {
 struct CalendarsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
-    @Environment(\.openURL) private var open
     @State private var list: [PhoneCalendar] = []
     @State private var allowed = CalendarRead.allowed
     @State private var refused = false
@@ -61,7 +60,7 @@ struct CalendarsView: View {
                 } else {
                     Section {
                         Text(refused ? "iOS did not allow it. In the Settings app, open Calendars under Caboose and pick Full Access." : "iOS has not allowed Caboose to read the calendar yet.").voice(.body)
-                        if refused { Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { open(u) } }.voice(.strong, Ink.redText) }
+                        if refused { OpenSettings().voice(.strong, Ink.redText) }
                         else { Button("Allow") { Task { let ok = await CalendarRead.ask(); refused = !ok; await load() } }.voice(.strong, Ink.redText) }
                     }
                 }
