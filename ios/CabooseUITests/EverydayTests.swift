@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// What somebody does with the app once it is set up.
@@ -224,6 +225,25 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(app.staticTexts["Needs your OK"].exists, "the permission of iOS is the consent")
         let read = server.chats[1].body
         XCTAssert(read.contains("Position: ") || read.contains("No position after"), read)
+    }
+
+    /// One yes in the app, then iOS watches. The arrival itself needs a real iPhone: no simulator of iOS 27.2 has a person cross the edge.
+    func testAPlaceAlertOutlivesTheAppAndCanBeEnded() {
+        app.resetAuthorizationStatus(for: .location)
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 46.9480, longitude: 7.4474))
+        server.add(.call("trip_follow", #"{"to":"47.3779, 8.5403","metres_n":500}"#), .words("I will tell you."))
+        open(); say("Tell me when I am near the station")
+        seen("Needs your OK"); seen("or this ends when you leave Caboose"); tap("Allow once")
+        allow("Allow While Using App")
+        // iOS asks about notifications once for each install.
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        seen("Active: tells you once within 500 m")
+        app.terminate()
+        app.launchEnvironment["CABOOSE_FRESH"] = nil
+        app.launch()
+        openSettings(); tap("What Caboose may do"); tap("Places you are told about")
+        tap("End the alert for that point")
+        seen("None right now")
     }
 
     /// The sheet of Files belongs to iOS, so this ends where it opens.

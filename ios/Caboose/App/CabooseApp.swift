@@ -49,6 +49,8 @@ extension ChatModel: Hashable {
     }
     /// Nil before setup.
     static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
+    /// A place alert has rung.
+    static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
     var answers: Bool { (running + [now].compactMap(\.self)).contains(where: \.busy) }
     func grant(_ w: Wish) throws {
@@ -193,7 +195,7 @@ struct RootView: View {
         .modifier(NetworkWatch())
         .onChange(of: app.link) { if app.link == .ok { Task { await router.timetable.wake() } } }
         .onChange(of: phase) { _, now in
-            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look() } }
+            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }

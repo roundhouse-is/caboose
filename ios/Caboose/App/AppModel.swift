@@ -67,6 +67,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
     @ObservationIgnored var away = Away()
     @ObservationIgnored var position = Position()
+    let near = NearAlerts()
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)

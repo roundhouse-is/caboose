@@ -49,7 +49,7 @@ targets:
         NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
-        NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. The approximate place is enough for most questions.
+        NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. The approximate place is enough for most questions. When you ask to be told near a place, iOS watches for it on this iPhone, and that needs the precise one.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         # An answer that goes on after Caboose is left, one name for each, and the two ways in which iOS starts a scheduled run.
         BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*, is.roundhouse.caboose.timetable, is.roundhouse.caboose.timetable.long]

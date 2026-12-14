@@ -11,7 +11,7 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     enum Decision: String, Codable { case once, always, auto, skipped }
     var id: String, tool: String, arguments: String, state = State.running
     var result = "", seconds = 0.0, decision: Decision?
-    /// The alarm this call set, so it can be cancelled from its receipt.
+    /// The alarm or the place alert this call set, so it can be ended from its receipt.
     var alarm: UUID?
     /// What the tool of a server was called, so that an old chat reads the same when the server is gone.
     var title: String?
@@ -34,6 +34,9 @@ struct ToolContext {
     /// The calendars that are switched off for Caboose.
     var calendarsOff: Set<String> = []
     var position = Position()
+    var near = NearAlerts()
+    /// The chat that a notification leads back to.
+    var chat = UUID()
     /// Whether the message is about a place that it names, so that it needs no position.
     var elsewhere: @MainActor () async -> Bool = { false }
     /// Finds, loads and proposes skills.
@@ -176,11 +179,11 @@ enum Tools {
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
         Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in c.skill(a) },
-    ] + MailTools.all
+    ] + MailTools.all + [NearTool.tool]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = MailTools.names.union(["memory_save", "memory_search", PastChats.name, SkillTool.name])
+    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name])
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.

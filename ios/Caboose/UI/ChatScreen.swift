@@ -219,7 +219,7 @@ struct ChatScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             if let by = chat.asking, chat.entries.last?.another != by { AnotherAnswer(model: by) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true) }
-            ForEach(chat.steps.filter { $0.decision != nil && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
+            ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }

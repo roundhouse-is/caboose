@@ -49,7 +49,7 @@ The app and its Share extension pass on what is shared through the App Group in 
 
 Debug builds take the address and the key from the launch environment and skip setup. See [debug launch flags](../reference/debug-flags.md).
 
-On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the permission without asking. Try them on a real iPhone. The microphone of Live also needs one, or a recording through `CABOOSE_MIC_WAV`.
+On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the permission without asking. Try them on a real iPhone. The same simulator takes a place alert and keeps it over a restart, but never has anybody arrive, also not on a simulated drive. Try the arrival on a real iPhone. The microphone of Live also needs one, or a recording through `CABOOSE_MIC_WAV`.
 
 ## Where things are
 

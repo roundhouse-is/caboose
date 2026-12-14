@@ -43,6 +43,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
 | Mail: search, read, draft and send, with several mailboxes | [The same](../usage/email.md#on-iphone) with an app password, where the mail servers are looked up. No Outlook and Microsoft 365, rules, reminders or codes | Built |
+| Where am I, how far is it, and tell me when I am near | The same, with [a notification that iOS sends](location.md#tell-me-when-i-am-near-on-iphone) in the place of a notice that stays | Built |
 | Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
 | Pages that are pictures, read by a chat model that sees | Read by the iPhone itself, with any chat model. Up to three pages without words go as pictures to a model that sees | Built |
 | Long pasted text as a card | The same | Built |
@@ -78,14 +79,13 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
-| 2 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
-| 3 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
-| 4 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 5 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 6 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 7 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 8 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 1 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
+| 2 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
+| 3 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 4 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 5 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 6 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 7 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

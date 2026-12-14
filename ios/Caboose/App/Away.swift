@@ -126,13 +126,15 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     static func refused() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
     static func clear() { center.removeAllDeliveredNotifications() }
 
-    /// In the open app the timetable starts a run itself at its time. How one ended is shown, when its chat is not on the screen.
+    /// In the open app the timetable starts a run itself at its time. How one ended is shown, when its chat is not on the screen, and so is an arrival.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done(n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
+        let near = n.request.content.userInfo[NearPhone.chat] != nil
+        if near { MainActor.assumeIsolated { Router.arrived() } }
+        done(near || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
     }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let chat = response.notification.request.identifier
+        let r = response.notification.request, chat = r.content.userInfo[NearPhone.chat] as? String ?? r.identifier
         MainActor.assumeIsolated { Router.show(chat) }
         done()
     }

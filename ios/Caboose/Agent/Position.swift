@@ -36,7 +36,7 @@ enum WhereTool {
         // The position is already there, so a place that is not found must not lose it.
         do { return PlaceText.way(from: nil, got.at.spot, try await target(to, near: got.at.spot, p), within: got.at.within) + "\n" + here } catch let e as ToolFault { return "No distance. \(e.errorDescription ?? "")\n\(here)" }
     }
-    private static func target(_ words: String, near: Spot?, _ p: Position) async throws -> Target {
+    static func target(_ words: String, near: Spot?, _ p: Position) async throws -> Target {
         if let s = PlaceText.spot(words) { return Target(spot: s, name: PlaceText.point) }
         guard let all = await p.find(words) else { throw ToolFault("This phone could not look up \"\(PlaceText.flat(words, 80))\". It may be offline. Call this again with the coordinates of the place, like 47.3769, 8.5417.") }
         guard let t = PlaceText.pick(all, near: near) else { throw ToolFault("The address lookup of this phone does not know \"\(PlaceText.flat(words, 80))\". It knows addresses and towns better than shops. Find the address first, or call this again with coordinates.") }
@@ -104,11 +104,16 @@ private enum Lookup {
         return p.line.isEmpty && p.area.isEmpty ? nil : p
     }
     static func find(_ words: String) async -> [Target]? {
+        func targets(_ all: [MKMapItem]) -> [Target] {
+            all.map { i in Target(spot: Spot(lat: i.location.coordinate.latitude, lon: i.location.coordinate.longitude), name: [line(i), PlaceText.flat(i.name ?? ""), PlaceText.flat(words)].first { !$0.isEmpty } ?? "") }
+        }
         do {
-            return try await MKGeocodingRequest(addressString: words)?.mapItems.map { i in
-                Target(spot: Spot(lat: i.location.coordinate.latitude, lon: i.location.coordinate.longitude), name: [line(i), PlaceText.flat(i.name ?? ""), PlaceText.flat(words)].first { !$0.isEmpty } ?? "")
-            } ?? []
-        } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+            if let all = try await MKGeocodingRequest(addressString: words)?.mapItems, !all.isEmpty { return targets(all) }
+        } catch let e as MKError where e.code == .placemarkNotFound {} catch { return nil }
+        // The geocoder knows addresses and towns. A station or a shop is found by the search of Apple Maps, which gets the same words.
+        let r = MKLocalSearch.Request()
+        r.naturalLanguageQuery = words
+        do { return targets(try await MKLocalSearch(request: r).start().mapItems) } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
     }
     private static func line(_ i: MKMapItem) -> String { PlaceText.flat(i.addressRepresentations?.fullAddress(includingRegion: true, singleLine: true) ?? i.address?.fullAddress ?? "") }
 }

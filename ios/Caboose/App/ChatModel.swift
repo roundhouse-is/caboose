@@ -312,7 +312,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk) },
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in

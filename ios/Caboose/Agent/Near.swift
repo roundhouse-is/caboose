@@ -1,0 +1,148 @@
+import CoreLocation
+import UserNotifications
+
+/// One place that the person is told about once, on arrival.
+nonisolated struct NearAlert: Identifiable, Equatable {
+    /// `name` is how the person calls it, `address` what the lookup found for it.
+    let id: UUID, name: String, address: String, spot: Spot, metres: Double, chat: UUID
+    var full: String { address.isEmpty || address == name ? name : "\(name) (\(address))" }
+}
+
+/// What iOS does for it. The place alert is a notification with a place in the place of a time: iOS compares the position by itself, also when
+/// Caboose is closed, and needs only the location permission for while the app is in use. A test puts its own here.
+struct NearPhone {
+    enum Location { case exact, approximate, none }
+    nonisolated static let chat = "nearChat"
+    private nonisolated static let name = "nearName", address = "nearAddress"
+    private static var center: UNUserNotificationCenter { .current() }
+
+    var location: @MainActor () -> Location = {
+        let m = CLLocationManager()
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(m.authorizationStatus) else { return .none }
+        return m.accuracyAuthorization == .fullAccuracy ? .exact : .approximate
+    }
+    var mayNotify: @MainActor () async -> Bool = { await center.notificationSettings().authorizationStatus == .authorized }
+    /// iOS shows its question once.
+    var askToNotify: @MainActor () async -> Void = { await Bell.ask() }
+    var waiting: @MainActor () async -> [NearAlert] = {
+        await center.pendingNotificationRequests().compactMap { r in
+            guard let at = (r.trigger as? UNLocationNotificationTrigger)?.region as? CLCircularRegion, let id = UUID(uuidString: r.identifier) else { return nil }
+            let i = r.content.userInfo
+            return NearAlert(id: id, name: i[name] as? String ?? PlaceText.point, address: i[address] as? String ?? "", spot: Spot(lat: at.center.latitude, lon: at.center.longitude), metres: at.radius, chat: (i[chat] as? String).flatMap(UUID.init) ?? UUID())
+        }
+    }
+    var add: @MainActor (NearAlert) async throws -> Void = { a in
+        let c = UNMutableNotificationContent()
+        c.title = "You are close to \(a.name)"; c.body = "Within about \(PlaceText.length(a.metres)) in a straight line."; c.sound = .default
+        c.userInfo = [chat: a.chat.uuidString, name: a.name, address: a.address]
+        let around = CLCircularRegion(center: CLLocationCoordinate2D(latitude: a.spot.lat, longitude: a.spot.lon), radius: a.metres, identifier: a.id.uuidString)
+        around.notifyOnEntry = true; around.notifyOnExit = false
+        try await center.add(UNNotificationRequest(identifier: a.id.uuidString, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false)))
+    }
+    var remove: @MainActor ([UUID]) -> Void = { center.removePendingNotificationRequests(withIdentifiers: $0.map(\.uuidString)) }
+}
+
+/// The places that iOS watches for. iOS keeps them, so there is no second list that could say something else.
+@Observable final class NearAlerts {
+    /// iOS watches 20 places for one app, and nobody follows that many.
+    static let most = 5
+    private(set) var all: [NearAlert] = []
+    /// Why iOS would not tell the person now, or nil.
+    private(set) var held: String?
+    /// Nil until iOS was asked, so that nothing is called over too early.
+    private(set) var looked = false
+    @ObservationIgnored var phone: NearPhone
+
+    init(_ phone: NearPhone = NearPhone()) { self.phone = phone }
+
+    func look() async {
+        let now = await phone.waiting().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, may = await phone.mayNotify()
+        all = now; looked = true
+        held = switch phone.location() {
+        case .none: "iOS does not let Caboose use your location. Set Location to While Using the App."
+        case .approximate: "iOS gives Caboose only the approximate location. Turn on Precise Location."
+        case .exact: may ? nil : "iOS does not let Caboose show notifications. Allow them."
+        }
+    }
+    func end(_ ids: [UUID]) { phone.remove(ids); all.removeAll { ids.contains($0.id) } }
+
+    /// The one for the same place makes room for the new one. True when there was one.
+    func add(_ a: NearAlert) async throws -> Bool {
+        await look()
+        let same = all.filter { PlaceText.distance($0.spot, a.spot) < 50 }
+        guard all.count - same.count < Self.most else {
+            throw ToolFault("Not started. \(Self.most) places are the most at one time: \(all.map(\.name).joined(separator: ", ")). End one first.")
+        }
+        try Task.checkCancellation()
+        try await phone.add(a)
+        end(same.map(\.id))
+        await look()
+        guard all.contains(where: { $0.id == a.id }) else { throw ToolFault("Not started. iOS did not take it. Try again.") }
+        return !same.isEmpty
+    }
+}
+
+/// The tool. Its name, its words and the 300 m are those of Android.
+enum NearTool {
+    nonisolated static let name = "trip_follow"
+    static let usual = 300.0
+    /// Apple counts somebody as inside about 200 m behind the edge, so a smaller circle may never ring.
+    static let least = 200.0
+    static let farthest = 20_000.0
+    static let late = "It can come some minutes late, or miss a short stop."
+    static let approximate = ToolFault("Not started. It needs the precise location. Turn on Precise Location in the Settings app under Caboose, Location.", settings: true)
+    static let silent = ToolFault("Not started. iOS does not let Caboose show notifications. Allow them in the Settings app under Caboose, Notifications.", settings: true)
+
+    static let tool = Tool(
+        name: name, label: "Tell you when you are near", icon: "mappin.circle",
+        description: "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns.", usual: .ask,
+        parameters: [("to", "Place, address or coordinates they are going to, or stop to end it. With more than one place, stop and its name, like stop Bern", true), ("metres_n", "How close is close, in metres. 300 when left out", false)],
+        ask: { question($0, allowed: true) }, settle: { a, c in Settled(arguments: a, question: question(a, allowed: c.position.allowed())) }
+    ) { a, c in try await run(a.text("to"), Double(a.text("metres_n")), c) }
+
+    /// Nil when `to` is a place, "" when all of them end.
+    static func ending(_ to: String) -> String? {
+        if ["stop", "end", "cancel"].contains(to.lowercased()) { return "" }
+        return to.firstMatch(of: /(?i)^stop\s+(\w.*)$/).map { String($0.1) }
+    }
+    static func reach(_ metres: Double?) -> Double { min(max(metres.flatMap { $0.isFinite ? $0 : nil } ?? usual, least), farthest) }
+
+    static func question(_ a: Arguments, allowed: Bool) -> String {
+        let to = PlaceText.flat(a.text("to"), 80)
+        if let e = ending(to) { return "Stop telling you about \(e.isEmpty ? "places" : e)" }
+        return "Tell you once when you are close to \(to)\nWithin \(PlaceText.length(reach(Double(a.text("metres_n"))))) in a straight line, also when Caboose is closed. \(late)"
+            + (allowed ? "" : "\niOS then asks for your location. Keep Precise on and pick \"Allow While Using App\", or this ends when you leave Caboose.")
+    }
+
+    static func run(_ to: String, _ metres: Double?, _ c: ToolContext) async throws -> String {
+        if let e = ending(to) { return await stop(e, c.near) }
+        guard !to.isEmpty else { throw ToolFault("Give to: the place the user is going to.") }
+        // A trip can start indoors, where there is no position. Every other reason is one that iOS would not tell the person either.
+        var here: Position.Got?
+        do { here = try await c.position.now() } catch let f as ToolFault where f.errorDescription == WhereTool.none.errorDescription {}
+        guard c.near.phone.location() == .exact else { throw approximate }
+        if await !c.near.phone.mayNotify() { await c.near.phone.askToNotify() }
+        guard await c.near.phone.mayNotify() else { throw silent }
+        let t = try await WhereTool.target(to, near: here?.at.spot, c.position), m = reach(metres)
+        let a = NearAlert(id: UUID(), name: PlaceText.spot(to) == nil ? PlaceText.flat(to, 60) : PlaceText.point, address: t.name == PlaceText.point ? PlaceText.coords(t.spot) : t.name, spot: t.spot, metres: m, chat: c.chat)
+        if let f = here?.at, here?.late == false, f.within <= 200, PlaceText.distance(f.spot, t.spot) <= m { return "Not started: the user is already within \(PlaceText.length(m)) of \(a.full)." }
+        let again = try await c.near.add(a)
+        c.alarm(a.id)
+        return "Active\(again ? ", in the place of the earlier one for it" : ""): iOS tells the user once when they come within \(PlaceText.length(m)) of \(a.full). It works with Caboose closed and ends by itself then. "
+            + (metres.map { $0 < least } == true ? "\(PlaceText.length(least)) is the least that iOS is good for. " : "") + (here == nil ? "There is no position right now. If they are already there, nothing comes. " : "")
+            + "\(late) Tell the user where it is, and that they can end it with End below or by asking."
+    }
+    private static func stop(_ name: String, _ near: NearAlerts) async -> String {
+        await near.look()
+        guard !near.all.isEmpty else { return "No trip was being followed." }
+        let hit = name.isEmpty ? near.all : near.all.filter { $0.full.localizedStandardContains(name) }
+        guard !hit.isEmpty else { return "Nothing ended. There is none for \"\(PlaceText.flat(name, 80))\". Active: \(near.all.map(\.name).joined(separator: ", "))." }
+        near.end(hit.map(\.id))
+        return "Stopped. The user is not told about \(hit.map(\.name).joined(separator: ", ")) any more."
+    }
+}
+
+extension Step {
+    /// Whether it leaves a receipt below the answer. One that goes on after the answer does so also when nobody was asked.
+    var receipted: Bool { decision != nil || tool == NearTool.name && state == .done && alarm != nil }
+}

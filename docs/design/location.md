@@ -34,14 +34,31 @@ The text of all three is fixed. A position is only ever the result of a call, so
 
 ## On iPhone
 
-The iPhone has `location_read` with the same words, sums and limits, in `PlaceText.swift` and `Position.swift`.
+The iPhone has `location_read` with the same words, sums and limits, in `PlaceText.swift` and `Position.swift`, and `trip_follow` in `Near.swift`.
 
 | Question | Choice | Why |
 |---|---|---|
 | Where a position comes from | `CLLocationUpdate` with a `CLServiceSession`, while the app is in use | It brings up the question of iOS when it is needed. The 20 seconds begin once the person has answered it |
 | Precise or approximate | What the person picks in the question of iOS. Both work | The approximate one is enough for a search or the weather |
-| Address | `MKReverseGeocodingRequest` and `MKGeocodingRequest`, at most 5 seconds | It needs no account. Apple gets the coordinates or the place asked about |
-| Following a trip | Not there yet | It needs the position with the screen off |
+| Address | `MKReverseGeocodingRequest` and `MKGeocodingRequest`, then `MKLocalSearch` for a name that is no address, such as a station. At most 5 seconds | It needs no account. Apple gets the coordinates or the place asked about |
+
+### Tell me when I am near, on iPhone
+
+`trip_follow` hands iOS a notification with a place as its trigger, [`UNLocationNotificationTrigger`](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger). iOS compares the position by itself, on the phone and also when Caboose is closed, and shows the notification once. Caboose is not started for it and reads no position in the background.
+
+| Question | Choice | Why |
+|---|---|---|
+| Which service of iOS | The notification with a place, not `CLMonitor` | Apple: the app needs "when-in-use permissions" only, because "the system actually monitors the regions". iOS [starts a closed app](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services) for a place only with the permission Always |
+| Permission | While Using the App with the precise location, and notifications. Each is asked for at the first use | With the approximate location an app [cannot watch a place](https://developer.apple.com/documentation/corelocation/cllocationmanager/accuracyauthorization). When one is refused, the receipt says which and has **Open Settings** |
+| Allow Once | The question in the chat says which answer to pick, as long as iOS has not been asked | The permission is gone when the app is left, and iOS would say nothing |
+| Level | Asks first. Android runs it by itself | There it ends after two hours and shows all the time that it is on |
+| How close | 300 m, from 200 m to 20 km. Android starts at 50 m | iOS counts somebody as inside some way behind the edge and after 20 seconds there. [Apple's guide](https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/LocationAwarenessPG/RegionMonitoring/RegionMonitoring.html) says to assume about 200 m |
+| End | On arrival, or with **End** under the answer, in Settings or by asking. No end by time | iOS has none for it, and Caboose does not run then |
+| How many | Five. The same place again takes the place of the first | iOS watches [20 places](https://developer.apple.com/documentation/corelocation/monitoring-the-user-s-proximity-to-geographic-regions) for one app |
+| Where they are kept | Only with iOS. The receipt and Settings read that list | A second list could say something else |
+| A temporary chat | Does not have it | The notification leads back to the chat |
+
+Apple replaces `CLCircularRegion`, which the trigger takes, with `CLCircularGeographicCondition` from iOS 27.3. The trigger itself has no other form yet. Read on 14 December 2026.
 
 ## What a run on the timetable can do
 

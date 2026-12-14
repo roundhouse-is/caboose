@@ -126,6 +126,11 @@ struct ApprovalCard: View {
 /// What a decided approval leaves behind.
 struct ReceiptView: View {
     let step: Step
+    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step) } }
+}
+
+private struct PlainReceipt: View {
+    let step: Step
     @State private var set = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -258,7 +263,7 @@ struct EntryView: View {
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
-            ForEach(entry.steps.filter { $0.decision != nil }) { ReceiptView(step: $0).padding(.bottom, 4) }
+            ForEach(entry.steps.filter(\.receipted)) { ReceiptView(step: $0).padding(.bottom, 4) }
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }

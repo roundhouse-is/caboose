@@ -119,10 +119,11 @@ import Testing
         #expect(r.contains("There is no tool \"teleport\"") && r.contains("If none fits") && k.added.isEmpty)
     }
     @Test func aFullChatSaysSo() {
-        let more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(Tools.all + more, small)
+        // A few of the app's tools, so that the count ends it and not the room.
+        let own = Array(Tools.all.prefix(8)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small)
         let r = k.answer(MoreTools.name, ask("x"))
         #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"))
-        #expect(ToolKit(Tools.all + more, small, extra: k.added).next() == k.next())
+        #expect(ToolKit(own + more, small, extra: k.added).next() == k.next())
     }
     @Test func aLongServerCannotFillASmallWindow() {
         let long = JSON.obj(("type", .string("object")), ("properties", .object((0..<60).map { .init("field_number_\($0)", .obj(("type", .string("string")))) })))

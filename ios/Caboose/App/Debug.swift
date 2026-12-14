@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import Network
+import UserNotifications
 
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
@@ -12,6 +13,7 @@ enum Debug {
     static func reset() {
         Keychain.clear()
         Inbox.shared()?.clear()
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }

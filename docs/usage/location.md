@@ -66,6 +66,21 @@ Android does not give a [run](timetable.md) your position. Name the town in its 
 
 "Where am I?", "near me", the weather here, how far it is and where you parked work as above. iOS asks the first time a question needs your position, and not before. The approximate place is enough for most of it: turn off **Precise** in that question, and Caboose knows the area and no street.
 
-When you said no, the answer says so. You can allow it in the Settings app of the iPhone, under **Caboose**, **Location**. **Find where you are** has a level of its own in Settings, **What Caboose may do**. iOS gives the position only while Caboose is on the screen. The address comes from Apple, and the link to share opens Apple Maps. Caboose does not follow a trip there yet.
+When you said no, the answer says so. You can allow it in the Settings app of the iPhone, under **Caboose**, **Location**. **Find where you are** has a level of its own in Settings, **What Caboose may do**. iOS gives the position only while Caboose is on the screen. The address comes from Apple, and the link to share opens Apple Maps.
 
 Caboose opens Apple Maps with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it.
+
+### Tell me when I am near
+
+"Tell me when I am near the station" asks for your OK and then works by itself, also with Caboose closed. You get one notification within 300 m, or at the distance you named, and a tap on it opens the chat. The first time, iOS asks for your location and for notifications. Keep **Precise** on and pick **Allow While Using App**: **Allow Once** ends when you leave Caboose.
+
+Under the answer stands whether it is active, with **End**. All of them are in Settings, **What Caboose may do**, **Places you are told about**. Up to five can wait at one time, and each ends when you get there. A temporary chat does not have this.
+
+| If | Then |
+|---|---|
+| You said no to one of the two questions | The answer says which one, with **Open Settings** |
+| You take a permission away later | The line turns amber and says what is missing |
+| You are there already | Nothing starts, and the answer says so |
+| You named less than 200 m | 200 m is used |
+
+iOS does not promise the moment. The notification can come some minutes late, and it can miss a short stop or a place you pass quickly. Indoors and without Wi-Fi it is less exact. Do not rely on it alone for your stop. The place is compared on the iPhone and stays there. Your position is not sent for it, apart from the answer when you are there already.

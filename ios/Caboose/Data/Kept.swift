@@ -12,7 +12,7 @@ nonisolated enum Kept {
     /// The tools whose results come from other people, so they are treated like those of a connected server.
     static let blanked = MailTools.names
     /// The tools whose results are gone after the answer, with what the person reads in their place.
-    static let gone = [WhereTool.name: "Position read. Not kept."]
+    static let gone = [WhereTool.name: "Position read. Not kept.", NearTool.name: "The details of the trip are not kept."]
 
     /// `words` as the next turn may see them. Doing it twice gives the same.
     static func result(_ tool: String, _ words: String) -> String { gone[tool] == nil ? clean(tool, words) : "[Not kept after the answer. Call the tool again if it is needed.]" }
