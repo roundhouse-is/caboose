@@ -284,7 +284,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names) { emit(it) })
+                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id) { emit(it) })
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r

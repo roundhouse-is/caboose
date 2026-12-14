@@ -116,6 +116,24 @@ class CalendarAddTest {
         assertFalse(CalendarAdd.mustAsk("calendar_add", p.settled()!!))
     }
 
+    @Test fun theModelReadsThatTheEventsAreOutAgain() {
+        val kept = app.caboose.agent.KeptTurn(rounds = listOf(app.caboose.agent.KeptRound("", listOf(
+            app.caboose.agent.KeptCall("c1", "calendar_add", "{}", "Added 2 events to Family."), app.caboose.agent.KeptCall("c2", "web_search", "{}", "Found")))))
+        val a = Written(1, "Swimming", 0, "c1"); val b = Written(2, "Dentist", 0, "c1")
+        val now = kept.answering("c1", CalendarAdd.takenBack(listOf(a, b), listOf(a, b)))!!
+        assertEquals("Added, but the user took it out of the calendar again.", now.rounds[0].calls[0].result)
+        assertEquals("the other call is as it was", "Found", now.rounds[0].calls[1].result)
+        assertEquals(kept.rounds[0].calls[0].args, now.rounds[0].calls[0].args)
+        assertNull(kept.answering("c9", "x"))
+        assertEquals("Added, but the user took 1 of 2 out of the calendar again. Still there: Dentist.", CalendarAdd.takenBack(listOf(a, b), listOf(a)))
+    }
+
+    @Test fun theNoteStandsUnderTheAnswerThatAddedTheEvents() {
+        fun m(id: Long, role: String, kind: String = "text") = app.caboose.data.Message(id = id, conversationId = "c", role = role, content = "", createdAt = id, kind = kind)
+        val all = listOf(m(1, "user"), m(2, "system", CalendarAdd.OUT), m(3, "assistant"), m(4, "user"), m(5, "system", CalendarAdd.OUT))
+        assertEquals("the last note has no answer after it, so it stands where it is", mapOf(2L to 3L), CalendarAdd.placed(all))
+    }
+
     private fun at(t: String, b: String, e: String, free: Boolean = false, answer: Int = 0) = Occurrence(t, ms(b), ms(e), free = free, answer = answer)
 
     @Test fun onlyWhatTakesTheSameTimeClashes() {

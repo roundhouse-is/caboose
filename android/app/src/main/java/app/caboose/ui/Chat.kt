@@ -659,10 +659,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                val under = CalendarAdd.placed(messages)
                 items(messages, key = { it.id }) { m ->
                     Column {
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
+                        m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
                         m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
@@ -679,6 +681,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             retry = Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
                             onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels) { viewImage = it }
                     }
+                    under.filterValues { it == m.id }.keys.forEach { id -> messages.firstOrNull { it.id == id }?.let { Box(Modifier.padding(start = gutter())) { DeletedLine(it.content) } } }
                     if (m.id == convRow?.summaryUpTo) CompactionMarker()
                     }
                 }

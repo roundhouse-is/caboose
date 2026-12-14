@@ -63,4 +63,4 @@ There is no "Add anyway" any more, since a doubtful date is never written as it 
 
 ## Undo
 
-Each id is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The message goes afterwards, and a notice says how many were taken out.
+Each id is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.

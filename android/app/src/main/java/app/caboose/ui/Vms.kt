@@ -1082,11 +1082,17 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun undoEvents(m: Message) {
         val s = here()
         viewModelScope.launch {
-            val n = CalendarAdd.undo(ctx, m.made)
-            if (n == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
-            s.dao.deleteMessage(m.id)
-            val all = CalendarAdd.written(m.made).size
-            notice.tryEmit(if (n == all) (if (n == 1) "The event is" else "$n events are") + " out of your calendar again." else "$n of $all are out again. The others were changed or deleted meanwhile.")
+            val out = CalendarAdd.takeOut(ctx, m.made)
+            if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
+            val made = CalendarAdd.written(m.made); val n = out.size; val all = made.size
+            val said = if (n == all) (if (n == 1) "The event is" else "$n events are") + " out of your calendar again." else "$n of $all are out again. The others were changed or deleted meanwhile."
+            // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
+            s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
+            made.firstOrNull { it.call.isNotEmpty() }?.call?.let { call ->
+                val turns = s.db.turns(); val text = CalendarAdd.takenBack(made, out)
+                turns.of(m.conversationId).forEach { row -> KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) } }
+            }
+            notice.tryEmit(said)
         }
     }
 

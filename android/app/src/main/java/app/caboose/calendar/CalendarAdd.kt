@@ -41,7 +41,7 @@ data class OpenCalendar(val id: Long, val name: String, val account: String, val
 
 /** An event that Caboose wrote. The id is only good on this phone, so the other two say whether it is still the same event. */
 @Serializable
-data class Written(val id: Long, val title: String, val begin: Long)
+data class Written(val id: Long, val title: String, val begin: Long, /** The call that wrote it, to tell the kept turn when it is taken out. */ val call: String = "")
 
 /** Adds events after one yes for all of them, see docs/architecture/calendar-events.md. Without Android's permission the calendar app opens and the user saves there. */
 object CalendarAdd {
@@ -220,7 +220,7 @@ object CalendarAdd {
         val new = events(a); val into = withContext(Dispatchers.IO) { into(env.ctx, a) } ?: return editor(new, env)
         val (done, left) = withContext(Dispatchers.IO) {
             val (old, fresh) = new.partition { there(it, near(env.ctx, it)) }
-            write(env.ctx, into.id, fresh) to old
+            write(env.ctx, into.id, fresh, env.call) to old
         }
         if (done.isNotEmpty()) env.prefs.update { it.copy(calendarTo = if (a.word("calendar").isEmpty() || it.calendarTo == 0L) into.id else it.calendarTo) }
         val name = flat(into.name, 60); val here = ZoneId.systemDefault()
@@ -267,7 +267,7 @@ object CalendarAdd {
     }
 
     /** All of them or none. An event gets no alert, because every calendar has its own idea of a default and none tells it here. */
-    private fun write(ctx: Context, calendar: Long, new: List<NewEvent>): List<Written> {
+    private fun write(ctx: Context, calendar: Long, new: List<NewEvent>, call: String): List<Written> {
         if (new.isEmpty()) return emptyList()
         val ops = new.map { e ->
             ContentProviderOperation.newInsert(Events.CONTENT_URI).withValue(Events.CALENDAR_ID, calendar).withValue(Events.TITLE, e.title)
@@ -276,16 +276,32 @@ object CalendarAdd {
                 .withValue(Events.EVENT_LOCATION, e.place.ifEmpty { null }).withValue(Events.DESCRIPTION, e.notes.ifEmpty { null }).build()
         }
         val rows = try { ctx.contentResolver.applyBatch(CalendarContract.AUTHORITY, ArrayList(ops)) } catch (_: Exception) { throw RhException("The calendar did not take it. Nothing was added.") }
-        return rows.mapIndexedNotNull { i, r -> r.uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin) } }
+        return rows.mapIndexedNotNull { i, r -> r.uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin, call) } }
     }
 
     /** Takes out what is still as Caboose wrote it. Returns how many that were, or null without the permission. */
-    suspend fun undo(ctx: Context, made: String?): Int? = withContext(Dispatchers.IO) {
+    suspend fun undo(ctx: Context, made: String?): Int? = takeOut(ctx, made)?.size
+
+    /** What was taken out, or null without the permission. */
+    suspend fun takeOut(ctx: Context, made: String?): List<Written>? = withContext(Dispatchers.IO) {
         if (!CalendarAccess.has(ctx, write = true)) return@withContext null
-        written(made).count { w ->
+        written(made).filter { w ->
             // The address of a single event takes no conditions, so its id is one of them.
             runCatching { ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)
         }
+    }
+    /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
+    fun takenBack(all: List<Written>, out: List<Written>): String =
+        if (out.size >= all.size) "Added, but the user took it out of the calendar again."
+        else "Added, but the user took ${out.size} of ${all.size} out of the calendar again. Still there: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}."
+
+    /** A note that the events are out again, shown below the answer that added them. */
+    const val OUT = "events_out"
+    /** For each such note the id of the answer after it, which it stands under. A note with no answer after it stands where it is. */
+    fun placed(all: List<app.caboose.data.Message>): Map<Long, Long> {
+        val out = HashMap<Long, Long>(); val waiting = ArrayList<Long>()
+        for (m in all) { if (m.kind == OUT) waiting += m.id else if (m.role == "assistant" && waiting.isNotEmpty()) { waiting.forEach { out[it] = m.id }; waiting.clear() } }
+        return out
     }
     fun written(made: String?): List<Written> = made?.let { runCatching { Json.decodeFromString<List<Written>>(it) }.getOrNull() }.orEmpty()
 
