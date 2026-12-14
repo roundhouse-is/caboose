@@ -12,7 +12,8 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 | Path | Holds |
 |---|---|
-| `site/index.html`, `site/404.html` | The page and the not-found page |
+| `site/index.html`, `site/404.html` | The landing page and the not-found page |
+| `site/features/index.html` | [Everything Caboose can do](#the-catalogue-of-features), served at `/features/` |
 | `site/privacy/index.html` | The [privacy policy](#the-privacy-policy) of both apps and of this website |
 | `site/assets/css/site.css` | Colours, type, layout and the demos |
 | `site/assets/fonts/` | Archivo and JetBrains Mono subsets with their OFL licences |
@@ -45,6 +46,23 @@ The policy is served at `/privacy/` and linked in the footer, and both apps link
 
 Every sentence in it is a fact of the code of both apps. A change that makes something leave the phone, keeps something new or asks for a permission changes the policy in the same pull request, and the [answers for the stores](../reference/store-privacy-answers.md) with it. The test version for iPhone has a part of its own, because there Apple sends us crash reports. It makes no promise that the code does not keep, and does not call the app audited or certified.
 
+## The catalogue of features
+
+`/features/` lists what both apps do, by what a person wants to do. The landing page stays short and links to it. A feature that lands adds or changes its line there, in the same pull request.
+
+| Part of a feature | Rule |
+|---|---|
+| Name and one sentence | What to say or tap, with an example that the app really takes |
+| Phones | The classes `a` (Android) and `i` (iPhone) on the list item, and the same in its marks. The choice of a phone goes by the classes |
+| Needs | What a server or a person must have for it. The table "What needs what" follows [Features follow the server](../usage/capabilities-follow-the-server.md) |
+| Details | Its limit, what leaves the phone, and what differs. A line that holds for one phone has the class `on-a` or `on-i` |
+| What is not on the iPhone | Said once, under "Android and iPhone". Take the line out when the iPhone gets it |
+
+- A sentence about data says no more than [the privacy policy](#the-privacy-policy). When it has to, the policy changes first.
+- What only the `full` version does has a group of its own, which says how that version is installed.
+- A comment `waits for` and the name of a branch marks what is not on `main` yet. Before a deploy, take out the comment when the branch has landed, and the part it names when it has not. `git grep "<!-- waits for" site` finds them.
+- The choice of a phone is a group of radio buttons and `:has()`, without JavaScript. A browser without `:has()` shows every feature and no choice.
+
 ## The demos
 
 | Section | Form |
@@ -71,7 +89,7 @@ The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-
 | Content | A stand-in server and mailbox on the computer. Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
 | File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
 
-The line "Folders are in the Android app only" is the one place to change when the iPhone has them.
+The line "Folders do less on the iPhone so far" goes when the folders of the iPhone do the same.
 
 ## Text size and contrast
 
@@ -105,7 +123,7 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 - It says that Caboose needs an AI server and has no model, and it names what leaves the phone.
 - The choices of a server have the words of [the first page](../design/hosted-providers.md#the-first-page) of the app. Roundhouse is marked as recommended and stands beside the person's own computer, in a card of the same size.
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
-- Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the page.
+- Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the landing page.
 - Mail names only the app password, which is how a new Gmail account is added. Google Drive backup is named beside the folder: its Google project is in production since 13 December 2026, so every account can sign in.
 - The iPhone app is named as a test version, with the link to TestFlight and the oldest iOS it runs on. The demos are the Android app, so the page says which of the parts it shows are not on the iPhone yet. Shorten that list when one arrives, see [Still missing](../design/iphone.md#still-missing).
 
