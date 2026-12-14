@@ -22,7 +22,7 @@ final class ConnectionUITests: ScreenTest {
         seen("Changes data")
         XCTAssert(app.buttons["Sign out"].exists)
         app.buttons["BackButton"].firstMatch.tap()
-        tap("Home"); XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 10), "the row of a service opens it")
+        tap("Home"); XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: patience), "the row of a service opens it")
         app.buttons["BackButton"].firstMatch.tap()
         app.buttons["BackButton"].firstMatch.tap()
         app.buttons["Done"].tap()
@@ -42,7 +42,8 @@ final class ConnectionUITests: ScreenTest {
         seen("Please sign in again.")
         app.buttons["Sign in again"].tap()
         allowTheBrowser()
-        XCTAssert(app.buttons["Sign in again"].waitForNonExistence(timeout: 15))
+        // The button stays until the page of the system has closed and the token is there. A slow machine took 17 s for the page alone.
+        XCTAssert(app.buttons["Sign in again"].waitForNonExistence(timeout: patience))
         say("Try again")
         app.buttons["Allow once"].tap()
         seen("The attic is lit.")
