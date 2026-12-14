@@ -31,7 +31,7 @@ import java.net.URLDecoder
 import java.util.Base64
 
 /** A file in a mail. [section] is the number the server gives that part, [sent] its length there, where it is [encoding] encoded. */
-data class MailFile(val section: String, val name: String, val mime: String, val encoding: String, val sent: Long) {
+data class MailFile(val section: String, val name: String, val mime: String, val encoding: String, val sent: Long, /** It stands in the mail itself, as a logo does. */ val inline: Boolean = false) {
     /** About the length of the file itself: base64 needs four characters, and a line end now and then, for three bytes. */
     val bytes: Long get() = if (encoding.equals("base64", true)) sent * 73 / 100 else sent
 }
@@ -82,7 +82,7 @@ object BodyStructure {
         val disp = n.getOrNull(if (type == "text") 9 else if (mail) 11 else 8) as? List<*>
         val named = name(disp?.getOrNull(1) as? List<*>, "filename").ifBlank { name(n.getOrNull(2) as? List<*>, "name") }
         if (!(disp?.firstOrNull() as? String).equals("attachment", true) && !mail && (named.isBlank() || type == "text")) return
-        out += MailFile(at.ifEmpty { "1" }, named.ifBlank { if (mail) "mail.eml" else "attachment" }, "$type/$sub", (n.getOrNull(5) as? String).orEmpty(), (n.getOrNull(6) as? String)?.toLongOrNull() ?: 0)
+        out += MailFile(at.ifEmpty { "1" }, named.ifBlank { if (mail) "mail.eml" else "attachment" }, "$type/$sub", (n.getOrNull(5) as? String).orEmpty(), (n.getOrNull(6) as? String)?.toLongOrNull() ?: 0, !(disp?.firstOrNull() as? String).equals("attachment", true) && n.getOrNull(3) != null)
     }
 
     /** A line of the server is read byte by byte, and some servers write names as they are. */

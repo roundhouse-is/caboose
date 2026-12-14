@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="media" path="media/" />
+    <files-path name="folders" path="folders/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="temp" path="temp/" />
     <cache-path name="out" path="out/" />

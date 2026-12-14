@@ -11,6 +11,8 @@ data class Parsed(
     val text: String,
     val links: List<String>,
     val attachments: List<Attachment>,
+    /** Reservations that the mail holds as data, see [MailData]. */
+    val data: String = "",
 ) {
     fun header(n: String) = headers[n.lowercase()].orEmpty()
 }
@@ -92,7 +94,7 @@ object Mime {
         val links = href.findAll(html).map { MailText.decodeEntities(it.groupValues[1]) }.filter { it.startsWith("http") }.toList()
         val text = if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())
         val hs = root.headers.mapValues { decodeWords(it.value) }
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts)
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of(html.toString()))
     }
 
     private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int) {

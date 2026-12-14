@@ -51,13 +51,14 @@ object FolderAsk {
         val m = w.state.mail(e); (if (m?.own == true) "mail the user wrote on " else "mail from ${MailText.header(m?.let { it.senderName.ifBlank { it.sender } } ?: "an unknown sender")}, ") + on(e.at, w.zone) + (m?.subject?.ifBlank { null }?.let { ", \"${MailText.header(it)}\"" } ?: "")
     }
 
-    private val kinds = mapOf("deadline" to "promised", "person" to "contact")
+    private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
     private fun line(w: FolderWhole, e: FolderEntry, quotes: Boolean): String = buildString {
         val s = w.state
         append("- ").append(if (e.kind == "step") (if (e.who == "person") "step, the user" else "step, the others") else kinds[e.kind] ?: e.kind)
         if (e.kind == "number" && e.label.isNotEmpty()) append(" (").append(e.label).append(')')
         append(": ").append(MailText.header(e.words))
         FolderState.shown(e).let { if (it.isNotEmpty()) append(if (e.words.isEmpty()) "" else ": ").append(MailText.header(it)) }
+        Leg.of(e)?.let { l -> listOf(l.from.address, l.from.phone, l.people.joinToString("; ") { "${it.name} ${it.seat}".trim() }).filter { it.isNotEmpty() }.forEach { append(", ").append(MailText.header(it)) } }
         FolderCheck.date(e.due)?.let { append(", by ").append(FolderState.on(it)) }
         append(" [").append(source(w, e)).append(']')
         if (e.mine && (!e.said || e.was.isNotEmpty())) append(" CORRECTED BY THE USER")
@@ -67,7 +68,7 @@ object FolderAsk {
             FolderEntry.ASKS -> " UNDECIDED: it speaks against what the user said, and they have not decided."
             else -> " NOT CONFIRMED: it does not agree with its sentence in the mail."
         })
-        if (quotes && e.kind != "person") append(" Sentence: \"").append(MailText.header(e.quote)).append('"')
+        if (quotes && e.kind != "person" && e.quote.isNotEmpty()) append(" Sentence: \"").append(MailText.header(e.quote)).append('"')
     }
 
     /** Lines of the copied mails that have one of [words], newest mail first. A line that talks to an assistant is left out. */

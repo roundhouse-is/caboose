@@ -1671,5 +1671,796 @@
       {"about": "A link", "text": "Dear Sir or Madam,\n\nplease look at https://kestrel-laptops.example and tell me how it stands.\n\nKind regards", "taken": false},
       {"about": "A gap to fill in", "text": "Dear Sir or Madam,\n\nplease tell me how my laptop stands.\n\nKind regards\n[Your name]", "taken": false}
     ]
-  }
+  },
+ "trips": {
+  "about": "Trips. Every company and person is invented. \"mails\" are read one by one: \"entries\" is what the model gives, \"html\" the part of the mail with data for programs, and \"expect\" the bookings that come out, with \"compare\" where the mail does not bear them out. In \"journeys\" the mails are in one folder, in any order. \"days\" are in the order of the journey.",
+  "mails": [
+   {
+    "id": "tickets",
+    "about": "German, two flights in one mail, the day only in the line above, a landing after midnight whose day the model got wrong, and a gate that the mail does not have.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-02-02T10:00:00+01:00",
+    "text": "Buchungsbestätigung NV8K2P\nReisende: Mara Lindqvist, Jonas Weidner\n\nFreitag, 19. März 2027\nNV 412 Berlin (BER) - Lissabon (LIS)\nAbflug 07:20, Terminal 1\nAnkunft 10:05\nGate schließt 06:50\n\nDienstag, 23. März 2027\nNV 415 Lissabon (LIS) - Berlin (BER)\nAbflug 21:45\nAnkunft 02:10 (+1)",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-19T07:20",
+      "quote": "Abflug 07:20, Terminal 1",
+      "until": "2027-03-19T10:05",
+      "to": "Lissabon (LIS)",
+      "number": "NV 412",
+      "booking": "NV8K2P",
+      "terminal": "1",
+      "closes": "06:50",
+      "gate": "B7",
+      "people": [
+       {
+        "name": "Mara Lindqvist"
+       },
+       {
+        "name": "Jonas Weidner"
+       }
+      ],
+      "from": "Berlin (BER)"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-23T21:45",
+      "quote": "Abflug 21:45",
+      "until": "2027-03-23T02:10",
+      "to": "Berlin (BER)",
+      "number": "NV415",
+      "booking": "NV8K2P",
+      "people": [
+       {
+        "name": "Mara Lindqvist"
+       }
+      ],
+      "from": "Lissabon (LIS)"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-19T07:20",
+      "end": "2027-03-19T10:05",
+      "number": "NV 412",
+      "zones": [
+       "Europe/Berlin",
+       "Europe/Lisbon"
+      ],
+      "closes": "06:50",
+      "terminal": "1",
+      "gate": "",
+      "booking": "NV8K2P",
+      "check": ""
+     },
+     {
+      "start": "2027-03-23T21:45",
+      "end": "2027-03-24T02:10",
+      "number": "NV415",
+      "zones": [
+       "Europe/Lisbon",
+       "Europe/Berlin"
+      ],
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "hotel",
+    "about": "Portuguese, with booking data. The model read a wrong time and a wrong last day, and the same once more as an appointment.",
+    "from": "reservas@casa-azulina.example",
+    "name": "Casa Azulina",
+    "date": "2027-02-03T12:00:00+00:00",
+    "text": "Olá Mara,\na sua reserva CA-5521 está confirmada.\nCheck-in: sexta-feira, 19 de março de 2027, a partir das 15:00\nCheck-out: 23 de março de 2027 até às 11:00\nCasa Azulina, Rua das Flores 14, 1200-195 Lisboa\nTelefone +351 210 000 914",
+    "html": "<html><script type=\"application/ld+json\">{\"@context\": \"https://schema.org\", \"@type\": \"LodgingReservation\", \"reservationNumber\": \"CA-5521\", \"reservationStatus\": \"https://schema.org/ReservationConfirmed\", \"underName\": {\"@type\": \"Person\", \"name\": \"Mara Lindqvist\"}, \"reservationFor\": {\"@type\": \"LodgingBusiness\", \"name\": \"Casa Azulina\", \"telephone\": \"+351 210 000 914\", \"address\": {\"@type\": \"PostalAddress\", \"streetAddress\": \"Rua das Flores 14\", \"postalCode\": \"1200-195\", \"addressLocality\": \"Lisbon\", \"addressCountry\": \"PT\"}}, \"checkinTime\": \"2027-03-19T15:00:00+00:00\", \"checkoutTime\": \"2027-03-23T11:00:00+00:00\"}</script><p>See below.</p></html>",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "stay",
+      "start": "2027-03-19T14:00",
+      "quote": "Check-in: sexta-feira, 19 de março de 2027, a partir das 15:00",
+      "until": "2027-03-24",
+      "at": "Casa Azulina",
+      "booking": "CA-5521"
+     },
+     {
+      "kind": "appointment",
+      "words": "Check in at the hotel",
+      "value": "2027-03-19T15:00",
+      "quote": "Check-in: sexta-feira, 19 de março de 2027, a partir das 15:00"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-19T15:00",
+      "end": "2027-03-23T11:00",
+      "name": "Casa Azulina",
+      "zones": [
+       "",
+       ""
+      ],
+      "address": "Rua das Flores 14, 1200-195 Lisbon, PT",
+      "phone": "+351 210 000 914",
+      "booking": "CA-5521",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "moved",
+    "about": "English, one of the two flights was moved.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-03-16T09:00:00+01:00",
+    "text": "Dear Mara Lindqvist,\nthe times of your flight NV 412 on 19 March 2027 have changed.\nNew departure: 19 March 2027, 08:05 from Berlin (BER), gate B12\nNew arrival: 19 March 2027, 10:50 in Lisbon (LIS)\nThe gate closes at 07:35.\nYour booking number is still NV8K2P.",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-19T08:05",
+      "quote": "New departure: 19 March 2027, 08:05 from Berlin (BER), gate B12",
+      "until": "2027-03-19T10:50",
+      "to": "Lisbon (LIS)",
+      "number": "NV 412",
+      "booking": "NV8K2P",
+      "gate": "B12",
+      "closes": "07:35",
+      "state": "changed",
+      "from": "Berlin (BER)"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-19T08:05",
+      "end": "2027-03-19T10:50",
+      "gate": "B12",
+      "closes": "07:35",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "later",
+    "about": "Only the new departure. What was said about the landing and the gate is no longer known.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-03-18T18:00:00+01:00",
+    "text": "Ihr Flug NV 412 am 19.03.2027 startet neu um 08:40 Uhr.",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-19T08:40",
+      "quote": "Ihr Flug NV 412 am 19.03.2027 startet neu um 08:40 Uhr.",
+      "number": "NV 412",
+      "state": "changed"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-19T08:40",
+      "end": "",
+      "closes": "",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "advert",
+    "about": "It looks like a booking and is none: a flight as data without a reservation, and one that is only held.",
+    "from": "news@nordvia.example",
+    "name": "NordVia Offers",
+    "date": "2027-02-20T09:00:00+01:00",
+    "text": "Your next trip: Berlin (BER) - Lisbon (LIS)\nOn 2 April 2027 at 07:20 from 49 EUR. Book now!",
+    "html": "<html><script type=\"application/ld+json\">[{\"@context\": \"http://schema.org\", \"@type\": \"Offer\", \"price\": \"49\", \"itemOffered\": {\"@type\": \"Flight\", \"flightNumber\": \"412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-04-02T07:20:00+02:00\", \"arrivalTime\": \"2027-04-02T10:05:00+01:00\"}}, {\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"HOLD1\", \"reservationStatus\": \"http://schema.org/ReservationHold\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-04-02T07:20:00+02:00\", \"arrivalTime\": \"2027-04-02T10:05:00+01:00\"}}]</script><p>See below.</p></html>",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-04-02T07:20",
+      "quote": "On 2 April 2027 at 07:20 from 49 EUR.",
+      "to": "Lisbon (LIS)",
+      "state": "offered",
+      "from": "Berlin (BER)"
+     }
+    ],
+    "expect": []
+   },
+   {
+    "id": "line",
+    "about": "Across the date line: it lands on the day before it left.",
+    "from": "tickets@longwhite.example",
+    "name": "Long White Air",
+    "date": "2027-02-10T08:00:00+13:00",
+    "text": "Booking LW77QX\nLW 90 Auckland AKL to Honolulu HNL\nDeparts 21 March 2027 00:30\nArrives 20 March 2027 10:15\nLW 91 Honolulu HNL to Auckland AKL\nDeparts 28 March 2027 13:00\nArrives 29 March 2027 20:40",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-21T00:30",
+      "quote": "Departs 21 March 2027 00:30",
+      "until": "2027-03-20T10:15",
+      "to": "Honolulu HNL",
+      "number": "LW 90",
+      "booking": "LW77QX",
+      "from": "Auckland AKL"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-28T13:00",
+      "quote": "Departs 28 March 2027 13:00",
+      "until": "2027-03-29T20:40",
+      "to": "Auckland AKL",
+      "number": "LW 91",
+      "booking": "LW77QX",
+      "from": "Honolulu HNL"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-21T00:30",
+      "end": "2027-03-20T10:15",
+      "zones": [
+       "Pacific/Auckland",
+       "Pacific/Honolulu"
+      ],
+      "check": ""
+     },
+     {
+      "start": "2027-03-28T13:00",
+      "end": "2027-03-29T20:40",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "summer",
+    "about": "Spanish, in the night in which summer time begins. 02:30 does not exist in Berlin on that day.",
+    "from": "hola@solvento.example",
+    "name": "Solvento",
+    "date": "2027-03-01T08:00:00+01:00",
+    "text": "Reserva SV4410\nSV 620 Madrid (MAD) - Berlín (BER)\nSalida: 28 de marzo de 2027, 01:30\nLlegada: 05:00\nTren nocturno 88 Berlin (BER) - Berlin (BER)\nSalida: 28 de marzo de 2027, 02:30",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-28T01:30",
+      "quote": "Salida: 28 de marzo de 2027, 01:30",
+      "until": "2027-03-28T05:00",
+      "to": "Berlín (BER)",
+      "number": "SV 620",
+      "booking": "SV4410",
+      "from": "Madrid (MAD)"
+     },
+     {
+      "kind": "plan",
+      "type": "train",
+      "start": "2027-03-28T02:30",
+      "quote": "Salida: 28 de marzo de 2027, 02:30",
+      "number": "88",
+      "to": "Berlin (BER)",
+      "from": "Berlin (BER)"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-28T01:30",
+      "end": "2027-03-28T05:00",
+      "check": ""
+     },
+     {
+      "start": "2027-03-28T02:30",
+      "check": "compare"
+     }
+    ]
+   },
+   {
+    "id": "zulu",
+    "about": "Data that puts Z behind the local time, and one reservation for each of two travellers.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-02-02T11:00:00+01:00",
+    "text": "NV 412, 19 March 2027: leaves Berlin at 07:20, lands in Lisbon at 10:05. Seats 14A and 14B.",
+    "html": "<html><script type=\"application/ld+json\">[{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"NV8K2P\", \"reservationStatus\": \"http://schema.org/ReservationConfirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-03-19T07:20:00Z\", \"arrivalTime\": \"2027-03-19T10:05:00Z\"}, \"underName\": {\"@type\": \"Person\", \"name\": \"Mara Lindqvist\"}, \"reservedTicket\": {\"@type\": \"Ticket\", \"ticketedSeat\": {\"@type\": \"Seat\", \"seatNumber\": \"14A\"}}}, {\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"NV8K2P\", \"reservationStatus\": \"http://schema.org/ReservationConfirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-03-19T07:20:00Z\", \"arrivalTime\": \"2027-03-19T10:05:00Z\"}, \"underName\": {\"@type\": \"Person\", \"name\": \"Jonas Weidner\"}, \"reservedTicket\": {\"@type\": \"Ticket\", \"ticketedSeat\": {\"@type\": \"Seat\", \"seatNumber\": \"14B\"}}}]</script><p>See below.</p></html>",
+    "entries": [],
+    "expect": [
+     {
+      "start": "2027-03-19T07:20",
+      "end": "2027-03-19T10:05",
+      "number": "NV 412",
+      "people": [
+       "Mara Lindqvist 14A",
+       "Jonas Weidner 14B"
+      ],
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "utc",
+    "about": "Data in real UTC.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-02-02T11:00:00+01:00",
+    "text": "NV 412, 19 March 2027: leaves Berlin at 07:20, lands in Lisbon at 10:05.",
+    "html": "<html><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"NV8K2P\", \"reservationStatus\": \"http://schema.org/ReservationConfirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"NV412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-03-19T06:20:00Z\", \"arrivalTime\": \"2027-03-19T10:05:00Z\"}}</script><p>See below.</p></html>",
+    "entries": [],
+    "expect": [
+     {
+      "start": "2027-03-19T07:20",
+      "end": "2027-03-19T10:05",
+      "number": "NV412",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "clash",
+    "about": "UTC or not cannot be said, since the mail does not name the time.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-02-02T11:00:00+01:00",
+    "text": "Your booking NV8K2P is in the attachment.",
+    "html": "<html><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"NV8K2P\", \"reservationStatus\": \"http://schema.org/ReservationConfirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"412\", \"airline\": {\"@type\": \"Airline\", \"name\": \"NordVia\", \"iataCode\": \"NV\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Berlin\", \"iataCode\": \"BER\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Lisbon\", \"iataCode\": \"LIS\"}, \"departureTime\": \"2027-03-19T07:20:00Z\", \"arrivalTime\": \"2027-03-19T10:05:00Z\"}}</script><p>See below.</p></html>",
+    "entries": [],
+    "expect": [
+     {
+      "start": "2027-03-19T08:20",
+      "check": "compare"
+     }
+    ]
+   },
+   {
+    "id": "rail",
+    "about": "French, as microdata.",
+    "from": "billets@railazur.example",
+    "name": "Rail Azur",
+    "date": "2027-04-01T08:00:00+02:00",
+    "text": "Votre voyage : Paris - Lyon, le 12 mai 2027, départ 9h05, arrivée 11h02, voie 7.",
+    "html": "<div itemscope itemtype=\"http://schema.org/TrainReservation\"><meta itemprop=\"reservationNumber\" content=\"RZ41AA\"/><link itemprop=\"reservationStatus\" href=\"http://schema.org/Confirmed\"/><div itemprop=\"reservationFor\" itemscope itemtype=\"http://schema.org/TrainTrip\"><span itemprop=\"trainNumber\">6609</span><div itemprop=\"departureStation\" itemscope itemtype=\"http://schema.org/TrainStation\"><span itemprop=\"name\">Paris</span><div itemprop=\"address\" itemscope itemtype=\"http://schema.org/PostalAddress\"><meta itemprop=\"addressCountry\" content=\"FR\"></div></div><div itemprop=\"arrivalStation\" itemscope itemtype=\"http://schema.org/TrainStation\"><span itemprop=\"name\">Lyon</span></div><time itemprop=\"departureTime\" datetime=\"2027-05-12T09:05:00+02:00\">9h05</time><time itemprop=\"arrivalTime\" datetime=\"2027-05-12T11:02:00+02:00\">11h02</time><span itemprop=\"departurePlatform\">7</span></div></div>",
+    "entries": [],
+    "expect": [
+     {
+      "start": "2027-05-12T09:05",
+      "end": "2027-05-12T11:02",
+      "number": "6609",
+      "gate": "7",
+      "zones": [
+       "Europe/Paris",
+       "+02:00"
+      ],
+      "booking": "RZ41AA",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "first",
+    "about": "Dutch, with a change of plane.",
+    "from": "info@sleutel.example",
+    "name": "Sleutel Air",
+    "date": "2027-04-02T08:00:00+02:00",
+    "text": "Boeking SL9XX1\nSL 231 Amsterdam (AMS) - Frankfurt (FRA)\nwoensdag 12 mei 2027 vertrek 08:15 aankomst 09:25\nSL 808 Frankfurt (FRA) - Milaan (MXP)\nwoensdag 12 mei 2027 vertrek 10:55 aankomst 12:10",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-12T08:15",
+      "quote": "woensdag 12 mei 2027 vertrek 08:15 aankomst 09:25",
+      "until": "2027-05-12T09:25",
+      "to": "Frankfurt (FRA)",
+      "number": "SL 231",
+      "booking": "SL9XX1",
+      "from": "Amsterdam (AMS)"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-12T10:55",
+      "quote": "woensdag 12 mei 2027 vertrek 10:55 aankomst 12:10",
+      "until": "2027-05-12T12:10",
+      "to": "Milaan (MXP)",
+      "number": "SL 808",
+      "booking": "SL9XX1",
+      "from": "Frankfurt (FRA)"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-05-12T08:15",
+      "check": ""
+     },
+     {
+      "start": "2027-05-12T10:55",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "short",
+    "about": "The first plane lands later, so the change gets short.",
+    "from": "info@sleutel.example",
+    "name": "Sleutel Air",
+    "date": "2027-05-10T08:00:00+02:00",
+    "text": "Wijziging: SL 231 op 12 mei 2027 vertrekt om 09:10 en landt om 10:20 in Frankfurt (FRA).",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-12T09:10",
+      "quote": "Wijziging: SL 231 op 12 mei 2027 vertrekt om 09:10 en landt om 10:20 in Frankfurt (FRA).",
+      "until": "2027-05-12T10:20",
+      "to": "Frankfurt (FRA)",
+      "number": "SL 231",
+      "state": "changed"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-05-12T09:10",
+      "end": "2027-05-12T10:20",
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "off",
+    "about": "Italian, a flight that is cancelled.",
+    "from": "info@sleutel.example",
+    "name": "Sleutel Air",
+    "date": "2027-05-11T08:00:00+02:00",
+    "text": "Purtroppo il volo SL 808 del 12 maggio 2027 è stato cancellato.",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-12",
+      "quote": "Purtroppo il volo SL 808 del 12 maggio 2027 è stato cancellato.",
+      "number": "SL 808",
+      "state": "cancelled"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-05-12",
+      "cancelled": true,
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "friend",
+    "about": "Another traveller on the same plane with a booking of their own.",
+    "from": "info@sleutel.example",
+    "name": "Sleutel Air",
+    "date": "2027-04-03T08:00:00+02:00",
+    "text": "Booking SL0TT7 for Tove Brandt\nSL 231 Amsterdam (AMS) to Frankfurt (FRA)\nWed 12 May 2027 at 8:15 am, seat 3C",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-12T08:15",
+      "quote": "Wed 12 May 2027 at 8:15 am, seat 3C",
+      "to": "Frankfurt (FRA)",
+      "number": "SL 231",
+      "booking": "SL0TT7",
+      "people": [
+       {
+        "name": "Tove Brandt",
+        "seat": "3C"
+       }
+      ],
+      "from": "Amsterdam (AMS)"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-05-12T08:15",
+      "people": [
+       "Tove Brandt 3C"
+      ],
+      "check": ""
+     }
+    ]
+   },
+   {
+    "id": "wrong",
+    "about": "Another day, another number and another place than the mail says, a day that can be read in two ways, and a table that is right.",
+    "from": "bookings@nordvia.example",
+    "name": "NordVia",
+    "date": "2027-02-02T10:00:00+01:00",
+    "text": "NV 412 leaves on 19 March 2027 at 07:20.\nNV 900 leaves on 05/06/2027 at 6:20 pm.\nDinner: 20/3/2027, 8 pm, Tasca Violeta, Lisbon",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-20T07:20",
+      "quote": "NV 412 leaves on 19 March 2027 at 07:20.",
+      "number": "NV 412"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-19T07:20",
+      "quote": "NV 412 leaves on 19 March 2027 at 07:20.",
+      "number": "NV 421"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-03-19T07:20",
+      "quote": "NV 412 leaves on 19 March 2027 at 07:20.",
+      "number": "NV 412",
+      "to": "Porto (OPO)"
+     },
+     {
+      "kind": "plan",
+      "type": "flight",
+      "start": "2027-05-06T18:20",
+      "quote": "NV 900 leaves on 05/06/2027 at 6:20 pm.",
+      "number": "NV 900"
+     },
+     {
+      "kind": "plan",
+      "type": "table",
+      "start": "2027-03-20T20:00",
+      "quote": "Dinner: 20/3/2027, 8 pm, Tasca Violeta, Lisbon",
+      "at": "Tasca Violeta",
+      "address": "Lisbon"
+     }
+    ],
+    "expect": [
+     {
+      "start": "2027-03-20T07:20",
+      "check": "compare"
+     },
+     {
+      "start": "2027-03-19T07:20",
+      "check": "compare"
+     },
+     {
+      "start": "2027-03-19T07:20",
+      "check": "compare"
+     },
+     {
+      "start": "2027-05-06T18:20",
+      "check": "compare"
+     },
+     {
+      "start": "2027-03-20T20:00",
+      "check": ""
+     }
+    ]
+   }
+  ],
+  "journeys": [
+   {
+    "id": "lisbon",
+    "mails": [
+     "tickets",
+     "hotel",
+     "advert",
+     "moved"
+    ],
+    "home": "Europe/Berlin",
+    "days": [
+     [
+      "2027-03-19",
+      [
+       "NV 412",
+       "Casa Azulina"
+      ]
+     ],
+     [
+      "2027-03-23",
+      [
+       "Casa Azulina",
+       "NV415"
+      ]
+     ]
+    ],
+    "struck": {
+     "NV 412": "2027-03-19T07:20"
+    },
+    "tight": [],
+    "at": [
+     {
+      "now": "2027-03-18T20:00:00+01:00",
+      "next": [
+       "Gate closes 07:35, terminal 1, gate B12",
+       "Check in at Casa Azulina from 15:00"
+      ],
+      "over": false
+     },
+     {
+      "now": "2027-03-19T08:00:00+01:00",
+      "next": [
+       "Flight NV 412 to Lisbon leaves 08:05, terminal 1, gate B12",
+       "Check in at Casa Azulina from 15:00"
+      ],
+      "over": false
+     },
+     {
+      "now": "2027-03-19T22:00:00+00:00",
+      "next": [
+       "Check in at Casa Azulina from 15:00",
+       "Flight NV415 to Berlin leaves 21:45"
+      ],
+      "over": false
+     },
+     {
+      "now": "2027-03-24T12:00:00+01:00",
+      "next": [],
+      "over": false
+     },
+     {
+      "now": "2027-03-25T06:00:00+01:00",
+      "next": [],
+      "over": true
+     }
+    ],
+    "from": {
+     "NV 412": "From NordVia's mail of 16 March. Check the board.",
+     "Casa Azulina": "From Casa Azulina's mail of 3 February."
+    }
+   },
+   {
+    "id": "pacific",
+    "mails": [
+     "line"
+    ],
+    "home": "Europe/Berlin",
+    "days": [
+     [
+      "2027-03-21",
+      [
+       "LW 90"
+      ]
+     ],
+     [
+      "2027-03-28",
+      [
+       "LW 91"
+      ]
+     ]
+    ],
+    "struck": {},
+    "tight": [],
+    "at": [
+     {
+      "now": "2027-03-20T12:00:00+00:00",
+      "next": [
+       "Lands 10:15 in Honolulu",
+       "Flight LW 91 to Auckland leaves 13:00"
+      ],
+      "over": false
+     },
+     {
+      "now": "2027-03-29T12:00:00+00:00",
+      "next": [],
+      "over": true
+     }
+    ],
+    "from": {}
+   },
+   {
+    "id": "change",
+    "mails": [
+     "first",
+     "friend",
+     "short"
+    ],
+    "home": "Europe/Berlin",
+    "days": [
+     [
+      "2027-05-12",
+      [
+       "SL 231",
+       "SL 808"
+      ]
+     ]
+    ],
+    "struck": {
+     "SL 231": "2027-05-12T08:15"
+    },
+    "tight": [
+     "Your flight arrives in Frankfurt at 10:20, and the next flight leaves at 10:55. That leaves 35 minutes. It was 1 hour 30 minutes before the change."
+    ],
+    "booking": {
+     "SL 231": "SL9XX1, SL0TT7"
+    },
+    "at": [
+     {
+      "now": "2027-05-12T06:00:00+02:00",
+      "next": [
+       "Flight SL 231 to Frankfurt leaves 09:10",
+       "Flight SL 808 to Milaan leaves 10:55"
+      ],
+      "over": false
+     }
+    ],
+    "from": {}
+   },
+   {
+    "id": "two",
+    "mails": [
+     "first",
+     "friend"
+    ],
+    "home": "Europe/Berlin",
+    "days": [
+     [
+      "2027-05-12",
+      [
+       "SL 231",
+       "SL 231",
+       "SL 808"
+      ]
+     ]
+    ],
+    "struck": {},
+    "tight": [],
+    "at": [
+     {
+      "now": "2027-05-12T06:00:00+02:00",
+      "next": [
+       "Flight SL 231 to Frankfurt leaves 08:15",
+       "Flight SL 808 to Milaan leaves 10:55"
+      ],
+      "over": false
+     }
+    ],
+    "from": {}
+   },
+   {
+    "id": "cancelled",
+    "mails": [
+     "first",
+     "short",
+     "off"
+    ],
+    "home": "Europe/Berlin",
+    "days": [
+     [
+      "2027-05-12",
+      [
+       "SL 231",
+       "SL 808"
+      ]
+     ]
+    ],
+    "struck": {
+     "SL 231": "2027-05-12T08:15"
+    },
+    "tight": [],
+    "cancelled": [
+     "SL 808"
+    ],
+    "at": [
+     {
+      "now": "2027-05-12T06:00:00+02:00",
+      "next": [
+       "Flight SL 231 to Frankfurt leaves 09:10"
+      ],
+      "over": false
+     }
+    ],
+    "from": {}
+   },
+   {
+    "id": "none",
+    "mails": [
+     "zulu",
+     "advert"
+    ],
+    "home": "Europe/Berlin",
+    "none": true
+   }
+  ]
+ }
 }

@@ -1,0 +1,151 @@
+package app.caboose.folders
+
+import app.caboose.mail.Mime
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** One booking of a journey, as it stands after all mails. [before] and [endBefore] are the times that a later mail changed, else blank. */
+class Stop(val entry: FolderEntry, val leg: Leg, val start: String, val before: String = "", val endBefore: String = "", /** As it was booked at first. */ val firstStart: String = start, val firstEnd: String = leg.end) {
+    val day: LocalDate = FolderCheck.date(start)!!
+    val time: LocalTime? = FolderCheck.time(start)
+    val endDay: LocalDate? get() = FolderCheck.date(leg.end)
+    val endTime: LocalTime? get() = FolderCheck.time(leg.end) ?: FolderTrip.clock(leg.end)
+    /** Two lines on the page: a stay on the day it begins and on the day it ends. */
+    val returns get() = (leg.type == Leg.STAY || leg.type == Leg.CAR) && endDay != null
+}
+
+/** A line of a day. [ends]: the stay or the rental ends here. */
+class TripRow(val stop: Stop, val ends: Boolean, internal val at: Instant)
+class TripDay(val day: LocalDate, val rows: List<TripRow>)
+
+/** Something that the person has to be in time for. [at] puts it in order, and after [until] it is over. */
+class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant)
+
+/** A change that leaves less time between two parts of the journey. */
+class Tight(val words: String, val arrives: Stop, val leaves: Stop)
+
+/**
+ * The journey in the bookings of a folder. Every time is the one on the clocks of its place and is shown as the mail has it. Where the zone is
+ * not known it says "local time". Then the zone of the last place that is known serves to put things in order, and for nothing else.
+ */
+class FolderTrip private constructor(private val state: FolderState, val stops: List<Stop>, private val home: ZoneId) {
+    private val legs = stops.filter { !it.leg.cancelled }.ifEmpty { stops }
+
+    private fun guess(d: LocalDate): ZoneId = stops.filter { it.leg.moves && !it.leg.cancelled && it.leg.to.zone.isNotEmpty() && (it.endDay ?: it.day) <= d }.maxByOrNull { it.endDay ?: it.day }?.let { Zones.of(it.leg.to.zone) } ?: home
+    private fun at(t: LocalDateTime, zone: String) = t.atZone(Zones.of(zone) ?: guess(t.toLocalDate())).toInstant()
+
+    private fun begins(s: Stop): Instant {
+        val t = at(s.day.atTime(s.time ?: NOON), s.leg.from.zone)
+        if (s.leg.type != Leg.STAY) return t
+        // "From 15:00" does not mean before the landing of that day.
+        return (legs.filter { it.leg.moves && it.endDay == s.day }.mapNotNull(::lands) + t).max()
+    }
+    private fun lands(s: Stop): Instant? = s.endDay?.let { d -> at(d.atTime(s.endTime ?: NOON), s.leg.last.zone) }
+
+    /** In the order of the journey. Who flies across the date line can have the same day twice. */
+    val days: List<TripDay> = stops.flatMap { s -> listOfNotNull(TripRow(s, false, begins(s)), if (s.returns) TripRow(s, true, lands(s)!!) else null) }
+        .sortedWith(compareBy({ it.at }, { it.ends }, { it.stop.entry.id })).fold(ArrayList<Pair<LocalDate, ArrayList<TripRow>>>()) { out, r ->
+            val d = if (r.ends) r.stop.endDay!! else r.stop.day
+            out.apply { if (lastOrNull()?.first == d) last().second += r else add(d to arrayListOf(r)) }
+        }.map { (d, r) -> TripDay(d, r) }
+
+    private fun place(s: Spot, way: Boolean) = listOf(s.terminal.takeIf { it.isNotEmpty() }?.let { "terminal $it" }, s.gate.takeIf { it.isNotEmpty() }?.let { if (way) "gate $it" else "platform $it" }).filterNotNull().joinToString("") { ", $it" }
+
+    private fun moments(s: Stop): List<Moment> {
+        val l = s.leg; val end = { d: LocalDate, zone: String -> at(d.plusDays(1).atStartOfDay(), zone) }; val where = place(l.from, l.type == Leg.FLIGHT); val start = begins(s)
+        val from = l.from.zone; val stop = s.time?.toString()?.let { " $it" }.orEmpty()
+        return when {
+            l.moves -> listOfNotNull(
+                clock(l.boards)?.let { t -> early(s, t)?.let { Moment(s, "Boarding $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
+                clock(l.closes)?.let { t -> early(s, t)?.let { Moment(s, "Gate closes $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
+                Moment(s, l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, s.day, start, if (s.time == null) end(s.day, from) else start),
+                lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it) },
+            )
+            l.type == Leg.STAY || l.type == Leg.CAR -> listOfNotNull(
+                Moment(s, if (l.type == Leg.CAR) "Pick up the rental car$stop" else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from)),
+                s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) "Return the rental car" else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!) },
+            )
+            else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, if (s.time == null) end(s.day, from) else start))
+        }
+    }
+    /** The last time the clocks show [t] before it leaves. */
+    private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t) }
+
+    /** What comes next, and what comes after that for another booking. */
+    fun next(now: Instant): List<Moment> {
+        val l = stops.filter { !it.leg.cancelled }.flatMap(::moments).filter { it.until > now }.sortedBy { it.at }
+        return listOfNotNull(l.firstOrNull(), l.firstOrNull { it.stop !== l.first().stop && it.stop.leg.let { a -> a.number.isEmpty() || a.number != l.first().stop.leg.number } })
+    }
+
+    /** The first of [days] that is not over yet. */
+    fun current(now: Instant): Int = days.indexOfFirst { d -> d.rows.any { r -> val s = r.stop; val z = if (r.ends) s.leg.last.zone else s.leg.from.zone; now.atZone(Zones.of(z) ?: guess(d.day)).toLocalDate() <= (if (r.ends || s.returns) d.day else maxOf(d.day, s.endDay ?: d.day)) } }.let { if (it < 0) days.size else it }
+
+    /** True from the day after the last one. */
+    fun over(now: Instant): Boolean = legs.all { s -> val d = maxOf(s.day, s.endDay ?: s.day); now.atZone(Zones.of(s.leg.last.zone) ?: guess(d)).toLocalDate() > d }
+
+    /** Two things that travel on from the same place, with less time between them than there was. */
+    fun tight(now: Instant): List<Tight> {
+        val ways = legs.filter { it.leg.moves && !it.leg.cancelled }.sortedBy(::begins)
+        return ways.mapNotNull { a ->
+            val b = ways.firstOrNull { b -> b !== a && begins(b) > begins(a) && here(a.leg.to, b.leg.from) && together(a.leg, b.leg) } ?: return@mapNotNull null
+            val gap = gap(a.leg.end, b.start) ?: return@mapNotNull null; val first = gap(a.firstEnd, b.firstStart)
+            if (begins(b) <= now || gap > DAY || !(gap < 0 || first != null && gap < first && gap < TIGHT)) return@mapNotNull null
+            val t = "Your ${noun(a.leg)} arrives${b.leg.from.name.let { if (it.isEmpty()) "" else " in $it" }} at ${a.endTime}, and the ${if (b.leg.type == a.leg.type) "next ${noun(b.leg)}" else noun(b.leg)} leaves at ${b.time}."
+            Tight(t + if (gap < 0) " That is before you arrive." else " That leaves ${spoken(gap)}." + first?.takeIf { it > 0 }?.let { " It was ${spoken(it)} before the change." }.orEmpty(), a, b)
+        }
+    }
+    private fun noun(l: Leg) = l.type
+    private fun here(a: Spot, b: Spot) = if (a.code.isNotEmpty() && b.code.isNotEmpty()) a.code == b.code else a.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name)
+    private fun together(a: Leg, b: Leg): Boolean { val x = a.people.map { Leg.plain(it.name) }.filter { it.isNotEmpty() }; val y = b.people.map { Leg.plain(it.name) }.filter { it.isNotEmpty() }; return x.isEmpty() || y.isEmpty() || x.any { it in y } }
+    /** Both are times of one place, so no zone is needed. */
+    private fun gap(end: String, start: String): Long? { val a = full(end) ?: return null; val b = full(start) ?: return null; return Duration.between(a, b).toMinutes() }
+    private fun full(s: String) = FolderCheck.date(s)?.let { d -> FolderCheck.time(s)?.let(d::atTime) }
+
+    /** Whose word it is, and that nobody looks at the board of the airport. */
+    fun from(s: Stop): String {
+        if (s.entry.mine) return "You wrote this." + if (s.leg.moves) " Check the board." else ""
+        val m = state.mail(s.entry) ?: return ""
+        return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + if (s.leg.moves) " Check the board." else ""
+    }
+
+    /** The mails that [s] comes from. */
+    fun mails(s: Stop): Set<Long> = state.chain(s.entry).filter { it.source == FolderEntry.MAIL }.map { it.sourceId }.toSet()
+
+    fun said(now: Instant): String = next(now).firstOrNull()?.let { "Next: ${it.words}, on ${FolderState.on(it.day)}." }
+        ?: if (stops.all { it.leg.cancelled }) "All bookings of this trip are cancelled." else if (over(now)) "This trip is over." else "Nothing more is booked for this trip."
+
+    companion object {
+        private val NOON = LocalTime.NOON
+        private const val TIGHT = 120L
+        private const val DAY = 1_440L
+        private val brief = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+        private val named = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+        fun short(d: LocalDate): String = d.format(brief)
+        fun on(d: LocalDate): String = d.format(named)
+        fun clock(s: String): LocalTime? = s.removePrefix("T").takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        fun spoken(minutes: Long): String { val h = minutes / 60; val m = minutes % 60; return listOf(if (h == 0L) "" else if (h == 1L) "1 hour" else "$h hours", if (m == 0L && h > 0) "" else if (m == 1L) "1 minute" else "$m minutes").filter { it.isNotEmpty() }.joinToString(" ") }
+
+        /** The journey, when at least two bookings that hold have a day and a place. */
+        fun of(state: FolderState, home: ZoneId): FolderTrip? {
+            val stops = state.plans.mapNotNull { e ->
+                val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, it == old.first) } }.filterNotNull()
+                val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
+                if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
+                Stop(e, leg, start, steps.lastOrNull { it.first != start && it.first.length > 10 || it.first.take(10) != start.take(10) }?.first.orEmpty(), steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
+            }
+            if (stops.size < 2) return null
+            val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
+            fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
+            return FolderTrip(state, stops.map { s -> Stop(s.entry, s.leg.copy(from = zoned(s.leg.from, if (s.leg.moves) "" else s.leg.name), to = zoned(s.leg.to, "")), s.start, s.before, s.endBefore, s.firstStart, s.firstEnd) }, home)
+        }
+        /** "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks. */
+        private fun names(s: String): List<String> = generateSequence(s.split(' ', '-', '/').filter { it.isNotEmpty() }) { it.dropLast(1) }.takeWhile { it.isNotEmpty() }.map { it.joinToString(" ") }.filter { it.length >= 4 }.toList()
+        private fun holds(text: String, name: String) = Regex("(?<!\\p{L})${Regex.escape(name)}(?!\\p{L})", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    }
+}

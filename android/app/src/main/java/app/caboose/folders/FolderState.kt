@@ -32,11 +32,16 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** What took the place of [e], when it says something else. */
     fun changed(e: FolderEntry): FolderEntry? = byId[e.replacedBy]?.takeIf { it.value != e.value || it.kind == "step" }
 
+    /** The bookings that hold now, one entry for each. */
+    val plans: List<FolderEntry> get() = now.filter { it.kind == Leg.KIND }
+    /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */
+    fun chain(e: FolderEntry): List<FolderEntry> = entries.filter { it.replacedBy == e.id && it.sure && it.id != e.id }.sortedWith(compareBy({ it.at }, { it.id })) + e
+
     /** What [e] took the place of, when that said something else. */
     fun before(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.replacedBy == e.id && changed(it) != null }
 
     /** The entry of the person that [e] speaks against, or null when they took out what it says. */
-    fun against(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
+    fun against(e: FolderEntry): FolderEntry? = if (e.kind == Leg.KIND) newest.firstOrNull { it.mine && it.current && it.at < e.at && Leg.rank(it, e) > 0 } else newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
 
     /** True when the person said after [since] that they did what was asked of them. */
     private fun did(since: Long) = now.filter { it.said && it.label == FolderEntry.DONE && it.at > since }.minOfOrNull { it.at }
@@ -76,8 +81,12 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The other side, by the name most of the mails have. */
     val they: String get() = inside.filter { !it.own }.groupingBy { it.senderName.ifBlank { Mime.domain(it.sender) } }.eachCount().maxByOrNull { it.value }?.key?.ifBlank { null } ?: "an answer"
 
+    /** The journey, when the bookings make one. */
+    val trip: FolderTrip? by lazy { FolderTrip.of(this, zone) }
+
     /** Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry. */
-    fun own(): String {
+    fun own(at: Instant = Instant.now()): String {
+        trip?.let { t -> return t.said(at) }
         val n = next; val last = timeline.firstOrNull { it.current && it.kind == "event" }
         val first = when {
             n == null -> last?.let { "${on(day(it.at))}: ${it.words}." } ?: inside.firstOrNull()?.let { "The last mail came on ${on(day(it.at))}." } ?: "No mails yet."
@@ -101,13 +110,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** True when every day, amount and number in [text] stands in an entry that holds now. */
     fun holds(text: String): Boolean {
-        val days = (now.flatMap { listOf(it.value.takeIf { _ -> it.kind == "deadline" || it.kind == "appointment" }, it.due) }.mapNotNull { it?.let(FolderCheck::date) } + now.map { day(it.at) } + listOfNotNull(next?.since)).toSet()
+        val days = (now.flatMap { listOf(it.value.takeIf { _ -> it.kind in dated }, it.due, Leg.of(it)?.end) }.mapNotNull { it?.let(FolderCheck::date) } + now.map { day(it.at) } + listOfNotNull(next?.since)).toSet()
         val seen = FolderDates.find(text)
         if (seen.any { s -> s.unsure || days.none { s.names(it) && (s.weekday == null || s.weekday == it.dayOfWeek) } }) return false
         if (FolderDates.weekdays(text).any { w -> days.none { it.dayOfWeek == w } }) return false
         val rest = seen.foldRight(text) { s, t -> t.replaceRange(s.at, " ") }
         val amounts = now.filter { it.kind == "money" }.mapNotNull { FolderCheck.amount(it.value) }
-        val known = now.flatMap { tokens(it.words + " " + (if (it.kind == "number" || it.kind == "person") it.value else "")) + listOfNotNull(FolderCheck.time(it.value)?.toString()) }.toSet()
+        val known = now.flatMap { tokens(it.words + " " + (if (it.kind == "number" || it.kind == "person") it.value else if (it.kind == Leg.KIND) shown(it) else "")) + listOfNotNull(FolderCheck.time(it.value)?.toString()) }.toSet()
         return tokens(rest).all { t -> t in known || FolderCheck.amounts(t).singleOrNull()?.let { a -> amounts.any { it.compareTo(a) == 0 } } == true && t.none(Char::isLetter) }
     }
 
@@ -115,6 +124,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun taken(text: String): String? = text.trim().replace(Regex("\\s+"), " ").takeIf { it.length in 10..400 && '{' !in it && holds(it) }
 
     companion object {
+        /** A mail that names only the day leaves the time of before. */
+        internal fun held(old: String, new: String) = if (new.length == 10 && old.startsWith(new)) old else new
         private const val FACTS = 12
         private val token = Regex("[\\p{L}\\p{N}]+(?:[-/.,:][\\p{L}\\p{N}]+)*")
         private fun tokens(s: String) = token.findAll(s).map { it.value }.filter { t -> t.any(Char::isDigit) }.toList()
@@ -122,8 +133,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         fun on(d: LocalDate): String = d.format(full)
 
         /** The value of [e] for a person. */
-        fun shown(e: FolderEntry): String = if (e.kind != "deadline" && e.kind != "appointment") e.value else
-            FolderCheck.date(e.value)?.let { d -> on(d) + (FolderCheck.time(e.value)?.let { " at $it" } ?: "") } ?: e.value
+        fun shown(e: FolderEntry): String = if (e.kind !in dated) e.value else if (e.kind == Leg.KIND) Leg.of(e)?.line(e.value) ?: e.value else day(e.value)
+        /** A day, with its time when it has one. */
+        fun day(value: String): String = FolderCheck.date(value)?.let { d -> on(d) + (FolderCheck.time(value)?.let { " at $it" } ?: "") } ?: value
+
+        private val dated = setOf("deadline", "appointment", Leg.KIND)
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
@@ -165,12 +179,18 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 val older = mails.filter { it.place == FolderMail.IN && !it.failed && it.at < m.at }.ifEmpty { return emptySet() }
                 return foreign(m) - older.flatMap(::foreign).toSet()
             }
+            val travel = l.filter { it.kind == Leg.KIND }.mapNotNull { mail(it)?.sender }.toSet()
             /** Oldest first, so that a number is known only when the one before it was not doubtful. */
             fun asked(e: FolderEntry, before: List<FolderEntry>): Boolean {
                 val m = mail(e); val money = l.filter { it.kind == "money" && together(it, e) }
                 return when (e.kind) {
                     "money" -> e.label == "asked"
+                    // A booking that says where to go and whom to call, other than before, or that comes from who may be forged.
+                    Leg.KIND -> m?.failed == true || Leg.of(e)?.let { n -> before.lastOrNull { it.sure && it.at < e.at && Leg.rank(it, e) > 0 }?.let(Leg::of)?.let { o ->
+                        listOf(o.from.phone to n.from.phone, o.from.address to n.from.address, o.to.phone to n.to.phone, o.to.address to n.to.address).any { (a, b) -> a.isNotEmpty() && b.isNotEmpty() && plain(a) != plain(b) } } } == true
                     "number" -> e.label in setOf("phone", "account", "address") && before.filter { it.sure && it.kind == "number" && it.label == e.label && it.at < e.at }
+                        // The airline, the hotel and the others of a trip each have a number of their own.
+                        .filter { o -> m == null || m.sender !in travel || mail(o)?.sender == m.sender }
                         .let { old -> old.none { same(it, e) } && (old.isNotEmpty() || e.label == "account" || m?.failed == true) }
                     // Who may be forged can write what they like as the label, so the link and the amount count as well.
                     "step" -> e.who == "person" && (e.label == "pay" || m?.failed == true || money.any { it.label == "asked" } || m != null &&
@@ -191,7 +211,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {
                 val named = e.kind == "number" || e.kind == "person"; val free = e.fix.isEmpty() && !e.confirmed; var asks = false
-                if (free) {
+                if (free && e.kind == Leg.KIND) {
+                    // What the person said about this very booking, unless they took the word of a later mail since.
+                    val d = l.lastOrNull { it.fix.isNotEmpty() && it.id != e.id && !together(it, e) && Leg.rank(it, e) > 0 }?.takeIf { d -> l.none { it.confirmed && it.at > d.at && Leg.rank(it, d) > 0 } }
+                    if (d != null) {
+                        val agrees = d.mine && Bookings.sameStart(d.value, e.value) && Leg.of(d)?.cancelled == Leg.of(e)?.cancelled
+                        if (later(e, d)) { if (agrees) follows[e.id] = d.id else asks = true } else if (d.gone && d.at > e.at) follows[e.id] = d.id
+                    }
+                } else if (free) {
                     val h = if (e.kind in single) holder(e, marked)?.takeIf { later(e, it) } else null
                     // A mail whose word the person took after that has settled it.
                     val d = l.lastOrNull { d -> d.fix.isNotEmpty() && repeats(e, d) && (d.gone || named || e.kind !in single && later(e, d)) && l.none { it.confirmed && !it.gone && it.at > d.at && it.kind == e.kind && equal(e.kind, held(e), held(it)) } }
@@ -209,11 +236,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             // What the person wrote comes first where two say the same.
             val sure = marked.filter { it.sure && it.id !in follows }.sortedByDescending { it.mine }
             fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }.sortedWith(compareBy({ it.at }, { it.id }))
+            val legs = marked.filter { it.kind == Leg.KIND }; val ahead = Leg.follow(legs.filter { !it.gone }) { it.sure && it.id !in follows }
             return marked.map { e ->
                 if (e.gone) e else e.copy(replacedBy = follows[e.id] ?: when (e.kind) {
                     "deadline", "step" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // One that was over when the newer mail came has taken place.
                     "appointment" -> after(e).lastOrNull { n -> FolderCheck.date(e.value)?.let { it >= day(n.at) } ?: true }
+                    Leg.KIND -> return@map e.copy(replacedBy = follows[e.id] ?: ahead[e.id])
                     "number", "person" -> sure.firstOrNull { it.kind == e.kind && same(it, e) }?.takeIf { it.id != e.id }
                     else -> null
                 }?.id)

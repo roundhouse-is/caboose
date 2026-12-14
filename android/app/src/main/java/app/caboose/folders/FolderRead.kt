@@ -29,9 +29,13 @@ object FolderRead {
         "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one. When a mail asks the owner to answer, choose, send, bring or pay, that is always a todo with who owner, also when it names a day.\n" +
         "promise: the day by which the others say that something will be ready, sent or there. value: YYYY-MM-DD.\n" +
         "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n" +
-        "number: value: the number, copied sign by sign. label: case, order, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n" +
+        "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n" +
         "person: value: the name of the company or person to deal with. words: who that is.\n" +
         "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n" +
+        "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: " +
+        "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. " +
+        "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. " +
+        "terminal, gate, arrival_terminal. boards and closes: HH:MM, when boarding begins and when the gate closes. people: [{\"name\":\"\",\"seat\":\"\"}], who travels. state: booked, changed, cancelled or offered. The quote is the line with the start time. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n" +
         "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n" +
         "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n" +
         "A mail marked by=\"person\" was written by the owner of the folder."
@@ -154,6 +158,21 @@ object FolderRead {
     private val kinds = setOf("event", "deadline", "appointment", "step", "number", "person", "money")
     private val dated = setOf("deadline", "appointment")
     private val valued = setOf("deadline", "appointment", "number", "person", "money")
+    private val idle = setOf("offered", "offer", "pending", "unconfirmed")
+
+    /** A booking as the model gave it, not yet checked. Null for what is not booked. */
+    private fun plan(o: JsonObject, m: FolderMail, zone: ZoneId): FolderEntry? {
+        fun c(k: String, most: Int = 120) = Leg.clean(o.s(k), most)
+        val type = o.s("type").lowercase().takeIf { it in Leg.types } ?: Leg.OTHER
+        val start = o.s("start").ifEmpty { o.s("value") }.replace(' ', 'T').take(16); val quote = o.s("quote").take(600)
+        if (o.s("state").lowercase() in idle || quote.isEmpty() || FolderCheck.date(start) == null) return null
+        val moves = type in Leg.ways; val from = Zones.spot(c("from").ifEmpty { if (moves) c("at") else "" })
+        val people = (o["people"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonObject)?.let { Rider(Leg.clean(it.s("name"), 60), Leg.clean(it.s("seat"), 8)) } ?: (p as? JsonPrimitive)?.contentOrNull?.let { Rider(Leg.clean(it, 60)) } }.filter { it.name.isNotEmpty() || it.seat.isNotEmpty() }.take(9)
+        val leg = Leg(type, c("number", 20), if (moves) "" else c("at"), c("booking", 30), from.copy(terminal = c("terminal", 12), gate = c("gate", 12), address = c("address", 200), phone = c("phone", 30)),
+            Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12)), o.s("until").replace(' ', 'T').take(16), o.s("boards").take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"))
+        val e = FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = c("words"), value = start, quote = quote, sourceId = m.id, at = m.at, plan = leg.text)
+        return FolderCheck.of(e, m.text, zone)?.let { it.copy(words = (Leg.of(it) ?: leg).title(it.words)) }
+    }
 
     /** What the person said, as entries. [unclear]: they spoke of a day that their words do not name for sure, so none is in the entries. */
     class Told(val entries: List<FolderEntry>, val unclear: Boolean) { operator fun plus(o: Told) = Told(entries + o.entries, unclear || o.unclear) }
@@ -181,6 +200,7 @@ object FolderRead {
         val m = o.mail(pieces) ?: return@mapNotNull null
         val asked = o.s("kind").lowercase(); val done = said && asked == FolderEntry.DONE
         val kind = if (done) "event" else names[asked] ?: asked; val value = o.s("value").take(120); val words = MailText.header(o.s("words")); val quote = o.s("quote").take(600)
+        if (kind == Leg.KIND && !said) return@mapNotNull plan(o, m, zone)
         if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() else words.isEmpty())) return@mapNotNull null
         FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = if (done) FolderEntry.DONE else o.s("label").lowercase().takeWhile(Char::isLetter).take(20).takeUnless { it == FolderEntry.DONE }.orEmpty(), words = words, value = if (kind in valued) value else "",
             who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at), m.text, zone)

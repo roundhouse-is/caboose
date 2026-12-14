@@ -27,6 +27,7 @@ object FolderCheck {
         val line = text.substring(text.lastIndexOf('\n', at.first) + 1, text.indexOf('\n', at.last).let { if (it < 0) text.length else it })
         if (MailText.suspicious(line)) return null
         val sent = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+        if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent)
         val right = when (e.kind) {
             "deadline", "appointment" -> day(e.value, e.quote, sent, e.said)
             "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, e.said)
@@ -43,7 +44,7 @@ object FolderCheck {
     private fun runs(s: String) = run.findAll(s).map { it.value.trimStart('0') }.toSet()
 
     /** [said]: the person wrote it in a chat, on the day [sent]. Then "tomorrow" counts too, and a weekday does not on that same weekday. */
-    private fun day(value: String, quote: String, sent: LocalDate, said: Boolean): Boolean {
+    internal fun day(value: String, quote: String, sent: LocalDate, said: Boolean = false): Boolean {
         val d = date(value) ?: return false
         val seen = FolderDates.find(quote).filter { it.names(d) }
         val named = if (seen.isEmpty()) {
@@ -59,10 +60,18 @@ object FolderCheck {
 
     // Android takes a set that begins with a colon for a named class of letters.
     private val hour = Regex("(?<![\\d.,:])(\\d{1,2})(?:[.:h](\\d{2}))?(?![\\d:])\\s*(am|pm|a\\.m|p\\.m)?", RegexOption.IGNORE_CASE)
-    private fun clock(quote: String, t: LocalTime) = hour.findAll(quote).any { m ->
+    /** True when the time [t] stands in [quote], in one of the ways people write it. */
+    internal fun clock(quote: String, t: LocalTime) = hour.findAll(quote).any { m ->
         val h = m.groupValues[1].toInt(); val half = m.groupValues[3].lowercase().take(1)
         val full = when (half) { "p" -> if (h < 12) h + 12 else h; "a" -> if (h == 12) 0 else h; else -> h }
         full == t.hour && (m.groupValues[2].toIntOrNull() ?: 0) == t.minute
+    }
+
+    /** The lines of [text] from [by] before to [by] after the place [at]. */
+    internal fun around(text: String, at: IntRange, by: Int): String {
+        var a = at.first; var b = at.last
+        repeat(by + 1) { if (a > 0) a = text.lastIndexOf('\n', a - 1).coerceAtLeast(0); if (b < text.length) b = text.indexOf('\n', b + 1).let { if (it < 0) text.length else it } }
+        return text.substring(a, b)
     }
 
     fun date(value: String): LocalDate? = runCatching { LocalDate.parse(value.take(10)) }.getOrNull()

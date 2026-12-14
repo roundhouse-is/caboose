@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the app does for a folder right now. [fault] is why it stopped before the end, and [mail] says that a mailbox is the reason. */
-data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false) { val running get() = fault.isEmpty() }
+data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false, /** The tickets of a trip are being fetched. */ val files: Boolean = false) { val running get() = fault.isEmpty() }
 
 /** The search that began at an open mail: what it does now, then the [card] or why there is none. */
 data class FolderFound(val line: String = "", val card: String = "", val fault: String = "")
@@ -103,6 +103,7 @@ object FolderDesk {
                 try {
                     val w = work(app); val fault = step(w, ::said)
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
+                    FolderFiles.keep(app, id) { said(FolderBusy(files = true)) }
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }
@@ -112,8 +113,8 @@ object FolderDesk {
     }
 
     /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c) }
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.tidy(ctx) }
 
-    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS) } }
+    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx) } }
 }

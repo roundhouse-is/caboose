@@ -62,6 +62,10 @@ data class FolderMail(
     val readAt: Long = 0,
     /** When it came in with a later look. 0 for those of the first search. */
     @ColumnInfo(defaultValue = "0") val foundAt: Long = 0,
+    /** The reservations that it holds as data for programs, see [app.caboose.mail.MailData]. */
+    @ColumnInfo(defaultValue = "''") val data: String = "",
+    /** When its files were kept, 0 for not yet. Only those of a trip are, see [FolderFiles]. */
+    @ColumnInfo(defaultValue = "0") val filesAt: Long = 0,
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -79,11 +83,11 @@ data class FolderMail(
 data class FolderEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val folderId: Long = 0,
-    /** event, deadline, appointment, step, number, person or money. */
+    /** event, deadline, appointment, step, number, person, money or [Leg.KIND]. */
     val kind: String,
     val label: String = "",
     val words: String = "",
-    /** A day or time as 2027-01-11 or 2027-01-11T10:30, an amount as 89.00 EUR, or the number or name itself. */
+    /** A day or time as 2027-01-11 or 2027-01-11T10:30, for a booking in the clock of its place, an amount as 89.00 EUR, or the number or name itself. */
     val value: String = "",
     /** person or them: whose step it is. */
     val who: String = "",
@@ -105,6 +109,8 @@ data class FolderEntry(
     @ColumnInfo(defaultValue = "0") val fixedAt: Long = 0,
     /** What the mail said before the person wrote something else: the value, or the words of a kind without one. */
     @ColumnInfo(defaultValue = "''") val was: String = "",
+    /** The rest of a booking, as a [Leg]. Blank for every other kind. */
+    @ColumnInfo(defaultValue = "''") val plan: String = "",
 ) {
     val mine get() = fix == MINE
     val gone get() = fix == GONE
@@ -117,7 +123,14 @@ data class FolderEntry(
     companion object { const val MAIL = "mail"; const val SAID = "said"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
-/** The folders of a backup. They hold the words of mails, so they are only in one that is locked. */
+/** A file of a mail of a trip, such as a ticket. It is on the phone under its [id], see [FolderFiles]. */
+@Entity(tableName = "folder_files", indices = [Index("folderId")],
+    foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
+data class FolderFile(@PrimaryKey(autoGenerate = true) val id: Long = 0, val folderId: Long, val mailId: Long, val name: String, /** [PDF], [PASS] or a picture, by its first bytes. */ val mime: String, val size: Long) {
+    companion object { const val PDF = "application/pdf"; const val PASS = "application/vnd.apple.pkpass" }
+}
+
+/** The folders of a backup. They hold the words of mails, so they are only in one that is locked. Files are not in it, and come from the mailbox again. */
 @Serializable
 class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>)
 
@@ -157,10 +170,15 @@ interface FolderDao {
         val l = allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }; val ids = l.map { it.id }.toSet()
         return FolderCopy(l, allMails().filter { it.folderId in ids }, allEntries().filter { it.folderId in ids })
     }
+    @Query("SELECT * FROM folder_files WHERE folderId = :id ORDER BY id") fun files(id: Long): Flow<List<FolderFile>>
+    @Query("SELECT * FROM folder_files") suspend fun allFiles(): List<FolderFile>
+    @Insert suspend fun insertFile(f: FolderFile): Long
+    @Query("DELETE FROM folder_files WHERE id IN (:ids)") suspend fun dropFiles(ids: List<Long>)
+    @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
     /** The numbers stay, since a card in a chat names its folder by one. */
     @Transaction suspend fun replace(c: FolderCopy) {
         clear(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
-        insertMails(c.mails.filter { it.folderId in ids }); insertEntries(c.entries.filter { it.folderId in ids })
+        insertMails(c.mails.filter { it.folderId in ids }.map { it.copy(filesAt = 0) }); insertEntries(c.entries.filter { it.folderId in ids })
     }
     @Query("DELETE FROM folders WHERE id = :id AND state = 'removed'") suspend fun purge(id: Long)
     /** What was deleted before the app ended, and cards that nobody said yes to since [before]. */
@@ -186,3 +204,12 @@ internal val MIGRATION_15_16 = listOf(
 )
 
 internal val MIGRATION_16_17 = listOf("ALTER TABLE `folders` ADD COLUMN `told` TEXT NOT NULL DEFAULT ''")
+
+/** Trips: what a mail holds as data, the rest of a booking, and the files that belong to it. */
+internal val MIGRATION_17_18 = listOf(
+    "ALTER TABLE `folder_mails` ADD COLUMN `data` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `folder_mails` ADD COLUMN `filesAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_entries` ADD COLUMN `plan` TEXT NOT NULL DEFAULT ''",
+    "CREATE TABLE IF NOT EXISTS `folder_files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `mailId` INTEGER NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `size` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_folder_files_folderId` ON `folder_files` (`folderId`)",
+)

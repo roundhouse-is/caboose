@@ -534,4 +534,10 @@ class FakeFolders : FolderDao {
     override suspend fun clear() = folders.keys.toList().forEach { drop(it) }
     override suspend fun purge(id: Long) { folders.remove(id) }
     override suspend fun sweep(before: Long) {}
+    val files = LinkedHashMap<Long, FolderFile>()
+    override fun files(id: Long) = flowOf(files.values.filter { it.folderId == id })
+    override suspend fun allFiles() = files.values.toList()
+    override suspend fun insertFile(f: FolderFile) = id(f.id).also { files[it] = f.copy(id = it) }
+    override suspend fun dropFiles(ids: List<Long>) = ids.forEach { files.remove(it) }
+    override suspend fun setFiles(mail: Long, at: Long) { mails[mail] = mails[mail]!!.copy(filesAt = at) }
 }

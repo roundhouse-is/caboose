@@ -1,0 +1,118 @@
+package app.caboose.folders
+
+import app.caboose.mail.MailText
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+
+/** A place of a trip. [zone] is the name of its time zone, or an offset like +01:00. Blank is "local time", and nothing is converted. */
+@Serializable
+data class Spot(val name: String = "", /** The three letters of an airport. */ val code: String = "", val terminal: String = "", /** The gate, or the platform of a train. */ val gate: String = "",
+    val address: String = "", val phone: String = "", val zone: String = "") {
+    /** [o], with what it leaves open from here. A newer word about the place itself counts for all of it. */
+    fun with(o: Spot) = Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { address }, o.phone.ifEmpty { phone }, o.zone.ifEmpty { zone })
+    val known get() = name.isNotEmpty() || code.isNotEmpty() || address.isNotEmpty()
+    val shown get() = if (code.isEmpty() || code == name) name.ifEmpty { code } else "$name ($code)"
+}
+
+@Serializable data class Rider(val name: String, val seat: String = "")
+
+/**
+ * One thing that is booked for a time at a place: a flight, a stay, a table. It stands in [FolderEntry.plan], and [FolderEntry.value] is
+ * when it starts. All times are those of the place they are about.
+ */
+@Serializable
+data class Leg(
+    val type: String = OTHER, val number: String = "", /** The airline, the hotel, the restaurant. */ val name: String = "", val booking: String = "",
+    /** Where it is, or where it leaves. */ val from: Spot = Spot(), val to: Spot = Spot(),
+    /** When it ends, like the start. Only a time, as T06:15, when nothing says on which day. */ val end: String = "",
+    /** The times at which boarding begins and the gate closes. */ val boards: String = "", val closes: String = "",
+    val people: List<Rider> = emptyList(), val cancelled: Boolean = false, /** It was in the booking data of the mail and was read by code. */ val data: Boolean = false,
+) {
+    val moves get() = type in ways
+    val text get() = Json.encodeToString(this)
+    /** Where it ends: a flight in another place, the rest where they began. */
+    val last get() = if (moves || to.known) to else from
+
+    /** This, with what the newer [n] says in its place. When it starts at another time, the other times of before say nothing any more. */
+    fun with(n: Leg, sameStart: Boolean): Leg {
+        // Two travellers who booked by themselves, and a mail about their flight that names neither booking.
+        val both = booking.isNotEmpty() && n.booking.isNotEmpty() && booking.split(", ").none { plain(it) == plain(n.booking) }
+        return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from), to = to.with(n.to),
+            end = n.end.ifEmpty { if (sameStart || type == STAY) end else "" }, boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
+            people = if (both) people + n.people else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) }?.seat.orEmpty()) })
+    }
+
+    /** What it is, in a few words. */
+    fun title(words: String = ""): String = when (type) {
+        FLIGHT -> "Flight"; TRAIN -> "Train"; BUS -> "Bus"; BOAT -> "Boat"
+        STAY -> if (name.isEmpty()) words.ifEmpty { "Stay" } else "Stay at $name"
+        CAR -> words.ifEmpty { if (name.isEmpty()) "Rental car" else "Car from $name" }
+        TABLE -> if (name.isEmpty()) words.ifEmpty { "Table" } else "Table at $name"
+        else -> words.ifEmpty { name.ifEmpty { "Booked" } }
+    }.let { if (!moves) it else listOf(it, number, if (to.known) "to ${to.name.ifEmpty { to.code }}" else "").filter(String::isNotEmpty).joinToString(" ") }
+
+    /** When and what, on one line, for a booking that starts at [start]. */
+    fun line(start: String): String {
+        val day = FolderCheck.date(start)?.let(FolderState::on) ?: return start
+        return listOfNotNull(day + (FolderCheck.time(start)?.let { " at $it" } ?: ""), Zones.shown(from.zone).takeIf { FolderCheck.time(start) != null }, from.shown.takeIf { it.isNotEmpty() && (moves || it != name) }?.let { if (moves) "from $it" else it },
+            from.terminal.ifEmpty { null }?.let { "terminal $it" }, from.gate.ifEmpty { null }?.let { if (type == FLIGHT) "gate $it" else "platform $it" }, closes.ifEmpty { null }?.let { "gate closes $it" },
+            end.ifEmpty { null }?.let { (if (moves) "arrives " else "until ") + listOfNotNull(FolderCheck.date(it)?.let(FolderState::on), FolderCheck.time(it)?.toString()).joinToString(" at ") + if (moves && FolderCheck.time(it) != null) " ${Zones.shown(to.zone)}" else "" },
+            booking.ifEmpty { null }?.let { "booking $it" }, if (cancelled) "cancelled" else null).joinToString(", ")
+    }
+
+    companion object {
+        /** The [FolderEntry.kind] of an entry that has one of these. */
+        const val KIND = "plan"
+        const val FLIGHT = "flight"; const val TRAIN = "train"; const val BUS = "bus"; const val BOAT = "boat"; const val STAY = "stay"; const val CAR = "car"; const val TABLE = "table"; const val OTHER = "other"
+        val ways = setOf(FLIGHT, TRAIN, BUS, BOAT)
+        val types = ways + setOf(STAY, CAR, TABLE, OTHER)
+
+        private val json = Json { ignoreUnknownKeys = true }
+        fun of(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()
+
+        fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+        private fun day(e: FolderEntry): LocalDate? = FolderCheck.date(e.value)
+        private fun place(s: Spot) = s.code.ifEmpty { plain(s.name) }
+        private fun match(a: String, b: String) = a.isNotEmpty() && plain(a) == plain(b)
+        private fun route(a: Leg, b: Leg) = a.from.known && a.to.known && place(a.from) == place(b.from) && place(a.to) == place(b.to)
+
+        /**
+         * How surely two entries are about the same booking, 0 for not at all. Two different booking numbers are two bookings. A flight keeps
+         * its number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
+         */
+        fun rank(x: FolderEntry, y: FolderEntry): Int {
+            val a = of(x) ?: return 0; val b = of(y) ?: return 0
+            if (a.type != b.type || a.booking.isNotEmpty() && b.booking.isNotEmpty() && !match(a.booking, b.booking)) return 0
+            val booked = match(a.booking, b.booking); val apart = day(x)?.let { d -> day(y)?.let { abs(ChronoUnit.DAYS.between(d, it)) } }
+            if (a.moves) return when {
+                match(a.number, b.number) -> if (apart == null) 2 else if (apart == 0L) 4 else if (apart == 1L) 3 else if (booked && (route(a, b) || !a.to.known || !b.to.known)) 1 else 0
+                a.number.isNotEmpty() && b.number.isNotEmpty() -> if (booked && route(a, b) && apart != null && apart <= 1) 1 else 0
+                apart == 0L && route(a, b) -> 2
+                else -> if (booked && apart == null) 1 else 0
+            }
+            val named = match(a.name, b.name)
+            // Two stays in one hotel are two, unless their nights overlap.
+            fun over(e: FolderEntry, l: Leg) = day(e)?.let { d -> FolderCheck.date(l.end)?.let { d..it } }
+            val nights = over(x, a)?.let { m -> over(y, b)?.let { n -> m.start < n.endInclusive && n.start < m.endInclusive } } == true
+            return if (named && (booked || apart == 0L)) 4 else if (booked) 3 else if (named && (apart == null || apart == 1L || nights)) 2 else 0
+        }
+
+        /** For each of [all], oldest first, the later one that took its place. Entries of one mail stand side by side, also two that look alike. Only one that [holds] can take a place. */
+        fun follow(all: List<FolderEntry>, holds: (FolderEntry) -> Boolean): Map<Long, Long> {
+            val next = HashMap<Long, Long>(); val bySource = all.groupBy { it.sourceId }
+            for (e in all) for (later in bySource.values.map { it.filter { n -> n.at > e.at && holds(n) } }.filter { it.isNotEmpty() }.sortedBy { it.first().at }) {
+                val n = later.maxByOrNull { rank(e, it) } ?: continue; val r = rank(e, n)
+                // The other flight of the same mail may be the one that is meant.
+                if (r > 0 && bySource.getValue(e.sourceId).none { it.id != e.id && rank(it, n) > r }) { next[e.id] = n.id; break }
+            }
+            fun end(id: Long): Long = next[id]?.let(::end) ?: id
+            return next.keys.associateWith(::end)
+        }
+
+        fun clean(s: String, most: Int = 120) = MailText.header(s).take(most).trim()
+    }
+}

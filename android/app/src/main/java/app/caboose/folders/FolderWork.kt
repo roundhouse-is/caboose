@@ -27,7 +27,7 @@ class FolderWork(
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
         return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
-            sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs, text = MailText.clean(f.parsed.text), hosts = hosts(f),
+            sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
             own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check))
     }
@@ -203,7 +203,7 @@ class FolderWork(
                 val all = dao.mailsOnce(id); val still = FolderKey.of(all); val before = waits(all).associateBy { it.id }
                 val placed = FolderFit.settle(waits(all) + came, still, others)
                 // One that the model called something else stays known by its id alone, so that the next look does not ask again.
-                dao.insertMails(placed.filter { it.id == 0L }.mapNotNull { m -> if (!FolderFit.stray(m, still)) m else if (m.fits == "no") m.copy(sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "") else null })
+                dao.insertMails(placed.filter { it.id == 0L }.mapNotNull { m -> if (!FolderFit.stray(m, still)) m else if (m.fits == "no") m.copy(sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "", data = "") else null })
                 dao.updateMails(placed.filter { m -> m.id != 0L && m != before[m.id] })
             }
         }
@@ -271,7 +271,7 @@ class FolderWork(
             val boxes = accounts().associateBy { it.id }
             val whole = todo.map { m -> whole(m, boxes[m.account]) }
             val texts = whole.associateBy { it.id }
-            writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { it.copy(text = texts.getValue(it.id).text, hosts = texts.getValue(it.id).hosts) }) }
+            writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { it.copy(text = texts.getValue(it.id).text, hosts = texts.getValue(it.id).hosts, data = texts.getValue(it.id).data) }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.name ?: return
             val batches = whole.groupBy { it.sender }.values.flatMap { FolderRead.batches(it, m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
@@ -285,7 +285,7 @@ class FolderWork(
                 if (got == null) lost += batch.map { it.mail.id } else got.groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 writing.withLock {
-                    dao.keepRead(ready.flatMap { found[it].orEmpty() }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
+                    dao.keepRead(ready.flatMap { Bookings.join(texts.getValue(it), found[it].orEmpty()) }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
                     settled(id)
                 }
                 progress(open.count { it.value == 0 }, todo.size)
@@ -297,7 +297,7 @@ class FolderWork(
 
     /** The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays. */
     private fun whole(m: FolderMail, l: Linked?): FolderMail = runCatching { l?.takeIf { it.trouble == null }?.open()?.get(m.box, m.uid) }.getOrNull()
-        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f)) } ?: m
+        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data) } ?: m
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
     internal suspend fun settled(id: Long) {
@@ -314,6 +314,8 @@ class FolderWork(
         val name = dao.one(id)?.name ?: return
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
         val state = state(); if (state.timeline.none { it.current }) return
+        // What comes next on a journey changes with the hour, so the app says it.
+        if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }
         val m = model(); val facts = state.facts(name)
         val said = state.taken(m.ask(FolderRead.say(language), facts)) ?: state.taken(m.ask(FolderRead.say(language), facts)) ?: Folder.NONE
         // The person may have corrected something meanwhile. Then it is asked again.
