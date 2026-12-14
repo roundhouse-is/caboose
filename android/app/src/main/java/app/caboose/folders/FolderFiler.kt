@@ -34,6 +34,12 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
     private val write: (name: String, pieces: List<Piece>, to: File) -> Unit) {
 
     suspend fun run() {
+        sweep()
+        dao.allOnce().filter { it.filed == place.id && (it.state == Folder.KEPT || it.state == Folder.CLOSED) }.sortedBy { it.id }.forEach { file(it) }
+    }
+
+    /** Deletes at this place what the person said. */
+    suspend fun sweep() {
         val folders = dao.allOnce().associateBy { it.id }
         for (r in dao.allFiled()) when {
             // One that was deleted on its page can still come back.
@@ -43,7 +49,6 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
             r.source == Filed.DIR -> dao.dropFiled(listOf(r.id))
             r.place == place.id -> { place.delete(r.ref); dao.dropFiled(listOf(r.id)) }
         }
-        folders.values.filter { it.filed == place.id && (it.state == Folder.KEPT || it.state == Folder.CLOSED) }.sortedBy { it.id }.forEach { file(it) }
     }
 
     private suspend fun rows(id: Long) = dao.allFiled().filter { it.folderId == id && it.place == place.id && !it.gone }

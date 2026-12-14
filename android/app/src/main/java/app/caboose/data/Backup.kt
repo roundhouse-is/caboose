@@ -50,7 +50,7 @@ object Backup {
     private fun mediaDir(ctx: Context) = File(ctx.filesDir, "media")
 
     /** Bytes of generated images and saved files on this phone, for the "include" toggle. */
-    fun mediaSize(ctx: Context): Long = mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0
+    suspend fun mediaSize(ctx: Context): Long = (mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0) + app.caboose.folders.FolderFiles.saved(ctx, AppDb.get(ctx).folders().copy().files).values.sumOf { it.length() }
 
     fun requireKey(encrypt: Boolean, pass: String?) {
         if (encrypt && pass.isNullOrEmpty()) throw BackupFault("Set a passphrase or a key first, or turn the lock off.")

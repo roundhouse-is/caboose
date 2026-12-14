@@ -43,14 +43,14 @@ internal fun FilingPart(f: Folder, state: FolderState, copies: List<Filed>, read
         return
     }
     val on = f.filed == place.id; val mine = copies.filter { it.place == place.id && !it.gone && it.source != Filed.DIR }; val ids = wanted.map { it.id }.toSet()
-    /** Copies of what was taken out here, or of everything once the switch is off. */
-    val left = mine.filter { if (on) it.source != Filed.PAGE && it.source !in ids else true }; val going = copies.count { it.gone && it.place == place.id && it.source != Filed.DIR }
+    /** Copies of what was taken out here, or of everything once the switch is off. Those at a place from before count once this place has none. */
+    val left = mine.filter { if (on) it.source != Filed.PAGE && it.source !in ids else true }.ifEmpty { copies.filter { !it.gone && it.source != Filed.DIR && it.place != place.id } }; val going = copies.count { it.gone && it.source != Filed.DIR }
     Panel { Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-        SwitchRow("Papers in ${place.name} too", on, if (on) listOf(FilingWords.state(wanted, mine.map { it.source }.toSet(), place.name), "They are under ${DriveApi.PAPERS}, not locked.").filter { it.isNotEmpty() }.joinToString(" ") else "They stay on this phone only.".takeIf { mine.isEmpty() }.orEmpty(), strong = true, onChange = ::set)
+        SwitchRow("Papers in ${place.name} too", on, if (on) listOf(FilingWords.state(wanted, mine.map { it.source }.toSet(), place.name), "Look there for \"${DriveApi.PAPERS}\".").filter { it.isNotEmpty() }.joinToString(" ") else "They stay on this phone only.".takeIf { left.isEmpty() && going == 0 }.orEmpty(), strong = true, onChange = ::set)
         if (on && fault.isNotEmpty() && ids.any { i -> mine.none { it.source == i } }) Text(fault, style = T.small, color = C.amberText, modifier = Modifier.padding(bottom = 8.dp))
-        if (going > 0) Text("${FilingWords.copies(going)} will be deleted there when there is a connection.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 8.dp))
+        if (going > 0) Text("${FilingWords.copies(going)} will be deleted there as soon as possible.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 8.dp))
         if (left.isNotEmpty() && ready) {
-            Text(if (on) "${FilingWords.copies(left.size)} of what you took out ${if (left.size == 1) "is" else "are"} still there." else "${FilingWords.copies(left.size)} ${if (left.size == 1) "is" else "are"} still there.", style = T.small, color = C.text2)
+            Text("${FilingWords.copies(left.size)}${if (on && left[0].place == place.id) " of what you took out" else ""} ${if (left.size == 1) "is" else "are"} still in ${FilingWords.place(left)}.", style = T.small, color = C.text2)
             Box(Modifier.offset(x = (-8).dp)) { TextAction("Delete ${if (left.size == 1) "it" else "them"} there", C.text) { scope.launch { dao.setGone(left.map { it.id }, true); FolderFiling.soon(ctx) } } }
         }
     } }

@@ -36,6 +36,7 @@ data class FilingPlace(val id: String, val name: String, val drive: Boolean) {
 /** Runs the [FolderFiler] as a job of Android, which waits for a connection and goes on when the app is closed. */
 object FolderFiling {
     private const val WORK = "folder-filing"
+    private const val DRIVE = "drive:"
     /** Why it stopped, when it does not pass by itself. Blank while all is well. */
     val fault = MutableStateFlow("")
 
@@ -43,18 +44,24 @@ object FolderFiling {
 
     /** Files what is new, when there is a folder for it. */
     suspend fun soon(ctx: Context) {
-        val p = place(ctx) ?: return; val dao = AppDb.get(ctx).folders()
-        if (dao.allOnce().none { it.filed == p.id } && dao.allFiled().isEmpty()) return
+        val p = place(ctx); val dao = AppDb.get(ctx).folders(); val rows = dao.allFiled()
+        if (rows.none { it.gone } && (p == null || dao.allOnce().none { it.filed == p.id } && rows.isEmpty())) return
         val m = WorkManager.getInstance(ctx); val busy = withContext(Dispatchers.IO) { m.getWorkInfosForUniqueWork(WORK).get() }.any { it.state == WorkInfo.State.RUNNING }
         // One that waits is started anew, and one that runs is not torn off.
         m.enqueueUniqueWork(WORK, if (busy) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<FilingWorker>()
-            .apply { if (p.drive) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()) }.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
+            .apply { if (p?.drive == true || rows.any { it.gone && it.place.startsWith(DRIVE) }) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()) }.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
     }
 
     internal suspend fun run(ctx: Context) {
-        val p = place(ctx) ?: return; val dao = AppDb.get(ctx).folders(); val temp = File(ctx.cacheDir, "filing").apply { mkdirs() }
-        val to = if (p.drive) DriveFiled(DriveBackup.api(ctx), p.id.removePrefix("drive:")) else PickedFiled(ctx, Prefs.get(ctx).value.backupUri)
-        try { withContext(Dispatchers.IO) { val job = coroutineContext; FolderFiler(dao, to, temp, { FolderFiles.file(ctx, it) }) { name, pieces, f -> f.outputStream().use { ChatPdf({ job.ensureActive() }).book(name, pieces, emptyList(), it) } }.run() } }
+        val p = place(ctx); val dao = AppDb.get(ctx).folders(); val temp = File(ctx.cacheDir, "filing").apply { mkdirs() }; val email = DriveStore.get(ctx).view.value?.email
+        fun at(id: String): FiledPlace? = if (!id.startsWith(DRIVE)) PickedFiled(ctx, id.removePrefix("folder:")) else if (id == DRIVE + email) DriveFiled(DriveBackup.api(ctx), id.removePrefix(DRIVE)) else null
+        try { withContext(Dispatchers.IO) {
+            val job = coroutineContext
+            fun filer(to: FiledPlace) = FolderFiler(dao, to, temp, { FolderFiles.file(ctx, it) }) { name, pieces, f -> f.outputStream().use { ChatPdf({ job.ensureActive() }).book(name, pieces, emptyList(), it) } }
+            // Copies at a place that backups went to before. One that cannot be reached any more holds up nothing else.
+            for (id in dao.allFiled().filter { it.gone && it.place != p?.id }.map { it.place }.distinct()) try { at(id)?.let { filer(it).sweep() } } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            p?.let { at(it.id) }?.let { filer(it).run() }
+        } }
         finally { temp.deleteRecursively() }
     }
 }

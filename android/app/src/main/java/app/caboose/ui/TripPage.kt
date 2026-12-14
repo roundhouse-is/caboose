@@ -51,7 +51,7 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
             Text(first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
-            next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).replaceFirstChar(Char::lowercase)}: ${it.words}", style = T.body, color = C.text) }
+            next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text) }
             Text(t.from(first.stop), style = T.small, color = C.text)
             StopActions(t, first.stop, files, acts)
         }

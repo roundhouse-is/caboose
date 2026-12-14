@@ -46,14 +46,14 @@ internal class FolderBook(private val name: String, said: String, private val s:
 
     private fun from(m: FolderMail): String = when {
         !m.isPaper -> "Mail ${if (m.own) "to ${s.they}" else "from ${m.senderName.ifBlank { Mime.domain(m.sender) }}"}, ${day(m.at)}: ${m.subject}"
-        m.part != 0L && number[m.part] != null -> "Paper: ${m.subject}, came with ${number[m.part]}"
+        m.part != 0L && number[m.part] != null -> "Paper: ${m.subject}, came with mail ${number[m.part]}"
         else -> "Paper: ${m.subject}, added ${day(m.at)}"
     }
 
     fun pieces(): List<Piece> = buildList {
         add(Piece.Head(name, 1))
         val mails = s.inside.size; val papers = s.papers.size
-        add(Piece.Words("Put together with Caboose on ${today.format(short)} from ${if (mails == 1) "1 mail" else "$mails mails"}${if (papers == 0) "" else if (papers == 1) " and 1 paper" else " and $papers papers"}. The sentences are short versions and can be wrong. What counts are the mails and papers themselves. The numbers under Source lead to the list at the end.", quiet = true))
+        add(Piece.Words("Put together with Caboose on ${today.format(short)} from ${if (mails == 1) "1 mail" else "$mails mails"}${if (papers == 0) "" else if (papers == 1) " and 1 paper" else " and $papers papers"}. The sentences are short versions and can be wrong, and \"you\" in them is the person who keeps the folder. What counts are the mails and papers themselves. The numbers under Source lead to the list at the end.", quiet = true))
         add(Piece.Head("Where it stands", 2)); add(Piece.Words(own))
         if (Part.Dates in parts) ahead().takeIf { it.isNotEmpty() }?.let { add(Piece.Head(Part.Dates.title, 2)); add(Piece.Table(listOf("When", "What", "Source"), it)) }
         if (Part.Numbers in parts) s.numbers.filter { it.sure }.takeIf { it.isNotEmpty() }?.let { l -> add(Piece.Head(Part.Numbers.title, 2)); add(Piece.Table(listOf("What", "Number or name", "Source"), l.map { listOf(app.caboose.ui.FolderWords.label(it), it.value, source(it)) })) }
