@@ -28,11 +28,12 @@ final class BillUITests: ScreenTest {
         turnOn("Scan a bill")
         seen("Pay Musterstrom GmbH")
         XCTAssert(button("Open in my bank app").waitForExistence(timeout: patience))
+        XCTAssertFalse(button("Go to the end").exists, "the whole card is on the screen")
         shot("card")
         tap("Open in my bank app"); seen("If it is missing, tap Save Image"); shot("first-time")
         tap("Go on")
         XCTAssert(app.cells["Save Image"].firstMatch.waitForExistence(timeout: patience)); shot("share-list")
-        app.cells["Save Image"].firstMatch.tap()
+        share("Save Image")
         let ask = question("Allow")
         if ask.waitForExistence(timeout: 5) { ask.tap() }
         seen("Did you pay it?"); shot("did-you-pay")

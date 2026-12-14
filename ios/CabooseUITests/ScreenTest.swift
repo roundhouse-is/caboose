@@ -34,6 +34,11 @@ import XCTest
         let b = question(name)
         twice(b, file, line) { b.waitForNonExistence(timeout: $0) }
     }
+    /// Picks a row of the share list. The list is found while it still comes up, and iOS drops a tap that is so early.
+    func share(_ name: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let cell = app.cells[name].firstMatch
+        twice(cell, file, line) { cell.waitForNonExistence(timeout: $0) || self.question("Allow").exists }
+    }
     func question(_ name: String) -> XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons[name].firstMatch }
     private func twice(_ b: XCUIElement, _ file: StaticString, _ line: UInt, worked: (TimeInterval) -> Bool) {
         XCTAssert(b.waitForExistence(timeout: patience), "\(b) is not on the screen", file: file, line: line)
