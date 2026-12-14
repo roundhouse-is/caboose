@@ -22,7 +22,11 @@ import WebKit
         s.on("/page") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(body.utf8)]) }
         return s
     }
-    private func read(_ s: StandIn, search: String = "", parts: String = "", room: Int = 6_000) async throws -> String { try await WebPages.read("\(s.url)/page#top", search: search, parts: parts, room: room) }
+    private func read(_ s: StandIn, search: String = "", parts: String = "", room: Int = 6_000) async throws -> String {
+        // It gives its port away when nobody holds it any more, and then the stand-in of another test answers.
+        defer { withExtendedLifetime(s) {} }
+        return try await WebPages.read("\(s.url)/page#top", search: search, parts: parts, room: room)
+    }
 
     @Test func aPassageIsFoundWithoutFetchingAgain() async throws {
         let s = try site(), first = try await read(s)
