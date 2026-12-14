@@ -17,6 +17,15 @@ class ServiceFault(val why: Why, val server: String, message: String, code: Int,
         Busy("Too many at once"),
         SignedOut("Signed out"),
         Message("This message was refused"),
+        /** A limit that ChatGPT shows on its page: that of the plan, or the one for Caboose. */
+        Usage("ChatGPT usage limit reached"),
+        NotCovered("This ChatGPT account cannot be used here"),
+        /** Signed in to ChatGPT without the permission to use the plan. */
+        PlanOff("Your ChatGPT plan is not in use yet"),
+        /** It may pass by itself, and says nothing about the account. */
+        Later("ChatGPT cannot answer now"),
+        /** The same request would be refused again. */
+        Refused("ChatGPT said no"),
     }
 
     companion object {
