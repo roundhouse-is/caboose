@@ -79,7 +79,7 @@ final class EverydayTests: ScreenTest {
         let list = StandIn.models.replacingOccurrences(of: "\"context_length\":131072", with: "\"context_length\":8192")
         server.on("/v1/models") { _ in .json(200, list) }
         server.on("/v1/chat/completions") { r in
-            r.headers["x-roundhouse-intent"] == "background" ? .words("They plan a garden.") : r.body.contains("They plan a garden.") ? .words("Two beds.")
+            r.headers["x-roundhouse-intent"] == "background" ? .words("They plan a garden.") : r.body.contains("They plan a garden.") && r.body.contains("How many beds?") ? .words("Two beds.")
                 : .words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 170))
         }
         open()
