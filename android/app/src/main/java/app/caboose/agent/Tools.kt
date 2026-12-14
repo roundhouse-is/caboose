@@ -231,6 +231,8 @@ object Builtins {
                 "words" to "Only events with these words in the title, place or notes, such as dentist. Looks a year ahead when to is left out", required = emptyList()),
             "read", "auto", "Phone") { a, env -> app.caboose.calendar.CalendarRead.run(a, env) },
         *app.caboose.place.PlaceTools.all.toTypedArray(),
+        ToolDef(app.caboose.remind.Reminders.NAME, app.caboose.remind.Reminders.LABEL, "Remind the user of something at a time, with a notice. It does nothing else then. For a countdown use timer_set.",
+            obj("title" to "What to be reminded of", "due" to "When, local ISO time like 2026-12-19T21:40"), "phone", "ask", "Phone") { a, env -> app.caboose.remind.Reminders.run(a, env) },
         app.caboose.docs.DocTool.def,
         PastChats.def,
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.

@@ -34,6 +34,20 @@ Snooze 1h enqueues one extra worker an hour out under its own name. It carries t
 
 With the app closed, Android blocks its network until the system's own job for the work starts. WorkManager runs the worker inside the app before that; on a Sony phone the gap was 19 seconds. Every connection until then is refused at once although the phone is online. `Reach` makes the worker try for a connection every two seconds, up to 60 times, before it runs anything. It counts tries and not time, because Android can freeze a closed app. A run started by an exact alarm is expedited, so its job and its network start at once. If there is still none, the work goes back to WorkManager and is tried again after 1, 2, 3 minutes and so on, up to seven more times. Only then does the run report that it failed. Run now does not wait for another try: someone is watching, so it says so at once.
 
+## Plain reminders
+
+Code: `remind/Reminders.kt`. A reminder is a row with words and a time, and an alarm of its own. No worker, no model and no network is part of it.
+
+| Step | How |
+|---|---|
+| Set | `reminder_add` with a title and a local time. It asks first like the other phone actions. A time that is over, or a date without a time, is an error. The row always goes to `caboose.db`, also from a temporary chat |
+| Alarm | `setExactAndAllowWhileIdle` with the Alarms and reminders permission, else `setAndAllowWhileIdle`. Both ring in Doze |
+| Ring | The alarm goes to `ActionReceiver`. `claim` marks the row only once and only after its time, so the alarm and a start of the app cannot both ring |
+| Done, Later | Deletes the row with its alarm and notice, or moves it to an hour from now |
+| Plan again | `restore` runs after a restart, an update of the app, a change of the exact alarm permission, and at each start of the app, since a forced stop takes the alarms away |
+
+After a restart the app cannot read its data until the first unlock, so a reminder waits for that. The notice is private, with a public version that has none of the words, on a channel of its own.
+
 ## Tools of a run
 
 A run is offered only the tools its draft showed. `RunTools` keeps the list per run in the `run_tools` settings file, with a hash of the prompt so that a list never passes to another run under the same id. The worker passes it to the agent as `only`, which filters what is offered before anything is chosen and gives the run every listed tool from the start. Neither the decision model nor `more_tools` can add another, and the parts of `delegate` get only tools of this list. That is why a draft that names `delegate` lists the search and the reading of pages too, where the user sees them and can take them out. A list from before this, also one in a backup, gets the two when it is read, because its parts had them anyway. `research` brings nothing along: searching and reading the web is what it does, its entry in the list says so, and it asks first. A backup carries the lists. A run without a list gets its tools [as a chat does](context-engine.md#which-tools-a-chat-carries).

@@ -71,6 +71,8 @@ class CabooseApp : Application() {
         app.caboose.agent.Meaning.watch(this)
         app.caboose.agent.TempChat.sweep(this)
         app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
+        // A forced stop takes the alarms away, and only the next start can bring them back.
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.remind.Reminders.restore(this@CabooseApp, again = false) } }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; app.caboose.data.AppDb.get(this@CabooseApp).dao().let { d -> Drafts.sweep(Drafts.dir(noBackupFilesDir)) { d.conversation(it) != null } }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) }; runCatching { app.caboose.documents.Reports.adoptOnce(this@CabooseApp) } }
     }
 }

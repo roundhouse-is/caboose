@@ -509,6 +509,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
     private suspend fun summarize(label: String, a: JsonObject): String = when (label) {
         CalendarAdd.LABEL -> CalendarAdd.summary(ctx, a)
+        app.caboose.remind.Reminders.LABEL -> app.caboose.remind.Reminders.summary(a)
         "alarm.set" -> "Set an alarm for ${a["hour_n"]}:${a["minute_n"]?.jsonPrimitive?.content?.padStart(2, '0')}"
         "timer.set" -> "Start a ${ToolNames.duration(a["seconds_n"]?.jsonPrimitive?.intOrNull ?: 0)} timer"
         "message.draft" -> "Draft a text to ${a["to"]?.jsonPrimitive?.contentOrNull}"

@@ -21,7 +21,7 @@
 - [Cards, pictures, clips and research](rich-chat.md) - Cards from the model, what to write and what to pick, several images at once, asking another model, the offline queue, and how a research job runs.
 - [Backup and restore](backup-and-restore.md) - Back up to Google Drive or a folder you pick, lock it, and restore it at setup or later.
 - [Layouts on tablets, foldables and large text](adaptive-layouts.md) - Bar, rail or sidebar by window width, two panes, the details panel, keyboard shortcuts, large text and TalkBack.
-- [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved.
+- [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved, and plain reminders.
 - [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
 - [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.
 - [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states. On iPhone a widget and buttons for Control Center.

@@ -20,7 +20,7 @@
 - [Temporary chat](temporary-chat.md) - How a temporary chat swaps in an in-memory store and closes each path to memory, files and telemetry.
 - [Speech](speech.md) - How an answer becomes sound: the words a voice says, parts a speech model can take, and what happens when it refuses one.
 - [Live vision](live-vision.md) - How Look takes a camera frame, bounds it, sends it with one Live turn and keeps nothing.
-- [Scheduling](scheduling.md) - How timed runs are computed and fired, and how approvals reach a background run.
+- [Scheduling](scheduling.md) - How timed runs are computed and fired, how plain reminders ring, and how approvals reach a background run.
 - [Calendar events](calendar-events.md) - How several events are added after one OK, which calendar is picked, what always asks, and what Undo takes out.
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
 - [Message replies](messages.md) - How the notification listener drafts replies for allowed senders and sends only after a tap or an undo window.

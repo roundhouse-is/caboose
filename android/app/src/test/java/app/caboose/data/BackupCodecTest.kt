@@ -27,6 +27,12 @@ class BackupCodecTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), o.media["img_1.png"])
     }
 
+    @Test fun remindersComeBackAndAnOlderBackupHasNone() {
+        val r = app.caboose.remind.PlainReminder(3, "Call the dentist", 1_800_000_000_000)
+        assertEquals(listOf(r), BackupFiles.open(pack("a good passphrase", doc().copy(reminders = listOf(r))), "a good passphrase").doc.reminders)
+        assertFalse("reminders" in String(BackupFiles.open(pack(null), null).doc.let { kotlinx.serialization.json.Json.encodeToString(BackupDoc.serializer(), it) }.toByteArray()))
+    }
+
     @Test fun aChartComesBackAsItWas() {
         val stored = UiShow.Turn().handle("""{"type":"chart","title":"Weight","x":["Jan","Feb"],"y":[82.4,81.9],"unit":"kg"}""", emptyList()).stored!!
         val d = doc().let { it.copy(messages = it.messages + Message(2, "c1", "system", stored, 2, kind = "ui")) }

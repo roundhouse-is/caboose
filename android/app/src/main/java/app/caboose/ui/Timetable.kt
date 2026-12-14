@@ -89,6 +89,7 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
     val list by dao.automations().collectAsStateWithLifecycle(emptyList())
+    val reminders by remember { AppDb.get(ctx).reminders().all() }.collectAsStateWithLifecycle(emptyList())
     val auto by app.settings.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Ids and not rows, so a rotation keeps the choice and a paused run shows as paused.
@@ -129,9 +130,9 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { ensureNotif(); sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (list.isEmpty()) {
-                Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.")
-            } else Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
+            if (list.isEmpty() && reminders.isEmpty()) {
+                Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first. For a plain reminder, ask in a chat.")
+            } else if (list.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
                 // A row below says these three by itself.
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!over) Text("TIME", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(timeW))
@@ -167,12 +168,13 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                     Box(Modifier.fillMaxWidth().height(1.dp).background(BoardLine))
                 }
             }
+            ReminderList(reminders)
             PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { ensureNotif(); sheet = true }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Lamp(if (exact) C.green else C.amber)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (exact) "Runs start on time. With battery saver on they can be a few minutes late."
-                    else "Runs can start a few minutes late. For the exact minute, Android wants you to allow Alarms and reminders.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                    Text(if (exact) "Runs and reminders are on time. With battery saver on they can be a few minutes late."
+                    else "Runs and reminders can be a few minutes late. For the exact minute, Android wants you to allow Alarms and reminders.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
                     if (!exact && android.os.Build.VERSION.SDK_INT >= 31) TextAction("Allow exact times", C.amberText) {
                         runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) }
                     }

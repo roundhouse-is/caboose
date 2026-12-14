@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.caboose.remind.Reminders
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ private fun BroadcastReceiver.async(block: suspend () -> Unit) {
 /** Notification buttons and the exact alarm. Not exported: only this app's own PendingIntents reach it. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        val reminder = intent.getLongExtra(Reminders.EXTRA_ID, -1)
         val auto = intent.getLongExtra(Scheduler.EXTRA_AUTO, -1)
         when (intent.action) {
             Approvals.ACTION_ALLOW -> Approvals.book.resolve(intent.getIntExtra(Approvals.EXTRA_ID, -1), true)
@@ -26,6 +28,9 @@ class ActionReceiver : BroadcastReceiver() {
                 Scheduler.snooze(ctx, auto)
                 Shade.cancel(ctx, Pile.Timetable, intent.getIntExtra(Scheduler.EXTRA_NOTIF, 0))
             }
+            Reminders.ACTION_DUE -> async { Reminders.due(ctx, reminder) }
+            Reminders.ACTION_DONE -> async { Reminders.done(ctx, reminder) }
+            Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }
     }
@@ -36,8 +41,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             // Both end an answer that was being written, and nobody has seen that yet.
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
-            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> async { Scheduler.reschedule(ctx) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Reminders.restore(ctx, again = true); Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> async { Reminders.restore(ctx, again = false); Scheduler.reschedule(ctx) }
         }
     }
 }

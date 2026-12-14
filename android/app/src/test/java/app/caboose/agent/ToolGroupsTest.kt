@@ -28,7 +28,7 @@ class ToolGroupsTest {
         val phone = groups.getValue("Do things on this phone"); val names = phone.map { it.name }
         val was = Settings(toolPerm = mapOf("timer_set" to "auto"), toolOn = mapOf("maps_open" to false))
         assertNull(level(was, phone))
-        assertEquals(mapOf("auto" to 1, "off" to 1, "ask" to 3), phone.groupingBy { builtinLevel(was, it) }.eachCount())
+        assertEquals(mapOf("auto" to 1, "off" to 1, "ask" to 4), phone.groupingBy { builtinLevel(was, it) }.eachCount())
         val asks = ToolLevels.setAll(was, names, "ask")
         assertEquals("ask", level(asks, phone)); assertEquals("only this group", "auto", level(asks, groups.getValue("Memory and past chats")))
         assertEquals("off", level(ToolLevels.setAll(was, names, "off"), phone))

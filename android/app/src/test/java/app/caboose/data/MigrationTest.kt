@@ -52,6 +52,7 @@ class MigrationTest {
         assertEquals(4, want.size); assertEquals(want, MIGRATION_11_12.filter { it.startsWith("CREATE") }.toSet())
         for (t in listOf("messages", "documents", "memories")) assertTrue(t, "REFERENCES `$t`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_11_12.first())
     }
+    @Test fun theRemindersAreTheOnesRoomExpects() = assertEquals(created().filter { "`reminders`" in it }, app.caboose.remind.MIGRATION_12_13)
     @Test fun theMeaningsOfChatsMoveBeforeTheirTableGoes() {
         val (move, drop) = MIGRATION_11_12.filterNot { it.startsWith("CREATE") }
         assertTrue(move.startsWith("INSERT INTO `meanings`") && move.endsWith("FROM `talk_meanings`")); assertEquals("DROP TABLE `talk_meanings`", drop)

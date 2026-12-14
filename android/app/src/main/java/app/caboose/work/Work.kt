@@ -34,10 +34,12 @@ object Notif {
     const val CH_LIVE = "live"
     const val CH_APPROVAL = "approvals"
     const val CH_SIGN_IN = "sign_in"
+    const val CH_REMIND = "reminders"
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_AUTO, "Timetable results", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Results of scheduled runs" })
         nm.createNotificationChannel(NotificationChannel(CH_APPROVAL, "Approvals", NotificationManager.IMPORTANCE_HIGH).apply { description = "Asks before a background run touches your phone" })
+        nm.createNotificationChannel(NotificationChannel(CH_REMIND, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "What you asked to be reminded of"; lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
         nm.createNotificationChannel(NotificationChannel(CH_LIVE, "Live voice", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while a Live session is on air" })
         nm.createNotificationChannel(NotificationChannel(CH_SIGN_IN, "Signing in", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while you sign in to a service in the browser" })
     }

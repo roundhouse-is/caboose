@@ -39,6 +39,7 @@ data class BackupDoc(
     val memSkip: Set<String> = emptySet(),
     /** The kept runs of every schedule. Empty in a backup made before they were kept. */
     val runs: List<AutomationRun> = emptyList(),
+    val reminders: List<app.caboose.remind.PlainReminder> = emptyList(),
     /** The tools each automation may use, by its id. One that is missing had no list. */
     val runTools: Map<Long, Set<String>> = emptyMap(),
     /** False in a file from when those lists did not hold for helpers, see [app.caboose.surfaces.RunTools.before]. */

@@ -19,6 +19,7 @@ private val intents = listOf(
     "location_read" to Regex("\\b(where am i|near me|nearby|near here|around here|around me|weather|how far|distance|closest|nearest|my location|i parked|did i park|are we there|am i there)\\b", RegexOption.IGNORE_CASE),
     "maps_open" to Regex("\\b(directions?|navigate|navigation|route|maps?|get to|way to|near me|nearby|nearest|closest)\\b", RegexOption.IGNORE_CASE),
     "trip_follow" to Regex("\\b(tell me when (we|i)\\b|let me know when (we|i)\\b|follow (my|the|our) (trip|way|route)|(we|i) get (there|close))", RegexOption.IGNORE_CASE),
+    "reminder_add" to Regex("\\b(remind (me|us)|reminders?|don.t let me forget)\\b", RegexOption.IGNORE_CASE),
     "alarm_set" to Regex("\\b(alarm|wake me|wake up)", RegexOption.IGNORE_CASE),
     "timer_set" to Regex("\\b(timer|countdown|in \\d+ ?(min|sec|hour))", RegexOption.IGNORE_CASE),
     "message_draft" to Regex("\\b(text|sms|message|whatsapp|tell (him|her|them|\\w+) )", RegexOption.IGNORE_CASE),

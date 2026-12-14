@@ -88,7 +88,7 @@ object Backup {
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
                 memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
-                runs = AppDb.get(ctx).runs().allOnce(),
+                runs = AppDb.get(ctx).runs().allOnce(), reminders = AppDb.get(ctx).reminders().allOnce(),
                 runTools = db.automationsOnce().mapNotNull { a -> RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(), runToolsForHelpers = true,
                 documents = documents, documentVersions = texts,
             )
@@ -139,6 +139,7 @@ object Backup {
         dao.clearAutomations(); dao.clearServers()
         d.automations.forEach { dao.insert(it); RunTools.get(ctx).set(it.id, it.prompt, d.runTools[it.id]?.let { t -> if (d.runToolsForHelpers) t else RunTools.before(t) }) }
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
+        app.caboose.remind.Reminders.replace(ctx, d.reminders)
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,

@@ -1,0 +1,140 @@
+package app.caboose.remind
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.room.*
+import app.caboose.R
+import app.caboose.agent.Builtins
+import app.caboose.agent.ToolEnv
+import app.caboose.data.AppDb
+import app.caboose.mail.MailText
+import app.caboose.net.RhException
+import app.caboose.surfaces.ActionReceiver
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Plan
+import app.caboose.surfaces.Shade
+import app.caboose.work.Notif
+import app.caboose.work.Scheduler
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Words and a time. It needs no model and no server. [shownAt] is when its notice came, 0 before that. Done deletes the row. */
+@Entity(tableName = "reminders")
+@Serializable
+data class PlainReminder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String, val at: Long, val shownAt: Long = 0)
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders ORDER BY at, id") fun all(): Flow<List<PlainReminder>>
+    @Query("SELECT * FROM reminders ORDER BY at, id") suspend fun allOnce(): List<PlainReminder>
+    @Query("SELECT * FROM reminders WHERE id = :id") suspend fun one(id: Long): PlainReminder?
+    @Insert suspend fun insert(r: PlainReminder): Long
+    @Query("DELETE FROM reminders WHERE id = :id") suspend fun delete(id: Long)
+    @Query("DELETE FROM reminders") suspend fun clear()
+    /** 1 for the first caller after its time, so that the alarm and a start of the app do not both ring. */
+    @Query("UPDATE reminders SET shownAt = :now WHERE id = :id AND shownAt = 0 AND at <= :now") suspend fun claim(id: Long, now: Long): Int
+    @Query("UPDATE reminders SET at = :at, shownAt = 0 WHERE id = :id") suspend fun move(id: Long, at: Long)
+}
+
+/** The 12 to 13 migration. Matches what Room generates for [PlainReminder]. */
+internal val MIGRATION_12_13 = listOf("CREATE TABLE IF NOT EXISTS `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, `at` INTEGER NOT NULL, `shownAt` INTEGER NOT NULL)")
+
+/** A plain reminder: an alarm of Android, a notice with Done and Later, and a row in the Timetable. See docs/architecture/scheduling.md. */
+object Reminders {
+    const val NAME = "reminder_add"
+    const val LABEL = "reminder.add"
+    const val ACTION_DUE = "app.caboose.REMINDER_DUE"
+    const val ACTION_DONE = "app.caboose.REMINDER_DONE"
+    const val ACTION_LATER = "app.caboose.REMINDER_LATER"
+    const val EXTRA_ID = "reminder"
+    private const val TAG = "reminder"
+    private const val MAX_TEXT = 300
+
+    private val stamp = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
+    fun time(at: Long, z: ZoneId = ZoneId.systemDefault()): String = stamp.format(Instant.ofEpochMilli(at).atZone(z))
+
+    private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
+    fun of(a: JsonObject, now: Long, z: ZoneId = ZoneId.systemDefault()): PlainReminder {
+        val text = MailText.clean(a.word("title")).replace(Regex("\\s+"), " ").trim().take(MAX_TEXT).ifEmpty { throw RhException("A reminder needs words.") }
+        val due = a.word("due").replace(' ', 'T')
+        // A date alone would ring at midnight.
+        if (runCatching { java.time.LocalDate.parse(due) }.isSuccess) throw RhException("Give a time of day too. Ask the user when, if they did not say.")
+        val at = Builtins.parseTime(due, z)
+        if (at <= now) throw RhException("${time(at, z)} is over already.")
+        return PlainReminder(text = text, at = at)
+    }
+
+    fun summary(a: JsonObject): String = runCatching { of(a, 0) }.map { "Remind you: ${it.text}\n${time(it.at)}" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}")
+
+    /** Not the database of the chat: that of a temporary one is gone when the reminder is due. */
+    private fun dao(ctx: Context) = AppDb.get(ctx).reminders()
+
+    suspend fun run(a: JsonObject, env: ToolEnv): String {
+        val r = of(a, System.currentTimeMillis())
+        arm(env.ctx, r.copy(id = dao(env.ctx).insert(r)))
+        return "Reminder set for ${time(r.at)}: ${r.text}" + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
+            if (canShow(env.ctx)) "" else "\nAndroid does not let Caboose show notices yet. Tell the user to allow them, or this stays silent."
+    }
+
+    fun canShow(ctx: Context) = Notif.canPost(ctx) && NotificationManagerCompat.from(ctx).areNotificationsEnabled() &&
+        ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(Notif.CH_REMIND)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    private fun act(ctx: Context, action: String, id: Long) = PendingIntent.getBroadcast(ctx, id.toInt(), Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Both kinds of alarm also ring in Doze. The inexact one needs no permission and can be some minutes late. */
+    private fun arm(ctx: Context, r: PlainReminder) {
+        val am = ctx.getSystemService(AlarmManager::class.java); val due = act(ctx, ACTION_DUE, r.id)
+        if (Scheduler.canExact(ctx)) try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, due); return } catch (_: SecurityException) { }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, due)
+    }
+
+    suspend fun due(ctx: Context, id: Long) {
+        val r = dao(ctx).one(id) ?: return
+        if (dao(ctx).claim(id, System.currentTimeMillis()) == 1) show(ctx, r, quiet = false)
+        // The clock of the phone was set back after the alarm was planned.
+        else if (r.shownAt == 0L) arm(ctx, r)
+    }
+
+    /** Alarms do not survive a restart, an update or a forced stop. [again]: notices went too, so those without an answer come back without a sound. */
+    suspend fun restore(ctx: Context, again: Boolean) = dao(ctx).allOnce().forEach { r ->
+        if (r.shownAt > 0) { if (again) show(ctx, r, quiet = true) } else if (r.at <= System.currentTimeMillis()) due(ctx, r.id) else arm(ctx, r)
+    }
+
+    /** Done, and also what deleting one does. */
+    suspend fun done(ctx: Context, id: Long) { ctx.getSystemService(AlarmManager::class.java).cancel(act(ctx, ACTION_DUE, id)); dao(ctx).delete(id); hide(ctx, id) }
+
+    suspend fun later(ctx: Context, id: Long) {
+        val at = Plan.snoozeAt(System.currentTimeMillis()); hide(ctx, id)
+        dao(ctx).move(id, at); dao(ctx).one(id)?.let { arm(ctx, it) }
+    }
+
+    /** Those of a backup take the place of those on the phone. */
+    suspend fun replace(ctx: Context, all: List<PlainReminder>) { dao(ctx).allOnce().forEach { done(ctx, it.id) }; all.forEach { dao(ctx).insert(it) }; restore(ctx, again = true) }
+
+    private fun pile(id: Long) = Pile.alone("$TAG:$id")
+    private fun hide(ctx: Context, id: Long) = Shade.cancel(ctx, pile(id), id.toInt(), TAG)
+
+    private fun show(ctx: Context, r: PlainReminder, quiet: Boolean) {
+        fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Reminder").setWhen(r.at).setShowWhen(true)
+        Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(r.text).setStyle(NotificationCompat.BigTextStyle().bigText(r.text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(quiet)
+            // What it says is private, that there is one is not.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentText("Unlock to read it").build())
+            .setContentIntent(Links.timetable(ctx, "$TAG:${r.id}".hashCode()))
+            .addAction(0, "Done", act(ctx, ACTION_DONE, r.id)).addAction(0, "Later", act(ctx, ACTION_LATER, r.id)), tag = TAG)
+    }
+}

@@ -17,6 +17,8 @@ import app.caboose.agent.KeepRules
 import app.caboose.agent.PastChats
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAdd
+import app.caboose.remind.Reminders
+import app.caboose.work.Notif
 import app.caboose.agent.Catalog
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -435,6 +437,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(temporary) { if (temporary && mode == "Research") mode = "Text" }
     val making by vm.making.collectAsStateWithLifecycle()
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // A reminder is of no use without its notice, so the question comes right after the first one is set.
+    val reminded = live?.steps?.any { it.name == Reminders.LABEL && it.status == "done" } == true
+    LaunchedEffect(reminded) { if (reminded && android.os.Build.VERSION.SDK_INT >= 33 && !Notif.canPost(ctx)) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
     var attach by vm.attached
     var showAttach by remember { mutableStateOf(false) }
     var camUri by rememberSaveable { mutableStateOf<String?>(null) }

@@ -42,6 +42,24 @@ Daily, Weekdays, Weekly (you choose the weekday) and Once. A saved run opens fro
 
 Each row shows its next-run date.
 
+## Reminders
+
+"Remind me on Friday at nine to call the dentist" sets a reminder after your OK. It is words and a time. At its time a notice comes, with no model and no server behind it, also while the phone sleeps. It stands under **Reminders** in the Timetable, and the bin deletes it.
+
+| On the notice, and on the row once it is due | Effect |
+|---|---|
+| Done | The reminder is gone |
+| Later | It comes again in an hour |
+
+| Case | What happens |
+|---|---|
+| Locked phone | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
+| The phone was off or restarted | It comes when you first unlock the phone. One you did not answer comes back without a sound |
+| Notices of Caboose are off | It only shows in the Timetable, which says so. Caboose asks for notices when you set the first one |
+| You force-stopped Caboose | It comes when you open the app again |
+
+A reminder comes once. For something that repeats, or that has to look something up, describe a run.
+
 ## History
 
 A saved run lists its last 20 runs, newest first, on a phone in the box its row opens and in a wide window beside the board. Each shows the time, `done` or `failed`, and the start of the result or the error. **Open chat** opens the chat that run wrote, and is absent when there is none or you deleted it. Older runs drop off the list; their chats stay in Library. Deleting the schedule deletes its list.
@@ -53,6 +71,7 @@ A saved run lists its last 20 runs, newest first, on a phone in the box its row 
 | Result | Snooze 1h | A tap on the notification goes to the chat the run wrote, or to the Timetable when the run failed. Snooze 1h runs the same instruction once more in an hour and leaves the schedule alone |
 | Approval (heads-up), titled with what would happen | Allow once, Not now | A scheduled run that reaches a tool needing approval waits for the answer. Allow once lets that one call through; Not now or dismissing it declines it. Without an answer within five minutes, or with notifications off, the action is not done, and the step says that nobody answered instead of that you refused. There is no "always" |
 | Tap to finish | None, tap the notification | A run that sets an alarm or timer, opens an event, a text or a link cannot open another app while Caboose is in the background. It shows "Tap to set an alarm for 07:30", and the result says "Not done yet" |
+| Reminder | Done, Later | See [Reminders](#reminders). A tap opens the Timetable |
 | Live (ongoing) | Mute, End | Shows "On air" with a running timer while Live is active, and says whether the microphone is in use, muted, off during an answer, or stopped by an error |
 
 ## Calendar
@@ -65,7 +84,7 @@ Android does not give a run your position, so a run cannot use [where you are](l
 
 ## Exact times
 
-Runs fire at the exact minute when the Alarms and reminders permission is granted. The Timetable says so, or shows one line and a button to the system setting when it is not. Without the permission the runs go through Android's background scheduler and can land a few minutes late.
+Runs and reminders fire at the exact minute when the Alarms and reminders permission is granted. The Timetable says so, or shows one line and a button to the system setting when it is not. Without the permission a reminder can come some minutes late, and the runs go through Android's background scheduler and can land a few minutes late.
 
 ## On iPhone
 
