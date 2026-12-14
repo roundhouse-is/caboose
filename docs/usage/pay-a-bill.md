@@ -63,7 +63,7 @@ Back in Caboose, say whether the details were there and whether you paid. **Paid
 
 ## What Caboose remembers
 
-Payees, accounts, amounts and the day you paid stay on the phone, so that a changed account can be noticed. See and delete them in [Library](library.md), **Memory**, **Payees**. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting a chat does not delete them. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
+Payees, accounts, amounts and the day you paid stay on the phone, so that a changed account can be noticed. See and delete them in [Library](library.md), **Memory**, **Payees**. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
 
 ## What it reads
 

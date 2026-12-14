@@ -190,7 +190,7 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 - "When you scan a bill, Caboose reads the payment code on the phone. The words are read on the phone too. If something is missing then, the words of the bill go to your AI server, but not the picture."
 - "When you tap Open in my bank app, the payee, account, amount and reference go to the app you pick. Caboose cannot see your account and does not learn whether you paid unless you say so."
-- "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. They stay on your phone and in a backup that you locked, until you delete them in Library."
+- "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. They stay on your phone and in a backup that you locked, until you delete the chat or delete them in Library."
 - Camera: "and for bills you scan".
 
 ## Questions for the owner

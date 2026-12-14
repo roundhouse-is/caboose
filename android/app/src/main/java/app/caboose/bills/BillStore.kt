@@ -14,6 +14,7 @@ import java.time.LocalDate
 @Serializable
 data class BillRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val payee: String, val account: String, val amount: String, val currency: String, val reference: String, val due: String, val paidOn: String = "", val at: Long,
+    /** The chat with its card. It is deleted with that chat. */ val chat: String = "",
 )
 
 @Dao
@@ -23,12 +24,13 @@ interface BillDao {
     @Insert suspend fun insert(r: BillRow): Long
     @Update suspend fun update(r: BillRow)
     @Query("DELETE FROM bills WHERE payee = :payee AND account = :account") suspend fun forget(payee: String, account: String)
+    @Query("DELETE FROM bills WHERE chat = :chat") suspend fun deleteOf(chat: String)
     @Query("DELETE FROM bills") suspend fun clear()
 }
 
 /** Matches what Room generates for [BillRow]. */
 internal val MIGRATION_BILLS = listOf(
-    "CREATE TABLE IF NOT EXISTS `bills` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `payee` TEXT NOT NULL, `account` TEXT NOT NULL, `amount` TEXT NOT NULL, `currency` TEXT NOT NULL, `reference` TEXT NOT NULL, `due` TEXT NOT NULL, `paidOn` TEXT NOT NULL, `at` INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS `bills` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `payee` TEXT NOT NULL, `account` TEXT NOT NULL, `amount` TEXT NOT NULL, `currency` TEXT NOT NULL, `reference` TEXT NOT NULL, `due` TEXT NOT NULL, `paidOn` TEXT NOT NULL, `at` INTEGER NOT NULL, `chat` TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS `index_bills_account` ON `bills` (`account`)",
 )
 
@@ -53,11 +55,11 @@ object BillMemory {
     fun paid(seen: List<BillRow>, b: Bill): String? = row(seen, b)?.paidOn?.ifEmpty { null }
 
     /** Keeps [b] once, with the day it was paid if the person said so. */
-    suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long) {
+    suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
         val account = b.account ?: return; val payee = b.payee ?: return
         val old = row(dao.allOnce(), b); val on = paidOn?.toString().orEmpty()
-        if (old == null) dao.insert(BillRow(payee = payee, account = account, amount = b.amount.orEmpty(), currency = b.currency.orEmpty(), reference = b.reference.orEmpty(), due = b.due.orEmpty(), paidOn = on, at = now))
-        else dao.update(old.copy(payee = payee, paidOn = on.ifEmpty { old.paidOn }, at = now))
+        if (old == null) dao.insert(BillRow(payee = payee, account = account, amount = b.amount.orEmpty(), currency = b.currency.orEmpty(), reference = b.reference.orEmpty(), due = b.due.orEmpty(), paidOn = on, at = now, chat = chat))
+        else dao.update(old.copy(payee = payee, paidOn = on.ifEmpty { old.paidOn }, at = now, chat = chat))
     }
 
     fun payees(rows: List<BillRow>): List<Payee> = rows.groupBy { it.payee to it.account }.map { (k, l) -> Payee(k.first, k.second, l.size, l.maxOf { it.at }) }.sortedByDescending { it.last }

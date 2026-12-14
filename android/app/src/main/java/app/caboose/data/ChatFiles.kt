@@ -55,7 +55,7 @@ object ChatFiles {
             val msgs = dao.messagesOnce(id)
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
-            db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); dao.deleteConversation(id) }
+            db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); dao.deleteConversation(id) }
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
             release(paths, dirs(ctx), used(db))
         }

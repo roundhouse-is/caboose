@@ -106,11 +106,11 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             Way.saved -> { if (saved.isEmpty()) saved = BankApps.save(ctx, n.bill)?.toString().orEmpty(); saved.isNotEmpty() && BankApps.open(ctx, bank.id) }
         } }
         if (!ok) { say(if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open."); return@change n.copy(saved = saved) }
-        remember(p, n, null); n.copy(way = way, app = bank.name, took = if (bank.knows(way)) true else null, saved = saved, notYet = false)
+        remember(p, n, null, m); n.copy(way = way, app = bank.name, took = if (bank.knows(way)) true else null, saved = saved, notYet = false)
     }
 
     /** A link that is on the bill, for any bank app. */
-    fun public(m: Message) = change(m) { n, p -> if (n.bill.link?.let { BankApps.openPublic(ctx, it) } == true) { remember(p, n, null); n.copy(way = Way.link, app = "", took = true, notYet = false) } else { say("No app on this phone opens the link on the bill."); n.copy(bill = n.bill.copy(link = null)) } }
+    fun public(m: Message) = change(m) { n, p -> if (n.bill.link?.let { BankApps.openPublic(ctx, it) } == true) { remember(p, n, null, m); n.copy(way = Way.link, app = "", took = true, notYet = false) } else { say("No app on this phone opens the link on the bill."); n.copy(bill = n.bill.copy(link = null)) } }
 
     /** What the person saw in the bank app. It is kept for the next bill. */
     fun took(m: Message, yes: Boolean) = change(m) { n, _ -> n.way?.let { w -> prefs.update { it.copy(bank = it.bank.said(w, yes)) } }; n.copy(took = yes) }
@@ -131,7 +131,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun save(m: Message) = change(m) { n, _ -> if (n.saved.isNotEmpty()) { say(SAVED); n } else { val u = withContext(Dispatchers.Default) { BankApps.save(ctx, n.bill) }; say(if (u == null) "The picture could not be saved." else SAVED); n.copy(saved = u?.toString().orEmpty()) } }
 
     fun paid(m: Message) = change(m) { n, p ->
-        val today = LocalDate.now(); remember(p, n, today); withContext(Dispatchers.IO) { BankApps.unsave(ctx, n.saved) }
+        val today = LocalDate.now(); remember(p, n, today, m); withContext(Dispatchers.IO) { BankApps.unsave(ctx, n.saved) }
         if (n.reminder > 0) Reminders.done(ctx, n.reminder)
         n.copy(paidOn = today.toString(), saved = "", notYet = false, remindOn = null, reminder = 0)
     }
@@ -139,7 +139,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun unpaid(m: Message) = change(m) { n, _ -> n.copy(paidOn = null, way = null, took = null) }
     fun notYet(m: Message) = change(m) { n, _ -> n.copy(notYet = true) }
 
-    private suspend fun remember(p: Place, n: BillNote, on: LocalDate?) { if (!p.temp) BillMemory.note(p.db.bills(), n.bill, on, System.currentTimeMillis()) }
+    private suspend fun remember(p: Place, n: BillNote, on: LocalDate?, m: Message) { if (!p.temp) BillMemory.note(p.db.bills(), n.bill, on, System.currentTimeMillis(), m.conversationId) }
 
     fun remind(m: Message) = change(m) { n, _ ->
         val today = LocalDate.now(); val on = BillSay.remindOn(n.bill.due, today)
