@@ -127,6 +127,19 @@ jobs:
       && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-26
     timeout-minutes: 90
+    # Two halves of about the same length. A new test class runs in the second one by itself.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: first
+            tests: >-
+              -only-testing:CabooseTests -only-testing:CabooseUITests/EverydayTests
+              -only-testing:CabooseUITests/DocumentUITests
+          - half: second
+            tests: >-
+              -skip-testing:CabooseTests -skip-testing:CabooseUITests/EverydayTests
+              -skip-testing:CabooseUITests/DocumentUITests
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -146,19 +159,21 @@ jobs:
           done
           xcrun simctl bootstatus 'iPhone 17' -b
       # The simulator can lose the end of an animation, and then each step of that test waits a minute. Such
-      # a test is stopped after five minutes, and a test that failed gets one more try in a new process.
+      # a test is stopped after five minutes, and a test that failed gets one more try in a new process. Xcode
+      # may then repeat all the others too, so a half has to fit into the time limit twice.
       - name: Build and test
         env:
           IOS_TEST_FLAGS: >-
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300
             -maximum-test-execution-time-allowance 300
             -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES
+            ${{ matrix.tests }}
         run: make ios/test
       - name: Keep the results of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-results
+          name: ios-results-${{ matrix.half }}
           path: ios/build/Logs/Test
           retention-days: 7
 

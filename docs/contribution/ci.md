@@ -19,7 +19,7 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
+On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. Xcode may repeat all the others with it, which took a run over its time limit of 90 minutes once. The tests therefore run in two halves, each on a Mac of its own and short enough to fit in twice. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
 
 ## Tools
 
