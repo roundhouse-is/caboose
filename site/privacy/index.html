@@ -42,7 +42,7 @@
 <ul>
   <li>Your chats with their pictures, files and documents, your memories, your skills, your instructions and your settings.</li>
   <li>What Caboose looked up for a chat, such as web pages and mail, so that it does not have to read them again. Caboose leaves out your position, the text on your screen and verification codes. In mail and in the answers of connected services it also takes out passwords and codes where it recognises them, but it can miss some. The list of steps under an answer keeps the start of each result by the same rules. If an answer itself names your position, it stays in the chat like any other words.</li>
-  <li>On Android also your timetable with the last 20 runs of each entry, and the rules and reminders you set for mail.</li>
+  <li>Your timetable with the last 20 runs of each entry. On Android also the rules and reminders you set for mail.</li>
   <li>If your server can search by meaning, rows of numbers that say what your chats, files and memories are about. How that works is below.</li>
   <li>Keys and sign-ins for the servers and services you connect. On Android they are locked with a key held by the phone's own key store. On iPhone they are in the Keychain, for this phone only.</li>
 </ul>
@@ -63,13 +63,13 @@
   <li>parts of your past chats, when Caboose looks there for an answer;</li>
   <li>on Android, when it is asked for, the battery level, the kind of network, the phone's model and its Android version.</li>
 </ul>
-<p>When you speak, the sound goes to your server to be written down, on Android to the one you gave that job. Caboose has no microphone open outside Live and the recordings you start.</p>
+<p>When you speak, the sound goes to your server to be written down, on Android to the one you gave that job. Your phone can do it instead, after a download you start: when the server cannot, or when you choose it. The sound then stays on the phone, and only the words go to your server. Caboose has no microphone open outside Live and the recordings you start.</p>
 <p>When Caboose reads an answer aloud or speaks in Live, either your server or your phone makes the voice. With the voice of a server, the text goes to that server. Your phone does it when you choose its voice, or when the server has no voice or cannot speak at the moment. Caboose then uses only voices that are on the phone and work without a connection.</p>
 <p>On Android, a camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn. Caboose takes the place and the camera details out of photos before it sends them.</p>
 <p>When you add a server, Caboose asks it for its list of models, and a computer at home also which program it runs. A test you start sends a short fixed text. With a computer at home, the Android app can also send the open chat before you write, so that the answer starts sooner. To find such a computer, the Android app can listen in your Wi-Fi for one that says where it is. It sends nothing for this.</p>
 <p>Caboose can find past chats, documents, attached files and memories by what they are about. If the server of your chats has a model for this, the app sends it the start of each file, document and memory, and of each question with its answer, in the background. What you search for among them goes there too. The server answers with numbers, which stay on your phone and are deleted with the text they belong to. Caboose does not do this with a paid service or with temporary chats. To stop it on Android, switch off Look in past chats under Tools, in Memory and past chats. On iPhone, switch off Search past chats in Settings, under What Caboose may do.</p>
 <p><strong>What you send to an AI service is handled under the terms and the privacy policy of that service.</strong> It may keep your messages, let people read them, or learn from them, depending on the service and on your settings there. Read its policy before you use it for private things. A service such as OpenRouter or Mammouth also passes your messages to the company that runs the model.</p>
-<p>An answer you asked for can go on after you leave the app. The iPhone shows that it is running, and tells you when it is ready if you allow notifications. What it shows there does not say what the chat is about.</p>
+<p>An answer or a report you asked for can go on after you leave the app, and a report that was paused goes on when you open it again. The iPhone shows that it is running, and tells you when it is ready if you allow notifications. What it shows there does not say what the chat is about.</p>
 <p>Your timetable works in the background and sends to your server without a new tap. On Android, so do mail rules and other things you set up. You can switch each of them off.</p>
 <p>On iPhone a scheduled run sends a notification at its time. It starts when you tap it, when you open Caboose, when iOS starts it, or with Shortcuts. The notification with the result shows the name of the run and its answer, also on a locked screen if your settings allow that.</p>
 <p>To stop: remove the server in Settings. Without one, Caboose cannot answer.</p>
@@ -91,16 +91,16 @@
   <li><strong>On iPhone</strong> Caboose makes a backup only when you tap Back up now, and you pick where the file goes. Caboose does not delete it there.</li>
 </ul>
 <p>If you pick a folder or place that belongs to a cloud service, such as iCloud Drive, that service gets the file.</p>
-<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, and the pictures and files if you leave that on. On Android it also holds your timetable. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted.</p>
+<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, your timetable, and the pictures and files if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted.</p>
 <p>It is encrypted with your passphrase unless you turn that off. Nobody can open it without the passphrase, and we cannot reset it. Android keeps the passphrase locked on the phone for the next backup. The iPhone app does not keep it. The time, the size, the kind of phone, and how many chats, memories and other things are in it stay readable. If you turn encryption off, anyone with the file can read it, and that includes the cloud service it is in.</p>
 
 <h3>Places and maps</h3>
 <p>Caboose finds out where you are when an answer needs it. The position goes to your AI server for that answer. You can allow only the approximate position.</p>
 <p>To turn your position into an address, or a name into a place, Caboose asks the address service of your phone. On iPhone that is Apple. On most Android phones it is Google. It gets the position or the name. When you open the way to a place, your maps app gets that place.</p>
-<p>The iPhone app reads your position only while it is on the screen. The Android app does not use it when it is closed, apart from a trip that you are following. During a trip, the distance is worked out on the phone.</p>
+<p>The iPhone app reads your position only while it is on the screen. If you ask the iPhone app to tell you when you are near a place, iOS keeps that place and compares your position with it on the iPhone, also when Caboose is closed. Caboose does not get your position for that. It ends when you get there or when you end it. The Android app does not use it when it is closed, apart from a trip that you are following. During a trip, the distance is worked out on the phone.</p>
 
-<h3>A download you start, on Android</h3>
-<p>To run Python on the phone, Caboose needs one large file. It comes from jsDelivr when you tap Download in a chat or in Settings. jsDelivr sees which file was fetched, and nothing of yours is sent. The app does not look for updates by itself.</p>
+<h3>Downloads you start</h3>
+<p>To run Python on an Android phone, Caboose needs a download from jsDelivr. To listen on the phone, it needs one of 672 MB from Hugging Face. You can delete it in Settings. Each starts only when you tap its button. jsDelivr or Hugging Face sees your internet address and which files were fetched, and nothing you wrote or said is sent. The app does not look for updates by itself.</p>
 
 <h3>Other apps and links</h3>
 <p>When you share something, or open a link, a draft, an alarm or an event in another app, that app gets what you hand over. Its own policy applies.</p>
@@ -122,8 +122,8 @@
     <tr><td>Camera (Android)</td><td>For photos you take in a chat, and for Look in Live.</td></tr>
     <tr><td>Calendar</td><td>To read your events when you ask about them. They go to your AI server for the answer. On Android a new event opens in your calendar app for you to save. On iPhone, Caboose adds the events you approve.</td></tr>
     <tr><td>Reminders and alarms (iPhone)</td><td>To add the reminders, alarms and timers you approve.</td></tr>
-    <tr><td>Location</td><td>To answer questions about where you are, and on Android to follow a trip you started. The position goes to your AI server for the answer that needs it.</td></tr>
-    <tr><td>Notifications</td><td>To tell you that an answer is ready, was cut off or needs your OK, that a scheduled run is due, and what it answered. On Android also for reminders, finished work, and what is running.</td></tr>
+    <tr><td>Location</td><td>To answer questions about where you are, to tell you when you are near a place you named, and on Android to follow a trip you started. The position goes to your AI server for the answer that needs it.</td></tr>
+    <tr><td>Notifications</td><td>To tell you that an answer is ready, was cut off or needs your OK, that a scheduled run is due, and what it answered, and to tell you when you are near a place you named. That notification names the place. On Android also for reminders, finished work, and what is running.</td></tr>
     <tr><td>Local network (iPhone)</td><td>To reach an AI server in your own network.</td></tr>
     <tr><td>Alarms, start with the phone, run in the background (Android)</td><td>To set alarms you ask for, to run your timetable on time, also after a restart, to finish an answer after you leave the app, and to keep Live, mail watching and a trip running. While one of these runs in the background, a notification shows it, if you allow notifications.</td></tr>
     <tr><td>Internet, network and Wi-Fi (Android)</td><td>To reach the places named above, to see whether there is a connection, and to hear a computer at home say where it is. Android does not ask you about these.</td></tr>
