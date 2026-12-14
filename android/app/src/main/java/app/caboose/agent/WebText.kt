@@ -14,7 +14,7 @@ object WebText {
     fun wrap(tool: String, shown: String): String =
         if (tool !in web || shown.startsWith("Error:")) shown else fenced(WEB, shown)
 
-    /** For a part of a job, which has no words about each tool in front of it: what a connected service says is marked as well. */
+    /** What a connected service says is marked as well, also what it calls a fault. */
     fun wrap(tool: ToolDef, shown: String): String = if (tool.reads != null || tool.name == MemTools.SEARCH) fenced(SERVICE, shown) else wrap(tool.name, shown)
 
     fun web(shown: String) = fenced(WEB, shown)
@@ -25,6 +25,7 @@ object WebText {
     val MARKS = web("").length
 
     /** For the screen: [s] without a mark at its start, which is for the model. */
-    fun plain(s: String): String = open.replaceFirst(s, "").let { if (it.length == s.length) s else it.replace("\n</$WEB>", "") }
-    private val open = Regex("^<$WEB trust=\"untrusted\">\n")
+    fun plain(s: String): String = open.replaceFirst(s, "").let { if (it.length == s.length) s else it.replace(close, "") }
+    private val open = Regex("^<(?:$WEB|$SERVICE) trust=\"untrusted\">\n")
+    private val close = Regex("\n</(?:$WEB|$SERVICE)>")
 }
