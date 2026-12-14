@@ -202,13 +202,19 @@ The same engine serves **a claim with an insurer** (damage number, papers asked 
 
 Already there or on its way with life admin and bills: opening attachments, photos of pages, checking a value against its sentence, plain reminders, several calendar entries with one OK, mail search, reply drafts, PDF export.
 
-| Step | What | Useful for |
-|---|---|---|
-| 1 | Start from a sentence or a mail, the card, the page, entries with sources and checks, check on opening and with **Look now**, "Not sure about", corrections, the card in a chat, closing, deleting, backup | The repair: "what is going on?" has an answer |
-| 2 | Checks in the background, changes, reminders, the follow-up draft | It watches by itself |
-| 3 | Papers from the camera, spoken notes, Share as PDF | Phone calls and letters |
-| 4 | Day view, time zones, original files offline | Trips |
-| 5 | The offer under an answer, Live | |
+Built in small steps. Each one works from end to end, lands by itself, and the next one starts with what the last one showed. Android goes first, the iPhone follows one step behind with the same test cases.
+
+| Step | What can be done after it |
+|---|---|
+| 1 | "Keep track of my laptop repair": the card, the page with two sentences, next step, numbers and timeline, each entry with its source. "Not sure about". Delete |
+| 2 | New mails when the folder is opened and with **Look now**. What changed, old dates struck through. Corrections, **Not this**, close, backup |
+| 3 | Ask about it in any chat, and tell it things. **Keep track of this** on a mail and a chat |
+| 4 | Checks in the background, reminders, the follow-up mail |
+| 5 | Papers: attachments, camera pages, bills and the life admin card. Share as PDF |
+| 6 | Trips: day view, time zones, original files without a connection |
+| 7 | The offer under an answer, Live |
+
+The checks under [Truth](#truth) belong to step 1, not to a later one: a page that is wrong once is not opened again.
 
 | Side | New | Changed |
 |---|---|---|
@@ -242,13 +248,9 @@ Already there or on its way with life admin and bills: opening attachments, phot
 - "The folder keeps copies of these mails and papers on your phone. Deleting the folder deletes them, not the mails in your mailbox."
 - Under Backup: "folders, with their copies of mails and papers when the backup is encrypted".
 
-## Questions for the owner
+## Decided
 
-| Question | Recommendation |
-|---|---|
-| May a folder keep copies of its mails and papers on the phone? Today no mail is stored as such | Yes. It works offline, survives a deleted mail, and can be shared as evidence |
-| Is one OK at the start enough for reading new mails until the folder is closed? | Yes. The card says it in one line, and the page shows each mail that was read |
-| Is "Folder" the right name? | Yes. Second choice: "Case", if trips were a separate thing |
+The owner asked on 14 December 2026 to build this design in quick, small steps. It is built as recommended: a folder keeps copies of its mails and papers on the phone, one OK at the start covers new mails until the folder is closed, and it is called **Folder**.
 
 ## Sources
 
