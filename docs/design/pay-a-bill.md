@@ -69,6 +69,26 @@ No payment link works in every country. The closest thing is **sharing the bill 
 
 A field from a code is marked **From the code**, a field with a right check sum **Number checks out**, every other one **Compare**, beside a cut-out of the bill. A check sum finds a misread digit. It does not say whose account it is.
 
+### Bills without a code
+
+Many bills carry only words, and others have their code on the last page. So reading the words is part of the first version, and Caboose then makes the code itself. From the person's side both kinds end at the same button.
+
+| Bills differ in | Rule |
+|---|---|
+| Where the code is | Every page is searched, at about 300 dots per inch. At half of that a dense code is missed. Codes for the post, an insurer or a form are ignored |
+| The account | Any run of letters and digits with the length and check sum of an IBAN counts, also without the word "IBAN". Two different ones: the person picks |
+| The reference | What stands at "Verwendungszweck", "payment reference" or their like wins over the invoice number. Without such a label, the number that the bill asks to state. Without that, the invoice number |
+| The payee | The name beside the account or on the payment slip, not the letterhead. A billing company often collects for somebody else |
+| The amount | The labelled total, with a comma or a point. It is marked **Adds up** when the lines add up to it, or when it stands on a second place such as the slip |
+| The due date | A printed date. Otherwise "within four weeks" is counted from the date of the bill, and the card says so |
+| Already late | "This was due on 3 August." Nothing else changes |
+
+Rules look first, on the phone. The model is asked only for what they did not find, and the rules check what it says.
+
+### Links of the form `bank://`
+
+Some German bills still print a BezahlCode beside the GiroCode. It holds a link, `bank://singlepaymentsepa?name=...&iban=...&bic=...&amount=5%2C99&reason=...`, from a specification of 2013. No bank app of today was found that opens it, and none that says it does not. So Android asks the phone whether an app takes such a link, and uses it only then. The code itself is read like a GiroCode.
+
 ## Handing over
 
 | Order | Way | Android | iPhone |
@@ -138,13 +158,14 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 ## Build
 
-**First version**: EPC, Swiss and payme codes, and PDFs with words. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Both apps. It needs no server for a bill with a code.
+**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Both apps. It needs no server for a bill with a code.
+
+**Decided on 14 December 2026**: bills without a code belong to the first version, and Caboose keeps a list of payees and accounts on the phone. Germany and the euro code come first. N26 read the payment picture on a real phone.
 
 **Before that, one hour on two phones**: share the payment picture with the bank apps at hand and cancel there. This decides whether the picture or the original bill goes first.
 
 | Later | Why later |
 |---|---|
-| Photos without a code | Every field needs comparing |
 | SPAYD, the Polish code, UPN, HUB3, Pix, UPI | Same parts, one parser each |
 | PAY by square | Packed with LZMA |
 
