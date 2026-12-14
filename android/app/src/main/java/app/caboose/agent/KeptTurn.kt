@@ -58,9 +58,11 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
         return if (content.startsWith(before)) content.substring(before.length) else if (content == before.trimEnd()) "" else content
     }
 
-    /** The same turn with what the call [id] said replaced by [result], so the model reads what became of it. Null when the turn has no such call. */
-    fun answering(id: String, result: String): KeptTurn? =
-        if (rounds.none { r -> r.calls.any { it.id == id } }) null else copy(rounds = rounds.map { r -> r.copy(calls = r.calls.map { if (it.id == id) it.copy(result = result) else it }) })
+    /** The same turn with what the call [id] said replaced by [result], so the model reads what became of it. Null when the turn has no such call. Some servers give every round the same ids, so only the last such call is meant. */
+    fun answering(id: String, result: String): KeptTurn? {
+        val at = rounds.indexOfLast { r -> r.calls.any { it.id == id } }
+        return if (at < 0) null else copy(rounds = rounds.mapIndexed { i, r -> if (i != at) r else r.copy(calls = r.calls.map { if (it.id == id) it.copy(result = result) else it }) })
+    }
 
     /** The last rounds that fit in [tokens]. A round is kept or left out as a whole, since a call without its result is refused. */
     fun last(tokens: Int): KeptTurn {

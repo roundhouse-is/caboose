@@ -1092,6 +1092,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** What the call [call] said is replaced in the turn that the card [m] came with, so the model reads what became of it. */
+    private suspend fun answerAnew(s: Here, m: Message, call: String, text: String) {
+        // A turn is kept when it ends, and the card is there before that.
+        s.live.first { it == null }
+        val asked = s.dao.messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
+        val turns = s.db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return
+        KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
+    }
+
     /** Takes the events of [m] out of the calendar again. */
     fun undoEvents(m: Message) {
         val s = here()
@@ -1102,11 +1111,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val said = if (n == all) (if (n == 1) "The event is" else "$n events are") + " out of your calendar again." else "$n of $all are out again. The others were changed or deleted meanwhile."
             // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
             s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
-            made.firstOrNull { it.call.isNotEmpty() }?.call?.let { call ->
-                val turns = s.db.turns(); val text = CalendarAdd.takenBack(made, out)
-                turns.of(m.conversationId).forEach { row -> KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) } }
-            }
             notice.tryEmit(said)
+            made.firstOrNull { it.call.isNotEmpty() }?.call?.let { answerAnew(s, m, it, CalendarAdd.takenBack(made, out)) }
         }
     }
 
