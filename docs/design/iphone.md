@@ -72,7 +72,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 
 ## Still missing
 
-What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built.
+What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 3 to 6 are designed in [Next on iPhone](iphone-next.md).
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
