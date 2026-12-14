@@ -12,3 +12,6 @@
 
 # Rhino can turn a Java bean into JSON with java.beans, which Android does not have. No script here ever gets a Java object.
 -dontwarn java.beans.**
+
+# The speech runtime reads its settings and results by name from native code, and its package brings no rules.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

@@ -69,7 +69,13 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
-    packaging { resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST") }
+    packaging {
+        // Kept compressed in the APK: the speech runtime is 27 MB as it is and 10 MB packed.
+        jniLibs.useLegacyPackaging = true
+        // Phones with another chip are not offered it. The other libraries keep every ABI, or the app would not install there.
+        jniLibs.excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { listOf("lib/$it/libsherpa*.so", "lib/$it/libonnxruntime*.so") }
+        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST")
+    }
 }
 
 /** A test that waits for ever fails instead of holding the build. A run takes about 75 seconds. */
@@ -106,6 +112,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.mozilla:rhino:1.9.2")
+    // The runtime of the speech model on the phone, for arm64 only, see packaging above.
+    implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
