@@ -132,11 +132,11 @@ object KeepRules {
 
     /** Where the user is, the other apps on the screen, and facts about the phone that are old a minute later. */
     val never = setOf("location_read", "trip_follow", "screen", "device_info", "email_verification_code")
-    /** Text from other people, or from a service that may hold anything. Codes and passwords in it are blanked. A part of a job may have read a mail. */
-    private val blanked = MailTools.names + "delegate"
+    /** Text from other people, or from a service that may hold anything. Codes and passwords in it are blanked. A part of a job may have read a mail, and a folder is made from them. */
+    private val blanked = MailTools.names + "delegate" + app.caboose.folders.FolderTool.NAME
     /** Kept as they were. Listed so that a new tool has to be thought about. */
     val kept = setOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url",
-        "calendar_read", "maps_open", "document_read", "document_write", "bill_read", PastChats.NAME, "skill", "research", ClipTool.NAME, "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", "folder", MemTools.SEARCH, MemTools.SAVE)
+        "calendar_read", "maps_open", "document_read", "document_write", "bill_read", PastChats.NAME, "skill", "research", ClipTool.NAME, "ui_show", "more_tools", "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE)
     fun sorted(name: String) = name in never || name in blanked || name in kept
 
     private val secret = listOf(

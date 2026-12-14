@@ -33,8 +33,8 @@ sealed interface AgentEvent {
     data class Image(val path: String, val prompt: String, val model: String, val made: String, val tiles: String? = null) : AgentEvent
     /** A clip that speaks [text]. */
     data class Clip(val path: String, val text: String) : AgentEvent
-    /** Found mails of a matter, for a card that asks whether to keep them, see [app.caboose.folders.FolderTool]. */
-    data class Offer(val card: String) : AgentEvent
+    /** A folder, for its card: one that asks whether to keep what was found, one that was asked, or what was noted in one, see [app.caboose.folders.FolderTool]. */
+    data class Offer(val card: String, /** The call that noted something, which Undo on the card answers anew. */ val call: String = "", /** It belongs under the answer, as what the answer was read from. */ val late: Boolean = false) : AgentEvent
     /** A question for the plan card, where the person reads and starts it, see [Research.PLANNED]. */
     data class Plan(val question: String) : AgentEvent
     /** What the turn waits for, before there is anything else to show. */
@@ -147,7 +147,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
         val usable = if (toolsState == Tri.No) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
-        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty(), decider = if (warm) null else Decide.model(usual))
+        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.folders.FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual))
         val kit = ToolKit(usable, budget, sensed.extra) { registry.spec(it, budget.tier) }
 
         val skillBudget = SkillBudget.forCtx(budget.ctx)

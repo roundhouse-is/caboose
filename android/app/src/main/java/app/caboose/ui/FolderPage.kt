@@ -152,10 +152,11 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
 
 /** What the rows of entries can do. Nothing is changed in a closed folder. */
 private class RowActs(val open: Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit) {
-    fun menu(e: FolderEntry) = listOf(MsgAction("Open its mail") { show(e) }) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
+    fun menu(e: FolderEntry) = (if (e.said) emptyList() else listOf(MsgAction("Open its mail") { show(e) })) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
 }
 
-private fun Modifier.opens(what: String = "open this mail", run: () -> Unit) = fillMaxWidth().clickable(onClickLabel = what, role = Role.Button, onClick = run).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp)
+private fun Modifier.opens(what: String = "open this mail", run: () -> Unit) = fillMaxWidth().clickable(onClickLabel = what, role = Role.Button, onClick = run).line()
+private fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp)
 
 /** A row with the rest of what can be done with it behind one button at its end. */
 @Composable
@@ -169,7 +170,7 @@ private fun Part(title: String, rows: @Composable ColumnScope.() -> Unit) = Colu
 
 @Composable
 private fun Next(n: NextStep, onOpen: (FolderEntry) -> Unit) =
-    Panel(Modifier.then(if (n.entry == null) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = "open its mail", role = Role.Button) { onOpen(n.entry) }), border = if (n.yours) C.amber else C.line, fill = if (n.yours) C.amberBg else C.surface) {
+    Panel(Modifier.then(if (n.entry == null || n.entry.said) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = "open its mail", role = Role.Button) { onOpen(n.entry) }), border = if (n.yours) C.amber else C.line, fill = if (n.yours) C.amberBg else C.surface) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil(if (n.yours) "Your turn" else "Their turn", color = if (n.yours) C.text else C.text2)
             Text(n.words, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
@@ -180,7 +181,8 @@ private fun Next(n: NextStep, onOpen: (FolderEntry) -> Unit) =
 /** What is wrong with a doubtful entry, what to do about it, and the person's word that it is right. */
 @Composable
 private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
-    if (e.mine) Text("You wrote this", style = T.small, color = C.text2)
+    if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
+    if (e.mine && (!e.said || e.was.isNotEmpty())) Text("You wrote this", style = T.small, color = C.text2)
     if (e.sure) return
     val new = e.doubt == FolderEntry.NEW
     Text(if (new) "New. Check it" else "Compare", style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
@@ -202,18 +204,15 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
     }
 }
 
-/** The day, amount or last day of an entry. */
-private fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else FolderState.shown(e)
-
 /** With [before] it also says what it took the place of. */
 @Composable
 private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, before: Boolean = false) {
     val changed = state.changed(e); val old = if (before) state.before(e) else null
     WithMenu(does.menu(e), "More for ${e.words}") { row ->
-        Column(row.opens("open its mail") { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(if (e.said) row.line() else row.opens("open its mail") { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.day(e.at), style = T.small, color = C.text2)
             Text(e.words, style = T.bold, color = if (changed != null) C.text2 else C.text)
-            val value = value(e)
+            val value = FolderWords.value(e)
             val over = changed != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
             if (value.isNotEmpty()) Text(value, style = T.body, color = ink, textDecoration = if (over) TextDecoration.LineThrough else null, modifier = if (over) Modifier.semantics { contentDescription = "No longer: $value" } else Modifier)
             if (changed != null) Text("Now: ${if (over) FolderState.shown(changed) else changed.words}", style = T.small, color = C.text2)
@@ -226,10 +225,10 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
 /** A mail says something else than the person did. Theirs stands until they answer. */
 @Composable
 private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMine: () -> Unit, onTheirs: () -> Unit) {
-    fun said(x: FolderEntry) = value(x).let { v -> if (v.isEmpty()) x.words else if (x.kind == "step") "${x.words}, ${v.replaceFirstChar(Char::lowercase)}" else listOf(x.words, v).filter { it.isNotBlank() }.joinToString(": ") }
+    fun said(x: FolderEntry) = FolderWords.value(x).let { v -> if (v.isEmpty()) x.words else if (x.kind == "step") "${x.words}, ${v.replaceFirstChar(Char::lowercase)}" else listOf(x.words, v).filter { it.isNotBlank() }.joinToString(": ") }
     val mine = state.against(e); val from = state.mail(e)
     Column(Modifier.opens("open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(if (mine != null) "You wrote" else "You took this out", style = T.small, color = C.text2)
+        Text(if (mine != null) (if (mine.said) "You said" else "You wrote") else "You took this out", style = T.small, color = C.text2)
         Text(said(mine ?: e), style = T.bold, color = C.text)
         Text((from?.let { "${FolderWords.from(it)}, ${FolderWords.day(it.at)}" } ?: "A mail") + if (mine != null) "" else ", says it again", style = T.small, color = C.text2, modifier = Modifier.padding(top = 8.dp))
         if (mine != null) Text(said(e), style = T.bold, color = C.text)
@@ -253,6 +252,7 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Display("What is right?", 28)
+                if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
                 if (mail != null && FolderCheck.find(mail.text, e.quote) != null) Text("The mail says: \"${e.quote}\"", style = T.small, color = C.text2)
                 if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
                 if (named || e.kind == "money") {

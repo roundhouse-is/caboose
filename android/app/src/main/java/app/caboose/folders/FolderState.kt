@@ -38,6 +38,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The entry of the person that [e] speaks against, or null when they took out what it says. */
     fun against(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
 
+    /** True when the person said after [since] that they did what was asked of them. */
+    private fun did(since: Long) = now.filter { it.said && it.label == FolderEntry.DONE && it.at > since }.minOfOrNull { it.at }
+
     /** What the person has not seen yet. [mails] gave no entry, and [waiting] is how many more wait for them. */
     class News(val entries: List<FolderEntry>, val mails: List<FolderMail>, val waiting: Int) { val none get() = entries.isEmpty() && mails.isEmpty() && waiting == 0 }
 
@@ -45,7 +48,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun news(since: Long): News {
         val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet()
         val new = newest.filter { it.source == FolderEntry.MAIL && it.sourceId in ids && (it.replacedBy == null || !it.sure) && it !in asks }
-        return News(new, came.filter { m -> (new + asks).none { it.sourceId == m.id } && all.none { it.gone && it.sourceId == m.id } }, l.size - came.size)
+        return News(new, came.filter { m -> (new + asks).none { it.sourceId == m.id } && all.none { it.gone && !it.said && it.sourceId == m.id } }, l.size - came.size)
     }
 
     /** The number of this kind that was known before the doubtful [e]. */
@@ -59,11 +62,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             // Only doubtful ones are left, and what they ask for is not repeated here.
             ?: return@let newest.firstOrNull { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW }?.let { NextStep(true, "Look at what is marked New", null, day(it.at), it) }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
-        val answered = inside.filter { it.own && it.at > maxOf(e.at, if (e.mine) e.fixedAt else 0) }.minOfOrNull { it.at }
+        val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
+        val answered = inside.filter { it.own && it.at > since }.minOfOrNull { it.at }; val did = did(since)
         val promise = promised?.let { FolderCheck.date(it.value) }
         when {
             e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise, day(e.at), e)
             answered != null -> NextStep(false, "You answered. Wait for $they", promise, day(answered), null)
+            did != null -> NextStep(false, "You did your part. Wait for $they", promise, day(did), null)
             else -> NextStep(true, e.words, FolderCheck.date(e.due), day(e.at), e)
         }
     }
@@ -88,7 +93,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         append("The matter: ").append(name).append("\nThe other side: ").append(they).append('\n')
         next?.takeIf { it.entry?.sure != false }?.let { n -> append("Next, ").append(if (n.yours) "the person has to act" else "the others have to act").append(", since ").append(on(n.since)).append(": ").append(n.words); n.by?.let { append(", by ").append(on(it)) }; append('\n') }
         for (e in timeline.filter { it.current && it.kind != "step" }.take(FACTS)) {
-            append(e.kind).append(" (mail of ").append(on(day(e.at))).append("): ").append(e.words)
+            append(e.kind).append(if (e.said) " (the person said it on " else " (mail of ").append(on(day(e.at))).append("): ").append(e.words)
             if (e.value.isNotEmpty()) append(": ").append(shown(e))
             append('\n')
         }
@@ -151,6 +156,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         fun settle(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId = ZoneId.systemDefault()): List<FolderEntry> {
             val l = live(entries, mails).sortedWith(compareBy({ it.at }, { it.id }))
             val byId = mails.associateBy { it.id }
+            fun mail(e: FolderEntry) = if (e.source == FolderEntry.MAIL) byId[e.sourceId] else null
+            fun together(a: FolderEntry, b: FolderEntry) = a.source == b.source && a.sourceId == b.sourceId
             fun same(a: FolderEntry, b: FolderEntry) = a.value.filter(Char::isLetterOrDigit).equals(b.value.filter(Char::isLetterOrDigit), true)
             fun foreign(m: FolderMail) = m.hosts.split(' ').filter { it.isNotBlank() }.map(::base).toSet() - base(Mime.domain(m.sender))
             /** The other sites that [m] links to and no mail before it did. The first mail of a folder has nothing to be held against. */
@@ -160,7 +167,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             }
             /** Oldest first, so that a number is known only when the one before it was not doubtful. */
             fun asked(e: FolderEntry, before: List<FolderEntry>): Boolean {
-                val m = byId[e.sourceId]; val money = l.filter { it.kind == "money" && it.sourceId == e.sourceId }
+                val m = mail(e); val money = l.filter { it.kind == "money" && together(it, e) }
                 return when (e.kind) {
                     "money" -> e.label == "asked"
                     "number" -> e.label in setOf("phone", "account", "address") && before.filter { it.sure && it.kind == "number" && it.label == e.label && it.at < e.at }
@@ -172,12 +179,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 }
             }
             fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
-            fun later(e: FolderEntry, d: FolderEntry) = e.at > d.at && e.sourceId != d.sourceId && (byId[e.sourceId]?.readAt ?: Long.MAX_VALUE) > d.fixedAt
+            fun later(e: FolderEntry, d: FolderEntry) = e.at > d.at && !together(e, d) && (mail(e)?.readAt ?: Long.MAX_VALUE) > d.fixedAt
             /** What the person wrote and what still counts when [e] comes. A day that has passed and a step that was answered are history. */
             fun holder(e: FolderEntry, before: List<FolderEntry>): FolderEntry? = l.lastOrNull { it.mine && it.kind == e.kind && it.at < e.at }?.takeIf { h ->
+                // That the others would do something next is no word against what they then ask for.
+                if (h.said && h.was.isEmpty() && h.kind == "step" && h.who != "person") return@takeIf false
                 val last = FolderCheck.date(if (h.kind == "step") h.due else h.value)
                 l.none { it.kind == h.kind && it.confirmed && !it.gone && it.at > h.at } && before.none { it.kind == h.kind && it.sure && it.at > h.at && !later(it, h) } &&
-                    (last == null || last >= day(e.at)) && (h.kind != "step" || mails.none { it.own && it.place == FolderMail.IN && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at })
+                    (last == null || last >= day(e.at)) && (h.kind != "step" || mails.none { it.own && it.place == FolderMail.IN && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at } && l.none { it.said && it.label == FolderEntry.DONE && !it.gone && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at })
             }
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {

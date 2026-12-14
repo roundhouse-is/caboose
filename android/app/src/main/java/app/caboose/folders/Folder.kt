@@ -69,7 +69,8 @@ data class FolderMail(
 
 /**
  * One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. [source] says what kind of thing
- * [sourceId] is, and [at] is the time of that source, which alone decides what is newer.
+ * [sourceId] is: a [FolderMail], or for [SAID] the message in which the person said it. [at] is the time of that source, which alone decides
+ * what is newer.
  */
 @Serializable @Entity(tableName = "folder_entries", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
@@ -105,11 +106,13 @@ data class FolderEntry(
 ) {
     val mine get() = fix == MINE
     val gone get() = fix == GONE
+    /** The person said it in a chat. Then [quote] is in their own words, and it is [mine] from the start. */
+    val said get() = source == SAID
     /** True when the page and the sentences may rest on it. */
     val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
+    companion object { const val MAIL = "mail"; const val SAID = "said"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
 /** The folders of a backup. They hold the words of mails, so they are only in one that is locked. */
@@ -120,6 +123,7 @@ class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val ent
 interface FolderDao {
     /** Those on the shelf, the open ones first. */
     @Query("SELECT * FROM folders WHERE state IN ('kept', 'closed') ORDER BY state = 'closed', createdAt DESC") fun shelf(): Flow<List<Folder>>
+    @Query("SELECT EXISTS(SELECT 1 FROM folders WHERE state IN ('kept', 'closed'))") suspend fun any(): Boolean
     /** The open ones. */
     @Query("SELECT * FROM folders WHERE state = 'kept'") suspend fun keptOnce(): List<Folder>
     @Query("SELECT * FROM folders") suspend fun allOnce(): List<Folder>
@@ -133,7 +137,8 @@ interface FolderDao {
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun entriesOnce(id: Long): List<FolderEntry>
     @Insert suspend fun insert(f: Folder): Long
     @Insert suspend fun insertMails(l: List<FolderMail>)
-    @Insert suspend fun insertEntries(l: List<FolderEntry>)
+    @Insert suspend fun insertEntries(l: List<FolderEntry>): List<Long>
+    @Query("DELETE FROM folder_entries WHERE id IN (:ids)") suspend fun dropEntries(ids: List<Long>)
     @Update suspend fun updateMails(l: List<FolderMail>)
     @Update suspend fun updateEntries(l: List<FolderEntry>)
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)

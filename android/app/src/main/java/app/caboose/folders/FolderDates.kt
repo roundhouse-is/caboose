@@ -53,6 +53,19 @@ object FolderDates {
         return out.sortedBy { it.at.first }
     }
 
+    /** Days that are named by how far off they are, in the same languages. The longer names hold the shorter ones, so they come first. */
+    private val near = listOf(
+        2 to "day after tomorrow|übermorgen|après-demain|pasado mañana|dopodomani|overmorgen|depois de amanhã|pojutrze|i ?övermorgon|i ?overmorgen|ylihuomenna|pozítří",
+        1 to "tomorrow|morgen|demain|mañana|domani|amanhã|jutro|i ?morgon|huomenna|zítra",
+        0 to "today|tonight|this (?:morning|afternoon|evening)|heute|aujourd.hui|hoy|oggi|vandaag|vanavond|hoje|dziś|dzisiaj|i ?dag|i aften|i kveld|ikväll|tänään|dnes",
+    ).map { (n, w) -> n to Regex("(?<!\\p{L})(?:$w)(?!\\p{L})") }
+
+    /** How many days off the days are that [text] names like "tomorrow". Two of them, as in "heute Morgen", say nothing for sure. */
+    fun near(text: String): Set<Int> {
+        var left = text.lowercase()
+        return near.filter { (_, r) -> r.containsMatchIn(left).also { if (it) left = r.replace(left, " ") } }.map { it.first }.toSet()
+    }
+
     /** The weekdays that [text] names in full, also without a date. */
     fun weekdays(text: String): Set<DayOfWeek> = word.findAll(text).mapNotNull { days[key(it.value)] }.map(DayOfWeek::of).toSet()
 }

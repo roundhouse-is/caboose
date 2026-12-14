@@ -5,27 +5,34 @@ import app.caboose.agent.*
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.mail.Fault
+import app.caboose.mail.Full
 import app.caboose.mail.MailException
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailToolException
 import app.caboose.net.Rh
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the app does for a folder right now. [fault] is why it stopped before the end, and [mail] says that a mailbox is the reason. */
 data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false) { val running get() = fault.isEmpty() }
+
+/** The search that began at an open mail: what it does now, then the [card] or why there is none. */
+data class FolderFound(val line: String = "", val card: String = "", val fault: String = "")
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
     val busy = MutableStateFlow<Map<Long, FolderBusy>>(emptyMap())
     private val turns = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
     private const val OFFER_MS = 86_400_000L
+    private const val WAIT_MS = 8_000L
 
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
@@ -40,12 +47,43 @@ object FolderDesk {
     @Volatile private var jobs = SupervisorJob()
 
     /** Opens the page of a folder, or the person asks for it [now]: looks for new mails, reads them, and goes on where the app was closed. */
-    fun look(ctx: Context, id: Long, now: Boolean = false) = run(ctx, id) { w, said ->
+    fun look(ctx: Context, id: Long, now: Boolean = false): Job = run(ctx, id) { w, said ->
         if (w.due(id, now)) {
             said(FolderBusy(looking = true))
             try { w.look(id).joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { if (e.fault == Fault.Offline) "Your mailbox could not be reached." else e.message.orEmpty() }
         } else ""
     }
+
+    /** Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that. */
+    suspend fun fresh(ctx: Context, id: Long): String {
+        if (!work(ctx).due(id)) return ""
+        val job = look(ctx, id)
+        if (withTimeoutOrNull(WAIT_MS) { job.join() } == null) return "New mails are still being looked for, so the newest may be missing."
+        return busy.value[id]?.takeIf { !it.running }?.let { "${it.fault} New mails may be missing here." }.orEmpty()
+    }
+
+    /** True when a folder can be started: a mailbox can be read and the server has a model for it. */
+    fun offered(ctx: Context) = MailHub.tools(ctx).any { it.name == FolderTool.NAME }
+
+    /** The mails that **Keep track of this** was tapped on, by their Message-ID or number. */
+    val found = MutableStateFlow<Map<String, FolderFound>>(emptyMap())
+    /** Looks for the matter of [mail] and leaves a card for it in [found] under [key]. */
+    fun keepTrack(ctx: Context, key: String, account: String, mail: Full) {
+        if (found.value[key]?.line?.isNotEmpty() == true) return
+        val app = ctx.applicationContext
+        fun now(f: FolderFound) = found.update { it + (key to f) }
+        now(FolderFound(line = "Reading the mail"))
+        ContextEngine.scope.launch(jobs) {
+            try {
+                val id = work(app).from(account, mail) { now(FolderFound(line = it)) }; val f = id?.let { dao(app).one(it) }
+                now(if (f == null) FolderFound(fault = "No folder could be made from this mail.") else FolderFound(card = FolderTool.card(f)))
+            }
+            catch (e: CancellationException) { now(FolderFound()); throw e }
+            catch (e: Exception) { now(FolderFound(fault = why(e))) }
+        }
+    }
+    /** What to tell the person when a search for a folder failed. */
+    fun why(e: Exception) = if (e is MailException && e.fault == Fault.Offline) "Your mailbox could not be reached." else if (e is MailException || e is MailToolException) e.message.orEmpty() else e.told("The folder could not be made.")
 
     /** Does [word], a decision of the person, at once, and then reads what it brought in. */
     fun word(ctx: Context, id: Long, word: suspend (FolderWork) -> Unit) {
@@ -54,10 +92,10 @@ object FolderDesk {
     }
 
     /** Does [step], which gives what kept it from the mailbox, and then reads what is not read yet. One at a time for each folder. */
-    private fun run(ctx: Context, id: Long, step: suspend (FolderWork, (FolderBusy) -> Unit) -> String) {
+    private fun run(ctx: Context, id: Long, step: suspend (FolderWork, (FolderBusy) -> Unit) -> String): Job {
         val app = ctx.applicationContext
         fun said(b: FolderBusy?) = busy.update { if (b == null) it - id else it + (id to b) }
-        ContextEngine.scope.launch(jobs) {
+        return ContextEngine.scope.launch(jobs) {
             turns.getOrPut(id) { Mutex() }.withLock {
                 try {
                     val w = work(app); val fault = step(w, ::said)
@@ -71,7 +109,7 @@ object FolderDesk {
     }
 
     /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); FolderWork.replace(dao(ctx), c) }
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c) }
 
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id) } }
     fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS) } }

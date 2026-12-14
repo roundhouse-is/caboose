@@ -29,6 +29,7 @@ import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
 import app.caboose.data.*
+import app.caboose.folders.FolderTool
 import app.caboose.skills.SkillFull
 import app.caboose.skills.SkillOpen
 import app.caboose.skills.SkillStart
@@ -479,6 +480,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val cost = CostMeter()
         private val docs = mutableListOf<DocCard>()
         private val bills = mutableListOf<AgentEvent.Bill>()
+        private val folders = LinkedHashSet<AgentEvent.Offer>()
         val nothingYet get() = words.isEmpty && steps.isEmpty() && docs.isEmpty()
         val cut get() = done?.cut
         /** Not even a card came. */
@@ -492,7 +494,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Steps -> { steps = ev.steps; if (ev.steps.any { it.name in ScreenLane.phoneTools && it.status == "done" }) s.turn.onScreen = true; s.live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                 is AgentEvent.Gate -> gate(s, ev)
                 // Events at once: they are in the calendar now, also when this answer never ends.
-                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
+                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> if (ev is AgentEvent.Offer && ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Remembered -> remembered += ev.text
@@ -520,6 +522,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
             cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
+            folders.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             bills.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
@@ -1090,6 +1093,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             dao.memoriesOnce().firstOrNull { it.text == m.content }?.let { dao.deleteMemory(it.id) }
             dao.deleteMessage(m.id)
         }
+    }
+
+    /** Takes back what the card [m] says was noted in a folder. The next turn reads that it is not in there. */
+    fun undoNote(m: Message) {
+        val s = here(); val folder = FolderTool.folder(m.content)
+        app.caboose.folders.FolderDesk.word(ctx, folder) { it.untell(folder, FolderTool.noted(m.content)) }
+        val call = m.made ?: return
+        viewModelScope.launch(Dispatchers.IO) { answerAnew(s, m, call, "The user took this back with Undo. It is not in the folder.") }
     }
 
     /** What the call [call] said is replaced in the turn that the card [m] came with, so the model reads what became of it. */

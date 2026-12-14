@@ -287,7 +287,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             }
         }
         if (TempChat.memActive(prefs.value, temporary)) list += MemTools.defs()
-        if (!temporary) list += app.caboose.mail.MailHub.tools(ctx)
+        if (!temporary) { list += app.caboose.mail.MailHub.tools(ctx); app.caboose.folders.FolderTool.alone(ctx, list)?.let { list += it } }
         return TempChat.offer(list, temporary)
     }
 

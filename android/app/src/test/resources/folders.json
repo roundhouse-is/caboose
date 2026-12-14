@@ -1101,5 +1101,530 @@
    ],
    "same": false
   }
- ]
+ ],
+ "said": {
+  "about": "What the person says in a chat. 'entries' is what a model may return for the message 'text', written at 'date'. 'kept' is what the folder takes: the kind, the value or the words, and for a step its last day or for an event its label. 'unclear' says that a day was left out. In 'after' the message comes to the claim whose mails that are in were read, then more mails are read; 'back' takes it out again before that. 'earlier' is a message before it. 'near' are the days from today that a text names.",
+  "near": [
+   {
+    "text": "Tomorrow at ten",
+    "days": [
+     1
+    ]
+   },
+   {
+    "text": "the day after tomorrow",
+    "days": [
+     2
+    ]
+   },
+   {
+    "text": "heute Morgen",
+    "days": [
+     0,
+     1
+    ]
+   },
+   {
+    "text": "übermorgen",
+    "days": [
+     2
+    ]
+   },
+   {
+    "text": "après-demain",
+    "days": [
+     2
+    ]
+   },
+   {
+    "text": "pasado mañana",
+    "days": [
+     2
+    ]
+   },
+   {
+    "text": "overmorgen",
+    "days": [
+     2
+    ]
+   },
+   {
+    "text": "i morgon",
+    "days": [
+     1
+    ]
+   },
+   {
+    "text": "aujourd'hui",
+    "days": [
+     0
+    ]
+   },
+   {
+    "text": "Morgenstern",
+    "days": []
+   },
+   {
+    "text": "soon",
+    "days": []
+   }
+  ],
+  "cases": [
+   {
+    "about": "A weekday is the next one after the day it was said",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I called them, they promised Friday.",
+    "entries": [
+     {
+      "kind": "event",
+      "quote": "I called them",
+      "words": "Called the workshop"
+     },
+     {
+      "kind": "promise",
+      "quote": "they promised Friday",
+      "words": "Repair ready",
+      "value": "2027-01-08"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "Called the workshop"
+     ],
+     [
+      "deadline",
+      "2027-01-08"
+     ]
+    ],
+    "unclear": false
+   },
+   {
+    "about": "A day that the model got wrong is left out, and what was said stays",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I called them, they promised Friday.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "they promised Friday",
+      "words": "Repair ready",
+      "value": "2027-01-09"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "they promised Friday"
+     ]
+    ],
+    "unclear": true
+   },
+   {
+    "about": "Friday, said on a Friday, can be today or in a week",
+    "date": "2027-01-08T18:00:00+01:00",
+    "text": "They promised Friday.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "They promised Friday",
+      "words": "Repair ready",
+      "value": "2027-01-15"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "They promised Friday"
+     ]
+    ],
+    "unclear": true
+   },
+   {
+    "about": "Tomorrow is worked out from the day it was said",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "Der Kurier kommt morgen.",
+    "entries": [
+     {
+      "kind": "appointment",
+      "quote": "Der Kurier kommt morgen",
+      "words": "Kurier holt den Laptop ab",
+      "value": "2027-01-05"
+     }
+    ],
+    "kept": [
+     [
+      "appointment",
+      "2027-01-05"
+     ]
+    ],
+    "unclear": false
+   },
+   {
+    "about": "The day after tomorrow is not tomorrow",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "The courier comes the day after tomorrow.",
+    "entries": [
+     {
+      "kind": "appointment",
+      "quote": "The courier comes the day after tomorrow",
+      "words": "Courier comes",
+      "value": "2027-01-05"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "The courier comes the day after tomorrow"
+     ]
+    ],
+    "unclear": true
+   },
+   {
+    "about": "Soon is no day",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "They will send it soon.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "They will send it soon",
+      "words": "Laptop is sent",
+      "value": "2027-01-06"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "They will send it soon"
+     ]
+    ],
+    "unclear": true
+   },
+   {
+    "about": "A step keeps its words when its last day is not sure",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I have to send the receipt next week.",
+    "entries": [
+     {
+      "kind": "todo",
+      "quote": "I have to send the receipt next week",
+      "words": "Send the receipt",
+      "who": "owner",
+      "last_day": "2027-01-11"
+     }
+    ],
+    "kept": [
+     [
+      "step",
+      "Send the receipt",
+      ""
+     ]
+    ],
+    "unclear": true
+   },
+   {
+    "about": "A sentence that the person did not write is nothing",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I called them.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "They promised Friday 8 January",
+      "words": "Repair ready",
+      "value": "2027-01-08"
+     }
+    ],
+    "kept": [],
+    "unclear": false
+   },
+   {
+    "about": "A number that differs from their words is left out",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "The new case number is KL-4471955.",
+    "entries": [
+     {
+      "kind": "number",
+      "quote": "The new case number is KL-4471955",
+      "value": "KL-4471956",
+      "label": "case"
+     }
+    ],
+    "kept": [],
+    "unclear": false
+   },
+   {
+    "about": "A number as they wrote it",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "The new case number is KL-4471955.",
+    "entries": [
+     {
+      "kind": "number",
+      "quote": "The new case number is KL-4471955",
+      "value": "KL-4471955",
+      "label": "case"
+     }
+    ],
+    "kept": [
+     [
+      "number",
+      "KL-4471955"
+     ]
+    ],
+    "unclear": false
+   },
+   {
+    "about": "Words with a number that was not said give way to their own",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I sent the pictures.",
+    "entries": [
+     {
+      "kind": "event",
+      "quote": "I sent the pictures",
+      "words": "Sent 12 pictures"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "I sent the pictures"
+     ]
+    ],
+    "unclear": false
+   },
+   {
+    "about": "Their part is done",
+    "date": "2027-01-04T18:00:00+01:00",
+    "text": "I told them yes on the phone.",
+    "entries": [
+     {
+      "kind": "done",
+      "quote": "I told them yes on the phone",
+      "words": "Said yes to the hinge"
+     }
+    ],
+    "kept": [
+     [
+      "event",
+      "Said yes to the hinge",
+      "done"
+     ]
+    ],
+    "unclear": false
+   }
+  ],
+  "after": [
+   {
+    "about": "A later mail with another day only asks",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "They promised 12 January.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "They promised 12 January",
+      "words": "Repair ready",
+      "value": "2027-01-12"
+     }
+    ],
+    "read": [
+     "moved"
+    ],
+    "kind": "deadline",
+    "current": [
+     "2027-01-12"
+    ],
+    "asks": [
+     "2027-01-14"
+    ],
+    "yours": true,
+    "next": "Say yes or no to the repair of the hinge"
+   },
+   {
+    "about": "Taken back, the day of the mail holds again",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "They promised 12 January.",
+    "entries": [
+     {
+      "kind": "promise",
+      "quote": "They promised 12 January",
+      "words": "Repair ready",
+      "value": "2027-01-12"
+     }
+    ],
+    "back": true,
+    "read": [
+     "moved"
+    ],
+    "kind": "deadline",
+    "current": [
+     "2027-01-14"
+    ],
+    "asks": [],
+    "yours": true,
+    "next": "Say yes or no to the repair of the hinge"
+   },
+   {
+    "about": "Who did their part waits for the others",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "I told them yes on the phone.",
+    "entries": [
+     {
+      "kind": "done",
+      "quote": "I told them yes on the phone",
+      "words": "Said yes to the hinge"
+     }
+    ],
+    "read": [],
+    "kind": "deadline",
+    "current": [
+     "2027-01-11"
+    ],
+    "asks": [],
+    "yours": false,
+    "next": "You did your part. Wait for Kestrel Laptops"
+   },
+   {
+    "about": "What they ask for after that is the next step and no question",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "I told them yes on the phone.",
+    "entries": [
+     {
+      "kind": "done",
+      "quote": "I told them yes on the phone",
+      "words": "Said yes to the hinge"
+     }
+    ],
+    "read": [
+     "photos"
+    ],
+    "kind": "deadline",
+    "current": [
+     "2027-01-11"
+    ],
+    "asks": [],
+    "yours": true,
+    "next": "Send photos of the hinge"
+   },
+   {
+    "about": "A step that the person named and did is no word against what is asked for later",
+    "earlier": {
+     "date": "2027-01-02T12:00:00+01:00",
+     "text": "I have to send the receipt.",
+     "entries": [
+      {
+       "kind": "todo",
+       "quote": "I have to send the receipt",
+       "words": "Send the receipt",
+       "who": "owner"
+      }
+     ]
+    },
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "I sent the receipt.",
+    "entries": [
+     {
+      "kind": "done",
+      "quote": "I sent the receipt",
+      "words": "Sent the receipt"
+     }
+    ],
+    "read": [
+     "photos"
+    ],
+    "kind": "step",
+    "current": [
+     "Send photos of the hinge"
+    ],
+    "asks": [],
+    "yours": true,
+    "next": "Send photos of the hinge"
+   },
+   {
+    "about": "A step that the person named and has not done yet is asked about",
+    "earlier": {
+     "date": "2027-01-02T12:00:00+01:00",
+     "text": "I have to send the receipt.",
+     "entries": [
+      {
+       "kind": "todo",
+       "quote": "I have to send the receipt",
+       "words": "Send the receipt",
+       "who": "owner"
+      }
+     ]
+    },
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "I called them.",
+    "entries": [
+     {
+      "kind": "event",
+      "quote": "I called them",
+      "words": "Called the workshop"
+     }
+    ],
+    "read": [
+     "photos"
+    ],
+    "kind": "step",
+    "current": [
+     "Send the receipt"
+    ],
+    "asks": [
+     "Send photos of the hinge"
+    ],
+    "yours": true,
+    "next": "Send the receipt"
+   },
+   {
+    "about": "What the person says about money needs no second look",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "They want 40.00 EUR for the parcel, I have to pay it.",
+    "entries": [
+     {
+      "kind": "money",
+      "quote": "They want 40.00 EUR for the parcel",
+      "words": "For the parcel",
+      "value": "40.00 EUR",
+      "label": "asked"
+     },
+     {
+      "kind": "todo",
+      "quote": "I have to pay it",
+      "words": "Pay for the parcel",
+      "who": "owner",
+      "label": "pay"
+     }
+    ],
+    "read": [],
+    "kind": "step",
+    "current": [
+     "Pay for the parcel"
+    ],
+    "asks": [],
+    "yours": true,
+    "next": "Pay for the parcel"
+   },
+   {
+    "about": "That the others do something next is no word against what they ask for after that",
+    "date": "2027-01-03T12:00:00+01:00",
+    "text": "They will order the hinge.",
+    "entries": [
+     {
+      "kind": "todo",
+      "quote": "They will order the hinge",
+      "words": "Order the hinge",
+      "who": "others"
+     }
+    ],
+    "read": [
+     "photos"
+    ],
+    "kind": "step",
+    "current": [
+     "Send photos of the hinge"
+    ],
+    "asks": [],
+    "yours": true,
+    "next": "Send photos of the hinge"
+   }
+  ]
+ }
 }

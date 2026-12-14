@@ -28,8 +28,8 @@ object FolderCheck {
         if (MailText.suspicious(line)) return null
         val sent = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
         val right = when (e.kind) {
-            "deadline", "appointment" -> day(e.value, e.quote, sent)
-            "step" -> e.due.isEmpty() || day(e.due, e.quote, sent)
+            "deadline", "appointment" -> day(e.value, e.quote, sent, e.said)
+            "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, e.said)
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
             "money" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
@@ -42,12 +42,15 @@ object FolderCheck {
     private val run = Regex("\\d+")
     private fun runs(s: String) = run.findAll(s).map { it.value.trimStart('0') }.toSet()
 
-    private fun day(value: String, quote: String, sent: LocalDate): Boolean {
+    /** [said]: the person wrote it in a chat, on the day [sent]. Then "tomorrow" counts too, and a weekday does not on that same weekday. */
+    private fun day(value: String, quote: String, sent: LocalDate, said: Boolean): Boolean {
         val d = date(value) ?: return false
         val seen = FolderDates.find(quote).filter { it.names(d) }
         val named = if (seen.isEmpty()) {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
-            FolderDates.find(quote).isEmpty() && FolderDates.weekdays(quote) == setOf(d.dayOfWeek) && d > sent && d <= sent.plusDays(7)
+            val days = FolderDates.weekdays(quote); val near = if (said) FolderDates.near(quote).map { sent.plusDays(it.toLong()) } else emptyList()
+            FolderDates.find(quote).isEmpty() && (near.isEmpty() || near == listOf(d)) &&
+                if (days.isEmpty()) near.isNotEmpty() else days == setOf(d.dayOfWeek) && d > sent && d <= sent.plusDays(if (said) 6 else 7)
         } else seen.none { it.unsure || (it.weekday != null && it.weekday != d.dayOfWeek) } &&
             // Without a year it is the one closest ahead.
             (seen.any { it.year != null } || d > sent.minusMonths(1) && d < sent.plusMonths(11))

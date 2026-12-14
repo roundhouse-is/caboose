@@ -678,7 +678,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
                         m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
-                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m) }
+                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }

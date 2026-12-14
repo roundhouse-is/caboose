@@ -91,6 +91,6 @@ class PartsTest {
         assertFalse(json, "482913" in json); assertFalse("k-0" in json)
         val back = Json.decodeFromString<List<ToolStep>>(json).single()
         assertEquals("", back.result); assertTrue(back.parts[0].said.length <= 400); assertNull("saving it again changes nothing", SavedSteps.tidy(json))
-        assertFalse("482913" in KeepRules.result("delegate", "Your verification code is 482913."))
+        for (t in listOf("delegate", app.caboose.folders.FolderTool.NAME)) assertFalse(t, "482913" in KeepRules.result(t, "Your verification code is 482913."))
     }
 }

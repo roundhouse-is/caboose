@@ -12,6 +12,9 @@ import java.util.Locale
 /** A model without tools. [room] is how many characters of mail one request may hold. */
 class FolderModel(val room: Int, val ask: suspend (system: String, user: String) -> String)
 
+/** One message of a chat, for a folder. Only those of the person can become entries. [id] is the message, and [text] holds no file and no quoted answer. */
+class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean)
+
 /** Finds the mails of a matter, reads them, and keeps the folder in line with what was read. Free of Android, so the steps can be tested. */
 class FolderWork(
     private val dao: FolderDao,
@@ -56,31 +59,115 @@ class FolderWork(
 
     private suspend fun others(but: Long = 0) = dao.keptOnce().filter { it.id != but }.map { FolderKey.of(dao.mailsOnce(it.id)) }
 
-    /** Searches the mailbox and keeps what it found as an offer. Null when there is nothing. */
-    suspend fun find(name: String, words: List<String>, progress: suspend (String) -> Unit = {}): Long? {
+    /** Searches the mailbox and keeps what it found as an offer, with what the person said about it in [chat]. Null when there is nothing. */
+    suspend fun find(name: String, words: List<String>, chat: List<ChatLine> = emptyList(), progress: suspend (String) -> Unit = {}): Long? {
         progress("Searching your mail")
         val terms = words.map { it.trim() }.filter { it.length > 1 }.distinctBy { it.lowercase() }.take(TERMS).ifEmpty { listOf(name) }
         val first = same(search(terms.map { ImapSearch.build(text = it) }, PER_TERM).first).sortedByDescending { it.at }.take(MOST)
-        if (first.isEmpty()) return null
+        if (first.isEmpty()) return offer(name, emptyList(), chat)
         progress(if (first.size == 1) "Looking at 1 mail" else "Looking at ${first.size} mails")
         var all = sort(name, first)
         val start = FolderFit.start(all); val others = others()
         if (start != null) {
             val since = Instant.ofEpochMilli(all.filter { it.fits == "yes" }.minOf { it.at }).atZone(zone).toLocalDate().minusDays(7).toString()
             val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
-            val more = same(all + search(wide, PER_TERM).first).drop(all.size)
-            all = all + asked(name, more) { FolderFit.settle(all + it, start, others) }
+            all = wider(name, all, start, others, wide)
         }
-        val mails = (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }
-        if (mails.isEmpty()) return null
+        return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat)
+    }
+
+    /** [all] with what the search [wide] finds besides. */
+    private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, wide: List<String>): List<FolderMail> {
+        val more = same(all + search(wide, PER_TERM).first).drop(all.size)
+        return all + asked(name, more) { FolderFit.settle(all + it, start, others) }
+    }
+
+    /** The same for a [mail] that the person has before them. It is sure to belong, unless the provider says that it is forged. */
+    suspend fun from(account: String, mail: Full, progress: suspend (String) -> Unit = {}): Long? {
+        val l = accounts().firstOrNull { it.id == account } ?: throw MailToolException("The account of this mail is no longer on this phone.")
+        progress("Reading the mail")
+        val seed = row(l, if (mail.header.messageId.isBlank()) "inbox" else BOX, mail).copy(fits = "yes")
+        val bare = seed.subject.replace(reply, "").trim().take(60).ifBlank { seed.senderName.ifBlank { seed.sender } }
+        // A mail that talks to assistants is not shown to one for this.
+        val (name, number) = if (seed.failed || MailText.suspicious(seed.subject, seed.text)) bare to "" else {
+            val m = model(); val input = FolderRead.input(bare, listOf(FolderRead.Piece(seed, FolderRead.fresh(seed.text).take(minOf(m.room, START)))), zone)
+            (FolderRead.named(m.ask(FolderRead.NAME, input), seed) ?: FolderRead.named(m.ask(FolderRead.NAME, input), seed) ?: (bare to "")).let { (n, x) -> n.ifBlank { bare } to x }
+        }
+        if (seed.failed) return offer(name, listOf(seed.copy(place = FolderMail.WAITS, why = FolderFit.FAILED)), emptyList())
+        progress("Looking for mails that belong to it")
+        val first = seed.copy(number = number, place = FolderMail.IN, byPerson = true); val others = others()
+        val start = FolderKey.of(listOf(first)); val since = Instant.ofEpochMilli(seed.at).atZone(zone).toLocalDate().minusDays(BACK).toString()
+        val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
+        val all = if (wide.isEmpty()) listOf(first) else wider(name, listOf(first), start, others, wide)
+        // The yes is that of the button on the card, like for every other mail on it.
+        return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, emptyList())
+    }
+
+    /** The same for the matter that a [chat] is about. Null when it is about none, or when nothing was found and the person said nothing about it. */
+    suspend fun from(chat: List<ChatLine>, progress: suspend (String) -> Unit = {}): Long? {
+        progress("Reading this chat")
+        val m = model(); var left = m.room
+        val text = chat.asReversed().map { l -> (if (l.mine) "Person: " else "Assistant: ") + l.text.trim().take(CHAT_LINE) }.takeWhile { left -= it.length + 1; left > 0 }.asReversed().joinToString("\n")
+        val input = MailText.wrap(MailView("chat", "A chat", "", "", text))
+        val (name, words) = FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: return null
+        return if (name.isBlank()) null else find(name, words, chat, progress)
+    }
+
+    /** Keeps what was found as an offer, or gives the folder that the person has for it. */
+    private suspend fun offer(name: String, mails: List<FolderMail>, chat: List<ChatLine>): Long? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
         val twins = dao.allOnce().filter { it.state != Folder.REMOVED && FolderFit.twin(mails, dao.mailsOnce(it.id)) }
         twins.filter { it.state != Folder.OFFER }.maxWithOrNull(compareBy({ it.state == Folder.KEPT }, { it.createdAt }))?.let { return it.id }
         twins.forEach { dao.drop(it.id) }
+        if (mails.isEmpty()) named(name)?.let { return it }
+        // The mails are worth a card also when this part fails.
+        val told = try { heard(name, chat).entries } catch (e: RhException) { if (mails.isEmpty()) throw e else emptyList() }
+        if (mails.isEmpty() && told.isEmpty()) return null
         val id = dao.insert(Folder(name = name, createdAt = clock(), checkedAt = clock()))
-        dao.insertMails(mails.sortedBy { it.at }.map { it.copy(folderId = id) })
+        dao.insertMails(mails.sortedBy { it.at }.map { it.copy(folderId = id) }); dao.insertEntries(told.map { it.copy(folderId = id) })
         return id
     }
+
+    /** What the person says about the matter [name] in their own lines of [chat]. [open] is what they still have to do. */
+    private suspend fun heard(name: String, chat: List<ChatLine>, open: String = ""): FolderRead.Told {
+        val none = FolderRead.Told(emptyList(), false)
+        val mine = chat.filter { it.mine && it.text.any(Char::isLetterOrDigit) }.takeLast(SAID_MOST).ifEmpty { return none }
+            .map { FolderMail(id = it.id, account = "", box = "", uid = 0, sender = "", senderName = "The person", subject = "", at = it.at, text = MailText.clean(it.text), own = true) }
+        val m = model(); val system = FolderRead.heard(language)
+        return FolderRead.batches(mine, m.room).fold(none) { all, b ->
+            val input = FolderRead.input(name, b, zone) + if (open.isEmpty()) "" else "\n" + MailText.wrap(MailView("open", "The folder", "What the person still has to do", "", open))
+            all + (FolderRead.told(m.ask(system, input), b, zone) ?: FolderRead.told(m.ask(system, input), b, zone) ?: throw RhException("Your server's answer could not be read. Try again."))
+        }
+    }
+
+    /**
+     * The person tells the folder something in a chat, with the message [l]. It counts like a correction: from then on a later mail that says
+     * otherwise only asks. Gives the entries as they are kept. Null for a folder that takes nothing in.
+     */
+    suspend fun tell(id: Long, l: ChatLine): FolderRead.Told? {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
+        val open = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).next?.takeIf { it.yours && it.entry?.sure == true }?.words.orEmpty()
+        val told = heard(f.name, listOf(l), open)
+        if (told.entries.isEmpty()) return told
+        return writing.withLock {
+            if (dao.one(id)?.state != Folder.KEPT) return null
+            // A model that calls twice for one message does not note it twice.
+            val old = dao.entriesOnce(id).filter { it.said && it.sourceId == l.id }
+            fun twin(e: FolderEntry) = old.firstOrNull { it.kind == e.kind && it.label == e.label && it.value == e.value && it.due == e.due && (e.value.isNotEmpty() || it.quote == e.quote) }
+            val new = told.entries.filter { twin(it) == null }.map { it.copy(folderId = id) }
+            val ids = dao.insertEntries(new)
+            if (new.isNotEmpty()) settled(id)
+            FolderRead.Told(told.entries.mapNotNull(::twin).distinct() + new.zip(ids) { e, i -> e.copy(id = i) }, told.unclear)
+        }
+    }
+
+    /** Takes back what [tell] kept, as if it had not been said. */
+    suspend fun untell(id: Long, entries: List<Long>) = writing.withLock { dao.dropEntries(dao.entriesOnce(id).filter { it.said && it.id in entries }.map { it.id }); settled(id) }
+
+    /** The folders that can be asked, the open ones first. */
+    suspend fun all(): List<FolderWhole> = dao.allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }.sortedWith(compareBy({ it.state == Folder.CLOSED }, { -it.createdAt })).map { whole(it) }
+    suspend fun whole(id: Long): FolderWhole? = dao.one(id)?.let { whole(it) }
+    private suspend fun whole(f: Folder) = FolderWhole(f, dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone)
 
     /** [l] with the word of the model on those that nothing else [placed]. */
     private suspend fun asked(name: String, l: List<FolderMail>, placed: (List<FolderMail>) -> List<FolderMail>): List<FolderMail> {
@@ -125,13 +212,15 @@ class FolderWork(
         return missed
     }
 
-    /** The person's yes to the card. [ticked] are the mails that belong. */
-    suspend fun keep(id: Long, ticked: Set<Long>) {
+    /** The person's yes to the card. [ticked] are the mails that belong, and [without] is what they said and do not want in it. */
+    suspend fun keep(id: Long, ticked: Set<Long>, without: Set<Long> = emptySet()) {
         if (dao.one(id)?.state != Folder.OFFER) return
+        dao.dropEntries(without.toList())
         dao.updateMails(dao.mailsOnce(id).map { m ->
             when { m.id in ticked -> m.copy(place = FolderMail.IN, why = "", byPerson = true); m.place == FolderMail.IN -> m.copy(place = FolderMail.OUT, byPerson = true); else -> m }
         })
         dao.setState(id, Folder.KEPT)
+        writing.withLock { settled(id) }
     }
 
     /**
@@ -242,5 +331,11 @@ class FolderWork(
         private const val MOST = 40
         const val LOOK_MS = 300_000L
         private const val SNIPPET = 500
+        /** How much of a mail says what it is about, and how many days before it the sender's other mails are looked for. */
+        private const val START = 4_000
+        private const val BACK = 180L
+        private const val CHAT_LINE = 1_500
+        private const val SAID_MOST = 60
+        private val reply = Regex("^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\\s*(?:\\[\\d+])?:\\s*)+", RegexOption.IGNORE_CASE)
     }
 }

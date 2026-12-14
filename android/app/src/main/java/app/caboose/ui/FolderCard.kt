@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caboose.data.Message
 import app.caboose.folders.*
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -40,6 +39,10 @@ object FolderWords {
     fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else kinds[e.label] ?: e.words.ifBlank { "Number" }
     /** What the model may call a number, as the person reads it. */
     val kinds = mapOf("case" to "Case number", "order" to "Order number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
+    /** The day, amount or last day of an entry. */
+    fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else FolderState.shown(e)
+    /** Where an entry comes from that the person said in a chat. */
+    fun said(e: FolderEntry) = "You said this on ${day(e.at)}: \"${e.quote}\""
     private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
     private val long = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -52,37 +55,73 @@ object FolderWords {
 private const val SHOWN = 6
 private const val CLOSED = 2
 
-/** The card in a chat: what was found, and the one button that keeps it. After that it leads to the page. */
+/** Opens the page of a folder, from anywhere in the app. */
+private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
+
+/**
+ * The card in a chat: what was found, and the one button that keeps it. After that it leads to the page. [card] is what [FolderTool.card]
+ * gave, and with entries in it the card says what was noted, with a way back.
+ */
 @Composable
-fun FolderCard(m: Message) {
+fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage) {
     val ctx = LocalContext.current
-    val id = remember(m.content) { m.content.substringBefore(' ').toLongOrNull() ?: 0 }
+    val id = remember(card) { FolderTool.folder(card) }; val noted = remember(card) { FolderTool.noted(card) }
     val dao = remember { FolderDesk.dao(ctx) }
     val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
     val mails by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
-    if (read?.createdAt == -1L) return
-    val f = read?.takeIf { FolderTool.card(it) == m.content && it.state != Folder.REMOVED }
+    val held by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null)
+    val entries = held
+    if (read?.createdAt == -1L || entries == null) return
+    val f = read?.takeIf { FolderTool.of(card, it) && it.state != Folder.REMOVED }
     if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
-    if (f.state != Folder.OFFER) { FolderRow(f, mails); return }
+    if (noted.isNotEmpty()) { Noted(f, mails, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, onUndo, onPage); return }
+    if (f.state != Folder.OFFER) { FolderRow(f, mails, onPage); return }
     val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
     var changed by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     val ticked = mails.filter { (it.place == FolderMail.IN) != (it.id in changed) }.map { it.id }.toSet()
     fun turn(x: Long) { changed = if (x in changed) changed - x else changed + x }
+    var without by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     Panel {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${f.name}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-            Column { Some(sure, 3) { x -> MailTick(x, x.id in ticked, "") { turn(x.id) } } }
+            Text(if (mails.isEmpty()) f.name else "${f.name}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+            if (sure.isNotEmpty()) Column { Some(sure, 3) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, "", it) } } }
             if (doubt.isNotEmpty()) {
                 Section("Not sure about")
-                Column { Some(doubt) { x -> MailTick(x, x.id in ticked, FolderWords.why(x)) { turn(x.id) } } }
+                Column { Some(doubt) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, FolderWords.why(x), it) } } }
             }
+            if (entries.isNotEmpty()) {
+                Section("What you said")
+                Column { Some(entries.sortedBy { it.at }, 3) { e -> Tick(e.id !in without, { without = if (e.id in without) without - e.id else without + e.id }) { SaidLines(e, it) } } }
+            }
+            if (mails.isEmpty()) Text("No mail about it was found yet.", style = T.small, color = C.text)
             Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies.", style = T.small, color = C.text2)
-            PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty()) {
-                FolderDesk.word(ctx, id) { it.keep(id, ticked) }
-                Links.wanted.value = Place.Folder(id)
+            PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
+                FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()) }
+                onPage(id)
             }
         }
     }
+}
+
+/** What the person said and the folder now holds. Undo takes it out again, as if it had not been said. */
+@Composable
+private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (entries.isEmpty()) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (entries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
+            entries.forEach { SaidLines(it) }
+            if (entries.isNotEmpty() && f.state == Folder.KEPT) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, take this out of ${f.name}", onUndo) }
+        }
+    }
+    FolderRow(f, mails, onPage)
+}
+
+/** An entry that the person said, with the sentence it is from. */
+@Composable
+private fun SaidLines(e: FolderEntry, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    if (e.kind == "number" || e.kind == "person") Text(FolderWords.label(e), style = T.small, color = C.text2) else Text(e.words, style = T.bold, color = C.text)
+    FolderWords.value(e).let { if (it.isNotEmpty()) Text(it, style = if (e.kind == "number" || e.kind == "person") T.bold else T.body, color = C.text) }
+    Text(FolderWords.said(e), style = T.small, color = C.text2)
 }
 
 /** The first few of [all], and the rest after a tap. */
@@ -95,12 +134,12 @@ internal fun <X> Some(all: List<X>, first: Int = SHOWN, row: @Composable (X) -> 
 }
 
 @Composable
-private fun MailTick(m: FolderMail, on: Boolean, why: String, onTurn: () -> Unit) =
+private fun Tick(on: Boolean, onTurn: () -> Unit, what: @Composable (Modifier) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTurn() }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.edge, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
             if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = ColorFilter.tint(C.bg), modifier = Modifier.size(15.dp))
         }
-        MailLines(m, why, Modifier.weight(1f))
+        what(Modifier.weight(1f))
     }
 
 /** Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name. */
@@ -112,8 +151,8 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: List<FolderMail>) = DocumentCard(f.name, "${if (f.state == Folder.CLOSED) "Closed folder" else "Folder"}, ${FolderWords.mails(mails.count { it.place == FolderMail.IN })}", icon = Ic.Library,
-    news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { Links.wanted.value = Place.Folder(f.id) }
+fun FolderRow(f: Folder, mails: List<FolderMail>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, (if (f.state == Folder.CLOSED) "Closed folder" else "Folder") + mails.count { it.place == FolderMail.IN }.let { if (it == 0) "" else ", ${FolderWords.mails(it)}" }, icon = Ic.Library,
+    news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { onPage(f.id) }
 
 /** The folders, on top of Library. Nothing when there are none. */
 @Composable
