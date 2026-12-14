@@ -100,7 +100,7 @@ Frozen descriptions, group `Email`, in the tool block while an account can work,
 | Tool | Arguments | Result | Limits |
 |---|---|---|---|
 | `email.search` | `from?`, `to?`, `subject?`, `text?`, `after?`, `before?`, `unread?`, `has_attachment?`, `all?`, `limit?`, `account?` | Up to 10 wrapped hits, the newest over all accounts: `id` (`1-i<uid>`, or `1-a<uid>` from all mail), from, subject, date, snippet (160 chars), `unread` | Folder is Inbox unless `all` is set (the `\All` folder). `text` is an IMAP `TEXT` search. Search terms are quoted and stripped of line breaks |
-| `email.read` | `id` | `from`, `to`, `subject`, `date`, `text`, `links[]` (host and path only), `attachments[]` (name, size) | Wrapped, capped (below) |
+| `email.read` | `id`, `attachment?`, `pages?`, `search?` | `from`, `to`, `subject`, `date`, `text`, `links[]` (host and path only), `attachments[]` (number, name, size). With `attachment`, the words of that one | Wrapped, capped (below) |
 | `email.verification_code` | `sender_hint?`, `within_s?` (max 600), `wait_s?` (max 60), `account?` | `status` (`found`, `none`, `ambiguous`), `kind` (`code`, `link`), `from_domain`, `age_s`, `ref`, `digits?` | The code and link are never in the result. Polls every 5 s while it waits |
 | `email.draft` | `to`, `subject`, `body`, `mode` (`app` or `drafts`), `reply_to_id?`, `account?` | `ok`. `app` opens a `mailto:` intent. `drafts` appends to the account's Drafts folder | Not a send. Asks |
 | `email.send` | `to`, `subject`, `body`, `reply_to_id?`, `account?` | `sent` with a message id | Asks. Max 5 recipients, 20000 characters, plain text, no attachments |
@@ -138,6 +138,17 @@ The app adds attributes it computed itself (`account` with several accounts, `un
 | Flag | A body or subject that matches a small phrase list ("ignore previous", "system prompt", "forward all", "you are now") sets `suspicious="true"` and puts one line before the wrapper that the step shows. The flag informs and does not decide |
 | Authority | No tool, rule, allowlist, approval level or auto mode setting is read from mail. A tool call is checked against the user's own settings only |
 | Taint | Addresses found in mail text read in this process are remembered for an hour. A send to one forces a gate in auto mode too, unless the user turned off "Ask about addresses from mail" for the account that sends (on by default). Header addresses are not marked. This narrows ADR 0003 and is the owner's call (design, open question 1) |
+
+### Attachments
+
+| Step | How |
+|---|---|
+| List | `BODYSTRUCTURE`, read by `BodyStructure` in `mail/MailFiles.kt`, gives the number, name, type, encoding and size of each part. No content is fetched for it |
+| Pick | By number or by name. A program, an archive, an old Office file, a mail in a mail, and more than 25 MB are refused before the fetch, by name and by type |
+| Fetch | `BODY.PEEK[section]` in pieces of 1 MB into `cache/mail-files/`, so the mail stays unread. The size that the server states is not trusted: the fetch stops at the limit |
+| Read | The reader of [attached documents](documents.md), with its limits, its search and its page ranges |
+| Answer | `<attached_file trust="untrusted">`, after a line that says it came with a mail. Addresses in it count as addresses from mail |
+| Keep | The words of the last four, for a second question. `TempChat.sweep` deletes the folder at the next start |
 
 ## Verification code and link extraction
 
@@ -280,6 +291,6 @@ The code is in `ios/Caboose/Mail/`. Tool names, descriptions, parameters, result
 | Notification-only route | Not built. A mail app's notification only wakes a sync |
 | Rule actions "Remind me later" and "Run this prompt" | Rules only notify |
 | A Timetable row for the digest | A scheduled prompt does it; there is no special row |
-| Attachments saved to Files, calendar invites | Out of scope |
+| Attachments saved to Files, sending with attachments, calendar invites | Out of scope |
 | Restart of IDLE without opening the app | Android does not let a foreground service start from the background, so after a restart it waits for the next app open |
 | Google verification for mail | Not planned, see [ADR 0006](../adr/0006-no-restricted-google-scope-with-our-client.md). Accounts that use the built-in client need the registered certificate |

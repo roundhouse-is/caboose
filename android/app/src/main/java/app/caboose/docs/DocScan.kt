@@ -3,6 +3,7 @@ package app.caboose.docs
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import app.caboose.agent.Router
 import app.caboose.agent.Tally
@@ -13,6 +14,7 @@ import app.caboose.agent.userImageMessage
 import app.caboose.data.ChatFiles
 import app.caboose.net.Rh
 import app.caboose.net.RhException
+import app.caboose.vision.Photo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,18 +57,33 @@ object DocScan {
     }
 
     /** Puts page [page] of the file [r] into words with a model that sees, and keeps them. */
-    suspend fun read(env: ToolEnv, r: DocRef, page: Int, total: Int) {
-        val s = env.prefs.value; val dir = env.mediaDir(); val model = Router.looker(s, env.model)
+    suspend fun read(env: ToolEnv, r: DocRef, page: Int, total: Int, dir: File = env.mediaDir()) {
+        val model = Router.looker(env.prefs.value, env.model)
         if (Router.vision(model) == Tri.No) throw RhException("page $page of ${r.name} is a picture, and no model on this server can read pictures. Tell the user.")
         env.progress("Looking at page $page of $total")
         val file = File(dir, pdf(r.id))
         if (!file.isFile) throw RhException("the pictures of ${r.name} are not on this phone any more. Ask the user to attach it again.")
         val picture = withContext(Dispatchers.IO) { opened(file) { draw(it, page - 1) } }
-        val words = if (picture == null) NOTHING else {
-            val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", ASK) }, userImageMessage("Page $page of $total.", Base64.getEncoder().encodeToString(picture))))
-            DocText.clean(Rh(s).converse(model, msgs, null, SESSION, "interactive", 4_000, Tally(16_000)).first).ifBlank { throw RhException("nothing came back for page $page of ${r.name}. It can be tried once more.") }
-        }
+        val words = if (picture == null) NOTHING else words(env, model, ASK, "Page $page of $total.", picture).ifBlank { throw RhException("nothing came back for page $page of ${r.name}. It can be tried once more.") }
         withContext(Dispatchers.IO) { ChatFiles.lock.withLock { keep(dir, r.id, page, words) } }
+    }
+
+    private suspend fun words(env: ToolEnv, model: String, ask: String, what: String, jpeg: ByteArray): String {
+        val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", ask) }, userImageMessage(what, Base64.getEncoder().encodeToString(jpeg))))
+        return DocText.clean(Rh(env.prefs.value).converse(model, msgs, null, SESSION, "interactive", 4_000, Tally(16_000)).first)
+    }
+
+    /** What the picture [f] shows and says, for a tool that can only answer in words. */
+    suspend fun picture(env: ToolEnv, f: File, name: String): String {
+        val model = Router.looker(env.prefs.value, env.model)
+        if (Router.vision(model) == Tri.No) throw RhException("$name is a picture, and no model on this server can read pictures. Tell the user.")
+        env.progress("Looking at $name")
+        // Drawn again, so that the place and the device in the file stay here.
+        val jpeg = withContext(Dispatchers.IO) {
+            val bmp = try { Photo.decode(env.ctx, Uri.fromFile(f), LONG_EDGE.toInt()) } catch (_: java.io.IOException) { throw RhException("$name is damaged, or a kind of picture that this phone cannot read.") }
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        }
+        return words(env, model, "$ASK\nFor a photo without words say instead in up to five sentences what it shows.", "The picture.", jpeg).ifBlank { throw RhException("nothing came back for $name. It can be tried once more.") }
     }
 
     /** A file that was deleted meanwhile is not made again. */

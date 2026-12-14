@@ -136,7 +136,7 @@ object DocTool {
 
     /** What a finished step did, in words: "Read Lease.pdf, pages 3 to 7 of 14". Null for another tool, and when nothing was read. */
     fun title(s: ToolStep): String? {
-        if (s.name != LABEL || s.status != "done") return null
+        if (s.name != LABEL && s.name != app.caboose.mail.MailFiles.LABEL || s.status != "done") return null
         val line = s.result.lineSequence().first()
         val m = Regex("(.+), (found on )?((?:page|part)s? .*? of \\d+)\\..*").matchEntire(line) ?: return null
         return (if (m.groupValues[2].isEmpty()) "Read " else "Searched ") + m.groupValues[1] + ", " + m.groupValues[3]

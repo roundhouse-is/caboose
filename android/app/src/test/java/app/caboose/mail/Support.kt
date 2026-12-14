@@ -53,6 +53,10 @@ class FakeBackend(var items: List<Full> = emptyList(), override val own: String 
     var cut = false
     override fun list(folder: String, criteria: String, limit: Int): List<Full> { calls++; this.criteria = criteria; return items.take(limit) }
     override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
+    /** What [file] writes, by the number of the part. */
+    var parts = emptyMap<String, ByteArray>()
+    var fetched = 0
+    override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) { val f = pick(items.first { it.header.uid == uid }.files); fetched++; to.writeBytes(parts.getValue(f.section)) }
     override fun saveDraft(raw: ByteArray) { drafts += String(raw, Charsets.ISO_8859_1) }
     override fun send(to: List<String>, raw: ByteArray) { sent += to to String(raw, Charsets.ISO_8859_1); if (cut) throw Faults.unsure() }
     override fun replies(messageId: String): List<Header> = emptyList()

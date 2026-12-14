@@ -49,7 +49,13 @@ class ImapBackend(address: String, private val account: () -> MailAccount) : Mai
 
     override fun get(folder: String, uid: Long): Full? = open().use { c ->
         c.examine(folderName(c, folder))
-        c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }
+        c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }?.let { m -> Full(m.header, m.to, m.parsed, runCatching { c.files(uid) }.getOrDefault(emptyList())) }
+    }
+
+    override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = open().use { c ->
+        c.examine(folderName(c, folder))
+        val f = pick(c.files(uid))
+        to.outputStream().buffered().use { out -> c.save(uid, f.section, out, MailFiles.MAX_SENT, alive) }
     }
 
     override fun saveDraft(raw: ByteArray) = open().use { c -> c.append(c.special("\\Drafts", "Drafts"), raw) }
@@ -117,7 +123,7 @@ object MailHub {
         MailIdle.apply(ctx)
     }
 
-    fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailNotif.forget(ctx, id); sync(ctx) }
+    fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailFiles.forget(); MailNotif.forget(ctx, id); sync(ctx) }
 
     fun ops(ctx: Context): MailOps =
         MailOps({ allLinked(ctx) }, openMailApp = { uri, done ->

@@ -8,6 +8,7 @@ class OpenMailTest {
         override val own = "me@example.com"
         override fun list(folder: String, criteria: String, limit: Int) = (if (folder == "all") all else inbox).filter { criteria == "HEADER Message-ID \"${it.header.messageId}\"" }.take(limit)
         override fun get(folder: String, uid: Long) = inbox.firstOrNull { it.header.uid == uid }
+        override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) {}
         override fun saveDraft(raw: ByteArray) {}
         override fun send(to: List<String>, raw: ByteArray) {}
         override fun replies(messageId: String) = emptyList<Header>()

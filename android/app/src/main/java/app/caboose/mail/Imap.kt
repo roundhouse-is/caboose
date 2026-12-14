@@ -169,6 +169,21 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         }
     }
 
+    /** The files of message [uid], by the number the server gives each part. The message itself is not fetched. */
+    fun files(uid: Long): List<MailFile> = need(command("UID FETCH $uid (UID BODYSTRUCTURE)")).lines.firstOrNull { it.text.contains("BODYSTRUCTURE", true) }?.let { BodyStructure.files(it.text, it.literals) }.orEmpty()
+
+    /** Writes part [section] of [uid] to [to], still encoded, a piece at a time, so that neither a long file nor a dead network holds it all. */
+    fun save(uid: Long, section: String, to: java.io.OutputStream, max: Long, alive: () -> Unit) {
+        var at = 0L
+        while (at < max) {
+            alive()
+            val r = need(command("UID FETCH $uid (UID BODY.PEEK[$section]<$at.$PIECE>)"))
+            val got = r.lines.firstOrNull { it.text.contains(" FETCH ") && it.literals.isNotEmpty() }?.literals?.first() ?: return
+            to.write(got); at += got.size
+            if (got.size < PIECE) return
+        }
+    }
+
     fun folders(): List<Folder> {
         val r = need(command("LIST \"\" \"*\""))
         return r.lines.mapNotNull { u ->
@@ -197,6 +212,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
     companion object {
         const val MAX_LITERAL = 2_000_000
+        const val PIECE = 1_000_000
 
         fun xoauth2(user: String, token: String): String =
             java.util.Base64.getEncoder().encodeToString("user=$user\u0001auth=Bearer $token\u0001\u0001".toByteArray())

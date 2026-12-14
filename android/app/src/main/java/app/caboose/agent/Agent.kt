@@ -402,8 +402,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 }
                 step = step.copy(ms = System.currentTimeMillis() - t0)
                 steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                maxRounds = maxOf(maxRounds, DocTool.rounds(c.name, budget), DocWrite.rounds(c.name, budget), WebPages.rounds(c.name, c.args, budget), ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars), app.caboose.browser.BrowserTools.rounds(c.name, budget.ctx, budget.toolResultChars))
-                var shown = WebText.wrap(c.name, capResult(result, if (c.name == DocTool.NAME || c.name == WebPages.NAME) DocTool.cap(budget) else budget.toolResultChars)) + net.told(c, result, steps, emit)
+                // An attachment of a mail is read like a file of the chat.
+                val reads = if (app.caboose.mail.MailFiles.opens(c)) DocTool.NAME else c.name
+                maxRounds = maxOf(maxRounds, DocTool.rounds(reads, budget), DocWrite.rounds(c.name, budget), WebPages.rounds(c.name, c.args, budget), ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars), app.caboose.browser.BrowserTools.rounds(c.name, budget.ctx, budget.toolResultChars))
+                var shown = WebText.wrap(c.name, capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME) DocTool.cap(budget) else budget.toolResultChars)) + net.told(c, result, steps, emit)
                 if (def != null && step.status == "done") {
                     skillOk += def.name
                     if (def.name == SkillTool.NAME && skillRepo != null) SkillSessions.parseLoad(result)?.let { (n, _) ->

@@ -175,6 +175,7 @@ class SeveralMailboxesTest {
         private fun no(): Nothing = throw MailException(Fault.Offline, "No connection.")
         override fun list(folder: String, criteria: String, limit: Int) = no()
         override fun get(folder: String, uid: Long) = no()
+        override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = no()
         override fun saveDraft(raw: ByteArray) = no()
         override fun send(to: List<String>, raw: ByteArray) = no()
         override fun replies(messageId: String) = no()

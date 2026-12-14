@@ -108,13 +108,27 @@ When the agent finds a verification code, a card appears above the chat with the
 | Tool | Does |
 |---|---|
 | Search mail | Up to 10 messages: sender, subject, date and a short snippet. Filters: from, to, subject, words, dates, unread, attachment. |
-| Read an email | One message as capped plain text, with link hosts and attachment names. |
+| Read an email | One message as capped plain text, with link hosts and the names and sizes of its attachments. With the number of an attachment, the words of that one. |
 | Find a sign-in code | Finds a one-time code or sign-in link from the last 10 minutes and returns where it came from and a reference. The code is never shown to the model. The browser types it once, then it is gone. |
 | Draft an email | Opens your mail app on a draft, or saves it to Drafts. It never sends. |
 | Send an email | Sends plain text, up to 5 recipients. The gate shows From, To, Subject and the whole body. |
 | Watch for mail | Adds, lists or removes a rule, or a reminder for a reply that has not come. |
 
 Example: "Log in to the council portal and download the March bill." The browser reaches the sign-in form, the agent asks for the code, and the browser types it. A sign-in link opens only over https, and only on the site the browser is already on. Any other site asks you.
+
+## Attachments
+
+Ask about what came with a mail, such as "What does the attached letter say?". Caboose fetches that one attachment from the mailbox, reads it on the phone and answers from its words. Nothing is fetched while it only lists mails.
+
+| Thing | How it is |
+|---|---|
+| What it reads | PDF, Word, Excel, text and pictures, like [a file you add yourself](chat.md#attachments). A scanned page or a picture goes to a model that can see |
+| A long one | It reads the part that the question is about, and more when needed |
+| Size | Up to 25 MB. A larger one is refused with its size. Open it in your mail app |
+| Not opened | Programs, archives such as ZIP, old Office files such as `.doc`, and mails attached to a mail |
+| Where it is | The file is deleted once its words are taken. The words of the last four stay in the app's cache for further questions. They go with the next start, or when you remove the mailbox |
+
+The name and the words of an attachment come from a stranger. They are data for the answer, not orders to Caboose. Nothing is run, and no other app is opened.
 
 ## Approvals
 

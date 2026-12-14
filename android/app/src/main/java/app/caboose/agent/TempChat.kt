@@ -36,7 +36,7 @@ object TempChat {
 
     /** The copies an attachment makes go too: a draft has its own by then. A camera picture may be what the restart was for, so it gets a day. */
     internal fun sweep(cache: File, now: Long) {
-        File(cache, ROOT).deleteRecursively(); File(cache, PAGES).deleteRecursively()
+        File(cache, ROOT).deleteRecursively(); File(cache, PAGES).deleteRecursively(); File(cache, app.caboose.mail.MailFiles.DIR).deleteRecursively()
         cache.listFiles { f -> f.isFile && f.name.startsWith(SHARED) }?.forEach { it.delete() }
         File(cache, CAMERA).listFiles()?.forEach { if (now - it.lastModified() > 86_400_000L) it.delete() }
     }
