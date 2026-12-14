@@ -89,9 +89,14 @@
 <p>On Android, when you ask about an attachment, Caboose fetches that one file from your mail provider, reads it on the phone and sends the words it needs to your AI server. A scanned page or a picture goes as a picture. The file is deleted after reading. Its words stay in the app's temporary storage until the next start at most, or until you remove the mailbox.</p>
 
 <h3>Bills</h3>
-<p>When you scan a bill, Caboose reads the payment code on the phone. If something is missing, the words of the bill go to your AI server. On iPhone the picture does not.</p>
+<p>When you scan a bill, Caboose reads the payment code on the phone. If something is missing, the words of the bill go to your AI server. The picture does not.</p>
 <p>When you tap Open in my bank app, the payee, account, amount and reference go to the app you pick. Caboose cannot see your account and does not learn whether you paid unless you say so.</p>
+<p>On Android, Caboose looks at which apps are on your phone, so that you can pick your bank app. That list does not leave the phone. If your bank app takes nothing from other apps, Caboose saves a payment picture to your photos. It deletes it when you say that you paid.</p>
 <p>Caboose keeps the bill, the payee, account, amount, due date and what you said about paying, to warn you when an account changes. The list of payees is never sent to your server. Deleting the chat deletes them.</p>
+
+<h3>Folders</h3>
+<p>When you ask Caboose to keep track of a matter, it searches your mailbox and sends the start of the mails it finds to your AI server, to see which ones belong.</p>
+<p>When you keep a folder, the text of its mails is copied to your phone and read by your AI server. New mails that fit are added until you close or delete the folder. Deleting the folder deletes the copies, not the mails in your mailbox.</p>
 
 <h3>Backup</h3>
 <p>Nothing is backed up until you set it up or ask for it.</p>
@@ -100,7 +105,7 @@
   <li>On iPhone you can also save a single backup anywhere, and Caboose does not delete that one.</li>
 </ul>
 <p>If you pick a folder or place that belongs to a cloud service, such as iCloud Drive, that service gets the file.</p>
-<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, your timetable, on Android your reminders, and the pictures and files if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted.</p>
+<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, your timetable, on Android your reminders, and the pictures and files if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. A fixed key that you typed for a connection is in it only when the backup is encrypted. Folders are in a backup only when it is encrypted.</p>
 <p>It is encrypted with your passphrase unless you turn that off. Nobody can open it without the passphrase, and we cannot reset it. The phone keeps the passphrase locked for the next backup. The time, the size, the kind of phone, and how many chats, memories and other things are in it stay readable. If you turn encryption off, anyone with the file can read it, and that includes the cloud service it is in.</p>
 
 <h3>Places and maps</h3>
