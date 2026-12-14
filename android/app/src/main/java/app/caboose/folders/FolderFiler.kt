@@ -80,14 +80,15 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
         } finally { out.delete() }
     }
 
-    /** Files one under a name that is free. The same file under that name, left by an earlier time, is taken over and not filed twice. */
+    /** Files one under a name that is free. The same file under that name, left by an earlier time, is taken over and not filed twice. An overview
+     * without a mark may be that of an older folder with this name, whose copies the person kept, so it is left alone. */
     private suspend fun add(f: Folder, dir: String, row: Filed, mime: String, from: File, made: Boolean, there: MutableList<FiledCopy>, mine: MutableSet<String>, mark: String = row.mark) {
         there.firstOrNull { it.ref !in mine && it.mark.isNotEmpty() && it.mark == mark }?.let { c -> took(f, dir, row, mime, from, c, mine, mark); return }
         val (stem, end) = row.name.substringBeforeLast('.') to row.name.substringAfterLast('.'); var n = 1
         while (true) {
             val name = if (n == 1) row.name else "$stem ($n).$end"; n++
             val c = there.firstOrNull { it.name.equals(name, true) }
-            if (c != null) { if (c.ref !in mine && c.mark.isEmpty() && place.same(c, mark, from, made)) { took(f, dir, row, mime, from, c, mine, mark); return }; continue }
+            if (c != null) { if (c.ref !in mine && c.mark.isEmpty() && row.source != Filed.PAGE && place.same(c, mark, from, made)) { took(f, dir, row, mime, from, c, mine, mark); return }; continue }
             place.put(dir, f, name, mime, mark, from, null).let { dao.putFiled(row.copy(ref = it.ref, name = it.name)); there += it; mine += it.ref }
             return
         }

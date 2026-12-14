@@ -275,7 +275,7 @@ Papers are not in the [card of a message](#the-card-in-a-message). The tool give
 | Files go one way and nothing is read back | What somebody changes there cannot change the page |
 | A copy that somebody deleted there does not come again | It is in the table, so it counts as filed |
 | A copy is deleted there only when the person says so | `gone` marks it. The mark outlives the folder, until the place was reached |
-| A name that is taken gets a number | The same file, left from before a restore, is taken over instead |
+| A name that is taken gets a number | The same file, left from before a restore, is taken over instead. In a picked folder an `Overview.pdf` that is already there is never taken over, since it can be that of an older folder with the same name |
 | The overview is made again only when its content changed | Its date alone is no reason |
 | An empty folder stays there | Others may have put something in, and the app cannot see it |
 

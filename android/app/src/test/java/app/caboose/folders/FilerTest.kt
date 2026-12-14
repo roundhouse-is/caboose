@@ -95,6 +95,24 @@ class FilerTest {
         assertEquals(listOf("Laptop repair", "Laptop repair (2)"), drive.files.values.filter { it.folder && it.parent.isNotEmpty() }.map { it.name }); assertEquals(listOf("2026-12-11 Hello.pdf", "Overview.pdf"), names(6)); assertEquals(all, names())
     }
 
+    /** A folder of the phone, which keeps no marks. */
+    private class Shelf : FiledPlace {
+        val files = linkedMapOf<String, String>()
+        override val id = "folder:shelf"
+        override suspend fun dir(f: Folder, known: String?, taken: Set<String>) = f.name
+        override suspend fun there(dir: String, f: Folder) = files.keys.map { FiledCopy(it, it) }
+        override suspend fun put(dir: String, f: Folder, name: String, mime: String, mark: String, from: java.io.File, onto: String?): FiledCopy { files[onto ?: name] = from.readText(); return FiledCopy(onto ?: name, name) }
+        override suspend fun same(c: FiledCopy, mark: String, from: java.io.File, made: Boolean) = made || files[c.ref] == from.readText()
+        override suspend fun delete(ref: String) { files.remove(ref) }
+    }
+
+    @Test fun theKeptOverviewOfAnOlderFolderIsNotWrittenOver() = runBlocking {
+        val shelf = Shelf().apply { files["Overview.pdf"] = "older" }; folder(); dao.setPlace(1, shelf.id)
+        val f = FolderFiler(dao, shelf, tmp.root, { java.io.File(tmp.root, "${it.id}") }, { now }, ZoneId.of("Europe/Berlin")) { name, pieces, to -> to.writeText("$name $pieces") }
+        f.run(); assertEquals("older", shelf.files["Overview.pdf"]); assertTrue("Laptop repair" in shelf.files.getValue("Overview (2).pdf"))
+        dao.setSaid(1, "The screen is late."); f.run(); assertEquals("older", shelf.files["Overview.pdf"]); assertTrue("The screen is late." in shelf.files.getValue("Overview (2).pdf")); assertFalse("Overview (3).pdf" in shelf.files)
+    }
+
     @Test fun thePlaceIsWhereBackupsGo() {
         val s = app.caboose.data.Settings(); val d = DriveView("sam@example.com")
         assertNull(FilingPlace.of(s, null)); assertEquals("drive:sam@example.com", FilingPlace.of(s, d)!!.id); assertEquals("drive:sam@example.com", FilingPlace.of(s.copy(backupUri = "content://x", backupDrive = true), d)!!.id)
