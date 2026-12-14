@@ -78,7 +78,7 @@ class TripPartsTest {
         fun card(n: Int, room: Int) = FolderAsk.card(FolderWhole(Folder(id = 1, name = "Lisbon", createdAt = 1), listOf(mail), (1..n).map { i ->
             plan(i.toLong(), "2027-03-%02dT07:20".format(i), Leg(type = Leg.FLIGHT, number = "NV ${400 + i}", from = Spot("Berlin", "BER", zone = "Europe/Berlin"), to = Spot("Lisbon", "LIS", zone = "Europe/Lisbon")))
         }, zone), room)
-        card(2, 1_200).let { t -> assertTrue(t, "NV 401" in t && "NV 402" in t && t.indexOf("NV 401") < t.indexOf("NV 402") && "more bookings" !in t) }
+        card(2, 1_200).let { t -> assertTrue(t, "NV 401" in t && "NV 402" in t && t.indexOf("NV 401") < t.indexOf("NV 402") && "more bookings" !in t && "Next: " !in t) }
         for (room in listOf(600, 1_200)) card(28, room).let { t -> assertTrue("${t.length} $t", t.length <= room && "NV 401" in t && "NV 428" !in t && t.endsWith("[The folder has more bookings]")) }
     }
 }

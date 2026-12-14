@@ -90,7 +90,7 @@ object FolderAsk {
     private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.name, "", b))
     /** Where it stands, and the next step. */
     private fun top(w: FolderWhole): List<String> = w.state.let { s -> buildList {
-        if (s.timeline.any { it.current }) add("Where it stands: " + MailText.header(w.folder.said.ifBlank { s.own() }))
+        if (s.timeline.any { it.current }) add(STANDS + MailText.header(w.folder.said.ifBlank { s.own() }))
         s.next?.let { n -> add((if (n.yours) "Whose turn: the user's. " else "Whose turn: the others'. ") + MailText.header(n.words) + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") + ", since ${FolderState.on(n.since)}" + (n.entry?.let { " [${source(w, it)}]" } ?: "")) }
     } }
 
@@ -119,11 +119,11 @@ object FolderAsk {
      * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
      */
     fun card(w: FolderWhole, room: Int): String {
-        val s = w.state; val stops = s.trip?.stops.orEmpty().map { it.entry }
+        val s = w.state; val stops = s.trip?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
-        // All bookings and not only the next one, which would change by itself.
-        val lines = top(w) + stops.map { line(w, it, false) } + listOfNotNull(
+        // All bookings and not what is next, which would change by itself.
+        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + stops.map { line(w, it, false) } + listOfNotNull(
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
             last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },
@@ -134,6 +134,7 @@ object FolderAsk {
         return fenced(w, lines.filter { it in fit }.joinToString("\n")) + if (stops.all { line(w, it, false) in fit }) "" else MORE
     }
     private const val CARD_NUMBERS = 6
+    private const val STANDS = "Where it stands: "
     private const val MORE = "\n[The folder has more bookings]"
 
     /**
