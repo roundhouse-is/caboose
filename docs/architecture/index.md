@@ -29,6 +29,7 @@
 - [Screen lane](screen-lane.md) - How the full flavor drives other apps: one tool, the allow-list, approvals, what is never read, pause and stop.
 - [Build flavors](build-flavors.md) - The play and full flavors, where the screen lane lives and the manual check that play has no automation code.
 - [Email](email.md) - Mail accounts, tool contract, the untrusted-mail wrapper, watch rules, consent, storage and test vectors.
+- [Folders](folders.md) - How a folder finds its mails, what belongs to it, how entries are checked against their sentence, and what is asked of the model.
 - [Android versions](android-target.md) - Which Android versions the app runs on and is made for, and what has to be done before it can target Android 17.
 - [Adaptive layouts](adaptive-layouts.md) - The window rules, two panes, the details panel, keyboard shortcuts, and what is tested.
 - [Home-screen widget](home-widget.md) - How the widget is drawn from local data, what it stores and how its taps reach the app.
