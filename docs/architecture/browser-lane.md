@@ -30,9 +30,22 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 | Places | Three tasks at once, two on a phone with less than 4 GB of memory. The others wait in the order they came |
 | One task for each site | A task keeps every site it was on until it ends, so a cart or a form is as it left it. A second task for that site waits, also when it comes there through a redirect. Hosts of one registrable domain are one site, since they share cookies. A link that leads to a site in use is refused, and the agent is told to use `browser_open`, which waits |
 | No endless wait | When two tasks wait for a site of each other, the second one gets an error and can go on without that site. Only tasks with a place hold sites, so a wait for a place cannot be part of such a circle |
+| Parts of one job | Each [part of a job](../design/subtasks.md) has a task of its own, which ends with the part. See [below](#one-message-several-tasks) |
 | What the user sees | The card in the chat, one line in other chats, and one quiet notification with Stop for the tasks that work out of sight. With the app off the screen, the notice about answers on the way takes its place |
 
 The order is kept in `BrowserDesk`.
+
+### One message, several tasks
+
+"Compare the price of this kettle in these three shops" is split by the chat model with `delegate`. The parts get the four browser tools, and the rules above hold for each of them.
+
+| Rule | Detail |
+|---|---|
+| The page of the chat itself | It gives up its site and its place while the parts work, which would wait for both. It goes on afterwards |
+| A part that waits | For the user, a site or a place: another part takes its turn at the server meanwhile. That matters on a computer at home, where the parts run one after another |
+| Set to *Ask* | Where the user set reading, clicking or typing to ask each time, the part asks on its own card |
+| What stays | Nothing. The next message does not go on with the page of a part |
+| Stop | On the row it ends that part, on the message all of them. *Stop all* in the notification also ends those that have not begun |
 
 ### A page that is not on the screen
 
@@ -60,7 +73,7 @@ With the app out of sight, [the service for answers](../usage/chat.md#leaving-wh
 
 ### When a page dies
 
-Android draws all pages of the app in one process. When that ends, every task loses its page. The step that runs fails, the agent is told that it is not known whether it went through, and the next `browser_open` makes a new page. A page that does not answer a script for 30 seconds holds up the others too, so its process is ended in the same way.
+Android draws all pages of the app in one process. When that ends, every task loses its page. A task that has done nothing there that counts opens its page again, once. The agent gets the fresh page and is told to do the last step again. A task that pressed something which asks, pressed anything on a trusted site, typed a code, or whose page the user had, does not: the agent is told that nobody knows whether the last step went through, and the answer says so. The same goes for a second loss and for the link of a mail. A page that does not answer a script for 30 seconds holds up the others too, so its process is ended in the same way.
 
 ## Reading comes first
 
@@ -87,7 +100,7 @@ flowchart TD
 | `open_url` | Opens nothing by itself, so it does not ask. The user gets a button under the answer and the model gets the text. A scheduled run has no buttons, so there the model is told to write the address |
 | The button | Also under an answer for which `browser_open` only read the page, unless the answer links it or the browser was used after all. One tap opens the user's own browser. An address that is cut, not https or could mislead is shown whole first |
 
-When a page has no text of its own, or answers 401, 403, 429 or 503, the result of `web_fetch` names `browser_open` as the next thing to try. Helpers of `delegate` and `research` have `web_fetch` only.
+When a page has no text of its own, or answers 401, 403, 429 or 503, the result of `web_fetch` names `browser_open` as the next thing to try. Helpers of `research` have `web_fetch` only.
 
 The tools are listed after the built-ins, so chats that already carry the earlier tools keep their tool block. They belong to the `Caps.researchTools` set: with no tool-capable model they are not offered, and the Settings section is hidden. Their text is fixed and never changes between turns.
 
@@ -152,6 +165,8 @@ The rules are in `PageTurns` and read markup only, never the prose of the page, 
 ## The card in chat
 
 While a reply uses the browser, its chat shows a card with the site, the current step or what the agent waits for, a small picture of the page, *Open* and *Stop*. A question has its answers there too. Below it one line counts the tasks of other chats, and says when one needs the user. It opens a list of all tasks: first those that need the user, then those at work, then those that wait their turn. The line is not there when no other chat browses.
+
+The parts of a job share one card, `PartsCard`, from the first page one of them opens until all have ended. It shows each part with its name, site, state, *Open* and *Stop*. One question is shown at a time, above the rows, and keeps its place until it is answered, so no other question comes under a finger. A tap in the first 400 ms of a question counts for nothing. On a low screen, or beside a question in large letters, the other parts are one line that opens the list.
 
 ## Page text is data
 

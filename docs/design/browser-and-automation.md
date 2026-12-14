@@ -106,7 +106,9 @@ The person gives a task and goes on with their day. Caboose calls them when it n
 
 There is no setting for how many tasks run. The rules are in [Tasks](../architecture/browser-lane.md#tasks).
 
-**Next step, not built:** one message that starts several browser tasks at once, such as "compare the price in these three shops". [Jobs in parts](subtasks.md) only read today and never ask, so the parts would need a page, a card and questions of their own. Also open: the same on the iPhone, and tasks side by side with the screen lane.
+One message can start several: "compare the price in these three shops" becomes [a job in parts](subtasks.md), and each part has a page, a question and a *Stop* of its own. The card shows the parts as rows, and the one that needs the person is first with its question. The answer comes once, when all have ended.
+
+**Open:** the same on the iPhone, and tasks side by side with the screen lane.
 
 ### 2.3 Sign-ins and the cookie jar
 

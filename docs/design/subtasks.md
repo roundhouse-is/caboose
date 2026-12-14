@@ -8,7 +8,7 @@ tags: [design, agents, tools]
 
 # A job in parts
 
-**Built on Android.** The iPhone app has no parts yet. A bigger job shows as a short list in the chat that ticks itself off. One part can be stopped and the others go on. A part may read what the chat may read without a question, and it changes nothing. Mock: `design/mocks/subtasks.html`. How it is built is in [research and sub-agents](../architecture/research-and-subagents.md#sub-agents-and-the-fusion-rule).
+**Built on Android.** The iPhone app has no parts yet. A bigger job shows as a short list in the chat that ticks itself off. One part can be stopped and the others go on. A part may read what the chat may read without a question. It changes nothing, except in the browser, where the app asks the person for each part. Mock: `design/mocks/subtasks.html`. How it is built is in [research and sub-agents](../architecture/research-and-subagents.md#sub-agents-and-the-fusion-rule).
 
 On the screen the word is **part**. Nobody meets a helper, an agent, a role or a new setting.
 
@@ -17,11 +17,11 @@ On the screen the word is **part**. Nobody meets a helper, an agent, a role or a
 | Question | Decision | Why |
 |---|---|---|
 | Who splits a job? | The chat model, by calling `delegate`. The app adds no question, no score and no word list | It has read the whole message, in any language. If it does not call the tool, it does the searches itself, often several in one go |
-| When? | Only when the person asks for it in words, such as "do these side by side". One task alone is an ordinary step without a list | A split was slower and lost more than the chat with its own searches, see [what was measured](#with-parts-and-without) |
+| When? | When the person asks for it in words, such as "do these side by side", or wants things from two or more web sites. Using pages takes much longer than a search, so there the parts are worth it. One task alone is an ordinary step without a list | A split was slower and lost more than the chat with its own searches, see [what was measured](#with-parts-and-without) |
 | What if one part needs the result of another? | The chat does the first one itself, then splits | Parts cannot see each other |
 | One thing or two? | For a person one: the same list wherever work runs side by side. `delegate` becomes this list. `research` keeps its own tool, plan and report, and a message that asks for a report is never split | Research asks first and writes a report with sources. The chat model still [calls it](#what-was-measured) |
 | What may a part read? | What the chat may read without a question | See [what a part may do](#what-a-part-may-do) |
-| Does a part ask? | Never | Nobody should have to answer for a part. What needs a question is done by the chat |
+| Does a part ask? | Only in the browser, with the [questions of the browser](browser-and-automation.md#221-several-tasks), on a card that names the part | Buying at one shop must not hold up the other two. Everything else that needs a question is done by the chat |
 | Which server and model? | The server that chats run on. A model that this server declares for short jobs, else the chat model | No new setting. The app does not guess a model from its name, see [model routing](../architecture/model-routing.md) |
 | At once or in turn? | In turn on a known program at home, at once elsewhere | See [time and room](#time-and-room) |
 
@@ -35,7 +35,7 @@ On the screen the word is **part**. Nobody meets a helper, an agent, a role or a
 | Failed | Red cross | Failed, and why in a few words. The app has tried twice by then |
 | Stopped | Grey dash | Stopped by you |
 
-- **Place.** In the answer, where the steps are today. It is a card and not a track, because the parts have no order.
+- **Place.** In the answer, where the steps are today. From the first page a part opens in the browser, the list stands above the messages with the questions, the site, *Open* and *Stop* of each part. It is a card and not a track, because the parts have no order.
 - **Words.** The names come from the model, in the language of the chat, 40 characters at most. When parts begin with the same word, such as "City:", the names show how they go on. The line below is always made by the app, so text from a page cannot pose as the app.
 - **Stop.** A waiting or working part has a small stop button. It asks nothing. The chat is told that the user stopped the part, so that it does not do it in another way. The red button stops the whole answer, as today.
 - **When the answer is finished** the list folds into one line above it: "3 parts done, 48 s", or "3 parts, 1 failed". The answer itself says what is missing. There is no button to try again: a person says so, and the chat can.
@@ -50,7 +50,7 @@ On the screen the word is **part**. Nobody meets a helper, an agent, a role or a
 | | |
 |---|---|
 | It reads | The web, memory, the calendar, past chats, mail, skills, and the tools of connected services that are marked as reading only. It can also run code, which has no network |
-| It never | Sends, spends, draws, saves or changes anything. It never opens the browser and never asks, also not a question of Android: without the permission for the calendar it says so |
+| It never | Sends, spends, draws, saves or changes anything. It uses the browser only as the chat does, with the same questions. Outside of it, it never asks, also not a question of Android: without the permission for the calendar it says so |
 | It has no tool for | Position, the screen, battery and network, and codes for signing in |
 | A tool is there only if | It is on and allowed without a question, and the chat or the scheduled run has it. Those are the person's own settings |
 
@@ -74,7 +74,7 @@ Position and screen text cannot be in there, because a part has no tool for them
 
 | | What happens |
 |---|---|
-| A known program at home (Lemonade, Ollama, LM Studio) | One part after another. The rest say **Waiting** and can be stopped before they start. It takes as long as doing it in one go, but what the parts read does not fill the chat |
+| A known program at home (Lemonade, Ollama, LM Studio) | One part after another. While one waits for the person, the next goes on. The rest say **Waiting** and can be stopped before they start. It takes as long as doing it in one go, but what the parts read does not fill the chat |
 | Any other server | Up to three at once. If it takes one request at a time, it lets them wait by itself, and silence is no fault for Caboose |
 | The window of a part | Each part starts empty. When what it has read fills its window, it answers with what it has |
 | The answers in the chat | Together they fit into one tool result, in equal shares, so none of them is cut out |
@@ -98,14 +98,16 @@ No clock ends a part. Its rounds and the person do. The numbers under the answer
 The name, the one field and its place in the tool block stay. Only the words change, once, so each open chat is read again once after the update.
 
 ```
-delegate: When the user asks for parts, for helpers or for work side by side, and only then: split
-the job into 2 or 3 parts that do not need each other and do them at the same time. Then call it
-before any search of your own, so that the user can watch and stop each part. In every other case
-search yourself: that is faster and loses less. Each part can read what you can read, the web, the
-user's calendar, mail, past chats, and reports back. It changes nothing. A report with sources is
+delegate: When the user asks for parts or for work side by side, or for things from two or more
+different web sites, such as one price in three shops, and only then: split the job into 2 or 3 parts
+that do not need each other, one for each site, and do them at the same time. Then call it before any
+search of your own, so that the user can watch and stop each part. In every other case search
+yourself: that is faster and loses less. Each part can read what you can read, the web, the user's
+calendar, mail, past chats, and can use web pages in the browser, where the app asks the user before
+it buys, sends, posts or deletes. It changes nothing else and reports back. A report with sources is
 for research.
-tasks: One text for each part. It begins with a name of 2 to 4 words that no other part has, in
-the user's language, and a colon. Then all it has to know
+tasks: One text for each part. It begins with a name of 2 to 4 words that no other part has, in the
+user's language, and a colon. Then all it has to know, such as the site and what to do there
 ```
 
 A small window gets only the first sentence. A list of plain texts is easier for a small model than a list of objects. Without a colon the first words are the name. When there are more than three tasks, the result names the ones that were not done.
@@ -160,13 +162,15 @@ On 13 December 2026: the same 6 jobs twice with the tool and twice without it, i
 - The 3 pairs left out had an answer that opened a plan for [research](research.md) and not a split: twice on the side with parts, once on the side without.
 - This is one server and one set of short pages. With long pages the small windows of the parts could count for more. That is not measured.
 
-So a job is split only when the person asks for it. With the words of the tool as they are now, once each:
+So a job that can be searched is split only when the person asks for it. With the words of the tool as they were then, once each:
 
 | Question | Result |
 |---|---|
 | The 6 jobs with "do the parts side by side" | 5 split. One was looked up with several searches in one go |
 | The same 6 without it | 1 split, 5 did not |
 | 3 that ask for a report, also in parts | None split. All 3 opened the plan for research |
+
+The words about web sites came on 14 December 2026, with the browser for parts. How often a real model splits such a message, and whether it splits more of the others, is not measured.
 
 ## Sources
 

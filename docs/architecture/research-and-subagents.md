@@ -13,7 +13,7 @@ Three tools let the model read the web and split a job without growing the chat'
 | Tool | What it does | Consent | Hidden when |
 |---|---|---|---|
 | `web_fetch` | One page as title, readable text and up to 8 links, or a passage or parts of a long one | auto | no tool-capable model |
-| `delegate` | A job in 2 or 3 parts, each read-only and with a fresh context; returns their short answers | auto | no tool-capable model |
+| `delegate` | A job in 2 or 3 parts, each with a fresh context; returns their short answers | auto | no tool-capable model |
 | `research` | Plan, search, read, take notes, write a cited report | asks first | no tool-capable model |
 
 A tool-capable model is any text model that is not known to lack tools (`Router.mayTool`). `Caps.research` is true while the model list is unknown, so nothing is hidden on thin evidence.
@@ -39,17 +39,17 @@ HTML becomes text with a small tag pass: scripts, styles, comments and similar a
 
 ## Sub-agents and the Fusion rule
 
-`delegate` does [a job in parts](../design/subtasks.md): one to three sub-agents, which the screen calls parts. The text of the tool tells the model to use it only when the person asks for parts. They read and change nothing; only the chat, behind the consent gates, may act. Code: `agent/Sub.kt` (the work), `agent/Parts.kt` (the list, its words, stop, and which tools), `ui/PartsUi.kt`.
+`delegate` does [a job in parts](../design/subtasks.md): one to three sub-agents, which the screen calls parts. The text of the tool tells the model to use it when the person asks for parts or names two or more web sites. They read and change nothing; only the chat, behind the consent gates, may act. The exception is the [browser](browser-lane.md#one-message-several-tasks), which has gates of its own for each part. Code: `agent/Sub.kt` (the work), `agent/Parts.kt` (the list, its words, stop, and which tools), `ui/PartsUi.kt`.
 
 | Item | Value |
 |---|---|
-| Tools | `PartTools.open`: `web_search`, `web_fetch`, `memory_search`, the Mem search, `calendar_read`, `chats_search`, `email_search`, `email_read`, the `skill` variant that cannot draft, `code_run`. And the tools of connected services that the service marks as reading only, if the chat carries them already |
-| Condition | On, and allowed without a question. Taken from what the turn itself was offered, so the parts of a [scheduled run](scheduling.md#tools-of-a-run) or a [temporary chat](temporary-chat.md) have no tool that it does not have |
-| Never | `PartTools.closed`: everything that acts, spends, saves, draws, asks or needs the screen, the position, the device state, sign-in codes, pictures, clips and documents, and `delegate` and `research` themselves, so depth is 1. A test fails for a tool that is in neither set |
-| Questions | None, also not one of Android. Without the permission for the calendar the tool says so |
+| Tools | `PartTools.open`: `web_search`, `web_fetch`, `memory_search`, the Mem search, `calendar_read`, `chats_search`, `email_search`, `email_read`, the `skill` variant that cannot draft, `code_run`. And the tools of connected services that the service marks as reading only, if the chat carries them already. `PartTools.browse`: the four of the browser, all or none |
+| Condition | On, and allowed without a question; a browser tool that is set to ask is there and asks. Taken from what the turn itself was offered, so the parts of a [scheduled run](scheduling.md#tools-of-a-run) or a [temporary chat](temporary-chat.md) have no tool that it does not have |
+| Never | `PartTools.closed`: everything that acts, spends, saves, draws, asks or needs the screen, the position, the device state, sign-in codes, pictures, clips and documents, and `delegate` and `research` themselves, so depth is 1. A test fails for a tool that is not in exactly one set |
+| Questions | Those of the browser, for each part. Else none, also not one of Android. Without the permission for the calendar the tool says so |
 | Model | `Action.Background` pick (model for short jobs first, intent `background`); the chat model if that one cannot call tools |
 | Context | Own short system prompt, the task text and today's date; nothing from the chat. The tool block is the same from the first request to the last. A part left without any tool is told to say what it is not sure of |
-| At once | Three. One after another on a known program at home (`HomeStart.program`), which would answer them one by one or swap models |
+| At once | Three, less those that wait for the user or for a site (`PartLane`). One after another on a known program at home (`HomeStart.program`), which would answer them one by one or swap models |
 | Where it ends | `SubBudget`: when what it has read fills its window, after 12 rounds, or after 500,000 tokens. The last request then has no tools. The two numbers are stops for a loop and no budget |
 | Faults | `Rh.chat` [tries twice](queue-and-ladder.md) by itself. A part also asks once more after a fault in the middle of its answer and when the server was busy, since none of it is shown. Then it has failed, and the others go on |
 | Answer | Clipped to 1,200 characters. Where three of them do not fit into [one tool result](context-engine.md), each gets an equal share of it, so the cut never takes one out |
@@ -68,6 +68,9 @@ HTML becomes text with a small tag pass: scripts, styles, comments and similar a
 | A report | At the start of a turn the decision model is asked whether the person wants a report (`Wish.Report`). On a yes, a job that the model starts to split goes to `research` instead, which shows its plan first (`FirstTool.reports`) |
 | While a plan waits | More calls of `research` and a split get the same note and do nothing, so one answer shows one plan (`Research.waits`) |
 | The web search is out | The parts start all the same, since they also read the calendar, mail and past chats. Their own search says at once that it is out, see [web search](../usage/web-search.md) |
+| A server that takes one request at a time | When it turns a part away with 429 or a server error while others are running, the parts ask one after another from then on (`PartTurns`) |
+| A server out of reach | A part waits up to a minute for it and says so, because its page is still open |
+| A part with the browser | It has at least 12 rounds, more on a large window, and its pages are cut like those of the chat. The result names the last page where the part did not name one |
 | A list sent as a text | Some models send the tasks as one text that holds the list, at times with a bracket too many. It is read as the list (`Delegate.tasks`) |
 | One task alone | An ordinary step, without a list |
 | What is saved | Names, states, lines, and 400 characters of each report, with codes, passwords and keys blanked as for mail |

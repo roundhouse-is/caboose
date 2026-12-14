@@ -54,6 +54,19 @@ Give a task in one chat, start another chat and give the next one. They run side
 
 A question waits for an hour. Without an answer nothing is done, and the answer in the chat says what is left.
 
+### Several sites in one message
+
+Ask for things from two or three sites in one message, such as "compare the price of this kettle in these three shops" or "book a table at A, and find the opening hours of B and C". Caboose works on them side by side, each with a page of its own, and answers once when all have ended. The answer names what was found, on which page, and what did not work.
+
+| You see | Meaning |
+|---|---|
+| A card with a row for each site | **Open** shows its page, **Stop** ends only that one. The stop button of the message ends all |
+| A question at the top of the card | One of them needs your OK, such as before it buys. The others go on. Each asks for itself |
+| `Needs your OK too` | Its question comes when you have answered the first |
+| "It is not known whether the last step went through" | The page stopped working after something had been done there. Look at the site before you ask again. Caboose does not repeat it by itself |
+
+You can leave the app meanwhile. A notification names the site that needs you. In a temporary chat it names nothing.
+
 ## A job in parts
 
 A bigger question can have parts that do not need each other, such as the train, the hotel and the museum of one trip. Ask for it, with words such as "do these three side by side", and Caboose works on two or three of them at once. A card in the answer shows them.
@@ -68,7 +81,7 @@ A bigger question can have parts that do not need each other, such as the train,
 
 - **Stop** beside a part ends only that one. The red button ends the whole answer.
 - When the answer is finished, the card folds into one line above it, such as "3 parts done, 48 s". Tap it to open the list again.
-- A part only reads: the web, and your calendar, mail, memory, past chats and connected services where these are on and allowed without a question. It never sends, buys, saves or changes anything, and it never asks you. What needs your OK is done in the chat.
+- A part only reads: the web, and your calendar, mail, memory, past chats and connected services where these are on and allowed without a question. Only [in the browser](#several-sites-in-one-message) can it do more, and there it asks you first. Everything else that needs your OK is done in the chat.
 - Without such words Caboose does the searches itself, one answer for all. In our tests that was faster and more often right, so parts are for when you want to watch them or stop one.
 
 ## Message actions
