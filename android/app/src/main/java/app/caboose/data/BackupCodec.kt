@@ -59,6 +59,8 @@ data class BackupDoc(
     val documentVersions: List<DocVersion> = emptyList(),
     /** Payees and paid bills. Only in a locked backup. Null in one that is not locked and in a file from before there were any. */
     val bills: List<app.caboose.bills.BillRow>? = null,
+    /** Folders with the words of their mails, under the same rule as [bills]. */
+    val folders: app.caboose.folders.FolderCopy? = null,
 )
 
 /**
