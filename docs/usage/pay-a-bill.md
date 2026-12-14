@@ -61,6 +61,8 @@ Check the transfer in the bank app. Only you can send it. Your bank compares the
 
 Back in Caboose, say whether the details were there and whether you paid. **Paid** files the bill in the chat and deletes the saved picture from your photos. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.
 
+**Keep in a folder** on the card puts the bill into one of your [folders](folders.md#papers), with its file.
+
 ## What Caboose remembers
 
 Payees, accounts, amounts and the day you paid stay on the phone, so that a changed account can be noticed. See and delete them in [Library](library.md), **Memory**, **Payees**. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.

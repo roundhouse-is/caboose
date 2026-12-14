@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four, the one for trips and the last on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: all of them on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -116,11 +116,15 @@ A day that the card of a [letter](letters.md#reminders) reminds of is left out, 
 |---|---|---|
 | The person's step with a last day | 09:00 on the day before, and 09:00 on the last day | The day is over |
 | Appointment | 18:00 on the day before | It begins |
+| A booking of a trip | 18:00 on the day before, at the place of the phone | It begins |
+| A booking that was moved or cancelled, or a connection that got short | When the mail was read, if the page was not opened since | The booking begins |
 | Silence, while the others have the turn or a promise stands | 09:00 on the day after the promised day. Without one that is still ahead, seven days after the last word. Again seven days after the first notice | Anything new comes |
 | A changed day or amount, a new step of the person | When the mail was read, if the page was not opened since | The day is over |
 
 - Only entries that are sure count. A mail that waits sets off nothing, but one from a known sender holds back the silence, because it may be the answer.
-- There is one notice a day. What falls on the same day is in it. What comes later goes into the notice while it is still out, without a sound, or waits for the next morning.
+- A booking is named with its times in the clock of the place. The name of that clock is added when the phone shows another one. A single booking counts too, also when it makes no trip.
+- A change of a booking that begins within 24 hours may speak up once more on the same day, with a sound. `FolderTold.more` keeps that day.
+- There is one notice a day otherwise. What falls on the same day is in it. What comes later goes into the notice while it is still out, without a sound, or waits for the next morning.
 - The quiet hours are those of replies to messages, 22:00 to 07:00.
 - A silence is said only after a look at every mailbox in the same pass, and when all mails of the others are read.
 - An alarm starts an expedited job that looks first. Before Android 12 such a job may wait, so what needs no mailbox is said at once.
@@ -173,6 +177,8 @@ What fails is kept with the mark **Compare**. An entry from a line that talks to
 
 An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail. The card of a [letter](letters.md#next-steps) adds entries with the source `letter`. They have no mail to open, so a tap shows where they can be put right.
 
+What the card says is done is an event with the source `letter` and the label `done`. It ends the step with the same sentence and words, or one that asks for the same in its place, and no other. `FolderWork.letter` sets these events anew after each change of the card, so **Not done after all** opens the step again.
+
 ### What the person says
 
 An entry has `fix`: `mine` when the person wrote what it holds, `gone` when they took it out. Both stay in the table, with `was` for what the mail said and `fixedAt` for the time. Marks and replacements are worked out from all entries each time, so a later reading can only add entries, never change these.
@@ -218,13 +224,64 @@ Times are kept as the place shows them. The zone comes from the data when it has
 
 The sentence names both times and what was there before. Two hours is no promise that longer is enough. A short connection that was booked that way is not mentioned.
 
-### Tickets
-
-After a trip was read, `FolderFiles.keep` gets the attachments of its mails: PDF files, pictures that are not part of the mail's looks, and `pkpass` files. The first bytes say what a file is. At most ten files for each mail and 25 MB each are kept, in `files/folders/`. They are not read and not sent to the server. What could not be fetched is tried at the next visit. `tidy` deletes each file whose mail was taken out or whose folder is gone, whatever way that went, and also runs at the start of the app. A backup has no tickets, so they are fetched again after a restore.
-
-A PDF, a picture and a pass open in the app. `Pass` reads the words and the code of a pass, and follows nothing in it.
-
 The calendar goes through the [calendar tool](calendar-events.md) with its one OK. What has no zone becomes an event of the whole day with the time in its title, so that nothing is guessed.
+
+## Papers
+
+A paper is a row of `folder_mails` with `paper` set to how it came in: with a mail, from the camera, from another app, or from a bill. So its words are read, checked and shown like those of a mail, with the sentence they come from, and **Not this** works the same. `FolderPapers` has the rules and is free of Android. `FolderFiles` has the files.
+
+| Step | Rule |
+|---|---|
+| Get | After the mails were read, the attachments of every mail are fetched: PDF files, pictures that are not part of the mail's looks, and `pkpass` files. The first bytes say what a file is. What fails is tried at the next visit |
+| Put in | Pages from the camera become one PDF. A photo is written anew, without its place and device. The same file twice is refused |
+| Read | On the phone, by `PaperPages` in `scan/`, which [bills and letters](letters.md) use too. A pass is not read, since its mail has the same |
+| Ask | The words go to the model like those of a mail. A paper that the person put in shares a request with nothing else |
+| Join | What the mail of a paper says already is not noted twice. Another time for a booking that the mail has is marked **Compare** |
+| Old papers | In a paper that the person put in, a step or promise whose day has passed is an event and asks for nothing |
+
+| Limit | Value |
+|---|---|
+| One file | 25 MB |
+| All papers of a folder | 500 MB |
+| Files of one mail | 20 |
+| Pages read of one paper | 20, and 6 when they are pictures |
+
+A file over a limit keeps a row with the reason in `why`, and the page says it in a sentence.
+
+`tidy` deletes each file in `files/folders/` whose paper was taken out or whose folder is gone, whatever way that went, and also runs at the start of the app. A PDF, a picture and a pass open in the app without a connection. `Pass` reads the words and the code of a pass, and follows nothing in it.
+
+Papers are not in the [card of a message](#the-card-in-a-message). The tool gives their names, their entries, and with search words the lines that have them.
+
+## Share as PDF
+
+`FolderBook` turns the folder into pieces: headings, texts and tables. It is free of Android and tested. `FolderPdf` draws them with `ChatPdf`, the writer for [shared chats](../usage/chat.md), and puts the chosen papers behind them as pictures of their pages, 60 at most.
+
+- Each line has the number of its source, and the list of sources stands at the end.
+- Entries that are not checked are left out, and the document says how many.
+- A pass is never put in, because who has its code can use it.
+- The file is made on the phone. The sheet shows its pages before **Save** and **Share** can be tapped.
+
+## Filed in the drive
+
+`FolderFiler` copies the papers, the mails as PDFs and an overview into readable files. `folders.filed` holds the place that the person said yes to, so a yes counts for one place only. `folder_filed` holds each copy with what the place calls it.
+
+| Place | How |
+|---|---|
+| Google Drive | The sign-in and the rules of the [Drive backup](drive-backup.md#papers-of-folders) |
+| The folder picked for backups | The system's file access, in `Caboose folders` inside it |
+
+| Rule | Why |
+|---|---|
+| Files go one way and nothing is read back | What somebody changes there cannot change the page |
+| A copy that somebody deleted there does not come again | It is in the table, so it counts as filed |
+| A copy is deleted there only when the person says so | `gone` marks it. The mark outlives the folder, until the place was reached |
+| A name that is taken gets a number | The same file, left from before a restore, is taken over instead |
+| The overview is made again only when its content changed | Its date alone is no reason |
+| An empty folder stays there | Others may have put something in, and the app cannot see it |
+
+`FolderFiling` runs it as a job of Android. For Google Drive it waits for a connection, and what passes by itself is tried again. Each step is written down at once, so a break costs one file at most. The page counts what is not there yet. A full or ended sign-in stands on the page.
+
+The offer on the page comes once for the app, not once for each folder, and only while there is a place. After that each folder has its switch.
 
 ## Requests
 
@@ -234,13 +291,13 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 ## Storage
 
-Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboose.db`, the last three deleted with their folder. They hold the plain words of mails, their booking data and the names of the [tickets](#tickets). Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`, version 18 `data`, `filesAt`, `plan` and the table of files. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
+Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboose.db`, the last three deleted with their folder. They hold the plain words of mails and [papers](#papers), booking data and the names of files. `folder_filed` holds the copies in the [drive](#filed-in-the-drive) and no words. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`, version 18 `data`, `filesAt`, `plan` and the table of files, version 19 `paper`, `part`, `file`, `filed` and the table of copies. They are in a backup only when it is locked, with closed folders and without offers. The files that the person put in are in it as well. Those of mails are fetched from the mailbox again and not read twice. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
 ## On iPhone
 
 | Part | What differs |
 |---|---|
-| What is not there | [Trips](#trips) and tickets, looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
+| What is not there | [Trips](#trips), [papers](#papers), sharing and filing, looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
 | Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone |
 | The card | Its message holds the id of the folder. It is part of a backup and then says that the folder is no longer here |
 | While mails are read | What the person decides counts at once. What it brings in is read when the current reading is done |
@@ -252,7 +309,9 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 
 - With several mailboxes, nothing is said about a silence while one of them cannot be asked.
 - The alarm of a reminder needs no permission, so Android may bring it up to an hour late.
-- A booking sets no reminder yet, and a notice says nothing about one that was changed.
+- A change that is read at night and is about a booking before 7:00 is never said, because of the quiet hours.
+- The words of a photo can be misread. An entry from it is checked against those words, not against the photo.
+- A letter that is kept in a folder adds what it says and not its file. The file can be put in as a paper.
 - A folder that was read before there were trips keeps its entries as they are. Only mails that come later can bring bookings into it.
 - A pass in a link instead of an attachment is not fetched.
 - `Zones` knows the larger airports. For others the time is "local time" unless the data has a zone.
@@ -265,4 +324,4 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, and whole journeys with what is next at a given moment. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins` and `trips`. `reminders` and `followup` are read by `FolderRemindTest`, `offers` and `meant` by `FolderChatTest`.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, whole journeys with what is next at a given moment, and the reminders of bookings. `papers` says what is kept of the words of a paper beside those of its mail. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins`, `trips` and `papers`. `reminders` and `followup` are read by `FolderRemindTest`, `offers` and `meant` by `FolderChatTest`, `papers` by `PapersTest`.

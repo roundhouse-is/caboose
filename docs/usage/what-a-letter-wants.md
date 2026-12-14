@@ -47,7 +47,7 @@ Caboose can misread a letter and does not know whether it is genuine. The card i
 | **Write an answer** | Caboose writes it in the chat, in the language of the letter. It sends nothing |
 | **Pay it** | Opens the [card of a bill](pay-a-bill.md) |
 | **Keep in "..."** | Puts it into the [folder](folders.md) that has the same case number. The folder does not remind you of a day that the card reminds you of |
-| **Done** | Beside a step it ends that step and its reminders. **All done** ends the letter. **Not done after all** takes it back |
+| **Done** | Beside a step it ends that step and its reminders. **All done** ends the letter. **Not done after all** takes it back. When the letter is kept in a folder, the step is done and open there too |
 
 ## What is kept
 

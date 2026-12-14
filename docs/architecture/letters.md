@@ -101,7 +101,7 @@ There is one a day. What falls on the same day is one reminder, at the earlier t
 
 **Done** on a step ends that step, and **All done** ends the letter. **Done** on a reminder ends the step that it is about. When it is about several, it ends only those that get no later one, so no day is lost.
 
-A letter that was kept in a [folder](folders.md#reminders) is announced once. The folder is silent about a day for which the card has a reminder, and about a step that was done on the card. It speaks up when the card has none. When the chat is deleted the folder takes over. Without a folder the reminders still come.
+A letter that was kept in a [folder](folders.md#reminders) is announced once. The folder is silent about a day for which the card has a reminder, and about a step that was done on the card. It speaks up when the card has none. A step that is [done on the card](folders.md#entries-are-the-truth) is done in the folder as well, and open again when that is taken back. When the chat is deleted the folder takes over. Without a folder the reminders still come.
 
 ## Tried with a server
 

@@ -42,6 +42,7 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
 | **Numbers and people** | Case numbers, phone numbers and names. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
+| **Papers** | The PDF files, pictures and passes of this matter, see [Papers](#papers) |
 | **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
@@ -58,7 +59,7 @@ Say "Keep track of my Lisbon trip". When the mails hold at least two bookings wi
 | Below it | Which mail says so and of which day. Caboose has no live flight data, so check the board at the airport |
 | The days | Each day with its times, places, booking numbers and seats. Days that are over are folded away |
 | **Less time between two parts** | A change left you less time for the next flight or train. Both times are there, and you judge |
-| **Files on this phone** | The tickets and passes from the mails |
+| **Papers** | The tickets and passes from the mails, see [Papers](#papers) |
 
 Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled.
 
@@ -70,9 +71,44 @@ Below a booking are its tickets, **Map** and **Call**. The menu beside it has:
 
 The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
 
-The [reminders](#reminders) do not know bookings yet. Put what matters into your calendar.
+The [reminders](#reminders) tell you of each booking the evening before, and when one was moved or cancelled.
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
+
+## Papers
+
+This is in the Android app.
+
+| A paper gets in | How |
+|---|---|
+| With its mail | By itself: PDF files, pictures and passes |
+| From the camera | **Add a paper**, **Camera**. All pages become one PDF |
+| As a file | **Add a paper**, then **Photos** or **File** |
+| From another app | Share it with Caboose and tap **Keep in a folder** above the text box |
+| From a bill | **Keep in a folder** on its [card](pay-a-bill.md) |
+
+Each paper shows where it is from and of which day, and opens without a connection. Your phone reads the words in it, and your server makes entries from those words, as for a mail. The menu of a paper has:
+
+- **What it says**: the words that were read. Those of a photo can be wrong.
+- **Not this**: takes out the paper and all it says. **Undo** is there for a few seconds.
+
+A file may have up to 25 MB, and the papers of one folder up to 500 MB. When a limit is reached, the page says so. A file of a mail then stays in its mail.
+
+## Share as PDF
+
+**Share as PDF**, in the menu at the top, makes one document: where the matter stands, what is still to come, numbers and people, and the timeline. Each line says which mail or paper it is from. You choose the parts, and which papers go at the end.
+
+It is made on your phone, and you see every page before you save or share it. What is still to check is left out, and the document says so. A pass with a code to scan is never put in.
+
+## Papers in your Drive
+
+When backups go to your [Google Drive](backup-and-restore.md#google-drive), or to a folder you picked, the papers of a folder can go there too. Caboose asks once on the page: **Keep the papers in your Drive too?** Later each folder has the switch **Papers in Google Drive too**.
+
+- They are in `Caboose folders`, in a folder with the name of yours: the papers, each mail as a PDF, and `Overview.pdf`, which is kept current.
+- They are readable files for your computer, not locked like a backup.
+- What you change there does not change your folder in Caboose. A file you delete there does not come back.
+- Without a connection they wait. The page says how many are not there yet.
+- Nothing is deleted there by itself. When you take a paper out, switch it off or delete the folder, Caboose says how many copies are still there and offers to delete them.
 
 ## Ask, and tell
 
@@ -104,10 +140,12 @@ When a mailbox cannot be reached, the page says so and stays as it was. **Mail c
 |---|---|
 | It is your turn and there is a last day | On the morning of the day before, and on the last day |
 | An appointment | The evening before |
+| A flight, train, hotel or another booking | The evening before, such as "Flight NV 412 tomorrow, gate closes 07:35" |
+| A booking was moved or cancelled, or there is less time to change | When Caboose sees it |
 | No answer | The day after they promised one, or after seven days without news. Once more a week later, and then no more |
 | A new date, amount or step for you | When Caboose sees it |
 
-There is at most one notice a day for each folder, and none between 22:00 and 7:00. What you have seen on the page is not said again. On a locked phone the notice says only "Reminder". Tap it to come to the place on the page that it is about. Android may bring a notice up to an hour late.
+There is at most one notice a day for each folder, and none between 22:00 and 7:00. When a booking changes in its last 24 hours, there can be one more. Times are those of the place. What you have seen on the page is not said again. On a locked phone the notice says only "Reminder". Tap it to come to the place on the page that it is about. Android may bring a notice up to an hour late.
 
 | Button | What it does |
 |---|---|
@@ -146,17 +184,17 @@ Neither counts for the first lines or the next step until you tap **This is righ
 
 ## What is kept, and deleting
 
-The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. For a trip, the PDF files, pictures and passes in these mails are kept too. They are not sent to your server. Other attachments are not copied. Folders are in a [backup](backup-and-restore.md) only when it is locked with a passphrase, and the tickets are not in it.
+The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. PDF files, pictures and passes in these mails are kept too, and so is what you [put in](#papers). Your phone reads the words in them, and your server reads those words. The files themselves are not sent to it. Other attachments are not copied. Folders are in a [backup](backup-and-restore.md) only when it is locked with a passphrase. The papers you put in are in it, and those of mails come from your mailbox again.
 
 **Close folder**, in the menu at the top, is for a matter that is over. You can still read it. It looks for no new mails, nothing more is read, and it moves below the open ones in Library. **Open again** brings it back and looks for what came since.
 
-**Delete folder**, in the menu at the top, removes the folder and its copies, tickets too. What you added to your calendar stays. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
+**Delete folder**, in the menu at the top, removes the folder and its copies, papers too. When copies are in your Drive, it asks whether to delete those as well. What you added to your calendar stays. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
 
 ## On iPhone
 
 Your folders stand over the chats on the first page. Starting one, its page, the two marks and deleting work as above. These are not there yet:
 
-- [Trips](#a-trip) and tickets.
+- [Trips](#a-trip), [papers](#papers), **Share as PDF** and [papers in your Drive](#papers-in-your-drive).
 - New mails: a folder has the mails that were there when you started it. To bring in later ones, delete the folder and start it again.
 - **Not right**, **You decide** and **Since you last looked**. **Not this** is only under **Not sure about**.
 - **Close folder**.

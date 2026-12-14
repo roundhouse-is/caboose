@@ -12,11 +12,11 @@ Everything lives on the phone. There is no server component.
 
 | Data | Where | Notes |
 |---|---|---|
-| chats, messages, memory, automations, MCP servers, files | Room database `caboose.db` | schema version 18 |
+| chats, messages, memory, automations, MCP servers, files | Room database `caboose.db` | schema version 19 |
 | what each question, document, attached file and memory is about, as numbers | the same database, table `meanings` | Only with an embedding model on the server. Deleted with its message, document or memory by a foreign key. Not in a backup. See [finding past chats](past-chats.md#by-meaning) |
 | runs of each schedule | the same database, table `automation_runs` | the last 20 of each; deleted with the schedule by a foreign key |
 | plain [reminders](scheduling.md#plain-reminders) | the same database, table `reminders` | Words and a time. Deleted with Done. In a backup |
-| [folders](folders.md) | the same database, tables `folders`, `folder_mails`, `folder_entries` and `folder_files`. Tickets of a trip in `files/folders/` | The words of the mails, and for a trip the PDF files, pictures and passes in them. Deleted with the folder. Only in a locked backup, without the tickets. On iPhone the model `Folder` in the store of the chats, in no backup |
+| [folders](folders.md) | the same database, tables `folders`, `folder_mails`, `folder_entries`, `folder_files` and `folder_filed`. Papers in `files/folders/` | The words of the mails, the PDF files, pictures and passes in them, and the papers that the person put in. Deleted with the folder. Only in a locked backup, without the files that mails came with. After a yes for a folder, [readable copies](folders.md#filed-in-the-drive) go to the person's Google Drive or the folder for backups. On iPhone the model `Folder` in the store of the chats, in no backup |
 | [payees and paid bills](bills.md#what-is-kept) | the same database, table `bills` | Never sent to a server. Deleted in Library. Only in a locked backup |
 | what tools said in a turn, and the tail of its message | the same database, table `turn_log` | Deleted with its message by a foreign key. Not in a backup or a shared chat. See [context engine](context-engine.md#what-tools-said-stays-in-the-chat) |
 | [documents the model wrote](written-documents.md) | the same database, tables `documents` and `document_versions` | The last 10 versions as whole texts. Deleted with their chat. In a backup with their chat |

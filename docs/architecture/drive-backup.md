@@ -45,6 +45,16 @@ The folder and the files carry private `appProperties`, which only this app can 
 
 Deleting is for good and not to the trash, where a file goes on using storage. If the clock of the phone went back, the backup that was just sent still stays.
 
+### Papers of folders
+
+The [papers of a folder](folders.md#filed-in-the-drive) go to the same account, after a yes of their own. The permission is the same, so nothing new is asked of Google. They are in `Caboose folders`, beside the backups, and the marks keep them apart from those.
+
+| Property | On | Value |
+|---|---|---|
+| `caboose` | The folder for all, the folder of one matter, file | `folders`, `matter` or `paper` |
+| `matter` | Folder of one matter, file | When the folder was made on the phone. So it is found again after a restore |
+| `mark` | File | What is in it, so that nothing is sent twice |
+
 ## Upload
 
 `POST /upload/drive/v3/files?uploadType=resumable` opens the upload. Its address comes from a reply and gets the access token, so one on another host is refused. The file goes in one `PUT`.

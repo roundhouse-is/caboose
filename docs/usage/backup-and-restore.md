@@ -25,7 +25,7 @@ Backups are in the folder "Caboose backups". You can look at the list, move the 
 
 If the connection drops, the next try goes on where the upload stopped. "Back up now" goes on when you leave the screen, and uses mobile data if there is no Wi-Fi.
 
-**Disconnect** makes Caboose forget the sign-in. Your backups and the mail sign-in stay. Google goes on listing Caboose under the apps connected to your account. Removing it there ends every Caboose sign-in of that account, mail too, and Caboose may then no longer find its older files: download one from Drive and choose the file.
+**Disconnect** makes Caboose forget the sign-in. Your backups, the papers there and the mail sign-in stay. Google goes on listing Caboose under the apps connected to your account. Removing it there ends every Caboose sign-in of that account, mail too, and Caboose may then no longer find its older files: download one from Drive and choose the file.
 
 | Message | What to do |
 |---|---|
@@ -44,7 +44,9 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
-Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked. So are your [folders](folders.md), with the copies of their mails. The tickets of a trip are not in it. Caboose gets them from your mailbox again when you open the folder.
+Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked. So are your [folders](folders.md), with the copies of their mails and the papers you put in. The papers that came with a mail are not in it. Caboose gets them from your mailbox again when you open the folder.
+
+The [papers of a folder](folders.md#papers-in-your-drive) can also go to the same place as readable files. That is a switch of each folder and no part of a backup.
 
 ## Settings
 
