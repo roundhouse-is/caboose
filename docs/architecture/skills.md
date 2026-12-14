@@ -449,8 +449,9 @@ The code is in `Skills/` of the iPhone app, the screens in `UI/SkillsView.swift`
 | Steps that name a tool | Only tools that ask by default count. The line after the answer is `Not done in this reply`, with the words that a person knows. |
 | Scripts | Kept and read, never run. Each one gets a note when the file is opened. |
 | Switch | The level of the tool `skill`: Automatic or Off. A temporary chat has no skills. |
+| Mem skills | Listed, loaded and copied as [above](#mem-source). The names are in memory only and not stored. |
 
-Not there: sub-agents, Nowledge Mem, test runs, the log of uses with what is built on it, the offer after an answer and the icon on the home screen.
+Not there: sub-agents, test runs, the log of uses with what is built on it, the offer after an answer and the icon on the home screen.
 
 ## Current state
 

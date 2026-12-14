@@ -96,4 +96,24 @@ flowchart LR
 
 The state is one JSON value in the preferences file `mem_sync`: the Mem address, chat ids, message ids, counts and times, and no text. Android backup excludes it. The app's own backup carries only the ids of chats set to not sync. A new Mem address clears the cursors. With no cursor a chat is imported in full, which adds only what is missing.
 
+## On iPhone
+
+The code is in `Mem/` of the iPhone app: `MemClient.swift` (REST), `Mem.swift` (the one door, status, tools), `MemText.swift`, `MemSync.swift` and `MemView.swift` (page, card, decision, skill). Calls, spaces, places in the prompt, tools and the rules of sync are those above. These parts differ:
+
+| Part | On iPhone |
+|---|---|
+| Key | In the Keychain for this device only, stored together with its address. Another address never gets it, and it is in no backup. |
+| Address without `http` or `https` | Only `https` is tried, because the key goes out with the check. If that gets no answer, the page says to write `http://` in front. |
+| A wrong key or address | Nothing is saved. What worked before stays. |
+| What the model gets from a search | Marked as text from outside, `<service_text trust="untrusted">`. |
+| Skills | Names and descriptions are in memory only and are read when the app opens. A skill is loaded with the tool `skill`, and its name in `SkillTurn` comes after those of the phone. |
+| When a chat is sent | While the app is open, and by a task in the background (`BGProcessingTask` `is.roundhouse.caboose.mem`) that iOS starts when it likes. Opening the app catches up. |
+| The id of a message | Made from the time it was written and a hash of its words, because a row has no number. |
+| Temporary chats and runs of the Timetable | A temporary chat is in another store that the pass never opens. A run is marked `Chat.scheduled` and left out. |
+| State of sync | One value in the settings of the app: chat ids, counts and times, and no text. A backup has the ids of the chats that stay out and nothing else of it. |
+| An offline chat | The line above the text box says so. |
+| A memory named in Working Memory | Shown by its name, without a link. |
+
+The tests run against `StandIn/StandMem.swift`, a small Mem with invented memories.
+
 The request and answer shapes follow the [Nowledge Mem API reference](https://mem.nowledge.co/docs/api/threads/import/post).

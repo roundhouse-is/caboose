@@ -20,7 +20,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
-| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps, [scripts that calculate](../architecture/code-on-iphone.md) | Nowledge Mem |
+| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps, [scripts that calculate](../architecture/code-on-iphone.md), [Nowledge Mem](../architecture/memory-source.md#on-iphone) | |
 | Folders | [One page for a repair or a claim](../usage/folders.md) from the mails about it, with the next step, numbers and a timeline | New mails, corrections, closing a folder, and folders in a backup |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode, [from a notification](../usage/chat.md#on-iphone) | |
 | Temporary chat | A button in the bar of a chat that has not started | |
@@ -67,6 +67,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Research with a plan that a person starts, and a report with numbered sources | The same [rules](../architecture/research-and-subagents.md#on-iphone), with a pause when iOS ends it. Without jobs in parts (`delegate`), which were slower than the chat's own searches when measured | Built |
 | Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
 | The phone listens by itself when the server cannot, or when the person wants it | The same model and [rules](../architecture/speech.md#the-iphone-listens), in Live. The keyboard has the dictation key | Built |
+| Nowledge Mem in the place of the memory of the phone, its skills, and chats that go there | The same [rules](../architecture/memory-source.md#on-iphone). A memory named in Working Memory is not opened with a tap | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
 | Android has | Why it makes no sense here |
@@ -84,11 +85,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 
 ## Still missing
 
-What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built.
-
-| | Missing | On iPhone today | What Apple allows |
-|---|---|---|---|
-| 1 | Small things: Nowledge Mem | Not there | Yes |
+Nothing that Android has, that the iPhone could have and that a person would miss. Smaller differences stand in the rows above.
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -134,6 +131,7 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | Several events with one OK | One card with every event, its weekday, its place and note, and what is there at that time. A weekday that does not fit its date is a question with the days to pick from. Then "2 events added to your calendar" with **Undo** | Ticking single events off: **Not now** and a word to Caboose does it. Changing a time on the card, choosing the calendar, and asking for full access only to show clashes |
 | Pay a bill | A card that the app draws, a picture with a payment code for the share list, and a question afterwards, see [Pay a bill on iPhone](../usage/bills-on-iphone.md) | Picking the bank app for the person, because iOS does not allow it |
 | Setup with a QR code | Nothing | All of it. Android has none either, and no server draws such a code. [The plan](hosted-providers.md#roundhouse-in-one-tap) is a connect link that the camera app of the phone reads, with a code that a Roundhouse trades for a key once. A Roundhouse has no such page yet, so a scanner could only fail |
+| Nowledge Mem | A row in Services with one page: the switch, address and key, the space when there are several, Working Memory in new chats, and chats that go there. Then a card of two or three lines on an empty chat, **Save as decision** under More, and **Do not sync this chat** in Chats | A mark on each synced chat: the menu of the chat says when it went. Asking before each search in Mem: it only reads |
 
 ## Screens
 

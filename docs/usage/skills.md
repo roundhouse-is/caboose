@@ -70,6 +70,7 @@ Skills are in Settings under Tools. They are the same files, so a skill that you
 | A name that is taken | **Replace it** keeps the old text under Versions. **Keep both** gives the new one another name. |
 | Change one | Ask in a chat, then **See the change** shows the old and new lines. Switch off what you do not want and save. Or tap **Edit**. |
 | Go back | Tap an older one under **Versions**. |
+| From Nowledge Mem | Listed under **From Nowledge Mem**, read only. **Copy to my skills** makes one of your own, which is off until you have read it. |
 | Use none | Set **Use skills** to Off in **What Caboose may do**. Your skills stay. |
 
-Scripts in a skill stay in it and are read, but the iPhone does not run them. There is no test run, no record of uses with suggestions from it, no icon on the home screen and no Nowledge Mem. Caboose does not ask by itself whether to save a skill, but the chat model can offer it.
+Scripts in a skill stay in it and are read, but the iPhone does not run them. There is no test run, no record of uses with suggestions from it and no icon on the home screen. Caboose does not ask by itself whether to save a skill, but the chat model can offer it.

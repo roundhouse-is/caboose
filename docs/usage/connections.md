@@ -96,4 +96,18 @@ Settings, **Services** lists the connected services. What is above about them, a
 | Levels | **Automatic**, **Asks first** and **Off**. "All tools" reads Mixed when they differ |
 | Tools in a chat | A chat has the tools of all services from the start when they take no more than half of the room for tools. With more, the model is given the list of names and gets the ones it asks for |
 | Two services with one name | The second gets a number, because the names of its tools start with it |
-| Nowledge Mem | Not there yet |
+| Nowledge Mem | A row of its own in Services, see below |
+
+### Nowledge Mem on iPhone
+
+Open Settings, **Services**, **Nowledge Mem**. Type the address of your Mem and paste its key, then tap **Save and check**. What is above about [Nowledge Mem](#nowledge-mem) and [sync](#sync-chats-to-mem) holds here too, with these differences:
+
+| Part | On iPhone |
+|---|---|
+| Key | In the Keychain, for this iPhone only. **Remove Nowledge Mem** deletes it |
+| Address in your own network | Write `http://` in front if it has no https |
+| Mem does not answer when a chat begins | A line above the text box says that the chat uses the memory of this iPhone |
+| Working Memory card | The same. Memories named there do not open with a tap |
+| Undo of a decision | Offered until you close the page |
+| Sync | Goes on while Caboose is open. When it is closed iOS picks the time, so a chat can go later than after 10 minutes |
+| One chat | In Chats, **More** beside the chat says when it went to Mem and has **Do not sync this chat** |
