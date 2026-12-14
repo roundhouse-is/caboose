@@ -1,0 +1,56 @@
+import XCTest
+
+/// Adding a mailbox with an app password, finding and reading a mail, and sending one once that is allowed.
+final class MailUITests: ScreenTest {
+    func testAMailboxIsAddedSearchedAndSentFrom() throws {
+        let mail = try MailStandIn(password: "abcdefghijklmnop", "From: Dana <dana@friends.example>\nTo: alex@gmail.com\nSubject: Soup on Friday\nDate: Fri, 11 Dec 2026 10:00:00 +0000\n\nShall I bring bread?\n")
+        app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
+        server.add(.call("email_search", #"{"from":"dana"}"#), .call("email_read", #"{"id":"1-i1"}"#), .words("Dana asks whether to bring bread."),
+                   .call("email_send", #"{"to":"dana@friends.example","subject":"Re: Soup on Friday","body":"Yes please.","reply_to_id":"1-i1"}"#), .words("It is on its way."))
+        open()
+        openSettings()
+        tap("Services")
+        tap("Add mail")
+        app.textFields["Mail address"].tap(); write("alex@gmail.com")
+        tap("Continue")
+        tap("I have one already")
+        app.secureTextFields["App password"].tap(); app.typeText("wrongwrongwrongw")
+        tap("Connect")
+        seen("refused the password")
+        tap("Try again")
+        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop")
+        tap("Connect")
+        seen("What Caboose may do")
+        XCTAssertEqual(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch.value as? String, "0", "sending is off at first")
+        tap("Done")
+        seen("Connected")
+        app.buttons["BackButton"].firstMatch.tap()
+        app.buttons["Done"].tap()
+        app.buttons["New chat"].tap()
+
+        say("What does Dana want?")
+        seen("Dana asks whether to bring bread.")
+        XCTAssertFalse(mail.commands.contains { $0.contains("STORE") || $0.hasPrefix("SELECT") }, "reading changes nothing in the mailbox")
+        XCTAssertFalse(try XCTUnwrap(server.chats.first).body.contains("email_send"), "a tool that is off is not offered")
+
+        openSettings()
+        tap("Services")
+        tap("alex@gmail.com")
+        let send = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch
+        XCTAssert(send.waitForExistence(timeout: patience))
+        send.switches.firstMatch.tap()
+        seen("Ask about addresses from mail")
+        app.buttons["BackButton"].firstMatch.tap()
+        app.buttons["BackButton"].firstMatch.tap()
+        app.buttons["Done"].tap()
+        tap("What does Dana want?")
+
+        say("Tell her yes")
+        seen("From: alex@gmail.com")
+        XCTAssert(mail.sent.isEmpty, "nothing goes out before the answer")
+        app.buttons["Allow once"].tap()
+        seen("It is on its way.")
+        XCTAssertEqual(mail.sent.count, 1)
+        XCTAssert(mail.sent[0].contains("To: dana@friends.example\r\nSubject: Re: Soup on Friday") && mail.sent[0].contains(Data("Yes please.".utf8).base64EncodedString()))
+    }
+}

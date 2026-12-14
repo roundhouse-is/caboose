@@ -244,11 +244,13 @@ private struct OpenRouterView: View {
 struct KeyField: View {
     @Binding var text: String
     let hint: String, label: String
+    /// The hint when the text is too large for the whole one.
+    var short = "Code"
     let go: () -> Void
     @FocusState private var on: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        SecureField("", text: $text, prompt: prompt(hint, label == "Key" ? "Key" : "Code", type)).submitLabel(.go).onSubmit(go).focused($on).entry(on).accessibilityLabel(label)
+        SecureField("", text: $text, prompt: prompt(hint, short, type)).submitLabel(.go).onSubmit(go).focused($on).entry(on).accessibilityLabel(label)
     }
 }
 
@@ -313,7 +315,7 @@ private struct PlanKeyView: View {
     @ViewBuilder private var field: some View {
         Text("A key works like a password. It stays in the Keychain of this iPhone.").voice(.small, Ink.soft)
         PasteWords { t in let k = t.trimmingCharacters(in: .whitespacesAndNewlines); if Pasted.looksLikeKey(k) { check(k) } else { found = nil; note = "Copy it again at \(plan.site)." } }.disabled(busy)
-        KeyField(text: $key, hint: "Or type it here", label: "Key") { check(key) }
+        KeyField(text: $key, hint: "Or type it here", label: "Key", short: "Key") { check(key) }
         if !key.isEmpty, found == nil { Button(busy ? "Checking" : "Check this key") { check(key) }.buttonStyle(OutlineButton()).disabled(busy) }
     }
     @ViewBuilder private var result: some View {

@@ -9,6 +9,8 @@ nonisolated enum Kept {
     /// The tools whose results stay. A new tool has to be thought about.
     static let whole: Set<String> = [SkillTool.name, "web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name]
 
+    /// The tools whose results come from other people, so they are treated like those of a connected server.
+    static let blanked = MailTools.names
     /// The tools whose results are gone after the answer, with what the person reads in their place.
     static let gone = [WhereTool.name: "Position read. Not kept."]
 
@@ -109,12 +111,17 @@ nonisolated enum Kept {
 }
 
 /// A pattern as both apps write it.
-nonisolated private struct Finder {
+nonisolated struct Finder {
     private let r: NSRegularExpression
     init(_ pattern: String) { r = try! NSRegularExpression(pattern: pattern) }
     private func all(_ s: String) -> NSRange { NSRange(location: 0, length: (s as NSString).length) }
     func places(_ s: String) -> [NSRange] { r.matches(in: s, range: all(s)).map(\.range) }
     func hit(_ s: String) -> Bool { r.firstMatch(in: s, range: all(s)) != nil }
+    /// Each match and its groups. A group that took no part is nil.
+    func groups(_ s: String) -> [[String?]] {
+        let text = s as NSString
+        return r.matches(in: s, range: all(s)).map { m in (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? nil : text.substring(with: m.range(at: $0)) } }
+    }
     /// `with` gets the whole match and its groups.
     func replacing(_ s: String, _ with: ([String]) -> String) -> String {
         let text = s as NSString

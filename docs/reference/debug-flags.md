@@ -45,6 +45,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
 | `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service |
+| `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
 | `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
 
 ```sh

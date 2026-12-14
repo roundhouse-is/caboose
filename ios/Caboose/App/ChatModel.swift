@@ -258,7 +258,7 @@ import SwiftData
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-            let tools = Tools.offered(caps, app.settings.level, temporary: temporary) + others
+            let tools = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary) + others
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
@@ -291,7 +291,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }) },
+                        position: app.position, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in

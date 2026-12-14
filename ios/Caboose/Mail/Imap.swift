@@ -1,0 +1,119 @@
+import Foundation
+
+/// Search terms from what a tool was asked. Strings are quoted and lose their line breaks, so nothing in them can add a command.
+nonisolated enum ImapSearch {
+    static func quote(_ s: String) -> String {
+        let t = String(s.unicodeScalars.filter { $0 != "\0" }.map { $0 == "\r" || $0 == "\n" ? " " : Character($0) })
+        return "\"" + t.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\""
+    }
+    static func date(_ iso: String) throws -> String {
+        guard let d = day("yyyy-MM-dd").date(from: String(iso.trimmingCharacters(in: .whitespaces).prefix(10))) else { throw ToolFault("Dates look like 2026-12-19.") }
+        return day("dd-MMM-yyyy").string(from: d)
+    }
+    private static func day(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = format; f.isLenient = false
+        return f
+    }
+    static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false) throws -> String {
+        var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(quote($0.1))" }
+        if !after.isBlank { parts.append("SINCE \(try date(after))") }
+        if !before.isBlank { parts.append("BEFORE \(try date(before))") }
+        if unread { parts.append("UNSEEN") }
+        if attachment { parts.append(#"HEADER Content-Type "multipart/mixed""#) }
+        let all = parts.isEmpty ? "ALL" : parts.joined(separator: " ")
+        return all.utf8.allSatisfy { $0 < 128 } ? all : "CHARSET UTF-8 \(all)"
+    }
+}
+
+/// One session. Mail is read with PEEK in a folder that was opened read only, so no flag ever changes.
+nonisolated final class ImapClient {
+    struct Reply { let ok: Bool, text: String, lines: [(text: String, literals: [Data])] }
+    struct Fetched { let uid: Int, flags: String, arrived: Date?, data: Data }
+    static let mostLiteral = 2_000_000
+
+    private let wire: MailWire
+    private var n = 0
+    init(_ wire: MailWire) { self.wire = wire }
+
+    func greeting() async throws {
+        let l = try await wire.line()
+        guard l.hasPrefix("* OK") || l.hasPrefix("* PREAUTH") else { throw MailFault.refusal(l) }
+    }
+
+    private static let literal = Finder(#"(?s)^(.*)\{(\d+)\}$"#)
+    private func whole(_ first: String) async throws -> (String, [Data]) {
+        var text = "", literals: [Data] = [], line = first
+        while let m = Self.literal.groups(line).first, let size = m[2].flatMap({ Int($0) }) {
+            guard size <= Self.mostLiteral else { throw MailFault(.other, "The message is too large to read.") }
+            text += (m[1] ?? "") + "\u{1}"
+            literals.append(try await wire.bytes(size))
+            line = try await wire.line()
+        }
+        return (text + line, literals)
+    }
+
+    func command(_ c: String) async throws -> Reply {
+        n += 1
+        let tag = "A\(n) "
+        try await wire.say(tag + c)
+        var lines: [(text: String, literals: [Data])] = []
+        while true {
+            let l = try await wire.line()
+            if l.hasPrefix(tag) {
+                let rest = l.dropFirst(tag.count), status = rest.prefix { $0 != " " }
+                return Reply(ok: status.uppercased() == "OK", text: String(rest.dropFirst(status.count + 1)), lines: lines)
+            }
+            if l.hasPrefix("*") { lines.append(try await whole(l)) }
+        }
+    }
+    @discardableResult private func need(_ c: String) async throws -> Reply {
+        let r = try await command(c)
+        guard r.ok else { throw MailFault.refusal(r.text) }
+        return r
+    }
+
+    func login(_ user: String, _ password: String) async throws {
+        guard (user + password).unicodeScalars.allSatisfy({ !"\r\n\0".unicodeScalars.contains($0) }) else { throw MailFault(.passwordRefused, "The password has a character a mail server cannot take.") }
+        try await need("LOGIN \(ImapSearch.quote(user)) \(ImapSearch.quote(password))")
+    }
+    func examine(_ folder: String = "INBOX") async throws { try await need("EXAMINE \(ImapSearch.quote(folder))") }
+    func search(_ criteria: String) async throws -> [Int] {
+        try await need("UID SEARCH \(criteria)").lines.filter { $0.text.hasPrefix("* SEARCH") }.flatMap { $0.text.split(separator: " ").compactMap { Int($0) } }.sorted()
+    }
+
+    private static let uid = Finder(#"UID (\d+)"#), flags = Finder(#"FLAGS \(([^)]*)\)"#), date = Finder(#"INTERNALDATE "([^"]+)""#)
+    /// The first `most` bytes of each message.
+    func fetch(_ uids: [Int], most: Int) async throws -> [Fetched] {
+        guard !uids.isEmpty else { return [] }
+        return try await need("UID FETCH \(uids.map(String.init).joined(separator: ",")) (UID FLAGS INTERNALDATE BODY.PEEK[]<0.\(most)>)").lines.compactMap { l in
+            func part(_ f: Finder) -> String? { f.groups(l.text).first?[1] }
+            guard l.text.contains(" FETCH "), let data = l.literals.first, let uid = part(Self.uid).flatMap({ Int($0) }) else { return nil }
+            return Fetched(uid: uid, flags: part(Self.flags) ?? "", arrived: part(Self.date).flatMap { Mime.date($0.trimmingCharacters(in: .whitespaces), "d-MMM-yyyy HH:mm:ss Z") }, data: data)
+        }
+    }
+
+    private static let folder = Finder(#"(?s)^\* LIST \(([^)]*)\) (?:"[^"]*"|NIL) (.+)$"#)
+    /// The folder that carries a special-use flag such as `\Drafts`.
+    func special(_ flag: String, or other: String) async throws -> String {
+        try await command(#"LIST "" "*""#).lines.lazy.compactMap { Self.folder.groups($0.text).first }.first { $0[1]?.range(of: flag, options: .caseInsensitive) != nil }?[2]?
+            .trimmingCharacters(in: CharacterSet(charactersIn: " \"")) ?? other
+    }
+
+    func append(_ folder: String, _ message: Data) async throws {
+        n += 1
+        let tag = "A\(n) "
+        try await wire.say("\(tag)APPEND \(ImapSearch.quote(folder)) (\\Draft) {\(message.count)}")
+        let go = try await wire.line()
+        guard go.hasPrefix("+") else { throw MailFault.refusal(go) }
+        try await wire.write(message + Data("\r\n".utf8))
+        while true {
+            let l = try await wire.line()
+            guard l.hasPrefix(tag) else { continue }
+            guard l.dropFirst(tag.count).uppercased().hasPrefix("OK") else { throw MailFault.refusal(l) }
+            return
+        }
+    }
+
+    func close() async { _ = try? await command("LOGOUT"); wire.close() }
+}

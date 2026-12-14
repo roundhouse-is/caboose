@@ -71,16 +71,17 @@ final class SkillTurn {
         guard s.ready else { return "error: skill \(name) is off." }
         let was = loaded[name]
         if was == s.head { return "already loaded: \(name) v\(s.head)" }
-        let needs = t.tools.compactMap { n in switch Self.has(n, level) { case .off: "\(n) (off)"; case .missing: "\(n) (not installed)"; case .ready: nil } }.joined(separator: ", ")
+        let needs = t.tools.compactMap { n in switch Self.has(n, mail: Set(tools.map(\.name)), level) { case .off: "\(n) (off)"; case .missing: "\(n) (not installed)"; case .ready: nil } }.joined(separator: ", ")
         let (text, tokens) = SkillIndex.envelope(t, version: s.head, was: was, source: s.source == .mine ? "mine" : "imported", needs: needs, budget)
         guard room(tokens) else { return "error: skill budget used. Work with what is loaded." }
         loaded[name] = s.head; now.append(t)
         let acts = acting(t)
         return acts.isEmpty ? text : text + "\n[note: a step is done only when its own tool returns ok. Tools to call: \(acts.map(\.name).joined(separator: ", ")). Another tool cannot stand in for one.]"
     }
-    /// What this phone has of a tool that a skill names. The list of Android tools has names with a dot too.
-    static func has(_ name: String, _ level: (Tool) -> Permission) -> SkillRules.Has {
-        Tools.named(name.replacing(".", with: "_")).map { level($0) == .off ? .off : .ready } ?? .missing
+    /// What this phone has of a tool that a skill names. The list of Android tools has names with a dot too. A mail tool is there with a mailbox.
+    static func has(_ name: String, mail: Set<String>, _ level: (Tool) -> Permission) -> SkillRules.Has {
+        guard let t = Tools.named(name.replacing(".", with: "_")), !MailTools.names.contains(t.name) || mail.contains(t.name) else { return .missing }
+        return level(t) == .off ? .off : .ready
     }
     /// The tools of a skill that do something, by its list or by a mention in its steps. One that only reads is not worth a word.
     private func acting(_ t: SkillText) -> [Tool] {

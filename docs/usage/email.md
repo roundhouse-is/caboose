@@ -8,6 +8,8 @@ tags: [email, consent, privacy]
 
 # Mail
 
+This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
+
 Tools, then Services, then Mail. Caboose reads your mailbox over IMAP and sends over SMTP, directly, signed in with Google or Microsoft, or with an app password. Mail text goes only to your own gateway. Design: [Email](../design/email.md). Contract and test vectors: [Email architecture](../architecture/email.md).
 
 The Mail row is absent when the gateway lists no model that can call tools. It returns when one appears.
@@ -146,3 +148,22 @@ A rule never sends mail. After an outage Caboose catches up on up to 3 days, new
 ## What is kept
 
 The app password, or the Google or Microsoft access and refresh tokens, are sealed with the Android Keystore in their own file. Tokens expire, so they are never backed up or exported. The account, rules, reminders and a short activity log (time, rule name, event; 7, 30 or 90 days) are in another. Both, and the OAuth client id, are left out of backups, so after a restore you sign in again. Mail text is held in memory for the turn and is not written to disk, apart from what you see in chat. Caboose does not delete, move or mark mail. Remove account deletes the credentials, rules and reminders of that mailbox, and its code card and any code of it waiting to be typed.
+
+## On iPhone
+
+Settings, then Services, then **Add mail**. The iPhone app has the same tools for searching, reading, drafting and sending, with the same approvals and the same choice of mailbox.
+
+| Step | What you do |
+|---|---|
+| 1 | Type your address. Caboose knows Gmail, iCloud, Fastmail and Yahoo, also for an address of your own that one of them runs. For any other domain it looks up where that domain says its servers are, and **Use other servers** takes them by hand. |
+| 2 | Make an app password on the page that Caboose opens, copy it and tap **Paste**, or type it. |
+| 3 | Caboose signs in and looks into the inbox. Nothing is saved before that worked. |
+| 4 | Two switches: Read and search (on), Send (off). |
+
+| | On iPhone |
+|---|---|
+| Sign-in | An app password only. Outlook.com and Microsoft 365 take none, so they cannot be added |
+| Draft | Opens the mail app while Caboose is on the screen, or saves it to Drafts. With several mailboxes the mail app picks the sender, and the card says so |
+| Not there | Watching a mailbox, rules, reminders, the code card, an on and off switch, the activity log |
+| Off | Switch off both **Read and search** and **Send**, or remove the mailbox |
+| Kept | The app password is in the Keychain for this iPhone only. Addresses, servers and switches are in a file that is in no backup, so on another iPhone you add the mailbox again |

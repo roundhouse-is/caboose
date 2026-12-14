@@ -256,6 +256,19 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Code card secrecy | Code found | In the card, not in the tool result, not in `toString` |
 | Certificate failure | A handshake or certificate error | `Failed(Cert)`, no connection, no bypass |
 
+## On iPhone
+
+The code is in `ios/Caboose/Mail/`. Tool names, descriptions, parameters, results, the untrusted wrapper and the choice of mailbox are the same, and `MailTests` and `MailProtocolTests` run the same cases.
+
+| Part | Rule |
+|---|---|
+| Connection | The Network framework, TLS 1.2 or later, with the certificate and name check of the system and no bypass. A protocol framer below TLS speaks `STARTTLS` on port 587, so nothing else is said in the clear and what came before TLS is dropped |
+| Servers | The provider table, then the mail records (`MX`) of the domain for a known provider, then its service records (`_imaps`, `_submissions`, `_submission`), then `imap.` and `smtp.` before the domain. The question goes to the name server that the iPhone uses anyway |
+| Tools | `email_search`, `email_read`, `email_draft`, `email_send`, at the end of the tool list. A mailbox that is offline keeps its tools. A refused password takes them away |
+| Before the question | The tool settles who the mail is from, so the From on the card is the one that is used. A mail to an address found only in mail text asks in auto mode too |
+| State | Each connection of a tool or of the mailbox page sets the lamp. Nothing runs in the background |
+| Storage | The password in the Keychain, this device only. `mail.json` beside the database, which is in no backup, holds the rest and the next mailbox number |
+
 ## Not in this build
 
 | Item | State |

@@ -20,7 +20,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backup to a file](../usage/backup-and-restore.md#on-iphone) that the Android app opens too | Backups by themselves |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
-| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, reminder, alarm, timer, a way or a search in Apple Maps | Code, research, mail, Nowledge Mem |
+| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, research, Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
@@ -41,6 +41,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Ask another model, and a model set for second opinions | The same, on the one server there is. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
+| Mail: search, read, draft and send, with several mailboxes | [The same](../usage/email.md#on-iphone) with an app password, where the mail servers are looked up. No Outlook and Microsoft 365, rules, reminders or codes | Built |
 | Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
 | Pages that are pictures, read by a chat model that sees | Read by the iPhone itself, with any chat model. Up to three pages without words go as pictures to a model that sees | Built |
 | Long pasted text as a card | The same | Built |
@@ -75,16 +76,15 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | Mail: read, search, draft, send | Not there | Not watching a mailbox all the time |
-| 2 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
-| 3 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
-| 4 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
-| 5 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
-| 6 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 7 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 8 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 9 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 10 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 1 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
+| 2 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
+| 3 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
+| 4 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
+| 5 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 6 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 7 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 8 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 9 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -134,6 +134,8 @@ Share sheet of iOS ── New draft: what is shared, Add               sheet
 Settings ── server, models, tools, instructions, look, last answer   sheet
   ├─ Web search ── who answers, key and address, Save and check      pushed
   ├─ Services ── a lamp and a line for each service                  pushed
+  │    ├─ Add mail ── address, app password, what Caboose may do     sheet
+  │    ├─ A mailbox ── two switches, approvals, Remove               pushed
   │    ├─ Add a service ── suggestions, address, sign-in or key      sheet
   │    └─ A service ── sign-in, a level for each tool, Remove         pushed
   └─ What Caboose may do ── a level for each tool, Calendars         pushed
@@ -179,6 +181,7 @@ The steps under an answer are stored in the database of the app, which is in no 
 | From | Saved |
 |---|---|
 | Any tool of a connected server, what it was asked and what it said | Without codes, passwords, keys and the addresses of sign-in links. It may be a mailbox or a password store, and nothing says which |
+| Mail: what was searched and read, drafted and sent | The same, because strangers write it |
 | The tools of the app: web, memory, calendar, reminders, alarms, pictures | As it was, without private keys and the tokens of well-known services |
 | Where the user is, the text of another app, the state of the phone | No tool on iPhone reads these. A test fails for a new tool until somebody decides what may stay of it |
 

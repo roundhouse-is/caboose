@@ -1,0 +1,113 @@
+import Foundation
+
+/// A draft for the mail app of the phone. It is encoded, so that the text cannot add a header.
+nonisolated enum Mailto {
+    private static let free = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._*@")
+    static func url(_ to: [String], _ subject: String, _ body: String) -> URL? {
+        // `URLQueryItem` leaves a plus as it is, and a mail app may read that as a blank.
+        func part(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: free) ?? "" }
+        return URL(string: "mailto:\(to.map(part).joined(separator: ","))?subject=\(part(MailBuilder.oneLine(subject)))&body=\(part(body))")
+    }
+}
+
+/// Mail that goes out: plain text, no attachments, at most 5 recipients and 20 000 characters.
+nonisolated enum MailBuilder {
+    static let mostRecipients = 5, mostBody = 20_000
+    private static let address = Finder(#"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"#)
+
+    static func valid(_ a: String) -> Bool { address.hit(a) }
+    static func split(_ raw: String) -> [String] { raw.split { $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    /// Anything that is not an address is an error, so that no header can come in through one.
+    static func recipients(_ raw: String) throws -> [String] {
+        let l = split(raw)
+        guard !l.isEmpty else { throw ToolFault("There is no recipient.") }
+        guard l.count <= mostRecipients else { throw ToolFault("At most \(mostRecipients) recipients.") }
+        guard l.allSatisfy(valid) else { throw ToolFault("That is not an email address.") }
+        return l
+    }
+    static func fits(_ body: String) throws { if body.count > mostBody { throw ToolFault("The message is longer than \(mostBody) characters.") } }
+
+    static func oneLine(_ s: String) -> String { String(s.unicodeScalars.map { "\r\n\0".unicodeScalars.contains($0) ? " " : Character($0) }).trimmingCharacters(in: .whitespaces) }
+    static func header(_ v: String) -> String {
+        let t = oneLine(v)
+        guard !t.utf8.allSatisfy({ (32...126).contains($0) }) else { return t }
+        var words = [""]
+        for c in t.unicodeScalars {
+            if words[words.count - 1].utf8.count + String(c).utf8.count > 42 { words.append("") }
+            words[words.count - 1].unicodeScalars.append(c)
+        }
+        return words.map { "=?UTF-8?B?\(Data($0.utf8).base64EncodedString())?=" }.joined(separator: "\r\n ")
+    }
+    static func id(_ from: String) -> String { "<\(UUID().uuidString.lowercased())@\(Providers.domain(from))>" }
+
+    static func build(from: String, to: [String], subject: String, body: String, id: String, date: Date, replyTo: String = "") throws -> Data {
+        guard valid(from) else { throw ToolFault("The sender address is not valid.") }
+        try fits(body)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = "EEE, d MMM yyyy HH:mm:ss Z"
+        let heads = ["From: \(from)", "To: \(to.joined(separator: ", "))", "Subject: \(header(subject))", "Date: \(f.string(from: date))", "Message-ID: \(oneLine(id))"]
+            + (replyTo.isBlank ? [] : ["In-Reply-To: \(oneLine(replyTo))", "References: \(oneLine(replyTo))"])
+            + ["MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", ""]
+        let text = body.replacing(/\r\n|\r|\n/, with: "\r\n")
+        return Data(heads.joined(separator: "\r\n").utf8) + Data(text.utf8).base64EncodedData(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed]) + Data("\r\n".utf8)
+    }
+}
+
+/// Hands in one mail, with AUTH PLAIN or LOGIN. The connection is secure before this says anything.
+nonisolated final class SmtpClient {
+    static let name = "localhost"
+    private let wire: MailWire
+    init(_ wire: MailWire) { self.wire = wire }
+
+    private func reply() async throws -> (code: Int, text: String) {
+        var text: [String] = []
+        while true {
+            let l = try await wire.line()
+            guard let code = Int(l.prefix(3)) else { throw MailFault(.other, "The mail server answered in a way Caboose does not understand.") }
+            text.append(String(l.dropFirst(4)))
+            if l.dropFirst(3).first != "-" { return (code, text.joined(separator: " ")) }
+        }
+    }
+    @discardableResult private func need(_ ok: Int..., say: String) async throws -> String {
+        try await wire.say(say)
+        return try expect(ok, await reply())
+    }
+    @discardableResult private func expect(_ ok: [Int], _ r: (code: Int, text: String)) throws -> String {
+        if ok.contains(r.code) { return r.text }
+        if [530, 534, 535].contains(r.code) { throw MailFault.refusal(r.text) }
+        if [421, 450, 451, 452].contains(r.code) { throw MailFault.slow }
+        throw MailFault(.other, "The mail server refused the message (\(r.code)).")
+    }
+
+    /// `greets` is false when the greeting came before TLS.
+    func send(greets: Bool, _ user: String, _ password: String, from: String, to: [String], _ message: Data) async throws {
+        if greets { try expect([220], await reply()) }
+        let can = try await need(250, say: "EHLO \(Self.name)").uppercased()
+        func code(_ s: String) -> String { Data(s.utf8).base64EncodedString() }
+        if can.contains("AUTH"), can.contains("PLAIN") { try await need(235, say: "AUTH PLAIN \(code("\0\(user)\0\(password)"))") } else {
+            try await need(334, say: "AUTH LOGIN")
+            try await need(334, say: code(user))
+            try await need(235, say: code(password))
+        }
+        try await need(250, say: "MAIL FROM:<\(from)>")
+        for t in to { try await need(250, 251, say: "RCPT TO:<\(t)>") }
+        try await need(354, say: "DATA")
+        // From here on only an answer of the server says whether it has the mail.
+        let end: (Int, String)
+        do { try await wire.write(Self.stuffed(message)); end = try await reply() } catch { throw MailFault.unsure }
+        try expect([250], end)
+        _ = try? await need(221, say: "QUIT")
+    }
+    func close() { wire.close() }
+
+    /// A line that begins with a dot gets another one, then comes the mark of the end.
+    static func stuffed(_ m: Data) -> Data {
+        var out = Data(), start = true
+        for b in m {
+            if start, b == 46 { out.append(46) }
+            out.append(b); start = b == 10
+        }
+        while out.last == 10 || out.last == 13 { out.removeLast() }
+        return out + Data("\r\n.\r\n".utf8)
+    }
+}

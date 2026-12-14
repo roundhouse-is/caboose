@@ -38,6 +38,14 @@ struct ToolContext {
     var elsewhere: @MainActor () async -> Bool = { false }
     /// Finds, loads and proposes skills.
     var skill: @MainActor (Arguments) -> String = { _ in "error: skills are not available here." }
+    var mail: MailDesk?
+}
+
+/// What a call comes to before anybody is asked about it.
+struct Settled {
+    var arguments: Arguments, question: String
+    /// It is asked about in auto mode too.
+    var asks = false
 }
 
 struct Tool: Identifiable {
@@ -49,6 +57,8 @@ struct Tool: Identifiable {
     let parameters: [(String, String, Bool)]
     /// What an approval says will happen.
     var ask: @MainActor (Arguments) -> String = { _ in "" }
+    /// Fills in what the call leaves open, or says why it cannot be done.
+    var settle: (@MainActor (Arguments, ToolContext) throws -> Settled)?
     /// What the receipt says after it.
     var receipt = ""
     /// The parameters as the server of the tool gave them, and the name of that server. Both are empty for the app's own tools.
@@ -166,16 +176,17 @@ enum Tools {
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
         Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in c.skill(a) },
-    ]
+    ] + MailTools.all
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = ["memory_save", "memory_search", PastChats.name, SkillTool.name]
+    static let saved: Set<String> = MailTools.names.union(["memory_save", "memory_search", PastChats.name, SkillTool.name])
 
-    /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn.
-    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, temporary: Bool) -> [Tool] {
+    /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
+    /// what the mailboxes allow.
+    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool) -> [Tool] {
         guard caps.tools else { return [] }
-        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && !(temporary && saved.contains($0.name)) }
+        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && (!MailTools.names.contains($0.name) || mail.contains($0.name)) && !(temporary && saved.contains($0.name)) }
     }
 }
 

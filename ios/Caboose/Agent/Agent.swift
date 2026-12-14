@@ -222,11 +222,20 @@ struct Agent {
         func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(Kept.step(step.tool, words, state).prefix(400)); show(step) }
 
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
-        guard let args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
+        guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
+        var alarm: UUID?
+        let context = context { alarm = $0 }
+        var question = tool.ask(args), always = false
+        if let settle = tool.settle {
+            do { let s = try settle(args, context); args = s.arguments; question = s.question; always = s.asks; step.arguments = args.json.encoded } catch {
+                end(.failed, error.told("It did not work."))
+                return "Error: \(error.told("It did not work."))"
+            }
+        }
         if level(tool) == .ask {
-            if autoMode() { step.decision = .auto } else {
+            if autoMode(), !always { step.decision = .auto } else {
                 step.state = .waiting; show(step)
-                switch await ask(Approval(step: step, summary: tool.ask(args))) {
+                switch await ask(Approval(step: step, summary: question)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, "You said no."); return "The user said no. Do not try it again unless they ask."
@@ -236,15 +245,16 @@ struct Agent {
         }
         step.state = .running; show(step)
         let start = Date.now
-        var alarm: UUID?
         do {
-            let result = try await tool.run(args, context { alarm = $0 })
+            let result = try await tool.run(args, context)
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result
         } catch {
+            // A mail that was cut off by Stop may have gone out, so the step does not only say that it was stopped.
+            if Task.isCancelled, let f = error as? MailFault, f.kind == .unsure { end(.failed, f.told("")) }
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
             if (error as? ToolFault)?.settings == true { step.settings = true }

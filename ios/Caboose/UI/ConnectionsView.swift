@@ -36,6 +36,7 @@ struct ConnectionsView: View {
     var body: some View {
         Form {
             Group {
+                MailSection()
                 if !app.connections.all.isEmpty {
                     Section {
                         ForEach(app.connections.all) { c in
@@ -48,7 +49,7 @@ struct ConnectionsView: View {
                                 .accessibilityElement(children: .combine)
                             }
                         }
-                    }
+                    } header: { head("Other services") }
                 }
                 Section { Button("Add a service") { adding = true }.voice(.strong, Ink.redText) } footer: {
                     foot("A service gives Caboose more tools, such as your notes or research papers. Every tool asks first until you decide otherwise.")

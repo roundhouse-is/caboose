@@ -54,6 +54,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private let defaults: UserDefaults
     let store: Store
     let connections: Connections
+    let mail: Mailboxes
     let phone = PhoneVoice()
     var settings: Settings { didSet { if settings != oldValue { save(settings, "settings") } } }
     private(set) var list: ModelList?
@@ -68,7 +69,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var position = Position()
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
-        self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets)
+        self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")

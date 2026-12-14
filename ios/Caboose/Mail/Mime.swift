@@ -1,0 +1,133 @@
+import Foundation
+
+/// A message as it is read. `text` is the plain part, or what can be seen of the HTML part.
+nonisolated struct Parsed: Sendable {
+    struct Attachment: Equatable, Sendable { let name: String, size: Int }
+    var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
+    func header(_ n: String) -> String { headers[n] ?? "" }
+}
+
+/// A small reader for mail: headers, parts, base64, quoted-printable and the usual charsets. It takes what it can of a message that is cut short or damaged.
+nonisolated enum Mime {
+    private struct Entity { var headers: [String: String] = [:], body = Data() }
+
+    /// Only these. A byte of a sign that is more than one byte long can look like another kind of blank.
+    private static let blanks = CharacterSet(charactersIn: " \t\r\n")
+    private static func split(_ raw: Data) -> Entity {
+        let ends = [Data("\r\n\r\n".utf8), Data("\n\n".utf8)].compactMap { raw.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
+        var e = Entity(body: ends.map { Data(raw[$0.upperBound...]) } ?? Data()), last: String?
+        for l in raw[..<(ends?.lowerBound ?? raw.endIndex)].split(separator: 10, omittingEmptySubsequences: false).map({ String(latin: Data($0)) }) {
+            let words = l.trimmingCharacters(in: blanks)
+            if l.hasPrefix(" ") || l.hasPrefix("\t") { if let last { e.headers[last]? += " " + words }; continue }
+            guard let c = words.firstIndex(of: ":"), c > words.startIndex else { continue }
+            let name = words[..<c].trimmingCharacters(in: blanks).lowercased()
+            // The first of several is the one that counts. The lines that go on with another one are not its.
+            last = e.headers[name] == nil ? name : nil
+            if last != nil { e.headers[name] = words[words.index(after: c)...].trimmingCharacters(in: blanks) }
+        }
+        return e
+    }
+
+    private static func parameter(_ value: String, _ key: String) -> String {
+        guard let m = Finder(#"(?i)(?:^|;)\s*\#(key)\*?\s*=\s*(?:"([^"]*)"|([^;\s]*))"#).groups(value).first else { return "" }
+        return m[1] ?? m[2] ?? ""
+    }
+
+    static func text(_ d: Data, _ charset: String) -> String {
+        let name = charset.isBlank ? "utf-8" : charset.trimmingCharacters(in: .whitespaces)
+        let c = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+        if c != kCFStringEncodingInvalidId, c != CFStringBuiltInEncodings.UTF8.rawValue, c != CFStringBuiltInEncodings.ASCII.rawValue {
+            // What was cut off in the middle of a sign is read without its last bytes.
+            for cut in 0...3 { if let s = String(data: d.dropLast(cut), encoding: .init(rawValue: CFStringConvertEncodingToNSStringEncoding(c))) { return s } }
+        }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    private static func base64(_ d: Data) -> Data {
+        var s = d.prefix { $0 != 61 }.filter { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 43 || $0 == 47 }
+        if s.count % 4 == 1 { s.removeLast() }
+        s.append(contentsOf: [UInt8](repeating: 61, count: (4 - s.count % 4) % 4))
+        return Data(base64Encoded: s) ?? Data()
+    }
+    private static func quoted(_ d: Data) -> Data {
+        let b = [UInt8](d)
+        var out = Data(), i = 0
+        func digit(_ i: Int) -> UInt8? { i < b.count ? Character(UnicodeScalar(b[i])).hexDigitValue.map(UInt8.init) : nil }
+        while i < b.count {
+            if b[i] == 61, i + 1 < b.count, b[i + 1] == 10 { i += 2 }
+            else if b[i] == 61, i + 2 < b.count, b[i + 1] == 13 { i += b[i + 2] == 10 ? 3 : 2 }
+            else if b[i] == 61, let high = digit(i + 1), let low = digit(i + 2) { out.append(high * 16 + low); i += 3 }
+            else { out.append(b[i]); i += 1 }
+        }
+        return out
+    }
+    private static func decoded(_ d: Data, _ encoding: String) -> Data {
+        switch encoding.trimmingCharacters(in: .whitespaces).lowercased() { case "base64": base64(d); case "quoted-printable": quoted(d); default: d }
+    }
+
+    private static let word = Finder(#"=\?([^?]+)\?([bBqQ])\?([^?]*)\?="#), between = Finder(#"(=\?[^?]+\?[bBqQ]\?[^?]*\?=)\s+(?==\?[^?]+\?[bBqQ]\?[^?]*\?=)"#)
+    /// The encoded words of a header. The blanks between two of them belong to the encoding.
+    static func words(_ v: String) -> String {
+        // A server may also send the bytes as they are.
+        let raw = v.utf8.allSatisfy { $0 < 128 } ? v : v.data(using: .isoLatin1).flatMap { String(data: $0, encoding: .utf8) } ?? v
+        return word.replacing(between.replacing(raw) { $0[1] }) { m in
+            text(m[2].lowercased() == "b" ? base64(Data(m[3].utf8)) : quoted(Data(m[3].replacing("_", with: " ").utf8)), String(m[1].prefix { $0 != "*" }))
+        }
+    }
+
+    private static let href = Finder(#"(?i)href\s*=\s*["']([^"']+)["']"#), link = Finder(#"https?://[^\s<>"')\]]+"#)
+    static func parse(_ raw: Data) -> Parsed {
+        let root = split(raw)
+        var plain = "", html = "", out = Parsed()
+        func walk(_ e: Entity, _ depth: Int) {
+            guard depth <= 8 else { return }
+            let given = e.headers["content-type"] ?? "", kind = given.isBlank ? "text/plain" : given, type = kind.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
+            let place = e.headers["content-disposition"] ?? "", file = parameter(place, "filename"), name = words(file.isBlank ? parameter(kind, "name") : file)
+            if type.hasPrefix("multipart/") {
+                let mark = Data("--\(parameter(kind, "boundary"))".utf8)
+                guard mark.count > 2, var at = e.body.range(of: mark) else { return }
+                while true {
+                    let rest = e.body[at.upperBound...]
+                    if rest.starts(with: Data("--".utf8)) { return }
+                    let next = rest.range(of: mark), part = rest[..<(next?.lowerBound ?? rest.endIndex)]
+                    walk(split(Data(part.first == 13 ? part.dropFirst(2) : part.first == 10 ? part.dropFirst() : part)), depth + 1)
+                    guard let next else { return }
+                    at = next
+                }
+            }
+            let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
+            if place.lowercased().hasPrefix("attachment") || !name.isBlank && !type.hasPrefix("text/") { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count)); return }
+            if type == "text/plain" { plain += text(body, parameter(kind, "charset")) + "\n" } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
+        }
+        walk(root, 0)
+        let seen = plain.isBlank ? MailText.seen(html) : plain
+        let all = href.groups(html).compactMap { $0[1].map(MailText.entities) }.filter { $0.hasPrefix("http") } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
+        out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen)
+        return out
+    }
+
+    /// The first address of a header that may list several, in lower case.
+    static func sender(_ v: String) -> (name: String, address: String) {
+        guard let first = list(v).first, let m = Finder("^([^<]*)<([^>]+)>").groups(first).first else { return ("", (list(v).first ?? "").lowercased()) }
+        return ((m[1] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"")), (m[2] ?? "").trimmingCharacters(in: .whitespaces).lowercased())
+    }
+    static func list(_ v: String) -> [String] {
+        var out = [""], quoted = false, inside = false
+        for c in v {
+            if c == "\"" { quoted.toggle() } else if c == "<", !quoted { inside = true } else if c == ">", !quoted { inside = false }
+            if c == ",", !quoted, !inside { out.append("") } else { out[out.count - 1].append(c) }
+        }
+        return out.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    static func date(_ v: String) -> Date? {
+        let t = Finder(#"\s*\([^)]*\)\s*$"#).replacing(v) { _ in "" }.trimmingCharacters(in: .whitespaces)
+        return ["EEE, d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm Z"].lazy.compactMap { date(t, $0) }.first
+    }
+    static func date(_ v: String, _ format: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
+        return f.date(from: v)
+    }
+}

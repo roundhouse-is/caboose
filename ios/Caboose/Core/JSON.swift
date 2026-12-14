@@ -199,6 +199,9 @@ nonisolated struct Arguments {
     func text(_ key: String) -> String {
         (fields[key] as? String ?? (fields[key] as? NSNumber)?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    func yes(_ key: String) -> Bool { (fields[key] as? NSNumber)?.boolValue ?? (text(key).lowercased() == "true") }
+    /// The same call with one value more, or another one.
+    func with(_ key: String, _ value: String) -> Arguments { Arguments(JSON.object((json.fields ?? []).filter { $0.key != key } + [.init(key, .string(value))]).encoded) ?? self }
     func int(_ key: String) -> Int? {
         if let n = fields[key] as? NSNumber { return n.intValue }
         return (fields[key] as? String).flatMap { Int($0) }

@@ -14,11 +14,7 @@ nonisolated enum Report {
          picture ? "The picture was made from this description:" : "The answer:",
          words.count > most ? words.prefix(most) + "\n(The rest is left out.)" : words].joined(separator: "\n")
     }
-    static func mail(_ text: String) -> URL? {
-        // `URLQueryItem` leaves a plus as it is, and a mail app may read that as a blank.
-        func part(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
-        return URL(string: "mailto:\(to)?subject=\(part(subject))&body=\(part(text))")
-    }
+    static func mail(_ text: String) -> URL? { Mailto.url([to], subject, text) }
 }
 
 /// Shows the whole report first. Nothing leaves the app until the user sends it in the app they picked.

@@ -99,7 +99,7 @@ struct HomeView: View {
                 TextField("", text: $address, prompt: Text("192.168.1.20").foregroundStyle(Ink.faint)).keyboardType(.URL).submitLabel(.go).onSubmit(find).focused($typing).entry(typing).accessibilityLabel("Address of the computer")
                 Text("It is in the network settings of that computer. The iPhone must be on the same Wi-Fi. Caboose tries the usual ports.").voice(.small, Ink.soft)
                 GoesToServer()
-                if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", go: find) }
+                if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", short: "Key", go: find) }
             }
             if let r = result {
                 if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }

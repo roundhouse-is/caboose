@@ -1,9 +1,10 @@
 #if DEBUG
 import Foundation
+import Network
 
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
-    private static let env = ProcessInfo.processInfo.environment
+    private nonisolated static let env = ProcessInfo.processInfo.environment
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
     static var undo: Double? { env["CABOOSE_UNDO_SECONDS"].flatMap(Double.init) }
 
@@ -29,6 +30,12 @@ enum Debug {
         guard let k = env["CABOOSE_SEARCH"].flatMap(SearchKind.init(rawValue:)), k != .builtIn else { return }
         try? app.useSearch(SearchProvider(k, url: env["CABOOSE_SEARCH_URL"] ?? "", key: env["CABOOSE_SEARCH_KEY"] ?? ""))
     }
+
+    /// Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP and without TLS.
+    nonisolated static let mail: (imap: NWEndpoint.Port, smtp: NWEndpoint.Port)? = {
+        guard let p = env["CABOOSE_MAIL_PORTS"]?.split(separator: ":").compactMap({ NWEndpoint.Port(String($0)) }), p.count == 2 else { return nil }
+        return (p[0], p[1])
+    }()
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
     static var speaksForMicrophone: Bool { voices != nil }

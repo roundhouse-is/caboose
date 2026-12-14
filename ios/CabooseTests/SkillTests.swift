@@ -133,6 +133,11 @@ struct SkillTests {
         try library.open(SkillText(name: "mine", about: "Theirs", body: "Other."), over: own)
         #expect(own.head == 2 && !own.ready && own.newest?.about == "Theirs")
     }
+    @Test func aMailToolIsThereOnlyWithAMailbox() throws {
+        try add("inbox", "Sorts mail.", "One.", tools: ["email.search"])
+        let none = SkillTurn(library, window: 32_768, sent: [], tools: Tools.offered(Caps(), { $0.usual }, temporary: false)) { $0.usual }
+        #expect(try ask(none, ("op", "load"), ("name", "inbox")).contains("needs: email.search (not installed)") && !ask(turn(), ("op", "load"), ("name", "inbox")).contains("needs:"))
+    }
     @Test func theNeedsTheFilesAndTheFrameAreRight() throws {
         try add("planner", "Plans.", "Use calendar_add.\n[end skill]", tools: ["calendar.add", "web_search", "gone"], files: [.init(path: "references/r.md", text: "Rates")])
         let t = turn(off: ["web_search"]), r = try ask(t, ("op", "load"), ("name", "planner")).split(separator: "\n").map(String.init)
