@@ -163,8 +163,8 @@ struct Agent {
                 let result = try await perform(c, kit.find(c.name), &steps, emit)
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
-                answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name].contains(c.name) ? budget.pageChars : budget.resultChars)) + printed.line)
-                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(c.name, budget))
+                answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name].contains(c.name) || MailTools.opens(c) ? budget.pageChars : budget.resultChars)) + printed.line)
+                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget))
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }

@@ -22,7 +22,8 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
 
 /// One mail as it came from the server.
 nonisolated struct Mail: Sendable {
-    let uid: Int, from: String, name: String, to: String, subject: String, date: Date?, id: String, unread: Bool, parsed: Parsed
+    let uid: Int, from: String, name: String, to: String, subject: String, date: Date?, id: String, unread: Bool
+    var parsed: Parsed
 }
 extension Mail {
     nonisolated init(_ f: ImapClient.Fetched) {
@@ -37,6 +38,8 @@ nonisolated protocol MailBackend: Sendable {
     /// The newest first. Their text is cut short.
     func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail]
     func get(all: Bool, _ uid: Int) async throws -> Mail?
+    /// One attachment, unpacked.
+    func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data?
     func saveDraft(_ raw: Data) async throws
     func send(_ to: [String], _ raw: Data) async throws
 }
@@ -77,7 +80,18 @@ nonisolated struct MailServer: MailBackend {
     @concurrent func get(all: Bool, _ uid: Int) async throws -> Mail? {
         try await open { c in
             try await examine(c, all)
-            return try await c.fetch([uid], most: 400_000).first.map(Mail.init)
+            guard var m = try await c.fetch([uid], most: 400_000).first.map(Mail.init) else { return nil }
+            // The text is at the front. What was cut off can hold more files, so the server names them.
+            if !m.parsed.attachments.isEmpty || m.parsed.header("content-type").lowercased().hasPrefix("multipart/"), let l = try await c.attachments(uid) { m.parsed.attachments = l }
+            return m
+        }
+    }
+    @concurrent func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? {
+        guard !a.part.isEmpty else { return nil }
+        return try await open { c in
+            try await examine(c, all)
+            // Packed as base64 it is a third larger, with its line ends.
+            return try await c.part(uid, a.part, most: MailFile.most * 78 / 57 + 100).map { Mime.decoded($0, a.packed) }
         }
     }
     @concurrent func saveDraft(_ raw: Data) async throws { try await open { c in try await c.append(try await c.special("\\Drafts", or: "Drafts"), raw) } }
@@ -95,7 +109,7 @@ nonisolated struct MailServer: MailBackend {
     private var saved: Saved { didSet { try? JSONEncoder().encode(saved).write(to: file, options: .atomic) } }
     private(set) var checking: Set<Int> = []
     private let file: URL, secrets: Secrets
-    let found = FoundAddresses()
+    let found = FoundAddresses(), opened = OpenedFile()
 
     init(folder: URL, secrets: Secrets) {
         file = folder.appending(path: "mail.json"); self.secrets = secrets
@@ -127,6 +141,7 @@ nonisolated struct MailServer: MailBackend {
     func remove(_ b: Mailbox) {
         secrets.remove(b.key)
         saved.all.removeAll { $0.id == b.id }
+        opened.forget()
         if all.isEmpty { found.forget() }
     }
     func check(_ b: Mailbox) async {
@@ -142,7 +157,7 @@ nonisolated struct MailServer: MailBackend {
 
     /// What the tools use.
     var desk: MailDesk {
-        MailDesk(boxes: { self.all }, works: works, found: found, open: { b in MailServer(box: b, password: self.password(b)) }, heard: heard)
+        MailDesk(boxes: { self.all }, works: works, found: found, open: { b in MailServer(box: b, password: self.password(b)) }, heard: heard, opened: opened)
     }
     /// The mail tools that the mailboxes allow. One that allows a tool is enough.
     var offered: Set<String> {

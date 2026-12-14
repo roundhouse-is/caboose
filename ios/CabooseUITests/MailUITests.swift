@@ -2,6 +2,7 @@ import XCTest
 
 /// Adding a mailbox with an app password, finding and reading a mail, and sending one once that is allowed.
 final class MailUITests: ScreenTest {
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     func testAMailboxIsAddedSearchedAndSentFrom() throws {
         let mail = try MailStandIn(password: "abcdefghijklmnop", "From: Dana <dana@friends.example>\nTo: alex@gmail.com\nSubject: Soup on Friday\nDate: Fri, 11 Dec 2026 10:00:00 +0000\n\nShall I bring bread?\n")
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
@@ -52,5 +53,31 @@ final class MailUITests: ScreenTest {
         seen("It is on its way.")
         XCTAssertEqual(mail.sent.count, 1)
         XCTAssert(mail.sent[0].contains("To: dana@friends.example\r\nSubject: Re: Soup on Friday") && mail.sent[0].contains(Data("Yes please.".utf8).base64EncodedString()))
+    }
+
+    /// A mail names its attachment, and the file is loaded only when the question is about it.
+    func testAnAttachmentIsOpenedWhenAskedAbout() throws {
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let lease = UIGraphicsPDFRenderer(bounds: page).pdfData { c in
+            c.beginPage()
+            ("The lease ends on 31 March 2027. Notice: three months." as NSString).draw(at: CGPoint(x: 60, y: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+        }
+        let mail = try MailStandIn(password: "abcdefghijklmnop", "From: Dana <dana@friends.example>\nTo: alex@gmail.com\nSubject: The flat\nDate: Fri, 11 Dec 2026 10:00:00 +0000\n\nThe lease is attached.\n",
+                                   files: [.init(name: "Lease.pdf", type: "application/pdf", data: lease)])
+        app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
+        server.add(.call("email_read", #"{"id":"1-i1"}"#), .words("Dana sent the lease."), .call("email_read", #"{"id":"1-i1","attachment":"Lease.pdf"}"#), .words("It ends on 31 March 2027."))
+        open(); openSettings(); tap("Services"); tap("Add mail")
+        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
+        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
+        seen("Connected")
+        app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()
+
+        say("What did Dana send?")
+        seen("Dana sent the lease.")
+        XCTAssertFalse(mail.commands.contains { $0.contains("PEEK[2]") }, "nothing is loaded to name it")
+        say("When does the lease end?")
+        seen("It ends on 31 March 2027.")
+        XCTAssert(mail.commands.contains { $0.contains("PEEK[2]") } && server.chats[3].body.contains("Notice: three months."))
+        shot("mail-attachment")
     }
 }

@@ -2,7 +2,11 @@ import Foundation
 
 /// A message as it is read. `text` is the plain part, or what can be seen of the HTML part.
 nonisolated struct Parsed: Sendable {
-    struct Attachment: Equatable, Sendable { let name: String, size: Int }
+    struct Attachment: Equatable, Sendable {
+        let name: String, size: Int
+        /// What the mail says it is, its number among the parts and how it is packed. Known when the server listed the parts.
+        var type = "", part = "", packed = ""
+    }
     var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
     func header(_ n: String) -> String { headers[n] ?? "" }
 }
@@ -33,6 +37,28 @@ nonisolated enum Mime {
         return m[1] ?? m[2] ?? ""
     }
 
+    private static let field = Finder(#";\s*([^\s=;"]+)\s*=\s*(?:"([^"]*)"|([^;\s]*))"#), piece = Finder(#"%([0-9a-fA-F]{2})"#)
+    private static func fields(_ value: String) -> [(String, String)] { field.groups(value).map { (($0[1] ?? "").lowercased(), $0[2] ?? $0[3] ?? "") } }
+    /// The name of a file among the parameters of a header, whole, with a charset of its own or in numbered pieces (RFC 2231). Nil without one.
+    static func name(_ all: [(String, String)], _ key: String) -> String? {
+        func value(_ k: String) -> String? { all.first { $0.0 == k }?.1 }
+        var charset = ""
+        func plain(_ v: String, first: Bool) -> Data {
+            var v = v
+            if first, case let bits = v.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false), bits.count == 3 { charset = String(bits[0]); v = String(bits[2]) }
+            return quoted(Data(piece.replacing(v.replacing("=", with: "=3D")) { "=\($0[1])" }.utf8))
+        }
+        if let v = value("\(key)*") { let d = plain(v, first: true); return text(d, charset) }
+        var pieces = Data(), n = 0
+        while n < 100 {
+            if let v = value("\(key)*\(n)*") { pieces += plain(v, first: n == 0) } else if let v = value("\(key)*\(n)") { pieces += Data(v.utf8) } else { break }
+            n += 1
+        }
+        return n > 0 ? text(pieces, charset) : value(key).map(words)
+    }
+    /// Whether a part is a file beside the text. `place` is its disposition.
+    static func attached(_ place: String, _ name: String, _ type: String) -> Bool { place.lowercased().hasPrefix("attachment") || !name.isBlank && !type.hasPrefix("text/") }
+
     static func text(_ d: Data, _ charset: String) -> String {
         let name = charset.isBlank ? "utf-8" : charset.trimmingCharacters(in: .whitespaces)
         let c = CFStringConvertIANACharSetNameToEncoding(name as CFString)
@@ -61,7 +87,7 @@ nonisolated enum Mime {
         }
         return out
     }
-    private static func decoded(_ d: Data, _ encoding: String) -> Data {
+    static func decoded(_ d: Data, _ encoding: String) -> Data {
         switch encoding.trimmingCharacters(in: .whitespaces).lowercased() { case "base64": base64(d); case "quoted-printable": quoted(d); default: d }
     }
 
@@ -82,7 +108,7 @@ nonisolated enum Mime {
         func walk(_ e: Entity, _ depth: Int) {
             guard depth <= 8 else { return }
             let given = e.headers["content-type"] ?? "", kind = given.isBlank ? "text/plain" : given, type = kind.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
-            let place = e.headers["content-disposition"] ?? "", file = parameter(place, "filename"), name = words(file.isBlank ? parameter(kind, "name") : file)
+            let place = e.headers["content-disposition"] ?? "", name = Self.name(fields(place), "filename") ?? Self.name(fields(kind), "name") ?? ""
             if type.hasPrefix("multipart/") {
                 let mark = Data("--\(parameter(kind, "boundary"))".utf8)
                 guard mark.count > 2, var at = e.body.range(of: mark) else { return }
@@ -96,7 +122,7 @@ nonisolated enum Mime {
                 }
             }
             let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
-            if place.lowercased().hasPrefix("attachment") || !name.isBlank && !type.hasPrefix("text/") { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count)); return }
+            if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count)); return }
             if type == "text/plain" { plain += text(body, parameter(kind, "charset")) + "\n" } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
         }
         walk(root, 0)

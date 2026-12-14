@@ -20,8 +20,9 @@ enum DocRead {
         }
         init?(_ f: Attached) {
             guard let t = f.text else { return nil }
-            name = f.name; unit = t.unit; parts = t.parts; total = t.total; pasted = t.pasted
+            self.init(f.name, t)
         }
+        init(_ name: String, _ t: FileText) { self.name = name; unit = t.unit; parts = t.parts; total = t.total; pasted = t.pasted }
     }
     static func sources(_ chat: Chat) -> [Source] { chat.files.compactMap(Source.init) + chat.papers.map(Source.init) }
 

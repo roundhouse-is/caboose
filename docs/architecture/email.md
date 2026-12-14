@@ -273,7 +273,7 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 
 ## On iPhone
 
-The code is in `ios/Caboose/Mail/`. Tool names, descriptions, parameters, results, the untrusted wrapper and the choice of mailbox are the same, and `MailTests` and `MailProtocolTests` run the same cases.
+The code is in `ios/Caboose/Mail/`. Tool names, results, the untrusted wrapper and the choice of mailbox are the same, `email_read` takes an attachment in a slightly different way, and `MailTests` and `MailProtocolTests` run the same cases.
 
 | Part | Rule |
 |---|---|
@@ -283,6 +283,21 @@ The code is in `ios/Caboose/Mail/`. Tool names, descriptions, parameters, result
 | Before the question | The tool settles who the mail is from, so the From on the card is the one that is used. A mail to an address found only in mail text asks in auto mode too |
 | State | Each connection of a tool or of the mailbox page sets the lamp. Nothing runs in the background |
 | Storage | The password in the Keychain, this device only. `mail.json` beside the database, which is in no backup, holds the rest and the next mailbox number |
+
+### Attachments on iPhone
+
+`email_read` takes `attachment`, the name of one file, and `part`, the pages to read or words to find in a long one. On Android a file is named by its number, and pages and words have a parameter each.
+
+| Step | Rule |
+|---|---|
+| Names | The server lists the parts (`BODYSTRUCTURE`), so every file has its name and size although only the first 400 KB of the mail are loaded. Names are cleaned like the name of an attached file |
+| Before loading | Programs, scripts, archives, unknown kinds and files above 25 MB are refused by name and size |
+| Loading | That one part, with `BODY.PEEK`, so nothing changes in the mailbox. A text file whose content is a program is refused |
+| Reading | The reader of [attached files](documents.md), with its limits. A photo becomes a page of a PDF and is read like a scan. The copy on the disk is deleted when it was read |
+| Result | Inside the untrusted wrapper, as long as a read of an attached file. Addresses in it count as found in mail |
+| Kept | The words of the last opened file, in memory, so that more pages need no second load |
+
+A picture of a page never goes to the model, so a drawing without words cannot be answered about. Opening runs without a question, because connecting the mailbox is the consent to read it.
 
 ## Not in this build
 

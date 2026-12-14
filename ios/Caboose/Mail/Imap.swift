@@ -42,10 +42,10 @@ nonisolated final class ImapClient {
     }
 
     private static let literal = Finder(#"(?s)^(.*)\{(\d+)\}$"#)
-    private func whole(_ first: String) async throws -> (String, [Data]) {
+    private func whole(_ first: String, _ most: Int) async throws -> (String, [Data]) {
         var text = "", literals: [Data] = [], line = first
         while let m = Self.literal.groups(line).first, let size = m[2].flatMap({ Int($0) }) {
-            guard size <= Self.mostLiteral else { throw MailFault(.other, "The message is too large to read.") }
+            guard size <= most else { throw MailFault(.other, "The message is too large to read.") }
             text += (m[1] ?? "") + "\u{1}"
             literals.append(try await wire.bytes(size))
             line = try await wire.line()
@@ -53,7 +53,7 @@ nonisolated final class ImapClient {
         return (text + line, literals)
     }
 
-    func command(_ c: String) async throws -> Reply {
+    func command(_ c: String, most: Int = mostLiteral) async throws -> Reply {
         n += 1
         let tag = "A\(n) "
         try await wire.say(tag + c)
@@ -64,7 +64,7 @@ nonisolated final class ImapClient {
                 let rest = l.dropFirst(tag.count), status = rest.prefix { $0 != " " }
                 return Reply(ok: status.uppercased() == "OK", text: String(rest.dropFirst(status.count + 1)), lines: lines)
             }
-            if l.hasPrefix("*") { lines.append(try await whole(l)) }
+            if l.hasPrefix("*") { lines.append(try await whole(l, most)) }
         }
     }
     @discardableResult private func need(_ c: String) async throws -> Reply {
@@ -91,6 +91,17 @@ nonisolated final class ImapClient {
             guard l.text.contains(" FETCH "), let data = l.literals.first, let uid = part(Self.uid).flatMap({ Int($0) }) else { return nil }
             return Fetched(uid: uid, flags: part(Self.flags) ?? "", arrived: part(Self.date).flatMap { Mime.date($0.trimmingCharacters(in: .whitespaces), "d-MMM-yyyy HH:mm:ss Z") }, data: data)
         }
+    }
+
+    /// The files of a mail, with none of them loaded. Nil when the server does not say.
+    func attachments(_ uid: Int) async throws -> [Parsed.Attachment]? {
+        try await command("UID FETCH \(uid) (UID BODYSTRUCTURE)").lines.lazy.compactMap { MailParts.attachments($0.text, $0.literals) }.first
+    }
+    /// One part of a mail as it was sent, up to `most` bytes.
+    func part(_ uid: Int, _ number: String, most: Int) async throws -> Data? {
+        let r = try await command("UID FETCH \(uid) (UID BODY.PEEK[\(number)]<0.\(most)>)", most: most)
+        guard r.ok else { throw MailFault(.other, "The mail server did not give the attachment.") }
+        return r.lines.first { $0.text.contains(" FETCH ") }?.literals.first
     }
 
     private static let folder = Finder(#"(?s)^\* LIST \(([^)]*)\) (?:"[^"]*"|NIL) (.+)$"#)

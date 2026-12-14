@@ -179,6 +179,8 @@ Settings, then Services, then **Add mail**. The iPhone app has the same tools fo
 | | On iPhone |
 |---|---|
 | Sign-in | An app password only. Outlook.com and Microsoft 365 take none, so they cannot be added |
+| Attachments | Ask what is in one, such as "When does the lease Dana sent end?". Caboose loads that one file, reads its words on the iPhone and answers. It reads the same files as behind [the plus](chat.md#on-iphone), and photos of text |
+| Attachments it does not open | Programs and archives such as `.zip`, files with a password, and anything above 25 MB. The answer says why. It does not open attachments to look through them, and it does not save or send any |
 | Draft | Opens the mail app while Caboose is on the screen, or saves it to Drafts. With several mailboxes the mail app picks the sender, and the card says so |
 | Not there | Watching a mailbox, rules, reminders, the code card, an on and off switch, the activity log |
 | Off | Switch off both **Read and search** and **Send**, or remove the mailbox |

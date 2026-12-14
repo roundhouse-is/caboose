@@ -56,6 +56,28 @@ nonisolated private final class ScriptedWire: MailWire {
         #expect(Mime.date("Fri, 11 Dec 2026 11:00:00 +0100 (CET)")?.timeIntervalSince1970 == 1_796_983_200 && Mime.date("not a date") == nil)
     }
 
+    @Test(arguments: [("filename=\"=?UTF-8?Q?Vertr=C3=A4ge.pdf?=\"", "Verträge.pdf"), ("filename*=UTF-8''Vertr%C3%A4ge.pdf", "Verträge.pdf"), ("filename*0*=iso-8859-1'de'Vertr%E4; filename*1=\"ge 2026.pdf\"", "Verträge 2026.pdf"), ("filename=a=b.pdf", "a=b.pdf")])
+    func namesOfFilesAreReadHoweverTheyAreWritten(_ how: String, _ name: String) {
+        #expect(Mime.parse(raw("Content-Type: application/pdf\nContent-Disposition: attachment; \(how)\n\nx")).attachments.map(\.name) == [name])
+    }
+
+    // MARK: Parts
+
+    @Test func theServerNamesEveryAttachment() throws {
+        let text = #"("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 12 1 NIL NIL NIL NIL)"#
+        let lease = #"("APPLICATION" "PDF" ("NAME" "x.pdf") NIL NIL "BASE64" 7800 NIL ("ATTACHMENT" ("FILENAME*" "UTF-8''Miete%20%28neu%29.pdf")) NIL NIL)"#
+        let odd = "(\"IMAGE\" \"JPEG\" (\"NAME\" \u{1}) NIL NIL \"BASE64\" 78 NIL NIL NIL NIL)"
+        let mail = #"("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 90 (NIL "Hi (you)" NIL NIL NIL NIL NIL NIL NIL NIL) ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 3 1) 3 NIL ("attachment" ("filename" "old \"mail\".eml")) NIL)"#
+        let all = try #require(MailParts.attachments("* 1 FETCH (UID 1 BODYSTRUCTURE ((\(text)\(text) \"ALTERNATIVE\")\(lease)(\(odd)\(mail) \"MIXED\" NIL) \"MIXED\" (\"BOUNDARY\" \"b)(\") NIL NIL))", [Data("photo 1.jpg".utf8)]))
+        #expect(all.map(\.name) == ["Miete (neu).pdf", "photo 1.jpg", "old \"mail\".eml"] && all.map(\.part) == ["2", "3.1", "3.2"] && all.map(\.size) == [5_700, 57, 90] && all[0].type == "application/pdf")
+        #expect(MailParts.attachments("BODYSTRUCTURE \(lease)", [])?.map(\.part) == ["1"])
+        for bad in ["FLAGS ()", "BODYSTRUCTURE ((", "BODYSTRUCTURE " + String(repeating: "(", count: 90_000)] { #expect(MailParts.attachments(bad, []) == nil) }
+    }
+    @Test func anAttachmentIsFetchedByItselfAndChangesNothing() async throws {
+        let w = ScriptedWire("* 7 FETCH (UID 7 BODY[2]<0> {8}\r\nUERG\r\n=\r\n)\r\nA1 OK\r\n"), d = try await ImapClient(w).part(7, "2", most: 3_000_000)
+        #expect(w.text == "A1 UID FETCH 7 (UID BODY.PEEK[2]<0.3000000>)\r\n" && d.map { Mime.decoded($0, "BASE64") } == Data("PDF".utf8))
+    }
+
     // MARK: IMAP
 
     private let msg = "From: Dana <dana@work.example>\r\nSubject: Hi\r\nContent-Type: text/plain\r\n\r\nBody text\r\n"

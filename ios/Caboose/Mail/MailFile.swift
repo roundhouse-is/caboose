@@ -1,0 +1,53 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// The words of one attachment of a mail. The reader for attached files does the work, on the phone, and the file is gone once it is read.
+nonisolated enum MailFile {
+    static let most = 25 << 20
+
+    private static let programs: Set = ["exe", "msi", "com", "scr", "pif", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "mjs", "wsf", "hta", "jar", "sh", "bash", "zsh", "command", "app", "apk", "aab", "ipa", "deb", "rpm", "dll", "lnk", "reg", "scpt", "pkg"]
+    private static let archives: Set = ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "iso", "dmg", "img", "cab"]
+
+    /// Why it is not even loaded, by its name and its size.
+    static func refusal(_ name: String, _ size: Int) -> String? {
+        let end = (name as NSString).pathExtension.lowercased(), type = UTType(filenameExtension: end)
+        func fits(_ t: UTType) -> Bool { type?.conforms(to: t) == true }
+        if programs.contains(end) || fits(.executable) || fits(.script) || fits(.application) { return "\(name) is a program. Caboose opens no programs from mail." }
+        if archives.contains(end) || fits(.archive) || fits(.diskImage) { return "\(name) is an archive. Caboose opens no archives from mail. The sender can attach the files one by one." }
+        if size > most { return "\(name) has \(size / (1 << 20)) MB. Caboose opens attachments of up to 25 MB." }
+        return picture(type) || FileReader.kind(URL(filePath: "/\(name)")) != nil ? nil : FileReader.refusal(name).replacing(" and attach that", with: "")
+    }
+    private static func picture(_ t: UTType?) -> Bool { t?.conforms(to: .image) == true && t != .svg }
+    /// The name with an ending, which tells how it is read. Some mails only say what kind it is.
+    static func named(_ a: Parsed.Attachment) -> String {
+        let name = FileMessage.name(a.name)
+        guard (name as NSString).pathExtension.isEmpty, let end = UTType(mimeType: a.type)?.preferredFilenameExtension else { return name }
+        return "\(name).\(end)"
+    }
+
+    @concurrent static func read(_ d: Data, as name: String) async throws -> FileText {
+        if let no = refusal(name, d.count) { throw ToolFault(no) }
+        let shown = picture(UTType(filenameExtension: (name as NSString).pathExtension))
+        // A name says what a file claims to be. Plain text has no zeros, unless it is marked as the kind that does.
+        if !shown, [.text, .web].contains(FileReader.kind(URL(filePath: "/\(name)"))), d.starts(with: Data("#!".utf8)) || d.prefix(512).contains(0) && !d.starts(with: [0xFF, 0xFE]) && !d.starts(with: [0xFE, 0xFF]) {
+            throw ToolFault("\(name) is not the text that its name says. Caboose did not open it.")
+        }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: shown ? "photo.pdf" : "file.\((name as NSString).pathExtension)")
+        var bytes: Data? = d
+        if shown { bytes = if let photo = await PhotoPages.small(d) { await PhotoPages.pdf([photo]) } else { nil } }
+        guard let bytes else { throw ToolFault("\(name) could not be opened.") }
+        try bytes.write(to: file, options: .completeFileProtectionUnlessOpen)
+        return try await FileReader.read(file, as: name, sees: nil) { _, _ in }.text
+    }
+}
+
+/// The attachment that was opened last, so that its other pages are not loaded again. It is only in memory.
+final class OpenedFile {
+    private var last: (id: MailId, part: String, text: FileText)?
+    func callAsFunction(_ id: MailId, _ part: String) -> FileText? { last.flatMap { $0.id == id && $0.part == part ? $0.text : nil } }
+    func keep(_ id: MailId, _ part: String, _ text: FileText) { last = (id, part, text) }
+    func forget() { last = nil }
+}

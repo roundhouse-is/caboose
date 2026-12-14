@@ -21,8 +21,10 @@ enum MailTools {
              schema: schema([], ("from", "string", "Sender contains"), ("to", "string", "Recipient contains"), ("subject", "string", "Subject words"), ("text", "string", "Words anywhere in the message"),
                             ("after", "string", "From this date, like 2026-12-01"), ("before", "string", "Before this date"), ("unread", "boolean", "Only unread"), ("has_attachment", "boolean", "Only with an attachment"),
                             ("all", "boolean", "Search all mail, not only the inbox"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in try await desk(c).search(a) },
-        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one message by id from email.search: capped plain text, the links it holds by host and the attachment names." + untrusted, usual: .auto, parameters: [],
-             ask: { _ in "Read one email" }, schema: schema(["id"], ("id", "string", "Message id from email.search"))) { a, c in try await desk(c).read(a) },
+        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it. An email comes as capped plain text, with the hosts of its links and the names of its attachments." + untrusted, usual: .auto, parameters: [],
+             ask: { a in a.text("attachment").isEmpty ? "Read one email" : "Open \(MailText.header(a.text("attachment"))) from an email" },
+             schema: schema(["id"], ("id", "string", "Message id from email.search"), ("attachment", "string", "Name of one attachment to open. Only when the user asks about what is in it"),
+                            ("part", "string", "Of a long attachment: pages to read, like 5 or 3-9, or words to find, in its language"))) { a, c in try await desk(c).read(a, room: c.room) },
         Tool(name: draft, label: "Draft an email", icon: "square.and.pencil", description: "Prepare an email for the user to review. mode app opens their mail app on the draft. mode drafts saves it to the Drafts folder. It does not send.", usual: .ask, parameters: [],
              ask: { question($0, sends: false) }, settle: { a, c in try desk(c).settled(a, sends: false) }, receipt: "Draft ready",
              schema: schema(["to", "subject", "body"], ("to", "string", "Recipients, comma separated"), ("subject", "string", "Subject"), ("body", "string", "Plain text body"), ("mode", "string", "app or drafts"),
@@ -33,6 +35,14 @@ enum MailTools {
                             ("reply_to_id", "string", "Message id from email.search when this is a reply. It goes out from the account that got the message"), ("account", "string", from))) { a, c in try await desk(c).send(a) },
     ]
     private static func desk(_ c: ToolContext) throws -> MailDesk { if let d = c.mail { d } else { throw ToolFault("Mail is not connected.") } }
+
+    /// A call that opens an attachment takes as much room as reading an attached file.
+    static func opens(_ c: ToolCall) -> Bool { c.name == read && Arguments(c.arguments)?.text("attachment").isEmpty == false }
+    /// What a finished step did, when it was more than reading a mail.
+    static func title(_ s: Step) -> String? {
+        guard s.tool == read, let file = Arguments(s.arguments)?.text("attachment"), !file.isEmpty else { return nil }
+        return "Read an attachment, \(MailText.header(file))"
+    }
 
     /// What the card says. It is made from the call itself, so that a sender's name cannot change how it looks.
     static func question(_ a: Arguments, sends: Bool) -> String {

@@ -39,8 +39,8 @@ nonisolated enum FileReader {
     /// How many pages go as pictures.
     private static let mostShown = 3
 
-    /// The words, and the first pages without words as pictures. A file that has nothing else needs a chat model that `sees`. `step` hears which page of how many is read.
-    @concurrent static func read(_ url: URL, as name: String, sees: Bool, step: @escaping @Sendable (Int, Int) async -> Void) async throws -> (text: FileText, pictures: [Data]) {
+    /// The words, and the first pages without words as pictures. A file that has nothing else needs a chat model that `sees`. Nil: no picture can go along, whatever the model. `step` hears which page of how many is read.
+    @concurrent static func read(_ url: URL, as name: String, sees: Bool?, step: @escaping @Sendable (Int, Int) async -> Void) async throws -> (text: FileText, pictures: [Data]) {
         guard let kind = kind(url) else { throw ToolFault(refusal(name)) }
         let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size else { throw ToolFault("\(name) could not be opened.") }
@@ -56,7 +56,7 @@ nonisolated enum FileReader {
             case .web: FileText(lines: Web.text(html: decode(try head(url))).text)
             case .text: try plain(url, size)
             }
-            guard sees && !pictures.isEmpty || text.parts.contains(where: { !$0.isBlank }) else { throw ToolFault(kind == .pdf ? "\(name) shows no words that Caboose could read" + (sees ? "." : ", and your chat model cannot read pictures.") : "\(name) has no words in it.") }
+            guard sees == true && !pictures.isEmpty || text.parts.contains(where: { !$0.isBlank }) else { throw ToolFault(kind == .pdf ? "\(name) shows no words that Caboose could read" + (sees != false ? "." : ", and your chat model cannot read pictures.") : "\(name) has no words in it.") }
             return (text, pictures)
         } catch let e as ToolFault { throw ToolFault((e.errorDescription ?? "").replacingOccurrences(of: "This file", with: name)) }
     }
