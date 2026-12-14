@@ -43,6 +43,14 @@ final class EverydayTests: ScreenTest {
         seen("A blue boat")
     }
 
+    func testSeveralPicturesStandTogether() {
+        server.add(.call("image_generate", #"{"prompt":"Three foxes","count_n":3}"#), .words("Here they are."))
+        open(); say("Draw three foxes"); seen("Here they are.")
+        tap("Picture 2 of 3"); tap("Delete"); seen("Picture deleted"); tap("Undo")
+        tap("Picture 2 of 3"); tap("Change this image")
+        tap("More pictures"); seen("2 pictures")
+    }
+
     /// A held paragraph is picked, and the question goes out with it.
     func testAPartOfAnAnswerIsAskedAbout() {
         server.add(.words("Plant the beans in May.\n\nWater them twice a week."), .words("Because of the heat."))

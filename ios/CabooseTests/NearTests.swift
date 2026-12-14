@@ -21,7 +21,7 @@ import Testing
         p.allowed = { true }
         p.now = { [zurich] in if none { throw WhereTool.none }; return got ?? .init(at: Fix(spot: zurich, within: 8, age: 1)) }
         p.find = { [bern] in $0.hasPrefix("Bern") ? [Target(spot: bern, name: "Bahnhofplatz 10, 3011 Bern")] : [] }
-        return (ToolContext(memories: nil, draw: { _ in "" }, alarm: { _ in }, search: { _ in "" }, position: p, near: near), near)
+        return (ToolContext(memories: nil, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }, position: p, near: near), near)
     }
     private func args(_ to: String, _ metres: String? = nil) -> Arguments { Arguments(JSON.object([.init("to", .string(to))] + (metres.map { [.init("metres_n", .number($0))] } ?? [])).encoded)! }
 

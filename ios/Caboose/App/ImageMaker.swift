@@ -84,12 +84,13 @@ struct ImageMaker {
 
     // MARK: Drawing
 
-    /// Draws one picture, from words when an edit is turned down.
-    func draw(_ r: Redraw) async throws -> (data: Data, what: Redraw) {
+    /// Draws `n` pictures, from words when an edit is turned down. Each is its own request and is handed over when it comes. Gives back why
+    /// the others did not come, and fails when none did.
+    func draw(_ r: Redraw, _ n: Int = 1, each: (Data, Redraw) throws -> Void) async throws -> [Error] {
         do {
-            do { return try await once(r) } catch is NoEdits {
+            do { return try await takes(r, n, each) } catch is NoEdits {
                 guard let src = r.source else { throw NoEdits() }
-                return try await once(without(r, src))
+                return try await takes(without(r, src), n, each)
             }
         } catch let e as ServerError where e.kind == .unreachable {
             // So that its button says so at once.
@@ -97,12 +98,36 @@ struct ImageMaker {
             throw e
         }
     }
+    private func takes(_ r: Redraw, _ n: Int, _ each: (Data, Redraw) throws -> Void) async throws -> [Error] {
+        guard n > 1 else {
+            step(r.source == nil ? "Drawing" : "Editing")
+            let (data, what) = try await once(r)
+            try each(data, what)
+            return []
+        }
+        var come = 0, rest: [Error] = []
+        func say() { step("Drawing \(come + 1) of \(n)") }
+        say()
+        try await withThrowingTaskGroup(of: Result<(Data, Redraw), Error>.self) { all in
+            for i in 0..<n {
+                var one = r
+                // The first has the seed of the picture that is changed. With the same one the others would be the same picture.
+                if i > 0 { one.made.seed = nil }
+                all.addTask { [one] in do { return .success(try await once(one)) } catch { return .failure(error) } }
+            }
+            for try await t in all {
+                try Task.checkCancellation()
+                switch t { case .success(let p): try each(p.0, p.1); come += 1; if come + rest.count < n { say() }; case .failure(let e): rest.append(e) }
+            }
+        }
+        if come == 0, let e = rest.first(where: { $0 is NoEdits }) ?? rest.first { throw e }
+        return rest
+    }
     private func once(_ r: Redraw) async throws -> (Data, Redraw) {
         let takes = find(r.model)?.seed
         var r = r
         r.made.seed = r.made.seed != nil && takes != false ? r.made.seed : takes == true ? seed() : nil
-        guard let src = r.source else { step("Drawing"); return (try await app.client(place).image(r.prompt, model: r.model, seed: r.made.seed), r) }
-        step("Editing")
+        guard let src = r.source else { return (try await app.client(place).image(r.prompt, model: r.model, seed: r.made.seed), r) }
         guard let data = store.data(src.file) else { throw NoEdits() }
         do { return (try await app.client(place).edit(data, r.made.words, model: r.model, seed: r.made.seed), r) } catch let e as ServerError where app.refusedEdit(r.model, e.code) { throw NoEdits() }
     }

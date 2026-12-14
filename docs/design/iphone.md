@@ -16,7 +16,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 
 | Part | Built | Not built |
 |---|---|---|
-| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when the server has several and no `auto` | QR code |
+| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when the server has several and no `auto` | |
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
@@ -39,7 +39,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
 | Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
 | Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
-| Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone), one at a time | Built |
+| Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone) | Built |
 | More than one server, and a server of its own for a job | [The same](../usage/model-servers.md#on-iphone), without paths of one's own | Built |
 | Ask another model, and a model set for second opinions | The same, also on another server. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
@@ -55,6 +55,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
+| Several pictures from one request | [The same](../usage/rich-chat.md#several-images-at-once), without Retry for a single one | Built |
 | A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone) | Built |
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Skills: saved from a chat, written, opened from a file, with versions | The same [files](../architecture/skills.md#on-iphone), without scripts, test runs and suggestions from use | Built |
@@ -84,7 +85,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 2 | Small things: several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
+| 2 | Small things: pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -122,6 +123,8 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | Several files | **Select** in the bar of Files, then a circle on every file, how many are chosen, **All**, and **Share** and **Delete** at the foot. **Select** is also in the menu of a file. Undo brings all of them back | The same in the search of Chats, whose rows are chats as well. Open chat for a choice of one, which its menu has |
 | Turning a picture | **Turn** beside Delete and Share over an open picture. Each tap is a quarter to the right and stays | Undo, because three more taps are the way back. The left, for the same reason |
 | An approval from its notification | "Caboose needs your OK", and once the iPhone is unlocked what it is about, with **Allow once** and **Not now**. The app stays closed and the answer goes on | Always for this tool, which Android leaves out too. The question itself where a locked iPhone would show it or nobody could read all of it. Opening the chat with the same tap when iOS has ended the app: a button either always opens the app or never, so a second notification does it |
+| Several pictures from one request | Minus, "2 pictures" and plus under **Make a picture**, or a number in the request to the chat model. They stand two to a row under one line of words, each when it comes. A tap opens one with **Change this image**, Turn, Delete and Share | Retry for one that failed: a line says how many came and why, and **Draw again** draws all. Swiping from one to the next. A number on each, which VoiceOver says |
+| Setup with a QR code | Nothing | All of it. Android has none either, and no server draws such a code. [The plan](hosted-providers.md#roundhouse-in-one-tap) is a connect link that the camera app of the phone reads, with a code that a Roundhouse trades for a key once. A Roundhouse has no such page yet, so a scanner could only fail |
 
 ## Screens
 

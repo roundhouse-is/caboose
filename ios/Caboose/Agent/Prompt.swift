@@ -67,6 +67,9 @@ nonisolated enum Prompt {
                 out.append(adding(t.tail + (pages.count < t.pages.count ? pagesUnseen : ""), to: all.isEmpty ? message(.user, words) : userPhotos(words, all)))
                 kept = calls ? t.kept : nil
                 if let kept { out += kept.rounds.flatMap(\.wire); open = true }
+            } else if t.drawn, i + 1 < turns.count, turns[i + 1].drawn, turns[i + 1].text == t.text {
+                // Several pictures of one request are one call.
+                continue
             } else if t.drawn {
                 // The call that drew it may be among the rounds.
                 if kept?.drew != true { out += drawn(i, t.text, last: i + 1 >= turns.count || turns[i + 1].role != .assistant) }

@@ -30,7 +30,7 @@ nonisolated enum Pictures {
         guard let out = data.starts(with: [0xFF, 0xD8]) ? next.jpegData(compressionQuality: 0.92) : next.pngData() else { return false }
         return (try? out.write(to: url, options: .atomic)) != nil
     }
-    /// In one message.
+    /// In one message, sent or drawn.
     static let most = 4
     /// What is sent and kept of a photo: small enough for a request, turned the way it was held, and without the place it was taken at.
     @concurrent static func photo(_ data: Data) async -> Data? { small(data, 1536)?.jpegData(compressionQuality: 0.85) }

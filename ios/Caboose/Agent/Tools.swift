@@ -22,7 +22,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
 /// What a tool can reach. A temporary chat gives no memory.
 struct ToolContext {
     var memories: MemoryStore?
-    var draw: @MainActor (String) async throws -> String
+    /// Draws from words, as many pictures as are asked for.
+    var draw: @MainActor (String, Int) async throws -> String
     var alarm: @MainActor (UUID) -> Void
     var search: @MainActor (String) async throws -> String
     /// Characters of one read of a page.
@@ -117,10 +118,10 @@ enum Tools {
             return hits.isEmpty ? "Nothing remembered about that." : hits.map { "- \($0)" }.joined(separator: "\n")
         },
         Tool(name: "image_generate", label: "Draw an image", icon: "photo", description: "Draw an image from a description using the user's image model. The image is shown to the user.", usual: .auto,
-             parameters: [("prompt", "A detailed description of the image", true)], ask: { "Draw: \($0.text("prompt"))" }) { a, c in
+             parameters: [("prompt", "A detailed description of the image", true), ("count_n", "How many different images, 1 to \(Pictures.most). Only when the user asks for more than one", false)], ask: { "Draw: \($0.text("prompt"))" }) { a, c in
             let p = a.text("prompt")
             guard !p.isEmpty else { throw ToolFault("There was no description to draw.") }
-            return try await c.draw(p)
+            return try await c.draw(p, a.int("count_n") ?? 1)
         },
         Tool(name: "calendar_add", label: "Add to calendar", icon: "calendar", description: "Add an event to the user's calendar. Times are local, like 2026-12-19T21:40.", usual: .ask,
              parameters: [("title", "Event title", true), ("start", "Start, local ISO time", true), ("end", "End, local ISO time (optional)", false), ("location", "Where (optional)", false), ("notes", "Notes (optional)", false)],

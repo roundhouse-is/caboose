@@ -106,6 +106,10 @@ nonisolated enum ImageChange {
         return edits ? "Your photo is changed as you ask." + which : sees ? noEdits + which : wordsOnly
     }
     /// What the chat model is told after its draw tool ran.
+    /// The same for several pictures of one request.
+    static func told(_ made: Made, _ ready: Int, of n: Int) -> String {
+        n == 1 ? told(made) : "\(ready) of \(n) images are done and shown to the user." + (made.how == .drawn && !made.photo ? "" : " For each: \(told(made))")
+    }
     static func told(_ made: Made) -> String {
         switch made.how {
         case .redrawn: "The image was drawn again from a changed description and shown to the user. It is a new picture, so small details may differ."

@@ -46,7 +46,7 @@ struct ChatScreen: View {
                 }
             }
             .fullScreenCover(item: $live) { LiveView(live: $0) }
-            .sheet(item: $picture) { PictureSheet(store: chat.store, entry: $0, removal: chat.removal) }
+            .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings) { SettingsView() }
             .sheet(isPresented: $choosing) {
@@ -68,6 +68,10 @@ struct ChatScreen: View {
             }
     }
 
+    private func opened(_ e: Entry) -> PictureSheet {
+        let can = app.caps.images && !chat.busy && e.kind == .picture && PictureSource(e) != nil
+        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil)
+    }
     /// What was asked for outside the app.
     private func begin() {
         if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) }
@@ -193,7 +197,7 @@ struct ChatScreen: View {
             .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in
                 end = now[0]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let p = chat.place { follows = false; Task { if chat.place == p { reader.scrollTo(p, anchor: .center) } } }
+                if let p = chat.place { follows = false; Task { if chat.place == p { reader.scrollTo(chat.entries.first { $0.id == p }.flatMap { chat.takes($0).first?.id } ?? p, anchor: .center) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
             }
             .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
@@ -203,10 +207,11 @@ struct ChatScreen: View {
 
     private static let ready = 10
     private func rows(_ some: ArraySlice<Entry>) -> some View {
-        ForEach(some) { e in
+        // The others of one request stand in the row of the first.
+        ForEach(some.filter { chat.takes($0).first === $0 }) { e in
             VStack(alignment: .leading, spacing: 20) {
                 if e.id == chat.resumes { SummedUp() }
-                EntryView(entry: e, chat: chat, aloud: aloud, newest: e.id == chat.entries.last { !$0.beside }?.id) { picture = $0 }
+                EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id) { picture = $0 }
             }
         }
     }
@@ -377,7 +382,7 @@ private struct Composer: View {
 
 /// What Make a picture starts from: the attached photo if there is one, else the picture that it would change.
 private struct PictureStart: View {
-    let chat: ChatModel
+    @Bindable var chat: ChatModel
     @State private var edits: Bool?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -392,8 +397,28 @@ private struct PictureStart: View {
                 }
                 .padding(.leading, 4).card(Ink.line)
             }
+            HowMany(many: $chat.many)
         }
         .padding(.horizontal, 20)
+    }
+}
+
+/// How many pictures of one request, from one to four.
+private struct HowMany: View {
+    @Binding var many: Int
+    private var words: String { many == 1 ? "1 picture" : "\(many) pictures" }
+    private func step(_ by: Int) { many = min(Pictures.most, max(1, many + by)) }
+    var body: some View {
+        HStack(spacing: 4) {
+            button("Fewer pictures", "minus", -1, many > 1)
+            Text(words).voice(.small).monospacedDigit()
+            button("More pictures", "plus", 1, many < Pictures.most)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Pictures").accessibilityValue(words)
+        .accessibilityAdjustableAction { step($0 == .increment ? 1 : -1) }
+    }
+    private func button(_ label: String, _ icon: String, _ by: Int, _ on: Bool) -> some View {
+        Button(label, systemImage: icon) { step(by) }.labelStyle(.iconOnly).foregroundStyle(on ? Ink.text : Ink.edge).frame(minWidth: 48, minHeight: 48).contentShape(.rect).disabled(!on)
     }
 }
 
@@ -415,6 +440,8 @@ struct PictureSheet: View {
     let store: Store, entry: Entry, removal: Removal<Filed>
     /// The way to its chat, when it is not open under it. It is called before this closes.
     var toChat: (() -> Void)?
+    /// Puts the picture into the message box, to say what shall be different.
+    var change: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -440,6 +467,7 @@ struct PictureSheet: View {
                 if toChat != nil || !entry.text.isEmpty && entry.role == .assistant {
                     VStack(alignment: .leading, spacing: 4) {
                         if !entry.text.isEmpty { Text(entry.text).voice(.small, Ink.soft).lineLimit(4) }
+                        if let change { Button("Change this image") { change(); dismiss() }.buttonStyle(WordButton()) }
                         if let toChat { Text(Filed.picture(entry).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()) }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground)

@@ -83,6 +83,8 @@ Ask for a number, "draw three foxes", or pick **Make a picture** and set 1 to 4 
 
 When every image fails, the grid is replaced by the usual error card, and **Try again** draws the same number again in its place. Pictures above it stay. Finished images are in Library under Files, except in a temporary chat.
 
+On iPhone, **Make a picture** has minus and plus for 1 to 4 pictures, and the chat model takes a number too. While they are made one line says "Drawing 2 of 4", and each shows when it is there. When some fail, the others stay and a line above the text box says how many came and why. **Draw again** draws all of them again. Tap one to change, turn, share or delete it.
+
 ## Change an image
 
 Say what to change, for example "make the hat red". It works in two ways:
@@ -111,7 +113,7 @@ To start from your own photo, attach it, pick **Make a picture** and say what to
 
 In the last two cases a line says so: above the text box with **Make a picture**, again while the picture is made, and under the result. Live shows the same line while it draws. A likeness can only be kept by a server that edits photos. **Use another server** under the picture opens the models in Settings, where Images can have [its own server](model-servers.md) and its own path to change an image.
 
-On iPhone the same happens, with these differences. **Change this image** stands under **More** below an image and not in the viewer. The chip says `Change this image`, and the line under the result names no number. One image is drawn at a time, there is no camera in Live, and **Use another server** opens the choice of the server for images.
+On iPhone the same happens, with these differences. **Change this image** stands under **More** below an image, and in the viewer. The chip says `Change this image`, and the line under the result names no number. There is no camera in Live, and **Use another server** opens the choice of the server for images.
 
 **Make a picture** draws one unless you raise the number. It goes back to one after each message.
 

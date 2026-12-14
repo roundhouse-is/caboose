@@ -16,6 +16,8 @@ import SwiftData
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
+    /// How many pictures the next message with Make a picture asks for.
+    var many = 1
     var mode = Mode.text
     /// One line over the message box, such as why a shared picture is not in it.
     var hint: String?
@@ -106,6 +108,7 @@ import SwiftData
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = alone(mode) ? [] : files.take()
         draft = ""; self.part = ""; self.photos = []; hint = nil; self.mode = .text
+        defer { many = 1 }
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
 
@@ -170,6 +173,8 @@ import SwiftData
         // Research that was started behind the plus has no answer in front of it.
         let question = old.first?.kind == .research ? entries[at].text : nil
         let drew = entries[at].draws || old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
+        // As many as the chat model drew, when nothing but pictures came.
+        if drew, !entries[at].draws { entries[at].many = old.count { $0.kind == .picture } }
         entries.removeSubrange((at + 1)...)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
@@ -225,7 +230,7 @@ import SwiftData
     private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached], draws: Bool = false) {
         photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
         let e = Entry(order: 0, role: .user, text: text, file: photos.last)
-        e.part = part; e.search = search; e.draws = draws
+        e.part = part; e.search = search; e.draws = draws; e.many = draws && many > 1 ? many : nil
         if draws, photos.isEmpty { e.changes = changing?.entry; e.sure = e.changes != nil && tapped != nil }
         if draws { tapped = nil }
         files.forEach { $0.entry = e }
@@ -347,7 +352,7 @@ import SwiftData
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
-                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
+                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
@@ -752,20 +757,33 @@ import SwiftData
     /// Whether the server changes a photo. Asked without sending one.
     func editsPhotos() async -> Bool { await ImageMaker(app: app, store: store).editor() != nil }
 
-    /// Draws what `what` comes to, and adds it to the chat.
-    private func draw(_ what: (ImageMaker) async throws -> PictureAsk) async throws -> Entry {
+    /// The pictures of one request, which stand together: those in a row that were drawn from the same words. Just `e` for anything else.
+    func takes(_ e: Entry) -> [Entry] {
+        guard e.kind == .picture, let at = entries.firstIndex(where: { $0.id == e.id }) else { return [e] }
+        func same(_ x: Entry) -> Bool { x.kind == .picture && x.text == e.text }
+        return entries[..<at].reversed().prefix(while: same).reversed() + entries[at...].prefix(while: same)
+    }
+
+    /// Draws what `what` comes to, and adds each picture to the chat when it comes.
+    private func draw(_ many: Int, _ what: (ImageMaker) async throws -> PictureAsk) async throws -> [Entry] {
         drawing = "Drawing"
         defer { drawing = nil; drawNote = nil }
         let maker = ImageMaker(app: app, store: store, step: { self.drawing = $0 }, note: { self.drawNote = $0 })
-        let (data, r) = try await maker.draw(maker.plan(what(maker)))
-        try Task.checkCancellation()
-        let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
-        e.model = r.model; e.made = r.made
-        add(e)
-        return e
+        var all: [Entry] = []
+        let rest = try await maker.draw(maker.plan(what(maker)), many) { data, r in
+            try Task.checkCancellation()
+            let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
+            e.model = r.model; e.made = r.made
+            add(e); all.append(e)
+        }
+        if let why = rest.first { hint = "\(all.count) of \(many) pictures came. \(app.told(why, Self.unknown))" }
+        return all
     }
     /// For the draw tool of the chat model.
-    private func draw(for prompt: String) async throws -> String { ImageChange.told(try await draw { await $0.meant(prompt, self.entries) }.made ?? Made()) }
+    private func draw(for prompt: String, _ count: Int) async throws -> String {
+        let n = min(Pictures.most, max(1, count)), all = try await draw(n) { await $0.meant(prompt, self.entries) }
+        return ImageChange.told(all.first?.made ?? Made(), all.count, of: n)
+    }
     /// The newest question came with a photo.
     func hadPhoto() -> Bool { entries.lastIndex { $0.role == .user }.map { !photos(at: $0).isEmpty } ?? false }
 
@@ -773,8 +791,8 @@ import SwiftData
         do {
             guard let q = entries.last(where: { $0.role == .user }) else { return }
             let photo = ImageMaker.photo(of: q, in: entries), picked = q.changes.flatMap { id in entries.first { $0.id == id } }.flatMap(PictureSource.init)
-            let e = try await draw { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
-            e.cost = meter.total
+            let all = try await draw(min(Pictures.most, q.many ?? 1)) { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
+            all.first?.cost = meter.total
             try? store.context.save()
         } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service, at: app.settings.of(.images)) }
     }

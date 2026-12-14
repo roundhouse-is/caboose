@@ -122,7 +122,8 @@ On a gateway with no edits path, `POST /v1/images/edits` answers 404 and image m
 
 - How a picture came to be, and the picture that a question was to change, are fields of the message. In a backup they have the form of Android, so a picture changed on one phone still knows its origin on the other.
 - What is learned of a model belongs to one address and model, because the iPhone has no path of its own for edits.
-- There is no Live frame and one picture for each request.
+- There is no Live frame.
+- Several pictures of one request are messages of their own, one for each, so each is kept, deleted, changed and backed up like any other. The thread shows pictures in a row with the same words as one (`ChatModel.takes`), and the model reads one call for them. One that failed leaves no message.
 
 ## Schema 5
 

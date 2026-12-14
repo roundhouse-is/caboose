@@ -37,6 +37,49 @@ struct ImageChangeTests {
     }
     private func sent(_ path: String) -> [String] { s.requests.filter { $0.path == path }.map(\.body) }
     private func drawn() throws -> JSON { try #require(sent("/v1/images/generations").last.flatMap { JSON.parse($0) }) }
+    private func pictures(_ c: ChatModel) -> [Entry] { c.entries.filter { $0.kind == .picture } }
+
+    @Test func severalPicturesAreOneRequestEach() async throws {
+        let c = try chat()
+        c.draft = "a fox"; c.mode = .image; c.many = 3; c.send(); await c.wait()
+        let all = pictures(c), seeds = Set(sent("/v1/images/generations").compactMap { JSON.parse($0)?["seed"]?.encoded })
+        #expect(all.count == 3 && seeds.count == 3 && sent("/v1/images/generations").allSatisfy { $0.contains(#""n":1"#) } && c.many == 1 && c.hint == nil)
+        #expect(all.allSatisfy { c.takes($0).map(\.id) == all.map(\.id) } && c.takes(c.entries[0]).count == 1)
+        // As many are drawn again, and one that follows with other words stands alone.
+        c.regenerate(); await c.wait()
+        #expect(pictures(c).count == 3 && c.entries.count == 4 && sent("/v1/images/generations").count == 6)
+        set(change: 0)
+        c.submit("a boat", mode: .image); await c.wait()
+        #expect(c.takes(try #require(c.entries.last)).count == 1)
+        // The chat model reads one call for each request.
+        c.submit("Nice"); await c.wait()
+        let said = try #require(sent("/v1/chat/completions").last)
+        #expect(said.components(separatedBy: #""name":"image_generate","arguments""#).count == 3)
+    }
+    @Test func theOnesThatCameStayWhenOthersFail() async throws {
+        let c = try chat(), left = Mutex(2), image = image
+        s.on("/v1/images/generations") { _ in left.withLock { $0 -= 1; return $0 >= 0 } ? .json(200, image) : .json(500, "{}") }
+        c.draft = "a fox"; c.mode = .image; c.many = 4; c.send(); await c.wait()
+        #expect(pictures(c).count == 2 && c.entries.last?.kind == .picture && c.hint?.hasPrefix("2 of 4 pictures came. ") == true)
+        c.regenerate(); await c.wait()
+        #expect(pictures(c).isEmpty && c.entries.map(\.kind) == [.text, .fault] && c.entries[0].many == 4)
+    }
+    @Test func theChatModelCanAskForSeveral() async throws {
+        let c = try chat(), turn = Mutex(0)
+        s.on("/v1/chat/completions") { _ in turn.withLock { $0 += 1; return $0 } == 1 ? .call("image_generate", #"{"prompt":"three foxes","count_n":9}"#) : .words("Here they are.") }
+        set(change: 0)
+        c.submit("Draw nine foxes"); await c.wait()
+        #expect(pictures(c).count == 4 && c.entries.last?.text == "Here they are.")
+        #expect(sent("/v1/chat/completions").last?.contains("4 of 4 images are done and shown to the user.") == true)
+        #expect(ImageChange.told(Made(how: .edited), 1, of: 2) == "1 of 2 images are done and shown to the user. For each: The image was edited and shown to the user.")
+    }
+    /// The first keeps the seed of the picture that is changed, and the others would be the same picture with it.
+    @Test func severalChangesDiffer() async throws {
+        let (c, was) = try await cat()
+        c.draft = "with a red hat"; c.mode = .image; c.many = 2; c.send(); await c.wait()
+        let seeds = pictures(c).dropFirst().map { $0.made?.seed }
+        #expect(seeds.count == 2 && seeds.contains(was.made?.seed) && Set(seeds).count == 2)
+    }
     private func change(_ c: ChatModel, _ words: String) async throws -> Entry { c.submit(words, mode: .image); await c.wait(); return try #require(c.entries.last) }
 
     // MARK: A picture of the chat

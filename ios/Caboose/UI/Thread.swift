@@ -205,7 +205,8 @@ struct EntryView: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.red, fill: .clear)
         case .picture:
             VStack(alignment: .leading, spacing: 6) {
-                picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) }
+                let set = chat.takes(entry)
+                if set.count > 1 { grid(set) } else { picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) } }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
                 madeLine
                 if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
@@ -236,6 +237,33 @@ struct EntryView: View {
                 if made?.unsure == true, chat.app.caps.images, !chat.busy { Button("New picture") { chat.newPicture(entry) }.buttonStyle(WordButton()) }
             }
             .sheet(item: $another) { AnotherServer(job: $0) }
+        }
+    }
+
+    /// Several pictures of one request, two to a row. What is done with one of them is done where it is open.
+    private func grid(_ set: [Entry]) -> some View {
+        VStack(spacing: 8) {
+            ForEach(Array(stride(from: 0, to: set.count, by: 2)), id: \.self) { i in
+                HStack(spacing: 8) {
+                    tile(set[i], i, set.count)
+                    if i + 1 < set.count { tile(set[i + 1], i + 1, set.count) } else { Color.clear.aspectRatio(1, contentMode: .fit) }
+                }
+            }
+        }
+    }
+    private func tile(_ e: Entry, _ at: Int, _ n: Int) -> some View {
+        Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+            if let f = e.file, !chat.removal.things.contains(.picture(e)) {
+                Button { show(e) } label: { PictureView(store: chat.store, file: f, label: "Picture \(at + 1) of \(n). \(e.text)", most: 800, fills: true).clipShape(.rect(cornerRadius: 14)).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityHint("Opens the picture")
+            } else { gone(e).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).card(fill: .clear) }
+        }
+        .clipShape(.rect(cornerRadius: 14))
+    }
+    @ViewBuilder private func gone(_ e: Entry) -> some View {
+        VStack(spacing: 0) {
+            Text("Picture deleted").voice(.small, Ink.soft).multilineTextAlignment(.center)
+            if chat.removal.things.contains(.picture(e)) { Button("Undo") { chat.removal.undo() }.buttonStyle(WordButton()) }
         }
     }
 
@@ -290,6 +318,8 @@ struct EntryView: View {
         }
     }
 
+    /// Not one of several pictures, where it would not be clear which is meant.
+    private var alone: Bool { chat.takes(entry).count == 1 }
     /// What is seldom needed.
     private var more: some View {
         icon("More", "ellipsis") { asks = true }.choices($asks, "This answer") {
@@ -299,12 +329,12 @@ struct EntryView: View {
                 all.append(Choice(label: "Ask another model", detail: to.map { chat.who($0.model, chat.app.settings.server($0.server)) }, icon: "person.2") { ask(o) })
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
-            if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
+            if chat.app.caps.images, !chat.busy, alone, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
             all.append(Choice(label: Report.label, icon: "flag") { reports = true })
-            if entry.file != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
+            if alone, entry.file != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
             return all
         }
         .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }
