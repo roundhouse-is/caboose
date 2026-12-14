@@ -85,8 +85,10 @@ nonisolated enum BillEye {
         return (BillRead.read(pages, codes: found, today: today), pages.flatMap(\.self))
     }
     static let most = 30
+    /// Looking for a code takes a moment for each page, so a longer file in a chat is only read for its words.
+    static let mostInChat = 12
     /// Only the codes, for a file that may be anything.
-    @concurrent static func codes(of pdf: Data) async -> [String] {
+    @concurrent static func codes(of pdf: Data, most: Int = most) async -> [String] {
         guard let d = PDFDocument(data: pdf), !d.isLocked, d.pageCount <= most else { return [] }
         var all: [String] = []
         for i in 0..<d.pageCount where !Task.isCancelled { if let p = d.page(at: i) { all += await codes(p) } }

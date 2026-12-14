@@ -1,0 +1,55 @@
+---
+type: Usage
+title: Pay a bill on iPhone
+description: Scan a bill, compare what was read, hand it to your bank app, say whether you paid, and be reminded or warned.
+status: stable
+tags: [usage, ios, bills, payments]
+---
+
+# Pay a bill on iPhone
+
+Caboose reads a bill and fills in the transfer. You check and send it in your bank app. Caboose never pays, never signs in to a bank, and does not learn whether you paid unless you say so.
+
+## Start
+
+| Way | What happens |
+|---|---|
+| Plus menu, **Scan a bill** | The camera for documents opens. One page with the payment code is enough |
+| Share a photo or PDF with Caboose | When it holds a payment code, the card appears by itself and nothing is sent. Anything else stays an attachment |
+| Attach a bill to a message and say that you want to pay it | The card comes below the answer. This needs a chat model that can use tools |
+
+It reads codes on German, Austrian, other euro, Swiss and Slovak bills. A bill without a code works too: the iPhone reads its words.
+
+## The card
+
+| On the card | Meaning |
+|---|---|
+| **From the code** | The payment code says so |
+| **Number checks out** | The check sum of the account is right. It does not say whose account it is |
+| **Adds up** | Net and tax give this amount |
+| Amber, **Compare** | Nothing proves it. The place on your bill is shown beside it. Tap **They match** when you have compared |
+| Red | Code and print say different things. Pick the one that is right, or ask the sender |
+
+When something is missing, tap **Type the details**. An account number with a mistake in it is not taken.
+
+## Hand it to the bank
+
+**Open in my bank app** makes a picture with a payment code and opens the share list. Pick your bank app there. iOS does not let Caboose pick it, and not every bank app is in the list. Then tap **Save Image** and open the picture in your bank app. A Slovak bill with a payment link opens the bank app directly.
+
+| Other way | For |
+|---|---|
+| **Copy details** | One button for each line. Swiss bills without a code need this |
+| **Show the code** | The bank app on another phone |
+| **Other ways** | Send the original bill, or save the picture to Photos |
+
+## After that
+
+**Did you pay it?** stands on the card until you answer. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder names nobody and no amount, because it can be read on a locked iPhone.
+
+Caboose warns you when a sender you have paid before has another account, and when you marked the same bill as paid. It knows the payees from the bills in your chats. They are under **Payees** in **Memory**, where you can forget each one. Deleting a chat deletes its bills, reminders and payees.
+
+A [temporary chat](temporary-chat.md) keeps no payees and sets no reminders.
+
+## What leaves the iPhone
+
+A bill with a code needs no server. Without one, the words of the bill go to your server when the iPhone did not find everything, and never the picture. The list of payees is never sent. What you attach to a chat message goes to your server like any other attachment. How it works is in [Bills on iPhone](../architecture/bills-on-iphone.md).

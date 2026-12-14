@@ -27,3 +27,4 @@
 - [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
 - [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.
 - [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states. On iPhone a widget and buttons for Control Center.
+- [Pay a bill on iPhone](bills-on-iphone.md) - Scan a bill, compare what was read, hand it to your bank app, and be reminded or warned.

@@ -5,7 +5,7 @@ enum RunTools {
     nonisolated static let web = ["web_search", "web_fetch"]
     /// What needs somebody in front of the screen: a card, the position, another app, the plan of research, a script, which iOS runs only while Caboose is open, and a mail that is written or sent. A run has no file to
     /// read either.
-    private static let attended: Set<String> = [Cards.name, WhereTool.name, MapLink.name, DocRead.name, Research.name, CodeRun.name, MailTools.draft, MailTools.send]
+    private static let attended: Set<String> = [Cards.name, WhereTool.name, MapLink.name, DocRead.name, Research.name, CodeRun.name, "bill_read", MailTools.draft, MailTools.send]
 
     static func may(_ t: Tool) -> Bool { !attended.contains(t.name) }
     /// A run never gets a tool that `only` does not name.

@@ -4,6 +4,8 @@ import UIKit
 @Observable final class FileDrafts {
     struct Draft: Identifiable {
         let id = UUID(); let name: String; var text: FileText; var pictures: [Data] = []
+        /// The payment codes on its pages, because the file itself is not kept.
+        var codes: [String] = []
         /// As it goes to a chat model that `sees` or not. Another one can be chosen until it is sent.
         func seen(_ sees: Bool) -> Draft { var d = self; if !sees { d.text.shown = []; d.pictures = [] }; return d }
     }
@@ -52,8 +54,10 @@ import UIKit
             reading = "Reading \(name)"
             do {
                 let got = try await FileReader.read(url, as: name, sees: sees) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
+                var codes: [String] = []
+                if FileReader.kind(url) == .pdf, let pdf = try? Data(contentsOf: url) { codes = await BillEye.codes(of: pdf, most: BillEye.mostInChat) }
                 try Task.checkCancellation()
-                all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures))
+                all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures, codes: codes))
             } catch is CancellationError {} catch { problem = (error as? ToolFault)?.errorDescription ?? "\(name) could not be read." }
         }
         reading = nil
@@ -68,6 +72,11 @@ import UIKit
     func change(_ d: Draft, to text: String) {
         guard let i = all.firstIndex(where: { $0.id == d.id }), Paste.text(d.text) != text else { return }
         if text.isBlank { all.remove(at: i) } else { all[i].text = Paste.file(text) }
+    }
+    /// Takes back files that turned out to be a bill with a card of its own.
+    func leave(_ names: Set<String>) {
+        work?.cancel(); reading = nil
+        all.removeAll { names.contains($0.name) }
     }
     func stop() { work?.cancel() }
     func remove(_ d: Draft) { all.removeAll { $0.id == d.id } }

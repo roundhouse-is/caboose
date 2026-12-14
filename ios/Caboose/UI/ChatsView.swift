@@ -162,9 +162,10 @@ struct MemoryView: View {
             ForEach(memories) { MemoryRow(memory: $0) }
             let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
             if !payees.isEmpty {
-                Section { ForEach(payees) { PayeeRow(payee: $0) } } header: { Stencil("Payees").padding(.top, 8) } footer: {
-                    Text("From the bills you paid, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft)
-                }
+                Section {
+                    Text("From the bills you paid, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).plainRow().listRowSeparator(.hidden)
+                    ForEach(payees) { PayeeRow(payee: $0) }
+                } header: { Stencil("Payees").padding(.top, 8) }
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()

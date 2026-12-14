@@ -275,6 +275,7 @@ private struct Composer: View {
     @State private var opening = false
     @State private var shooting = false
     @State private var cameraOff = false
+    @State private var scanning = false
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -352,9 +353,11 @@ private struct Composer: View {
             .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: Pictures.most - chat.photos.count, matching: .images)
             .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
             .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
+            .background { Color.clear.modifier(PageCamera(open: $scanning, take: scanned, failed: noCamera, refused: $cameraOff)) }
     }
     private func opened(_ r: Result<[URL], any Error>) { if case .success(let all) = r { note = nil; chat.attach(all) } }
     private func photographed(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.attach(pages: pages, photo) }
+    private func scanned(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.scan(pages: pages, photo) }
     private func noCamera() { note = "The camera did not work. Try again." }
 
     private var auto: Bool { caps.tools && app.settings.autoMode }
@@ -367,6 +370,7 @@ private struct Composer: View {
         if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if !alone, chat.files.all.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
         if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
+        if PageCamera.there, !chat.busy, chat.scanning == nil { all.append(Choice(label: "Scan a bill", detail: "Fills in the transfer for your bank app", icon: "qrcode.viewfinder") { cameraOff = false; scanning = true }) }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }

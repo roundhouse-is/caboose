@@ -114,4 +114,51 @@ import UIKit
         c.draft = "Hello"; c.send(); await c.wait()
         #expect(s.chats.count == 1 && !s.chats[0].body.contains("Musterstrom") && !s.chats[0].body.contains("DE7111"))
     }
+
+    private func pdf(_ lines: [String], code: String? = nil) -> Data {
+        let box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        return UIGraphicsPDFRenderer(bounds: box).pdfData { c in
+            c.beginPage()
+            for (i, l) in lines.enumerated() { (l as NSString).draw(at: CGPoint(x: 60, y: 80 + i * 24), withAttributes: [.font: UIFont.systemFont(ofSize: 12)]) }
+            if let code { PaymentPicture.square(code, side: 600)?.draw(in: CGRect(x: 420, y: 660, width: 110, height: 110)) }
+        }
+    }
+    private func file(_ name: String, _ d: Data) throws -> URL {
+        let f = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/\(name)")
+        try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true); try d.write(to: f)
+        return f
+    }
+    /// The model is told that a card is there and not what is on it. The card comes after its answer.
+    @Test func aBillInAMessageGetsItsCard() async throws {
+        let s = try StandIn(.call("bill_read", "{}"), .words("Here is the bill.")), (_, c) = try saved(s)
+        c.attach([try file("Bill.pdf", pdf(["Musterstrom GmbH", "Rechnungsbetrag 84,30 EUR", "Zahlbar bis 28.12.2099"], code: BillEyeTests.epc))], mine: true)
+        while c.files.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(c.files.all[0].codes == [BillEyeTests.epc])
+        c.draft = "Pay this"; c.send(); await c.wait()
+        let b = try #require(c.entries.last?.bill)
+        #expect(b.ready && b.account.mark == .code && c.entries.contains { $0.text == "Here is the bill." } && c.scanning == nil)
+        #expect(s.chats.count == 2 && s.chats[1].body.contains("The card of the bill is shown") && !s.chats[1].body.contains("DE7111"), "the code stays on the phone")
+    }
+    @Test func aPhotoInAMessageGetsItsCard() async throws {
+        let s = try StandIn(.call("bill_read", "{}"), .words("Here it is.")), (_, c) = try saved(s)
+        c.photos = [try BillEyeTests.photo(["Musterstrom GmbH"], code: BillEyeTests.epc)]
+        c.draft = "Pay this"; c.send(); await c.wait()
+        #expect(c.entries.last?.bill?.ready == true && c.entries.last?.bill?.original != nil)
+    }
+    @Test func aSharedBillWithACodeIsACardAtOnce() async throws {
+        let s = try StandIn(), (a, _) = try saved(s), r = Router(a), inbox = Inbox(folder: .temporaryDirectory.appending(path: UUID().uuidString))
+        try inbox.put("", files: [file("Bill.pdf", pdf(["Musterstrom GmbH"], code: BillEyeTests.epc))])
+        r.receive(inbox)
+        var c = try #require(r.now)
+        await c.scan?.value
+        #expect(c.entries.map(\.kind) == [.bill] && c.files.isEmpty && c.files.reading == nil && s.chats.isEmpty)
+        // Anything else stays the draft that it was.
+        r.new()
+        try inbox.put("", files: [file("Letter.pdf", pdf(["Dear neighbours, the party is on Friday."]))])
+        r.receive(inbox)
+        c = try #require(r.now)
+        await c.scan?.value
+        while c.files.reading != nil { await Task.yield() }
+        #expect(c.empty && c.files.all.map(\.name) == ["Letter.pdf"])
+    }
 }

@@ -18,6 +18,8 @@ import SwiftData
     var whole = false
     /// Its words were deleted, and the message says so.
     var gone = false
+    /// The payment codes on its pages. They are never sent, see `BillDesk`.
+    var codes: [String] = []
     var entry: Entry?
     var waiting: Waiting?
     @Relationship(deleteRule: .cascade, inverse: \Meaning.file) var meanings: [Meaning] = []
@@ -39,7 +41,7 @@ extension Store {
     /// The message stays and says that the file was deleted. What later turns would send of its words goes.
     func delete(_ f: Attached) {
         for e in f.entry?.chat?.entries ?? [] { if let was = e.kept, let now = was.without(f.name) { e.kept = now } }
-        f.gone = true; f.words = Data()
+        f.gone = true; f.words = Data(); f.codes = []
         // The question says its name.
         f.meanings.forEach(context.delete)
         if let e = f.entry { forgetTalk(of: e) }

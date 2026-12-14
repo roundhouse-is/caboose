@@ -100,7 +100,10 @@ extension ChatModel: Hashable {
         if !parcel.pictures.isEmpty {
             if app.caps.vision { c.attach(photos: parcel.pictures) } else { c.hint = "Your chat model cannot read pictures, so \(parcel.pictures.count == 1 ? "the picture was" : "the pictures were") left out." }
         }
+        // The files go when they were read, so their bytes are taken first.
+        let pdfs = parcel.files.filter { FileReader.kind($0) == .pdf }.compactMap { f in (try? Data(contentsOf: f)).map { (name: f.lastPathComponent, data: $0) } }
         if !parcel.files.isEmpty { c.attach(parcel.files, mine: true) }
+        if !parcel.pictures.isEmpty || !pdfs.isEmpty { c.look(for: parcel.pictures, pdfs: pdfs) }
         c.mode = .text
         if now != c { path = [.chat(c)] }
         granted += 1

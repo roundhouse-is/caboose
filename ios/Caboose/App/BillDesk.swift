@@ -92,6 +92,40 @@ extension ChatModel {
         b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()))
         b.unread = said?.isEmpty != false && BillAsk.needs(b)
     }
+    /// What `bill_read` does: reads a file or photo of this chat and shows its card after the answer.
+    func bill(in name: String) async -> String {
+        let files = chat?.files ?? [], asked = entries.lastIndex { $0.role == .user }, here = asked.map { entries[$0].files.filter { !$0.gone } } ?? []
+        let file = files.last { !name.isBlank && $0.name.localizedCaseInsensitiveContains(name) } ?? here.last
+        var photos = asked.map(photos(at:)) ?? []
+        if photos.isEmpty, file == nil, files.isEmpty { photos = entries.lastIndex { $0.role == .user && $0.file != nil }.map(photos(at:)) ?? [] }
+        defer { scanning = nil }
+        var b: Bill?
+        if let f = photos.isEmpty ? file ?? files.last : name.isBlank ? here.last : file {
+            let lines = (f.text?.parts ?? []).map { $0.components(separatedBy: .newlines) }
+            b = await finish(BillRead.read(lines, codes: f.codes, today: Self.today()), lines.flatMap(\.self), nil)
+        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf, today: Self.today()) {
+            b = await finish(got.bill, got.lines, pdf)
+        }
+        guard let b, b.kind != .nothing else { return "No payment details were found. Tell the user to photograph the bill again, or to attach the PDF." }
+        readBills.append(b)
+        return "The card of the bill is shown below your answer. Say so in one short sentence, without its details. Only the user can pay, in their bank app."
+    }
+    /// Looks for a payment code in what was shared. One makes the card at once, in the place of the draft, and nothing is sent.
+    func look(for shared: [Data], pdfs: [(name: String, data: Data)]) {
+        guard scan == nil || scanning == nil else { return }
+        scan = Task {
+            let photos = shared.isEmpty ? nil : await BillEye.pages(shared)
+            for (name, pdf) in [photos.map { ("", $0) }].compactMap(\.self) + pdfs.map({ ($0.name, $0.data) }) {
+                guard !(await BillEye.codes(of: pdf)).isEmpty, !Task.isCancelled else { continue }
+                if name.isEmpty { self.photos.removeAll(where: shared.contains); hint = nil } else { files.leave([name]) }
+                scanning = "Reading the bill"
+                try? await read(pdf)
+                scanning = nil
+                // One card. Whatever else was shared stays in the draft.
+                return
+            }
+        }
+    }
     /// Asks the server again, when it could not be reached.
     func again(_ e: Entry) {
         guard let file = e.bill?.original, let pdf = store.data(file) else { return }
