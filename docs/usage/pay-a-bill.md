@@ -1,0 +1,73 @@
+---
+type: Guide
+title: Pay a bill
+description: Scan or share a bill, check one card, and open your bank app with the transfer filled in.
+status: stable
+tags: [bills, payments, scan, share]
+---
+
+# Pay a bill
+
+This page is about the Android app. The iPhone app does not read bills yet.
+
+Scan a bill, check one card, tap once, and your bank app shows the transfer filled in. **Caboose never pays.** It has no access to your account and does not know whether you paid unless you say so.
+
+## Ways in
+
+| Way | What happens |
+|---|---|
+| Plus menu, **Scan a bill** | Take a photo, pick photos of one bill, or pick a PDF |
+| Share a picture or a PDF with Caboose | If it holds a payment code, the card appears by itself and nothing is sent. Any other file is attached to a message as usual |
+| A bill in a chat, as a photo, a PDF or pasted text | Say that you want to pay it. The card appears under the answer |
+
+A bill with a payment code needs no server. A bill with only words is read on the phone too. Your server is asked only when the payee, the amount or the reference was not found, and it gets the words, never the picture.
+
+## The card
+
+| Word beside a line | Meaning |
+|---|---|
+| **From the code** | It stands in the payment code of the bill |
+| **Number checks out** | The check digits of the number are right. That finds a misread digit. It does not say whose account it is |
+| **Adds up** | The lines of the bill add up to the amount, or it stands there twice |
+| **Compare**, amber | Only you can confirm it. The same line of your bill is shown under it |
+| **You typed it** | You changed it. Tap any line to change it |
+
+**They match** confirms the amber lines. Then **Open in my bank app** appears.
+
+| The card says | What to do |
+|---|---|
+| The code and the print do not match | Look at the bill, or call the sender on a number you already have. Nothing opens until you pick one |
+| New account. Last time it ended in ... | Call the sender before you pay. Changed accounts are a common fraud |
+| The account number was not read correctly | Type it from the bill. Caboose does not guess a digit |
+| This page has two payments | Pick one |
+| The money is collected by itself | You may not need to pay. **Show the details** goes on anyway |
+| You marked this bill as paid on ... | It may be the same bill again |
+
+## Your bank app
+
+The first time, pick your bank app from the list. Settings, **Bank app** changes it. What a bank app accepts differs, so Caboose tries one way and remembers which one worked:
+
+| Way | When |
+|---|---|
+| A payment link | Your bank app takes such links, or the bill has a public one |
+| The payment picture, as a picture or a PDF | Your bank app takes files from other apps. The picture holds the code and the same details in print |
+| The saved picture | Your bank app takes neither. Caboose saves the picture to your photos and opens the bank app. There, tap Send, scan the code, and pick the saved picture |
+| **Copy details** | Always there. One button for each line |
+| **Show the code** | For the camera of a second device. A camera cannot scan the screen it is on |
+
+Check the transfer in the bank app. Only you can send it. Your bank compares the name with the account: stop if it warns you.
+
+## Afterwards
+
+Back in Caboose, say whether the details were there and whether you paid. **Paid** files the bill in the chat and deletes the saved picture from your photos. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.
+
+## What Caboose remembers
+
+Payees, accounts, amounts and the day you paid stay on the phone, so that a changed account can be noticed. See and delete them in [Library](library.md), **Memory**, **Payees**. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting a chat does not delete them. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
+
+## What it reads
+
+| Reads | Does not read |
+|---|---|
+| The euro code (GiroCode), BezahlCode, Swiss QR bills, payme links | Codes of other countries, PAY by square |
+| Printed bills in German and English | Handwriting |

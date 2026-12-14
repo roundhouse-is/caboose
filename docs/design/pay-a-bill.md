@@ -8,7 +8,7 @@ tags: [design, bills, payments, qr, share]
 
 # Pay a bill
 
-Scan a bill, check one card, tap once, and the bank app shows the transfer filled in. Nothing here is built, and no bank app was tried. Sources were read on 14 December 2026.
+Scan a bill, check one card, tap once, and the bank app shows the transfer filled in. The Android app has the first version: [Pay a bill](../usage/pay-a-bill.md) says how it works and [Bills](../architecture/bills.md) how it is built. The iPhone app has nothing of it yet. Sources were read on 14 December 2026.
 
 **Caboose never pays.** It reads a bill and hands the details over. It has no bank sign-in, sends no order and never sees an account. The bank's own app asks for the final OK.
 
@@ -55,8 +55,8 @@ No payment link works in every country. The closest thing is **sharing the bill 
 | Step | How | Where |
 |---|---|---|
 | 1. The code | Every code in the picture or on each page is decoded and read by the rules of its standard | Phone, no model |
-| 2. The words | Words of a PDF. The iPhone also reads photos itself | Phone |
-| 3. Fields without a code | The model names payee, amount, reference and due date, each with the words it stands in | The server gets the words, or on Android the picture of a page without words |
+| 2. The words | Words of a PDF, and of photos on both phones | Phone |
+| 3. Fields without a code | The model names payee, amount, reference and due date, each with the words it stands in | The server gets the words, never the picture |
 | 4. Confirming | A field counts only if its words are on the page and the rule below holds | Phone |
 
 | Field | Rule | Cannot be confirmed when |
@@ -119,7 +119,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Back in Caboose | "Did you pay it?" **Paid**, **Not yet** |
 | Paid | "Noted as paid on 14 December. The bill is filed in this chat." |
 | Not yet | "Remind you on 26 December?" **Remind me**, **No** |
-| Reminder | "A bill is due on 28 December." Names and amounts stay off the locked screen |
+| Reminder | "A bill is due on 28 December." It names nobody and no amount |
 
 | Fault | Words |
 |---|---|
@@ -127,7 +127,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Check sum wrong | "The account number was not read correctly. Type it from the bill." |
 | Several codes | "This page has two payments. Which one?" |
 | Server cannot be reached | "There is no code on this bill, and your server is needed to read it. Try again later, or type the details." |
-| Bank app did not take it | "Did your bank app open without the details?" **Send the original bill**, **Save picture**, **Copy details** |
+| Bank app did not take it | "Did your bank app open with the details?" **No**, then the next way, **Send the original bill**, **Save picture**, **Copy details** |
 | Bank app was removed | "Your bank app is gone. Pick another one." |
 | Already paid | "You marked this bill as paid on 3 December." |
 | Credit note or direct debit | "This bill says the money is collected by itself. You may not need to pay." |
@@ -158,7 +158,7 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 ## Build
 
-**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Both apps. It needs no server for a bill with a code.
+**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on Android, open on iPhone. It needs no server for a bill with a code.
 
 **Decided on 14 December 2026**: bills without a code belong to the first version, and Caboose keeps a list of payees and accounts on the phone. Germany and the euro code come first. N26 read the payment picture on a real phone.
 
@@ -171,7 +171,6 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 | Side | New | Uses |
 |---|---|---|
-| Android, `bills/` | `BillCode.kt`, `BillCheck.kt`, `BillRead.kt`, `PaymentPicture.kt`, `BankApps.kt`, `BillStore.kt`, `ui/BillCard.kt`. ZXing core for codes. `queries` for `SEND` with `image/*` | `ShareFiles`, `DocReader`, camera |
 | iPhone, `Bills/` | `BillCode.swift`, `BillCheck.swift`, `BillRead.swift`, `PaymentPicture.swift`, `BillStore.swift`, `UI/BillCard.swift`. No package: Vision reads, Core Image draws | `PageEye`, share extension |
 | Both | `bills.json` in the shared test vectors | |
 
@@ -189,9 +188,9 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 `site/privacy/index.html` would gain these sentences when this ships:
 
-- "When you scan a bill, Caboose reads the payment code on the phone. If there is no code, the words of the bill go to your AI server, and on Android the picture of a page without words."
+- "When you scan a bill, Caboose reads the payment code on the phone. The words are read on the phone too. If something is missing then, the words of the bill go to your AI server, but not the picture."
 - "When you tap Open in my bank app, the payee, account, amount and reference go to the app you pick. Caboose cannot see your account and does not learn whether you paid unless you say so."
-- "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. Deleting the chat deletes them."
+- "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. They stay on your phone and in a backup that you locked, until you delete them in Library."
 - Camera: "and for bills you scan".
 
 ## Questions for the owner

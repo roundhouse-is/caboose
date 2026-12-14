@@ -44,6 +44,8 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
+Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked.
+
 ## Settings
 
 Choose a folder or sign in to Google Drive first. The other settings show once there is a place. From then on Caboose makes a backup every week by itself, on Wi-Fi and while the phone is charging. If you picked another rhythm, or switched it off, that stays.

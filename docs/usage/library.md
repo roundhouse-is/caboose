@@ -8,7 +8,7 @@ tags: [library, files, documents, search]
 
 # Library
 
-This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has three parts: **History** for your [chats](chat.md#history), **Memory** for what Caboose remembers, and **Files**. Your [folders](folders.md) stand above the chats. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
+This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has three parts: **History** for your [chats](chat.md#history), **Memory** for what Caboose remembers and the payees of your [bills](pay-a-bill.md#what-caboose-remembers), and **Files**. Your [folders](folders.md) stand above the chats. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
 
 ## Files
 
