@@ -27,6 +27,8 @@ class LetterNoteTest {
         assertEquals(right, l.main(today)); assertEquals("You can: Object", LetterSay.title(l, today)); assertEquals("Letter, by 18 December", LetterSay.chat(l, today))
         // What is over makes room, and a letter with nothing but rights wants nothing.
         assertEquals(listOf(step, visit, right), l.steps(LocalDate.parse("2026-12-19")))
+        val over = letter.copy(items = letter.items.map { if (it.step) it.copy(doneOn = "2026-12-20") else it })
+        assertEquals("Talk at the office and Send proof of income", LetterSay.ended(over, today)); assertEquals("Send proof of income", LetterSay.ended(letter, today))
         val free = letter.copy(items = listOf(right)); assertEquals("This letter wants nothing from you.", LetterSay.title(free, today)); assertEquals(listOf(right), free.rest(today)); assertEquals("Letter, by 18 December", LetterSay.chat(free, today))
         assertTrue(Letter(items = listOf(step.copy(label = "pay"), fee)).onlyPay)
         assertEquals("It asks for money", LetterSay.title(Letter(items = listOf(fee)), today))

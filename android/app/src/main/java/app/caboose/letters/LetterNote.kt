@@ -165,6 +165,8 @@ object LetterSay {
     private fun left(d: LocalDate, today: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, d)) { 0L -> "today"; 1L -> "tomorrow"; else -> "in $n days" }
 
     fun title(l: Letter, today: LocalDate): String = l.main(today)?.let { name(it) } ?: if (l.asked.isNotEmpty()) "It asks for money" else "This letter wants nothing from you."
+    /** What was done, on top of a card that is done. Its steps may have been ended one by one. */
+    fun ended(l: Letter, today: LocalDate): String = if (l.main(today) != null || l.done.isEmpty()) title(l, today) else list(l.done) { what(it) }
 
     /** "1, 2 and 3". */
     fun <T> list(l: List<T>, word: (T) -> String) = if (l.size < 2) l.joinToString("", transform = word) else l.dropLast(1).joinToString(", ", transform = word) + " and " + word(l.last())

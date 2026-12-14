@@ -45,7 +45,7 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
 
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (done) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (l.sender.isNotEmpty()) Text(l.sender, style = T.small, color = C.text2)
-        PaperHead(LetterSay.title(l, today))
+        PaperHead(if (done) LetterSay.ended(l, today) else LetterSay.title(l, today))
         if (done) {
             PaperLine("Done on ${BillSay.date(n.doneOn!!, today)}. Nothing more reminds you of it.", C.green)
             Box(Modifier.offset(x = (-8).dp)) { TextAction("Not done after all", C.text2) { desk.undone(m) } }
