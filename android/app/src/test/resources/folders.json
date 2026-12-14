@@ -626,5 +626,480 @@
    "value": "2027-01-11T11:30",
    "check": "compare"
   }
+ ],
+ "follow": [
+  {
+   "id": "moved",
+   "date": "2027-01-04T09:00:00+01:00",
+   "from": "support@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "subject": "Re: Your repair KL-4471902",
+   "messageId": "<moved@mail.example>",
+   "references": "<opened@mail.example>",
+   "auth": "pass",
+   "newsletter": false,
+   "links": [],
+   "text": "The hinge takes longer. Your laptop will be ready on Thursday 14 January 2027.",
+   "sort": {
+    "fits": "yes",
+    "number": "KL-4471902"
+   },
+   "place": "in",
+   "why": "",
+   "entries": [
+    {
+     "kind": "deadline",
+     "quote": "Your laptop will be ready on Thursday 14 January 2027.",
+     "words": "Repair ready",
+     "value": "2027-01-14",
+     "who": "them",
+     "check": ""
+    }
+   ]
+  },
+  {
+   "id": "ordered",
+   "date": "2027-01-04T10:00:00+01:00",
+   "from": "support@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "subject": "Re: Your repair KL-4471902",
+   "messageId": "<ordered@mail.example>",
+   "references": "<opened@mail.example>",
+   "auth": "pass",
+   "newsletter": false,
+   "links": [],
+   "text": "Thank you. We order the hinge now.",
+   "sort": {
+    "fits": "yes",
+    "number": "KL-4471902"
+   },
+   "place": "in",
+   "why": "",
+   "entries": [
+    {
+     "kind": "step",
+     "quote": "We order the hinge now.",
+     "words": "Order the hinge",
+     "who": "them",
+     "label": "other",
+     "check": ""
+    }
+   ]
+  },
+  {
+   "id": "photos",
+   "date": "2027-01-04T11:00:00+01:00",
+   "from": "support@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "subject": "Re: Your repair KL-4471902",
+   "messageId": "<photos@mail.example>",
+   "references": "<opened@mail.example>",
+   "auth": "pass",
+   "newsletter": false,
+   "links": [],
+   "text": "Please send us two photos of the hinge by Friday 15 January 2027.",
+   "sort": {
+    "fits": "yes",
+    "number": "KL-4471902"
+   },
+   "place": "in",
+   "why": "",
+   "entries": [
+    {
+     "kind": "step",
+     "quote": "Please send us two photos of the hinge by Friday 15 January 2027.",
+     "words": "Send photos of the hinge",
+     "who": "person",
+     "label": "send",
+     "by": "2027-01-15",
+     "check": ""
+    }
+   ]
+  },
+  {
+   "id": "again",
+   "date": "2027-01-05T08:00:00+01:00",
+   "from": "support@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "subject": "Re: Your repair KL-4471902",
+   "messageId": "<again@mail.example>",
+   "references": "<opened@mail.example>",
+   "auth": "pass",
+   "newsletter": false,
+   "links": [],
+   "text": "As we wrote, your laptop will be ready on Monday 11 January 2027.\nQuestions? Call 0800 555 0134.",
+   "sort": {
+    "fits": "yes",
+    "number": "KL-4471902"
+   },
+   "place": "in",
+   "why": "",
+   "entries": [
+    {
+     "kind": "deadline",
+     "quote": "As we wrote, your laptop will be ready on Monday 11 January 2027.",
+     "words": "Repair ready",
+     "value": "2027-01-11",
+     "who": "them",
+     "check": ""
+    },
+    {
+     "kind": "number",
+     "quote": "Questions? Call 0800 555 0134.",
+     "value": "0800 555 0134",
+     "label": "phone",
+     "check": ""
+    }
+   ]
+  }
+ ],
+ "decisions": {
+  "about": "What the person says about an entry of the claim. All its mails that are in were read before. 'write' puts 'to' in place of the value, 'out' takes the entry out, 'mail out' takes out a mail, 'yes' takes the word of a mail that asks, 'read' reads more mails after that. 'current' is all that holds then of that kind, as the value or for a step its words, and 'asks' is what speaks against the person and waits for them.",
+  "cases": [
+   {
+    "about": "A later mail with another day only asks",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "deadline",
+      "value": "2027-01-11",
+      "to": "2027-01-12"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "moved"
+      ]
+     }
+    ],
+    "current": [
+     "2027-01-12"
+    ],
+    "asks": [
+     "2027-01-14"
+    ]
+   },
+   {
+    "about": "Their day after the person took it",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "deadline",
+      "value": "2027-01-11",
+      "to": "2027-01-12"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "moved"
+      ]
+     },
+     {
+      "do": "yes",
+      "kind": "deadline",
+      "value": "2027-01-14"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "2027-01-11"
+    ],
+    "asks": []
+   },
+   {
+    "about": "The day that the person changed is said again",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "deadline",
+      "value": "2027-01-11",
+      "to": "2027-01-12"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "2027-01-12"
+    ],
+    "asks": [
+     "2027-01-11"
+    ]
+   },
+   {
+    "about": "A later mail that agrees asks nothing, and the next one that does not still asks",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "deadline",
+      "value": "2027-01-11",
+      "to": "2027-01-14"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "moved",
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "2027-01-14"
+    ],
+    "asks": [
+     "2027-01-11"
+    ]
+   },
+   {
+    "about": "Without the new day the one before it holds",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "out",
+      "kind": "deadline",
+      "value": "2027-01-11"
+     }
+    ],
+    "current": [
+     "2027-01-04"
+    ],
+    "asks": []
+   },
+   {
+    "about": "A day that was taken out and is said again",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "out",
+      "kind": "deadline",
+      "value": "2027-01-11"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "2027-01-04"
+    ],
+    "asks": [
+     "2027-01-11"
+    ]
+   },
+   {
+    "about": "An older day that was corrected stays history",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "deadline",
+      "value": "2027-01-04",
+      "to": "2027-01-05"
+     }
+    ],
+    "current": [
+     "2027-01-11"
+    ],
+    "asks": []
+   },
+   {
+    "about": "A number that was taken out does not come back",
+    "kind": "number",
+    "steps": [
+     {
+      "do": "out",
+      "kind": "number",
+      "value": "0800 555 0134"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "8HX20417",
+     "KL-4471902"
+    ],
+    "asks": []
+   },
+   {
+    "about": "A number that was corrected does not come back beside the right one",
+    "kind": "number",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "number",
+      "value": "0800 555 0134",
+      "to": "0800 555 0143"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "again"
+      ]
+     }
+    ],
+    "current": [
+     "0800 555 0143",
+     "8HX20417",
+     "KL-4471902"
+    ],
+    "asks": []
+   },
+   {
+    "about": "What the others do next is no word against the person",
+    "kind": "step",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "step",
+      "value": "Say yes or no to the repair of the hinge",
+      "to": "Call them about the hinge"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "ordered"
+      ]
+     }
+    ],
+    "current": [
+     "Order the hinge"
+    ],
+    "asks": []
+   },
+   {
+    "about": "Another task for the person asks",
+    "kind": "step",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "step",
+      "value": "Say yes or no to the repair of the hinge",
+      "to": "Call them about the hinge"
+     },
+     {
+      "do": "read",
+      "mails": [
+       "photos"
+      ]
+     }
+    ],
+    "current": [
+     "Call them about the hinge"
+    ],
+    "asks": [
+     "Send photos of the hinge"
+    ]
+   },
+   {
+    "about": "A doubtful day that the person wrote counts",
+    "kind": "appointment",
+    "steps": [
+     {
+      "do": "write",
+      "kind": "appointment",
+      "value": "2027-01-12",
+      "to": "2027-01-13"
+     }
+    ],
+    "current": [
+     "2027-01-13"
+    ],
+    "asks": []
+   },
+   {
+    "about": "A mail that was taken out takes its entries along",
+    "kind": "deadline",
+    "steps": [
+     {
+      "do": "mail out",
+      "mail": "late"
+     }
+    ],
+    "current": [
+     "2027-01-04"
+    ],
+    "asks": []
+   }
+  ]
+ },
+ "twins": [
+  {
+   "about": "The same claim, found again with fewer mails",
+   "found": [
+    "opened",
+    "send"
+   ],
+   "folder": [
+    "opened",
+    "send",
+    "received",
+    "late"
+   ],
+   "same": true
+  },
+  {
+   "about": "The second claim with the same maker",
+   "found": [
+    "second"
+   ],
+   "folder": [
+    "opened",
+    "send",
+    "received",
+    "late"
+   ],
+   "same": false
+  },
+  {
+   "about": "A later mail with the same number, and none in common",
+   "found": [
+    "moved"
+   ],
+   "folder": [
+    "opened",
+    "send"
+   ],
+   "same": true
+  },
+  {
+   "about": "No number, and most of the mails are the same",
+   "found": [
+    "pictures",
+    "answer"
+   ],
+   "folder": [
+    "pictures",
+    "answer"
+   ],
+   "same": true
+  },
+  {
+   "about": "No number, and nothing in common",
+   "found": [
+    "pictures"
+   ],
+   "folder": [
+    "answer"
+   ],
+   "same": false
+  }
  ]
 }
