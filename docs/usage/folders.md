@@ -8,7 +8,7 @@ tags: [folders, mail, library]
 
 # Folders
 
-A folder holds one matter, such as a repair, a claim or a trip. Caboose finds the mails about it and shows where things stand and whose turn it is. [On iPhone](#on-iphone) says what is not there yet. You need a [mailbox](email.md) with **Read** switched on.
+A folder holds one matter, such as a repair, a claim or a trip. Caboose finds the mails about it and shows where things stand and whose turn it is. [On iPhone](#on-iphone) says what is different there. You need a [mailbox](email.md) with **Read** switched on.
 
 ## Start one
 
@@ -192,13 +192,19 @@ The words of the mails are copied to your phone, so the folder stays whole when 
 
 ## On iPhone
 
-Your folders stand over the chats on the first page. Starting one, its page, the two marks and deleting work as above. These are not there yet:
+You can start folders, follow them, correct them, ask them and tell them something as above. These parts look different:
 
-- [Trips](#a-trip), [papers](#papers), **Share as PDF** and [papers in your Drive](#papers-in-your-drive).
-- New mails: a folder has the mails that were there when you started it. To bring in later ones, delete the folder and start it again.
-- **Not right**, **You decide** and **Since you last looked**. **Not this** is only under **Not sure about**.
-- **Close folder**.
-- The folder you have: asking for the same matter again makes a second one.
-- Folders in a backup. After a restore the card in the chat says that the folder is no longer here.
+| | On iPhone |
+|---|---|
+| Where they stand | Over the chats on the first page, not in Library |
+| Look for new mails | Pull the page down, or tap **Look now** |
+| **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
+| **Keep track of this** for a chat | The menu beside the chat on the first page |
+| **Keep track of this** for the last answer | **More** below the answer |
+| Your iPhone's own backup | Folders are not in it. Use a [locked backup](backup-and-restore.md#on-iphone), which an Android phone opens too |
+
+These are not there yet:
+
+- [Trips](#a-trip), [papers](#papers), **Share as PDF** and [papers in your Drive](#papers-in-your-drive). A backup from an Android phone brings the folders without them.
 - Looking for new mails in the background, reminders and the mail that asks for news.
-- The line under an answer, **Ask about this**, the folder above the text box, and "Take that back".
+- The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.

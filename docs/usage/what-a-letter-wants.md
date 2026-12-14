@@ -64,6 +64,6 @@ The letter and its card stay in the chat and are deleted with it. The reminders 
 | **Another date** | You pick the day in a calendar |
 | Reminders | They are notifications. Hold one for **Done**, which needs the iPhone unlocked. They are not in the Timetable: to stop them, tap **Done** on the card |
 | When you delete the chat | Its reminders are deleted too |
-| Folders | A folder does not remind you on iPhone, so only the card does. After a restore the card no longer knows its folder |
+| Folders | A folder does not remind you on iPhone, so only the card does. After a restore from a backup without a passphrase the card no longer knows its folder |
 
 iOS keeps at most 64 notifications waiting for each app, and drops more than that without a word. When notifications are off for Caboose, the card says so and opens the setting.

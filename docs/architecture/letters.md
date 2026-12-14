@@ -135,7 +135,7 @@ Code: `ios/Caboose/Letters/`, `App/LetterDesk.swift` and `UI/LetterCard.swift`. 
 | When the chat is deleted | Its reminders go, because no page could stop them |
 | Folders | No notices, so a folder and a card cannot both announce a day. The entry names the card, and opens the chat at it |
 
-A [backup](storage.md#on-iphone) holds a card in the form of Android. A reminder is a row of its own there, and one without a row was deleted in the Timetable. The iPhone keeps that mark when it reads the file, so the reminder stays away. Reminders are set again after a restore. The link to a folder is not in the file, because a folder on iPhone is in no backup.
+A [backup](storage.md#on-iphone) holds a card in the form of Android. A reminder is a row of its own there, and one without a row was deleted in the Timetable. The iPhone keeps that mark when it reads the file, so the reminder stays away. Reminders are set again after a restore. A locked one has the number of the folder too, since the folders are in it.
 
 ## Test cases
 

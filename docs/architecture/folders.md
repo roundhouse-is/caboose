@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: all of them on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: all of them on Android, and the first three on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and, for what is there, the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -297,13 +297,17 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 
 | Part | What differs |
 |---|---|
-| What is not there | [Trips](#trips), [papers](#papers), sharing and filing, looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
-| Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone |
-| The card | Its message holds the id of the folder. It is part of a backup and then says that the folder is no longer here |
+| What is not there | [Trips](#trips), [papers](#papers), sharing and filing, reminders, looking in the background, the offer under an answer, and the action `undo` of the tool |
+| Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone. A folder also has a number, `code`, which the chat model knows it by |
+| The card | Its message holds the id of the folder, what was noted, and the id of the call, so that **Undo** finds the result to replace |
+| A backup | The same fields as on Android, only in a locked one. The number of a folder is its id there, and the card of a chat names that number and the time of the folder, as on Android. A restore from a file without folders leaves those on the phone. What a letter said names the message of its card, as on Android. Papers and bookings are left out on iPhone, with the entries from them |
+| A letter | What its card adds counts like what a mail says, also for corrections and **You decide**. A tap opens the card. The iPhone does not write yet that a step of the card is done, and reads it when Android wrote it |
+| **Keep track of this** on a mail | No page shows a mail of the mailbox, so it stands below the step of an answer that read the mail |
+| When it looks | The same five minutes, and by pulling the page down |
 | While mails are read | What the person decides counts at once. What it brings in is read when the current reading is done |
 | After leaving the app | The reading has the half minute that iOS gives, and goes on when the page is opened again |
 | A small window | An answer may take half of the window, because the list of entries is long |
-| The tool | It counts as a mail tool: without a mailbox that may be read it is not offered, and a temporary chat never has it |
+| The tool | The same text. `start` needs a mailbox that may be read. With a folder on the phone every chat has the tool from its next question on, and a temporary chat never has it |
 
 ## Known limits
 
@@ -324,4 +328,4 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, whole journeys with what is next at a given moment, and the reminders of bookings. `papers` says what is kept of the words of a paper beside those of its mail. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins`, `trips` and `papers`. `reminders` and `followup` are read by `FolderRemindTest`, `offers` and `meant` by `FolderChatTest`, `papers` by `PapersTest`.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, whole journeys with what is next at a given moment, and the reminders of bookings. `papers` says what is kept of the words of a paper beside those of its mail. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `trips` and `papers`. `reminders` and `followup` are read by `FolderRemindTest`, `offers` and `meant` by `FolderChatTest`, `papers` by `PapersTest`.

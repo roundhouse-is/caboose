@@ -91,7 +91,7 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 | Required reasons | Free space before the download for listening (E174.1), and the size of its own files in the speech runtime (C617.1) |
 | After leaving the app | An answer goes on for a while. The notice and the Live Activity hold nothing of the chat. The notice of a place alert names the place |
 | Scheduled runs | A run that the person added sends its instruction to the server, and what its tools find, also while the app is closed when iOS starts it. Its notice shows the name of the run and its answer |
-| The phone's own backup | Settings can be in it, with the address of the server and the instructions. Chats, memories, skills, pictures, connections and keys are not |
+| The phone's own backup | Settings can be in it, with the address of the server and the instructions. Chats, folders, memories, skills, pictures, connections and keys are not |
 
 ## Sources
 
