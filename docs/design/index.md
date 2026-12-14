@@ -27,3 +27,4 @@
 - [Effortless home models](effortless-home-models.md) - What Caboose does by itself for a model on one's own computer: warm up, room, waiting, a computer that is off, and finding one (draft).
 - [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what is built, and why finding Lemonade needs a permission from Apple (draft).
 - [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.
+- [Life admin](life-admin.md) - Which paperwork jobs Caboose could take over, such as dates, letters, contracts, returns and refunds, ranked, with the one shared piece behind them (draft).
