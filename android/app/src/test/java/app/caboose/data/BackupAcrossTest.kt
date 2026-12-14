@@ -11,6 +11,7 @@ import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
 import app.caboose.documents.DocCard
 import app.caboose.documents.DocPictures
+import app.caboose.folders.*
 import app.caboose.net.ServiceFault
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -42,6 +43,7 @@ class BackupAcrossTest {
             m(12, "user", "Look into trams").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
             m(13, "system", "{\"question\":\"trams\"}", "research").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
             m(14, "assistant", "Trams are back.").copy(conversationId = "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12"),
+            m(15, "system", "5 1500 12", "folder"),
         ),
         memories = listOf(Memory(1, "Likes trains", "learned", false, 1), Memory(2, "Lives in Bern", "you", false, 2)),
         automations = listOf(Automation(1, "Morning", "Say good morning", "daily", 7, 0)),
@@ -52,6 +54,11 @@ class BackupAcrossTest {
         jobs = mapOf("chat" to JobPick("", "big"), "images" to JobPick("two", "draw"), "tts" to JobPick("first", "say")),
         searchBy = "kagi", documents = listOf(Document(7, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", "Plan", "What to ask", "markdown", 7_000, 7_500), Document(8, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12", "Report", "", "markdown", 14_000, 14_000)),
         documentVersions = listOf(DocVersion(1, 7, 1, "# Plan", createdAt = 7_000), DocVersion(2, 7, 2, "# Plan\n![](picture:img_3.png)", createdAt = 7_500), DocVersion(3, 8, 1, "# Trams", createdAt = 14_000)),
+        folders = FolderCopy(listOf(Folder(5, "Laptop repair", Folder.CLOSED, 1_500, 2_500, "It is ready.", 2_000)),
+            listOf(FolderMail(8, 5, "1", "all", 7, "<a@shop.example>", "<b@shop.example> <c@shop.example>", "help@shop.example", "The shop", "Your laptop", 1_000, "It is ready on 11 January.", "shop.example", fits = "yes", number = "R-12", place = FolderMail.IN, byPerson = true, readAt = 2_000),
+                FolderMail(9, 5, "1", "all", 8, "<d@shop.example>", sender = "news@shop.example", subject = "News", at = 1_200, text = "Buy more.", why = "unsure", foundAt = 2_400)),
+            listOf(FolderEntry(11, 5, "deadline", "ready", "Ready", "2027-01-12", quote = "It is ready on 11 January.", sourceId = 8, at = 1_000, replacedBy = 12, fix = FolderEntry.MINE, fixedAt = 2_200, was = "2027-01-11"),
+                FolderEntry(12, 5, "step", "", "Ask again", who = "person", due = "2027-01-20", quote = "What is on these?", source = FolderEntry.SAID, sourceId = 2, at = 2_000, doubt = FolderEntry.ASKS))),
     )
     private fun m(id: Long, role: String, text: String, kind: String = "text", ref: String? = null, model: String? = null, cost: Double? = null, steps: List<ToolStep> = emptyList(), tiles: String? = null) =
         Message(id, "0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", role, text, id * 1_000, kind, ref, if (steps.isEmpty()) null else Json.encodeToString(steps), model, tiles, null, cost)
@@ -61,9 +68,10 @@ class BackupAcrossTest {
     /** When this fails after a change of the format, write the file again with [BackupFiles.pack], this [doc] and [media]. */
     @Test fun theFileOfTheOtherTestHoldsThis() {
         val o = BackupFiles.open(file("android.cbk"), PASS)
-        assertEquals(doc, o.doc); assertEquals(media.map { it.name }.toSet(), o.media.keys)
+        assertEquals(doc.copy(folders = null), o.doc.copy(folders = null)); assertEquals(rows(doc), rows(o.doc)); assertEquals(media.map { it.name }.toSet(), o.media.keys)
         assertEquals(BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, true, true, "Pixel 9"), BackupFiles.header(file("android.cbk")))
     }
+    private fun rows(d: BackupDoc) = d.folders!!.let { it.folders + it.mails + it.entries }
     private val media get() = listOf(1, 2, 3).map { n -> BackupCodec.Media("img_$n.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() } } + lease.encode().toByteArray().let { b -> BackupCodec.Media("doc-1a2b.txt", b.size.toLong()) { b.inputStream() } }
 
     @Test fun aBackupOfAnIPhoneOpens() {
@@ -71,7 +79,7 @@ class BackupAcrossTest {
         val o = BackupFiles.open(file("iphone.cbk"), PASS)
         val chat = o.doc.conversations.single(); assertEquals("The flat", chat.title); assertEquals("a new prompt is written here", "", chat.sys); assertEquals("They look at a flat.", chat.summary); assertEquals(3L, chat.summaryUpTo)
         val m = o.doc.messages.map { Backup.here(it, "/here", o.media.keys) }
-        assertEquals(listOf("image", "image", "text", "text", "text", "image", "document", "ui", "text", "error"), m.map { it.kind })
+        assertEquals(listOf("image", "image", "text", "text", "text", "image", "document", "ui", "text", "error", "folder"), m.map { it.kind })
         val names = m.mapNotNull { it.mediaPath?.takeIf { p -> it.kind == "image" && p.startsWith("/here/") }?.substringAfterLast('/') }
         assertEquals(3, names.size); assertEquals("two", String(o.media.getValue(names[1])))
         assertEquals(listOf("web.search"), Json.decodeFromString<List<ToolStep>>(m[2].toolJson!!).map { it.name }); assertEquals("auto", AnswerTag.model(m[2].mediaPath))
@@ -83,6 +91,19 @@ class BackupAcrossTest {
         assertEquals(m[7].id to listOf(1), UiShow.picksOf(m[8].mediaPath)); assertEquals(ServiceFault.Why.Credit, Fault.service(m[9])!!.first)
         assertEquals("note-key", o.doc.servers.single().token); assertEquals("https://one.example", o.doc.modelServers.single().url); assertEquals("draw", o.doc.jobs["images"]!!.model)
         assertEquals(mapOf("web_search" to false, "calendar_add" to true), o.doc.toolOn); assertEquals("dark", o.doc.theme); assertEquals(listOf("learned", "you"), o.doc.memories.map { it.source })
+    }
+
+    @Test fun theFoldersOfAnIPhoneOpen() {
+        val d = BackupFiles.open(file("iphone.cbk"), PASS).doc; val c = d.folders!!; val f = c.folders.single(); val (a, b) = c.mails; val (ready, step) = c.entries
+        assertEquals(Folder(f.id, "Laptop repair", Folder.CLOSED, 1_700_000_000_000, f.checkedAt, "It is ready.", 1_700_000_100_000), f); assertEquals(4_711L, f.id)
+        val late = listOf(a, b).single { it.foundAt > 0 }; val mail = listOf(a, b).single { it != late }
+        assertEquals(FolderMail(mail.id, f.id, "1", "all", 7, "<a@shop.example>", "<b@shop.example> <c@shop.example>", "help@shop.example", "The shop", "Your laptop", 1_700_000_000_000, "It is ready on 11 January.", "shop.example",
+            place = FolderMail.IN, byPerson = true, readAt = 1_700_000_100_000), mail)
+        assertEquals(listOf("unsure", "unsure", FolderMail.WAITS), listOf(late.fits, late.why, late.place))
+        assertEquals(FolderEntry(ready.id, f.id, "deadline", "ready", "Ready", "2027-01-12", quote = "It is ready on 11 January.", sourceId = mail.id, at = 1_700_000_000_000, replacedBy = step.id, fix = FolderEntry.MINE, fixedAt = 1_700_000_300_000, was = "2027-01-11"), ready)
+        assertEquals(FolderEntry(step.id, f.id, "step", "", "Ask again", who = "person", due = "2027-01-20", quote = "What is on these?", source = FolderEntry.SAID, sourceId = d.messages[1].id, at = 1_700_000_400_000, doubt = FolderEntry.ASKS), step)
+        val card = d.messages.single { it.kind == FolderTool.KIND }.content
+        assertTrue(FolderTool.of(card, f)); assertEquals(listOf(step.id), FolderTool.noted(card))
     }
 
     @Test fun picturesAreFoundInTheFolderOfThisPhone() {

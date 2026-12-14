@@ -39,7 +39,7 @@ struct BackupView: View {
                     if backups.state.locked { NavigationLink { PassphraseView() } label: { valueRow("Passphrase", backups.keyed ? "Set" : "Not set") } }
                 } header: { head("What goes in") } footer: {
                     foot(backups.state.locked ? "There is no way around a forgotten passphrase. The Android app opens the same file."
-                        : "Without a passphrase everybody who gets the file can read it. The keys of your services are left out of it." + (backups.state.place == .drive ? " Google and anyone who can open your Drive can read your chats and memory." : ""))
+                        : "Without a passphrase everybody who gets the file can read it. The keys of your services and your folders with their mails are left out of it." + (backups.state.place == .drive ? " Google and anyone who can open your Drive can read your chats and memory." : ""))
                 }
                 Section { RestoreRow(); if backups.drive.offered { DriveRow() } } header: { head("Restore") } footer: { foot("From a file that Caboose made on this or another phone, also on Android.") }
             }

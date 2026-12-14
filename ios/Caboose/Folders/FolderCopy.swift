@@ -1,0 +1,130 @@
+import Foundation
+
+/// The folders in a backup, as Android keeps them in its tables. Dates are milliseconds, 0 for none. The ids count through all folders, because
+/// the tables hold the rows of every folder together.
+nonisolated struct FolderCopy: Codable {
+    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int? }
+    struct Mail: Codable {
+        var id: Int, folderId: Int, account: String, box: String, uid: Int, messageId: String?, refs: String?, sender: String, senderName: String?, subject: String, at: Int, text: String, hosts: String?
+        var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
+        /// Set for a paper, which this app does not have.
+        var paper: String?
+    }
+    struct Entry: Codable {
+        var id: Int, folderId: Int, kind: String, label: String?, words: String?, value: String?, who: String?, due: String?, quote: String, source: String?, sourceId: Int, at: Int
+        var doubt: String?, confirmed: Bool?, replacedBy: Int?, fix: String?, fixedAt: Int?, was: String?
+    }
+    var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
+
+    private static let said = "said", written = "mail", letter = "letter", mine = "person"
+    private static func time(_ ms: Int?) -> Date? { ms.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil } }
+    private static func split(_ s: String?) -> [String] { (s ?? "").split(separator: " ").map(String.init) }
+
+    init() {}
+    /// `messages` are the numbers that the messages of the chats have in the file. Also gives the numbers of the entries, for the cards.
+    @MainActor static func of(_ all: [Folder], _ messages: [UUID: Int]) -> (copy: FolderCopy, entries: [UUID: [Int: Int]]) {
+        var c = FolderCopy(), numbers: [UUID: [Int: Int]] = [:], gone: [UUID: Int] = [:]
+        // What was said in a chat that is no longer there still comes from one message.
+        func message(_ id: UUID) -> Int { if let n = messages[id] { return n }; let n = gone[id] ?? -gone.count - 1; gone[id] = n; return n }
+        // What a letter said goes by the message of its card, below 0. A card that is gone gets a number that no message has.
+        var cards: [String: Int] = [:]
+        func card(_ e: FolderEntry, _ f: Folder) -> Int {
+            if let n = e.letter.flatMap({ messages[$0] }) { return -n }
+            let key = "\(f.code) \(e.mail)", n = cards[key] ?? -1_000_000_000 - cards.count
+            cards[key] = n
+            return n
+        }
+        for f in all {
+            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0))
+            var mails: [Int: Int] = [:], ids: [Int: Int] = [:]
+            for m in f.mails {
+                let n = c.mails.count + 1
+                mails[m.id] = n
+                c.mails.append(.init(id: n, folderId: f.code, account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, refs: m.refs.joined(separator: " "), sender: m.sender, senderName: m.name, subject: m.subject, at: max(0, m.at.milliseconds), text: m.text, hosts: m.hosts.joined(separator: " "),
+                    own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0))
+            }
+            let l = f.entries
+            for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
+            for e in l {
+                c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : "", due: e.due, quote: e.quote, source: e.said ? said : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
+                    doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? ""))
+            }
+            numbers[f.id] = ids
+        }
+        return (c, numbers)
+    }
+    /// The folders as this iPhone keeps them. Mails and entries keep the numbers of the file. `messages` are the messages of the chats by theirs.
+    @MainActor func all(_ messages: [Int: UUID]) -> [Folder] {
+        let known = self.mails.filter { ($0.paper ?? "").isEmpty }, ids = Set(known.map(\.id))
+        let mails = Dictionary(grouping: known, by: \.folderId)
+        // What a paper said has nothing here that it could be looked up in.
+        let entries = Dictionary(grouping: self.entries.filter { [Self.said, Self.letter].contains($0.source) || $0.source ?? Self.written == Self.written && ids.contains($0.sourceId) }, by: \.folderId)
+        var gone: [Int: UUID] = [:]
+        func message(_ n: Int) -> UUID { if let id = messages[n] ?? gone[n] { return id }; let id = UUID(); gone[n] = id; return id }
+        return folders.filter { [Folder.State.kept, .closed].contains(Folder.State(rawValue: $0.state)) }.map { r in
+            let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
+            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created
+            if let seen = Self.time(r.seenAt) { f.saw(seen) }
+            f.mails = (mails[r.id] ?? []).map(Self.mail)
+            f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
+            let there = Set(f.entries.map(\.id))
+            f.entries = f.entries.map { e in var e = e; if let r = e.replaced, !there.contains(r) { e.replaced = nil }; return e }
+            f.said = r.said ?? ""
+            f.next = ((mails[r.id] ?? []).map(\.id) + (entries[r.id] ?? []).map(\.id)).max().map { $0 + 1 } ?? 1
+            var letters: [Int: Int] = [:]
+            f.entries = f.entries.map { e in
+                guard e.posted else { return e }
+                var e = e
+                let place = letters[e.mail] ?? -f.numbered()
+                letters[e.mail] = place
+                e.letter = messages[-e.mail]; e.mail = place
+                return e
+            }
+            return f
+        }
+    }
+    private static func mail(_ r: Mail) -> FolderMail {
+        var m = FolderMail()
+        m.id = r.id; m.box = Int(r.account) ?? 0; m.uid = r.uid; m.messageId = r.messageId ?? ""; m.refs = split(r.refs)
+        m.sender = r.sender; m.name = r.senderName ?? ""; m.subject = r.subject; m.at = Date(milliseconds: r.at); m.text = r.text; m.hosts = split(r.hosts)
+        m.own = r.own ?? false; m.newsletter = r.newsletter ?? false; m.failed = r.failed ?? false; m.fits = r.fits.flatMap(FolderMail.Fits.init); m.number = r.number ?? ""
+        m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
+        m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt)
+        return m
+    }
+    /// Nil for a kind that this app does not know.
+    private static func entry(_ r: Entry, _ message: () -> UUID) -> FolderEntry? {
+        guard let kind = FolderEntry.Kind(rawValue: r.kind) else { return nil }
+        let told = r.source == said
+        var e = FolderEntry(kind: kind, quote: r.quote, mail: told ? 0 : r.source == letter ? -abs(r.sourceId) : r.sourceId, at: Date(milliseconds: r.at))
+        e.id = r.id; e.label = r.label ?? ""; e.words = r.words ?? ""; e.value = r.value ?? ""; e.yours = r.who == mine; e.due = r.due ?? ""
+        e.message = told ? message() : nil; e.doubt = r.doubt.flatMap(FolderEntry.Doubt.init); e.confirmed = r.confirmed ?? false; e.replaced = r.replacedBy
+        e.fix = r.fix.flatMap(FolderEntry.Fix.init); e.fixed = time(r.fixedAt); e.was = r.was.flatMap { $0.isEmpty ? nil : $0 }
+        return e
+    }
+}
+
+/// What a card in a chat holds: its folder, and the entries that Undo on it takes back.
+nonisolated struct FolderSlip: Equatable {
+    var folder: UUID, noted: [Int] = []
+    var text: String { folder.uuidString + (noted.isEmpty ? "" : " " + noted.map(String.init).joined(separator: ",")) }
+    init(_ folder: UUID, _ noted: [Int] = []) { self.folder = folder; self.noted = noted }
+    init?(_ text: String) {
+        let p = text.split(separator: " ")
+        guard let id = p.first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
+        folder = id; noted = p.count > 1 ? p[1].split(separator: ",").compactMap { Int($0) } : []
+    }
+
+    /// As Android writes it. The time is in it because a chat can come to a phone where the number is another folder.
+    @MainActor func saved(_ f: Folder?, _ entries: [Int: Int]) -> String {
+        guard let f else { return "0 0" }
+        let l = noted.compactMap { entries[$0] }
+        return "\(f.code) \(f.created.milliseconds)" + (l.isEmpty ? "" : " " + l.map(String.init).joined(separator: ","))
+    }
+    /// Nil when none of `all` is meant. A card of an older iPhone names its folder by the id.
+    @MainActor static func of(saved text: String, _ all: [Folder]) -> FolderSlip? {
+        let p = text.split(separator: " ")
+        guard p.count > 1, let code = Int(p[0]), let at = Int(p[1]) else { return FolderSlip(text) }
+        return all.first { $0.code == code && $0.created.milliseconds == at }.map { .init($0.id, p.count > 2 ? p[2].split(separator: ",").compactMap { Int($0) } : []) }
+    }
+}

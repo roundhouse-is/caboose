@@ -50,6 +50,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// The tools of each scheduled run. Without the last field it is from a time when `delegate` brought the web along.
     var runs: [Run]?, runTools: [String: [String]]?, runToolsForHelpers: Bool?
     var reminders: [Reminder]?
+    /// Only in a locked backup. Nil in one that is not locked, and in a file from before there were any.
+    var folders: FolderCopy?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

@@ -123,7 +123,13 @@ import UIKit
         let card = Entry(order: 0, role: .system, kind: .card, text: #"{"v":1,"type":"departures","title":"Viewings","rows":[{"label":"Monday"},{"label":"Tuesday"}]}"#); card.picks = [1]; add(card)
         add(Entry(order: 0, role: .user, text: "Picked: Tuesday"))
         let f = Entry(order: 0, role: .system, kind: .fault, text: "No credit."); f.reason = "credit"; add(f)
-        add(Entry(order: 0, role: .system, kind: .folder, text: "8D3B7B5E-0000-4000-8000-000000000001"))
+        let repair = Folder(name: "Laptop repair", at: Date(milliseconds: 1_700_000_000_000)); repair.state = .closed; repair.code = 4_711
+        repair.mails = [with(FolderMail()) { $0.id = 1; $0.box = 1; $0.uid = 7; $0.messageId = "<a@shop.example>"; $0.refs = ["<b@shop.example>", "<c@shop.example>"]; $0.sender = "help@shop.example"; $0.name = "The shop"; $0.subject = "Your laptop"; $0.at = Date(milliseconds: 1_700_000_000_000); $0.text = "It is ready on 11 January."; $0.hosts = ["shop.example"]; $0.place = .inside; $0.byPerson = true; $0.read = true; $0.readAt = Date(milliseconds: 1_700_000_100_000) },
+                        with(FolderMail()) { $0.id = 2; $0.messageId = "<d@shop.example>"; $0.at = Date(milliseconds: 1_700_000_050_000); $0.why = .unsure; $0.fits = .unsure; $0.found = Date(milliseconds: 1_700_000_200_000) }]
+        repair.entries = [with(FolderEntry(kind: .deadline, quote: "It is ready on 11 January.", mail: 1, at: Date(milliseconds: 1_700_000_000_000))) { $0.id = 3; $0.label = "ready"; $0.words = "Ready"; $0.value = "2027-01-12"; $0.fix = .mine; $0.fixed = Date(milliseconds: 1_700_000_300_000); $0.was = "2027-01-11"; $0.replaced = 4 },
+                          with(FolderEntry(kind: .step, quote: "What is on these?", mail: 0, at: Date(milliseconds: 1_700_000_400_000))) { $0.id = 4; $0.message = c.ordered[1].id; $0.words = "Ask again"; $0.yours = true; $0.due = "2027-01-20"; $0.doubt = .asks }]
+        repair.said = "It is ready."; repair.next = 5; repair.saw(Date(milliseconds: 1_700_000_100_000)); store.context.insert(repair)
+        add(Entry(order: 0, role: .system, kind: .folder, text: FolderSlip(repair.id, [4]).text))
         c.summary = "They look at a flat."; c.summed = 2; c.pinned = true
         a.memories.save("Likes trains", learned: true); a.memories.save("Lives in Bern", learned: false)
         _ = try a.connections.add(name: "Notes", url: "https://notes.example/mcp", key: "note-key")
@@ -131,9 +137,10 @@ import UIKit
         try store.context.save()
         return a
     }
+    private func with<T>(_ t: T, _ to: (inout T) -> Void) -> T { var t = t; to(&t); return t }
     private func shape(_ c: Chat) -> [String] {
         c.ordered.map { e in
-            let text = e.kind == .document ? DocCard.of(e).map { "\($0.name) \($0.version) \(c.paper($0.doc) != nil)" } ?? "lost" : e.text
+            let text = e.kind == .document ? DocCard.of(e).map { "\($0.name) \($0.version) \(c.paper($0.doc) != nil)" } ?? "lost" : e.kind == .folder ? "card" : e.text
             return "\(e.roleName) \(e.kindName) \(text)|\(e.part)|\(e.model ?? "-")|\(e.asked ?? "-")|\(e.another ?? "-")|\(e.file ?? "-")|\(e.gone)|\(e.search)|\(e.reason ?? "-")|\(e.picked ?? "-")|\(e.cost ?? 0)|\(e.steps.map(\.tool))|\(e.files.map { "\($0.name) \($0.status) \($0.sent) \($0.whole) \($0.shots) \(String(decoding: $0.words, as: UTF8.self))" })"
         }
     }
@@ -157,6 +164,60 @@ import UIKit
         #expect(b.settings.instructions == "Be brief." && b.settings.speed == 1.25 && b.settings.look == .dark && b.settings.levels == a.settings.levels && b.settings.jobs == a.settings.jobs && !b.ready && b.settings.main == ModelServer(url: "https://one.example", name: "one.example", needsKey: true))
         #expect(b.connections.all.map(\.name) == ["Notes"] && b.connections.key(b.connections.all[0]) == "note-key")
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appending(path: "media").path))
+    }
+    @Test func whatOnlyAndroidHasInAFolderIsLeftOut() throws {
+        func entry(_ id: Int, _ kind: String, _ source: String, _ of: Int, by: String = "null") -> String {
+            #"{"id":\#(id),"folderId":7,"kind":"\#(kind)","words":"Entry \#(id)","quote":"x","source":"\#(source)","sourceId":\#(of),"at":5,"replacedBy":\#(by),"plan":"{}"}"#
+        }
+        func mail(_ id: Int, _ paper: String) -> String { #"{"id":\#(id),"folderId":7,"account":"1","box":"all","uid":0,"sender":"a@shop.example","subject":"S\#(id)","at":5,"text":"x","place":"in","paper":"\#(paper)"}"# }
+        let entries = [entry(1, "event", "mail", 1, by: "2"), entry(2, "event", "mail", 2), entry(3, "event", "letter", -1), entry(4, "plan", "mail", 1), entry(5, "event", "said", 9)]
+        let card = UUID(), json = #"{"folders":[{"id":7,"name":"Trip","state":"kept","createdAt":5,"told":"x","filed":"no"}],"mails":[\#(mail(1, "")),\#(mail(2, "camera"))],"entries":[\#(entries.joined(separator: ","))],"files":[{"id":1}]}"#
+        let f = try #require(try JSONDecoder().decode(FolderCopy.self, from: Data(json.utf8)).all([1: card]).first)
+        #expect(f.mails.map(\.subject) == ["S1"] && f.entries.map(\.id) == [1, 3, 5] && f.entries.allSatisfy { $0.replaced == nil })
+        #expect(f.entries.map(\.letter) == [nil, card, nil] && f.entries.map(\.posted) == [false, true, false] && f.entries[2].said)
+    }
+    @Test func aLetterGoesAlongWithItsFolder() async throws {
+        let a = try phone(), b = try phone(), c = Chat(title: "Letter", system: ""), f = Folder(name: "Income", at: .now)
+        f.state = .kept; a.store.context.insert(f); a.store.context.insert(c); a.store.number(f)
+        let note = with(LetterNote(letter: Letter(items: [LetterItem(kind: .todo, words: "Send it")]))) { $0.home = f.id; $0.kept = true }
+        let card = Entry(order: 0, role: .system, kind: .letter, text: note.text)
+        a.store.context.insert(card); card.chat = c
+        func event(_ words: String, _ place: Int, _ letter: UUID?) -> FolderEntry { FolderEntry(kind: .event, words: words, quote: words, mail: place, letter: letter, at: Date(timeIntervalSince1970: 5)) }
+        let one = -f.numbered(), two = -f.numbered()
+        a.folders.work.add(f, [event("Came", one, card.id), event("Asked", one, card.id), event("Gone", two, UUID())])
+        _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: true, to: file)
+        let saved = try JSONDecoder().decode(BackupDoc.self, from: try await BackupFile.open(file, pass: "a good passphrase", to: file.deletingLastPathComponent().appending(path: "look")).doc)
+        let message = try #require(saved.messages.first { $0.kind == "letter" }), rows = try #require(saved.folders?.entries)
+        #expect(rows.map(\.source) == ["letter", "letter", "letter"] && rows.prefix(2).allSatisfy { $0.sourceId == -message.id } && rows[2].sourceId < -message.id)
+        #expect(LetterNote(message.content)?.folder == f.code)
+        _ = try await BackupRestore.run(b, file, pass: "a good passphrase")
+        let new = try #require(b.store.folders.first), there = try #require(try chats(b)[0].ordered.first { $0.kind == .letter }), l = new.entries
+        #expect(there.letter?.home == new.id && there.letter?.kept == true && there.letter?.folder == 0)
+        #expect(l.map(\.words) == ["Came", "Asked", "Gone"] && l.map(\.letter) == [there.id, there.id, nil] && l.allSatisfy(\.posted) && l[0].mail == l[1].mail && l[1].mail != l[2].mail)
+        #expect(new.next > l.map { max($0.id, -$0.mail) }.max()!)
+    }
+    @Test func foldersGoAlongOnlyInALockedBackup() async throws {
+        let a = try full(), old = try #require(a.store.shelf.first), b = try phone()
+        b.store.context.insert(with(Folder(name: "Before", at: .now)) { $0.state = .kept })
+        _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: true, to: file)
+        _ = try await BackupRestore.run(b, file, pass: "a good passphrase")
+        let all = b.store.everyFolder, new = try #require(all.first), chat = try chats(b)[0], card = try #require(chat.ordered.first { $0.kind == .folder })
+        #expect(all.count == 1 && new.name == old.name && new.state == .closed && new.code == 4_711 && new.created == old.created && new.checked.milliseconds == old.checked.milliseconds && new.seen == old.seen && new.said == old.said && new.inside == 1 && new.fresh == 1)
+        func plain(_ f: Folder) -> [FolderMail] { f.mails.map { m in with(m) { $0.id = 0 } } }
+        #expect(plain(new) == plain(old))
+        let e = new.entries, was = old.entries, map = Dictionary(uniqueKeysWithValues: zip(was.map(\.id), e.map(\.id)))
+        #expect(e[1].message == chat.ordered[1].id && e[0].mail == new.mails.first { $0.messageId == "<a@shop.example>" }?.id && new.next > (e.map(\.id) + new.mails.map(\.id)).max()!)
+        #expect(zip(was, e).allSatisfy { o, n in with(o) { $0.id = n.id; $0.mail = n.mail; $0.message = n.message; $0.replaced = o.replaced.flatMap { map[$0] } } == n })
+        #expect(FolderSlip(card.text) == FolderSlip(new.id, [e[1].id]), "the card leads to the folder, and Undo on it to the entry")
+
+        // An open file says nothing of them, and the folders of the phone stay.
+        _ = try await BackupMake.write(a, pass: "", pictures: true, to: file)
+        let o = try await BackupFile.open(file, pass: "", to: file.deletingLastPathComponent().appending(path: "look"))
+        let open = try JSONDecoder().decode(BackupDoc.self, from: o.doc)
+        #expect(open.folders == nil && !String(decoding: o.doc, as: UTF8.self).contains("shop.example"))
+        _ = try await BackupRestore.run(b, file, pass: "")
+        let again = try #require(try chats(b)[0].ordered.first { $0.kind == .folder })
+        #expect(b.store.everyFolder.map(\.id) == [new.id] && FolderSlip(again.text)?.folder == new.id)
     }
     /// What a picture was made from has another name on the next phone.
     @Test func aChangedPictureKnowsItsOriginOnTheNextPhone() async throws {
@@ -250,13 +311,18 @@ import UIKit
         let report = try await BackupRestore.run(b, file, pass: "a good passphrase"), all = try chats(b), c = all[0]
         #expect(all.map(\.title) == ["The flat", "Research"] && c.pinned && c.summary == "They look at a flat." && c.summed == 3)
         let e = c.ordered
-        #expect(e.map(\.kind) == [.photo, .text, .text, .text, .text, .picture, .picture, .document, .card, .text, .fault, .memory])
+        #expect(e.map(\.kind) == [.photo, .text, .text, .text, .text, .picture, .picture, .document, .card, .text, .fault, .memory, .folder])
         #expect(e[0].file == "img_1.png" && b.store.data("img_1.png") == Data([1, 2, 3, 4]) && e[1].file == "img_2.png" && e[1].text == "What is on these?")
         #expect(e[2].model == "big" && e[2].asked == "auto" && e[2].cost == 0.01 && e[2].steps.map(\.label) == ["Search the web", "Find page on My Notes", "Device info"])
         #expect(e[3].another == "small" && e[4].part == "Two rooms." && e[4].text == "Is that in the lease?" && e[4].search)
         #expect(e[4].files.map(\.name) == ["lease.pdf"] && e[4].files[0].text?.parts == ["Two rooms and a bath."] && e[4].turn?.tail.hasPrefix("\n\n[attached: lease.pdf | The page is read]\nAll of") == true)
         #expect(e[5].file == "img_3.png" && e[6].gone && DocCard.of(e[7]).flatMap { c.paper($0.doc)?.newest?.text } == "# Plan\n![](picture:img_3.png)")
         #expect(e[8].picks == [1] && e[9].text == "Picked: Tuesday" && e[10].service == .credit && e[11].text == "Likes trains")
+        let f = try #require(b.store.everyFolder.first), inside = try #require(f.mails.first { $0.place == .inside }), l = f.entries
+        #expect(f.name == "Laptop repair" && f.state == .closed && f.seen == Date(milliseconds: 2_000) && f.checked == Date(milliseconds: 2_500) && f.inside == 1 && f.fresh == 1)
+        #expect(inside.refs == ["<b@shop.example>", "<c@shop.example>"] && inside.hosts == ["shop.example"] && inside.fits == .yes && inside.number == "R-12" && inside.readAt == Date(milliseconds: 2_000) && f.mails.first?.why == .unsure)
+        #expect(l[0].mail == inside.id && l[0].value == "2027-01-12" && l[0].was == "2027-01-11" && l[0].mine && l[0].replaced == l[1].id && l[1].message == e[1].id && l[1].yours && l[1].due == "2027-01-20" && l[1].doubt == .asks)
+        #expect(FolderSlip(e[12].text) == FolderSlip(f.id, [l[1].id]))
         #expect(all[1].ordered.map(\.kind) == [.text, .research, .text, .document] && all[1].papers.map(\.name) == ["Report"])
         #expect(b.settings.jobs.mapValues(\.model) == ["chat": "big", "speak": "say", "images": "draw"] && b.settings.url == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
         #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("Keys for model servers: ") } && report.missing.contains { $0.contains("The key for Kagi") })

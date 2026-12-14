@@ -42,8 +42,9 @@ struct BackupRestore {
         }
         if doc.skillsIncluded == true { try skills() }
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
-        var chats: [String: UUID] = [:]
-        for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts) }
+        var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
+        for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
+        try folders(said)
         for a in try context.fetch(FetchDescriptor<Automation>()) { context.delete(a) }
         timetable(chats)
         let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
@@ -89,6 +90,24 @@ struct BackupRestore {
         }
     }
 
+    /// Puts the folders of the file in the place of those of the phone. Without any in it those stay, and the cards lead to them.
+    private func folders(_ said: [Int: UUID]) throws {
+        if let new = doc.folders {
+            app.folders.stop()
+            for f in store.everyFolder { store.context.delete(f) }
+            new.all(said).forEach(store.context.insert)
+        }
+        let all = store.everyFolder, kind = Entry.Kind.folder.rawValue
+        for e in try store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind })) { e.text = FolderSlip.of(saved: e.text, all)?.text ?? "" }
+        // The number on the card of a letter means a folder of the file.
+        let letters = Entry.Kind.letter.rawValue
+        for e in try store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == letters })) {
+            guard var n = e.letter, n.folder != 0 else { continue }
+            n.home = doc.folders == nil ? nil : all.first { $0.code == n.folder }?.id; n.folder = 0
+            e.letter = n
+        }
+    }
+
     /// `chats` are the ids that the chats of the file have here.
     private func timetable(_ chats: [String: UUID]) {
         let runs = Dictionary(grouping: doc.runs ?? [], by: \.automationId)
@@ -112,7 +131,7 @@ struct BackupRestore {
 
     // MARK: Chats
 
-    private func chat(_ t: BackupDoc.Talk, _ rows: [BackupDoc.Message], _ papers: [BackupDoc.Paper], _ texts: [Int: [BackupDoc.Version]]) -> UUID {
+    private func chat(_ t: BackupDoc.Talk, _ rows: [BackupDoc.Message], _ papers: [BackupDoc.Paper], _ texts: [Int: [BackupDoc.Version]], _ said: inout [Int: UUID]) -> UUID {
         // The prompt of a chat names the phone and its tools, so it is written again with the next message.
         let c = Chat(title: t.title, system: "")
         c.id = UUID(uuidString: t.id) ?? c.id
@@ -151,7 +170,7 @@ struct BackupRestore {
             let takes = takes(m), each = takes?.map(\.at) ?? [0]
             if m.kind == "image" { pictures[m.id] = Dictionary(uniqueKeysWithValues: zip(each, new)) }
             for (n, e) in new.enumerated() {
-                add(e, at: m.createdAt)
+                add(e, at: m.createdAt); said[m.id] = e.id
                 if e.kind == .card { cards[m.id] = e }
                 if e.kind == .picture, let origin {
                     e.made = origin.made
@@ -218,7 +237,7 @@ struct BackupRestore {
             guard var n = LetterNote(m.content) else { return [] }
             n.files = n.files.filter(media.contains)
             if !media.contains(n.words) { n.words = "" }
-            n.folder = 0; n.home = nil
+            n.home = nil
             // One that was deleted in the list of Android has no row any more.
             if let rows = doc.reminders, case let live = Set(rows.map(\.id)) { n.reminders = n.reminders.map { var t = $0; if !live.contains(t.id) { t.off = true }; return t } }
             return [Entry(order: 0, role: .system, kind: .letter, text: n.text)]

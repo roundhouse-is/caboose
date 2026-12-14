@@ -41,12 +41,12 @@ struct BackupMake {
         return .init(name: f.name, status: f.gone ? "File deleted" : f.status, file: f.gone ? nil : name, whole: f.whole, sent: sent)
     }
 
-    /// A card of a letter. Its notices get numbers that no other card has, because Android keeps those of all cards together. `folder` is a number
-    /// there, so the folder here stays behind.
-    private mutating func add(_ note: LetterNote) -> LetterNote {
+    /// A card of a letter. Its notices get numbers that no other card has, because Android keeps those of all cards together.
+    private mutating func add(_ note: LetterNote, folders: Bool) -> LetterNote {
         var n = note
         n.media.forEach { add($0) }
-        n.home = nil
+        // The folder goes by its number, and only where the folders go along.
+        n.folder = folders ? n.home.flatMap(store.folder)?.code ?? 0 : 0; n.home = nil
         let now = Date.now
         n.reminders = n.reminders.map { t in
             var t = t
@@ -60,10 +60,11 @@ struct BackupMake {
         return n
     }
 
-    /// `keys` says whether the fixed keys of connected services go along. Those of model servers and searches and every sign-in never do.
+    /// `keys` says whether the fixed keys of connected services and the folders with their mails go along. Those of model servers and searches and every sign-in never do.
     mutating func doc(keys: Bool) -> BackupDoc {
         let s = app.settings, chats = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
         var talks: [BackupDoc.Talk] = [], messages: [BackupDoc.Message] = [], papers: [BackupDoc.Paper] = [], versions: [BackupDoc.Version] = []
+        var said: [UUID: Int] = [:], slips: [(at: Int, card: FolderSlip)] = []
         for c in chats {
             let id = c.id.uuidString.lowercased()
             var numbers: [UUID: Int] = [:], summed = 0
@@ -81,7 +82,7 @@ struct BackupMake {
             for e in c.ordered {
                 var m = BackupDoc.Message(id: messages.count + 1, conversationId: id, role: e.roleName, content: e.text, createdAt: e.created.milliseconds, model: e.model, cost: e.cost)
                 if let f = e.file { add(f) }
-                sent[e.id] = m.id
+                sent[e.id] = m.id; said[e.id] = m.id
                 // Android keeps the photo in front of words that say what to draw from it.
                 let apart = e.draws && e.file != nil
                 if apart {
@@ -112,10 +113,11 @@ struct BackupMake {
                     m.kind = "bill"; m.content = b.text
                     b.files.forEach { add($0) }
                 case .letter:
-                    guard let n = e.letter.map({ add($0) }) else { continue }
+                    guard let n = e.letter.map({ add($0, folders: keys) }) else { continue }
                     m.kind = "letter"; m.content = n.text; m.mediaPath = n.media.first.map(BackupWords.path)
-                // Only the card: the folders are in no backup.
-                case .folder: m.kind = "folder"
+                case .folder:
+                    guard let card = FolderSlip(e.text) else { continue }
+                    m.kind = "folder"; slips.append((messages.count, card))
                 case .card:
                     m.kind = "ui"
                     if let p = e.picked { picked = "ui:\(m.id):\(p)" }
@@ -129,6 +131,8 @@ struct BackupMake {
             }
             talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed))
         }
+        let folders = FolderCopy.of(store.shelf, said)
+        for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
         let facts = app.memories.all.reversed().enumerated().map { BackupDoc.Fact(id: $0.offset + 1, text: $0.element.text, source: $0.element.learned ? "learned" : "you", createdAt: $0.element.created.milliseconds) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
         let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))
@@ -167,7 +171,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, app: BackupDoc.iPhone)
     }
 }
 
