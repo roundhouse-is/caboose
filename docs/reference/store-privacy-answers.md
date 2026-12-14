@@ -37,7 +37,7 @@ The answers are for the `play` flavor.
 | Emails | When Caboose reads a mail or a mail rule judges one | AI server. Sent mail goes to the mail provider |
 | Email address | Signing in to mail or Google Drive | Mail provider, Google |
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
-| Voice or sound recordings | Live, and speaking a message. Nothing leaves for reading aloud with a voice of the phone | The server with the speech job |
+| Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job |
 | Files and docs | A file added to a chat, a backup to Google Drive | AI server, Google |
 | Calendar events | When a question needs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |

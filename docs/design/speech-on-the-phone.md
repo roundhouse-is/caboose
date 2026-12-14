@@ -8,18 +8,51 @@ tags: [design, voice, live, on-device, privacy]
 
 # Speech on the phone
 
-Slice 1, the voice of the phone, is built on Android and on iPhone: see [Who speaks](../architecture/speech.md#who-speaks). The rest of this page is not. It says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
+The voice of the phone is built on Android and on iPhone, and hearing on Android, with a model of our own: see [Who speaks](../architecture/speech.md#who-speaks), [Who listens](../architecture/speech.md#who-listens) and [what was built](#hearing-as-built). Hearing on iPhone is not built. The page says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
 
 Marks: **[M]** measured on 2026-12-13 and 14 on one Android 15 phone with a Snapdragon 8 Gen 2, **[S]** from a source listed at the end, **[I]** inferred, **[T]** still to be measured.
 
 ## Recommendation
 
-1. **The server keeps both jobs when it can do them. What it cannot do, the phone does**, with a voice that needs no network and, once something passes the [measuring plan](#measuring-plan), with hearing that stays on the phone. Live then opens on a server that only chats.
-2. **Only speech that stays on the phone is used without asking.** Android's usual recogniser is not that: it sent the sound to Google [M].
+1. **The server keeps both jobs when it can do them. What it cannot do, the phone does.** Live then opens on a server that only chats.
+2. **Only speech that stays on the phone is used.** Android's usual recogniser is not that: it sent the sound to Google [M].
 3. **Android's own recogniser does not get the job of hearing.** It was [measured](#hearing-measured): German and English both miss the mark, and some recordings stop it for every app on the phone until its process is ended, which no app can do.
-4. **Measure a speech model of our own next**, with the same recordings and the same marks, see [section 2](#2-a-model-of-our-own). Until one passes, only the server hears on Android, and Live needs a server that can.
+4. **A speech model of our own hears**, Parakeet TDT 0.6B v3 in int8. The owner set aside the older limits of 250 MB to load and 600 MB of memory, and the plan to measure it before building: others have published its numbers.
 
 Mock: `design/mocks/speech-on-the-phone.html`.
+
+## Hearing, as built
+
+| | Parakeet TDT 0.6B v3 int8, **built** | Whisper small int8 | Whisper base int8 |
+|---|---|---|---|
+| Download | 672 MB | 376 MB | 161 MB |
+| Wrong words in FLEURS, German and English | 5.0%, 4.9% [S7] | 10.2%, 6.1% [S8] | 17.9%, 8.9% [S8] |
+| Time for about 3 s of speech, two threads of one emulator [S2] | 0.16 s | 1.36 s, or 5.4 s without a short window | 1.26 s |
+| Memory, same source | 1,387 MiB | 344 to 382 MiB | 224 MiB |
+| Languages | 25 of Europe, found by itself | About 100 | About 100 |
+| Licence | CC BY 4.0, also stated with the int8 files | MIT | MIT |
+
+The figures for wrong words are from the makers and for the full models, not for the int8 files. Whisper in the table is in another format where time and memory are given.
+
+**There is no second, smaller model.** It would be for phones with less memory, which are also the slow ones: the source expects 3 to 7 s for a short sentence with Whisper small on such a phone [S2]. Whisper base is as slow there without its short window and gets every sixth German word wrong. Neither clearly helps, and a choice between models is a lever nobody asked for.
+
+| Seen on the test phone [M] | |
+|---|---|
+| The model starts and hears German and English without being told which | Works |
+| Memory of its process | 1.3 GB, and all of it back when the process ends |
+| Its process ended from outside | The next sentence is heard by a new one |
+| Silence | It wrote "Uh". A hesitation alone counts as nothing said |
+
+| Decision | Why |
+|---|---|
+| A process of its own | Native code that hangs cannot be stopped inside the app. A process can, at any time, and its memory comes back whole |
+| 6 GB of memory | 1.3 GB beside the system and the other apps. Guessed [I], a phone with 6 GB was not at hand |
+| sherpa-onnx 2.0.4 with ONNX Runtime inside, arm64 only, compressed in the APK | 10 MB more to download, 27 MB as it is. Its library is ready for pages of 16 KB |
+| Words after the pause, not while one speaks | The model takes whole recordings |
+| No language button | The model finds the language itself |
+| Hugging Face as the host | A fixed version and SHA-256. It sees the address of the phone and which file was asked for |
+
+Not checked: wrong words with our recordings, the recordings that hung the other recogniser, the screen off, heat and battery, a phone with less memory.
 
 ## What was measured
 
@@ -106,7 +139,7 @@ Each job goes down its own list and stops at the first that works.
 |---|---|---|---|
 | 1 | What the person chose in Settings | The same | No |
 | 2 | The server | The server | No, connecting was consent |
-| 3 | Android: [a model of our own](#2-a-model-of-our-own), if one passes. Not `createOnDeviceSpeechRecognizer`, see [the hang](#hearing-measured). iPhone: `SpeechTranscriber`, else `DictationTranscriber` [S5] | `TextToSpeech` with a voice where `isNetworkConnectionRequired` is false. iPhone: `AVSpeechSynthesizer` | No. A download on mobile data is asked |
+| 3 | Android: [a model of our own](#hearing-as-built). Not `createOnDeviceSpeechRecognizer`, see [the hang](#hearing-measured). iPhone: `SpeechTranscriber`, else `DictationTranscriber` [S5] | `TextToSpeech` with a voice where `isNetworkConnectionRequired` is false. iPhone: `AVSpeechSynthesizer` | No. A download on mobile data is asked |
 | 4 | Another recogniser app, named | None | **Yes, once.** [For the owner](#for-the-owner) |
 | 5 | Nobody: the button is hidden | Nobody: the same | |
 
@@ -124,6 +157,8 @@ The reference also marks Android's on-device calls as deprecated in a version wi
 **A recogniser counts as working only after a check.** The phone's voice says one sentence into a file, and the recogniser must return most of its words. That takes about a second, needs no person and proves that it reads the sound we give it. It runs once for each language and system version. With no voice in that language the first real sentence is the check.
 
 ## 2. A model of our own
+
+What was known when the choice was open. [Hearing, as built](#hearing-as-built) has the outcome.
 
 | Model | Download | Languages | Licence | Speed and memory |
 |---|---|---|---|---|
@@ -149,10 +184,10 @@ Canary and Parakeet 0.6B v3 are the two to measure. They state German and have a
 
 | Place | Today | With the phone |
 |---|---|---|
-| Live, hearing | Record, find the pause, send the file | The same recorder and the same pause rule. The sound also goes to the recogniser while it is recorded, so **words appear while one speaks** and are there soon after the pause is found. A model that only takes whole recordings would show them after the pause |
+| Live, hearing | Record, find the pause, send the file | The same recorder and the same pause rule. The model takes whole recordings, so the words are there after the pause |
 | Live, speaking | One sentence, one request, PCM | The phone's voice makes PCM too (`synthesizeToFile`). Player, speed, captions and Stop are unchanged |
 | Interruption and echo | The microphone is shut while the voice speaks | The same, so the voice never hears itself. Talking over it is a subject of its own |
-| Dictation | Words come after Stop | Words come into the text box at once. Stop ends it |
+| Dictation | Words come after Stop | The same |
 | Read aloud | Parts from the server | Parts from the phone. Numbers are left to its voice [T] |
 | Clips | Server | Server only. The rights to share a file with a system voice were not checked |
 
@@ -235,9 +270,9 @@ No screen names a kind of model. The mock was rendered in light and dark, at nor
 
 | Android | Change |
 |---|---|
-| `speech/PhoneEar.kt`, new | Support, download, check, and `listen(sound, language)` as a flow of words |
+| `speech/PhoneEar.kt`, `EarFiles.kt`, `EarService.kt`, built | Download, check, and the words of a recording |
 | `speech/PhoneVoice.kt`, new | Voices without network, and `speech(text, voice)` as PCM and rate |
-| `speech/WhoSpeaks.kt`, new | The table in section 1 as a pure function with tests |
+| `speech/WhoSpeaks.kt`, `speech/WhoHears.kt`, built | The table in section 1 as pure functions with tests |
 | `agent/Caps.kt` | `of` also takes the facts of the phone. `stt` and `tts` are true when either can. Clips ask for the server's voice |
 | `agent/Catalog.kt` | `Jobs.use` stays as it is. Null is what lets the phone step in |
 | `data/ModelServers.kt`, `data/Backup.kt` | "This phone" as a choice for the two jobs |
@@ -275,7 +310,7 @@ Run with Android's recogniser, apart from the screen off, heat and battery and t
 | Change of language | 40 turns that alternate | 38 right | Fewer than 34: only the button |
 | Voice | 20 answers in each language with times, dates and prices | All values right | One is wrong: `SpokenNumbers` writes them first |
 
-The same on an iPhone, apart from the first two rows. Between pass and fail the owner decides. Android's recogniser is there in quiet and in noise, and the hang, which the table did not foresee, is the reason to open section 2. A model must pass the same table with at most 250 MB to load and 600 MB of memory, and must not hang on any recording.
+The same on an iPhone, apart from the first two rows. Between pass and fail the owner decides. Android's recogniser is there in quiet and in noise, and the hang, which the table did not foresee, is the reason to open section 2. A model of our own was to pass the same table with at most 250 MB to load and 600 MB of memory. The owner set that aside, see [Hearing, as built](#hearing-as-built).
 
 ## Build order
 
@@ -285,22 +320,21 @@ Each slice is useful alone.
 |---|---|---|
 | 1, built | The phone's voice, Android | Read aloud on every server, and Live where the server only hears |
 | 2, done | Measuring plan with Android's recogniser | It is not good enough to build on |
-| 2b | The same plan with a model of our own | We know whether Android can hear without the server |
-| 3 | The phone hears, if a model passed, with download, check and language button: dictation first, then Live | Live on a server that only chats |
+| 3, built on Android | The phone hears with a model of our own, in dictation and Live, and steps in when the server fails | Live on a server that only chats |
 | 4 | Both on the iPhone | The same there |
-| 5 | The phone steps in when the server fails, and the choice in Settings | No sentence is lost |
+| 5, built on Android | The phone steps in when the server fails, and the choice in Settings | No sentence is lost |
 | 6 | The change of language without the button, if it passed | One tap less |
 
 ## For the owner
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or measure a model of our own? | Measure a model: Canary first, since it alone fits the limits. Use the recogniser only if the owner accepts that a phone may go deaf until it is started again |
+| 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or a model of our own? | Decided: a model of our own, Parakeet, without measuring it first |
 | 2 | On a phone without its own recogniser, may Caboose offer another app, after asking, which may send the voice to its maker? | Not now. Build it when somebody has such a phone. Screen 8 of the mock shows how it would ask |
 
 ## Sources
 
-Read on 2026-12-13, S6 on 2026-12-14.
+Read on 2026-12-13, S6 to S8 on 2026-12-14.
 
 | Mark | Source |
 |---|---|
@@ -310,3 +344,5 @@ Read on 2026-12-13, S6 on 2026-12-14.
 | S4 | [ML Kit speech recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android) |
 | S5 | Apple: [SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber), [DictationTranscriber](https://developer.apple.com/documentation/speech/dictationtranscriber), [AssetInventory](https://developer.apple.com/documentation/speech/assetinventory) |
 | S6 | [Android 14: apps can kill only their own background processes](https://developer.android.com/about/versions/14/behavior-changes-all) |
+| S7 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), NVIDIA, and its [int8 files](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8) |
+| S8 | Radford and others, [Robust Speech Recognition via Large-Scale Weak Supervision](https://arxiv.org/abs/2212.04356), the table for FLEURS |

@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Voice
-description: "Who reads your answers aloud, your server or the phone, in which voice and how fast."
+description: "Who reads your answers aloud and who writes down what you say, your server or the phone, in which voice and how fast."
 status: stable
 tags: [usage, voice, settings]
 ---
@@ -24,6 +24,24 @@ Your server reads answers aloud when it has a voice. When it has none, the phone
 - Clips are made by the server only.
 
 On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**.
+
+## Who listens
+
+Your server writes down what you say when it has a model for it. On Android, a phone can do it when the server cannot, after one download of 672 MB. Then dictation and Live work on a server that only chats.
+
+| What you do | What happens |
+|---|---|
+| Tap the microphone in a chat, or open Live, and nobody can listen yet | **Listen on this phone** opens with the size. On mobile data it asks before it loads |
+| Leave Caboose while it loads | It goes on, and where it stopped when the connection was gone. **Stop** ends it |
+| Speak, once it is loaded | The words come after you stop speaking, not while you speak. Your voice stays on the phone, and only the words go to your server |
+| Open **Voice** in Settings | **Who listens** shows who does it. When both can, you pick. There you also load it on a phone whose server listens, and **Delete** it |
+
+- The phone understands 25 languages of Europe, German and English among them, and finds out by itself which one you speak. For other languages you need a server that listens.
+- It needs a 64-bit ARM chip and 6 GB of memory. On a smaller phone **Voice** says so, and nothing is offered.
+- When the server fails to hear a recording, a phone that has the download hears the same one. When you picked **This phone**, the server never gets your voice.
+- The first words after a pause take a few seconds longer, because the model has to start. It leaves the memory when Live ends, a minute after dictation, and when memory is short.
+
+On iPhone only the server listens.
 
 ## Voice and speed
 

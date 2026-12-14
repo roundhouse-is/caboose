@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Speech
-description: "How an answer becomes sound: who speaks, the words a voice says, parts a speech model can take, and what happens when it refuses one."
+description: "How speech becomes words and an answer becomes sound: who listens, the model on the phone, who speaks, the words a voice says, parts a speech model can take, and what happens when it refuses one."
 status: stable
 tags: [architecture, voice]
 ---
@@ -33,6 +33,41 @@ The second one steps in at the first failure of any kind: no connection, an erro
 | Engine | Started for the first text and let go after a minute without one. When the system ended it meanwhile, it is started once more. Its speed is set to normal, because the player has the speed |
 
 On the test phone a sentence took 0.15 to 0.3 seconds to make, and the engine 0.25 seconds to start. `PhoneVoiceTest` runs on a device.
+
+## Who listens
+
+`WhoHears` gives the order, and `WhoHears.hear` the words of one recording. A recording is sound of 16 kHz that ends with a pause in Live or with a tap in dictation.
+
+| Case | First | Then |
+|---|---|---|
+| The server has a model for it | Server | Phone, with the same recording |
+| **This phone** is chosen, or the server of that job is known to be down | Phone | Nobody. Whoever chose the phone did it for a voice that stays there |
+| Only one can | That one | Nobody |
+
+A phone that has not loaded the model yet counts for `Caps.stt` too, with `Caps.earToLoad`: the microphone and Live are there and offer the download.
+
+```mermaid
+flowchart LR
+  R[Recorder] -->|WAV in memory| H[PhoneEar, in the app]
+  H -->|shared memory| S[EarService, process :ear]
+  S -->|parts of 30 s at most| M[sherpa-onnx with Parakeet]
+  M -->|words| H
+  W[EarWorker] -->|download, checked| F[(no-backup folder)]
+  F --> S
+```
+
+| Part | What it does |
+|---|---|
+| `EarModel` | The four files of Parakeet TDT 0.6B v3 in int8: a fixed version on Hugging Face, sizes and SHA-256 |
+| `EarFiles` | Loads them one after the other, goes on where it stopped, and gives a file its name only when the sum is right. A wrong one is deleted |
+| `EarWorker` | Runs the download as background work, on Wi-Fi unless mobile data was allowed. It counts as loaded once the model has started on this phone |
+| `EarService` | Holds the model in a process of its own, which the app can end in the middle of its work. `CabooseApp` starts nothing there |
+| `PhoneEar` | Starts the process when recording begins, so that loading happens while one speaks. Ends it with Live, a minute after dictation and when memory is short |
+| Limits | 60 s to start, and 10 s more than the recording lasts to hear it. After that the process is ended and the person is told. When Android ended the process, it is started once more |
+| `EarCut` | Cuts a recording of more than 30 s in the quietest moment, because the memory grows with the length |
+| `EarFit` | arm64 and 6 GB of memory, which phones report as about 5.5 |
+
+The runtime is in both flavors, for arm64 only and compressed. Its package comes from the release page of sherpa-onnx, and `android/gradle/verification-metadata.xml` holds its sum.
 
 ## From text to parts
 
