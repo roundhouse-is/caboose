@@ -39,7 +39,7 @@ object Sensor {
     /** The decision model to ask, or null when the gateway has none. Same pick every time. */
     fun model(models: List<RhModel>): String? {
         val d = models.filter { it.decision }
-        return preferred.firstOrNull { p -> d.any { it.id == p } } ?: d.minByOrNull { it.id }?.id
+        return Jobs.fallback(d.map { it.id }.sorted(), preferred.firstOrNull { p -> d.any { it.id == p } })
     }
 
     /** Tools worth a question: not already planned, in the registry's fixed order, capped. */

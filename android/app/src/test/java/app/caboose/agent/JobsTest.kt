@@ -158,4 +158,18 @@ class JobsTest {
         assertEquals("OFFLINE", SendQueue.banner(true, emptyList(), null)!!.text); assertEquals("Studio is not answering.", SendQueue.banner(true, emptyList(), null, "Studio")!!.text)
         val q = listOf(QueuedMessage(1, "c", "x", typedAt = 1)); assertEquals("OFFLINE. 1 queued.", SendQueue.banner(true, q, "c")!!.text); assertEquals("Studio is not answering. 1 queued.", SendQueue.banner(true, q, "c", "Studio")!!.text)
     }
+
+    @Test fun withoutAChoiceTheServersWordComesBeforeTheLastUsedBeforeTheOrder() {
+        val ids = listOf("zeta", "alpha", "mid", "big-pro")
+        assertEquals("the server's own word", "mid", Jobs.fallback(ids, stated = "mid", last = "alpha"))
+        assertEquals("the one used last", "alpha", Jobs.fallback(ids, stated = null, last = "alpha"))
+        assertEquals("a word the server does not list is no word", "alpha", Jobs.fallback(ids, stated = "gone", last = "alpha"))
+        assertEquals("only now the order of the list", "zeta", Jobs.fallback(ids, stated = "gone", last = "gone"))
+        assertNull(Jobs.fallback(emptyList(), stated = "x", last = "y"))
+    }
+    @Test fun aRemovedServersChatGoesToTheOneUsedLastNotTheFirstTyped() {
+        val st = s.copy(lastAsked = JobPick("b", "two"))
+        val to = ServerLogic.moves(st.put(st.server("b")!!.type("one", ModelJob.Chat).type("two", ModelJob.Chat)), "first", mapOf("b" to SavedList(state = ListState.None))).single { it.job == ModelJob.Chat }.to
+        assertEquals(JobPick("b", "two"), to)
+    }
 }

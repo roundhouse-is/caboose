@@ -53,7 +53,7 @@ object Spare {
     private fun model(s: Settings, sv: ModelServer, list: SavedList?): String? {
         val there = ServerLogic.options(sv, list, ModelJob.Chat)
         return listOf(s.spares[sv.url], s.lastAsked.model.takeIf { s.lastAsked.server == sv.id }).firstOrNull { it in there }
-            ?: ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, ModelJob.Chat)?.ifEmpty { ModelJob.Chat.usual }?.takeIf { it in there } ?: there.firstOrNull()
+            ?: ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, ModelJob.Chat)?.ifEmpty { ModelJob.Chat.usual }?.takeIf { it in there } ?: Jobs.fallback(there, sv.service?.auto)
     }
 
     /** A message with a photo waits rather than go to a model that cannot see it. */

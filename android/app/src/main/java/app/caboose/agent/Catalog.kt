@@ -200,9 +200,16 @@ object Jobs {
     fun chat(s: Settings): String = use(s, ModelJob.Chat)?.model.orEmpty().ifEmpty { s.named(ModelJob.Chat) }
 
     /** The model taken when nothing was chosen. */
-    fun usual(job: ModelJob, list: SavedList): String? = if (job == ModelJob.Second) null else list.forJob(job).map { it.id }.let { ids ->
-        if (job == ModelJob.Decisions) Sensor.model(list.models) else job.usual.takeIf { it in ids } ?: ids.firstOrNull()
+    fun usual(job: ModelJob, list: SavedList, last: String? = null): String? = if (job == ModelJob.Second) null else list.forJob(job).map { it.id }.let { ids ->
+        if (job == ModelJob.Decisions) Sensor.model(list.models) else fallback(ids, job.usual, last)
     }
+
+    /**
+     * The one model to take when a person chose none: what the server states (its router or default) if it lists it, else the one used
+     * last on that server, else the first of [ids]. That last step is no ranking of the models: it only makes the same one come every time.
+     */
+    fun fallback(ids: List<String>, stated: String? = null, last: String? = null): String? =
+        listOf(stated, last).firstOrNull { it != null && it in ids } ?: ids.firstOrNull()
 
     private fun lists(server: ModelServer, list: SavedList?, model: String) =
         list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat) || model in server.typedFor(ModelJob.Second)

@@ -200,7 +200,7 @@ object ServerLogic {
     fun moves(s: Settings, id: String, lists: Map<String, SavedList>): List<Move> {
         val others = s.servers.filter { it.id != id }
         return jobsOf(s, id, lists).map { job ->
-            if (job == ModelJob.Second) Move(job, null) else Move(job, others.firstNotNullOfOrNull { o -> lists[o.id]?.let { l -> if (l.state == ListState.Full) Jobs.usual(job, l) else o.typedFor(job).firstOrNull() }?.let { JobPick(o.id, it) } })
+            if (job == ModelJob.Second) Move(job, null) else Move(job, others.firstNotNullOfOrNull { o -> lists[o.id]?.let { l -> if (l.state == ListState.Full) Jobs.usual(job, l) else Jobs.fallback(o.typedFor(job), o.service?.auto.takeIf { job == ModelJob.Chat }, s.lastAsked.model.takeIf { job == ModelJob.Chat && s.lastAsked.server == o.id }) }?.let { JobPick(o.id, it) } })
         }
     }
 

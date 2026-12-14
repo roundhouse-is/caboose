@@ -45,6 +45,8 @@ Caboose never takes a name, a size, a price or a window as a sign of how clever,
 | What the server states as a fact | Tools, photos, the window, the price, that it runs there, and the job of an alias that a Roundhouse declares |
 | What a real request showed | A refused photo, a tool call that came, the seconds until the first words |
 
+When a person chose nothing, `Jobs.fallback` takes the name the server states (its router or default), else the model used last on that server, else the first one in the order the server lists. That last step is no ranking: it only makes the same model come every time.
+
 Otherwise the chat model does it. A model called `fast`, `mini`, `pro` or `opus` is a model like any other, unless a Roundhouse lists that name as its alias. `Catalog.role` is the one place that looks for such an alias.
 
 The window decides how much goes into a request: the number of tools, the length of the instructions and of results. That is about room, not about the model.
