@@ -1,0 +1,140 @@
+import PDFKit
+import SwiftData
+import UIKit
+
+extension Entry {
+    var bill: Bill? {
+        get { kind == .bill ? Bill(text) : nil }
+        set { if let newValue { text = newValue.text } }
+    }
+}
+
+nonisolated extension Bill {
+    /// As its card keeps it.
+    init?(_ text: String) {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .millisecondsSince1970
+        guard let b = try? d.decode(Bill.self, from: Data(text.utf8)) else { return nil }
+        self = b
+    }
+    var text: String {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .millisecondsSince1970; e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? e.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+    /// What it keeps in the media folder.
+    var files: [String] { ([original] + [payee, account, amount, reference, due].map(\.cut)).compactMap(\.self) }
+    /// After a backup that came without some of them.
+    mutating func keep(_ there: Set<String>) {
+        func put(_ f: inout String?) { if let n = f, !there.contains(n) { f = nil } }
+        put(&original); put(&payee.cut); put(&account.cut); put(&amount.cut); put(&reference.cut); put(&due.cut)
+    }
+    /// Without the payee, because the model sees the titles of other chats when it searches them.
+    static func title(_ now: Date = .now) -> String { "Bill of \(now.formatted(.dateTime.day().month(.wide)))" }
+
+    /// The lines that a person has to compare.
+    var amber: Bool { !matched && [payee, account, amount, reference, due].contains { $0.mark == .compare } }
+    /// Nothing is open any more and it can go to the bank app. A code may leave the amount to the person.
+    var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole }
+    var whole: Bool { payee.value != nil && account.value != nil && (amount.value != nil || code != nil) }
+}
+
+/// Reads a bill and keeps its card in the chat. A model has no way to make or to change one.
+extension ChatModel {
+    static let today = { BillCheck.day(.now) }
+    static let noBill = "I found no payment details. Take the photo again, or share the PDF."
+
+    /// Pages from the camera.
+    func scan(pages: Int, _ photo: @escaping (Int) -> UIImage) {
+        reads("Reading the bill") { [self] in
+            var all: [Data] = []
+            for i in 0..<pages { if let d = photo(i).jpegData(compressionQuality: 0.9) { all.append(d) }; await Task.yield() }
+            guard let pdf = await BillEye.pages(all) else { hint = "The photos could not be read. Try again."; return }
+            try await read(pdf)
+        }
+    }
+    func scan(_ pdf: Data) { reads("Reading the bill") { [self] in try await read(pdf) } }
+    private func reads(_ line: String, _ work: @escaping () async throws -> Void) {
+        guard scanning == nil else { return }
+        hint = nil; scanning = line
+        scan = Task {
+            do { try await work() } catch is CancellationError {} catch { hint = (error as? ToolFault)?.errorDescription ?? Self.noBill }
+            scanning = nil
+        }
+    }
+    private func read(_ pdf: Data) async throws {
+        let got = try await BillEye.read(pdf, today: Self.today()) { page, of in if of > 1 { await MainActor.run { self.scanning = "Reading the bill, page \(page) of \(of)" } } }
+        try Task.checkCancellation()
+        guard got.bill.kind != .nothing else { hint = Self.noBill; return }
+        _ = put(await finish(got.bill, got.lines, pdf))
+    }
+    /// Asks for what the rules left open, and cuts out the places that a person has to compare.
+    private func finish(_ bill: Bill, _ lines: [String], _ pdf: Data?) async -> Bill {
+        var b = bill
+        await ask(&b, lines)
+        guard let pdf else { return b }
+        b.original = try? store.keep(pdf, as: "pdf")
+        await cut(&b, pdf)
+        return b
+    }
+    private func cut(_ b: inout Bill, _ pdf: Data) async {
+        let fields: [(String, WritableKeyPath<Bill, Bill.Field>)] = [("payee", \.payee), ("account", \.account), ("amount", \.amount), ("reference", \.reference)]
+        let want = fields.compactMap { n, at in b[keyPath: at].mark == .compare ? b[keyPath: at].value.map { (n, $0) } : nil }
+        let cuts = await BillEye.cuts(pdf, Dictionary(uniqueKeysWithValues: want))
+        for (n, at) in fields { if let d = cuts[n] { b[keyPath: at].cut = try? store.keep(d, as: "jpg") } }
+    }
+    private func ask(_ b: inout Bill, _ lines: [String]) async {
+        let open = BillAsk.missing(b)
+        guard b.kind == .pay, b.code == nil, !open.isEmpty else { return }
+        scanning = "Asking your server about the bill"
+        let model = app.list?.helper ?? app.model(.chat)
+        let said = model.isEmpty ? nil : await app.server.ask(model, BillAsk.system(open), BillAsk.words(lines), session: "bill", seconds: 60)
+        b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()))
+        b.unread = said?.isEmpty != false && BillAsk.needs(b)
+    }
+    /// Asks the server again, when it could not be reached.
+    func again(_ e: Entry) {
+        guard let file = e.bill?.original, let pdf = store.data(file) else { return }
+        reads("Reading the bill") { [self] in
+            let got = try await BillEye.read(pdf, today: Self.today())
+            var b = got.bill
+            await ask(&b, got.lines)
+            await cut(&b, pdf)
+            let old = (e.bill?.files ?? []).filter { $0 != file }
+            b.original = file
+            change(e) { $0 = b }
+            store.removeMedia(old)
+        }
+    }
+
+    func change(_ e: Entry, _ f: (inout Bill) -> Void) {
+        guard e.modelContext != nil, !e.isDeleted, var b = e.bill else { return }
+        f(&b); e.bill = b
+        try? store.context.save()
+    }
+    /// What the person typed from the bill. From here on the code is one of the app.
+    func typed(_ e: Entry, _ new: BillTyped) {
+        change(e) { b in
+            func put(_ f: inout Bill.Field, _ v: String?) { if v != f.value { f = .init(v, .typed) } else if f.mark == .compare { f.mark = .typed } }
+            put(&b.payee, new.payee); put(&b.account, new.account); put(&b.amount, new.amount); put(&b.reference, new.reference); put(&b.due, new.due)
+            if b.account.mark == .typed { b.abroad = nil }
+            b.accounts = []; b.wrong = []; b.differs = []; b.unread = false; b.kind = .pay
+            // They typed the currency that the card shows.
+            if b.code != nil, PaymentPicture.kept(b) == nil { b.code = nil }
+        }
+    }
+    /// Which of two that do not agree is right.
+    func settle(_ e: Entry, print: Bool) {
+        change(e) { b in
+            for d in b.differs where print { if d.field == "account" { b.account = .init(d.print, .sum); b.abroad = nil } else { b.amount = .init(d.print, .printed) } }
+            if print { b.code = nil }
+            b.differs = []
+        }
+    }
+    func pick(_ e: Entry, account: String) { change(e) { $0.account = .init(account, .sum); $0.accounts = [] } }
+    /// One of several codes.
+    func pick(_ e: Entry, _ p: Payment) { change(e) { $0.use(p) } }
+}
+
+/// What the form holds when everything in it passes the rules.
+struct BillTyped: Equatable { var payee = "", account = "", amount: String?, reference: String?, due: String? }

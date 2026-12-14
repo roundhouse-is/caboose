@@ -243,6 +243,7 @@ struct EntryView: View {
         case .card: CardView(kept: entry.text, picks: entry.picks, pick: chat.busy ? nil : { chat.pick(entry, $0) })
         case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
         case .research: if let r = entry.research { ResearchCard(entry: entry, run: r, desk: chat.app.research) }
+        case .bill: if let b = entry.bill { BillCard(entry: entry, bill: b, chat: chat) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

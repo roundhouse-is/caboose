@@ -85,6 +85,10 @@ struct BackupMake {
                 case .research:
                     guard let r = e.research else { continue }
                     m.kind = "research"; m.content = r.halted.text; m.cost = nil
+                case .bill:
+                    guard let b = e.bill else { continue }
+                    m.kind = "bill"; m.content = b.text
+                    b.files.forEach { add($0) }
                 case .card:
                     m.kind = "ui"
                     if let p = e.picked { picked = "ui:\(m.id):\(p)" }

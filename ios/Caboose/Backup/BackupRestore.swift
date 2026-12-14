@@ -67,7 +67,7 @@ struct BackupRestore {
         return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures))
     }
 
-    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) }
+    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) }
 
     /// Puts the skills of the file in the place of those of the phone. The hash is made anew from the text, so one that does not say what was
     /// read is off.
@@ -210,6 +210,10 @@ struct BackupRestore {
             return [e]
         case "memory": return [Entry(order: 0, role: .system, kind: .memory, text: m.content)]
         case "ui": return [Entry(order: 0, role: .system, kind: .card, text: m.content)]
+        case "bill":
+            guard var b = Bill(m.content) else { return [] }
+            b.keep(media)
+            return [Entry(order: 0, role: .system, kind: .bill, text: b.text)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }

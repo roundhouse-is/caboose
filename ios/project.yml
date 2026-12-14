@@ -53,6 +53,7 @@ targets:
         NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
         NSMicrophoneUsageDescription: Live listens while it is open, also with the screen off. The sound goes to your server to be written down, or stays on this iPhone when the iPhone listens.
         NSCameraUsageDescription: Caboose reads the pages you photograph in a chat on this iPhone. Their words go to your server with your message, and a page without words goes as a picture. Live shows what the camera sees and sends a picture only when you tap Look or turn on sending one each time you speak.
+        NSPhotoLibraryAddUsageDescription: Caboose saves the picture you choose to Photos. It cannot see your other photos.
         NSSupportsLiveActivities: true
         NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.

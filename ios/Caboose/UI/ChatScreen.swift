@@ -187,6 +187,7 @@ struct ChatScreen: View {
                     if !chat.entries.isEmpty { VStack(alignment: .leading, spacing: 20) { rows(chat.entries.suffix(Self.ready)) } }
                     // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
                     if chat.busy { running.environment(\.partUse, nil) }
+                    if let line = chat.scanning { working(line) }
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
                 }

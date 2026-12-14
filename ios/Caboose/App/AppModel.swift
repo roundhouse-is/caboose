@@ -29,6 +29,8 @@ nonisolated struct Settings: Codable, Equatable {
     /// The iPhone listens although the server can, so that the voice stays here.
     var phoneHears = false
     var phoneHearsTold = false
+    /// The way into a bank app was explained once.
+    var bankTold = false
     /// Who may answer while the own computer is away, by address: the model that was agreed on, or blank after a no. See `Spare`.
     var spares: [String: String] = [:]
 
@@ -43,7 +45,7 @@ nonisolated struct Settings: Codable, Equatable {
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
-        speed = read(.speed, usual.speed); spares = read(.spares, usual.spares)
+        speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

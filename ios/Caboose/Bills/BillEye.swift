@@ -101,13 +101,17 @@ nonisolated enum BillEye {
             guard let page = d.page(at: i), let picture = autoreleasepool(invoking: { PageEye.draw(page, 2_000) }) else { continue }
             guard let lines = try? await lines(picture) else { return out }
             for (name, value) in values where out[name] == nil {
-                let want = BillCheck.bare(value)
-                guard let l = lines.first(where: { BillCheck.bare($0.topCandidates(1).first?.string ?? "").contains(want) }) else { continue }
+                guard let l = lines.first(where: { shows($0.topCandidates(1).first?.string ?? "", name, value) }) else { continue }
                 let box = l.boundingBox.toImageCoordinates(CGSize(width: picture.width, height: picture.height), origin: .upperLeft), room = box.height * 0.6
                 let place = box.insetBy(dx: -box.height * 2, dy: -room).intersection(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
                 out[name] = picture.cropping(to: place).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
             }
         }
         return out
+    }
+    /// An amount is printed with its own signs, and a whole one often without its cents.
+    private static func shows(_ line: String, _ name: String, _ value: String) -> Bool {
+        guard name == "amount", let c = BillCheck.cents(value) else { return BillCheck.bare(line).contains(BillCheck.bare(value)) }
+        return BillCheck.amounts(line, spaces: true).contains(c) || c % 100 == 0 && BillRead.quoted("\(c / 100)", line) != nil
     }
 }

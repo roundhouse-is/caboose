@@ -53,6 +53,9 @@ import SwiftData
     private(set) var askingAt: ModelServer?
     /// What an answer that has not begun waits for, when it is worth a line.
     private(set) var waitsFor: String?
+    /// What is being done with a bill, see `BillDesk`.
+    var scanning: String?
+    @ObservationIgnored var scan: Task<Void, Never>?
     /// Read out once by VoiceOver when an answer is whole.
     private(set) var finished = 0
     @ObservationIgnored private(set) var stopped = false
@@ -93,7 +96,7 @@ import SwiftData
     var temporary: Bool { store.temporary }
     var busy: Bool { work != nil }
     var title: String { temporary ? "Temporary" : chat?.title ?? "New chat" }
-    var empty: Bool { entries.isEmpty && queue.isEmpty && !busy }
+    var empty: Bool { entries.isEmpty && queue.isEmpty && !busy && scanning == nil }
     var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (!alone(mode) && (!photos.isEmpty || !files.isEmpty))) }
 
     /// What is made from the words in the box and nothing else.
@@ -158,6 +161,13 @@ import SwiftData
     private func research(_ question: String) {
         let e = app.research.card(question)
         add(e); app.research.plan(e)
+    }
+    /// Adds the card of a bill, which can be the first thing in a chat.
+    func put(_ b: Bill) -> Entry {
+        begin(Bill.title())
+        let e = Entry(order: 0, role: .system, kind: .bill, text: b.text)
+        add(e)
+        return e
     }
     /// What the desk added to this chat or took out of it.
     func got(_ e: Entry) { entries.append(e) }

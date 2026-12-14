@@ -214,9 +214,15 @@ private struct PictureTile: View {
 }
 
 /// The share sheet of the system for something that has no button of its own.
-private struct SystemShare: UIViewControllerRepresentable {
+struct SystemShare: UIViewControllerRepresentable {
     let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    /// Hears when an app took it, and not when the sheet was closed.
+    var taken: (() -> Void)?
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let c = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let taken { c.completionWithItemsHandler = { _, done, _, _ in if done { taken() } } }
+        return c
+    }
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }
 

@@ -7,8 +7,19 @@ nonisolated enum PaymentPicture {
     /// The contents of the code for what the card shows. The code of the bill stays as it was, as long as the card says the same.
     static func code(_ b: Bill) -> String? {
         guard b.account.value != nil, b.differs.isEmpty else { return nil }
-        if let p = b.code, let t = BillCode.again(p), p.payee == b.payee.value, p.account == b.account.value, p.amount == b.amount.value, p.currency == b.currency, p.reference == b.reference.value { return t }
+        if let p = kept(b), let t = BillCode.again(p) { return t }
         return BillCode.make(payee: b.payee.value, account: b.account.value, amount: b.amount.value, currency: b.currency, reference: b.reference.value)
+    }
+
+    /// The code of the bill, as long as the card says the same.
+    static func kept(_ b: Bill) -> Payment? {
+        b.code.flatMap { p in p.payee == b.payee.value && p.account == b.account.value && p.amount == b.amount.value && p.currency == b.currency && p.reference == b.reference.value ? p : nil }
+    }
+    /// The public link, for a bill that has one or an account that it is made for.
+    static func link(_ b: Bill) -> URL? {
+        guard b.differs.isEmpty, b.currency == "EUR" else { return nil }
+        if let p = kept(b), p.kind == .payme { return URL(string: p.text) }
+        return BillCode.payme(payee: b.payee.value, account: b.account.value, amount: b.amount.value, reference: b.reference.value, due: b.due.value)
     }
 
     /// Black on white, one dot for each part of the code, with the quiet edge that a reader needs.
