@@ -254,6 +254,8 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Idle stops | Sign-in ended, certificate fault, switch off | Stopped, no retry |
 | Code card | Card shown 600 s ago | Expired. A newer card is kept when an older one clears |
 | Code card secrecy | Code found | In the card, not in the tool result, not in `toString` |
+| No answer after the text | The connection ends, or no reply can be read, once the text of a mail is on its way | `Fault.Unsure`: it may have gone out. The mailbox keeps its state, and nothing sends it again |
+| Refusal after the text | The server answers 451 or 554 | `Slow`, or the code in words. It was not sent |
 | Certificate failure | A handshake or certificate error | `Failed(Cert)`, no connection, no bypass |
 
 ## On iPhone

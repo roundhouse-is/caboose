@@ -145,6 +145,8 @@ A rule never sends mail. After an outage Caboose catches up on up to 3 days, new
 | OFFLINE, SLOW | Waits and retries. A fault raises one notification per cause. |
 | OFF | Switched off. No tools, no polling. |
 
+When the connection ends while a mail is being sent, nobody can say whether it went out. Caboose says so and does not send it again by itself. Look in Sent first, or the other person may get it twice.
+
 ## What is kept
 
 The app password, or the Google or Microsoft access and refresh tokens, are sealed with the Android Keystore in their own file. Tokens expire, so they are never backed up or exported. The account, rules, reminders and a short activity log (time, rule name, event; 7, 30 or 90 days) are in another. Both, and the OAuth client id, are left out of backups, so after a restore you sign in again. Mail text is held in memory for the turn and is not written to disk, apart from what you see in chat. Caboose does not delete, move or mark mail. Remove account deletes the credentials, rules and reminders of that mailbox, and its code card and any code of it waiting to be typed.

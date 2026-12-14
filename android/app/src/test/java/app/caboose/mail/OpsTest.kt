@@ -141,6 +141,15 @@ class OpsTest {
         assertTrue(store.value.activity.none { it.label.contains("Invoice") || it.event.contains("Dana") })
     }
 
+    @Test fun aMailInDoubtIsNotSentAgain() {
+        val store = MailStore(MapKv()).also { it.update { p -> p.copy(send = true) } }
+        val b = FakeBackend().apply { cut = true }
+        val e = assertThrows(MailException::class.java) { ops(b, store).send(args("""{"to":"a@x.example","subject":"s","body":"b"}""")) }
+        assertEquals(1, b.sent.size); assertEquals(Fault.Unsure, e.fault)
+        assertTrue(e.message!!.startsWith(Faults.unsure().message!!) && e.message!!.contains("Do not send it again"))
+        assertTrue(store.value.activity.none { it.event == "Sent" })
+    }
+
     @Test fun unattendedRunsDoNotGetTheWritingTools() {
         for (n in listOf("email_send", "email_draft", "email_watch")) {
             assertFalse(n, MailTools.mayOffer(n, true, attended = false))

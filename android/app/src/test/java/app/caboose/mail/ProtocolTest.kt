@@ -155,6 +155,19 @@ class SmtpTest {
         assertTrue(second.text.contains("AUTH PLAIN"))
     }
 
+    /** The server may have taken it, and a second one would be a second mail to the same person. */
+    @Test fun aMailWithoutAnAnswerIsInDoubtAndARefusalIsNot() {
+        fun sent(after: String, before: String = "354 go\r\n") = runCatching {
+            SmtpClient(ScriptedWire("220 hi\r\n250 AUTH PLAIN\r\n235 ok\r\n250 ok\r\n250 ok\r\n$before$after")).send("localhost", "a", "b", "a@x.example", listOf("b@x.example"), "Subject: x\r\n\r\nhi".toByteArray())
+        }.exceptionOrNull()?.let { Faults.classify(it) }
+        for (cut in listOf("", "250-ok\r\n", "what\r\n")) assertEquals(Fault.Unsure, sent(cut)!!.fault)
+        assertTrue(sent("")!!.message!!.contains("may have gone out"))
+        assertEquals(Fault.Slow, sent("451 try later\r\n")!!.fault)
+        assertEquals("The mail server refused the message (554).", sent("554 no\r\n")!!.message)
+        assertNull(sent("250 queued\r\n"))
+        assertEquals("nothing was sent yet", Fault.Offline, sent("", before = "")!!.fault)
+        assertTrue("it says nothing about the password", MailState.of(Fault.Unsure).hasCredentials)
+    }
     @Test fun recipientsAreChecked() {
         assertEquals(listOf("a@x.example", "b@y.example"), MailBuilder.recipients("a@x.example, b@y.example"))
         assertThrows(MailException::class.java) { MailBuilder.recipients("a@x.example>\r\nBcc: z@z.example") }

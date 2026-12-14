@@ -171,7 +171,11 @@ class MailOps(
         val from = MailRoute.sender(a, boxes, send = true)
         val b = from.open()
         val (to, raw, id) = compose(a, b, boxes)
-        b.send(to, raw)
+        try { b.send(to, raw) } catch (e: MailException) {
+            if (e.fault != Fault.Unsure) throw e
+            from.store.log(clock(), "Mail", "No answer, may have gone out")
+            throw MailException(Fault.Unsure, "${e.message} Do not send it again until the user says that it is not there.")
+        }
         from.store.log(clock(), "Mail", "Sent")
         return buildJsonObject { put("sent", true); put("message_id", id); if (boxes.size > 1) put("account", from.name) }.toString()
     }

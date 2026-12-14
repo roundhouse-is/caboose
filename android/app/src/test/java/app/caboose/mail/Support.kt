@@ -50,10 +50,11 @@ class FakeBackend(var items: List<Full> = emptyList(), override val own: String 
     val drafts = ArrayList<String>()
     var criteria = ""
     var calls = 0
+    var cut = false
     override fun list(folder: String, criteria: String, limit: Int): List<Full> { calls++; this.criteria = criteria; return items.take(limit) }
     override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
     override fun saveDraft(raw: ByteArray) { drafts += String(raw, Charsets.ISO_8859_1) }
-    override fun send(to: List<String>, raw: ByteArray) { sent += to to String(raw, Charsets.ISO_8859_1) }
+    override fun send(to: List<String>, raw: ByteArray) { sent += to to String(raw, Charsets.ISO_8859_1); if (cut) throw Faults.unsure() }
     override fun replies(messageId: String): List<Header> = emptyList()
 }
 

@@ -111,8 +111,9 @@ class SmtpClient(private var wire: Wire, private val startTls: (() -> Wire)? = n
         expect(say("MAIL FROM:<$from>"), 250)
         to.forEach { expect(say("RCPT TO:<$it>"), 250, 251) }
         expect(say("DATA"), 354)
-        wire.write(dotStuff(message))
-        expect(reply(), 250)
+        // From here on only an answer of the server says whether it has the mail.
+        val end = try { wire.write(dotStuff(message)); reply() } catch (_: java.io.IOException) { throw Faults.unsure() }
+        expect(end, 250)
         runCatching { say("QUIT") }
     }
 

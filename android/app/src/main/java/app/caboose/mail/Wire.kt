@@ -13,8 +13,8 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /** Why a mail connection failed, in the terms the lamp table uses. */
-/** [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. */
-enum class Fault { PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword }
+/** [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. [Unsure] is a mail that may have gone out. */
+enum class Fault { PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword, Unsure }
 
 /** [message] never carries an address, a subject or a secret. */
 class MailException(val fault: Fault, message: String) : IOException(message)
@@ -32,6 +32,9 @@ object Faults {
         closed.containsMatchIn(text) -> MailException(Fault.AppPasswordsOff, "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.")
         else -> MailException(Fault.PasswordRefused, "The mail server refused the password. It may have been revoked.")
     }
+
+    /** The text of a mail was on its way and the server never said what became of it. */
+    fun unsure() = MailException(Fault.Unsure, "The connection ended while the mail was being sent. It may have gone out. Look in Sent before you send it again.")
 
     /** A refused XOAUTH2 login. A fresh token that is refused means the sign-in ended, never a password. */
     fun oauthRefusal(text: String): MailException =
