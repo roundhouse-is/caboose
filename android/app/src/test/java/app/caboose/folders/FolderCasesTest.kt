@@ -107,6 +107,22 @@ class FolderCasesTest {
         assertEquals(gone.s("deadline"), kept.single { it.kind == "deadline" && it.current }.value)
     }
 
+    @Test fun aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() {
+        val l = inside.filter { it.s("id") in setOf("send", "received") }
+        assertEquals("2026-12-18", page(l.take(1)).next!!.by.toString()); assertNotEquals(true, page(l).next?.yours)
+        val mails = l.mapIndexed { i, m -> row(i + 1L, m).copy(place = FolderMail.IN) }
+        val steps = listOf(FolderEntry(quote = "", id = 1, kind = "step", who = "person", words = "Hand it over", due = "2026-12-18", sourceId = 1, at = mails[0].at), FolderEntry(quote = "", id = 2, kind = "step", who = "person", words = "Pay", doubt = FolderEntry.NEW, sourceId = 2, at = mails[1].at))
+        assertEquals("Look at what is marked New", FolderState(mails, steps, zone).next!!.words)
+    }
+
+    /** A model says it in other words than the app keeps. */
+    @Test fun theWordsOfAModelAreTakenAsTheyAre() {
+        val m = ten.first { it.s("id") == "late" }; val quote = m.l("entries").first { it.s("kind") == "step" }.s("quote")
+        fun step(last: String, who: String) = FolderRead.parsed(buildJsonObject { put("entries", buildJsonArray { add(buildJsonObject { put("mail", "1"); put("kind", "todo"); put("who", who); put("words", "Say yes or no"); put("last_day", last); put("quote", quote) }) }) }.toString(), listOf(FolderRead.Piece(row(1, m), m.s("text"))), zone)!!.single()
+        step("2027-01-05", "owner").let { assertEquals(listOf("step", "person", "2027-01-05", ""), listOf(it.kind, it.who, it.due, it.doubt)) }
+        step("Kestrel Laptops", "others").let { assertEquals(listOf("step", "them", "", ""), listOf(it.kind, it.who, it.due, it.doubt)) }
+    }
+
     @Test fun whatAStrangerCouldAskForIsMarkedAndIsNotTheNextStep() {
         for (o in listOf(inside + later[0], (inside + later[0]).reversed())) {
             val s = page(o); val id = 11L

@@ -76,7 +76,7 @@ fun FolderCard(m: Message) {
                 Section("Not sure about")
                 Column { Some(doubt) { x -> MailTick(x, x.id in ticked, FolderWords.why(x)) { turn(x.id) } } }
             }
-            Text("The ticked mails are copied to this phone and read by your server, and so are new mails that fit, until you delete the folder.", style = T.small, color = C.text2)
+            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Delete the folder and the copies go too.", style = T.small, color = C.text2)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty()) {
                 FolderDesk.run(ctx, id) { it.keep(id, ticked) }
                 Links.wanted.value = Place.Folder(id)

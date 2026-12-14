@@ -37,6 +37,8 @@ A sender is a domain, or the whole address where anybody can have one, such as `
 
 ## Entries are the truth
 
+The model is asked for a `todo` and a `promise`, which the app keeps as a step and a deadline. On a real model the word deadline also took what the person had to do, and then nobody had the next turn. The instruction has a short example of another matter for the same reason.
+
 The model reads the mails and returns entries: event, deadline, appointment, step, number, person or money, each with a sentence copied from its mail. `FolderCheck` holds each one against that sentence, without a model:
 
 - The sentence stands in the mail.
@@ -44,7 +46,7 @@ The model reads the mails and returns entries: event, deadline, appointment, ste
 - A number is there sign by sign, and not as part of a longer one. An amount has the same value.
 - The words hold no number that the sentence lacks.
 
-What fails is kept with the mark **Compare**. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step.
+What fails is kept with the mark **Compare**. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step. A step whose last day had passed when a newer mail came is over. When only steps marked **New. Check it** are left, the page says to look at them and does not repeat what they ask.
 
 An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail.
 

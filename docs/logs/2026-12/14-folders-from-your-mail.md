@@ -12,3 +12,5 @@ Say "Keep track of my laptop repair" and Caboose finds the mails about it. You s
 New mails are not added by themselves yet.
 
 [Folders](../../usage/folders.md) says how it works for the user, [Folders](../../architecture/folders.md) how it is built.
+
+The reading was tried with the invented mails of `folders.json` on a real server. Sorting was right from the start. Reading needed clearer words: in the last five runs the person's task was found five times, four of them with its day on the page, and once it was marked for a check.

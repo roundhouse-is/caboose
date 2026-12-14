@@ -32,8 +32,13 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
     /** The number of this kind that was known before the doubtful [e]. */
     fun known(e: FolderEntry): FolderEntry? = numbers.firstOrNull { it.sure && it.label == "phone" && it.at < e.at && it.value != e.value }
 
-    val next: NextStep? = now.filter { it.kind == "step" }.let { l ->
-        val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull() ?: return@let null
+    /** True when the last day of the step [e] had passed when a newer mail came. */
+    private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d -> inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d } } == true
+
+    val next: NextStep? = now.filter { it.kind == "step" && !over(it) }.let { l ->
+        val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull()
+            // Only doubtful ones are left, and what they ask for is not repeated here.
+            ?: return@let newest.firstOrNull { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW }?.let { NextStep(true, "Look at what is marked New", null, day(it.at), it) }
         val answered = inside.filter { it.own && it.at > e.at }.minOfOrNull { it.at }
         val promise = promised?.let { FolderCheck.date(it.value) }
         when {
@@ -61,7 +66,7 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
     /** What the model gets to write the sentences from. Only what holds now is in it. */
     fun facts(name: String): String = buildString {
         append("The matter: ").append(name).append("\nThe other side: ").append(they).append('\n')
-        next?.let { n -> append("Next, ").append(if (n.yours) "the person has to act" else "the others have to act").append(", since ").append(on(n.since)).append(": ").append(n.words); n.by?.let { append(", by ").append(on(it)) }; append('\n') }
+        next?.takeIf { it.entry?.sure != false }?.let { n -> append("Next, ").append(if (n.yours) "the person has to act" else "the others have to act").append(", since ").append(on(n.since)).append(": ").append(n.words); n.by?.let { append(", by ").append(on(it)) }; append('\n') }
         for (e in timeline.filter { it.current && it.kind != "step" }.take(FACTS)) {
             append(e.kind).append(" (mail of ").append(on(day(e.at))).append("): ").append(e.words)
             if (e.value.isNotEmpty()) append(": ").append(shown(e))
