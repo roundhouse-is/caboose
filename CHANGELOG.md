@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.0](https://github.com/roundhouse-is/caboose/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+
+### Features
+
+* **android:** listen on the phone itself ([bcdf1b4](https://github.com/roundhouse-is/caboose/commit/bcdf1b429103aebc9dc04647899a0b35db6c48fa))
+* **ios:** add a widget and Control Center buttons ([17171ce](https://github.com/roundhouse-is/caboose/commit/17171ce05790a3b1ac33654c2ea80e0d64ed29df))
+* **ios:** allow a tool from its notification ([bdd9e27](https://github.com/roundhouse-is/caboose/commit/bdd9e278aac23c5fe3801f1e7d19c9dc20d3b6e0))
+* **ios:** back up every week, also to Drive ([d935f68](https://github.com/roundhouse-is/caboose/commit/d935f6815638fb8c7d152b366952d235ff58cc4f))
+* **ios:** draw several pictures from one request ([b37b950](https://github.com/roundhouse-is/caboose/commit/b37b950511321289fcad9029c288afbe302e3dd0))
+* **ios:** listen on the iPhone itself ([7c9e3e1](https://github.com/roundhouse-is/caboose/commit/7c9e3e19a95c2a683f4c902ac9ec2dc1ed0d92a0))
+* **ios:** research a question with a cited report ([82af856](https://github.com/roundhouse-is/caboose/commit/82af856af01ca152998127ed9d7f74c954763b53))
+* **ios:** run saved instructions at set times ([a2b2599](https://github.com/roundhouse-is/caboose/commit/a2b2599e6d9f8039bf4c62d8964fdf5b7b151ac1))
+* **ios:** see in Live and go on with screen off ([2b60674](https://github.com/roundhouse-is/caboose/commit/2b606746c4f58f0dca20160238da3c787e2ec446))
+* **ios:** select several files and turn a picture ([3708ea1](https://github.com/roundhouse-is/caboose/commit/3708ea1b87c76d404a959d479328640ffd25e2ed))
+* **ios:** take several servers, one for any job ([5ff313a](https://github.com/roundhouse-is/caboose/commit/5ff313adeeaed493304972a4dd4c9171314b3cb5))
+* **ios:** tell me when I am near a place ([a6a0b12](https://github.com/roundhouse-is/caboose/commit/a6a0b1292547f523b4e3249e1231775bd9fb4ad3))
+
+
+### Bug Fixes
+
+* **android:** pick an unchosen model by use ([369d41e](https://github.com/roundhouse-is/caboose/commit/369d41ef7faacb0392bfd7866417765a5dadd1d6))
+* **ios:** build Live with the older Xcode ([3ada5a5](https://github.com/roundhouse-is/caboose/commit/3ada5a575eff945308c11dbe7e1683176a7dfddb))
+* **ios:** give each Live action its own function ([d5a6268](https://github.com/roundhouse-is/caboose/commit/d5a6268f8d152cbfcc332fb748b868d8a10b83c3))
+
 ## [0.3.0](https://github.com/roundhouse-is/caboose/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 

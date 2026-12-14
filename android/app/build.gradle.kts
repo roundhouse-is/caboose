@@ -24,7 +24,7 @@ val signing = (findProperty("caboose.signing") as String? ?: System.getenv("CABO
 }
 
 /** Only the release pull request changes it. */
-val version = "0.3.0" // x-release-please-version
+val version = "0.4.0" // x-release-please-version
 
 android {
     namespace = "app.caboose"
