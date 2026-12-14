@@ -51,15 +51,15 @@ internal fun whenLabel(t: Long): String {
 /** The title has the whole width. The rest is one menu, which a long press on the row opens as well. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(c: Conversation, subtitle: String, onOpen: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
+private fun ChatRow(c: Conversation, subtitle: String, onOpen: () -> Unit, onPin: () -> Unit, /** Null when no folder can be made. */ onTrack: (() -> Unit)?, onDelete: () -> Unit) {
     val menu = remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onLongClickLabel = "Pin or delete", onLongClick = { menu.value = true }, onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onLongClickLabel = "More for this chat", onLongClick = { menu.value = true }, onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             // Nothing cut: the bar of the chat may show only the start of it.
             Text(c.title, style = T.bold, color = C.text)
             Text(listOf(whenLabel(c.updatedAt), subtitle).filter { it.isNotBlank() }.joinToString(" · "), style = T.small, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, color = C.text3)
         }
-        MoreMenu(listOf(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: ${c.title}", menu)
+        MoreMenu(listOfNotNull(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), onTrack?.let { MsgAction("Keep track of this", note = "A folder for what this chat is about", run = it) }, MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: ${c.title}", menu)
     }
     Rule()
 }
@@ -177,7 +177,8 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
     if (beside != null) LaunchedEffect(view, entries) { if (view != null) beside.value = current?.let { LibraryOpen(it, act) { view = null; beside.value = null } } }
     BackHandler(chosen != null) { chosen = null }
-    @Composable fun row(c: Conversation) = ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) })
+    val tracks = remember { chat.tracks() }
+    @Composable fun row(c: Conversation) = ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, if (tracks) ({ chat.open(c.id); onOpenChat(); chat.keepTrack() }) else null, { remove(c) })
     @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { forget(m) }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
 
     // What is found stays above the keyboard. On a phone on its side the title makes way for it.

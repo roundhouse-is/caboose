@@ -18,6 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Prefs
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderFound
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +60,23 @@ class MailActivity : ComponentActivity() {
     }
 }
 
+/** The button that looks for the matter of this mail, and then the card with what was found. The search goes on when the screen is turned or left. */
+@Composable
+private fun KeepTrack(ref: MailRef, mail: Full) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (!remember { FolderDesk.offered(ctx) }) return
+    val key = "${ref.account} ${ref.messageId.ifBlank { ref.uid.toString() }}"
+    val all by FolderDesk.found.collectAsStateWithLifecycle(); val s = all[key] ?: FolderFound()
+    when {
+        s.card.isNotEmpty() -> FolderCard(s.card, onPage = { ctx.startActivity(Links.open(ctx, Links.of(Place.Folder(it)))) })
+        s.line.isNotEmpty() -> TaskLine(s.line)
+        else -> {
+            if (s.fault.isNotEmpty()) Text(s.fault, style = T.body, color = C.text, modifier = Told)
+            OutlineButton("Keep track of this") { FolderDesk.keepTrack(ctx, key, ref.account, mail) }
+        }
+    }
+}
+
 @Composable
 private fun MailScreen(ref: MailRef, onBack: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -76,6 +97,7 @@ private fun MailScreen(ref: MailRef, onBack: () -> Unit) {
                 f != null -> SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(MailText.clean(f.header.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
                     Text(listOf(f.header.fromName, f.header.from).filter { it.isNotBlank() }.distinct().joinToString(", ") + "\n" + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.header.dateMs)) + box?.let { "\nIn $it" }.orEmpty(), style = T.small, color = C.text2)
+                    KeepTrack(ref, f)
                     Rule()
                     Text(MailText.clean(f.parsed.text).ifBlank { "This mail has no text." }, style = T.body, color = C.text)
                 } }

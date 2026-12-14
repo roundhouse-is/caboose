@@ -71,6 +71,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
         if (words) add(MsgAction("Share or save") { sharing = true })
         addAll(keepActions(buildList {
             if (words) add(MsgAction("Make it a document") { vm.papers.make(m, vm.title.value) })
+            if (words && last && !temporary && vm.tracks()) add(MsgAction("Keep track of this", note = "A folder for what this chat is about") { vm.keepTrack() })
             if (m.kind != "error" && !temporary) add(MsgAction("Pin to memory") { vm.saveToMemory(m) })
             if (words && !temporary && MemHub.active(mem)) add(MsgAction("Save as decision") { sheet = true })
             if (words && skills && !temporary) {

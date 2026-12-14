@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
                     KeyHost(win, route, caps, chat, live, panel, palette, nav, newChat, goChat, goDest) { shortcuts = it }
                     if (chrome && (win.nav == NavKind.Rail || sidebar && beside)) NavRail(route, caps.live, goDest)
                     if (chrome && sidebar && !beside) NavSidebar(route, caps.live, convId, goDest,
-                        onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onDelete = { chat.deleteChat(it) })
+                        onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onTrack = if (remember { chat.tracks() }) ({ id -> chat.open(id); goChat(); chat.keepTrack() }) else null, onDelete = { chat.deleteChat(it) })
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
                     Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }.then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {

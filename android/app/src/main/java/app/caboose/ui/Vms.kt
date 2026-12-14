@@ -1095,6 +1095,28 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** True while **Keep track of this** can lead to a folder, see [keepTrack]. */
+    fun tracks() = app.caboose.folders.FolderDesk.offered(ctx)
+
+    /** Finds the matter that the open chat is about and puts the card of a folder in the chat, the same that asking for it by words leads to. */
+    fun keepTrack() {
+        val id = convId.value ?: return
+        if (temp != null || busy || needsGateway()) return
+        val s = here(); warmUp.stop()
+        s.live.value = LiveTurn(working = "Reading this chat")
+        Turns.start(s.turn) {
+            try {
+                val desk = app.caboose.folders.FolderDesk
+                val found = withContext(Dispatchers.IO) { desk.work(ctx).from(FolderTool.lines(s.dao.messagesOnce(id))) { line -> s.live.update { (it ?: LiveTurn()).copy(working = line) } } }
+                val f = found?.let { desk.dao(ctx).one(it) }
+                if (f == null) notice.tryEmit("Nothing to keep track of was found. Say what it is, like: Keep track of my laptop repair.")
+                else { MadeRows.row(AgentEvent.Offer(FolderTool.card(f)), id, System.currentTimeMillis())?.let { s.dao.insert(it) }; touch(s.dao, id) }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(app.caboose.folders.FolderDesk.why(e)) }
+            finally { s.live.value = null }
+        }
+    }
+
     /** Takes back what the card [m] says was noted in a folder. The next turn reads that it is not in there. */
     fun undoNote(m: Message) {
         val s = here(); val folder = FolderTool.folder(m.content)

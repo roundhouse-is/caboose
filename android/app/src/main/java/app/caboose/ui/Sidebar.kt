@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /** Destinations and the conversation list. At Expanded this is History, so Library leaves its own History tab out. */
 @Composable
-fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit) {
+fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, /** Null when no folder can be made. */ onTrack: ((String) -> Unit)?, onDelete: (String) -> Unit) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val documents = remember { AppDb.get(ctx).documents() }
@@ -77,7 +77,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
                 convs.filter { it.id !in going }.groupBy { historyGroup(it.updatedAt, it.pinned) }.forEach { (group, rows) ->
                     item("g$group") { Section(group, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) }
                     items(rows, key = { it.id }) { c ->
-                        SidebarRow(c, c.id == openId, { onOpen(c.id) }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, { remove(c) })
+                        SidebarRow(c, c.id == openId, { onOpen(c.id) }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, onTrack?.let { run -> { run(c.id) } }, { remove(c) })
                     }
                 }
             }
@@ -89,7 +89,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
 }
 
 @Composable
-private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
+private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onTrack: (() -> Unit)?, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (on) C.surface2 else C.bg), verticalAlignment = Alignment.CenterVertically) {
         Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = if (on) Int.MAX_VALUE else upTo(1), overflow = TextOverflow.Ellipsis, // The open chat has its whole title here.
@@ -98,6 +98,7 @@ private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: 
             IconBtn(Ic.More, "More for chat: ${c.title}", C.text3) { menu = true }
             DropdownMenu(menu, { menu = false }, containerColor = C.surface) {
                 DropdownMenuItem({ Text(if (c.pinned) "Unpin chat" else "Pin chat", style = T.body, color = C.text) }, { menu = false; onPin() })
+                onTrack?.let { run -> DropdownMenuItem({ Text("Keep track of this", style = T.body, color = C.text) }, { menu = false; run() }) }
                 DropdownMenuItem({ Text("Delete chat", style = T.body, color = C.accentText) }, { menu = false; onDelete() })
             }
         }
