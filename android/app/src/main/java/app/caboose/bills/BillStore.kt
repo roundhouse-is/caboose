@@ -1,0 +1,179 @@
+package app.caboose.bills
+
+import androidx.room.*
+import app.caboose.data.Message
+import app.caboose.net.Json
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.time.LocalDate
+
+/** A bill whose details went to the bank app or were marked as paid. It stays on this phone and in a locked backup, and no model is ever told of it. [paidOn] is blank until the person said so. */
+@Entity(tableName = "bills", indices = [Index("account")])
+@Serializable
+data class BillRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val payee: String, val account: String, val amount: String, val currency: String, val reference: String, val due: String, val paidOn: String = "", val at: Long,
+)
+
+@Dao
+interface BillDao {
+    @Query("SELECT * FROM bills ORDER BY at DESC, id DESC") fun all(): Flow<List<BillRow>>
+    @Query("SELECT * FROM bills ORDER BY at DESC, id DESC") suspend fun allOnce(): List<BillRow>
+    @Insert suspend fun insert(r: BillRow): Long
+    @Update suspend fun update(r: BillRow)
+    @Query("DELETE FROM bills WHERE payee = :payee AND account = :account") suspend fun forget(payee: String, account: String)
+    @Query("DELETE FROM bills") suspend fun clear()
+}
+
+/** Matches what Room generates for [BillRow]. */
+internal val MIGRATION_BILLS = listOf(
+    "CREATE TABLE IF NOT EXISTS `bills` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `payee` TEXT NOT NULL, `account` TEXT NOT NULL, `amount` TEXT NOT NULL, `currency` TEXT NOT NULL, `reference` TEXT NOT NULL, `due` TEXT NOT NULL, `paidOn` TEXT NOT NULL, `at` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_bills_account` ON `bills` (`account`)",
+)
+
+/** Somebody who was paid before, for the list where the person finds memories. */
+data class Payee(val name: String, val account: String, val bills: Int, val last: Long)
+
+/** What earlier bills say about a new one. Pure. */
+object BillMemory {
+    private fun same(a: String, b: String) = key(a) == key(b)
+    private fun key(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+
+    /** The account that this payee had last time, when it is another one now. Null for a new payee and for an account that was seen with it before. */
+    fun changed(seen: List<BillRow>, payee: String?, account: String?): String? {
+        if (payee == null || account == null) return null
+        val his = seen.filter { same(it.payee, payee) }
+        return his.maxByOrNull { it.at }?.account.takeIf { his.none { it.account == account } }
+    }
+
+    private fun row(seen: List<BillRow>, b: Bill) = seen.firstOrNull { it.account == b.account && it.amount == b.amount.orEmpty() && it.reference == b.reference.orEmpty() && it.due == b.due.orEmpty() }
+
+    /** The day the same bill was marked as paid. A bill with the same amount and reference for another month has another date to pay by. */
+    fun paid(seen: List<BillRow>, b: Bill): String? = row(seen, b)?.paidOn?.ifEmpty { null }
+
+    /** Keeps [b] once, with the day it was paid if the person said so. */
+    suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long) {
+        val account = b.account ?: return; val payee = b.payee ?: return
+        val old = row(dao.allOnce(), b); val on = paidOn?.toString().orEmpty()
+        if (old == null) dao.insert(BillRow(payee = payee, account = account, amount = b.amount.orEmpty(), currency = b.currency.orEmpty(), reference = b.reference.orEmpty(), due = b.due.orEmpty(), paidOn = on, at = now))
+        else dao.update(old.copy(payee = payee, paidOn = on.ifEmpty { old.paidOn }, at = now))
+    }
+
+    fun payees(rows: List<BillRow>): List<Payee> = rows.groupBy { it.payee to it.account }.map { (k, l) -> Payee(k.first, k.second, l.size, l.maxOf { it.at }) }.sortedByDescending { it.last }
+}
+
+/** A way into a bank app, in the order in which they are tried. */
+@Suppress("EnumEntryName")
+enum class Way { link, picture, pdf, saved }
+
+/** The card of one bill: what it says, and how far the person has come with it. It is the content of a message that only the app writes and that no model reads. */
+@Serializable
+data class BillNote(
+    val bill: Bill,
+    /** The person compared the lines that could not be confirmed. */
+    val matched: Boolean = false,
+    /** Fields the person typed. */
+    val typed: Set<String> = emptySet(),
+    /** Cut-outs of the bill by field, in the picture [strips], which lies beside the bill itself. */
+    val cuts: Map<String, Spot> = emptyMap(), val strips: String = "",
+    /** The account that the same payee had last time. */
+    val before: String? = null,
+    /** The day on which the same bill was marked as paid. */
+    val again: String? = null,
+    /** The last way that was tried, with the app, until the person said what came of it. */
+    val way: Way? = null, val app: String = "", /** The bank app showed the details. Null while that is not known. */ val took: Boolean? = null,
+    /** A picture in the photos of the phone, which goes when the bill is paid. */
+    val saved: String = "",
+    val notYet: Boolean = false, val paidOn: String? = null, /** When the reminder comes, as a date, and its row in the Timetable. */ val remindOn: String? = null, val reminder: Long = 0,
+) {
+    val ready get() = with(bill) { kind == Bill.PAY && account != null && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty()) }
+    fun row(chat: String, at: Long, file: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = file)
+    fun on(m: Message) = m.copy(content = Json.encodeToString(this))
+
+    /** [value] in place of what was read. The code on the bill no longer says the same, so it is not used any more. */
+    fun type(field: String, value: String): BillNote {
+        val b = bill.copy(raw = null, link = null); val m = b.marks
+        val next = when (field) {
+            "payee" -> b.copy(payee = value, marks = m.copy(payee = Mark.sum))
+            "account" -> b.copy(account = value, accounts = emptyList(), wrong = emptyList(), differs = b.differs.filter { it.field != "account" }, marks = m.copy(account = Mark.sum))
+            "amount" -> b.copy(amount = value, currency = b.currency ?: "EUR", differs = b.differs.filter { it.field != "amount" }, marks = m.copy(amount = Mark.sum))
+            "reference" -> b.copy(reference = value.ifEmpty { null }, marks = m.copy(reference = if (value.isEmpty()) Mark.missing else Mark.sum))
+            "due" -> b.copy(due = value.ifEmpty { null }, marks = m.copy(due = if (value.isEmpty()) Mark.missing else Mark.printed))
+            else -> b
+        }
+        return copy(bill = next, typed = typed + field, way = null, took = null)
+    }
+
+    /** The person picked what the code says or what the print says. */
+    fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else copy(bill = bill.copy(differs = bill.differs - d))
+
+    companion object {
+        const val KIND = "bill"
+        fun of(m: Message): BillNote? = if (m.kind != KIND) null else runCatching { Json.decodeFromString<BillNote>(m.content) }.getOrNull()
+        /** The files of a card: the bill as it came, and the cut-outs. */
+        fun files(m: Message): List<String> = if (m.kind != KIND) emptyList() else m.mediaPath?.takeIf { it.startsWith("/") }?.let { p -> listOfNotNull(p, of(m)?.strips?.ifEmpty { null }?.let { p.substringBeforeLast('/') + "/" + it }) }.orEmpty()
+    }
+}
+
+/** The words on the card. Pure, so that they can be tested. */
+object BillSay {
+    private val day = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH)
+    private val dayYear = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
+    fun date(iso: String, today: LocalDate): String = LocalDate.parse(iso).let { if (it.year == today.year || it < today.plusMonths(6) && it > today) day.format(it) else dayYear.format(it) }
+
+    fun account(s: String): String = s.chunked(4).joinToString(" ")
+    fun tail(account: String) = "..." + account.takeLast(3)
+    /** "1234.56" as "1,234.56 EUR", with the sign where there is one that everybody knows. */
+    fun amount(v: String, currency: String?): String {
+        val n = java.text.DecimalFormat("#,##0.00", java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)).format(java.math.BigDecimal(v))
+        return when (currency) { null -> n; "EUR" -> "€$n"; "GBP" -> "£$n"; "USD" -> "$$n"; else -> "$currency $n" }
+    }
+    fun mark(m: Mark, typed: Boolean, matched: Boolean): String = when {
+        typed -> "You typed it"
+        m == Mark.compare && matched -> "You compared it"
+        else -> when (m) { Mark.code -> "From the code"; Mark.sum -> "Number checks out"; Mark.adds -> "Adds up"; Mark.compare -> "Compare"; else -> "" }
+    }
+    fun due(b: Bill, today: LocalDate): String? = b.due?.let { d -> (if (b.late(today)) "This was due on " else "Due ") + date(d, today) + (if (b.late(today) || b.marks.due == Mark.counted) "." else "") + if (b.marks.due == Mark.counted) " Counted from the date of the bill." else "" }
+
+    /** The lines above the button, at most one of each kind. */
+    fun abroad(a: Abroad): String = "This account is in ${land(a.account)}, the sender is in ${land(a.sender)}. That can be right."
+    private fun land(code: String) = java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.ENGLISH).ifEmpty { code }
+    fun changed(before: String) = "New account. Last time it ended in ${before.takeLast(3)}. Call them on a number you already have."
+    fun differs(d: Differ, currency: String?): String = if (d.field == "account") "The code and the print do not match. The code says account ${tail(d.code)}, the bill says ${tail(d.print)}."
+        else "The code and the print do not match. The code says ${amount(d.code, currency)}, the bill says ${amount(d.print, currency)}."
+
+    const val COLLECTED = "This bill says the money is collected by itself. You may not need to pay."
+    const val CREDIT = "This is a credit note. You may not need to pay."
+    const val NOTHING = "I found no payment details. Take the photo again, or share the PDF."
+    const val MISREAD = "The account number was not read correctly. Type it from the bill."
+    const val NO_SERVER = "There is no code on this bill, and your server is needed to read it. Try again later, or type the details."
+
+    /** The day of a reminder: two days before, or tomorrow when that is over. A bill without a date comes back in three days. */
+    fun remindOn(due: String?, today: LocalDate): LocalDate = if (due == null) today.plusDays(3) else maxOf(LocalDate.parse(due).minusDays(2), today.plusDays(1))
+    /** Without a name and an amount, because a locked screen may show it. */
+    fun reminder(due: String?, today: LocalDate) = if (due == null) "A bill is waiting." else if (LocalDate.parse(due) < today) "A bill was due on ${date(due, today)}." else "A bill is due on ${date(due, today)}."
+}
+
+/** What a person typed for a field. A wrong number is said to be wrong and is never put right. */
+object BillTyped {
+    sealed interface Result
+    data class Ok(val value: String) : Result
+    data class No(val why: String) : Result
+
+    fun check(field: String, text: String): Result {
+        val t = text.replace(Regex("\\s+"), " ").trim()
+        return when (field) {
+            "account" -> Checks.compact(t).let { a -> when {
+                Checks.account(a) -> Ok(a)
+                Checks.length(a.take(2)) == null -> No("It starts with two letters for the country, such as DE.")
+                a.length != Checks.length(a.take(2)) -> No("It has ${a.length} characters. One from ${a.take(2)} has ${Checks.length(a.take(2))}.")
+                else -> No("One character is wrong. Compare it with the bill.")
+            } }
+            "amount" -> BillCheck.amounts(t).singleOrNull()?.takeIf { it.value.signum() > 0 }?.let { Ok(it.text) } ?: t.toIntOrNull()?.takeIf { it > 0 }?.let { Ok("$it.00") } ?: No("Type it with two decimals, such as 84.30.")
+            "due" -> if (t.isEmpty()) Ok("") else BillCheck.dates(t).singleOrNull()?.let { Ok(it.toString()) } ?: No("Type a date such as 28.12.2026.")
+            "payee" -> if (t.length in 1..70) Ok(t) else No("Type a name of at most 70 characters.")
+            else -> if (t.length > 140) No("At most 140 characters fit.") else Checks.compact(t).let { c -> Ok(if (Checks.reference(c)) c else t) }
+        }
+    }
+}

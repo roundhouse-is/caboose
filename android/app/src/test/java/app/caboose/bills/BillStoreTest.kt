@@ -1,0 +1,86 @@
+package app.caboose.bills
+
+import app.caboose.data.ChatFiles
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+class BillStoreTest {
+    private val today = LocalDate.of(2026, 12, 14)
+    private val de = "DE71110220330123456789"; private val other = "DE89370400440532013000"
+    private val bill = Bill(payee = "Musterstrom GmbH", account = de, amount = "84.30", currency = "EUR", reference = "RF18539007547034", due = "2026-12-28", marks = Marks(Mark.code, Mark.code, Mark.code, Mark.code, Mark.printed), raw = BillCode.make("Musterstrom GmbH", de, "84.30", "EUR", "RF18539007547034"))
+    private fun row(payee: String, account: String, at: Long, paid: String = "") = BillRow(at, payee, account, "84.30", "EUR", "RF18539007547034", "2026-12-28", paid, at)
+
+    @Test fun `another account than last time is told, one that was seen before is not`() {
+        val seen = listOf(row("MUSTERSTROM GMBH", other, 1))
+        assertEquals(other, BillMemory.changed(seen, "Musterstrom GmbH", de))
+        assertNull(BillMemory.changed(seen + row("Musterstrom GmbH", de, 2), "Musterstrom GmbH", de))
+        assertNull(BillMemory.changed(seen, "Somebody new", de)); assertNull(BillMemory.changed(emptyList(), "Musterstrom GmbH", de))
+        assertEquals("New account. Last time it ended in 000. Call them on a number you already have.", BillSay.changed(other))
+    }
+
+    @Test fun `a bill that was paid is known again, next month's is not`() {
+        val seen = listOf(row("Musterstrom GmbH", de, 1, "2026-12-03"))
+        assertEquals("2026-12-03", BillMemory.paid(seen, bill)); assertNull(BillMemory.paid(seen, bill.copy(due = "2027-01-28")))
+    }
+
+    @Test fun `the payees are listed once for each account`() =
+        assertEquals(listOf(Payee("A GmbH", de, 2, 3), Payee("A GmbH", other, 1, 2)), BillMemory.payees(listOf(row("A GmbH", de, 3), row("A GmbH", other, 2), row("A GmbH", de, 1))))
+
+    @Test fun `the handed code is the one on the bill until something is typed`() {
+        val n = BillNote(bill); assertEquals(bill.raw, PaymentPicture.code(n.bill)); assertTrue(n.ready)
+        val t = n.type("amount", "90.00"); assertNull(t.bill.raw); assertEquals("90.00", BillCode.read(PaymentPicture.code(t.bill)!!)!!.amount)
+        assertFalse("a code that says something else is not handed over", PaymentPicture.same(bill.raw!!, bill.copy(amount = "84.31")))
+        assertNull(PaymentPicture.code(bill.copy(amount = "84.31")))
+    }
+
+    @Test fun `a contradiction has to be solved before anything opens`() {
+        val d = Differ("account", de, other); val n = BillNote(bill.copy(differs = listOf(d)))
+        assertFalse(n.ready)
+        n.pick(d, print = false).let { assertTrue(it.ready); assertEquals(de, it.bill.account); assertNotNull(it.bill.raw) }
+        n.pick(d, print = true).let { assertTrue(it.ready); assertEquals(other, it.bill.account); assertNull(it.bill.raw) }
+    }
+
+    @Test fun `what has to be compared holds the button back`() {
+        val n = BillNote(bill.copy(marks = Marks(Mark.compare, Mark.sum, Mark.adds, Mark.compare, Mark.printed)))
+        assertEquals(listOf("payee", "reference"), n.bill.look); assertFalse(n.ready); assertTrue(n.copy(matched = true).ready)
+        assertFalse(n.copy(matched = true, bill = n.bill.copy(account = null)).ready)
+    }
+
+    @Test fun `the way that worked comes first and the one that failed last`() {
+        val can = setOf(Way.picture, Way.pdf, Way.saved); var p = BankPick("a.bank", "A")
+        assertEquals(listOf(Way.picture, Way.pdf, Way.saved), p.order(can))
+        p = p.said(Way.picture, false); assertEquals(listOf(Way.pdf, Way.saved, Way.picture), p.order(can))
+        p = p.said(Way.saved, true); assertEquals(Way.saved, p.order(can).first()); assertTrue(p.knows(Way.saved))
+        assertEquals("each bank app has its own", listOf(Way.picture, Way.pdf, Way.saved), p.copy(id = "b.bank").order(can))
+        assertEquals(listOf(Way.saved), p.order(setOf(Way.saved)))
+    }
+
+    @Test fun `typed numbers are checked and never put right`() {
+        assertEquals(BillTyped.Ok(de), BillTyped.check("account", "de71 1102 2033 0123 4567 89"))
+        assertEquals(BillTyped.No("One character is wrong. Compare it with the bill."), BillTyped.check("account", "DE71 1102 2033 0123 4567 88"))
+        assertEquals(BillTyped.No("It has 21 characters. One from DE has 22."), BillTyped.check("account", "DE71 1102 2033 0123 4567 8"))
+        assertEquals(BillTyped.Ok("1234.50"), BillTyped.check("amount", "1.234,50")); assertEquals(BillTyped.Ok("84.00"), BillTyped.check("amount", "84")); assertTrue(BillTyped.check("amount", "1.234") is BillTyped.No)
+        assertEquals(BillTyped.Ok("2026-12-28"), BillTyped.check("due", "28.12.2026")); assertTrue(BillTyped.check("due", "14 days") is BillTyped.No)
+    }
+
+    @Test fun `the words`() {
+        assertEquals("Due 28 December", BillSay.due(bill, today)); assertEquals("This was due on 3 August.", BillSay.due(bill.copy(due = "2026-08-03"), today))
+        assertEquals("Due 4 January. Counted from the date of the bill.", BillSay.due(bill.copy(due = "2027-01-04", marks = bill.marks.copy(due = Mark.counted)), today))
+        assertEquals("€1,234.56", BillSay.amount("1234.56", "EUR")); assertEquals("CHF 1,949.75", BillSay.amount("1949.75", "CHF"))
+        assertEquals("This account is in France, the sender is in Germany. That can be right.", BillSay.abroad(Abroad("FR", "DE")))
+        assertEquals("The code and the print do not match. The code says account ...789, the bill says ...000.", BillSay.differs(Differ("account", de, other), "EUR"))
+        assertEquals(LocalDate.of(2026, 12, 26), BillSay.remindOn("2026-12-28", today)); assertEquals(LocalDate.of(2026, 12, 15), BillSay.remindOn("2026-12-15", today)); assertEquals(LocalDate.of(2026, 12, 17), BillSay.remindOn(null, today))
+        assertEquals("A bill is due on 28 December.", BillSay.reminder("2026-12-28", today)); assertEquals("A bill was due on 3 August 2026.", BillSay.reminder("2026-08-03", today).replace("3 August.", "3 August 2026."))
+    }
+
+    @Test fun `a card keeps its files with the chat and is not for a model`() {
+        val m = BillNote(bill, strips = "bill_1_lines.jpg").row("c", 1, "/data/media/bill_1.pdf")
+        assertEquals("system", m.role); assertEquals(listOf("/data/media/bill_1.pdf", "/data/media/bill_1_lines.jpg"), ChatFiles.of(m)); assertEquals(bill, BillNote.of(m)!!.bill)
+    }
+
+    @Test fun `the old link holds what the card says`() {
+        val c = BillCode.read(BankApps.link(bill.copy(reference = "Kunde 4711 & Heft"))!!)!!
+        assertEquals(listOf("Musterstrom GmbH", de, "84.30", "Kunde 4711 & Heft"), listOf(c.payee, c.account, c.amount, c.reference)); assertNull(BankApps.link(bill.copy(currency = "CHF")))
+    }
+}

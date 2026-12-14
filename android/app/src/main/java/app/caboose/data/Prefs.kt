@@ -136,6 +136,8 @@ data class Settings(
     val searchBy: String = "",
     /** By that id, so that going back to a service finds its key again. */
     val searchLogins: Map<String, SearchLogin> = emptyMap(),
+    /** The bank app that scanned bills open in. Not in a backup: another phone has other apps. */
+    val bank: app.caboose.bills.BankPick = app.caboose.bills.BankPick(),
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -268,6 +270,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         memHideDay = sp.getString("memHideDay", "") ?: "",
         searchBy = sp.getString("searchBy", "") ?: "",
         searchLogins = SearchLogin.read(open("searchLogins")),
+        bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -275,7 +278,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
         sp.edit().also { store.write(it, n.servers, n.jobs) }
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
-            .putString("spares", Json.encodeToString(n.spares))
+            .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices))
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

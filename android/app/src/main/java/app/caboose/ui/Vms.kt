@@ -146,6 +146,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private val desk = FileDesk()
     /** The document that is open, see [DocDesk]. */
     val papers by lazy { DocDesk(viewModelScope, store, convId, live) }
+    /** The bills of the chat that is open, see [BillDesk]. */
+    val bills by lazy { BillDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }) { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, sharing()) { title -> ensureConversation(s, title) } } } }
     /** The file of this chat that is being read, for the line above the text box. Nothing can be sent here before it is done. */
     val readingFile: StateFlow<app.caboose.docs.Reading?> by lazy { combine(desk.reads, turn) { _, t -> desk.line(t) }.stateIn(viewModelScope, SharingStarted.Eagerly, null) }
     private val readJobs = mutableListOf<Job>()

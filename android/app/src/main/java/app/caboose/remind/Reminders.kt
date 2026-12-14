@@ -83,9 +83,12 @@ object Reminders {
     /** Not the database of the chat: that of a temporary one is gone when the reminder is due. */
     private fun dao(ctx: Context) = AppDb.get(ctx).reminders()
 
+    /** Plans it and gives its id, which [done] takes. */
+    suspend fun add(ctx: Context, r: PlainReminder): Long = dao(ctx).insert(r).also { arm(ctx, r.copy(id = it)) }
+
     suspend fun run(a: JsonObject, env: ToolEnv): String {
         val r = of(a, System.currentTimeMillis())
-        arm(env.ctx, r.copy(id = dao(env.ctx).insert(r)))
+        add(env.ctx, r)
         return "Reminder set for ${time(r.at)}: ${r.text}" + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
             if (canShow(env.ctx)) "" else "\nAndroid does not let Caboose show notices yet. Tell the user to allow them, or this stays silent."
     }

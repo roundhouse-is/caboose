@@ -139,6 +139,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
 
             Section("Web search", searchState(s)) { SearchSettings(app.prefs, s) }
 
+            Section("Bank app", s.bank.name.ifEmpty { "Not picked" }) { BankSettings(app.prefs, s.bank) }
+
             if (caps.drafting && canListen(ctx)) Section("Reply help", onReturn { messagesState(ctx) }, open = { openMessages(ctx) }) { MessagesEntry() }
             if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }
             if (caps.research) {

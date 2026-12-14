@@ -22,6 +22,7 @@ object Ic {
     /** [Chat] in dashes: a chat that does not last. */
     val ChatTemp = ic("chattemp", "M3 6V4h2.5M11 4h2M18.5 4H21v2M21 10.5v0.01M21 15v2h-2.5M14 17h0.01M10 17H9l-5 4v-4H3v-2M3 10.5v0.01")
     val Doc = ic("doc", "M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5")
+    val Bill = ic("bill", "M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6")
     val Share = ic("share", "M12 15V4M8 8l4-4 4 4M5 13v7h14v-7")
     val Library = ic("lib", "M4 4h4v16H4zM10 4h4v16h-4zM17 5l4 1-3 14-4-1z")
     val Mic = ic("mic", "M9 3h6v12H9zM5 11a7 7 0 0 0 14 0M12 18v3")

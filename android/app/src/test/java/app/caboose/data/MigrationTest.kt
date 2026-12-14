@@ -37,6 +37,7 @@ class MigrationTest {
         assertEquals(2, want.size)
         assertEquals(want, MIGRATION_5_6.filter { it.startsWith("CREATE") }.toSet())
     }
+    @Test fun theBillsTableIsTheOneRoomExpects() = assertEquals(created().filter { "`bills`" in it }.toSet(), app.caboose.bills.MIGRATION_BILLS.toSet())
     @Test fun theTurnLogIsTheOneRoomExpects() {
         val want = created().filter { "turn_log" in it }.toSet()
         assertEquals(2, want.size)

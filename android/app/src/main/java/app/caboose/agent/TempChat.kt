@@ -38,6 +38,7 @@ object TempChat {
     internal fun sweep(cache: File, now: Long) {
         File(cache, ROOT).deleteRecursively(); File(cache, PAGES).deleteRecursively(); File(cache, app.caboose.mail.MailFiles.DIR).deleteRecursively()
         cache.listFiles { f -> f.isFile && f.name.startsWith(SHARED) }?.forEach { it.delete() }
+        app.caboose.bills.BillOriginals.sweep(cache, now)
         File(cache, CAMERA).listFiles()?.forEach { if (now - it.lastModified() > 86_400_000L) it.delete() }
     }
 

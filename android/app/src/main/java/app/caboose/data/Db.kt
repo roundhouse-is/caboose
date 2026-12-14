@@ -158,7 +158,7 @@ interface ChatDao {
     fun withFiles(): Flow<List<Message>>
     @Query("SELECT * FROM messages WHERE id = :id") suspend fun message(id: Long): Message?
     /** Every message that may name a file, see [ChatFiles]. */
-    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio', 'bill') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
     /** Messages a turn wrote after its chat was deleted. */
     @Query("DELETE FROM messages WHERE conversationId NOT IN (SELECT id FROM conversations)") suspend fun deleteStrayMessages()
 
@@ -208,8 +208,8 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
     entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, MeaningRow::class, app.caboose.remind.PlainReminder::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
-        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class],
-    version = 14, exportSchema = false,
+        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.bills.BillRow::class],
+    version = 15, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -220,6 +220,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun meanings(): MeaningDao
     abstract fun reminders(): app.caboose.remind.ReminderDao
     abstract fun folders(): app.caboose.folders.FolderDao
+    abstract fun bills(): app.caboose.bills.BillDao
     abstract fun skills(): app.caboose.skills.SkillDao
     companion object {
         @Volatile private var inst: AppDb? = null
@@ -259,6 +260,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.remind.MIGRATION_12_13.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(13, 14) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_13_14.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(14, 15) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.bills.MIGRATION_BILLS.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

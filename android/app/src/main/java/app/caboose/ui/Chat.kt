@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.bills.BillNote
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
 import app.caboose.documents.Reports
@@ -447,6 +448,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     var attach by vm.attached
     var showAttach by remember { mutableStateOf(false) }
     var camUri by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The photo that is being taken is of a bill to pay. */
+    var camBill by rememberSaveable { mutableStateOf(false) }
     var viewImage by remember { mutableStateOf<Viewing?>(null) }
     var imageCount by rememberSaveable(convId) { mutableIntStateOf(1) }
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -516,9 +519,13 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun photoTaken(ok: Boolean) {
         val u = camUri?.let(Uri::parse) ?: return
         camUri = null
-        if (ok) add(listOf(Attachment.Image(u, "photo"))) else runCatching { ctx.contentResolver.delete(u, null, null) }
+        if (ok && camBill) vm.bills.scan(listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
+        else if (ok) add(listOf(Attachment.Image(u, "photo"))) else runCatching { ctx.contentResolver.delete(u, null, null) }
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> photoTaken(ok) }
+    var scanning by remember { mutableStateOf(false) }
+    val pickBill = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACH)) { vm.bills.scan(it) }
+    val pickBillFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.bills.scan(listOf(it)) } }
     fun openCamera() {
         val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", vm.cameraFile())
         camUri = u.toString()
@@ -530,6 +537,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (snack.showSnackbar("Camera is blocked.", "Open settings", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) openAppSettings(ctx)
         }
     }
+    fun camera() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera() else camPerm.launch(Manifest.permission.CAMERA) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.attachFiles(uris) }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         // After a lasting no Android shows no question any more, so the way to change it is offered here.
@@ -590,7 +598,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val photos = attach.count { it is Attachment.Image }
     val attachFault = attachNote(mode, attach.size)
     val reading by vm.readingFile.collectAsStateWithLifecycle()
-    val cannotSend = reading != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
+    val bill by vm.bills.reading.collectAsStateWithLifecycle()
+    val cannotSend = reading != null || bill != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
     fun submit() {
         // Research and Audio never call the chat model; every mode is one-shot.
         val took = when (mode) { "Research" -> { vm.planResearch(input); true }; "Audio" -> { vm.makeAudio(input); true }; else -> vm.send(input, attach, mode, count = imageCount, about = if (vm.quotes(mode)) vm.quote.value else "") }
@@ -668,6 +677,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
                         m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m) }
+                        m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy, files = vm::sharing) { vm.pickCard(m, it) }
@@ -733,6 +743,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
+            OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
             OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
                 val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
@@ -782,10 +793,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera() else camPerm.launch(Manifest.permission.CAMERA) },
+        { camBill = false; camera() },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
+        { scanning = true }.takeIf { !busy && bill == null },
         menu, s.autoMode.takeIf { it || caps.tools }, { v -> app.prefs.update { it.copy(autoMode = v) } },
         s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }) { vm.pickMode(it); ComposerFocus.wanted.value = true }
+    if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet({ askEar = false }) {
         askEar = false
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)

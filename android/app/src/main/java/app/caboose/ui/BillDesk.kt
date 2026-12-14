@@ -1,0 +1,152 @@
+package app.caboose.ui
+
+import android.content.Context
+import android.net.Uri
+import app.caboose.bills.*
+import app.caboose.data.AppDb
+import app.caboose.data.ChatFiles
+import app.caboose.data.Message
+import app.caboose.data.Prefs
+import app.caboose.docs.Reading
+import app.caboose.remind.PlainReminder
+import app.caboose.remind.Reminders
+import app.caboose.share.Kept
+import app.caboose.share.ShareFiles
+import app.caboose.surfaces.Prefill
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+/** What a person does with bills in a chat: scan one, look at its card, hand it to the bank app and say what came of it. */
+class BillDesk(private val ctx: Context, private val scope: CoroutineScope, private val prefs: Prefs, private val say: (String) -> Unit, private val here: () -> Place) {
+    /** The chat that was open when something was asked for. [chat] makes it if it has no message yet, with that title. */
+    class Place(val db: AppDb, val dir: File, val temp: Boolean, /** Where files for other apps go, null for the usual place. */ val out: File?, val chat: suspend (String) -> String)
+
+    /** The bill that is being read, for the line above the text box. */
+    val reading = MutableStateFlow<Reading?>(null)
+    private var job: Job? = null
+    private val lock = Mutex()
+
+    fun stop() { job?.cancel() }
+
+    /** Reads what the person took or picked. [uris] are the pages of one bill. */
+    fun scan(uris: List<Uri>, done: () -> Unit = {}) {
+        if (uris.isEmpty()) return
+        val p = here(); val before = job
+        reading.value = Reading(NAME)
+        job = scope.launch {
+            before?.join()
+            var files: List<File> = emptyList()
+            try {
+                files = withContext(Dispatchers.IO) { uris.mapNotNull(::copy) }
+                if (files.size < uris.size) say("A picture could not be opened.")
+                if (files.isNotEmpty()) make(p, BillSource(files))
+            } finally { reading.value = null; withContext(NonCancellable + Dispatchers.IO) { files.forEach { it.delete() }; done() } }
+        }
+    }
+
+    private suspend fun make(p: Place, from: BillSource) {
+        val made = try { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir) { n, of -> reading.value = Reading(NAME, n, of) } }
+            catch (e: CancellationException) { throw e } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
+        if (made == null) { say(BillSay.NOTHING); return }
+        // The title goes into the list of chats, which a model may search. So it names nobody.
+        val chat = p.chat(made.note.bill.due?.let { "Bill, due ${BillSay.date(it, LocalDate.now())}" } ?: "Bill")
+        p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.file?.path))
+        if (made.say.isNotEmpty()) say(made.say)
+    }
+
+    /** Something was shared with the app. With a payment code in it the card comes by itself and nothing is sent. Otherwise [otherwise] goes on as with any other share. */
+    fun shared(s: Prefill, otherwise: () -> Unit) {
+        val files = s.images + s.files.filter { classify(it.mime, it.name) == FileKind.Pdf }.map { it.uri }
+        if (files.isEmpty() || s.text.isNotBlank() || files.size < s.images.size + s.files.size) { otherwise(); return }
+        reading.value = Reading("what you shared")
+        job = scope.launch {
+            val bill = try { BillRun.hasCode(ctx, files.mapNotNull { it.path?.let(::File) }) } catch (e: CancellationException) { throw e } catch (_: Throwable) { false } finally { reading.value = null }
+            if (bill) scan(files) { files.forEach { u -> u.path?.let { File(it).delete() } } } else otherwise()
+        }
+    }
+
+    private fun copy(uri: Uri): File? = runCatching { File(ctx.cacheDir, "${app.caboose.agent.TempChat.SHARED}bill-${System.nanoTime()}").also { f -> (ctx.contentResolver.openInputStream(uri) ?: error("closed")).use { i -> f.outputStream().use { i.copyTo(it) } } } }.getOrNull()
+
+    /** Changes the card as it is now, also when two taps come close together. */
+    fun change(m: Message, f: suspend (BillNote, Place) -> BillNote) { val p = here(); scope.launch { lock.withLock { withContext(NonCancellable) {
+        val now = p.db.dao().message(m.id) ?: return@withContext; val old = BillNote.of(now) ?: return@withContext
+        val next = f(old, p); if (next != old) p.db.dao().update(next.on(now))
+    } } } }
+
+    /** A typed or picked account may be another one than last time. */
+    fun edit(m: Message, f: (BillNote) -> BillNote) = change(m) { n, p ->
+        val next = f(n); val seen = if (p.temp) emptyList() else p.db.bills().allOnce()
+        next.copy(before = BillMemory.changed(seen, next.bill.payee, next.bill.account), again = BillMemory.paid(seen, next.bill))
+    }
+
+    // ----- to the bank -----
+
+    /** The ways that are left for this card in the chosen bank app, best first. */
+    fun ways(n: BillNote): List<Way> = prefs.value.bank.let { k -> k.order(BankApps.ways(ctx, k.id, n.bill)) }
+
+    fun choose(a: BankApp) = prefs.update { it.copy(bank = it.bank.copy(id = a.id, name = a.name)) }
+    fun gone() = prefs.value.bank.id.isNotEmpty() && !BankApps.there(ctx, prefs.value.bank.id)
+
+    /** Hands the bill over by [way] and notes it. */
+    fun hand(m: Message, way: Way) = change(m) { n, p ->
+        val bank = prefs.value.bank; var saved = n.saved
+        val ok = withContext(Dispatchers.Default) { when (way) {
+            Way.link -> BankApps.openLink(ctx, bank.id, n.bill)
+            Way.picture, Way.pdf -> BankApps.file(ctx, n.bill, way == Way.pdf, p.out)?.let { BankApps.send(ctx, bank.id, it) } == true
+            Way.saved -> { if (saved.isEmpty()) saved = BankApps.save(ctx, n.bill)?.toString().orEmpty(); saved.isNotEmpty() && BankApps.open(ctx, bank.id) }
+        } }
+        if (!ok) { say(if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open."); return@change n.copy(saved = saved) }
+        remember(p, n, null); n.copy(way = way, app = bank.name, took = if (bank.knows(way)) true else null, saved = saved, notYet = false)
+    }
+
+    /** A link that is on the bill, for any bank app. */
+    fun public(m: Message) = change(m) { n, p -> if (n.bill.link?.let { BankApps.openPublic(ctx, it) } == true) { remember(p, n, null); n.copy(way = Way.link, app = "", took = true, notYet = false) } else { say("No app on this phone opens the link on the bill."); n.copy(bill = n.bill.copy(link = null)) } }
+
+    /** What the person saw in the bank app. It is kept for the next bill. */
+    fun took(m: Message, yes: Boolean) = change(m) { n, _ -> n.way?.let { w -> prefs.update { it.copy(bank = it.bank.said(w, yes)) } }; n.copy(took = yes) }
+
+    /** The bill as it came, for a bank app that reads words better than the picture. */
+    fun original(m: Message) = change(m) { n, p ->
+        val from = m.mediaPath?.let(::File)?.takeIf { it.isFile }; val id = prefs.value.bank.id
+        val mime = if (from?.extension == "pdf") ShareFiles.PDF else "image/jpeg"
+        val ok = from != null && withContext(Dispatchers.IO) { runCatching {
+            val to = ShareFiles.folder(ctx, p.out).resolve("bill-${System.currentTimeMillis()}.${from.extension}"); from.copyTo(to)
+            BankApps.send(ctx, id, Kept(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", to), to.name, mime))
+        }.getOrDefault(false) }
+        if (!ok) say("${prefs.value.bank.name} takes no files from other apps.")
+        n
+    }
+
+    /** Puts the payment picture into the photos. */
+    fun save(m: Message) = change(m) { n, _ -> if (n.saved.isNotEmpty()) { say(SAVED); n } else { val u = withContext(Dispatchers.Default) { BankApps.save(ctx, n.bill) }; say(if (u == null) "The picture could not be saved." else SAVED); n.copy(saved = u?.toString().orEmpty()) } }
+
+    fun paid(m: Message) = change(m) { n, p ->
+        val today = LocalDate.now(); remember(p, n, today); withContext(Dispatchers.IO) { BankApps.unsave(ctx, n.saved) }
+        if (n.reminder > 0) Reminders.done(ctx, n.reminder)
+        n.copy(paidOn = today.toString(), saved = "", notYet = false, remindOn = null, reminder = 0)
+    }
+    /** The person tapped Paid too early. */
+    fun unpaid(m: Message) = change(m) { n, _ -> n.copy(paidOn = null, way = null, took = null) }
+    fun notYet(m: Message) = change(m) { n, _ -> n.copy(notYet = true) }
+
+    private suspend fun remember(p: Place, n: BillNote, on: LocalDate?) { if (!p.temp) BillMemory.note(p.db.bills(), n.bill, on, System.currentTimeMillis()) }
+
+    fun remind(m: Message) = change(m) { n, _ ->
+        val today = LocalDate.now(); val on = BillSay.remindOn(n.bill.due, today)
+        // A morning, and in words that name nobody: reminders are also in a backup without a password.
+        val id = Reminders.add(ctx, PlainReminder(text = BillSay.reminder(n.bill.due, on), at = on.atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+        n.copy(remindOn = on.toString(), reminder = id, notYet = false)
+    }
+
+    private companion object { const val NAME = "the bill"; const val SAVED = "Saved to your photos." }
+}
