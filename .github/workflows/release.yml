@@ -237,6 +237,11 @@ jobs:
             codesign -d --entitlements - --xml "$program" 2>/dev/null > entitlements
             grep -q group.is.roundhouse.caboose entitlements || { echo "$program has no app group" >&2; exit 1; }
           done
+          # Apple refuses these only after the upload.
+          for part in look/Payload/Caboose.app/Frameworks/*.framework look/Payload/Caboose.app/PlugIns/*.appex; do
+            codesign --verify --strict "$part"
+            codesign -dvv "$part" 2>&1 | grep -qE "^Authority=(Apple|iPhone) Distribution" || { echo "$part is not signed for the store" >&2; exit 1; }
+          done
           plutil -replace destination -string upload in/store.plist
           send sent
 

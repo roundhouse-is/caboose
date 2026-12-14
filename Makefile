@@ -132,6 +132,10 @@ IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
 ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
 		-archivePath build/Caboose.xcarchive $(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO archive
+	@# Xcode adds an empty shell for each library that is built into the app. The App Store wants it signed, and its oldest iOS to be that of the app.
+	cd ios && for shell in $(IOS_ARCHIVED)/Frameworks/*.framework; do \
+		plutil -replace MinimumOSVersion -string "$$(plutil -extract MinimumOSVersion raw $(IOS_ARCHIVED)/Info.plist)" "$$shell/Info.plist" && \
+		codesign --force --sign - "$$shell" || exit 1; done
 	cd ios && codesign --force --sign - $(IOS_ARCHIVED)/PlugIns/Widgets.appex
 	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED); do \
 		codesign --force --sign - --entitlements Groups.entitlements "$$program" || exit 1; done
