@@ -227,7 +227,7 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
     // MARK: The tools
 
     @Test func readingRunsByItselfAndTheRestAsks() {
-        #expect(MailTools.all.map(\.name) == ["email_search", "email_read", "email_draft", "email_send"] && MailTools.all.map(\.usual) == [.auto, .auto, .ask, .ask] && Set(MailTools.all.map(\.name)) == MailTools.names)
+        #expect(MailTools.all.map(\.name) == ["email_search", "email_read", "email_draft", "email_send"] && MailTools.all.map(\.usual) == [.auto, .auto, .ask, .ask] && Set(MailTools.all.map(\.name) + [MailTools.folder]) == MailTools.names)
         #expect(MailTools.all.allSatisfy { $0.description.firstMatch(of: /\d{4}-\d\d|\b20\d\d\b|@/) == nil }, "the words never change")
     }
     @Test func theToolsFollowTheMailboxesAndNeverHowManyThereAre() throws {
@@ -235,14 +235,14 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         func offered(_ temporary: Bool = false) -> [String] { Tools.offered(Caps(), { $0.usual }, mail: m.offered, temporary: temporary).map(\.name).filter(MailTools.names.contains) }
         #expect(offered().isEmpty)
         let a = try m.keep(Mailbox("a@x.example", Providers.gmail), "pw")
-        #expect(offered() == ["email_search", "email_read", "email_draft"], "sending is off until somebody turns it on")
+        #expect(offered() == ["email_search", "email_read", "email_draft", "folder"], "sending is off until somebody turns it on")
         m.change(a) { $0.send = true }
         let one = offered()
         let b = try m.keep(Mailbox("b@x.example", Providers.gmail), "pw")
-        #expect(one == ["email_search", "email_read", "email_draft", "email_send"] && offered() == one && offered(true).isEmpty)
+        #expect(one == ["email_search", "email_read", "email_draft", "email_send", "folder"] && offered() == one && offered(true).isEmpty)
         m.heard(m[b]!, MailFault.offline); m.heard(m[a]!, MailFault.offline)
         #expect(offered() == one, "a weak network does not change the prompt")
-        m.heard(m[a]!, MailFault.refusal("")); #expect(offered() == ["email_search", "email_read", "email_draft"])
+        m.heard(m[a]!, MailFault.refusal("")); #expect(offered() == ["email_search", "email_read", "email_draft", "folder"])
     }
 
     // MARK: The mailboxes

@@ -123,6 +123,7 @@ import UIKit
         let card = Entry(order: 0, role: .system, kind: .card, text: #"{"v":1,"type":"departures","title":"Viewings","rows":[{"label":"Monday"},{"label":"Tuesday"}]}"#); card.picks = [1]; add(card)
         add(Entry(order: 0, role: .user, text: "Picked: Tuesday"))
         let f = Entry(order: 0, role: .system, kind: .fault, text: "No credit."); f.reason = "credit"; add(f)
+        add(Entry(order: 0, role: .system, kind: .folder, text: "8D3B7B5E-0000-4000-8000-000000000001"))
         c.summary = "They look at a flat."; c.summed = 2; c.pinned = true
         a.memories.save("Likes trains", learned: true); a.memories.save("Lives in Bern", learned: false)
         _ = try a.connections.add(name: "Notes", url: "https://notes.example/mcp", key: "note-key")

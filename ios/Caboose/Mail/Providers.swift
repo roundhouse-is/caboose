@@ -24,7 +24,7 @@ nonisolated enum Providers {
                  page: "https://login.yahoo.com/account/security", how: "Sign in and tap App password. Make one with the name Caboose and copy it."),
     ]
     /// These take no app password, and Caboose on iPhone has no sign-in with Microsoft.
-    private static let microsoft: Set = ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "office365.com"]
+    static let microsoft: Set = ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "office365.com"]
 
     static func domain(_ address: String) -> String { address.lastIndex(of: "@").map { address[address.index(after: $0)...].lowercased() } ?? "" }
 

@@ -21,6 +21,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps, [scripts that calculate](../architecture/code-on-iphone.md) | Nowledge Mem |
+| Folders | [One page for a repair or a claim](../usage/folders.md) from the mails about it, with the next step, numbers and a timeline | New mails, corrections, closing a folder, and folders in a backup |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode, [from a notification](../usage/chat.md#on-iphone) | |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
@@ -45,6 +46,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete, for one or several, and Turn | The same under Files | Built |
 | Mail: search, read, draft and send, with several mailboxes | [The same](../usage/email.md#on-iphone) with an app password, where the mail servers are looked up. No Outlook and Microsoft 365, rules, reminders or codes | Built |
+| Folders that gather the mails about one matter | The same [rules](../architecture/folders.md#on-iphone), over the chats instead of in Library | Built, the first step |
 | Where am I, how far is it, and tell me when I am near | The same, with [a notification that iOS sends](location.md#tell-me-when-i-am-near-on-iphone) in the place of a notice that stays | Built |
 | Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
 | Pages that are pictures, read by a chat model that sees | Read by the iPhone itself, with any chat model. Up to three pages without words go as pictures to a model that sees | Built |
@@ -144,7 +146,9 @@ Setup ── Welcome, Do you have an AI server?
   ├─ I have an AI plan already ── a plan, its key                    pushed
   ├─ See an example ── a fixed chat                                  pushed
   └─ Ready ── what works with this server                            pushed
-Chats ── search, Pinned / Today / This week / Earlier, Memory        root
+Chats ── search, Folders, Pinned / Today / This week / Earlier, Memory   root
+  ├─ Folder ── next step, numbers, timeline, mails, Delete           pushed, also from the card in a chat
+  │    └─ Mail ── its copy, at the sentence of an entry              pushed
   └─ Chat ── thread, approval, composer                              pushed, open at launch
        ├─ Live ── turntable, captions, camera, Mute, End                  full screen
        ├─ Picture ── zoom, Delete with Undo, Share                   sheet

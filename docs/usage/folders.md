@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: Folders
-description: Keep track of a repair, a claim or another matter from the mails about it, on Android.
+description: Keep track of a repair, a claim or another matter from the mails about it.
 status: stable
 tags: [folders, mail, library]
 ---
 
 # Folders
 
-A folder holds one matter, such as a repair or a claim. Caboose finds the mails about it and shows where things stand and whose turn it is. This page is about the Android app; the iPhone app has no folders yet. You need a [mailbox](email.md) with **Read** switched on.
+A folder holds one matter, such as a repair or a claim. Caboose finds the mails about it and shows where things stand and whose turn it is. [On iPhone](#on-iphone) says what is not there yet. You need a [mailbox](email.md) with **Read** switched on.
 
 ## Start one
 
@@ -28,7 +28,7 @@ Ask for the same matter again and Caboose shows the folder you have, also when i
 
 ## What the page shows
 
-It opens after **Keep this folder**, from the card in the chat and from the top of [Library](library.md).
+It opens after **Keep this folder**, and later from the card in the chat. On Android your folders also stand at the top of [Library](library.md), on iPhone over the chats on the first page.
 
 | Part | What it is |
 |---|---|
@@ -84,3 +84,13 @@ The words of the mails are copied to your phone, so the folder stays whole when 
 ## What it does not do yet
 
 Caboose does not look for new mails in the background yet, and a folder sends no reminders.
+
+## On iPhone
+
+Your folders stand over the chats on the first page. Starting one, its page, the two marks and deleting work as above. These are not there yet:
+
+- New mails: a folder has the mails that were there when you started it. To bring in later ones, delete the folder and start it again.
+- **Not right**, **You decide** and **Since you last looked**. **Not this** is only under **Not sure about**.
+- **Close folder**.
+- The folder you have: asking for the same matter again makes a second one.
+- Folders in a backup. After a restore the card in the chat says that the folder is no longer here.

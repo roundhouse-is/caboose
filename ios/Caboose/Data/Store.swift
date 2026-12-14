@@ -33,8 +33,8 @@ import SwiftData
 @Model final class Entry {
     /// `photo` is one of several photos of a question, which follows with the last of them and goes out with all in one message. `fault` says why
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
-    /// that an answer wrote, `research` how research in this chat stands, and `bill` a bill to pay. None of these six goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill }
+    /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, and `folder` the card of a folder, by its id. None of these seven goes to the model.
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -91,7 +91,7 @@ import SwiftData
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
     /// It stands beside an answer and is not one, so the answer above it is still the newest.
-    var beside: Bool { [.memory, .card, .document, .research, .bill].contains(kind) }
+    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder].contains(kind) }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -104,6 +104,7 @@ import SwiftData
         if kind == .document { return DocCard.of(text).map { "\($0.name)\n\($0.about)" } ?? "" }
         if kind == .research { return research.map { ([$0.question] + $0.subs).joined(separator: "\n") } ?? "" }
         if kind == .bill { return [bill?.payee.value, bill?.reference.value].compactMap(\.self).joined(separator: "\n") }
+        if kind == .folder { return "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
     }
@@ -177,7 +178,7 @@ import SwiftData
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
 /// a way into the saved one.
 final class Store {
-    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self])
+    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self])
     let container: ModelContainer
     let media: URL
     /// Where the rest of what the app keeps is, next to the chats.
@@ -319,7 +320,7 @@ final class Store {
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research, .bill].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
+        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research, .bill, .folder].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
         return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
     }
 }

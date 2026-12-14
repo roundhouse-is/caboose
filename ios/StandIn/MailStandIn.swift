@@ -17,7 +17,8 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     var commands: [String] { lock.withLock { said } }
     var sent: [String] { lock.withLock { mail } }
 
-    init(password: String, _ mails: String..., files: [File] = []) throws {
+    convenience init(password: String, _ mails: String..., files: [File] = []) throws { try self.init(password: password, mails: mails, files: files) }
+    init(password: String, mails: [String], files: [File] = []) throws {
         self.password = password; self.files = files
         var mails = mails
         if !files.isEmpty, let last = mails.popLast(), let end = last.range(of: "\n\n") {

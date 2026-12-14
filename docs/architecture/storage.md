@@ -16,7 +16,7 @@ Everything lives on the phone. There is no server component.
 | what each question, document, attached file and memory is about, as numbers | the same database, table `meanings` | Only with an embedding model on the server. Deleted with its message, document or memory by a foreign key. Not in a backup. See [finding past chats](past-chats.md#by-meaning) |
 | runs of each schedule | the same database, table `automation_runs` | the last 20 of each; deleted with the schedule by a foreign key |
 | plain [reminders](scheduling.md#plain-reminders) | the same database, table `reminders` | Words and a time. Deleted with Done. In a backup |
-| [folders](folders.md) | the same database, tables `folders`, `folder_mails` and `folder_entries` | The words of the mails, without attachments. Deleted with the folder. Only in a locked backup |
+| [folders](folders.md) | the same database, tables `folders`, `folder_mails` and `folder_entries` | The words of the mails, without attachments. Deleted with the folder. Only in a locked backup. On iPhone the model `Folder` in the store of the chats, in no backup |
 | [payees and paid bills](bills.md#what-is-kept) | the same database, table `bills` | Never sent to a server. Deleted in Library. Only in a locked backup |
 | what tools said in a turn, and the tail of its message | the same database, table `turn_log` | Deleted with its message by a foreign key. Not in a backup or a shared chat. See [context engine](context-engine.md#what-tools-said-stays-in-the-chat) |
 | [documents the model wrote](written-documents.md) | the same database, tables `documents` and `document_versions` | The last 10 versions as whole texts. Deleted with their chat. In a backup with their chat |

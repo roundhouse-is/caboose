@@ -105,5 +105,5 @@ Restoring takes the place of the chats, documents, memory and skills on the phon
 |---|---|
 | Comes over | Chats with their pictures, files and documents, memory, skills, instructions, the look, model choices, connected services, the search service, what a tool may do |
 | Comes over once | Your servers with their names and jobs. Enter the key of each. A job at a [path of its own](model-servers.md#a-server-with-unusual-paths) stays on Android, and the report after the restore names it |
-| Does not | Keys and sign-ins, as above. The place for backups and the passphrase. Mailboxes. Research that was not finished comes over as stopped and can be run again |
+| Does not | Keys and sign-ins, as above. The place for backups and the passphrase. Mailboxes. [Folders](folders.md#on-iphone). Research that was not finished comes over as stopped and can be run again |
 | Asks first again | A tool that only opens a draft on Android but writes on an iPhone, such as adding to the calendar |

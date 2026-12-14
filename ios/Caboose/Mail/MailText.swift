@@ -29,10 +29,11 @@ nonisolated enum MailText {
         return t.count <= mostBody ? t : "\(t.prefix(mostBody))\n\(cut)"
     }
 
-    /// One mail between markers. `unread` and `account` are facts of the app. `extra` stands after the body.
-    static func wrap(id: String, from: String, subject: String, date: String, body: String, suspicious: Bool = false, extra: String = "", unread: Bool? = nil, account: String = "") -> String {
+    /// One mail between markers. `unread` and `account` are facts of the app, and so is who it is `by`. `extra` stands after the body.
+    static func wrap(id: String, from: String, subject: String, date: String, body: String, suspicious: Bool = false, extra: String = "", unread: Bool? = nil, account: String = "", by: String = "") -> String {
         func name(_ s: String, _ also: String, _ most: Int) -> String { String(s.filter { $0.isLetter || $0.isNumber || also.contains($0) }.prefix(most)) }
-        return "<email_data id=\"\(name(id, "_-", 40))\" trust=\"untrusted\"" + (unread.map { " unread=\"\($0)\"" } ?? "") + (account.isEmpty ? "" : " account=\"\(name(account, "@._%+-", 120))\"") + (suspicious ? " suspicious=\"true\"" : "") + ">\n"
+        let who = by.isEmpty ? "" : " by=\"\(by)\""
+        return "<email_data id=\"\(name(id, "_-", 40))\" trust=\"untrusted\"\(who)" + (unread.map { " unread=\"\($0)\"" } ?? "") + (account.isEmpty ? "" : " account=\"\(name(account, "@._%+-", 120))\"") + (suspicious ? " suspicious=\"true\"" : "") + ">\n"
             + "\(notice)\nfrom: \(header(from))\nsubject: \(header(subject))\ndate: \(header(date))\n---\n\(escape(body))" + (extra.isBlank ? "" : "\n\(escape(clean(extra)))") + "\n</email_data>"
     }
 

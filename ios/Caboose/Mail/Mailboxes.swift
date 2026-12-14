@@ -162,7 +162,7 @@ nonisolated struct MailServer: MailBackend {
     /// The mail tools that the mailboxes allow. One that allows a tool is enough.
     var offered: Set<String> {
         let b = all.filter(works)
-        return Set((b.contains(where: \.read) ? [MailTools.search, MailTools.read, MailTools.draft] : []) + (b.contains(where: \.send) ? [MailTools.send] : []))
+        return Set((b.contains(where: \.read) ? [MailTools.search, MailTools.read, MailTools.draft, MailTools.folder] : []) + (b.contains(where: \.send) ? [MailTools.send] : []))
     }
 }
 

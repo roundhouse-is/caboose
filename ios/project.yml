@@ -152,7 +152,11 @@ targets:
   CabooseUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [CabooseUITests, StandIn]
+    sources:
+      - path: CabooseUITests
+      - path: StandIn
+      - path: ../android/app/src/test/resources/folders.json
+        buildPhase: resources
     dependencies:
       - target: Caboose
     settings:

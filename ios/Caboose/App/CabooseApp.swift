@@ -10,16 +10,19 @@ extension ChatModel: Hashable {
 /// Which chat is open. Chats are the root and an open chat stands on top, so a swipe back leads to the history.
 @Observable final class Router {
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel) }
+    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace) }
     var path: [Page] = [] {
         didSet {
             for case .chat(let c) in oldValue where !path.contains(.chat(c)) { left(c) }
+            for case .folder(let id) in oldValue where !path.contains(.folder(id)) { app.folders.left(id) }
             // A chat knows only what was deleted in itself.
             if now != nil, deleted == nil { removal.finish() }
         }
     }
     /// The open chat.
     var now: ChatModel? { if case .chat(let c) = path.last { c } else { nil } }
+    /// Also one that a folder was opened from, which stands on top of it.
+    private var chats: [ChatModel] { running + path.compactMap { if case .chat(let c) = $0 { c } else { nil } } }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
     /// Keeps a chat whose answer began without being opened.
@@ -60,7 +63,7 @@ extension ChatModel: Hashable {
     }
     /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.
     static func answer(_ approval: UUID, _ yes: Bool) -> Bool {
-        guard let r = current, let c = (r.running + [r.now].compactMap(\.self)).first(where: { $0.approval?.id == approval }) else { return false }
+        guard let r = current, let c = r.chats.first(where: { $0.approval?.id == approval }) else { return false }
         c.resolve(yes ? .once : .no)
         return true
     }
@@ -74,7 +77,7 @@ extension ChatModel: Hashable {
     /// A place alert has rung.
     static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
-    var answers: Bool { app.research.works || (running + [now].compactMap(\.self)).contains { $0.busy || $0.talking != nil } }
+    var answers: Bool { app.research.works || chats.contains { $0.busy || $0.talking != nil } }
     func grant(_ w: Wish) throws {
         if w == .live, now?.talking != nil { return }
         if w == .last, let last = app.store.newest(but: deleted) { if now?.chat != last { open(last) }; granted += 1; return }
@@ -187,7 +190,7 @@ extension ChatModel: Hashable {
         #endif
         // Without its store the app has nowhere to keep a chat, so it starts with one that is not saved and not at all only when that fails too.
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
-        store.keepHalves(); store.keepRuns()
+        store.keepHalves(); store.keepRuns(); store.sweepFolders()
         Keychain.reopen()
         UNUserNotificationCenter.current().delegate = Bell.shared; Bell.prepare()
         let app = AppModel(store: store)
@@ -223,7 +226,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderMailPage(place: p) } }
                 }
                 .onAppear { if router.path.isEmpty { router.start() }; router.receive() }
             } else { SetupView() }

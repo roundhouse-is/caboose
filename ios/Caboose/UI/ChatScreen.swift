@@ -211,6 +211,8 @@ struct ChatScreen: View {
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
                 if let p = chat.place { follows = now[0] - now[1] < 60; Task { if chat.place == p { go(to: p, reader) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
+                // A card that got shorter can bring the end to where the reader is.
+                else if rests, now[0] - now[1] < 60 { follows = true }
             }
             .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
             .onChange(of: chat.approval?.id) { if chat.approval != nil { follow(); withAnimation { toEnd() } } }
@@ -232,7 +234,7 @@ struct ChatScreen: View {
 
     private func go(to place: UUID, _ reader: ScrollViewProxy) {
         let e = chat.entries.first { $0.id == place }
-        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: e?.kind == .bill ? .top : .center)
+        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: e?.kind == .bill || e?.kind == .folder ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown. iOS puts the place below the top bar.

@@ -214,6 +214,7 @@ struct BackupRestore {
             guard var b = Bill(m.content) else { return [] }
             b.keep(media)
             return [Entry(order: 0, role: .system, kind: .bill, text: b.text)]
+        case "folder": return [Entry(order: 0, role: .system, kind: .folder, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }

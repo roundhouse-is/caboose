@@ -50,6 +50,8 @@ struct ToolContext {
     var mail: MailDesk?
     /// Shows the card of a bill that is in the chat, and returns what the model is told: that it is there, and nothing of what is on it.
     var bill: @MainActor (String) async -> String = { _ in "error: bills are not available here." }
+    /// Looks for the mails of a matter and shows them on a card, and returns what the model is told.
+    var folder: @MainActor (Arguments) async throws -> String = { _ in "error: folders are not available here." }
     /// Shows a plan for research in the chat, and returns what the model is told.
     var research: @MainActor (String) -> String = { _ in "error: research is not available here." }
 }
@@ -204,6 +206,7 @@ enum Tools {
         // The card is drawn by the app from what it read itself, so there is nothing here that a model could get wrong.
         Tool(name: "bill_read", label: "Read a bill", icon: "qrcode.viewfinder", description: "Show an attached bill as a card to pay it from. Use it when the user wants to pay. Only they can pay.", usual: .auto, levels: [.auto, .off],
              parameters: [("file", "File name, if there are several", false)], ask: { $0.text("file") }) { a, c in await c.bill(a.text("file")) },
+        FolderTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }

@@ -89,6 +89,8 @@ struct BackupMake {
                     guard let b = e.bill else { continue }
                     m.kind = "bill"; m.content = b.text
                     b.files.forEach { add($0) }
+                // Only the card: the folders are in no backup.
+                case .folder: m.kind = "folder"
                 case .card:
                     m.kind = "ui"
                     if let p = e.picked { picked = "ui:\(m.id):\(p)" }

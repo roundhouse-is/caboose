@@ -176,6 +176,8 @@ import SwiftData
     func lost(_ ids: Set<UUID>) { entries.removeAll { ids.contains($0.id) } }
     /// The question that the model asked to have researched in this turn.
     @ObservationIgnored private var planned: String?
+    /// The folders that this turn found mails for.
+    @ObservationIgnored private var offers: [UUID] = []
 
     static let goOn = "Go on from where you stopped."
     /// Takes up a turn that was ended in the middle. What it did is kept with its question, so nothing is done twice.
@@ -266,7 +268,7 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; offers = []
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -381,7 +383,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }) },
@@ -458,6 +460,11 @@ import SwiftData
         if let r = reading, r.doc == nil { reading = nil }
         let bills = readBills; readBills = []
         bills.forEach { _ = put($0) }
+        for id in offers {
+            let e = Entry(order: 0, role: .system, kind: .folder, text: id.uuidString)
+            add(e); place = e.id
+        }
+        offers = []
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
         // Stop is for the research too. What iOS ended can go on.

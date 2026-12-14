@@ -11,6 +11,7 @@ struct ChatsView: View {
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }) private var attached: [Attached]
     @Query private var runs: [Automation]
+    @Query(filter: #Predicate<Folder> { $0.stateName == "kept" }, sort: \Folder.created, order: .reverse) private var folders: [Folder]
     @Environment(\.dynamicTypeSize) private var type
     @State private var desk = FileDesk()
     @State private var words = ""
@@ -32,7 +33,7 @@ struct ChatsView: View {
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
         let found = typed.isEmpty ? there : app.store.search(words).filter { $0 != router.deleted }, known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
-        let none = found.isEmpty && files.isEmpty && known.isEmpty
+        let matters = folders.filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
@@ -44,6 +45,7 @@ struct ChatsView: View {
                 let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
                 NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", runs.count, "scheduled", waits ? "Needs you" : nil) }.plainRow()
             }
+            FolderShelf(folders: matters)
             ForEach(groups(found), id: \.0) { name, rows in
                 Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
             }

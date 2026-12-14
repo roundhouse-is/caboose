@@ -3,12 +3,12 @@ type: Architecture
 title: Folders
 description: How a folder finds its mails, what belongs to it, how each entry is checked against its sentence, and what is asked of the model.
 status: stable
-tags: [folders, mail, android]
+tags: [folders, mail, android, ios]
 ---
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built, the first three, on Android. [Folders](../usage/folders.md) says how it works for the user. The code is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: the first three on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -116,6 +116,18 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
+## On iPhone
+
+| Part | What differs |
+|---|---|
+| What is not there | Looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
+| Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone |
+| The card | Its message holds the id of the folder. It is part of a backup and then says that the folder is no longer here |
+| While mails are read | What the person decides counts at once. What it brings in is read when the current reading is done |
+| After leaving the app | The reading has the half minute that iOS gives, and goes on when the page is opened again |
+| A small window | An answer may take half of the window, because the list of entries is long |
+| The tool | It counts as a mail tool: without a mailbox that may be read it is not offered, and a temporary chat never has it |
+
 ## Known limits
 
 - New mails are looked for only while the page is open.
@@ -126,4 +138,4 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads it.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions` and `twins`.

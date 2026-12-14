@@ -92,6 +92,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var find: @MainActor (String) async throws -> WebFound = { try await Web.find($0) }
     @ObservationIgnored var page: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
     @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
+    @ObservationIgnored private(set) lazy var folders = FolderDesk(self)
 
     @ObservationIgnored var away = Away()
     @ObservationIgnored var position = Position()

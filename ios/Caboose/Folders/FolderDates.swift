@@ -1,0 +1,94 @@
+import Foundation
+
+/// A day without a time or a zone.
+nonisolated struct Day: Hashable, Comparable, Sendable {
+    let year: Int, month: Int, day: Int
+    private static let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .gmt; return c }()
+    private static func of(_ d: Date, _ calendar: Calendar) -> Day { let p = calendar.dateComponents([.year, .month, .day], from: d); return Day(p.year!, p.month!, p.day!) }
+    private init(_ y: Int, _ m: Int, _ d: Int) { year = y; month = m; day = d }
+    init(_ at: Date, _ zone: TimeZone) { var c = Self.calendar; c.timeZone = zone; self = Self.of(at, c) }
+    /// From 2027-01-11, and nil for a day that no calendar has.
+    init?(_ iso: String) {
+        guard let m = iso.wholeMatch(of: /([0-9]{4})-([0-9]{2})-([0-9]{2})/), let y = Int(m.1), let mo = Int(m.2), let d = Int(m.3) else { return nil }
+        self.init(y, mo, d)
+        guard Self.of(noon, Self.calendar) == self else { return nil }
+    }
+    private var noon: Date { Self.calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? .distantPast }
+    /// From 1 for Monday to 7.
+    var weekday: Int { (Self.calendar.component(.weekday, from: noon) + 5) % 7 + 1 }
+    func plus(days: Int = 0, months: Int = 0) -> Day { Self.of(Self.calendar.date(byAdding: DateComponents(month: months, day: days), to: noon) ?? noon, Self.calendar) }
+    var iso: String { String(format: "%04d-%02d-%02d", year, month, day) }
+    static func < (a: Day, b: Day) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
+
+    private static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    /// As in Monday 11 January 2027. The app speaks English, and so does what the model reads.
+    var full: String { "\(Self.weekdays[weekday - 1]) \(long)" }
+    var long: String { "\(short) \(year)" }
+    var short: String { "\(day) \(Self.months[month - 1])" }
+}
+
+/// A day as it stands in a text. `unsure` when the two numbers could also be the other way round.
+nonisolated struct SeenDay {
+    let day: Int, month: Int, year: Int?, weekday: Int?, unsure: Bool, at: NSRange
+    func names(_ d: Day) -> Bool { day == d.day && month == d.month && (year == nil || year == d.year) }
+}
+
+extension Finder {
+    /// Each match with its place and its groups.
+    nonisolated func all(in s: String) -> [(at: NSRange, groups: [String?])] { zip(places(s), groups(s)).map { (at: $0, groups: $1) } }
+}
+
+/// Finds days in the sentences of mails, in the languages whose month names the phone knows.
+nonisolated enum FolderDates {
+    private static let locales = ([Locale.current.language.languageCode?.identifier ?? "en"] + ["en", "de", "fr", "es", "it", "nl", "pt", "pl", "sv", "da", "nb", "fi", "cs"]).map(Locale.init(identifier:))
+    private static func key(_ s: String) -> String { var t = s.lowercased(); while t.hasSuffix(".") { t.removeLast() }; return t }
+    private static func names(_ all: (DateFormatter) -> [[String]?]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for l in locales {
+            let f = DateFormatter()
+            f.locale = l
+            for list in all(f) { for (i, n) in (list ?? []).enumerated() where n.count >= 2 && n.contains(where: \.isLetter) && !n.contains(where: \.isNumber) && out[key(n)] == nil { out[key(n)] = i } }
+        }
+        return out
+    }
+    private static let months = names { [$0.monthSymbols, $0.standaloneMonthSymbols, $0.shortMonthSymbols, $0.shortStandaloneMonthSymbols] }.mapValues { $0 + 1 }
+    /// iOS begins with Sunday.
+    private static func monday(_ n: Int) -> Int { n == 0 ? 7 : n }
+    private static let days = names { [$0.weekdaySymbols, $0.standaloneWeekdaySymbols] }.mapValues(monday)
+    /// Short names are ordinary words in other languages, so they count only beside a day.
+    private static let shortDays = days.merging(names { [$0.shortWeekdaySymbols] }.mapValues(monday)) { long, _ in long }
+
+    private static let iso = Finder(#"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"#)
+    private static let dayFirst = Finder(#"(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|º)?\s+(?:of |de |d')?(\p{L}{3,12})\b\.?,?(?:\s+(?:de )?(\d{4})(?!\d))?"#)
+    private static let monthFirst = Finder(#"(?<!\p{L})(\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]?\d)(?:,?\s+(\d{4})(?!\d))?"#)
+    private static let numeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)"#)
+    private static let before = Finder(#"(?i)(\p{L}+)\.?,?\s+(?:the |den |dem |le |el |il |de )?$"#)
+    private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
+    private static let word = Finder(#"\p{L}+"#)
+
+    static func find(_ text: String) -> [SeenDay] {
+        let whole = text as NSString
+        var out: [SeenDay] = []
+        func add(_ at: NSRange, _ d: Int?, _ m: Int?, _ y: Int?, unsure: Bool = false) {
+            guard let d, let m, (1...31).contains(d), (1...12).contains(m), !out.contains(where: { NSIntersectionRange($0.at, at).length > 0 }) else { return }
+            let from = max(0, at.location - 30), front = whole.substring(with: NSRange(location: from, length: at.location - from))
+            let name = before.groups(front).first?[1] ?? after.groups(whole.substring(from: at.upperBound)).first?[1]
+            out.append(SeenDay(day: d, month: m, year: y, weekday: name.flatMap { shortDays[key($0)] }, unsure: unsure, at: at))
+        }
+        func n(_ s: String?) -> Int? { s.flatMap { Int($0) } }
+        for m in iso.all(in: text) { add(m.at, n(m.groups[3]), n(m.groups[2]), n(m.groups[1])) }
+        for m in numeric.all(in: text) {
+            guard let a = n(m.groups[1]), let b = n(m.groups[3]), let y = n(m.groups[4]) else { continue }
+            let year = y < 100 ? 2000 + y : y
+            // With a dot the day comes first. With a slash it depends on the country of the writer.
+            if m.groups[2] == "." || a > 12 { add(m.at, a, b, year) } else if b > 12 { add(m.at, b, a, year) } else { add(m.at, a, b, year, unsure: a != b) }
+        }
+        for m in dayFirst.all(in: text) { add(m.at, n(m.groups[1]), m.groups[2].flatMap { months[key($0)] }, n(m.groups[3])) }
+        for m in monthFirst.all(in: text) { add(m.at, n(m.groups[2]), m.groups[1].flatMap { months[key($0)] }, n(m.groups[3])) }
+        return out.sorted { $0.at.location < $1.at.location }
+    }
+
+    /// The weekdays that `text` names in full, also without a date.
+    static func weekdays(_ text: String) -> Set<Int> { Set(word.groups(text).compactMap { $0[0].flatMap { days[key($0)] } }) }
+}
