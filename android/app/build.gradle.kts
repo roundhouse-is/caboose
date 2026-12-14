@@ -74,9 +74,21 @@ android {
         jniLibs.useLegacyPackaging = true
         // Phones with another chip are not offered it. The other libraries keep every ABI, or the app would not install there.
         jniLibs.excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { listOf("lib/$it/libsherpa*.so", "lib/$it/libonnxruntime*.so") }
+        // Nobody sells a phone with this chip any more. Without the reader a photo of a bill is read for its code only.
+        jniLibs.excludes += listOf("tesseract", "leptonica", "jpeg", "pngx").map { "lib/x86/lib$it.so" }
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST")
     }
 }
+
+/** The file that the reader of printed words needs, as an asset. It is larger than a file in this repository may be. */
+val tessdata = configurations.create("tessdata") { isTransitive = false }
+abstract class CopyTessdata : DefaultTask() {
+    @get:InputFiles abstract val from: ConfigurableFileCollection
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() = from.forEach { it.copyTo(out.get().file("tessdata/${it.name.replace(Regex("-[0-9.]+(?=\\.traineddata)"), "")}").asFile, overwrite = true) }
+}
+val copyTessdata = tasks.register<CopyTessdata>("copyTessdata") { from.from(tessdata) }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyTessdata, CopyTessdata::out) } }
 
 /** A test that waits for ever fails instead of holding the build. A run takes about 75 seconds. */
 tasks.withType<Test>().configureEach { timeout = Duration.ofMinutes(5) }
@@ -114,6 +126,12 @@ dependencies {
     implementation("org.mozilla:rhino:1.9.2")
     // The runtime of the speech model on the phone, for arm64 only, see packaging above.
     implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
+
+    // Codes on bills: finding and drawing them.
+    implementation("com.google.zxing:core:3.5.4")
+    // Printed words on the photo of a bill. It has no network code and needs no Google services.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    tessdata("org.tesseract-ocr:deu:4.1.0@traineddata")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")

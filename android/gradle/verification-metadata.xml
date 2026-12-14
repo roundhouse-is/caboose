@@ -5,13 +5,23 @@
       <verify-signatures>false</verify-signatures>
       <!-- Only what comes from a release page and not from a package repository is checked. -->
       <trusted-artifacts>
-         <trust group="^(?!com\.k2fsa$).*" regex="true"/>
+         <trust group="^(?!(com\.k2fsa|cz\.adaptech\.tesseract4android|org\.tesseract-ocr)$).*" regex="true"/>
       </trusted-artifacts>
    </configuration>
    <components>
       <component group="com.k2fsa" name="sherpa-onnx-static-link-onnxruntime" version="2.0.4">
          <artifact name="sherpa-onnx-static-link-onnxruntime-2.0.4.aar">
             <sha256 value="0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087" origin="Digest of the release on GitHub"/>
+         </artifact>
+      </component>
+      <component group="cz.adaptech.tesseract4android" name="tesseract4android" version="4.9.0">
+         <artifact name="tesseract4android-4.9.0.aar">
+            <sha256 value="bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a" origin="Build of the tag 4.9.0 on JitPack"/>
+         </artifact>
+      </component>
+      <component group="org.tesseract-ocr" name="deu" version="4.1.0">
+         <artifact name="deu-4.1.0.traineddata">
+            <sha256 value="19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d" origin="File of the tag 4.1.0 on GitHub"/>
          </artifact>
       </component>
    </components>

@@ -43,6 +43,11 @@ fun AboutSection(caps: CapsReport) {
         TextAction("sherpa-onnx licence") { browse(ctx, "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE") }
         TextAction("ONNX Runtime licence") { browse(ctx, "https://github.com/microsoft/onnxruntime/blob/main/LICENSE") }
     }
+    Section("Reading bills on this phone", modifier = Modifier.padding(top = 14.dp))
+    Text("Printed words are read by Tesseract, Apache 2.0, which uses Leptonica, BSD. Codes are read and drawn by ZXing, Apache 2.0.", style = T.small, color = C.text2)
+    TextAction("Tesseract licence") { browse(ctx, "https://github.com/tesseract-ocr/tesseract/blob/main/LICENSE") }
+    TextAction("Leptonica licence") { browse(ctx, "http://www.leptonica.org/about-the-license.html") }
+    TextAction("ZXing licence") { browse(ctx, "https://github.com/zxing/zxing/blob/master/LICENSE") }
     Section("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->
