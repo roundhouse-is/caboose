@@ -167,6 +167,8 @@ import SwiftData
         begin(Bill.title())
         let e = Entry(order: 0, role: .system, kind: .bill, text: b.text)
         add(e)
+        // In large text the card is higher than the screen, and whom and how much stand at its top.
+        place = e.id
         return e
     }
     /// What the desk added to this chat or took out of it.

@@ -41,6 +41,14 @@ final class BillUITests: ScreenTest {
         button("Memory").tap(); seen("Musterstrom GmbH"); shot("payees")
         XCTAssert(server.chats.isEmpty, "nothing was sent")
     }
+    func testInTheLargestTextTheCardStartsWithWhomAndHowMuch() throws {
+        app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom GmbH", "Rechnungsbetrag   84,30 €"], code: epc)
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        open()
+        turnOn("Scan a bill")
+        seen("Pay Musterstrom GmbH"); shot("largest-start")
+        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Pay Musterstrom'")).firstMatch.isHittable, "the top of the card is on the screen")
+    }
     func testABillWithoutACodeIsCompared() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(craft)
         server.add(.words("{}"))

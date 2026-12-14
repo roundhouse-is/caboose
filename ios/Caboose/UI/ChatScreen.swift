@@ -208,7 +208,7 @@ struct ChatScreen: View {
             .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in
                 end = now[0]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let p = chat.place { follows = false; Task { if chat.place == p { reader.scrollTo(chat.entries.first { $0.id == p }.flatMap { chat.takes($0).first?.id } ?? p, anchor: .center) } } }
+                if let p = chat.place { follows = false; Task { if chat.place == p { go(to: p, reader) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
             }
             .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
@@ -227,6 +227,10 @@ struct ChatScreen: View {
         }
     }
 
+    private func go(to place: UUID, _ reader: ScrollViewProxy) {
+        let e = chat.entries.first { $0.id == place }
+        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: e?.kind == .bill ? .top : .center)
+    }
     private func follow() { chat.place = nil; follows = true }
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown.
     private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end)) }
