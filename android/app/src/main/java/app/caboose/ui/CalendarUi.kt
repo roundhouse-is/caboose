@@ -1,25 +1,31 @@
 package app.caboose.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.calendar.CalendarAccess
+import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.PhoneCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Whether Caboose may read the calendar, looked up again each time the screen comes back. */
+/** Whether Caboose may read the calendar, or with [write] add to it, looked up again each time the screen comes back. */
 @Composable
-private fun calendarAllowed(): Boolean {
+private fun calendarAllowed(write: Boolean = false): Boolean {
     val ctx = LocalContext.current
-    var ok by remember { mutableStateOf(CalendarAccess.has(ctx)) }
-    LifecycleResumeEffect(Unit) { ok = CalendarAccess.has(ctx); onPauseOrDispose { } }
+    var ok by remember { mutableStateOf(CalendarAccess.has(ctx, write)) }
+    LifecycleResumeEffect(Unit) { ok = CalendarAccess.has(ctx, write); onPauseOrDispose { } }
     return ok
 }
 
@@ -27,14 +33,41 @@ private fun calendarAllowed(): Boolean {
 @Composable
 fun CalendarAccessRow() {
     val ctx = LocalContext.current
-    val ok = calendarAllowed()
+    val ok = calendarAllowed(); val adds = calendarAllowed(write = true)
     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Lamp(if (ok) C.green else C.text3, 10.dp)
         Column(Modifier.weight(1f)) {
             Text("Calendar", style = T.bold, color = C.text)
-            Text(if (ok) "Allowed, to read your events" else "Not allowed, so Caboose cannot see your events", style = T.small, color = C.text3)
+            Text(if (adds) "Allowed, to read your events and add new ones" else if (ok) "Allowed, to read your events. New ones open in your calendar app" else "Not allowed, so Caboose cannot see your events", style = T.small, color = C.text3)
         }
-        if (!ok) TextAction("Allow") { CalendarAccess.show(ctx) }
+        if (!ok) TextAction("Allow") { CalendarAccess.show(ctx) } else if (!adds) TextAction("Allow adding") { CalendarAccess.show(ctx, write = true) }
+    }
+}
+
+/** The events on the card that asks, see [CalendarAdd.card]: a title, then its lines. */
+@Composable
+fun EventLines(text: String) = text.split("\n\n").forEachIndexed { i, part ->
+    val lines = part.lines().filter { it.isNotBlank() }
+    if (lines.isEmpty()) return@forEachIndexed
+    // What comes before the first event is the question, which stands over this, and a word about all of them.
+    if (i == 0) { lines.drop(1).forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }; return@forEachIndexed }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Rule(); Spacer(Modifier.height(6.dp))
+        Text(lines[0], style = T.bold, color = C.text)
+        lines.drop(1).forEach { l -> Text(l, style = T.small, color = if (l.startsWith(CalendarAdd.CHECK) || l.startsWith(CalendarAdd.SAME)) C.amberText else C.text) }
+    }
+}
+
+/** Events that were added in the chat, with the way back. [text]: what was done, then one line for each. */
+@Composable
+fun EventsChip(text: String, modifier: Modifier = Modifier, onUndo: () -> Unit) {
+    val lines = text.lines(); val bar = C.green
+    val some = if (lines.size > 8) 6 else 7
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 14.dp, top = 10.dp, end = 8.dp)) {
+        Text(lines.first(), style = T.bold, color = C.text)
+        lines.drop(1).take(some).forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
+        if (lines.size - 1 > some) Text("And ${lines.size - 1 - some} more", style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
+        TextAction("Undo", C.accentText, "Undo, take them out of the calendar", onUndo)
     }
 }
 

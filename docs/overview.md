@@ -20,7 +20,7 @@ This is the scope of the Android app. [Caboose on iPhone](design/iphone.md) says
 | MCP | Connect to MCP servers by URL |
 | Memory | Chats and memories stored on the device, with backup to the user's Google Drive or a folder they choose |
 | Phone actions | Alarms, timers, new events, share, each behind an approval |
-| Calendar | Reads the calendars the phone syncs, once Android allows it |
+| Calendar | Reads the calendars the phone syncs and adds events you said yes to, once Android allows it |
 | Location | Finds where the user is when a question needs it, follows a trip they started, and hands routes to the maps app |
 | Modalities | Image generation, speech-to-text, text-to-speech and a hands-free Live mode |
 | Automations | A timetable of scheduled and triggered tasks |

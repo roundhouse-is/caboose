@@ -14,7 +14,7 @@ A gated tool shows an amber card that takes focus when it appears. After a choic
 
 | Choice | Effect |
 |---|---|
-| Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For an event it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
+| Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For events it reads "Added 3 events to Family", with **Undo** above it. Without the permission to add events it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
 | Always for this tool | Sets the tool to automatic, for any tool. |
 | Not now | Skips the call. The receipt reads "Skipped." with **Ask again**, which asks for the same call without re-running the model. |
 

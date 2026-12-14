@@ -151,7 +151,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
                 LocationAccessRow()
                 Rule()
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("New events, alarms, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }
+                    Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("Alarms, timers, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }
                 }
                 Rule()
                 Row(Modifier.fillMaxWidth().clickable { ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.padding(14.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {

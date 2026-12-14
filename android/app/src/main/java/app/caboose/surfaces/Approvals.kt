@@ -54,7 +54,7 @@ object Approvals {
             Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val (head, rest) = lines(summary)
         val b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
-            .setContentTitle(head).setContentText(rest.joinToString(" · ")).setSubText(run)
+            .setContentTitle(head).setContentText(rest.filter { it.isNotBlank() }.joinToString(" · ")).setSubText(run)
             .setStyle(NotificationCompat.BigTextStyle().bigText(rest.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(ApprovalActivity.pending(ctx, id, run, summary, yes))

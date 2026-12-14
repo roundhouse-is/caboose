@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import android.content.Context
 import app.caboose.automation.ScreenLane
+import app.caboose.calendar.CalendarAdd
 import app.caboose.data.*
 import app.caboose.docs.DocTool
 import app.caboose.documents.*
@@ -37,6 +38,8 @@ sealed interface AgentEvent {
     /** What the turn waits for, before there is anything else to show. */
     data class Working(val text: String) : AgentEvent
     data class Remembered(val text: String) : AgentEvent
+    /** Events that were added to the calendar, one on each line of [text] after the first. [made] is what undoing them needs, see [app.caboose.calendar.Written]. */
+    data class Events(val text: String, val made: String) : AgentEvent
     /** What tools have said so far in this turn, for the file that keeps an unfinished answer. */
     data class Kept(val log: app.caboose.data.TurnLog) : AgentEvent
     /** A validated card to store, or [fallback] text to show instead of one. */
@@ -228,13 +231,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var t0 = System.currentTimeMillis()
             val result: String
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
-            val settled = given?.let { runCatching { app.caboose.mail.MailHub.pin(ctx, def.name, it) } }
+            val attended = action != Action.Scheduled && action != Action.Background
+            val settled = given?.let { g ->
+                try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive)) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+            }
             val args = settled?.getOrNull()
             if (settled == null) {
                 step = step.copy(status = "failed", result = "Bad arguments.")
                 result = "Error: the arguments were not valid JSON."
             } else if (args == null) {
-                // A mail with no sender settled. Nobody is asked about a call that cannot run.
+                // A mail with no sender settled, an event with no date. Nobody is asked about a call that cannot run.
                 result = "Error: ${settled.exceptionOrNull()?.message}"
                 step = step.copy(status = "failed", result = result)
             } else {
@@ -251,16 +258,18 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     t0 = System.currentTimeMillis()
                     return ok
                 }
-                if (registry.perm(def) == "ask" && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
+                val doubt = CalendarAdd.mustAsk(def.name, args)
+                val ask = registry.perm(def) == "ask" || doubt
+                if (ask && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
                     decision = "auto"
-                } else if (registry.perm(def) == "ask" && !interactive) {
+                } else if (ask && !interactive) {
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
-                } else if (registry.perm(def) == "ask" && !registry.asksItself(def, action, passing)) {
-                    allowed = asked(summarize(def.label, args), def.name)
+                } else if (ask && !registry.asksItself(def, action, passing)) {
+                    // With a doubt it is about this call, so there is no "Always".
+                    allowed = if (doubt) asked(summarize(def.label, args), "", CalendarAdd.ANYWAY) else asked(summarize(def.label, args), def.name)
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
-                    decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto") "always" else "once"
+                    decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto" && !doubt) "always" else "once"
                 }
-                val attended = action != Action.Scheduled && action != Action.Background
                 val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
                 // The card names no tool, so it has no "Always" that would let code run unasked.
                 if (download && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
@@ -472,11 +481,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val def = all.firstOrNull { it.label == step.name }
         if (def == null || !registry.enabled(def) || registry.perm(def) == "off") return step.copy(status = "failed", result = "Tool is not available.")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return step.copy(status = "failed", result = "Bad arguments.")
-        val args = runCatching { app.caboose.mail.MailHub.pin(ctx, def.name, given) }.getOrElse { return step.copy(status = "failed", result = "Error: ${it.message}") }
+        val args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return step.copy(status = "failed", result = "Error: ${it.message}") }
         var decision = ""
-        if (registry.perm(def) == "ask") {
+        val doubt = CalendarAdd.mustAsk(def.name, args)
+        if (registry.perm(def) == "ask" || doubt) {
             val d = CompletableDeferred<Boolean>()
-            emit(AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
+            emit(if (doubt) AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, "", CalendarAdd.ANYWAY) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
             if (!d.await()) return step.copy(status = "denied", result = "You said no.", decision = "skipped")
             decision = if (registry.perm(def) == "auto") "always" else "once"
         }
@@ -497,8 +507,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         } catch (e: Exception) { step.copy(status = "failed", result = e.told("It did not work."), decision = decision) }
     }
 
-    private fun summarize(label: String, a: JsonObject): String = when (label) {
-        "calendar.add" -> "Add \"${a["title"]?.jsonPrimitive?.contentOrNull}\" on ${ToolNames.time(a["start"]?.jsonPrimitive?.contentOrNull)}"
+    private suspend fun summarize(label: String, a: JsonObject): String = when (label) {
+        CalendarAdd.LABEL -> CalendarAdd.summary(ctx, a)
         "alarm.set" -> "Set an alarm for ${a["hour_n"]}:${a["minute_n"]?.jsonPrimitive?.content?.padStart(2, '0')}"
         "timer.set" -> "Start a ${ToolNames.duration(a["seconds_n"]?.jsonPrimitive?.intOrNull ?: 0)} timer"
         "message.draft" -> "Draft a text to ${a["to"]?.jsonPrimitive?.contentOrNull}"

@@ -20,6 +20,7 @@ import app.caboose.vision.Look
 import app.caboose.vision.LookSession
 import app.caboose.vision.Photo
 import app.caboose.agent.*
+import app.caboose.calendar.CalendarAdd
 import app.caboose.audio.AudioStore
 import app.caboose.audio.IcuNumbers
 import app.caboose.audio.ReadAloud
@@ -478,7 +479,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Reworded -> words.put(ev)
                 is AgentEvent.Steps -> { steps = ev.steps; if (ev.steps.any { it.name in ScreenLane.phoneTools && it.status == "done" }) s.turn.onScreen = true; s.live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                 is AgentEvent.Gate -> gate(s, ev)
-                is AgentEvent.Image, is AgentEvent.Clip -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
+                // Events at once: they are in the calendar now, also when this answer never ends.
+                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Remembered -> remembered += ev.text
@@ -1074,6 +1076,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** Takes the events of [m] out of the calendar again. */
+    fun undoEvents(m: Message) {
+        val s = here()
+        viewModelScope.launch {
+            val n = CalendarAdd.undo(ctx, m.made)
+            if (n == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
+            s.dao.deleteMessage(m.id)
+            val all = CalendarAdd.written(m.made).size
+            notice.tryEmit(if (n == all) (if (n == 1) "The event is" else "$n events are") + " out of your calendar again." else "$n of $all are out again. The others were changed or deleted meanwhile.")
+        }
+    }
+
     // ----- voice in and out -----
 
     /** The thread was left for Live, so what was said there does not move a reader who was further up. */
@@ -1277,7 +1291,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card

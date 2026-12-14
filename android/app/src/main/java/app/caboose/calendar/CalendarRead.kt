@@ -33,7 +33,7 @@ data class Occurrence(
 /** From [from], up to but not including [to]. [cut] when more was asked for than is read at once. */
 data class TimeWindow(val from: ZonedDateTime, val to: ZonedDateTime, val cut: Boolean = false)
 
-/** Reads the calendars Android already syncs, whatever account they come from. It writes nothing: a new event is saved by the user. */
+/** Reads the calendars Android already syncs, whatever account they come from. It writes nothing, that is [CalendarAdd]. */
 object CalendarRead {
     const val NAME = "calendar_read"
     const val MAX_EVENTS = 60
@@ -177,7 +177,7 @@ object CalendarRead {
     }
 
     /** Instances, not events, so every repeat is there with its own time. A day more on each side, because all-day events are stored in UTC. */
-    private fun occurrences(ctx: Context, w: TimeWindow, from: List<PhoneCalendar>): List<Occurrence> {
+    internal fun occurrences(ctx: Context, w: TimeWindow, from: List<PhoneCalendar>): List<Occurrence> {
         val uri = Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, w.from.minus(1, ChronoUnit.DAYS).toInstant().toEpochMilli()); ContentUris.appendId(it, w.to.plus(1, ChronoUnit.DAYS).toInstant().toEpochMilli())
         }.build()

@@ -39,7 +39,7 @@ The answers are for the `play` flavor.
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
 | Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job |
 | Files and docs | A file added to a chat, an attachment of a mail that the person asked about, a backup to Google Drive | AI server, Google |
-| Calendar events | When a question needs them | AI server |
+| Calendar events | When a question needs them. Events that Caboose adds are written on the phone, and the calendar account syncs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |

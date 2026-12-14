@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
-import android.provider.CalendarContract
 import app.caboose.data.*
 import app.caboose.net.*
 import app.caboose.surfaces.PhoneStart
@@ -144,7 +143,7 @@ object Builtins {
         }
     }
 
-    /** One hour when there is no end, or one that no event can have. The user sees it before saving. */
+    /** One hour when there is no end, or one that no event can have. The user sees it before it is saved. */
     internal fun eventEnd(start: Long, end: Long?): Long = end?.takeIf { it > start } ?: (start + 3600_000)
 
     internal fun parseTime(s: String, z: ZoneId = ZoneId.systemDefault()): Long {
@@ -199,18 +198,8 @@ object Builtins {
             }
             "Battery ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, ${if (bm.isCharging) "charging" else "not charging"}. Network: $net. Model: ${android.os.Build.MODEL}. Android ${android.os.Build.VERSION.RELEASE}."
         },
-        ToolDef("calendar_add", "calendar.add", "Open a new calendar event for the user to review and save. Times are local, like 2026-12-19T21:40.",
-            obj("title" to "Event title", "start" to "Start, local ISO time", "end" to "End, local ISO time (optional)", "location" to "Where (optional)", "notes" to "Notes (optional)", required = listOf("title", "start")),
-            "phone", "ask", "Phone") { a, env ->
-            val s = parseTime(a.str("start"))
-            val e = eventEnd(s, a.str("end").ifBlank { null }?.let { parseTime(it) })
-            val i = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-                .putExtra(CalendarContract.Events.TITLE, a.str("title"))
-                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, s).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e)
-                .putExtra(CalendarContract.Events.EVENT_LOCATION, a.str("location"))
-                .putExtra(CalendarContract.Events.DESCRIPTION, a.str("notes"))
-            PhoneStart.open(env.ctx, i, "open the new event \"${a.str("title")}\"", "Opened the calendar editor. The user still has to tap Save there.")
-        },
+        ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Add events to the user's calendar, all of them in one call. The app shows them on one card, with what they clash with, and asks. It picks the calendar.",
+            app.caboose.calendar.CalendarAdd.schema, "phone", "ask", "Phone") { a, env -> app.caboose.calendar.CalendarAdd.run(a, env) },
         ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
             obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
             "phone", "ask", "Phone") { a, env ->

@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Calendar
-description: Ask what is on, when you are free or when an event is, how to allow it, which calendars are read, and what a scheduled run does.
+description: Ask what is on or when you are free, add several events with one OK, how to allow both, which calendars are read, and what a scheduled run does.
 status: stable
 tags: [calendar, tools, permissions]
 ---
@@ -15,9 +15,28 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "What is on tomorrow?" | It lists the events of that day. An event that repeats is on each of its days |
 | "When am I free on Thursday?" | It reads that day and works out the gaps. An event you declined or marked as free is told apart |
 | "Find my dentist appointment" | It looks in titles, places and notes, from today to a year ahead |
-| "Add dinner with Sam on Friday at 7" | It opens the new event in your calendar app. You save it there |
+| "Add dinner with Sam on Friday at 7" | It shows the event, and saves it after your OK |
+| "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
 
 Reading changes nothing. Times are those of the time zone your phone is in.
+
+## Add events
+
+The first time, Caboose says why it wants to add events, and then Android asks. After that it writes the events itself, once you said yes to the card.
+
+| On the card | What it says |
+|---|---|
+| Calendar | Its name, in the question: "Add 3 events to Family?" |
+| Each event | Title, weekday with date, time or "all day", place and note |
+| Same time as | What is in your calendars at that time |
+| Check | The weekday in the source does not fit the date. Caboose then always asks, also in auto mode or when the tool is always allowed. The event is over already, or the hour does not exist because the clocks change |
+| Already in your calendar | It is not added a second time |
+
+Caboose picks the calendar by itself: the one it used before, or else the one with the most events of yours among those that can be written to. Name another in the chat, and it takes that one for these events.
+
+**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. Events come without an alert, and Caboose does not invite guests, set repeats, or change or delete other events.
+
+Say **Not now** to the question about adding, and it goes as before: your calendar app opens with each event filled in, one after the other, and you save it there. **Allow adding** on the Calendar row in Tools changes that later.
 
 ## Allow it
 

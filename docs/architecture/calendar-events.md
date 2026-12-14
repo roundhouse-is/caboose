@@ -1,0 +1,53 @@
+---
+type: Architecture
+title: Calendar events
+description: How several events are added after one OK, which calendar is picked, what makes the card ask, how days and time zones are written, and what Undo takes out.
+status: stable
+tags: [calendar, tools, permissions, approvals]
+---
+
+# Calendar events
+
+Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in `calendar/CalendarRead.kt`. What the user sees is in [Calendar](../usage/calendar.md#add-events).
+
+## One call
+
+`calendar_add` takes a list of events. A date without a time is an all-day event, and its `end` is the last day. `weekday` is the word that the source writes beside the date, and is left out when there is none.
+
+| Step | What happens |
+|---|---|
+| `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
+| `summary` | The card. Title, time, place, note, what is at the same time, and what is doubtful |
+| `run` | One `applyBatch`: all events or none. What is there already is left out |
+| Row in the chat | A message of the kind `events` holds the ids. It carries **Undo** and is not sent to the model |
+
+A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
+
+## Which calendar
+
+The first that fits, among those that are writable and visible:
+
+1. The one that the call names.
+2. The one that Caboose used before (`Prefs.calendarTo`). Naming another for one call does not change it.
+3. The one with the most events from half a year back to half a year ahead. With as many in two, the primary one of its account.
+
+Nothing asks for it, since the card names it and the user can say another.
+
+## What always asks
+
+"Always allow" from a version that only opened the calendar app does not count for writing. After the update, and after a backup is restored, the first event asks once more.
+
+A weekday that does not fit the date raises the card also in auto mode and for a tool that is always allowed. The weekday is compared in code, in 14 languages and that of the phone, and an unknown word counts as no statement. An event that is over and a time that the change of clocks skips are named on the card, and do not force one.
+
+## Days and time zones
+
+| Case | Written as |
+|---|---|
+| All day | Midnight UTC, end on the day after the last one, time zone UTC, as the calendar provider wants |
+| A time without an offset | The time zone of the phone, by its name, so the hour stays right over a change of clocks |
+| `zone` given | That time zone, such as for a flight home |
+| No end | One hour |
+
+## Undo
+
+Each id is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The message goes afterwards, and a notice says how many were taken out.

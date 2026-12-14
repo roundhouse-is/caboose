@@ -1,0 +1,133 @@
+package app.caboose.calendar
+
+import app.caboose.agent.Builtins
+import app.caboose.agent.ToolRegistry
+import app.caboose.agent.ToolStep
+import app.caboose.agent.Tier
+import app.caboose.net.RhException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.*
+
+class CalendarAddTest {
+    private val berlin = ZoneId.of("Europe/Berlin")
+    private val ny = ZoneId.of("America/New_York")
+    private fun args(s: String) = Json.parseToJsonElement(s).jsonObject
+    private fun all(s: String, z: ZoneId = berlin) = CalendarAdd.events(args("""{"events":[$s]}"""), z)
+    private fun one(s: String, z: ZoneId = berlin) = all(s, z).single()
+    private fun ms(s: String, z: ZoneId = berlin) = LocalDateTime.parse(s).atZone(z).toInstant().toEpochMilli()
+    private fun utc(s: String) = LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    private fun card(new: List<NewEvent>, into: String? = "Family", there: List<Occurrence> = emptyList(), now: Long = 0) = CalendarAdd.card(new, into, berlin, now) { there }
+
+    @Test fun timesAreThoseOfThePhoneAndAnHourWithoutAnEnd() {
+        val e = one("""{"title":"Parents evening","start":"2027-01-12T19:00"}""")
+        assertEquals(ms("2027-01-12T19:00"), e.begin); assertEquals(3_600_000, e.end - e.begin); assertFalse(e.allDay)
+        assertEquals("Tue 12 Jan 2027, 19:00 to 20:00", CalendarAdd.time(e, berlin))
+    }
+
+    @Test fun aDateAloneIsAllDayInUtcWhereverThePhoneIs() {
+        for (z in listOf(berlin, ny, ZoneId.of("Pacific/Auckland"))) {
+            val e = one("""{"title":"Holidays","start":"2027-03-26","end":"2027-04-05"}""", z)
+            assertTrue(e.allDay); assertEquals(utc("2027-03-26"), e.begin); assertEquals("the day after the last one", utc("2027-04-06"), e.end)
+            assertEquals("Fri 26 Mar 2027 to Mon 5 Apr 2027, all day", CalendarAdd.time(e, z))
+        }
+        assertEquals("Fri 26 Mar 2027, all day", CalendarAdd.time(one("""{"title":"Trip","start":"2027-03-26"}"""), berlin))
+    }
+
+    @Test fun anotherTimeZoneIsKeptAndBothTimesAreShown() {
+        val e = one("""{"title":"Call","start":"2027-01-12T09:00","zone":"America/New_York"}""")
+        assertEquals(ms("2027-01-12T09:00", ny), e.begin); assertEquals(ny, e.zone)
+        assertEquals("Tue 12 Jan 2027, 09:00 to 10:00, New York time. Here that is Tue 12 Jan 2027, 15:00 to 16:00", CalendarAdd.time(e, berlin))
+        assertEquals("the same clock needs no second time", "Tue 12 Jan 2027, 09:00 to 10:00", CalendarAdd.time(one("""{"title":"Call","start":"2027-01-12T09:00","zone":"Europe/Paris"}"""), berlin))
+    }
+
+    @Test fun theClocksGoingForwardAndBack() {
+        val gap = one("""{"title":"Night train","start":"2027-03-28T02:30"}""")
+        assertTrue(gap.moved); assertEquals("Sun 28 Mar 2027, 03:30 to 04:30", CalendarAdd.time(gap, berlin)); assertTrue(card(listOf(gap)).contains("Check: The clocks go forward"))
+        val over = one("""{"title":"Shift","start":"2027-10-31T01:00","end":"2027-10-31T04:00"}""")
+        assertFalse(over.moved); assertEquals("that night has an hour more", 4 * 3_600_000L, over.end - over.begin)
+        // The day after the change is still at the same time on the clock.
+        assertEquals(Instant.parse("2027-03-29T07:00:00Z").toEpochMilli(), one("""{"title":"School","start":"2027-03-29T09:00"}""").begin)
+    }
+
+    @Test fun theWeekdayOfTheSourceMustFitTheDate() {
+        fun e(w: String, d: String = "2027-01-12T09:00") = one("""{"title":"Trip","start":"$d","weekday":"$w"}""")
+        for (w in listOf("Tuesday", "tue", "Dienstag", "Di.", "mardi", "martes", "")) assertFalse(w, CalendarAdd.doubtful(e(w)))
+        for (w in listOf("Wednesday", "Mittwoch", "jeudi")) assertTrue(w, CalendarAdd.doubtful(e(w)))
+        assertFalse("not a weekday", CalendarAdd.doubtful(e("soon")))
+        assertFalse("Thursday in German, Sunday in Spanish", CalendarAdd.doubtful(e("Do", "2027-01-14"))); assertTrue(CalendarAdd.doubtful(e("Do", "2027-01-15")))
+        assertTrue(card(listOf(e("Friday"))).contains("Check: The source says Friday, but 12 Jan 2027 is a Tuesday. Is the date right?"))
+    }
+
+    @Test fun aDateInDoubtIsAskedAboutWhateverIsAllowed() {
+        val bad = """{"events":[{"title":"A","start":"2027-01-12","weekday":"Friday"}],"calendar_id":3}"""
+        assertTrue(CalendarAdd.mustAsk("calendar_add", args(bad)))
+        assertFalse(CalendarAdd.mustAsk("calendar_add", args(bad.replace("Friday", "Tuesday"))))
+        assertFalse("the calendar app shows it and the user saves there", CalendarAdd.mustAsk("calendar_add", args(bad.replace(""","calendar_id":3""", ""))))
+        assertFalse(CalendarAdd.mustAsk("alarm_set", args(bad)))
+    }
+
+    private fun at(t: String, b: String, e: String, free: Boolean = false, answer: Int = 0) = Occurrence(t, ms(b), ms(e), free = free, answer = answer)
+
+    @Test fun onlyWhatTakesTheSameTimeClashes() {
+        val e = one("""{"title":"Dentist","start":"2027-01-12T10:00","end":"2027-01-12T11:00"}""")
+        val there = listOf(at("Before", "2027-01-12T09:00", "2027-01-12T10:00"), at("Swimming", "2027-01-12T10:30", "2027-01-12T11:30"), at("After", "2027-01-12T11:00", "2027-01-12T12:00"),
+            at("Free", "2027-01-12T10:00", "2027-01-12T11:00", free = true), at("No thanks", "2027-01-12T10:00", "2027-01-12T11:00", answer = 2),
+            Occurrence("Away", utc("2027-01-11"), utc("2027-01-13"), allDay = true), Occurrence("Gone", utc("2027-01-10"), utc("2027-01-12"), allDay = true))
+        assertEquals(listOf("Swimming", "Away"), CalendarAdd.clashes(e, there, berlin).map { it.title })
+        val holiday = one("""{"title":"Holidays","start":"2027-01-12"}""")
+        assertEquals(listOf("Away"), CalendarAdd.clashes(holiday, there, berlin).map { it.title })
+        assertTrue(card(listOf(e), there = there).contains("Same time as Swimming (10:30 to 11:30), Away (all day)"))
+    }
+
+    @Test fun whatIsThereIsNotAddedAgain() {
+        val e = one("""{"title":"Dentist","start":"2027-01-12T10:00"}""")
+        assertTrue(CalendarAdd.there(e, listOf(at("dentist ", "2027-01-12T10:00", "2027-01-12T10:30"))))
+        assertFalse(CalendarAdd.there(e, listOf(at("Dentist", "2027-01-12T11:00", "2027-01-12T12:00"))))
+        assertTrue(card(listOf(e), there = listOf(at("Dentist", "2027-01-12T10:00", "2027-01-12T11:00"))).contains("Already in your calendar"))
+        val other = one("""{"title":"Swimming","start":"2027-01-13T10:00"}""")
+        assertTrue("the question counts what is new", card(listOf(e, other), there = listOf(at("Dentist", "2027-01-12T10:00", "2027-01-12T11:00"))).startsWith("Add \"Swimming\" to Family?"))
+    }
+
+    @Test fun theCardNamesTheCalendarAndEveryEvent() {
+        val l = all("""{"title":"Swimming","start":"2027-01-12T10:00","location":"Pool\nFake line","notes":"Bring a towel"},{"title":"Photo day","start":"2027-01-14"}""")
+        assertEquals("Add 2 events to Family?\n\nSwimming\nTue 12 Jan 2027, 10:00 to 11:00\nAt Pool Fake line\nNote: Bring a towel\n\nPhoto day\nThu 14 Jan 2027, all day", card(l))
+        assertEquals("Add \"Photo day\" to Family?", card(l.drop(1)).lines().first())
+        assertTrue(card(l, into = null).startsWith("Open 2 events in your calendar app, one after the other?\nNothing is saved until you tap Save there."))
+        assertTrue(card(l, now = ms("2027-01-13T10:00")).contains("Check: This is over already."))
+    }
+
+    @Test fun theCalendarIsTheOneNamedThenTheOneUsedBeforeThenTheBusiest() {
+        val l = listOf(OpenCalendar(1, "Phone", "local"), OpenCalendar(2, "robin@example.com", "robin@example.com", primary = true, uses = 4), OpenCalendar(3, "Family", "robin@example.com", uses = 30))
+        assertEquals(3L, CalendarAdd.choose(l, "", 0)!!.id); assertEquals(2L, CalendarAdd.choose(l, "", 2)!!.id); assertEquals(1L, CalendarAdd.choose(l, "phone", 2)!!.id)
+        assertEquals("one that is gone is forgotten", 3L, CalendarAdd.choose(l, "", 9)!!.id)
+        assertEquals(2L, CalendarAdd.choose(l.map { it.copy(uses = 0) }, "", 0)!!.id); assertNull(CalendarAdd.choose(emptyList(), "", 0))
+        assertTrue(assertThrows(RhException::class.java) { CalendarAdd.choose(l, "Work", 0) }.message!!.contains("There is: Phone, robin@example.com, Family."))
+    }
+
+    @Test fun oldCallsStillWorkAndBadOnesSayWhy() {
+        assertEquals("Dinner", CalendarAdd.events(args("""{"title":"Dinner","start":"2026-12-19T19:30"}"""), berlin).single().title)
+        fun why(s: String) = assertThrows(RhException::class.java) { all(s) }.message!!
+        assertTrue(why("").contains("no event")); assertTrue(why("""{"start":"2027-01-12"}""").contains("title")); assertTrue(why("""{"title":"A","start":"soon"}""").contains("soon"))
+        assertTrue(why("""{"title":"A","start":"2027-01-12","end":"2027-01-10"}""").contains("before it starts")); assertTrue(why("""{"title":"A","start":"2027-01-12T10:00","zone":"Mars"}""").contains("Mars"))
+    }
+
+    @Test fun theStepSaysWhatWasDone() {
+        assertEquals("Added 3 events to Family", CalendarAdd.title(ToolStep("1", "calendar.add", status = "done", result = "Added 3 events to Family.\n- A")))
+        assertNull(CalendarAdd.title(ToolStep("1", "calendar.add", status = "done", result = "Opened the calendar editor for \"A\".")))
+        assertEquals(listOf(Written(7, "A", 5)), CalendarAdd.written("""[{"id":7,"title":"A","begin":5}]""")); assertTrue(CalendarAdd.written("x").isEmpty())
+    }
+
+    @Test fun theToolBlockNamesNoCalendarAndNoDay() {
+        val t = Builtins.all.first { it.name == "calendar_add" }
+        assertFalse(Regex("\\b(family|work|monday)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ToolRegistry.render(listOf(t), Tier.Full).toString()))
+        assertEquals("ask", t.defaultPerm)
+    }
+
+    @Test fun anOldAlwaysDoesNotWriteByItself() {
+        assertEquals(mapOf("alarm_set" to "auto"), CalendarAdd.askAgain(mapOf("calendar_add" to "auto", "alarm_set" to "auto")))
+        assertEquals(mapOf("calendar_add" to "off"), CalendarAdd.askAgain(mapOf("calendar_add" to "off")))
+    }
+}

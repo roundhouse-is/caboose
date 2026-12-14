@@ -16,6 +16,7 @@ import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
 import app.caboose.agent.PastChats
 import app.caboose.agent.GateRule
+import app.caboose.calendar.CalendarAdd
 import app.caboose.agent.Catalog
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -159,8 +160,9 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             val head = g.summary.substringBefore('\n')
             Text(head, style = T.bold, color = C.text)
-            if (!saysTool(head, ToolNames.plain(g.step.name))) Text(ToolNames.plain(g.step.name), style = T.small, color = C.text2)
-            g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
+            if (g.step.name != CalendarAdd.LABEL && !saysTool(head, ToolNames.plain(g.step.name))) Text(ToolNames.plain(g.step.name), style = T.small, color = C.text2)
+            if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary)
+            else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         }
         ApprovalButtons(Modifier.bringIntoViewRequester(buttons), "Always for this tool".takeIf { always }, g.yes, onDeny, onAlways, onAllow)
     }
@@ -184,7 +186,7 @@ fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null) {
 }
 
 /** What a finished step did, where that says more than its name and its result. */
-private fun stepTitle(s: ToolStep): String? = app.caboose.docs.DocTool.title(s) ?: PastChats.title(s)
+private fun stepTitle(s: ToolStep): String? = app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s)
 
 /** The way to a saved chat that a search found. Quiet, because it stands under an answer and is not a part of it. */
 @Composable
@@ -653,6 +655,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     Column {
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
+                        m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy, files = vm::sharing) { vm.pickCard(m, it) }

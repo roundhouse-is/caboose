@@ -21,6 +21,7 @@
 - [Speech](speech.md) - How an answer becomes sound: the words a voice says, parts a speech model can take, and what happens when it refuses one.
 - [Live vision](live-vision.md) - How Look takes a camera frame, bounds it, sends it with one Live turn and keeps nothing.
 - [Scheduling](scheduling.md) - How timed runs are computed and fired, and how approvals reach a background run.
+- [Calendar events](calendar-events.md) - How several events are added after one OK, which calendar is picked, what always asks, and what Undo takes out.
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
 - [Message replies](messages.md) - How the notification listener drafts replies for allowed senders and sends only after a tap or an undo window.
 - [Missed calls](missed-calls.md) - How the full flavor recognises a missed call from a notification and hands over to the user's own apps.

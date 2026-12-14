@@ -142,7 +142,7 @@ object Backup {
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
-                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = d.toolPerm,
+                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins), restored = !it.onboarded)
         }
         val hdr = BackupCodec.parseHeader(file)

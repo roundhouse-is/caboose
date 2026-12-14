@@ -95,6 +95,8 @@ data class Settings(
     val toolPerm: Map<String, String> = emptyMap(),   // auto | ask | off
     /** Calendars Caboose does not read, by their id on this phone. Not in a backup: on another phone the ids mean other calendars. */
     val calendarsOff: Set<Long> = emptySet(),
+    /** The calendar that new events went to last, 0 for none yet. */
+    val calendarTo: Long = 0,
     val onboarded: Boolean = false,
     /** A backup was restored during setup. What is left to ask is only what the chats need to be answered. */
     val restored: Boolean = false,
@@ -237,7 +239,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         speakReplies = sp.getBoolean("speakReplies", false),
         autoMode = sp.getBoolean("autoMode", false),
         toolOn = parseMap(sp.getString("toolOn", "")).mapValues { it.value == "1" },
-        toolPerm = parseMap(sp.getString("toolPerm", "")),
+        // Without this key they were saved before Caboose wrote events itself.
+        toolPerm = parseMap(sp.getString("toolPerm", "")).let { if (sp.contains("calendarTo")) it else app.caboose.calendar.CalendarAdd.askAgain(it) },
+        calendarTo = sp.getLong("calendarTo", 0),
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
         restored = sp.getBoolean("restored", false),
@@ -277,6 +281,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
+            .putLong("calendarTo", n.calendarTo)
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
             .putBoolean("onboarded", n.onboarded)
             .putBoolean("restored", n.restored)

@@ -67,8 +67,11 @@ object ToolNames {
     private val said = mapOf("seconds_n" to "length", "hour_n" to "hour", "minute_n" to "minute", "index_n" to "number", "metres_n" to "metres", "count_n" to "pictures")
     private fun arg(k: String, v: JsonElement): Pair<String, String> {
         val p = v as? JsonPrimitive
-        return (said[k] ?: split(k)) to (p?.intOrNull?.takeIf { k == "seconds_n" }?.let { duration(it) + if (it in setOf(1, 60, 3600)) "" else "s" } ?: p?.contentOrNull?.let(::time) ?: v.toString())
+        return (said[k] ?: split(k)) to (p?.intOrNull?.takeIf { k == "seconds_n" }?.let { duration(it) + if (it in setOf(1, 60, 3600)) "" else "s" } ?: p?.contentOrNull?.let(::time) ?: titles(v) ?: v.toString())
     }
+
+    /** A list of things that have a title, by those titles. */
+    private fun titles(v: JsonElement): String? = (v as? kotlinx.serialization.json.JsonArray)?.map { ((it as? JsonObject)?.get("title") as? JsonPrimitive)?.contentOrNull ?: return null }?.joinToString(", ")
 
     /** What a call that waits for a yes would do: its name on the first line, then one line for each value. */
     fun ask(label: String, a: JsonObject): String = (listOf(full(label)) + a.entries.map { (k, v) -> arg(k, v).let { (name, text) -> "$name: ${short(text)}" }.replaceFirstChar { it.uppercase() } }).joinToString("\n")
