@@ -29,10 +29,13 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 | Calendar | Its name, in the question: "Add 3 events to Family?" |
 | Each event | Title, weekday with date, time or "all day", place and note |
 | Same time as | What is in your calendars at that time |
-| Check | The weekday in the source does not fit the date. Caboose then always asks, also in auto mode or when the tool is always allowed. The event is over already, or the hour does not exist because the clocks change |
+| Which day is it? | The weekday in the source does not fit the date, such as "Friday 20 January" on a Wednesday. Caboose then always asks, also in auto mode or when the tool is always allowed. The event shows the days it can be as buttons: the date itself, the nearest day with that weekday, and the same date in another year when the weekday fits there. None of the others is over already. Pick one, and the event moves with its end and is checked for the same time again. The main button waits until a day is picked for each such event |
+| Check | The event is over already, or the hour does not exist because the clocks change |
 | Already in your calendar | It is not added a second time |
 
 Caboose picks the calendar by itself: the one it used before, or else the one with the most events of yours among those that can be written to. Name another in the chat, and it takes that one for these events.
+
+If the question comes as a notification, or anywhere else that cannot show the days, it only leads into the chat. A date that is in doubt is never written without a day picked there.
 
 **Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. Events come without an alert, and Caboose does not invite guests, set repeats, or change or delete other events.
 

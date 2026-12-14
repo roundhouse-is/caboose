@@ -46,21 +46,22 @@ object Approvals {
     /** What would happen, as the title, since a phone or a watch cuts the rest. Then that it waits, and with which values. */
     fun lines(summary: String): Pair<String, List<String>> = summary.lines().let { it.first() to listOf("Needs your OK") + it.drop(1) }
 
-    /** Heads-up notification with Allow once and Not now. Says whether it was answered, timed out or could not be shown. */
-    suspend fun ask(ctx: Context, run: String, summary: String, waitMs: Long = TIMEOUT_MS, yes: String = YES): Answer {
+    /** Heads-up notification with Allow once and Not now. With [openChat] there is no yes, because something has to be picked on the card first, and it leads there. Says whether it was answered, timed out or could not be shown. */
+    suspend fun ask(ctx: Context, run: String, summary: String, waitMs: Long = TIMEOUT_MS, yes: String = YES, openChat: PendingIntent? = null): Answer {
         val (id, d) = book.open()
         if (!Notif.canPost(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) { book.resolve(id, false); return Answer.Unseen }
         fun act(action: String) = PendingIntent.getBroadcast(ctx, id * 2 + (if (action == ACTION_ALLOW) 0 else 1),
             Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val (head, rest) = lines(summary)
+        val (head, lined) = lines(summary)
+        val rest = if (openChat != null) listOf(lined.first(), "Pick the day in the chat.") + lined.drop(1) else lined
         val b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose)
             .setContentTitle(head).setContentText(rest.filter { it.isNotBlank() }.joinToString(" · ")).setSubText(run)
             .setStyle(NotificationCompat.BigTextStyle().bigText(rest.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(ApprovalActivity.pending(ctx, id, run, summary, yes))
+            .setContentIntent(openChat ?: ApprovalActivity.pending(ctx, id, run, summary, yes))
             // Later than the wait below: Android reports its own timeout through the delete intent, which would count as "Not now".
             .setTimeoutAfter(waitMs + 30_000).setDeleteIntent(act(ACTION_DENY))
-            .addAction(0, yes, act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY))
+            .addAction(0, if (openChat != null) "Open chat" else yes, if (openChat != null) openChat else act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY))
         val alone = Pile.alone("approval:$id")
         if (!Shade.post(ctx, alone, id, b)) { book.resolve(id, false); return Answer.Unseen }
         // Also when the asker was stopped: a card that answers nothing must not stay.

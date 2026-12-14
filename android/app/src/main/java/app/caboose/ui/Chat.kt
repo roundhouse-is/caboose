@@ -17,6 +17,7 @@ import app.caboose.agent.KeepRules
 import app.caboose.agent.PastChats
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.DayPicks
 import app.caboose.remind.Reminders
 import app.caboose.work.Notif
 import app.caboose.agent.Catalog
@@ -153,20 +154,22 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
         repeat(2) { delay(400); buttons.bringIntoView() }
     }
     val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
+    val picked = g.picks?.state?.collectAsState()?.value
+    val ready = picked == null || picked.open == 0
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).asksNow()
-        .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = "Permission request. ${g.summary}" }) {
+        .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = "Permission request. ${picked?.summary ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else "" }) {
         Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true)
             Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
         }
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            val head = g.summary.substringBefore('\n')
+            val head = (picked?.summary ?: g.summary).substringBefore('\n')
             Text(head, style = T.bold, color = C.text)
             if (g.step.name != CalendarAdd.LABEL && !saysTool(head, ToolNames.plain(g.step.name))) Text(ToolNames.plain(g.step.name), style = T.small, color = C.text2)
-            if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary)
+            if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
             else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         }
-        ApprovalButtons(Modifier.bringIntoViewRequester(buttons), "Always for this tool".takeIf { always }, g.yes, onDeny, onAlways, onAllow)
+        ApprovalButtons(Modifier.bringIntoViewRequester(buttons), "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 

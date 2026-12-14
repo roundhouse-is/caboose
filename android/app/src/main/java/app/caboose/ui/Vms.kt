@@ -62,7 +62,7 @@ import kotlinx.serialization.json.*
 import java.io.File
 import java.util.UUID
 
-data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES)
+data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val picks: app.caboose.calendar.DayPicks? = null)
 data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING) {
     /** One entry for each document, whatever the number of calls. One without a name came to nothing. */
     fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "", waits = THINKING) }
@@ -862,12 +862,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private suspend fun touch(dao: ChatDao, id: String) { dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) } }
 
     private suspend fun gate(s: Here, g: AgentEvent.Gate) {
-        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes)) }
+        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.picks)) }
         if (!s.turn.onScreen) Away.ask(g, Turns.away(s.turn), s.turn.chat, s.temp)
     }
 
     fun resolveGate(allow: Boolean, always: Boolean = false) {
         val live = turn.value.live; val g = live.value?.gate
+        // A day that is in doubt is picked first, whatever asks.
+        if (allow && g?.picks?.state?.value?.open?.let { it > 0 } == true) return
         if (g != null && allow && always) rememberApproval(prefs, g)
         g?.decide?.complete(allow); live.update { it?.copy(gate = null) }
     }
@@ -1290,7 +1292,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                         voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
+                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }

@@ -25,7 +25,7 @@ sealed interface AgentEvent {
     /** The last [chars] characters of the text were thinking and not a part of the answer. */
     data class Unsay(val chars: Int) : AgentEvent { fun from(text: StringBuilder) = text.setLength(maxOf(0, text.length - chars)) }
     data class Steps(val steps: List<ToolStep>) : AgentEvent
-    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES) : AgentEvent {
+    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null) : AgentEvent {
         /** Why [decide] was completed with false. Set it first when that was not the user. */
         @Volatile var answer = Answer.No
     }
@@ -236,22 +236,23 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive)) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
-            val args = settled?.getOrNull()
+            val args0 = settled?.getOrNull()
             if (settled == null) {
                 step = step.copy(status = "failed", result = "Bad arguments.")
                 result = "Error: the arguments were not valid JSON."
-            } else if (args == null) {
+            } else if (args0 == null) {
                 // A mail with no sender settled, an event with no date. Nobody is asked about a call that cannot run.
                 result = "Error: ${settled.exceptionOrNull()?.message}"
                 step = step.copy(status = "failed", result = result)
             } else {
+                var args: JsonObject = args0
                 var allowed = true
                 var decision = ""
                 var answer = Answer.No
                 var told = ""
-                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES): Boolean {
+                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, picks: app.caboose.calendar.DayPicks? = null): Boolean {
                     step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes)
+                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, picks)
                     val ok = Gates.ask(gate) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
                     ScreenLane.question(conversationId, false)
                     // The time a person takes to answer is not the time the step took.
@@ -266,7 +267,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
                 } else if (ask && !registry.asksItself(def, action, passing)) {
                     // With a doubt it is about this call, so there is no "Always".
-                    allowed = if (doubt) asked(summarize(def.label, args), "", CalendarAdd.ANYWAY) else asked(summarize(def.label, args), def.name)
+                    val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
+                    allowed = if (picks != null) asked(picks.state.value.summary, "", picks = picks) else asked(summarize(def.label, args), def.name)
+                    // What is written is what the card showed after the picks.
+                    if (allowed && picks != null) args = picks.settled() ?: run { allowed = false; answer = Answer.CannotAsk; args }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
                     decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto" && !doubt) "always" else "once"
                 }
@@ -481,13 +485,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val def = all.firstOrNull { it.label == step.name }
         if (def == null || !registry.enabled(def) || registry.perm(def) == "off") return step.copy(status = "failed", result = "Tool is not available.")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return step.copy(status = "failed", result = "Bad arguments.")
-        val args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return step.copy(status = "failed", result = "Error: ${it.message}") }
+        var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return step.copy(status = "failed", result = "Error: ${it.message}") }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
         if (registry.perm(def) == "ask" || doubt) {
             val d = CompletableDeferred<Boolean>()
-            emit(if (doubt) AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, "", CalendarAdd.ANYWAY) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
+            val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
+            emit(if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
             if (!d.await()) return step.copy(status = "denied", result = "You said no.", decision = "skipped")
+            if (picks != null) args = picks.settled() ?: return step.copy(status = "denied", result = Answer.CannotAsk.line, decision = "skipped")
             decision = if (registry.perm(def) == "auto") "always" else "once"
         }
         PyOffer.again(chat)

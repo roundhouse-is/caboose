@@ -58,7 +58,7 @@ class CalendarAddTest {
         for (w in listOf("Wednesday", "Mittwoch", "jeudi")) assertTrue(w, CalendarAdd.doubtful(e(w)))
         assertFalse("not a weekday", CalendarAdd.doubtful(e("soon")))
         assertFalse("Thursday in German, Sunday in Spanish", CalendarAdd.doubtful(e("Do", "2027-01-14"))); assertTrue(CalendarAdd.doubtful(e("Do", "2027-01-15")))
-        assertTrue(card(listOf(e("Friday"))).contains("Check: The source says Friday, but 12 Jan 2027 is a Tuesday. Is the date right?"))
+        assertTrue(card(listOf(e("Friday"))).contains("Check: The source says Friday, but the date is a Tuesday. Which day is it?"))
     }
 
     @Test fun aDateInDoubtIsAskedAboutWhateverIsAllowed() {
@@ -67,6 +67,53 @@ class CalendarAddTest {
         assertFalse(CalendarAdd.mustAsk("calendar_add", args(bad.replace("Friday", "Tuesday"))))
         assertFalse("the calendar app shows it and the user saves there", CalendarAdd.mustAsk("calendar_add", args(bad.replace(""","calendar_id":3""", ""))))
         assertFalse(CalendarAdd.mustAsk("alarm_set", args(bad)))
+    }
+
+    /** Monday 14 December 2026, 10:00. */
+    private val today = ms("2026-12-14T10:00")
+    private fun others(vararg events: String) = all(events.joinToString(",")).map { CalendarAdd.others(it, today, berlin).map(LocalDate::toString) }
+    private fun trip(start: String, more: String = "") = """{"title":"Trip","start":"$start"$more}"""
+
+    @Test fun aWeekdayThatDoesNotFitOffersItsDays() {
+        assertEquals(listOf(listOf("2026-12-18", "2026-12-17")), others(trip("2026-12-18T15:00", ""","end":"2026-12-18T16:00","weekday":"Thursday"""")))
+        assertEquals("the same date in another year, as that is the usual mistake", listOf(listOf("2026-01-14", "2027-01-14")), others(trip("2026-01-14T19:00", ""","weekday":"Thursday"""")))
+        assertEquals("a day that fits needs no pick", listOf(listOf("2026-12-19")), others(trip("2026-12-19", ""","weekday":"Saturday"""")).map { it.take(1) })
+        assertTrue(DayPicks(args("""{"events":[${trip("2026-12-19", ""","weekday":"Saturday"""")}]}"""), null, berlin, today) { emptyList() }.choices.single().isEmpty())
+    }
+
+    @Test fun noOtherDayIsOver() {
+        // Sunday the 13th is over, Monday the 14th is today.
+        assertEquals(listOf(listOf("2026-12-12", "2026-12-14")), others(trip("2026-12-12", ""","weekday":"Monday"""")))
+    }
+
+    @Test fun aPickMovesTheStartAndTheEndTogether() {
+        val a = args("""{"events":[${trip("2026-12-18T15:00", ""","end":"2026-12-18T16:00","weekday":"Thursday"""")},{"title":"Day","start":"2026-12-19","end":"2026-12-20","weekday":"Sat"}],"calendar":"Family"}""")
+        val s = CalendarAdd.settled(a, mapOf(0 to LocalDate.parse("2026-12-17")))
+        val e = CalendarAdd.events(s, berlin)
+        assertEquals(ms("2026-12-17T15:00"), e[0].begin); assertEquals(ms("2026-12-17T16:00"), e[0].end)
+        assertFalse("the day is settled", CalendarAdd.doubtful(e[0])); assertEquals(CalendarAdd.events(a, berlin)[1].begin, e[1].begin)
+        assertEquals("Family", (s["calendar"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertSame(a, CalendarAdd.settled(a, emptyMap()))
+        // The clock stays right over the change of clocks.
+        val c = CalendarAdd.settled(args(trip("2027-03-28T09:00", ""","weekday":"Saturday"""")), mapOf(0 to LocalDate.parse("2027-03-27")))
+        assertEquals(ms("2027-03-27T09:00"), CalendarAdd.events(c, berlin)[0].begin)
+        // A call that is one event itself.
+        assertEquals(utc("2026-12-17"), CalendarAdd.events(CalendarAdd.settled(args(trip("2026-12-18", ""","weekday":"Thursday"""")), mapOf(0 to LocalDate.parse("2026-12-17"))), berlin)[0].begin)
+    }
+
+    @Test fun theMainButtonWaitsForADayAndTheCalendarIsLookedAtAgain() = kotlinx.coroutines.runBlocking {
+        val call = args("""{"events":[${trip("2026-12-18T15:00", ""","weekday":"Thursday"""")}]}""")
+        val clash = at("Dentist", "2026-12-17T15:30", "2026-12-17T16:30")
+        val p = DayPicks(call, "Family", berlin, today) { e -> if (e.begin == clash.begin - 1_800_000L) listOf(clash) else emptyList() }
+        assertEquals(1, p.state.value.open); assertNull(p.settled())
+        assertTrue(p.state.value.summary.contains("Check: The source says Thursday, but the date is a Friday. Which day is it?"))
+        p.pick(0, LocalDate.parse("2026-12-30")); assertEquals("only one of its days", 1, p.state.value.open)
+        p.pick(0, LocalDate.parse("2026-12-17"))
+        assertEquals(0, p.state.value.open); assertNotNull(p.settled())
+        assertTrue(p.state.value.summary.contains("Same time as Dentist")); assertFalse(p.state.value.summary.contains("Which day"))
+        assertEquals(ms("2026-12-17T15:00"), CalendarAdd.events(p.settled()!!, berlin)[0].begin)
+        p.pick(0, LocalDate.parse("2026-12-18")); assertEquals(ms("2026-12-18T15:00"), CalendarAdd.events(p.settled()!!, berlin)[0].begin)
+        assertFalse(CalendarAdd.mustAsk("calendar_add", p.settled()!!))
     }
 
     private fun at(t: String, b: String, e: String, free: Boolean = false, answer: Int = 0) = Occurrence(t, ms(b), ms(e), free = free, answer = answer)

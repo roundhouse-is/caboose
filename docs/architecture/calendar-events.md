@@ -39,6 +39,19 @@ Nothing asks for it, since the card names it and the user can say another.
 
 A weekday that does not fit the date raises the card also in auto mode and for a tool that is always allowed. The weekday is compared in code, in 14 languages and that of the phone, and an unknown word counts as no statement. An event that is over and a time that the change of clocks skips are named on the card, and do not force one.
 
+## Which day
+
+An event whose weekday does not fit asks "The source says Friday, but the date is a Wednesday. Which day is it?" and shows its days as buttons (`DayPicks`, `CalendarAdd.others`): the date itself, the nearest day with that weekday (a day before or after, then two, then three), and the same date a year later or earlier when the weekday fits there. Only the date itself may be over.
+
+| Rule | Detail |
+|---|---|
+| A pick | Moves start and end by the same days, keeps the clock time, and looks at the calendar again for what is at the same time |
+| The main button | Waits until each such event has a day, and the card says "Pick the day of 1 event first." |
+| What is written | `CalendarAdd.settled` gives the call with the picked days and without the weekday of those events. That call is written, and the model reads its dates in the result |
+| No card to pick on | A notification only leads into the chat, and a scheduled run cannot ask. Neither writes the date in doubt |
+
+There is no "Add anyway" any more, since a doubtful date is never written as it is.
+
 ## Days and time zones
 
 | Case | Written as |

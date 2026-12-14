@@ -192,7 +192,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     is AgentEvent.Text -> out.append(ev.delta)
                     is AgentEvent.Unsay -> ev.from(out)
                     is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
-                    is AgentEvent.Gate -> Gates.outside(ev) { Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
+                    // A day in doubt is picked on the card, so nothing here can allow it.
+                    is AgentEvent.Gate -> Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Doc -> made += ev.card
                     else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }

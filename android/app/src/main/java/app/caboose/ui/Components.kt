@@ -187,11 +187,11 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 }
 
 /** The answers on an approval card: no and yes at the same size, the lasting yes below and quieter. */
-@Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, yes: String = Approvals.YES, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
+@Composable fun ApprovalButtons(modifier: Modifier = Modifier, always: String?, yes: String = Approvals.YES, ready: Boolean = true, onNo: () -> Unit, onAlways: () -> Unit, onYes: () -> Unit) =
     Column(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (always == null) 14.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ButtonPair {
             OutlineButton("Not now", Modifier.heightIn(min = 52.dp), onClick = onNo)
-            PrimaryButton(yes, onClick = onYes)
+            PrimaryButton(yes, enabled = ready, onClick = onYes)
         }
         if (always != null) TextAction(always, C.text, onClick = onAlways)
     }

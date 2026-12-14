@@ -49,7 +49,6 @@ object CalendarAdd {
     const val LABEL = "calendar.add"
     const val KIND = "events"
     const val MAX = 40
-    const val ANYWAY = "Add anyway"
     /** Set by the app before it asks, so that the calendar on the card is the one that is written to. */
     private const val INTO = "calendar_id"
     private const val HOUR = 3_600_000L
@@ -111,6 +110,34 @@ object CalendarAdd {
     /** True when the user must be asked whatever they allow: a date that contradicts its own source. */
     fun mustAsk(tool: String, a: JsonObject): Boolean = tool == NAME && INTO in a && runCatching { events(a).any(::doubtful) }.getOrDefault(false)
 
+    /** The date itself, the same date in another year, and the nearest day with that weekday. None of the others is over. */
+    fun others(e: NewEvent, now: Long, here: ZoneId): List<LocalDate> {
+        val want = weekday(e.said); val d = e.first; val today = Instant.ofEpochMilli(now).atZone(here).toLocalDate()
+        fun fits(x: LocalDate?) = x?.takeIf { it.dayOfWeek in want && !it.isBefore(today) }
+        val year = listOf(1L, -1L).firstNotNullOfOrNull { n -> fits(d.plusYears(n).takeIf { it.month == d.month && it.dayOfMonth == d.dayOfMonth }) }
+        val near = listOf(-1L, 1L, -2L, 2L, -3L, 3L).firstNotNullOfOrNull { fits(d.plusDays(it)) }
+        return listOfNotNull(d, near, year).distinct()
+    }
+
+    /** The call with the days that were picked, by position in the list. The start and the end move together, and the weekday is settled. */
+    fun settled(a: JsonObject, picks: Map<Int, LocalDate>): JsonObject {
+        if (picks.isEmpty()) return a
+        val all = events(a)
+        fun move(s: String, by: Long) = runCatching { LocalDate.parse(s.take(10)).plusDays(by).toString() + s.drop(10) }.getOrDefault(s)
+        fun fix(o: JsonObject, i: Int): JsonObject {
+            val day = picks[i] ?: return o; val by = java.time.temporal.ChronoUnit.DAYS.between(all[i].first, day)
+            return JsonObject(o.filterKeys { it != "weekday" } + listOf("start", "end").mapNotNull { k -> o.word(k).takeIf { it.isNotEmpty() }?.let { k to JsonPrimitive(move(it, by)) } })
+        }
+        val list = a["events"] as? JsonArray ?: return fix(a, 0)
+        return JsonObject(a + ("events" to JsonArray(list.mapIndexed { i, o -> fix(o as JsonObject, i) })))
+    }
+
+    /** Null when no event is in doubt. */
+    suspend fun picks(ctx: Context, a: JsonObject): DayPicks? = withContext(Dispatchers.IO) {
+        val into = into(ctx, a)
+        DayPicks(a, into?.name, ZoneId.systemDefault(), System.currentTimeMillis()) { e -> if (into == null) emptyList() else near(ctx, e) }.takeIf { p -> p.choices.any { it.isNotEmpty() } }
+    }
+
     private fun days(o: Occurrence, here: ZoneId): ClosedRange<LocalDate> =
         if (o.allDay) Instant.ofEpochMilli(o.begin).atZone(ZoneOffset.UTC).toLocalDate().let { it..maxOf(it, Instant.ofEpochMilli(o.end).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1)) }
         else Instant.ofEpochMilli(o.begin).atZone(here).toLocalDate()..Instant.ofEpochMilli(maxOf(o.begin, o.end - 1)).atZone(here).toLocalDate()
@@ -165,7 +192,7 @@ object CalendarAdd {
             val all = close[i]
             "\n\n" + (listOf(e.title, time(e, here)) + listOfNotNull(
                 e.place.ifEmpty { null }?.let { "At $it" }, e.notes.ifEmpty { null }?.let { "Note: ${flat(it, 300)}" },
-                if (doubtful(e)) "$CHECK The source says ${flat(e.said, 20)}, but ${DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(e.first)} is a ${e.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}. Is the date right?" else null,
+                if (doubtful(e)) "$CHECK The source says ${flat(e.said, 20)}, but the date is a ${e.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}. Which day is it?" else null,
                 if (e.moved) "$CHECK The clocks go forward that night, so the time asked for does not exist." else null,
                 if (e.end <= now) "$CHECK This is over already." else null,
                 if (there(e, all)) "Already in your calendar, so it is not added again."
