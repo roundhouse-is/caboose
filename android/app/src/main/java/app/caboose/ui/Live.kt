@@ -119,7 +119,7 @@ private fun hapticFor(phase: LivePhase): Int? = when (phase) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
-fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (here: Boolean) -> Unit) {
+fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can listen. */ onService: () -> Unit, onSaved: () -> Unit, onEnd: (here: Boolean) -> Unit) {
     val ctx = LocalContext.current
     val lookUi = rememberLookUi(vm.look)
     LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
@@ -229,8 +229,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
             when {
                 earless -> CompositionLocalProvider(LocalC provides DarkC) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Display("Listen on this phone", 30)
-                        EarOffer("Your server cannot listen.", "Start talking") { earless = false }
+                        val ear by PhoneEar.state.collectAsStateWithLifecycle(); val s by vm.prefs.flow.collectAsStateWithLifecycle()
+                        Display(earTitle(ear.at), 30)
+                        EarChoice(s, "Start talking", onService) { earless = false }
                     }
                 }
                 denied -> { Text("MICROPHONE OFF", style = T.display(Adaptive.headingSp(36, big)), color = DarkC.text, textAlign = TextAlign.Center); Text("Caboose needs it to hear you.", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 16.dp))

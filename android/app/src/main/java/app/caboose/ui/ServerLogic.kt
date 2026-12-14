@@ -151,6 +151,9 @@ object ServerLogic {
         return if (pictures && voice) "Pictures and voice need another service." else if (pictures) "Pictures need another service." else if (voice) "Voice needs another service." else ""
     }
 
+    /** Why nobody listens, when no server of this phone does. */
+    fun deaf(s: Settings): String = if (s.of(ModelJob.Chat).login.isNotEmpty()) "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." else "${s.of(ModelJob.Stt).name} cannot listen."
+
     /** The server of a job that runs on another one than chats do, else blank. */
     fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id) "" else s.label(job)
 

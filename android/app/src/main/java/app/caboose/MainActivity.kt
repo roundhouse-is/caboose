@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
                             }
                             image?.let { if (full) LibraryViewer(it.entry, it.act) { full = false } }
                         }
-                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
+                        composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onService = { nav.navigate("server/$ADD_SERVER") { launchSingleTop = true } }, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
                         composable("tools") { ToolsScreen(app, win, goSettings, { nav.navigate("skills") }) }
                         composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }) { nav.popBackStack() } } } }
@@ -259,7 +259,8 @@ class MainActivity : ComponentActivity() {
                         composable(SERVER_ROUTE) { e ->
                             val id = e.arguments?.getString("id").orEmpty()
                             val back = { nav.popBackStack(); Unit }
-                            val open = { to: String -> nav.navigate("server/$to") { popUpTo("settings") } }
+                            // Opened from a chat or Live there are no settings to go back to, so the page takes the place of this one.
+                            val open = { to: String -> nav.navigate("server/$to") { popUpTo("settings"); launchSingleTop = true } }
                             val on = { to: String -> nav.navigate("server/$to") { launchSingleTop = true } }
                             Constrained(win) { when { id.startsWith(ADD_SERVER) -> AddServerScreen(app, id, back, open); id.startsWith(SERVICE_PAGE) -> ServiceScreen(app, id.removePrefix(SERVICE_PAGE), back, on); id.startsWith(JOB_PAGE) -> JobScreen(app, id.removePrefix(JOB_PAGE), back, on); else -> ServerScreen(app, id, back, open) } }
                         }

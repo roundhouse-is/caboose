@@ -33,6 +33,10 @@ class WhoHearsTest {
         told.clear(); assertSame("the first fault is told", busy, runCatching { WhoHears.first(both, { told += it }) { if (it == Who.Server) throw busy else throw EarFault("x") } }.exceptionOrNull()); assertTrue(told.isEmpty())
         assertTrue(runCatching { WhoHears.first(both, { }) { throw CancellationException("end") } }.exceptionOrNull() is CancellationException)
     }
+    @Test fun theTitleAsksUntilAWayWasTaken() {
+        for (at in listOf(EarState.At.None, EarState.At.Broken)) { assertTrue(app.caboose.ui.choosing(at)); assertEquals("How should Caboose listen?", app.caboose.ui.earTitle(at)) }
+        for (at in listOf(EarState.At.Waiting, EarState.At.Loading, EarState.At.Checking, EarState.At.Ready)) { assertFalse(app.caboose.ui.choosing(at)); assertEquals("Listen on this phone", app.caboose.ui.earTitle(at)) }
+    }
     @Test fun dictationAndLiveAreThereWhenThePhoneCanLearnToHear() {
         fun caps(ear: EarCan, vararg kinds: String) = Caps.of(s, list(*kinds), phone = true, ear = ear)
         caps(EarCan.Load, "text").let { assertTrue(it.stt); assertTrue(it.live); assertTrue(it.earToLoad) }

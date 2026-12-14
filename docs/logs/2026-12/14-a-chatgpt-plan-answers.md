@@ -11,6 +11,6 @@ status: stable
 
 It is the route that OpenAI documents for open source apps, with the id that OpenAI issues to Caboose. It speaks another format than the other servers, so it has a writer and a reader of its own behind the same events. OpenAI's pages do not mention phones, and it works on one with a Plus account. The free plan does not work, which the page says first.
 
-The plan has no voice for other apps. So where no server listens, the microphone and Live ask **How should Caboose listen?**: on this phone after a download, or with a voice service.
+The plan has no voice for other apps. So where no server listens, the microphone and Live ask **How should Caboose listen?**: with a voice service, or on this phone after a download.
 
 [Model servers](../../usage/model-servers.md#your-chatgpt-plan) and [Voice](../../usage/voice.md#who-listens) say how to use it, and [Service sign-in](../../architecture/service-sign-in.md#a-chatgpt-plan) how it is built.

@@ -31,11 +31,14 @@ Your server writes down what you say when it has a model for it. When the server
 
 | What you do | What happens |
 |---|---|
-| Tap the microphone in a chat, or open Live, and nobody can listen yet | **Listen on this phone** opens with the size. On mobile data it asks before it loads |
+| Tap the microphone in a chat, or open Live, and nobody can listen yet | **How should Caboose listen?** opens with two ways. Nothing loads before you choose |
+| Choose **With a voice service** | **Add a server** opens. Afterwards you are back in the chat or in Live |
+| Choose **On this phone** | The download begins. On mobile data it asks first |
 | Leave Caboose while it loads | It goes on, and where it stopped when the connection was gone. **Stop** ends it |
 | Speak, once it is loaded | The words come after you stop speaking, not while you speak. Your voice stays on the phone, and only the words go to your server |
 | Open **Voice** in Settings | **Who listens** shows who does it. When both can, you pick. There you also load it on a phone whose server listens, and **Delete** it |
 
+- A service whose list has only names, such as OpenAI with a key of its own, does not say what its models do. Pick one for **Speech to text** and one for **Text to speech** when you add it. If it does not list its voices either, type the name of one in **Voice** in Settings.
 - The phone understands 25 languages of Europe, German and English among them, and finds out by itself which one you speak. For other languages you need a server that listens.
 - It needs a 64-bit ARM chip and 6 GB of memory. On a smaller phone **Voice** says so, and nothing is offered.
 - When the server fails to hear a recording, a phone that has the download hears the same one. When you picked **This phone**, the server never gets your voice.
@@ -43,7 +46,7 @@ Your server writes down what you say when it has a model for it. When the server
 
 On iPhone it is the same with these differences:
 
-- Caboose has no microphone button in a chat, because the keyboard has one. So **Listen on this iPhone** opens with Live.
+- Caboose has no microphone button in a chat, because the keyboard has one. So **Listen on this iPhone** opens with Live, with the download as the only way.
 - **Who listens** is a row of its own in Settings.
 - It listens with the screen off too. The model leaves the memory when Live ends or when iOS says that memory is short, and the next words start it again.
 - It needs an iPhone with 6 GB of memory. On a smaller one **Who listens** says so.

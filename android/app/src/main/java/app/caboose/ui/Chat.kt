@@ -814,7 +814,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         menu, s.autoMode.takeIf { it || caps.tools }, { v -> app.prefs.update { it.copy(autoMode = v) } },
         s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }) { vm.pickMode(it); ComposerFocus.wanted.value = true }
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
-    if (askEar) EarSheet({ askEar = false }) {
+    if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
     }

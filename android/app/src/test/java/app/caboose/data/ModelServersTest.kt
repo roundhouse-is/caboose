@@ -193,6 +193,11 @@ class ModelServersTest {
         val keyed = here.put(ModelServer("o", "https://api.openai.com", "OpenAI", "sk")).withServersFrom(doc(file))
         assertEquals("", keyed.server("o")!!.login); assertEquals("sk", keyed.server("o")!!.key); assertTrue(keyed.server("g")!!.needsKey)
     }
+    @Test fun whoCannotListenIsNamed() {
+        val s = one("http://home.example").put(ModelServer("g", "https://api.openai.com", "ChatGPT plan", login = app.caboose.net.ChatGpt.LOGIN))
+        assertEquals("home.example cannot listen.", app.caboose.ui.ServerLogic.deaf(s))
+        assertTrue("OpenAI does not let other apps use its voice" in app.caboose.ui.ServerLogic.deaf(s.choose(ModelJob.Chat, "x", "g")))
+    }
     @Test fun aPlanSaysOnceWhatItCannotDo() {
         val none = app.caboose.agent.Caps(image = false, tts = false, stt = false)
         val plan = one("http://home.example").put(ModelServer("g", "https://api.openai.com", "ChatGPT plan", login = app.caboose.net.ChatGpt.LOGIN))
