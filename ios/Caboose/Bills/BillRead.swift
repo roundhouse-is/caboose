@@ -84,7 +84,9 @@ nonisolated enum BillRead {
 
     // MARK: Account
 
-    private static let starts = Finder(#"(?<![A-Za-z0-9])[A-Z]\s?[A-Z]\s?\d\s?\d"#)
+    private static let starts = Finder(#"(?<![A-Za-z0-9])[A-Z]\s?[A-Z][\s'\x{2019}`\x{00B4}]?\d\s?\d"#)
+    /// What a camera reads into the gaps of a number. The check sum says whether the rest is right.
+    private static let specks: Set<Character> = ["'", "\u{2019}", "`", "\u{B4}"]
     /// Every run that has the length of an account, with a right sum and without. Also without the word IBAN, and in the boxes of a slip.
     static func accounts(_ text: String) -> (good: [String], bad: [String]) {
         let t = text as NSString
@@ -92,8 +94,8 @@ nonisolated enum BillRead {
         for p in starts.places(text) {
             var run = "", broken = false, rest = t.substring(from: p.location)[...]
             guard let want = BillCheck.length(String(rest.filter { !$0.isWhitespace }.prefix(2))) else { continue }
-            while run.count < want, let c = rest.first, c.isWhitespace || c.isASCII && (c.isNumber || c.isUppercase) {
-                if c.isNewline { broken = true } else if !c.isWhitespace { run.append(c) }
+            while run.count < want, let c = rest.first, c.isWhitespace || specks.contains(c) || c.isASCII && (c.isNumber || c.isUppercase) {
+                if c.isNewline { broken = true } else if !c.isWhitespace, !specks.contains(c) { run.append(c) }
                 rest = rest.dropFirst()
             }
             guard run.count == want, rest.first.map({ $0.isLetter || $0.isNumber }) != true else { continue }

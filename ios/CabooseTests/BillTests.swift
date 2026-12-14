@@ -13,6 +13,11 @@ struct BillTests {
     private func all(_ name: String) throws -> [JSON] { try #require(cases[name]?.items) }
     private func words(_ j: JSON?) -> [String] { (j?.items ?? []).compactMap(\.text) }
 
+    /// The same as `BillSpecksTest` of the Android app.
+    @Test func aSpeckInAGapDoesNotHideAnAccount() {
+        #expect(BillRead.accounts("Konto: DE’71 1102 2033 0123 4567 89").good == ["DE71110220330123456789"])
+        #expect(BillRead.accounts("Konto: DE’71 1102 2033 0123 4567 88").good.isEmpty)
+    }
     @Test func everyBillIsReadAsBothAppsHaveToReadIt() throws {
         for c in try all("bills") {
             let id = c["id"]?.text ?? "", e = try #require(c["expect"])
