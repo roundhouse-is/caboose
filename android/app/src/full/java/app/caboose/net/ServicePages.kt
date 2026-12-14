@@ -10,4 +10,6 @@ object ServicePages {
     /** Where a key is made. */
     fun keys(service: Service): String? = if (service.id == "mammouth") MAMMOUTH else service.plan?.page?.ifBlank { null }
     private const val MAMMOUTH = "https://mammouth.ai/app/account/settings/api"
+    /** Where ChatGPT shows what its plan was used for. OpenAI asks every app to link to it. */
+    fun usage(): String? = "https://chatgpt.com/settings/usage"
 }

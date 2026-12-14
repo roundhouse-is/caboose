@@ -1,0 +1,1341 @@
+{
+ "about": "What a ChatGPT plan is asked and answers, for both apps. Written from https://developers.openai.com/siwc/token-sharing-open-source.md and the pages below it as of 2026-12-14, not recorded from an account. The texts are invented.",
+ "requests": [
+  {
+   "name": "a first message",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": "Hello"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Searches the web.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "namespace",
+      "name": "caboose",
+      "description": "What Caboose can do on this phone and with the services the person connected.",
+      "tools": [
+       {
+        "type": "function",
+        "name": "web_search",
+        "description": "Searches the web.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "query": {
+           "type": "string"
+          },
+          "count": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "query"
+         ]
+        },
+        "strict": false
+       }
+      ]
+     }
+    ],
+    "tool_choice": "auto",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Hello"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the next message begins with the same input",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": "Hello"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi."
+    },
+    {
+     "role": "user",
+     "content": "And now?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Searches the web.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "namespace",
+      "name": "caboose",
+      "description": "What Caboose can do on this phone and with the services the person connected.",
+      "tools": [
+       {
+        "type": "function",
+        "name": "web_search",
+        "description": "Searches the web.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "query": {
+           "type": "string"
+          },
+          "count": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "query"
+         ]
+        },
+        "strict": false
+       }
+      ]
+     }
+    ],
+    "tool_choice": "auto",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Hello"
+     },
+     {
+      "role": "assistant",
+      "content": "Hi."
+     },
+     {
+      "role": "user",
+      "content": "And now?"
+     }
+    ]
+   }
+  },
+  {
+   "name": "no system message and no tools",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Give it a title."
+    }
+   ],
+   "tools": null,
+   "body": {
+    "model": "m",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Give it a title."
+     }
+    ]
+   }
+  },
+  {
+   "name": "a later system message is one of the developer",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": "Hello"
+    },
+    {
+     "role": "system",
+     "content": "Be short."
+    }
+   ],
+   "tools": null,
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Hello"
+     },
+     {
+      "role": "developer",
+      "content": "Be short."
+     }
+    ]
+   }
+  },
+  {
+   "name": "two rounds of tools, and no text before the call",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": "Trams?"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_a",
+       "type": "function",
+       "function": {
+        "name": "web_search",
+        "arguments": "{\"query\":\"trams\"}"
+       }
+      },
+      {
+       "id": "call_b",
+       "type": "function",
+       "function": {
+        "name": "web_search",
+        "arguments": "{\"query\":\"buses\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_a",
+     "content": "Line 4"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_b",
+     "content": "Line 12"
+    },
+    {
+     "role": "assistant",
+     "content": "One more.",
+     "tool_calls": [
+      {
+       "id": "call_c",
+       "type": "function",
+       "function": {
+        "name": "web_search",
+        "arguments": "{\"query\":\"trams\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_c",
+     "content": "Line 5"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Searches the web.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "namespace",
+      "name": "caboose",
+      "description": "What Caboose can do on this phone and with the services the person connected.",
+      "tools": [
+       {
+        "type": "function",
+        "name": "web_search",
+        "description": "Searches the web.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "query": {
+           "type": "string"
+          },
+          "count": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "query"
+         ]
+        },
+        "strict": false
+       }
+      ]
+     }
+    ],
+    "tool_choice": "auto",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Trams?"
+     },
+     {
+      "type": "function_call",
+      "call_id": "call_a",
+      "name": "web_search",
+      "namespace": "caboose",
+      "arguments": "{\"query\":\"trams\"}"
+     },
+     {
+      "type": "function_call",
+      "call_id": "call_b",
+      "name": "web_search",
+      "namespace": "caboose",
+      "arguments": "{\"query\":\"buses\"}"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_a",
+      "output": "Line 4"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_b",
+      "output": "Line 12"
+     },
+     {
+      "role": "assistant",
+      "content": "One more."
+     },
+     {
+      "type": "function_call",
+      "call_id": "call_c",
+      "name": "web_search",
+      "namespace": "caboose",
+      "arguments": "{\"query\":\"trams\"}"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_c",
+      "output": "Line 5"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a server before this one counted its calls from 0 each time",
+   "messages": [
+    {
+     "role": "user",
+     "content": "a"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_0",
+       "type": "function",
+       "function": {
+        "name": "web_search",
+        "arguments": "{\"query\":\"trams\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_0",
+     "content": "1"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_0",
+       "type": "function",
+       "function": {
+        "name": "web_search",
+        "arguments": "{\"query\":\"trams\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_0",
+     "content": "2"
+    }
+   ],
+   "tools": null,
+   "body": {
+    "model": "m",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "a"
+     },
+     {
+      "type": "function_call",
+      "call_id": "call_0",
+      "name": "web_search",
+      "namespace": "caboose",
+      "arguments": "{\"query\":\"trams\"}"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_0",
+      "output": "1"
+     },
+     {
+      "type": "function_call",
+      "call_id": "call_0_2",
+      "name": "web_search",
+      "namespace": "caboose",
+      "arguments": "{\"query\":\"trams\"}"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_0_2",
+      "output": "2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a photo",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What is this?"
+      },
+      {
+       "type": "image_url",
+       "image_url": {
+        "url": "data:image/png;base64,iVBORw0KGgo="
+       }
+      }
+     ]
+    }
+   ],
+   "tools": null,
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "What is this?"
+       },
+       {
+        "type": "input_image",
+        "image_url": "data:image/png;base64,iVBORw0KGgo="
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last round answers without tools",
+   "choice": "none",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are Caboose."
+    },
+    {
+     "role": "user",
+     "content": "Trams?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Searches the web.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "body": {
+    "model": "m",
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "namespace",
+      "name": "caboose",
+      "description": "What Caboose can do on this phone and with the services the person connected.",
+      "tools": [
+       {
+        "type": "function",
+        "name": "web_search",
+        "description": "Searches the web.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "query": {
+           "type": "string"
+          },
+          "count": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "query"
+         ]
+        },
+        "strict": false
+       }
+      ]
+     }
+    ],
+    "tool_choice": "none",
+    "store": false,
+    "stream": true,
+    "input": [
+     {
+      "role": "user",
+      "content": "Trams?"
+     }
+    ]
+   }
+  }
+ ],
+ "streams": [
+  {
+   "name": "text",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"Hel\"}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"lo.\"}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "Hel"
+    },
+    {
+     "text": "lo."
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "done": "stop",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "thinking comes apart from the answer",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.reasoning_summary_text.delta",
+    "data: {\"type\":\"response.reasoning_summary_text.delta\",\"output_index\":0,\"delta\":\"Let me see\"}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":1,\"content_index\":0,\"delta\":\"Yes.\"}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "thinking": "Let me see"
+    },
+    {
+     "text": "Yes."
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "done": "stop",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "two calls at once",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_item.added",
+    "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_a\",\"call_id\":\"call_a\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"\"}}",
+    "",
+    "event: response.function_call_arguments.delta",
+    "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_call_a\",\"output_index\":0,\"delta\":\"{\\\"query\\\":\"}",
+    "",
+    "event: response.function_call_arguments.delta",
+    "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_call_a\",\"output_index\":0,\"delta\":\"\\\"trams\\\"}\"}",
+    "",
+    "event: response.function_call_arguments.done",
+    "data: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc_call_a\",\"output_index\":0,\"arguments\":\"{\\\"query\\\":\\\"trams\\\"}\"}",
+    "",
+    "event: response.output_item.done",
+    "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_a\",\"call_id\":\"call_a\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"{\\\"query\\\":\\\"trams\\\"}\"}}",
+    "",
+    "event: response.output_item.added",
+    "data: {\"type\":\"response.output_item.added\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_b\",\"call_id\":\"call_b\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"\"}}",
+    "",
+    "event: response.function_call_arguments.delta",
+    "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_call_b\",\"output_index\":1,\"delta\":\"{\\\"query\\\":\\\"buses\\\"}\"}",
+    "",
+    "event: response.function_call_arguments.done",
+    "data: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc_call_b\",\"output_index\":1,\"arguments\":\"{\\\"query\\\":\\\"buses\\\"}\"}",
+    "",
+    "event: response.output_item.done",
+    "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_b\",\"call_id\":\"call_b\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"{\\\"query\\\":\\\"buses\\\"}\"}}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "writing": 0,
+     "name": "web_search",
+     "delta": "{\"query\":"
+    },
+    {
+     "writing": 0,
+     "name": "web_search",
+     "delta": "\"trams\"}"
+    },
+    {
+     "writing": 1,
+     "name": "web_search",
+     "delta": "{\"query\":\"buses\"}"
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "calls": [
+      [
+       "call_a",
+       "web_search",
+       "{\"query\":\"trams\"}"
+      ],
+      [
+       "call_b",
+       "web_search",
+       "{\"query\":\"buses\"}"
+      ]
+     ]
+    },
+    {
+     "done": "tool_calls",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "the text is only in the last event",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"All at once.\"}]}],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "All at once."
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "done": "stop",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "two messages in one answer",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"First.\"}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":1,\"content_index\":0,\"delta\":\"Second.\"}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "First."
+    },
+    {
+     "text": "\n\nSecond."
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "done": "stop",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "a refusal is what it says",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.refusal.delta",
+    "data: {\"type\":\"response.refusal.delta\",\"output_index\":0,\"content_index\":0,\"delta\":\"I cannot help with that.\"}",
+    "",
+    "event: response.completed",
+    "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens\":9,\"total_tokens\":129}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "I cannot help with that."
+    },
+    {
+     "usage": [
+      120,
+      64,
+      9
+     ]
+    },
+    {
+     "done": "stop",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "whole"
+  },
+  {
+   "name": "as long as it may get",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"A long\"}",
+    "",
+    "event: response.incomplete",
+    "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"model\":\"gpt-6.2-sol\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "A long"
+    },
+    {
+     "done": "length",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "short"
+  },
+  {
+   "name": "a call in an answer that was cut off is not carried out",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_item.added",
+    "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_a\",\"call_id\":\"call_a\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"\"}}",
+    "",
+    "event: response.function_call_arguments.delta",
+    "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_call_a\",\"output_index\":0,\"delta\":\"{\\\"query\\\":\\\"trams\\\"}\"}",
+    "",
+    "event: response.function_call_arguments.done",
+    "data: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc_call_a\",\"output_index\":0,\"arguments\":\"{\\\"query\\\":\\\"trams\\\"}\"}",
+    "",
+    "event: response.output_item.done",
+    "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_call_a\",\"call_id\":\"call_a\",\"name\":\"web_search\",\"namespace\":\"caboose\",\"arguments\":\"{\\\"query\\\":\\\"trams\\\"}\"}}",
+    "",
+    "event: response.incomplete",
+    "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"model\":\"gpt-6.2-sol\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}",
+    ""
+   ],
+   "events": [
+    {
+     "writing": 0,
+     "name": "web_search",
+     "delta": "{\"query\":\"trams\"}"
+    },
+    {
+     "done": "length",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "short"
+  },
+  {
+   "name": "a filter stopped it",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}",
+    "",
+    "event: response.incomplete",
+    "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"model\":\"gpt-6.2-sol\",\"incomplete_details\":{\"reason\":\"content_filter\"}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "A"
+    },
+    {
+     "done": "content_filter",
+     "model": "gpt-6.2-sol"
+    }
+   ],
+   "end": "short"
+  },
+  {
+   "name": "it stopped for a reason nobody described",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}",
+    "",
+    "event: response.incomplete",
+    "data: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"model\":\"gpt-6.2-sol\",\"incomplete_details\":{\"reason\":\"something_new\"}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "A"
+    }
+   ],
+   "end": "broken"
+  },
+  {
+   "name": "the stream ends without saying so",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"Half an\"}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "Half an"
+    }
+   ],
+   "end": null
+  },
+  {
+   "name": "the plan is used up in the middle",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: response.output_text.delta",
+    "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"So far\"}",
+    "",
+    "event: response.failed",
+    "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\",\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"Usage limit reached.\"}}}",
+    ""
+   ],
+   "events": [
+    {
+     "text": "So far"
+    }
+   ],
+   "end": "failed",
+   "why": "Usage"
+  },
+  {
+   "name": "an error of the server",
+   "lines": [
+    "event: response.created",
+    "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}",
+    "",
+    "event: error",
+    "data: {\"type\":\"error\",\"code\":\"server_error\",\"message\":\"The server had an error.\",\"param\":null}",
+    ""
+   ],
+   "events": [],
+   "end": "failed",
+   "status": 500
+  }
+ ],
+ "errors": [
+  {
+   "name": "used up",
+   "status": 429,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_usage_limit_exceeded",
+     "message": "Limit.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Usage"
+  },
+  {
+   "name": "an account it is not for",
+   "status": 403,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_user_not_eligible",
+     "message": "No.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "NotCovered"
+  },
+  {
+   "name": "use cannot be checked",
+   "status": 503,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_usage_unavailable",
+     "message": "Later.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Later",
+   "again": true
+  },
+  {
+   "name": "the account cannot be looked up",
+   "status": 503,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_user_unavailable",
+     "message": "Later.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Later",
+   "again": true
+  },
+  {
+   "name": "another way in",
+   "status": 403,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_route_not_supported",
+     "message": "Route.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Refused"
+  },
+  {
+   "name": "no permission for it",
+   "status": 403,
+   "body": {
+    "error": {
+     "code": "chatpass_v2_scope_not_authorized",
+     "message": "Scope.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Refused"
+  },
+  {
+   "name": "the account could not be checked",
+   "status": 401,
+   "request": "req_7",
+   "body": {
+    "error": {
+     "code": "subscription_sharing_invalid_user",
+     "message": "User.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": "Refused",
+   "says": "req_7"
+  },
+  {
+   "name": "refused before it began, such as by region",
+   "status": 403,
+   "request": "req_8",
+   "body": {
+    "detail": "Not available in your region."
+   },
+   "why": "Refused",
+   "says": "Not available in your region."
+  },
+  {
+   "name": "not open before it began",
+   "status": 503,
+   "body": {
+    "detail": "Direct routing is unavailable."
+   },
+   "why": "Later",
+   "again": true
+  },
+  {
+   "name": "a part it does not take",
+   "status": 400,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_unsupported_capability",
+     "message": "Unsupported tool.",
+     "param": "tools",
+     "type": "invalid_request_error"
+    }
+   },
+   "why": null,
+   "says": "(tools)"
+  },
+  {
+   "name": "a photo it does not take",
+   "status": 400,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_unsupported_capability",
+     "message": "Unsupported input.",
+     "param": "input[0].content[1].image_url",
+     "type": "invalid_request_error"
+    }
+   },
+   "why": null,
+   "photo": true
+  },
+  {
+   "name": "a model it does not have",
+   "status": 400,
+   "body": {
+    "error": {
+     "code": "subscription_sharing_unsupported_capability",
+     "message": "Unsupported model.",
+     "param": "model",
+     "type": "invalid_request_error"
+    }
+   },
+   "why": null,
+   "says": "does not have this model"
+  },
+  {
+   "name": "a chat that is too long",
+   "status": 400,
+   "body": {
+    "error": {
+     "code": "context_length_exceeded",
+     "message": "Your input exceeds the context window of this model.",
+     "param": null,
+     "type": "invalid_request_error"
+    }
+   },
+   "why": null,
+   "long": true
+  }
+ ],
+ "models": {
+  "body": {
+   "models": [
+    {
+     "slug": "gpt-6.2-sol",
+     "display_name": "GPT-6.2 Sol",
+     "visibility": "list"
+    },
+    {
+     "slug": "hidden-one",
+     "display_name": "Hidden",
+     "visibility": "hide"
+    },
+    {
+     "slug": "gpt-6.1-sol",
+     "display_name": "GPT-6.1 Sol",
+     "visibility": "list"
+    },
+    {
+     "slug": "a-small-one",
+     "display_name": "A Small One",
+     "visibility": "list"
+    }
+   ]
+  },
+  "shown": [
+   [
+    "gpt-6.2-sol",
+    "GPT-6.2 Sol"
+   ],
+   [
+    "gpt-6.1-sol",
+    "GPT-6.1 Sol"
+   ],
+   [
+    "a-small-one",
+    "A Small One"
+   ]
+  ]
+ },
+ "callbacks": {
+  "state": "s",
+  "cases": [
+   {
+    "name": "a first sign-in",
+    "target": "/auth/callback?code=c1&state=s&client_id=app_1",
+    "client": null,
+    "reply": [
+     "c1",
+     "app_1"
+    ]
+   },
+   {
+    "name": "a first one without an id is not complete",
+    "target": "/auth/callback?code=c1&state=s",
+    "client": null,
+    "reply": "broken"
+   },
+   {
+    "name": "the id of the start is no id",
+    "target": "/auth/callback?code=c1&state=s&client_id=dynamic_agent_client",
+    "client": null,
+    "reply": "broken"
+   },
+   {
+    "name": "a later sign-in",
+    "target": "/auth/callback?code=c1&state=s",
+    "client": "app_1",
+    "reply": [
+     "c1",
+     "app_1"
+    ]
+   },
+   {
+    "name": "a later one with another id",
+    "target": "/auth/callback?code=c1&state=s&client_id=app_2",
+    "client": "app_1",
+    "reply": "stranger"
+   },
+   {
+    "name": "the person said no",
+    "target": "/auth/callback?error=access_denied&state=s",
+    "client": null,
+    "reply": "denied"
+   },
+   {
+    "name": "no, without our state",
+    "target": "/auth/callback?error=access_denied",
+    "client": null,
+    "reply": "stranger"
+   },
+   {
+    "name": "another state",
+    "target": "/auth/callback?code=c1&state=x&client_id=app_1",
+    "client": null,
+    "reply": "stranger"
+   },
+   {
+    "name": "another fault",
+    "target": "/auth/callback?error=server_error&state=s",
+    "client": null,
+    "reply": "broken"
+   }
+  ]
+ },
+ "refresh": [
+  {
+   "code": "invalid_grant",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "invalid_refresh_token",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "token_expired",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "refresh_token_expired",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "refresh_token_invalidated",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "refresh_token_reused",
+   "status": 400,
+   "then": "sign in"
+  },
+  {
+   "code": "invalid_client",
+   "status": 401,
+   "then": "sign in"
+  },
+  {
+   "code": "temporarily_unavailable",
+   "status": 503,
+   "then": "wait"
+  },
+  {
+   "code": "",
+   "status": 500,
+   "then": "wait"
+  }
+ ]
+}

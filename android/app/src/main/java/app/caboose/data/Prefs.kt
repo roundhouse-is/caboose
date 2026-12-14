@@ -174,18 +174,18 @@ data class Settings(
     /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
     fun at(url: String, key: String = "", id: String = main.id): Settings {
         val was = server(id) ?: return put(ModelServer(id.ifEmpty { ModelServer.FIRST }, url, key = key))
-        val same = was.url == url
-        return put(was.copy(url = url, key = key, needsKey = false, sealed = "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap()))
+        val same = was.url == url && was.login.isEmpty()
+        return put(was.copy(url = url, key = key, needsKey = false, sealed = "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap(), login = ""))
     }
     /**
      * Keeps [key] for the service at [url]. A server that is there already only gets its new key, and a new one gets no job: the person gives it some.
      * During setup it is the server for everything, with [model] for chats, and one that was signed out stays in the list without a job.
      */
-    fun signedIn(url: String, key: String, name: String, newId: String, model: String = Service.at(url)?.auto.orEmpty()): Settings {
-        val was = servers.firstOrNull { Address.same(it.url, url) }
+    fun signedIn(url: String, key: String, name: String, newId: String, model: String = Service.at(url)?.auto.orEmpty(), /** For a server with a [ModelServer.login], which has no key here and is found by [newId]. */ login: String = ""): Settings {
+        val was = if (login.isEmpty()) servers.firstOrNull { it.isAt(url) } else server(newId)
         val id = was?.id ?: if (servers.isEmpty()) ModelServer.FIRST else newId
         val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { n -> servers.none { it.id != id && it.name.equals(n, true) } }
-        val sv = was?.copy(key = key, needsKey = false, sealed = "") ?: ModelServer(id, url, free, key)
+        val sv = was?.copy(key = key, needsKey = false, sealed = "") ?: ModelServer(id, url, free, key, login = login)
         // What came from the backup stays as it is, the choice of models too.
         if (onboarded || restored && was != null) return put(sv)
         val mine = was != null && main.id == id
@@ -202,6 +202,8 @@ data class Settings(
     fun goOn(): Settings = if (restored && !onboarded && asked.ready) setUp() else this
     /** Deletes the key of the only server and goes back to setup. Its address stays, to be offered there again. */
     fun signedOut() = copy(servers = servers.map { it.copy(key = "", sealed = "", needsKey = true) }, onboarded = false)
+    /** The sign-in of one server ended. It stays in the list and asks for it. */
+    fun signedOut(id: String) = server(id)?.let { put(it.copy(needsKey = true)) } ?: this
     /** Deletes a server with its key. Each of its jobs goes where [moves] says, or to the main server. When that is the one that goes, the next one takes its place. */
     fun remove(id: String, moves: Map<ModelJob, JobPick> = emptyMap()): Settings {
         val rest = copy(servers = servers.filter { it.id != id }, jobs = emptyMap())

@@ -39,12 +39,17 @@ data class SavedList(
     /** The program on somebody's own computer that sent this list, when it is one Caboose knows. */
     val program: HomeProgram? = null,
     val room: Map<String, Room> = emptyMap(),
+    /** The order is that of the server, its first one is what it offers first, and its models have names for people, see [title]. */
+    val ordered: Boolean = false,
 ) {
+    /** What a person reads for the model [id]. */
+    fun title(id: String) = if (ordered) models.firstOrNull { it.id == id }?.name ?: id else id
+
     /** The server answered and has no list of its models, so only a person knows their names. */
     val unlisted get() = state == ListState.None || models.isEmpty()
 
-    /** The list may leave out what can do [job]: it has names only or nothing at all, or it is not from a Roundhouse and has nothing for it. So a name can be typed. */
-    fun open(job: ModelJob) = unlisted || state != ListState.Full || !roundhouse && forJob(job).isEmpty()
+    /** The list may leave out what can do [job]: it has names only or nothing at all, or it is not from a Roundhouse and has nothing for it. So a name can be typed. An [ordered] list is everything there is. */
+    fun open(job: ModelJob) = unlisted || state != ListState.Full || !roundhouse && !ordered && forJob(job).isEmpty()
 
     /** Whether [id] can read photos. A refusal beats what the list says. */
     fun photos(id: String, now: Long = System.currentTimeMillis()): Tri = if (now < (noPhotos[id] ?: 0)) Tri.No else when (claim(id)) { true -> Tri.Yes; false -> Tri.No; null -> Tri.Unknown }
@@ -68,7 +73,7 @@ data class SavedList(
         job == ModelJob.Decisions -> models.filter { it.decision }
         job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true }
         else -> emptyList()
-    }.sortedWith(compareBy({ !it.alias }, { it.id }))
+    }.let { l -> if (ordered) l else l.sortedWith(compareBy({ !it.alias }, { it.id })) }
 }
 
 /**
@@ -192,9 +197,9 @@ object Jobs {
     fun unnamed(server: ModelServer, list: SavedList?, model: String) =
         list != null && model == ModelJob.Chat.usual && model !in server.typedFor(ModelJob.Chat) && (list.unlisted || list.models.none { it.id == model })
 
-    /** What chats use there instead: the service's own word for "pick one for me", or the only model there is. Null when a person has to say, because no name is better than another. */
+    /** What chats use there instead: the service's own word for "pick one for me", the first one of a server whose order says so, or the only model there is. Null when a person has to say, because no name is better than another. */
     fun stand(server: ModelServer, list: SavedList?): String? = if (list == null || list.unlisted) null else
-        (list.forJob(ModelJob.Chat).map { it.id } + server.typedFor(ModelJob.Chat)).distinct().let { ids -> server.service?.auto?.takeIf { it in ids } ?: ids.singleOrNull() }
+        (list.forJob(ModelJob.Chat).map { it.id } + server.typedFor(ModelJob.Chat)).distinct().let { ids -> server.service?.auto?.takeIf { it in ids } ?: if (list.ordered) ids.firstOrNull() else ids.singleOrNull() }
 
     /** The model chats use now. While nobody chose one and several are there it is the usual name, which [Rh.chat] does not send. */
     fun chat(s: Settings): String = use(s, ModelJob.Chat)?.model.orEmpty().ifEmpty { s.named(ModelJob.Chat) }

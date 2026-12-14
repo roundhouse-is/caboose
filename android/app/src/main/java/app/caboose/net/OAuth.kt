@@ -18,7 +18,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** Messages here are shown to the user and never include a token, a code or a response body. */
-class OAuthException(message: String, val kind: Kind = Kind.Protocol) : IOException(message), Told {
+class OAuthException(message: String, val kind: Kind = Kind.Protocol, /** What the service itself called it, for a person who has to find out why. */ val fine: String = "") : IOException(message), Told {
     enum class Kind { Protocol, InvalidGrant, Network }
 }
 

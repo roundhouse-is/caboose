@@ -43,12 +43,16 @@ data class ModelServer(
     val needsKey: Boolean = false, val sealed: String = "", val typed: List<TypedModel> = emptyList(),
     /** Endpoint paths by job key, or [EDITS], only those that are not the standard ones. */
     val paths: Map<String, String> = emptyMap(),
+    /** Blank for a server with a key or none. [app.caboose.net.ChatGpt.LOGIN]: it was signed in to, and its tokens are in [app.caboose.net.ChatGptAccounts] and not here. */
+    val login: String = "",
 ) {
     val ready get() = url.isNotBlank() && !needsKey
     fun typedFor(job: ModelJob) = typed.filter { it.job == job.key }.map { it.model }
     fun type(model: String, job: ModelJob) = if (model in typedFor(job)) this else copy(typed = typed + TypedModel(model, job.key))
     /** The known service behind this address, if it is one. */
-    val service: Service? by lazy { Service.at(url) }
+    val service: Service? by lazy { if (login.isEmpty()) Service.at(url) else Service.ChatGpt }
+    /** True when a typed address, or a service with a key, is this server. One that was signed in to is never meant by its address. */
+    fun isAt(address: String) = login.isEmpty() && Address.same(url, address)
     /** Where this kind of server has the endpoint of [job]. */
     fun standard(job: ModelJob) = service?.paths?.get(job.at.key) ?: job.path
     val standardEdits get() = service?.paths?.get(EDITS) ?: EDITS_PATH
@@ -105,7 +109,7 @@ object Address {
 
 /** The server list and the jobs as they are kept in the preferences. Keys are sealed on their own, so one that cannot be opened costs only itself. */
 internal class ServerStore(private val sp: SharedPreferences, private val box: SecretBox) {
-    @Serializable private data class Row(val id: String, val name: String, val url: String, val key: String = "", val needsKey: Boolean = false, val typed: List<TypedModel> = emptyList(), val paths: Map<String, String> = emptyMap())
+    @Serializable private data class Row(val id: String, val name: String, val url: String, val key: String = "", val needsKey: Boolean = false, val typed: List<TypedModel> = emptyList(), val paths: Map<String, String> = emptyMap(), val login: String = "")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val rows = ListSerializer(Row.serializer())
@@ -136,7 +140,7 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
         val out = l.map { r ->
             val key = if (r.key.isEmpty()) "" else runCatching { box.open(r.key) }.getOrDefault("")
             val lost = r.key.isNotEmpty() && key.isEmpty()
-            ModelServer(r.id, r.url, r.name, key, key.isEmpty() && (r.needsKey || lost), if (lost) r.key else "", r.typed, r.paths)
+            ModelServer(r.id, r.url, r.name, key, key.isEmpty() && (r.needsKey || lost), if (lost) r.key else "", r.typed, r.paths, r.login)
         }
         sealed = out.zip(l).associate { (s, r) -> s.id to (s.key to r.key) }
         return out
@@ -150,7 +154,7 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
         val next = servers.associate { s ->
             s.id to (s.key to when { s.key.isEmpty() -> s.sealed; sealed[s.id]?.first == s.key -> sealed.getValue(s.id).second; else -> box.seal(s.key) })
         }
-        ed.putString(SERVERS, json.encodeToString(rows, servers.map { Row(it.id, it.name, it.url, next.getValue(it.id).second, it.needsKey, it.typed, it.paths) }))
+        ed.putString(SERVERS, json.encodeToString(rows, servers.map { Row(it.id, it.name, it.url, next.getValue(it.id).second, it.needsKey, it.typed, it.paths, it.login) }))
             .putString(JOBS, json.encodeToString(picks, jobs.mapKeys { it.key.key })).also(::dropOld)
         sealed = next
     }

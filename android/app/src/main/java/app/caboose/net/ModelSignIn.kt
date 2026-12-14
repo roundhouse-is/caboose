@@ -140,7 +140,7 @@ object ModelSignIn {
             val key = OpenRouter.key(Http.client, api, code, p.verifier)
             val prefs = Prefs.get(app)
             prefs.update { it.signedIn(api, key, OpenRouter.NAME, java.util.UUID.randomUUID().toString().take(8)) }
-            val sv = prefs.value.servers.first { Address.same(it.url, api) }
+            val sv = prefs.value.servers.first { it.isAt(api) }
             // Asked now, so the next page can say what there is instead of showing a wait.
             account.value = OpenRouter.account(Http.client, api, key).account
             (Rh(sv).look() as? Checked.Listed)?.let { Catalog.forget(sv.id); Catalog.put(sv.id, it.list.copy(url = sv.url, at = System.currentTimeMillis())); GatewayLink.set(sv.id, Link.Ok, "${it.list.models.size} models") }
@@ -150,9 +150,9 @@ object ModelSignIn {
     }
 
     /** Closes the browser tab, which lies over the app in the same task. Where Android does not allow it, the page has a button. */
-    private fun front(app: Context) { runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
+    internal fun front(app: Context) { runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
 
-    private const val PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Caboose</title>
+    internal const val PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Caboose</title>
 <style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;margin:0;min-height:90vh;display:grid;place-content:center;text-align:center;padding:24px}a{display:inline-block;margin-top:16px;padding:14px 28px;border-radius:999px;background:#e23a22;color:#fffbf2;font-weight:800;text-decoration:none}</style>
 <h1>Back to Caboose</h1><p>This page has done its part. Caboose does the rest.</p><p><a href="is.roundhouse.caboose:/oauth">Open Caboose</a></p></html>"""
 }
@@ -168,7 +168,7 @@ class SignInService : android.app.Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, Notif.CH_SIGN_IN).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Signing in to ${OpenRouter.NAME}").setContentText("Tap to go back to Caboose.").setGroup(Notif.CH_SIGN_IN).setContentIntent(open).setOngoing(true).build()
+        val n = NotificationCompat.Builder(this, Notif.CH_SIGN_IN).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Signing in to ${intent?.getStringExtra(NAME) ?: OpenRouter.NAME}").setContentText("Tap to go back to Caboose.").setGroup(Notif.CH_SIGN_IN).setContentIntent(open).setOngoing(true).build()
         try { ServiceCompat.startForeground(this, ID, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0) } catch (_: Exception) { stopSelf() }
         return START_NOT_STICKY
     }
@@ -177,8 +177,9 @@ class SignInService : android.app.Service() {
 
     companion object {
         private const val ID = 4107
+        private const val NAME = "name"
         /** Called with a screen in front. Without the service the sign-in still works, only less surely. */
-        fun start(ctx: Context) { runCatching { ctx.startForegroundService(Intent(ctx, SignInService::class.java)) } }
+        fun start(ctx: Context, name: String = OpenRouter.NAME) { runCatching { ctx.startForegroundService(Intent(ctx, SignInService::class.java).putExtra(NAME, name)) } }
         fun stop(ctx: Context) { runCatching { ctx.stopService(Intent(ctx, SignInService::class.java)) } }
     }
 }

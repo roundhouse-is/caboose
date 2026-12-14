@@ -37,11 +37,11 @@ sealed interface SignInReply {
  * Listens on an address only this phone can reach, for the one request with which a browser brings a sign-in back, and then closes.
  * Other apps on the phone can reach it too, so what arrives is worth nothing without the state and the PKCE verifier.
  */
-class Loopback private constructor(private val socket: ServerSocket) : Closeable {
+class Loopback private constructor(private val socket: ServerSocket, private val path: String) : Closeable {
     val port: Int get() = socket.localPort
     val callback: String get() = "http://localhost:$port$PATH"
 
-    /** The first request for [PATH], answered with [page]. Null when this was closed first. A browser also opens connections it never uses and asks for an icon, so each has its own turn. */
+    /** The first request for [path], answered with [page]. Null when this was closed first. A browser also opens connections it never uses and asks for an icon, so each has its own turn. */
     suspend fun one(page: String): String? {
         val got = CompletableDeferred<String?>()
         return coroutineScope {
@@ -56,7 +56,7 @@ class Loopback private constructor(private val socket: ServerSocket) : Closeable
         c.use {
             it.soTimeout = READ_MS
             val target = target(it.getInputStream())
-            val ours = target != null && target.substringBefore('?') == PATH && got.complete(target)
+            val ours = target != null && target.substringBefore('?') == path && got.complete(target)
             val body = (if (ours) page else "").toByteArray()
             it.getOutputStream().apply {
                 write("HTTP/1.1 ${if (ours) "200 OK" else "404 Not Found"}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n".toByteArray())
@@ -81,8 +81,8 @@ class Loopback private constructor(private val socket: ServerSocket) : Closeable
         private const val MAX_HEAD = 16_384
 
         /** [port] 0 takes any free one. Null when the phone does not allow it. */
-        fun open(port: Int = 0): Loopback? = try {
-            Loopback(ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1)), port), 8) })
+        fun open(port: Int = 0, path: String = PATH): Loopback? = try {
+            Loopback(ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1)), port), 8) }, path)
         } catch (_: Exception) { null }
     }
 }

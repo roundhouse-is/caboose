@@ -131,7 +131,7 @@ suspend fun <T> Call.whole(read: suspend (Response) -> T): T = coroutineScope {
 }
 
 /** Client for one server, a Roundhouse gateway or another with OpenAI-compatible paths. [label] names it in errors, and is blank while there is only one. */
-class Rh(private val sv: ModelServer, label: String = "", private val quietMs: Long = 5_000) {
+class Rh(private val sv: ModelServer, label: String = "", private val quietMs: Long = 5_000, /** How long to wait before each new try with a service that has no room now. */ private val waits: List<Long> = listOf(1_000, 4_000)) {
     /** The server that does [job]. Work that names no job is chat work. */
     constructor(s: Settings, job: ModelJob = ModelJob.Chat, quietMs: Long = 5_000) : this(s.of(job), s.label(job), quietMs)
 
@@ -141,16 +141,21 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private val The = label.ifBlank { "The server" }
     private fun unreachable(e: IOException) = Unreachable(e, the, sv.id)
 
-    private fun req(job: ModelJob) = req(sv.path(job))
-    private fun req(path: String) = Request.Builder().also { b ->
+    /** Signed in to, with tokens that end, see [ChatGptAccounts]. */
+    private val login = sv.login.isNotEmpty()
+
+    private suspend fun req(job: ModelJob) = req(sv.path(job))
+    private suspend fun req(path: String, token: String? = null) = Request.Builder().also { b ->
+        if (sv.needsKey && login) throw ChatGptFault.signedOut(sv.id)
         if (sv.needsKey) throw sv.service?.let { ServiceFault(ServiceFault.Why.SignedOut, sv.id, if (it == Service.OpenRouter) "Sign in to ${it.name} again. Your chats are safe, and your message is kept." else "${it.name} needs its key again. Your message is kept.", 401, "") } ?: RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
-        if (sv.key.isNotBlank()) b.header("Authorization", "Bearer ${sv.key}")
+        val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key
+        if (key.isNotBlank()) b.header("Authorization", "Bearer $key")
     }.own("intent", "interactive")
 
     /** A header only a Roundhouse reads. Left out once the list showed that this is another kind of server. */
     private fun Request.Builder.own(name: String, value: String) =
-        if (Catalog.lists.value[sv.id]?.roundhouse == false) this else header("x-roundhouse-$name", value)
+        if (login || Catalog.lists.value[sv.id]?.roundhouse == false) this else header("x-roundhouse-$name", value)
 
     /** For the calls that are not streamed: what never got a connection reads the same for all of them. */
     private suspend fun <T> send(client: OkHttpClient, rq: Request.Builder, read: suspend (Response) -> T): T {
@@ -161,7 +166,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun fail(r: Response): Nothing {
         val body = withContext(Dispatchers.IO) { r.body.string() }
         val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
-        throw refused(r.code, error, error?.let(::errorText) ?: body.take(200))
+        val said = error?.let(::errorText) ?: body.take(200)
+        throw if (login) ChatGptFault.of(sv.id, r.code, error, said, r.header("x-request-id")) else refused(r.code, error, said)
     }
 
     /** A known service has reasons of its own. */
@@ -199,7 +205,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     /** Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. */
-    suspend fun look(): Checked = try {
+    suspend fun look(): Checked = if (login) account() else try {
         Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
                 // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
@@ -216,6 +222,29 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     } catch (e: java.net.UnknownHostException) { Checked.NoName
     } catch (e: RhException) { Checked.BadAddress
     } catch (e: Exception) { currentCoroutineContext().ensureActive(); if (shut(e)) Checked.Shut else Checked.NoAnswer }
+
+    /** [look] for a server that was signed in to. */
+    private suspend fun account(): Checked = try {
+        signed { Http.fresh.newCall(req(sv.listPath, it).get().build()).await() }.reading { r ->
+            when {
+                r.code == 401 || r.code == 403 -> Checked.Refused
+                !r.isSuccessful -> Checked.Trouble(r.code)
+                else -> ChatGpt.list(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(it) } ?: Checked.NotAServer
+            }
+        }
+    } catch (e: CancellationException) { throw e
+    } catch (e: ServiceFault) { if (e.why == ServiceFault.Why.Later) Checked.Trouble(e.code) else Checked.NeedsKey
+    } catch (e: Exception) { currentCoroutineContext().ensureActive(); Checked.NoAnswer }
+
+    /** Sends a request with the token of the sign-in, and once more with a new one when the first is refused: it can have ended on the way. */
+    private suspend fun signed(send: suspend (token: String) -> Response): Response {
+        val token = ChatGptAccounts.here.token(sv.id)
+        val r = send(token)
+        if (r.code != 401) return r
+        val next = try { ChatGptAccounts.here.other(sv.id, token) } catch (e: Throwable) { r.reading {}; throw e } ?: return r
+        r.reading {}
+        return send(next)
+    }
 
     /**
      * The computer is there and said that nothing listens at this port, or took the call and hung up, as a container does whose program
@@ -303,8 +332,10 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         toolChoice: String = "auto",
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
-        if (Jobs.unnamed(sv, Catalog.lists.value[sv.id], model)) throw RhException("No model for chat is chosen. Choose one in Settings, Chat model.")
-        send(model, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
+        if (login && model == ModelJob.Chat.usual && Catalog.lists.value[sv.id] == null) (look() as? Checked.Listed)?.let { Catalog.put(sv.id, it.list.copy(url = sv.url, at = System.currentTimeMillis())) }
+        val named = if (login && model == ModelJob.Chat.usual) Jobs.stand(sv, Catalog.lists.value[sv.id]) ?: model else model
+        if (Jobs.unnamed(sv, Catalog.lists.value[sv.id], named)) throw RhException("No model for chat is chosen. Choose one in Settings, Chat model.")
+        send(named, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
     }
 
     private suspend fun send(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String = "interactive", maxTokens: Int? = null, toolChoice: String = "auto", onEvent: suspend (ChatEvent) -> Unit) {
@@ -343,6 +374,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         toolChoice: String,
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
+        if (login) return responses(model, messages, tools, session, intent, toolChoice, onEvent)
         val ollama = Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url && it.program == HomeProgram.Ollama }
         val marks = CacheMarks.wanted(sv.service, model)
         val body = if (ollama != null) OllamaChat.body(model, messages, tools, ollama.models.firstOrNull { it.id == model && it.loaded == true }?.ctx ?: 0, maxTokens) else buildJsonObject {
@@ -354,12 +386,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             if (maxTokens != null) put("max_tokens", maxTokens)
             if (tools != null && tools.isNotEmpty()) { put("tools", tools); put("tool_choice", toolChoice) }
         }
-        if (app.caboose.BuildConfig.DEBUG) {
-            // Hashes and sizes only, never content: enough to see where two turns stop sharing a prefix.
-            fun h(x: Any) = java.security.MessageDigest.getInstance("SHA-1").digest(x.toString().toByteArray()).joinToString("") { "%02x".format(it) }.take(8)
-            val parts = messages.mapIndexed { i, m -> "$i:${m.jsonObject["role"]?.jsonPrimitive?.contentOrNull?.take(1)}${h(m)}/${m.toString().length}" }
-            android.util.Log.d("CabooseReq", "model=$model session=$session intent=$intent tools=${tools?.let { h(it) + "/" + it.size }} msgs=${parts.joinToString(" ")}")
-        }
+        trace(model, messages, tools, session, intent)
         val conn = Connected()
         val rq = (if (ollama != null) req(OllamaChat.PATH) else req(ModelJob.Chat)).tag(Connected::class.java, conn).own("session", session)
             .own("intent", intent)
@@ -394,7 +421,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 o["error"]?.takeIf { it !is JsonNull }?.let { e ->
                     val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e))
                     // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
-                    throw if (why is ServiceFault || why.code in 1..499 || Overflow.parse(why.code, why.said) != null || PhotoRefusal.told(why.code, why.said)) why else Broke(why.message!!, why.code, why.said, false)
+                    throw if (final(why)) why else Broke(why.message!!, why.code, why.said, false)
                 }
                 o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
                 (o["usage"] as? JsonObject)?.let { u ->
@@ -435,6 +462,57 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     }
 
+    private fun final(why: RhException) = why is ServiceFault || why.code in 1..499 || Overflow.parse(why.code, why.said) != null || PhotoRefusal.told(why.code, why.said)
+
+    private fun trace(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String) {
+        if (app.caboose.BuildConfig.DEBUG) {
+            // Hashes and sizes only, never content: enough to see where two turns stop sharing a prefix.
+            fun h(x: Any) = java.security.MessageDigest.getInstance("SHA-1").digest(x.toString().toByteArray()).joinToString("") { "%02x".format(it) }.take(8)
+            val parts = messages.mapIndexed { i, m -> "$i:${m.jsonObject["role"]?.jsonPrimitive?.contentOrNull?.take(1)}${h(m)}/${m.toString().length}" }
+            android.util.Log.d("CabooseReq", "model=$model session=$session intent=$intent tools=${tools?.let { h(it) + "/" + it.size }} msgs=${parts.joinToString(" ")}")
+        }
+    }
+
+    /** [chatOnce] for a server that takes the Responses format, see [ResponsesBody]. While it has no room and nothing was heard, it is asked again after [waits]. */
+    private suspend fun responses(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String, toolChoice: String, onEvent: suspend (ChatEvent) -> Unit) {
+        if (intent != "interactive") paused[sv.id]?.let { (at, why) -> if (System.currentTimeMillis() - at in 0..PAUSE_MS) throw why }
+        trace(model, messages, tools, session, intent)
+        val body = ResponsesBody.of(model, messages, tools, toolChoice).toString().toRequestBody("application/json".toMediaType())
+        var begun = false
+        for (wait in waits + null) try {
+            return signed { token ->
+                val conn = Connected()
+                val call = Http.client.newCall(req(sv.path(ModelJob.Chat), token).tag(Connected::class.java, conn).header("Accept", "text/event-stream").post(body).build())
+                watched(call) { heard, lost ->
+                    val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
+                    heard()
+                    if (r.code != 401) r.reading { read(it, heard, lost) { e -> begun = true; onEvent(e) } }
+                    r
+                }
+            }.let { if (it.code == 401) it.reading { r -> fail(r) } }
+                .also { paused.remove(sv.id) }
+        } catch (e: ServiceFault) {
+            if (e.why == ServiceFault.Why.Usage) paused[sv.id] = System.currentTimeMillis() to e
+            if (begun || wait == null || e.why != ServiceFault.Why.Later) throw e
+            delay(wait)
+        }
+    }
+
+    private suspend fun read(r: Response, heard: () -> Unit, lost: () -> Boolean, onEvent: suspend (ChatEvent) -> Unit) {
+        if (!r.isSuccessful) fail(r)
+        val src = r.body.source(); val reader = ResponsesReader()
+        while (reader.end == null) {
+            val line = try { withContext(Dispatchers.IO) { src.readUtf8Line() } } catch (e: IOException) { throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
+            heard()
+            reader.take(line ?: break).forEach { onEvent(it) }
+        }
+        when (val end = reader.end) {
+            is ResponsesReader.End.Failed -> ChatGptFault.of(sv.id, 0, end.error, end.said, r.header("x-request-id")).let { throw if (final(it)) it else Broke(it.message!!, it.code, it.said, false) }
+            null, is ResponsesReader.End.Broken -> throw CutOff("$The ended the answer before it was complete.")
+            else -> {}
+        }
+    }
+
     /**
      * Runs [block] on [call] and ends the call when the gateway has gone away under it. A reused connection behind a VPN reports no
      * loss, so a quiet call would otherwise wait for good. Silence alone is never a fault, because a model may think for minutes:
@@ -466,6 +544,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */
     suspend fun reachable(): Boolean {
         val conn = Connected()
+        // No token for this: any answer will do.
+        if (login) return try { Http.fresh.newCall(Request.Builder().url(base + sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
         return try { Http.fresh.newCall(req(sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
     }
 
@@ -544,4 +624,10 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null) voicesOf(model).map { Voice(it) } else try {
         Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+
+    private companion object {
+        /** When the plan behind a server was used up, and what was said. What nobody is waiting for leaves it alone for a while. */
+        val paused = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServiceFault>>()
+        const val PAUSE_MS = 10 * 60_000L
+    }
 }

@@ -75,6 +75,8 @@ object ServerLogic {
         val why = if (s.servers.size > 1 && jobs.isNotEmpty()) " " + needs(jobs) else ""
         return when {
             (sv.needsKey || link?.link == Link.Refused) && sv.service == Service.OpenRouter -> LampTone.Red to "Signed out.$why"
+            sv.login.isNotEmpty() && sv.needsKey -> LampTone.Red to "Signed out.$why"
+            sv.login.isNotEmpty() && link?.link == Link.Refused -> LampTone.Red to "ChatGPT said no.$why"
             sv.needsKey -> LampTone.Red to "Needs its key.$why"
             link == null || link.link == Link.Unknown -> LampTone.Grey to if (jobs.isEmpty()) "Not used" else "Not checked"
             link.link == Link.Checking -> LampTone.Amber to "Checking"
@@ -139,7 +141,15 @@ object ServerLogic {
         if (use?.model?.isEmpty() == true) "Choose a chat model for ${s.label(use.server).ifBlank { "your server" }}." else gone(s, ModelJob.Chat, use).ifBlank { null } }
 
     /** The model of [job] in a row of Settings. */
-    fun shows(job: ModelJob, use: Use?) = use?.model?.ifEmpty { "Not chosen" } ?: if (job == ModelJob.Second) "Not set" else "Not used"
+    fun shows(job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()) = use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: if (job == ModelJob.Second) "Not set" else "Not used"
+
+    /** Said once in Settings when chats run on a plan that can do nothing else, and nobody else does it. Blank when nothing is missing. */
+    fun missing(s: Settings, caps: Caps): String {
+        if (s.of(ModelJob.Chat).login.isEmpty()) return ""
+        val pictures = !caps.image
+        val voice = !caps.tts || !caps.stt && !caps.earToLoad
+        return if (pictures && voice) "Pictures and voice need another service." else if (pictures) "Pictures need another service." else if (voice) "Voice needs another service." else ""
+    }
 
     /** The server of a job that runs on another one than chats do, else blank. */
     fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id) "" else s.label(job)

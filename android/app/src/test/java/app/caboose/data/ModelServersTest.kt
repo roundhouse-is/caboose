@@ -181,6 +181,27 @@ class ModelServersTest {
         val j = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupDoc.serializer(), doc(one("http://me:pw@home.example", "rh_secret")))
         assertFalse(j.contains("rh_secret")); assertFalse(j.contains("pw@")); assertTrue(j.contains("home.example"))
     }
+    @Test fun aChatGptPlanFromABackupAsksForTheSignIn() {
+        val plan = ModelServer("g", "https://api.openai.com", "ChatGPT plan", login = app.caboose.net.ChatGpt.LOGIN)
+        val file = one("http://home.example", "k1").put(plan).choose(ModelJob.Chat, "x", "g")
+        val fresh = here.withServersFrom(doc(file))
+        assertEquals(app.caboose.net.ChatGpt.LOGIN, fresh.server("g")!!.login); assertTrue(fresh.server("g")!!.needsKey); assertEquals(JobPick("g", "x"), fresh.pick(ModelJob.Chat))
+        // Signed in here already: the same row, and it stays signed in.
+        val again = here.put(plan).withServersFrom(doc(file))
+        assertEquals(1, again.servers.count { it.login.isNotEmpty() }); assertFalse(again.server("g")!!.needsKey)
+        // A server with a key at the same address is another one.
+        val keyed = here.put(ModelServer("o", "https://api.openai.com", "OpenAI", "sk")).withServersFrom(doc(file))
+        assertEquals("", keyed.server("o")!!.login); assertEquals("sk", keyed.server("o")!!.key); assertTrue(keyed.server("g")!!.needsKey)
+    }
+    @Test fun aPlanSaysOnceWhatItCannotDo() {
+        val none = app.caboose.agent.Caps(image = false, tts = false, stt = false)
+        val plan = one("http://home.example").put(ModelServer("g", "https://api.openai.com", "ChatGPT plan", login = app.caboose.net.ChatGpt.LOGIN))
+        assertEquals("", app.caboose.ui.ServerLogic.missing(plan, none))
+        val s = plan.choose(ModelJob.Chat, "x", "g")
+        assertEquals("Pictures and voice need another service.", app.caboose.ui.ServerLogic.missing(s, none))
+        assertEquals("Pictures need another service.", app.caboose.ui.ServerLogic.missing(s, none.copy(tts = true, stt = true)))
+        assertEquals("", app.caboose.ui.ServerLogic.missing(s, app.caboose.agent.Caps()))
+    }
     @Test fun anOldFileGoesToTheServerOfThisPhone() {
         val s = here.choose(ModelJob.Images, "draw", "s").withServersFrom(doc(null, chat = "sonnet", image = "image-fast"))
         assertEquals(here.servers, s.servers)

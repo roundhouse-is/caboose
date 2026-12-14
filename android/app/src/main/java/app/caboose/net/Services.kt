@@ -61,8 +61,14 @@ class Service(
         )
         val all = listOf(OpenRouter) + plans
 
+        /**
+         * A ChatGPT plan, see [ChatGpt]. The same address also serves people with a key of their own, so the address does not say it: the server
+         * was signed in to, [ModelServer.login].
+         */
+        val ChatGpt = Service("chatgpt", "ChatGPT plan", "https://api.openai.com", jobs = setOf(ModelJob.Chat), paths = mapOf(ModelJob.Chat.key to ResponsesBody.PATH))
+
         fun at(url: String): Service? = if (url.isBlank()) null else all.firstOrNull { Address.same(url, it.api) }
-        fun of(id: String): Service? = all.firstOrNull { it.id == id }
+        fun of(id: String): Service? = (all + ChatGpt).firstOrNull { it.id == id }
     }
 }
 

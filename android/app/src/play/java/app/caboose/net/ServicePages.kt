@@ -7,4 +7,6 @@ object ServicePages {
     fun credit(service: Service?): String? = null
     /** Where a key is made, when that page sells nothing. */
     fun keys(service: Service): String? = service.plan?.page?.ifBlank { null }
+    /** Where ChatGPT shows what its plan was used for. OpenAI asks every app to link to it. */
+    fun usage(): String? = "https://chatgpt.com/settings/usage"
 }
