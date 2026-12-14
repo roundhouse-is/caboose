@@ -22,6 +22,8 @@ You can also tap **Keep track of this**, which leads to the same card:
 | A chat in [Library](library.md) or the sidebar | The menu beside it |
 | The last answer of a chat | Its menu, under **Keep in Caboose** |
 
+Sometimes Caboose asks by itself. When an answer was about several mails of one matter that goes on for a while, one line under it says **Keep track of this?** **Yes** leads to the card. **No**, or just writing on, ends it, and Caboose does not ask about that matter again. To decide whether to ask, your server gets the sender, the subject, the date and the first lines of these mails.
+
 From a chat, the card also lists **What you said**, such as a day they promised you on the phone. Untick what does not belong. Only your own words are used, not those of the answers.
 
 Ask for the same matter again and Caboose shows the folder you have, also when it is closed, and makes no second one. It tells them apart by their case or order number, and without one by their mails, not by the name.
@@ -76,7 +78,15 @@ From the day after the last one, the page offers **Close folder**. It does not c
 
 In any chat, ask "What is the case number of my laptop repair?" or "Whose turn is it?". The answer comes from the folder and names the mail it is from, and the card below it opens the page. When something is marked to check, the answer says so. This also works for a closed folder, and when your mailbox cannot be reached.
 
+When your message names a folder, or a number or sender in it, Caboose sends a short card of the folder along: whose turn it is, the dates, the numbers and what changed last. So the answer comes at once.
+
+**Ask about this** on the page of a folder opens a new chat about it. The folder stands above the text box, so you need not name it: "When is it ready?" Press **x** there to take it off, or the name to open the page.
+
 Tell it what no mail says: "I called them, they promised Friday". Caboose notes it and shows a card with **Undo**. On the page it stands with "You said this" and the day. It counts like something you corrected, so a later mail that says otherwise asks first. When your words do not name a day for sure, no day is noted.
+
+"Take that back" does the same as **Undo**.
+
+All of this works in [Live](voice.md) too. Caboose says in a few words what it noted, and the screen shows it with **Undo**. Picking mails for a new folder does not work by voice. Caboose says so, and **End and open the chat** leads to the card.
 
 When two folders could be meant, Caboose asks which one. A closed folder takes nothing in until you open it again. A [temporary chat](temporary-chat.md) knows no folders and notes nothing.
 
@@ -153,3 +163,4 @@ Your folders stand over the chats on the first page. Starting one, its page, the
 - The folder you have: asking for the same matter again makes a second one.
 - Folders in a backup. After a restore the card in the chat says that the folder is no longer here.
 - Looking for new mails in the background, reminders and the mail that asks for news.
+- The line under an answer, **Ask about this**, the folder above the text box, and "Take that back".

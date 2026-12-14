@@ -8,7 +8,7 @@ tags: [design, dossier, folder, mail, memory, reminders, trips]
 
 # Folders that keep themselves
 
-One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. Steps 1 to 4 and 6 of the [build](#build) are in the Android app and step 1 is in the iPhone app, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
+One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. Steps 1 to 4, 6 and 7 of the [build](#build) are in the Android app and step 1 is in the iPhone app, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
 
 It builds on the card in [life admin](life-admin.md#the-shared-piece). The card reads one paper. A folder remembers many, and what changed between them.
 
@@ -53,7 +53,7 @@ Empty parts are left out. Only the two sentences are written by a model, the res
 
 Caboose takes the thread, the sender and the numbers of the first mail, searches the mailbox with them, reads what it finds, and shows one card: "Laptop repair. 9 mails, 2 papers." The sure ones are ticked, the doubtful ones stand apart without a tick. A tap takes one out or in. One button, **Keep this folder**, and one line: "New mails that fit are read by your server until you close it."
 
-**Offering one**: a single line under an answer, "Keep track of this?", when the person asks about the same thread for the second time. Never as a notification, and never again for that thread after it was ignored once.
+**Offering one**: a single line under an answer, "Keep track of this?", with **Yes** and **No**. The mails need a number, a thread or a sender in common and a few days between them, and one of them was opened in this chat. The decision model says whether the matter goes on. Without one, the person has to ask about it for the second time. Never as a notification, and never again for that matter after it was ignored once. A paper in a chat without a mail does not lead to the line yet.
 
 ## What belongs to it
 
@@ -157,7 +157,7 @@ iPhone reminders are planned ahead and cannot look first. They say "An answer wa
 
 What the person says is noted with a receipt and **Undo**. Folder facts are not copied into memory, so there are not two truths.
 
-Android does it without the second and third row. Once there is a folder, each chat carries the tool, and the model gets the real names when it asks. So no folder text goes out with a message that has nothing to do with it. **Ask about this** is not built.
+Android does all of it but finding a folder by meaning. Once there is a folder, each chat carries the tool, and the model gets the real names when it asks. A card of a folder goes out only with a message that names the folder, a number or a sender in it, in a chat begun about it, or when it changed after its card was sent. Otherwise the model has to ask for it.
 
 ## Trips, and others
 

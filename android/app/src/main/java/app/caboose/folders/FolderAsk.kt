@@ -115,23 +115,26 @@ object FolderAsk {
     fun opens(w: FolderWhole) = "<email_data id=\"${w.id}\""
 
     /**
-     * The short form for the tail of a message: where it stands, the next step, the numbers and the last change, in at most [room] characters
+     * The short form for the tail of a message: where it stands, the next step, the bookings of a trip, the numbers and the last change, in at most [room] characters
      * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
      */
     fun card(w: FolderWhole, room: Int): String {
-        val s = w.state; val last = s.timeline.firstOrNull { it.current && it.kind != "step" }
+        val s = w.state; val stops = s.trip?.stops.orEmpty().map { it.entry }
+        val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
-        val lines = top(w) + listOfNotNull(
+        // All bookings and not only the next one, which would change by itself.
+        val lines = top(w) + stops.map { line(w, it, false) } + listOfNotNull(
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
             last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },
             (s.timeline + s.numbers + s.asks).count { !it.sure }.let { if (it == 0) null else if (it == 1) "1 entry is not confirmed and not in here" else "$it entries are not confirmed and not in here" })
-        val frame = fenced(w, "").length; var left = room - frame
+        val frame = fenced(w, "").length + if (stops.isEmpty()) 0 else MORE.length; var left = room - frame
         // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
         val fit = lines.sortedBy { !it.startsWith("Whose turn") }.filter { l -> (l.length + 1 <= left).also { if (it) left -= l.length + 1 } }.toSet()
-        return fenced(w, lines.filter { it in fit }.joinToString("\n"))
+        return fenced(w, lines.filter { it in fit }.joinToString("\n")) + if (stops.all { line(w, it, false) in fit }) "" else MORE
     }
     private const val CARD_NUMBERS = 6
+    private const val MORE = "\n[The folder has more bookings]"
 
     /**
      * The folders that [text] is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A

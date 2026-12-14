@@ -72,4 +72,13 @@ class TripPartsTest {
         for (s in listOf("- booking: ", "CA-5521", "Rua das Flores 14", "+351 210 000 914", "Mara Lindqvist")) assertTrue(p, s in p)
         assertFalse("data has no sentence to show", "Sentence: \"\"" in p)
     }
+
+    @Test fun theCardAtTheTailHasTheBookingsThatFit() {
+        val mail = FolderMail(id = 1, folderId = 1, account = "1", box = "all", uid = 1, sender = "a@nordvia.example", senderName = "NordVia", subject = "", at = 1, text = "", place = FolderMail.IN, readAt = 1)
+        fun card(n: Int, room: Int) = FolderAsk.card(FolderWhole(Folder(id = 1, name = "Lisbon", createdAt = 1), listOf(mail), (1..n).map { i ->
+            plan(i.toLong(), "2027-03-%02dT07:20".format(i), Leg(type = Leg.FLIGHT, number = "NV ${400 + i}", from = Spot("Berlin", "BER", zone = "Europe/Berlin"), to = Spot("Lisbon", "LIS", zone = "Europe/Lisbon")))
+        }, zone), room)
+        card(2, 1_200).let { t -> assertTrue(t, "NV 401" in t && "NV 402" in t && t.indexOf("NV 401") < t.indexOf("NV 402") && "more bookings" !in t) }
+        for (room in listOf(600, 1_200)) card(28, room).let { t -> assertTrue("${t.length} $t", t.length <= room && "NV 401" in t && "NV 428" !in t && t.endsWith("[The folder has more bookings]")) }
+    }
 }

@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four and the one for trips on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four, the one for trips and the last on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -25,15 +25,53 @@ Before an offer is made, `FolderFit.twin` holds the mails against the folders th
 |---|---|
 | A mail | The mail is the known one. The model names the matter and its number, and a number counts only when it stands in the mail. A second search goes as above, from 180 days before. A mail with a failed sender check only waits, and no model reads it |
 | A chat | The model names the matter and up to four search words from the whole chat, then step 2. Only lines of the person can become entries |
+| The line under an answer | As from a mail, with what the person said in the chat |
+
+### The line under an answer
+
+`FolderOffers.think` runs after an answer in a saved chat is stored, also after one in Live, while nobody waits. It reads from the kept turns which mails the chat found and opened, and fetches the last 12 of them again. Nothing of it is in the prompt.
+
+| Step | Rule (`FolderOffer`) |
+|---|---|
+| What is in common | A number of five signs or more from a subject, by the same sender. Else a thread. Else the sender, when the subjects name at most one number |
+| Enough of it | Two mails, or three for a sender alone, with three days between the first and the last. One was opened in this chat, and the last answer was about one of them |
+| Not counted | Own mails, newsletters, a failed sender check, and mails that talk to an assistant |
+| Nothing new | No folder has one of the mails or the number, whatever its state, and the matter was never offered before |
+| Does it go on | The decision model says yes with 0.6 or more. When there is none, two of the mails have to be opened for two messages, and a sender alone is not enough. When it does not answer, there is no line |
+
+What was offered is kept as hashes of the Message-IDs and the number in the preferences `folder_offers`, from the moment the line is there. So it comes once, whatever the person does with it. The line stands under the newest answer only, also after a restart, and goes with the next message.
 
 ## In any chat
 
-`folder` has one fixed text and three actions, `read`, `note` and `start`. It names no folder, so the [prompt prefix](context-engine.md) stays the same. It is in the group `Email` while a mailbox can be read. Once there is a folder, each new chat carries it from its first turn, also without a mailbox. A chat that began before that gets it once. A temporary chat never does. When a model calls `start` for a folder that is already kept, the newest message of the person is read as a note first, because models choose `start` now and then for "I called them".
+`folder` has one fixed text and four actions, `read`, `note`, `start` and `undo`. It names no folder, so the [prompt prefix](context-engine.md) stays the same. It is in the group `Email` while a mailbox can be read. Once there is a folder, each new chat carries it from its first turn, also without a mailbox. A chat that began before that gets it once. A temporary chat never does. When a model calls `start` for a folder that is already kept, the newest message of the person is read as a note first, because models choose `start` now and then for "I called them".
 
 `FolderAsk.pick` takes a whole name, an id such as `f3`, or a number that is in the folder. Anything else gives the model the real names, to call again with an id or to ask the person. No part of a name is guessed from.
 
 - `read` looks for new mails first when that is due, for at most eight seconds. It gives the entries with their source and marks, inside the fence for mails. Whether a mailbox could be reached, and how many mails wait, stands outside of it. In a small window the sentences go first, then the oldest entries. With search words it also gives lines of the copied mails, without lines that talk to an assistant. It works on closed folders.
 - `note` takes the words from the message of the person in the chat, never from the call. The card lists what was noted. **Undo** deletes those entries and replaces the result of the call in the kept turn.
+- `undo` does the same for the newest card of the chat whose entries are still there. The result of the note stays, since its own follows.
+
+### The card in a message
+
+`FolderTail` adds the card of a folder to the [tail](context-engine.md) of the newest message, so the answer needs no call, also from a model without tools.
+
+| Which folder | How |
+|---|---|
+| The one the chat is about | **Ask about this** on the page begins such a chat. The preferences `folder_chats` keep it by chat. Like `folder_offers`, they are in no backup |
+| One that the message names | The whole name, or a number with four digits or more. Two at most |
+| One whose sender it names | Only when one open folder has that sender |
+| One whose card is in the chat | Only after a change |
+
+- `FolderAsk.card` holds whose turn it is, the two sentences, numbers, the last change and the newest entry, in 1,200 characters, or 600 in a window up to 8,192 tokens. A line that does not fit is left out whole. Entries that are not sure are only counted.
+- The card is inside the fence for mails. When the mailboxes were last searched, and what to do with the card, stand outside of it.
+- Codes are blanked before it is sent, so the message has the same bytes when it is replayed.
+- It is sent again only when the last card of the folder that the model still sees is another one. The time of the last search alone is no change.
+- A folder that is named or that the chat is about is looked at first when that is due, for eight seconds at most, or three in Live.
+- A temporary chat, a scheduled run and a chat with the tool switched off never get one.
+
+### In Live
+
+The card and the tool are the same. What was noted stands on the Live screen with **Undo**. Picking mails needs a screen, so `start` says that the card is in the chat, and the screen leads there.
 
 ### What the person says in a chat
 
@@ -217,10 +255,12 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 - A pass in a link instead of an attachment is not fetched.
 - `Zones` knows the larger airports. For others the time is "local time" unless the data has a zone.
 - A look takes the newest 50 mails for each sender and number in each mailbox. More than that since the last look are not seen.
+- A folder is not found by meaning: "my broken notebook" names no folder called Laptop repair. The model then has to call the tool.
+- Papers in a chat do not lead to the line under an answer, only mails do.
 - Asking to keep track of a matter that has a folder shows that folder. What the person wrote in the chat before is not added to it.
 - Taking out a step does not say that it is done, so an older step without a last day can come back.
 - Sent mails are found only where the mailbox has a folder for all mail.
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, and whole journeys with what is next at a given moment. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins` and `trips`. `reminders` and `followup` are read by `FolderRemindTest`.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, and whole journeys with what is next at a given moment. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins` and `trips`. `reminders` and `followup` are read by `FolderRemindTest`, `offers` and `meant` by `FolderChatTest`.
