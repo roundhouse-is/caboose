@@ -70,7 +70,7 @@ class BrowserStateTest {
     @Test fun severalTasksAreCounted() {
         val l = listOf(Mode.Running, Mode.Waiting, Mode.Queued)
         assertEquals("2 browser tasks", BrowserNotice.title(l - Mode.Waiting)); assertEquals("1 at work, 1 waits", BrowserNotice.text(l - Mode.Waiting))
-        assertEquals("3 more browser tasks, 1 needs you", othersLine(l, true)); assertEquals("1 browser task needs you", othersLine(listOf(Mode.Yours), false)); assertEquals("1 browser task", othersLine(listOf(Mode.Running), false))
+        assertEquals("3 more browser tasks, 1 needs you", othersLine(l, true)); assertEquals("1 browser task needs you", othersLine(listOf(Mode.Yours), false)); assertEquals("2 browser tasks need you", othersLine(listOf(Mode.Yours, Mode.Waiting), false)); assertEquals("1 browser task", othersLine(listOf(Mode.Running), false))
     }
     @Test fun aPhoneWithLittleMemoryHasFewerPages() { assertEquals(2, Browser.room(3_000_000_000)); assertEquals(3, Browser.room(8_000_000_000)) }
     @Test fun theNotificationSaysWhatWouldHappenFirst() {

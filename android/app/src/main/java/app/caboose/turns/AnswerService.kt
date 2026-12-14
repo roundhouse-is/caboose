@@ -48,7 +48,8 @@ class AnswerService : Service() {
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_STOP) { Turns.stopAway(::UserStop); if (watch == null) stopSelf(); return START_NOT_STICKY }
-        val n = Away.working(Turns.running.value)
+        val turns = Turns.running.value
+        val n = Away.working(turns, Browser.tasks.value.filter { t -> turns.any { it.chat == t.chat } }.map { it.ui.value.mode })
         // Refused once the six hours a day are used up, or when the app was not on the screen a moment ago.
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Away.ID_WORK, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(Away.ID_WORK, n) }
         catch (_: IllegalStateException) { stopSelf(); return START_NOT_STICKY }

@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import app.caboose.data.AppDb
 import app.caboose.ui.ApprovalButtons
@@ -77,17 +78,24 @@ private fun TaskCard(t: BrowserTask, name: String?, onOpen: () -> Unit = {}) {
     val ui by t.ui.collectAsState(); val still by t.still.collectAsState()
     if (!ui.mode.active) return
     val big = rememberWin().bigFont
-    // A question has to be read whole, so it gets more room.
-    val high = LocalConfiguration.current.screenHeightDp.dp * if (ui.approval != null) 0.4f else if (big) 0.33f else 0.25f
+    val screen = LocalConfiguration.current.screenHeightDp.dp
+    val high = when {
+        ui.approval == null -> screen * if (big) 0.33f else 0.25f
+        // A question has to be read whole, so it gets more room, less what its buttons and the bars need in large letters.
+        big -> (screen - 530.dp).coerceIn(110.dp, screen * 0.4f)
+        else -> screen * 0.4f
+    }
     val about = name ?: "Browser"
     Panel(if (name == null) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier, border = if (ui.mode == Mode.Queued) C.edge else C.amber) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.heightIn(max = high).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$about. ${ui.mode.tag.lowercase()}" + if (ui.mode.needsYou) ". ${ui.doing()}" else "" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Lamp(if (ui.mode == Mode.Queued) C.text3 else C.amber, pulse = ui.mode == Mode.Running)
-                    if (name == null) Stencil(about, color = C.text, modifier = Modifier.weight(1f)) else Text(name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (name == null || big) Stencil(if (name == null) about else "", color = C.text, modifier = Modifier.weight(1f)) else Text(name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Stencil(ui.mode.tag, color = C.text2)
                 }
+                // Beside the state there is no room for a name in large letters, and the names tell the tasks apart.
+                if (name != null && big) Text(name, style = T.bold, color = C.text, modifier = Modifier.clearAndSetSemantics { })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (ui.site.isNotBlank() && ui.approval == null) Text(ui.site, style = T.mono, color = C.text2, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -120,7 +128,8 @@ private fun TaskCard(t: BrowserTask, name: String?, onOpen: () -> Unit = {}) {
 /** What the line about other chats says. [more]: this chat has a task of its own above it. */
 internal fun othersLine(modes: List<Mode>, more: Boolean): String {
     val n = modes.size; val you = modes.count { it.needsYou }
-    return "$n ${if (more) "more " else ""}browser task${if (n == 1) "" else "s"}" + when { you == 0 -> ""; n == 1 -> " needs you"; else -> ", $you need${if (you == 1) "s" else ""} you" }
+    val need = if (you == 1) "needs you" else "need you"
+    return "$n ${if (more) "more " else ""}browser task${if (n == 1) "" else "s"}" + when (you) { 0 -> ""; n -> " $need"; else -> ", $you $need" }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
