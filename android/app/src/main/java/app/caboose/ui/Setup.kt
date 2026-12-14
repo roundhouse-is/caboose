@@ -29,11 +29,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
+import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
 import app.caboose.drive.DriveAuth
 import app.caboose.drive.DriveStore
 import app.caboose.net.Checked
 import app.caboose.net.HomeServer
+import app.caboose.net.ChatGptSignIn
 import app.caboose.net.ModelSignIn
 import app.caboose.net.OpenRouter
 import app.caboose.net.Service
@@ -178,6 +180,9 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     // Android may have closed the app behind the browser. The sign-in goes on where it was.
     LaunchedEffect(Unit) { ModelSignIn.resume(ctx) }
     LaunchedEffect(signIn) { if ((signIn as? ModelSignIn.Status.Waiting)?.again == true) step = Service.OpenRouter.id }
+    val plan by ChatGptSignIn.status.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { ChatGptSignIn.resume(ctx) }
+    LaunchedEffect(plan) { if ((plan as? ChatGptSignIn.Status.Waiting)?.again == true) step = Service.ChatGpt.id }
 
     Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp).wrapContentWidth().widthIn(max = 560.dp)) {
         when {
@@ -200,10 +205,11 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
             step == "choose" -> SetupPage("Do you have an AI server?", if (top) null else ::back) {
                 Text(if (s.restored) "Your chats are back. Now Caboose needs a server, which runs the models that answer you." else "It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
                 // After a sign-out the server is still known and only needs its key. After a restore there can be others that work.
-                (listOf(s.asked) + if (s.restored) s.servers.filter { it.ready && it.id != s.asked.id } else emptyList()).filter { it.url.isNotBlank() }.forEach { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else "Enter its key again.") { if (was.ready) connected(was.id) else step = keyStep(was) } }
+                (listOf(s.asked) + if (s.restored) s.servers.filter { it.ready && it.id != s.asked.id } else emptyList()).filter { it.url.isNotBlank() }.forEach { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else if (was.login.isNotEmpty()) "Sign in again." else "Enter its key again.") { if (was.ready) connected(was.id) else step = keyStep(was) } }
                 ChoiceCard("No, or I am not sure", "Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
                 ChoiceCard("Yes, Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
                 ChoiceCard("Yes, on my computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
+                ChoiceCard(CONTINUE, PLAN_ROW) { step = Service.ChatGpt.id }
                 ChoiceCard("I have an AI plan already", "Mammouth, Mistral, Gemini and others.") { step = PLANS }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextAction("See an example", C.text2) { step = "example" }
@@ -231,6 +237,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 }
             }
             step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { connected(it) } }
+            step == Service.ChatGpt.id -> SetupPage("Your ChatGPT plan", ::back) { ChatGptPlan(s.asked.takeIf { it.login.isNotEmpty() && !it.ready }?.id.orEmpty(), onOther = ::back) { connected(it) } }
             step == PLANS -> SetupPage("Your AI plan", ::back) { PlanList { step = "plan-" + it.id } }
             step.startsWith("plan-") -> Service.of(step.removePrefix("plan-"))?.let { sv -> SetupPage(sv.name, ::back) { PlanKey(app, sv) { connected(it) } } }
             step == "ready" -> Ready(app, onRestore = { step = "restore" }) { finish() }
@@ -243,7 +250,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
 private fun settled(f: ServerForm, s: Settings, id: String = s.main.id) = (f.found as? Checked.Listed)?.list?.state == ListState.Full && chatReady(f, s, id)
 
 /** The id under which setup keeps the server at [url]: its own when it is known already, else that of the server setup is about. */
-internal fun Settings.placeFor(url: String): String = servers.firstOrNull { Address.same(it.url, url) }?.id ?: asked.id.ifEmpty { ModelServer.FIRST }
+internal fun Settings.placeFor(url: String): String = servers.firstOrNull { it.isAt(url) }?.id ?: asked.id.ifEmpty { ModelServer.FIRST }
 
 private enum class Ask { Roundhouse, Address, Key }
 
@@ -303,12 +310,12 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
         PrimaryButton("Send a first message", Modifier.fillMaxWidth(), onClick = onStart)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Restore a backup", C.text2, onRestore) }
     }) {
-        Text("Caboose uses ${if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" } ?: "your server at ${Address.host(sv.url)}"}.", style = T.body, color = C.text2)
+        Text("Caboose uses ${if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" } ?: "your server at ${Address.host(sv.url)}"}.", style = T.body, color = C.text2)
         val acc = account.takeIf { sv.service == Service.OpenRouter }
         if (acc?.free == true) CheckCard(ServerLogic.Card(LampTone.Amber, "No credit on this account yet", "Free models work for a few messages a day. For the others, add credit on the OpenRouter website."))
         if (acc?.free == true) ServicePages.credit(sv.service)?.let { OutlineButton("Add credit", Modifier.fillMaxWidth()) { browse(ctx, it) } }
         Panel {
-            Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else s.chatModel, true)
+            Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else ServerLogic.shows(ModelJob.Chat, Jobs.use(s, ModelJob.Chat, lists), lists), true)
             Rule(); Works("Photos you send", if (!caps.vision) "This model cannot see photos." else if (caps.visionKnown) "" else "${sv.name} does not say. Try one.", caps.vision, sure = caps.visionKnown)
             Rule(); Works("Making pictures", if (caps.image) "" else ServerLogic.none(lists[sv.id], ModelJob.Images), caps.image)
             Rule(); Works("Speaking and listening", ServerLogic.speech(caps, lists[sv.id]), caps.live && !caps.earToLoad)

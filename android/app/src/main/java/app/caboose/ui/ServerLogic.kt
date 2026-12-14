@@ -22,7 +22,7 @@ import app.caboose.speech.megabytes
 
 /** The words and rules of the server screens, apart from how they are drawn. */
 object ServerLogic {
-    data class Card(val tone: LampTone, val title: String, val body: String = "")
+    data class Card(val tone: LampTone, val title: String, val body: String = "", /** For whoever has to find the cause. */ val fine: String = "")
 
     private fun count(n: Int) = if (n == 1) "1 model" else "$n models"
     /** "a, b and c". */

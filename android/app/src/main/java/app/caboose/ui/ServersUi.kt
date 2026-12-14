@@ -41,6 +41,8 @@ import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
+import app.caboose.net.ChatGptAccounts
+import app.caboose.net.ChatGptSignIn
 import app.caboose.net.Checked
 import app.caboose.net.Decide
 import app.caboose.net.HomeProgram
@@ -96,7 +98,7 @@ class ServerForm(was: ModelServer?) {
         edited()
         val c = Address.clean(url)
         if (c == null) { found = Checked.BadAddress; return }
-        s.servers.firstOrNull { it.id != id && Address.same(it.url, c.url) }?.let { twin = it.id; return }
+        s.servers.firstOrNull { it.id != id && it.isAt(c.url) }?.let { twin = it.id; return }
         busy = true
         try {
             val r = Rh(ModelServer("", c.url, key = key.trim().ifEmpty { savedKey })).look()
@@ -134,6 +136,7 @@ fun CheckCard(c: ServerLogic.Card) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(c.title, style = T.bold, color = C.text)
                 if (c.body.isNotBlank()) Text(c.body, style = T.small, color = C.text2)
+                if (c.fine.isNotBlank()) Text(c.fine, style = T.mono.copy(fontSize = T.small.fontSize), color = C.text2)
             }
         }
     }
@@ -244,6 +247,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
         if (only == null && f.list == null) {
             ChoiceCard("My own computer", "With Lemonade, Ollama, LM Studio or another program.") { onOpen(SERVICE_PAGE + HOME) }
             ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use.") { onOpen(SERVICE_PAGE + Service.OpenRouter.id) }
+            ChoiceCard(CONTINUE, PLAN_ROW) { onOpen(chatGptPage()) }
             ChoiceCard("Use another AI plan", "Mammouth, Mistral, Gemini and others.") { onOpen(SERVICE_PAGE + PLANS) }
             Display("Or type an address", 24, modifier = Modifier.padding(top = 8.dp))
         }
@@ -319,7 +323,7 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
         }
         TextAction("Add a server for this") { onOpen(ADD_SERVER + job.key) }
         Stencil("Model", C.text2)
-        ValueRow(job.label, ServerLogic.shows(job, use), note = ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
+        ValueRow(job.label, ServerLogic.shows(job, use, lists), note = ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
         Spoken(note)
         // A second opinion uses the path of chats.
         if (job != ModelJob.Second) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
@@ -465,7 +469,8 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
         }
         val service = sv.service
-        if (service != null) ServiceLogin(sv, service, onOpen)
+        if (service == Service.ChatGpt) ChatGptLogin(app, sv, s.servers.size > 1, onOpen)
+        else if (service != null) ServiceLogin(sv, service, onOpen)
         if (service != null && s.servers.size > 1 && problem == null && f.name.trim() != sv.name) PrimaryButton("Save name", Modifier.fillMaxWidth()) { focus.clearFocus(); app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w } }
         // Its address is fixed and its key comes from its own page.
         if (service == null) Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
@@ -489,8 +494,8 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     }
     if (removing) RemoveSheet(app, s, sv, lists) { removing = false }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = C.surface, title = { Text("Sign out?", style = T.bold, color = C.text) },
-        text = { Text("The server's key is removed from this phone. Chats and memory stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Sign out") { leaving = false; app.forms.close(id); app.prefs.update { it.signedOut() } } },
+        text = { Text(if (sv.login.isNotEmpty()) SIGN_OUT else "The server's key is removed from this phone. Chats and memory stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.small, color = C.text2) },
+        confirmButton = { TextAction("Sign out") { leaving = false; app.forms.close(id); ChatGptSignIn.leave(id, forget = false); app.prefs.update { it.signedOut() } } },
         dismissButton = { TextAction("Cancel", C.text2) { leaving = false } })
 }
 
@@ -510,6 +515,31 @@ private fun ServiceLogin(sv: ModelServer, service: Service, onOpen: (String) -> 
     OutlineButton(if (service == Service.OpenRouter) "Sign in again" else "Use another key", Modifier.fillMaxWidth()) { onOpen(SERVICE_PAGE + service.id) }
 }
 
+private const val SIGN_OUT = "The sign-in is ended at ChatGPT and deleted from this phone. Chats and memory stay."
+
+/** The same for a ChatGPT plan. Signing [out] is here only where the page does not offer it already. */
+@Composable
+private fun ChatGptLogin(app: AppVm, sv: ModelServer, out: Boolean, onOpen: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val all by ChatGptAccounts.here.all.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf(false) }
+    val a = all.firstOrNull { it.server == sv.id }
+    if (!a?.email.isNullOrEmpty()) Text((if (a?.signedIn == true) "Signed in as " else "Last signed in as ") + a?.email + ".", style = T.body, color = C.text2)
+    if (a?.mayChat == true) OutlineButton(MANAGE, Modifier.fillMaxWidth()) { manageUsage(ctx) }
+    else {
+        if (a?.signedIn == true) Text("ChatGPT has not allowed Caboose to use this plan.", style = T.body, color = C.text)
+        PrimaryButton(CONTINUE, Modifier.fillMaxWidth()) { onOpen(chatGptPage(sv.id)) }
+    }
+    if (a?.signedIn == true) {
+        if (a.mayChat) OutlineButton("Use another account", Modifier.fillMaxWidth()) { onOpen(chatGptPage(sv.id)) }
+        if (out) OutlineButton("Sign out", Modifier.fillMaxWidth()) { asking = true }
+    }
+    if (asking) AlertDialog(onDismissRequest = { asking = false }, containerColor = C.surface, title = { Text("Sign out?", style = T.bold, color = C.text) },
+        text = { Text(SIGN_OUT, style = T.small, color = C.text2) },
+        confirmButton = { TextAction("Sign out") { asking = false; ChatGptSignIn.leave(sv.id, forget = false); app.prefs.update { it.signedOut(sv.id) } } },
+        dismissButton = { TextAction("Cancel", C.text2) { asking = false } })
+}
+
 /** Names where each job goes before anything is deleted. Removing the server, its key and its jobs is one change. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -520,7 +550,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Display("Remove ${sv.name}?", 28)
-            Text(if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.body, color = C.text2)
+            Text(if (sv.login.isNotEmpty()) SIGN_OUT else if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.body, color = C.text2)
             if (moves.isNotEmpty()) {
                 Stencil("Its jobs", C.text2)
                 Panel {
@@ -540,6 +570,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
             PrimaryButton("Remove ${sv.name}", Modifier.fillMaxWidth()) {
                 val to = moves.mapNotNull { m -> (chosen[m.job] ?: m.to)?.let { m.job to it } }.toMap()
                 onClose()
+                ChatGptSignIn.leave(sv.id, forget = true)
                 app.prefs.update { it.remove(sv.id, to) }
                 app.watch.forget(sv.id)
             }

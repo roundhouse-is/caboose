@@ -36,6 +36,7 @@ import app.caboose.browser.Browser
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
+import app.caboose.net.ChatGptSignIn
 import app.caboose.net.ModelSignIn
 import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
@@ -61,6 +62,7 @@ class CabooseApp : Application() {
         app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
         ServiceBuild.attach(this)
+        app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
         app.caboose.speech.PhoneVoice.attach(this)
@@ -180,6 +182,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 BrowserPanelHost()
+                SignOutUnsure()
                 if (!settings.onboarded) {
                     SetupScreen(app) { }
                 } else Box(Modifier.fillMaxSize().background(C.bg).then(if (route == "live") Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)))) {
@@ -263,6 +266,7 @@ class MainActivity : ComponentActivity() {
                     }
                     // Android closed the app behind the browser: the sign-in goes on where it was.
                     LaunchedEffect(Unit) { ModelSignIn.resume(this@MainActivity); if ((ModelSignIn.status.value as? ModelSignIn.Status.Waiting)?.again == true) nav.navigate("server/" + SERVICE_PAGE + ModelService.OpenRouter.id) }
+                    LaunchedEffect(Unit) { ChatGptSignIn.resume(this@MainActivity); (ChatGptSignIn.status.value as? ChatGptSignIn.Status.Waiting)?.takeIf { it.again }?.let { nav.navigate("server/" + chatGptPage(it.server)) } }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live) { d -> goDest(d) }
                     }

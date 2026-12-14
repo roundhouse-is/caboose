@@ -739,6 +739,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         if (!crowded) NoticeOffer()
         // The card says as much, and needs the room.
         if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
+        if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             Rule(color = C.line)

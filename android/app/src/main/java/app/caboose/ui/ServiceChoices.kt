@@ -27,7 +27,10 @@ fun ServiceChoices(why: Why, server: String, app: AppVm, onPage: (String) -> Uni
     // A list of models says nothing about credit, so only another server is another way.
     val others = remember(s, lists) { pickGroups(s, lists, ModelJob.Chat, without = server) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (why == Why.SignedOut && service != null) TextAction(if (service == Service.OpenRouter) "Sign in again" else "Paste a new key") { onPage(SERVICE_PAGE + service.id) }
+        val plan = service == Service.ChatGpt
+        if (why == Why.Usage) TextAction(MANAGE) { manageUsage(ctx) }
+        if (plan && (why == Why.SignedOut || why == Why.PlanOff)) TextAction(CONTINUE) { onPage(chatGptPage(server)) }
+        if (why == Why.SignedOut && service != null && !plan) TextAction(if (service == Service.OpenRouter) "Sign in again" else "Paste a new key") { onPage(SERVICE_PAGE + service.id) }
         if (why == Why.Limit) ServicePages.limit(sv?.key.orEmpty())?.takeIf { service == Service.OpenRouter }?.let { TextAction("Change limit") { browse(ctx, it) } }
         if (why == Why.Credit) ServicePages.credit(service)?.let { TextAction("Add credit") { browse(ctx, it) } }
         TextAction("Try again", onClick = onRetry)

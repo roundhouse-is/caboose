@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.Router
@@ -36,18 +37,22 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Rh
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.PhoneVoice
 import kotlinx.coroutines.launch
 
 /** The models one server has for a job. [heading] is blank while there is only one server, [unsure] when its list is names only, and [about] says more about some of them. */
-data class PickGroup(val server: String, val heading: String, val note: String, val models: List<String>, val unsure: Boolean = false, val about: Map<String, String> = emptyMap())
+data class PickGroup(val server: String, val heading: String, val note: String, val models: List<String>, val unsure: Boolean = false, val about: Map<String, String> = emptyMap(), /** What a person reads in place of an id. */ val names: Map<String, String> = emptyMap())
 fun notes(list: SavedList?): Map<String, String> = list?.models.orEmpty().associate { it.id to HomeWords.about(list, it) }
+
+fun titles(list: SavedList?): Map<String, String> = if (list?.ordered == true) list.models.associate { it.id to list.title(it.id) } else emptyMap()
 
 /** Every server with a model for [job], the main one first. */
 fun pickGroups(s: Settings, lists: Map<String, SavedList>, job: ModelJob, without: String? = null): List<PickGroup> =
     s.servers.filter { it.id != without }.map { group(s, lists, job, it, s.label(it)) }.filter { it.models.isNotEmpty() }
 
 private fun group(s: Settings, lists: Map<String, SavedList>, job: ModelJob, sv: ModelServer, heading: String = "") =
-    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), lists[sv.id]?.state == ListState.Names, notes(lists[sv.id]))
+    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), lists[sv.id]?.state == ListState.Names, notes(lists[sv.id]), titles(lists[sv.id]))
 
 /** Gives [job] to [model] on [sv]. [say] gets what is going on, and is called with "" when it is done. */
 suspend fun AppVm.give(job: ModelJob, sv: ModelServer, model: String, path: String = sv.path(job), say: (String) -> Unit) {
@@ -104,7 +109,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
         ModelJob.entries.filter { ServerLogic.shown(s, it, lists) }.forEachIndexed { i, job ->
             if (i > 0) Rule()
             val use = Jobs.use(s, job, lists)
-            ValueRow(job.label, ServerLogic.shows(job, use), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
+            ValueRow(job.label, ServerLogic.shows(job, use, lists), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
             if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Chat) remember(s, lists) { Router.photos(s) }?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
             if (job == ModelJob.Chat) remember(s, lists) { HomeWords.tight(s, lists) }?.let { SelectionContainer { Text(HomeWords.room(it), style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) } }
@@ -114,7 +119,11 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
     if (lists[s.main.id]?.unlisted == true) Text("Your server has no list of its models. Give the name of one to use it for pictures or speech.", style = T.small, color = C.text2)
     Spoken(note)
     picking?.let { job -> JobPicker(app, job, s.of(job), say = { note = it }, onMore = { picking = null; onServer(JOB_PAGE + job.key) }, onClose = { picking = null }) }
-    TextAction("Add another server") { onServer(ADD_SERVER) }
+    val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+    val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val missing = remember(s, lists, voices, ear.can) { ServerLogic.missing(s, Caps.of(s, lists, voices.isNotEmpty(), ear.can)) }
+    if (missing.isNotEmpty()) Text(missing, style = T.small, color = C.text2)
+    TextAction(when { missing.isEmpty() -> "Add another server"; missing.startsWith("Voice") -> "Add voice"; "voice" in missing -> "Add pictures and voice"; else -> "Add pictures" }) { onServer(ADD_SERVER) }
 }
 
 /** What a test is doing or why it failed. It is there before it says anything, so TalkBack hears the change. */
@@ -139,7 +148,7 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
                 groups.forEach { g ->
                     if (g.heading.isNotBlank() && g.models.isNotEmpty()) Text(g.heading + if (g.note.isBlank()) "" else ", ${g.note}", style = T.bold, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() })
                     if (g.unsure && g.models.isNotEmpty()) Text("Could not tell what these do.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp))
-                    g.models.filter { search.isBlank() || it.contains(search.trim(), true) }.forEach { m -> Option(m, m == current.model && g.server == current.server, g.heading, g.about[m].orEmpty()) { onPick(JobPick(g.server, m)); onClose() } }
+                    g.models.filter { search.isBlank() || it.contains(search.trim(), true) || g.names[it]?.contains(search.trim(), true) == true }.forEach { m -> Option(g.names[m] ?: m, m == current.model && g.server == current.server, g.heading, g.about[m].orEmpty()) { onPick(JobPick(g.server, m)); onClose() } }
                 }
                 if (typeFor) {
                     if (!typing) TextAction(typeLabel) { typing = true }
