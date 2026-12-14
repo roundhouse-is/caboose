@@ -3,8 +3,10 @@ package app.caboose.folders
 import app.caboose.mail.*
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -41,6 +43,17 @@ class FolderWork(
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
         return fan.got.flatMap { it.second } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." })
     }
+
+    /** The mails with these [ids], as a chat knows them, each with a number of its own. One that is gone is left out. */
+    suspend fun rows(ids: List<String>): Map<String, FolderMail> = withContext(Dispatchers.IO) {
+        val all = accounts(); val want = ids.mapNotNull { raw -> runCatching { MsgId.parse(raw, all) }.getOrNull()?.let { (id, l) -> Triple(raw, id, l) } }; val out = LinkedHashMap<String, FolderMail>()
+        for ((at, of) in want.groupBy { it.third to it.second.folder }) at.first.open().list(at.second, "UID " + of.map { it.second.uid }.distinct().joinToString(","), of.size).forEach { f ->
+            of.firstOrNull { it.second.uid == f.header.uid }?.let { out[it.first] = row(at.first, at.second, f).copy(id = out.size + 1L) }
+        }
+        out
+    }
+    /** One of them, with its account. */
+    suspend fun mail(raw: String): Pair<String, Full>? = withContext(Dispatchers.IO) { val (id, l) = MsgId.parse(raw, accounts()); l.open().get(id.folder, id.uid)?.let { l.id to it } }
 
     private fun same(l: List<FolderMail>) = l.distinctBy { FolderFit.same(it) }
 
@@ -82,8 +95,8 @@ class FolderWork(
         return all + asked(name, more) { FolderFit.settle(all + it, start, others) }
     }
 
-    /** The same for a [mail] that the person has before them. It is sure to belong, unless the provider says that it is forged. */
-    suspend fun from(account: String, mail: Full, progress: suspend (String) -> Unit = {}): Long? {
+    /** The same for a [mail] that the person has before them, or asks about in a [chat]. It is sure to belong, unless the provider says that it is forged. */
+    suspend fun from(account: String, mail: Full, chat: List<ChatLine> = emptyList(), progress: suspend (String) -> Unit = {}): Long? {
         val l = accounts().firstOrNull { it.id == account } ?: throw MailToolException("The account of this mail is no longer on this phone.")
         progress("Reading the mail")
         val seed = row(l, if (mail.header.messageId.isBlank()) "inbox" else BOX, mail).copy(fits = "yes")
@@ -100,7 +113,7 @@ class FolderWork(
         val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
         val all = if (wide.isEmpty()) listOf(first) else wider(name, listOf(first), start, others, wide)
         // The yes is that of the button on the card, like for every other mail on it.
-        return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, emptyList())
+        return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, chat)
     }
 
     /** The same for the matter that a [chat] is about. Null when it is about none, or when nothing was found and the person said nothing about it. */

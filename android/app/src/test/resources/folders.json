@@ -2463,6 +2463,18 @@
    }
   ]
  },
+  "offers": [
+    {"about": "Three mails with one number over a week, one of them opened", "seen": ["opened", "send", "received"], "opened": ["received"], "now": ["received"], "by": "number", "seed": "received", "mails": ["opened", "send", "received"]},
+    {"about": "The one that was opened comes before a newer one that was only found", "seen": ["opened", "received", "late"], "opened": ["received"], "now": ["received", "late"], "by": "number", "seed": "received", "mails": ["opened", "received", "late"]},
+    {"about": "Two days only say that something began", "seen": ["opened", "send"], "opened": ["opened", "send"], "now": ["send"], "by": ""},
+    {"about": "Nothing was opened, only found", "seen": ["opened", "send", "received"], "opened": [], "now": ["received"], "by": ""},
+    {"about": "One sender with two repairs: the second has one mail", "seen": ["opened", "second", "received"], "opened": ["second"], "now": ["second"], "by": ""},
+    {"about": "A stranger who names the same number is not part of it", "seen": ["opened", "forged"], "opened": ["opened", "forged"], "now": ["forged"], "by": ""},
+    {"about": "The provider says that it is forged", "seen": ["opened", "failed"], "opened": ["opened", "failed"], "now": ["failed", "opened"], "by": ""},
+    {"about": "A newsletter", "seen": ["offers", "pictures", "opened"], "opened": ["offers"], "now": ["offers"], "by": ""},
+    {"about": "The person's own mail counts for nothing", "seen": ["late", "answer"], "opened": ["late", "answer"], "now": ["answer"], "by": ""},
+    {"about": "The last answer was about something else", "seen": ["opened", "send", "received", "parcel"], "opened": ["received"], "now": ["parcel"], "by": ""}
+  ],
   "meant": [
     {"text": "Where does my laptop repair stand?", "named": true, "about": "The whole name"},
     {"text": "Anything new on KL-4471902?", "named": true, "about": "The number"},

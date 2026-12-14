@@ -29,6 +29,7 @@ import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
 import app.caboose.data.*
+import app.caboose.folders.FolderOffers
 import app.caboose.folders.FolderTool
 import app.caboose.skills.SkillFull
 import app.caboose.skills.SkillOpen
@@ -602,6 +603,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 } else {
                     c.store(added = tagged, fault = fault)
                     if (tagged != null && !(fault == null && c.cut == null)) AskAnother.end(id, tagged, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = false) { true }?.let { dao.insert(it) }
+                    if (fault == null && c.whole && on == null && !s.temp) FolderOffers.think(ctx, s.db, id)
                 }
                 kept?.cancelAndJoin(); Away.journal.done(id)
                 s.live.value = null
@@ -1115,6 +1117,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Finds the matter that the open chat is about and puts the card of a folder in the chat, the same that asking for it by words leads to. */
     fun keepTrack() = track("Reading this chat", "Nothing to keep track of was found. Say what it is, like: Keep track of my laptop repair.") { work, lines, said -> work.from(lines, said) }
 
+    /** The same from the line under an answer, see [FolderOffers]. It begins with the mail that the line is about, so it finds the same matter. */
+    fun keepTrack(l: FolderOffers.Line) {
+        val id = convId.value ?: return
+        track("Reading the mail", "That mail is no longer there.") { work, lines, said -> work.mail(l.mail)?.let { (account, mail) -> work.from(account, mail, lines, said) }?.also { FolderOffers.done(ctx, id) } }
+    }
+
     private fun track(first: String, none: String, find: suspend (app.caboose.folders.FolderWork, List<app.caboose.folders.ChatLine>, suspend (String) -> Unit) -> Long?) {
         val id = convId.value ?: return
         if (temp != null || busy || needsGateway()) return
@@ -1403,6 +1411,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
                 dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
                 (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
+                if (fault == null && cut == null && finished && here?.turn?.temporary != true) FolderOffers.think(ctx, into.value?.db ?: saved, id)
             }
             answering.value = false
             if (!voice.end()) saying.value = ""

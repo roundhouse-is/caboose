@@ -324,7 +324,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val served = m.model?.ifBlank { null }?.takeIf { AnswerTag.unusual(m.mediaPath, it, lists[chats]?.models.orEmpty()) }
                     val foot = listOfNotNull(served, m.cost?.takeIf { it > 0 }?.let(CostMeter::line)).joinToString(" · ")
                     if (foot.isNotEmpty()) Text(foot, style = T.mono.copy(fontSize = 12.sp), color = C.text3)
-                    if (skills && last) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") }
+                    if (last) FolderOfferLine(m, vm::keepTrack) { if (skills) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") } }
                 }
             }
             MadeLine(m, canDraw, onSource, onModels) { vm.newPicture(m) }
