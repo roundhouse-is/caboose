@@ -48,6 +48,14 @@ That holds for a page that was never in a window. Once it was in one, Chromium c
 
 While a step runs, the page is drawn small four times a second, because pages load and unfold by animation frames. The last of these drawings is the small picture on the card. It stays in memory, and there is none of a page with a field for a password, a code or a card.
 
+Memory, as PSS, with three invented pages of 3,000 rows and 30 MB of script data each:
+
+| | App | Process of the pages |
+|---|---|---|
+| Before | 138 MB | none |
+| One, two, three pages | 171, 179, 173 MB | 84, 121, 200 MB |
+| After the last task | 183 MB | ended |
+
 With the app out of sight, [the service for answers](../usage/chat.md#leaving-while-an-answer-is-written) keeps the process and the processor going. It lets the phone sleep when every answer waits for the user or for its turn.
 
 ### When a page dies
