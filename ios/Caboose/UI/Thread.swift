@@ -24,6 +24,8 @@ struct TrackView: View {
     let steps: [Step]
     var live = false
     @State var open = false
+    /// Makes a folder for the matter of a mail that a step read.
+    var track: ((Step) -> Void)?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // In large text a word beside the name would break the name in the middle of its words.
@@ -51,8 +53,9 @@ struct TrackView: View {
                             // What such a search found is words for the model. The chats are what a person can use.
                             if ways.isEmpty, !s.result.isEmpty { Text(s.result).voice(.small, Ink.soft).lineLimit(4) }
                             ChatLinks(ways: ways)
+                            if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
                         }
-                        .accessibilityElement(children: PastChats.ways(s).isEmpty ? .combine : .contain)
+                        .accessibilityElement(children: PastChats.ways(s).isEmpty && (track == nil || MailTools.mail(of: s) == nil) ? .combine : .contain)
                         .overlay(alignment: .topLeading) { Lamp(color: s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
@@ -246,7 +249,7 @@ struct EntryView: View {
         case .research: if let r = entry.research { ResearchCard(entry: entry, run: r, desk: chat.app.research) }
         case .bill: if let b = entry.bill { BillCard(entry: entry, bill: b, chat: chat) }
         case .letter: if let n = entry.letter { LetterCard(entry: entry, note: n, chat: chat) }
-        case .folder: FolderCard(id: UUID(uuidString: entry.text))
+        case .folder: FolderCard(FolderSlip(entry.text)) { chat.undoNote(entry) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
@@ -327,7 +330,7 @@ struct EntryView: View {
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
+            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
             receipts(gone: true)
@@ -364,6 +367,7 @@ struct EntryView: View {
             }
             if chat.app.caps.images, !chat.busy, alone, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
+            if newest, entry.kind == .text, !entry.text.isBlank, chat.tracks { all.append(Choice(label: ChatModel.track, detail: ChatModel.trackNote, icon: "tray.full") { chat.keepTrack() }) }
             if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.temporary, chat.app.mem.active { all.append(Choice(label: "Save as decision", detail: "In your Nowledge Mem", icon: "checkmark.seal") { decides = true }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }

@@ -196,10 +196,15 @@ import Testing
     /// Answers like a model would, by the subjects and days in the request.
     final class Model {
         var says: [String], asked: [String] = [], inputs: [String] = [], broken = 0
+        /// What it answers about a message of the person, a chat and the name of a mail, and the last message it read.
+        var heard = "", matter = "", name = "", last = ""
         let reply: (String, String) -> String
         init(_ says: [String], _ reply: @escaping (String, String) -> String) { self.says = says; self.reply = reply }
         func ask(_ system: String, _ user: String) -> String {
             asked.append(system); inputs.append(user)
+            if system == FolderRead.matter { return matter }
+            if system == FolderRead.name { return name }
+            if system.hasPrefix("You read what") { last = user; return heard }
             if system.hasPrefix("You tell") { return says.isEmpty ? "Pay 17 euros." : says.removeFirst() }
             if broken > 0, system != FolderRead.sort { broken -= 1; return "Sorry." }
             return reply(system, user)
@@ -216,7 +221,7 @@ import Testing
         }
     }
     static let well = "The screen is late. Your laptop should be ready on Monday 11 January."
-    private func work(_ m: Model, _ store: Store, room: Int = 5_000) -> FolderWork {
+    func work(_ m: Model, _ store: Store, room: Int = 5_000) -> FolderWork {
         var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
         b.id = 1
         let box = Box(ten.enumerated().map { mail($0.offset + 1, $0.element) }, own: own)
@@ -282,7 +287,7 @@ import Testing
         func names(_ mail: Set<String>, _ temporary: Bool = false) -> [String] { Tools.offered(Caps(), { $0.usual }, mail: mail, temporary: temporary).map(\.name) }
         #expect(!names([]).contains("folder") && names([MailTools.folder]).suffix(2) == ["folder", LetterTool.name] && !names([MailTools.folder], true).contains("folder") && !RunTools.may(FolderTool.tool))
         #expect(names([]) == names([MailTools.folder]).filter { $0 != "folder" }, "the block before it does not move")
-        #expect(FolderTool.found(1).hasPrefix("A card with 1 mail is on the screen."))
+        #expect(FolderTool.offered(1, said: true).hasPrefix("A card with 1 mail is on the screen.") && FolderTool.offered(0, said: true).hasPrefix("A card with what the user said, and no mail, is"))
     }
     @Test func whatIsDeletedComesBackWithUndoAndGoesWhenThePageIsLeft() throws {
         let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false)), router = Router(app)

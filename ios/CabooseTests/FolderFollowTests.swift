@@ -4,10 +4,10 @@ import Testing
 
 /// What comes after the first reading: new mails, and the word of the person against them.
 extension FolderTests {
-    private var all: [JSON] { ten + later + follow }
-    private func number(_ id: String) -> Int { (all.firstIndex { s($0, "id") == id } ?? -1) + 1 }
-    private func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
-    private func words(_ c: JSON, _ k: String) -> [String] { list(c, k).compactMap(\.text) }
+    var all: [JSON] { ten + later + follow }
+    func number(_ id: String) -> Int { (all.firstIndex { s($0, "id") == id } ?? -1) + 1 }
+    func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
+    func words(_ c: JSON, _ k: String) -> [String] { list(c, k).compactMap(\.text) }
     /// The claim as it was read at `at`.
     private func read(_ at: Date) throws -> (mails: [FolderMail], entries: [FolderEntry]) {
         let mails = inside.map { row(number(s($0, "id")), $0) { $0.place = .inside; $0.read = true; $0.readAt = at } }
@@ -77,7 +77,7 @@ extension FolderTests {
     // MARK: A folder that was kept and read
 
     /// `box` is a mailbox that more can come into, and `time` is the clock.
-    private final class Following {
+    final class Following {
         let store: Store, box: Box, second: Box, model: Model, tests: FolderTests
         var time: Date, two = false
         private(set) var work: FolderWork!
@@ -93,13 +93,13 @@ extension FolderTests {
         }
         func add(_ ids: String...) throws { for i in ids { box.items.append(tests.mail(box.items.count + 1, try tests.named(i))) } }
     }
-    private func following() async throws -> (f: Following, folder: Folder) {
+    func following() async throws -> (f: Following, folder: Folder) {
         let f = try await Following(self), folder = try #require(try await f.work.find("Laptop repair", ["laptop", "repair"]))
         f.work.keep(folder, insiders(folder)); try await f.work.read(folder.id)
         f.model.asked = []; f.box.criteria = []
         return (f, folder)
     }
-    private func state(_ f: Folder) -> FolderState { FolderState(f.mails, f.entries, zone: zone) }
+    func state(_ f: Folder) -> FolderState { FolderState(f.mails, f.entries, zone: zone) }
 
     @Test func aLookBringsInWhatFitsAndLetsTheRestWait() async throws {
         let (f, folder) = try await following(), id = folder.id
@@ -194,6 +194,7 @@ extension FolderTests {
         #expect(state(folder).next?.words == "Send proof of income" && state(folder).against(ask)?.due == "2027-01-25")
         f.work.confirm(folder, ask.id)
         #expect(state(folder).asks.isEmpty && state(folder).next?.words == "Send the form")
+        #expect(FolderAsk.page(FolderWhole(folder, zone: zone), room: 16_000).contains("[letter on paper, "))
     }
     /// The card of a letter says so on Android.
     @Test func whatTheCardOfALetterEndedIsNoNextStep() async throws {

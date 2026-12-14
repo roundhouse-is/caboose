@@ -107,12 +107,14 @@ nonisolated struct FolderCopy: Codable {
 /// What a card in a chat holds: its folder, and the entries that Undo on it takes back.
 nonisolated struct FolderSlip: Equatable {
     var folder: UUID, noted: [Int] = []
-    var text: String { folder.uuidString + (noted.isEmpty ? "" : " " + noted.map(String.init).joined(separator: ",")) }
-    init(_ folder: UUID, _ noted: [Int] = []) { self.folder = folder; self.noted = noted }
+    /// The call that noted them.
+    var call = ""
+    var text: String { folder.uuidString + (noted.isEmpty ? "" : " " + noted.map(String.init).joined(separator: ",") + (call.isEmpty ? "" : " " + call)) }
+    init(_ folder: UUID, _ noted: [Int] = [], call: String = "") { self.folder = folder; self.noted = noted; self.call = call }
     init?(_ text: String) {
-        let p = text.split(separator: " ")
+        let p = text.split(separator: " ", maxSplits: 2)
         guard let id = p.first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
-        folder = id; noted = p.count > 1 ? p[1].split(separator: ",").compactMap { Int($0) } : []
+        folder = id; noted = p.count > 1 ? p[1].split(separator: ",").compactMap { Int($0) } : []; call = p.count > 2 ? String(p[2]) : ""
     }
 
     /// As Android writes it. The time is in it because a chat can come to a phone where the number is another folder.

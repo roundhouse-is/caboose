@@ -170,6 +170,12 @@ struct MailDesk {
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
         return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(Self.signIn)." } + away.map { "\($0.box.address) could not be reached." })
     }
+    /// The mail that a tool named by `id`, with its mailbox. Nil when it is gone.
+    func mail(_ id: String) async throws -> (Mailbox, Mail)? {
+        let (m, b) = try of(id)
+        try usable(b, .read)
+        return try await ask(b) { try await $0.get(all: m.all, m.uid) }.map { (b, $0) }
+    }
     /// All of one mail. Nil when it or its mailbox is gone, or the mailbox may not be read.
     func whole(_ box: Int, _ uid: Int) async throws -> Mail? {
         guard let b = boxes().first(where: { $0.id == box }), works(b), b.read else { return nil }

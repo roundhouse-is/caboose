@@ -4,6 +4,9 @@ import SwiftData
 /// A model without tools. `room` is how many characters of mail one request may hold.
 struct FolderModel { let room: Int, ask: (_ system: String, _ user: String) async throws -> String }
 
+/// One message of a chat, for a folder. Only those of the person can become entries. `text` holds no file and no quoted answer.
+struct ChatLine: Equatable { let id: UUID, at: Date, text: String, mine: Bool }
+
 /// Finds the mails of a matter, reads them, and keeps the folder in line with what was read. What the person decides is done at once, also
 /// while a mailbox or a model is asked, so every step here looks at the folder as it is now.
 struct FolderWork {
@@ -13,6 +16,10 @@ struct FolderWork {
     var language = Locale.spoken
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
+    /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
+    private static let start = 4_000, back = 180
+    private static let chatLine = 1_500, saidMost = 60
+    private static let reply = Finder(#"(?i)^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\s*(?:\[\d+\])?:\s*)+"#)
     /// Seconds until a mailbox is looked at again.
     static let pause = 300.0
 
@@ -67,20 +74,62 @@ struct FolderWork {
     }
     private func others(but id: UUID? = nil) -> [FolderKey] { store.folders.filter { $0.id != id }.map { FolderKey($0.mails) } }
 
-    /// Searches the mailboxes and keeps what it found as an offer. Nil when there is nothing.
-    func find(_ name: String, _ words: [String]) async throws -> Folder? {
+    /// Searches the mailboxes and keeps what it found as an offer, with what the person said about it in `chat`. Nil when there is nothing.
+    func find(_ name: String, _ words: [String], chat: [ChatLine] = [], _ progress: (String) -> Void = { _ in }) async throws -> Folder? {
+        progress("Searching your mail")
         let said = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 1 }.grouped { $0.lowercased() }.map { $0.all[0] }
         let terms = said.isEmpty ? [name] : Array(said.prefix(Self.terms))
         let first = Self.same(try await search(terms.map { try ImapSearch.build(text: $0) }).mails).sorted { $0.at > $1.at }.prefix(Self.most)
-        guard !first.isEmpty else { return try offer(name, []) }
+        guard !first.isEmpty else { return try await offer(name, [], chat) }
+        progress(first.count == 1 ? "Looking at 1 mail" : "Looking at \(first.count) mails")
         var all = try await sort(name, Array(first))
         guard let start = FolderFit.start(all) else {
             for i in all.indices { all[i].place = .waits; all[i].why = .unsure }
-            return try offer(name, all.filter { !FolderFit.stray($0, nil) })
+            return try await offer(name, all.filter { !FolderFit.stray($0, nil) }, chat)
         }
         let others = others(), since = Day(all.filter { $0.fits == .yes }.map(\.at).min() ?? now(), zone).plus(days: -7).iso
         all = try await wider(name, all, start, others, Self.around(start, since: since))
-        return try offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) })
+        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }, chat)
+    }
+    /// The same for a mail that the person has before them. It is sure to belong, unless the provider says that it is forged.
+    func from(_ box: Mailbox, _ m: Mail, _ progress: (String) -> Void = { _ in }) async throws -> Folder? {
+        progress("Reading the mail")
+        var seed = await Self.beside { Self.row(box, m) }
+        seed.fits = .yes
+        let sender = seed.name.isBlank ? seed.sender : seed.name, short = String(Self.reply.replacing(seed.subject) { _ in "" }.trimmingCharacters(in: .whitespaces).prefix(60))
+        let bare = short.isEmpty ? sender : short
+        // A mail that talks to assistants is not shown to one for this.
+        if seed.failed { seed.place = .waits; seed.why = .failed; return try await offer(bare, [seed], []) }
+        var name = bare
+        if !MailText.suspicious(seed.subject, seed.text) {
+            let m = try await model(), piece = FolderRead.Piece(mail: seed, text: String(FolderRead.fresh(seed.text).prefix(min(m.room, Self.start)))), input = FolderRead.input(bare, [piece], zone: zone)
+            var got = FolderRead.named(try await m.ask(FolderRead.name, input), seed)
+            if got == nil { got = FolderRead.named(try await m.ask(FolderRead.name, input), seed) }
+            if let got { name = got.name.isBlank ? bare : got.name; seed.number = got.number }
+        }
+        progress("Looking for mails that belong to it")
+        seed.place = .inside; seed.byPerson = true
+        let start = FolderKey([seed]), others = others(), wide = try Self.around(start, since: Day(seed.at, zone).plus(days: -Self.back).iso)
+        let all = wide.isEmpty ? [seed] : try await wider(name, [seed], start, others, wide)
+        // The yes is that of the button on the card, like for every other mail on it.
+        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }.map { m in var m = m; m.byPerson = false; return m }, [])
+    }
+    /// The same for the matter that a chat is about. Nil when it is about none, or when nothing was found and the person said nothing about it.
+    func from(_ chat: [ChatLine], _ progress: (String) -> Void = { _ in }) async throws -> Folder? {
+        progress("Reading this chat")
+        let m = try await model()
+        var left = m.room, lines: [String] = []
+        for l in chat.reversed() {
+            let line = (l.mine ? "Person: " : "Assistant: ") + l.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.chatLine)
+            left -= line.count + 1
+            if left <= 0 { break }
+            lines.append(line)
+        }
+        let input = MailText.wrap(id: "chat", from: "A chat", subject: "", date: "", body: lines.reversed().joined(separator: "\n"))
+        var got = FolderRead.matter(try await m.ask(FolderRead.matter, input))
+        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matter, input)) }
+        guard let got, !got.name.isBlank else { return nil }
+        return try await find(got.name, got.search, chat: chat, progress)
     }
     /// `all` with what the search `wide` finds besides.
     private func wider(_ name: String, _ all: [FolderMail], _ start: FolderKey, _ others: [FolderKey], _ wide: [String]) async throws -> [FolderMail] {
@@ -93,16 +142,21 @@ struct FolderWork {
         return l.filter { !open.contains(FolderFit.same($0)) } + (ask.isEmpty ? [] : try await sort(name, ask))
     }
     /// Keeps what was found as an offer, or gives the folder that the person has for it.
-    private func offer(_ name: String, _ mails: [FolderMail]) throws -> Folder? {
+    private func offer(_ name: String, _ mails: [FolderMail], _ chat: [ChatLine]) async throws -> Folder? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
         let twins = store.everyFolder.filter { $0.state != .removed && FolderFit.twin(mails, $0.mails) }
         if let there = twins.first(where: { $0.state == .kept }) ?? twins.first(where: { $0.state == .closed }) { return there }
         twins.forEach(store.context.delete)
-        guard !mails.isEmpty else { return named(name) }
+        if mails.isEmpty, let there = named(name) { return there }
+        var told = FolderRead.Told()
+        // The mails are worth a card also when this part fails.
+        do { told = try await heard(name, chat) } catch { try Task.checkCancellation(); if mails.isEmpty { throw error } }
+        guard !mails.isEmpty || !told.entries.isEmpty else { return nil }
         let f = Folder(name: name, at: now())
         store.context.insert(f)
         store.number(f)
         f.mails = mails.sorted { $0.at < $1.at }.map { m in var m = m; m.id = f.numbered(); return m }
+        f.entries = told.entries.map { e in var e = e; e.id = f.numbered(); return e }
         try store.context.save()
         return f
     }
@@ -149,9 +203,56 @@ struct FolderWork {
 
     // MARK: What the person says
 
-    /// The yes to the card. `ticked` are the mails that belong.
-    func keep(_ f: Folder, _ ticked: Set<Int>) {
+    /// What the person says about the matter `name` in their own lines of `chat`. `open` is what they still have to do.
+    private func heard(_ name: String, _ chat: [ChatLine], open: String = "") async throws -> FolderRead.Told {
+        let mine = chat.filter { $0.mine && $0.text.contains { $0.isLetter || $0.isNumber } }.suffix(Self.saidMost)
+        guard !mine.isEmpty else { return .init() }
+        var messages: [Int: UUID] = [:], rows: [FolderMail] = []
+        for (i, l) in mine.enumerated() {
+            var m = FolderMail()
+            m.id = i + 1; m.name = "The person"; m.at = l.at; m.text = MailText.clean(l.text); m.own = true
+            rows.append(m); messages[m.id] = l.id
+        }
+        let m = try await model(), system = FolderRead.heard(language)
+        let todo = open.isEmpty ? "" : "\n" + MailText.wrap(id: "open", from: "The folder", subject: "What the person still has to do", date: "", body: open)
+        var all = FolderRead.Told()
+        for b in FolderRead.batches(rows, room: m.room, messages: messages) {
+            let input = FolderRead.input(name, b, zone: zone) + todo
+            var got = FolderRead.told(try await m.ask(system, input), b, zone: zone)
+            if got == nil { got = FolderRead.told(try await m.ask(system, input), b, zone: zone) }
+            guard let got else { throw ToolFault("Your server's answer could not be read. Try again.") }
+            all = all + got
+        }
+        return all
+    }
+    /// The person tells the folder something in a chat, with the message `l`. It counts like a correction: from then on a later mail that says
+    /// otherwise only asks. Gives the entries as they are kept. Nil for a folder that takes nothing in.
+    func tell(_ id: UUID, _ l: ChatLine) async throws -> FolderRead.Told? {
+        guard let f = open(id) else { return nil }
+        let next = FolderState(f.mails, f.entries, zone: zone).next, todo = next?.yours == true && next?.entry?.sure == true ? next?.words ?? "" : ""
+        var told = try await heard(f.name, [l], open: todo)
+        if told.entries.isEmpty { return told }
+        guard let f = open(id) else { return nil }
+        // A model that calls twice for one message does not note it twice.
+        let old = f.entries.filter { $0.message == l.id }
+        func twin(_ e: FolderEntry) -> FolderEntry? { old.first { $0.kind == e.kind && $0.label == e.label && $0.value == e.value && $0.due == e.due && (!e.value.isEmpty || $0.quote == e.quote) } }
+        let new = told.entries.filter { twin($0) == nil }.map { e in var e = e; e.id = f.numbered(); return e }
+        told.entries = told.entries.compactMap(twin).grouped { $0.id }.map { $0.all[0] } + new
+        if !new.isEmpty { f.entries += new; settle(f) }
+        return told
+    }
+    /// Takes back what `tell` kept, as if it had not been said.
+    func untell(_ f: Folder, _ noted: [Int]) {
+        f.entries.removeAll { $0.said && noted.contains($0.id) }
+        settle(f)
+    }
+    /// The folders that can be asked, the open ones first.
+    var all: [FolderWhole] { store.shelf.map { FolderWhole($0, zone: zone) } }
+
+    /// The yes to the card. `ticked` are the mails that belong, and `without` is what the person said and does not want in it.
+    func keep(_ f: Folder, _ ticked: Set<Int>, without: Set<Int> = []) {
         guard f.state == .offer else { return }
+        if !without.isEmpty { f.entries.removeAll { without.contains($0.id) } }
         f.mails = f.mails.map { m in
             var m = m
             if ticked.contains(m.id) { m.place = .inside; m.why = nil; m.byPerson = true } else if m.place == .inside { m.place = .out; m.byPerson = true }

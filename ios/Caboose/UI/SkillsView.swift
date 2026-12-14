@@ -166,7 +166,7 @@ struct SkillView: View {
         }
     }
     private func words(_ tool: String) -> String {
-        switch SkillTurn.has(tool, mail: app.mail.offered, app.settings.level) { case .ready: "Ready"; case .off: "Off"; case .missing: "Not on this iPhone" }
+        switch SkillTurn.has(tool, mail: app.folders.tools, app.settings.level) { case .ready: "Ready"; case .off: "Off"; case .missing: "Not on this iPhone" }
     }
 }
 private struct SkillFileView: View {

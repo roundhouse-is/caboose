@@ -229,7 +229,7 @@ struct Agent {
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         var alarm: UUID?
         var events: [String]?, context = context { alarm = $0 }
-        context.events = { events = $0 }
+        context.events = { events = $0 }; context.call = c.id
         var question = tool.ask(args), always = false, plan: EventPlan?
         if let settle = tool.settle {
             do { let s = try settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {

@@ -22,21 +22,30 @@ final class FolderUITests: ScreenTest {
     nonisolated private static func reply(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
         func json(_ o: Any) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self) }
         if r.body.contains("You tell a person where") { return .words("The screen is late. Your laptop should be ready on Monday 11 January.") }
+        if r.body.contains("You read what a person wrote in a chat") {
+            if r.body.contains("at the repair shop") { return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "My laptop is at the repair shop", "words": "Brought it to the shop"]]])) }
+            return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "I called them", "words": "Called the workshop"], ["mail": "1", "kind": "promise", "quote": "they promised me 8 January 2027", "words": "Repair ready", "value": "2027-01-08"]]]))
+        }
+        if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Laptop repair","search":["laptop","repair"]}"#) }
+        if r.body.contains("You give the matter of a mail a name") { return .words(#"{"name":"Laptop repair","number":"KL-4471902"}"#) }
+        if !r.body.contains(#""role":"tool""#), r.body.contains("I called them") { return .call("folder", #"{"action":"note","name":"Laptop repair","words":"I called them"}"#) }
         let shown = r.body.components(separatedBy: "<email_data").dropFirst().compactMap { p in all.first { p.contains("subject: \($0.subject)\\n") && p.contains("date: \($0.day)\\n") } }
         func each(_ f: (Case) -> [[String: Any]]) -> [[String: Any]] { shown.enumerated().flatMap { i, c in f(c).map { $0.merging(["mail": "\(i + 1)"]) { a, _ in a } } } }
         if r.body.contains("You look through what a search found") { return .words(json(["mails": each { [$0.sort] }]), chunk: 400) }
         if r.body.contains("You read mails for a folder") { return .words(json(["entries": each(\.entries)]), chunk: 400) }
-        return r.body.contains(#""role":"tool""#) ? .words("I found the mails about it. Look at the card.") : .call("folder", #"{"name":"Laptop repair","search":"laptop, repair"}"#)
+        if !r.body.contains(#""role":"tool""#), r.body.contains("What does the first mail say?") { return .call("email_read", #"{"id":"1-i1"}"#) }
+        if !r.body.contains("Keep track of") { return .words("That sounds good.") }
+        return r.body.contains(#""role":"tool""#) ? .words("I found the mails about it. Look at the card.") : .call("folder", #"{"action":"start","name":"Laptop repair","search":"laptop, repair"}"#)
     }
 
-    /// The mails of folders.json that come later, by their id.
-    private var follow: [String: Case] = [:]
+    /// The mail of folders.json that comes later and names another day.
+    private var moved: Case!
     private func start(_ folder: Bool = true) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
         let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init)
-        for m in doc["follow"] as? [[String: Any]] ?? [] { follow[m["id"] as? String ?? ""] = Case(m) }
-        let every = all + follow.values
+        moved = Case(try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" }))
+        let every = all + [moved!]
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: all.map(\.raw))
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { Self.reply($0, every) }
@@ -122,7 +131,7 @@ final class FolderUITests: ScreenTest {
         app.buttons["PopoverDismissRegion"].firstMatch.tap()
         tap("Save")
         seen("You wrote this")
-        mail.add(try XCTUnwrap(follow["moved"]).raw)
+        mail.add(moved.raw)
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
         tap("Look for new mails now")
         seen("You decide")
@@ -149,6 +158,36 @@ final class FolderUITests: ScreenTest {
         top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.9)))
         let again = XCTNSPredicateExpectation(predicate: NSPredicate { [mail] _, _ in mail!.commands.count { $0.contains("SEARCH") } > searches }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: patience), .completed)
+    }
+
+    /// The menu of an answer leads to the card with what the person said, and what is told later can be taken back.
+    func testAChatIsKeptTrackOfAndToldMore() throws {
+        try start(false)
+        say("My laptop is at the repair shop.")
+        seen("That sounds good.")
+        app.buttons["More"].firstMatch.tap(); tap("Keep track of this")
+        seen("Not kept yet");
+        _ = find("Keep this folder"); seen("What you said"); seen("Brought it to the shop")
+        shot("said-card")
+        find("Keep this folder").tap()
+        seen("The screen is late.")
+        back()
+        say("I called them, they promised me 8 January 2027.")
+        seen("Noted"); seen("Called the workshop")
+        shot("noted")
+        find("Undo, take this out of Laptop repair").tap()
+        seen("Taken out again")
+        shot("taken-out")
+    }
+
+    /// A mail that an answer read leads to its matter, from the steps of the answer.
+    func testAMailIsKeptTrackOf() throws {
+        try start(false)
+        say("What does the first mail say?")
+        seen("That sounds good.")
+        tap("Read an email"); tap("Keep track of this")
+        seen("Not kept yet"); seen("Laptop repair")
+        shot("from-mail")
     }
 
     /// It stands over the chats, and everything can be reached in the largest text.

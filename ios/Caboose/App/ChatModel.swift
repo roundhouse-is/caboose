@@ -205,7 +205,7 @@ import SwiftData
     /// The question that the model asked to have researched in this turn.
     @ObservationIgnored private var planned: String?
     /// The folders that this turn found mails for.
-    @ObservationIgnored private var offers: [UUID] = []
+    @ObservationIgnored private var slips: [FolderSlip] = []
 
     static let goOn = "Go on from where you stopped."
     /// Takes up a turn that was ended in the middle. What it did is kept with its question, so nothing is done twice.
@@ -301,7 +301,7 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; offers = []
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -393,6 +393,7 @@ import SwiftData
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
+            if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
             if another == nil, wishes, let asked { await sense(asked, tools, budget) }
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
@@ -427,7 +428,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }) },
@@ -506,17 +507,52 @@ import SwiftData
         bills.forEach { _ = put($0) }
         let letters = readLetters; readLetters = []
         letters.forEach(put)
-        for id in offers {
-            let e = Entry(order: 0, role: .system, kind: .folder, text: id.uuidString)
-            add(e); place = e.id
-        }
-        offers = []
+        slips.forEach(put)
+        slips = []
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
         if let room { tidy(room.budget, room.block) }
+    }
+    private func put(_ s: FolderSlip) {
+        let e = Entry(order: 0, role: .system, kind: .folder, text: s.text)
+        add(e); place = e.id
+    }
+    static let track = "Keep track of this", trackNote = "A folder for what this chat is about"
+    /// Whether a folder can be started here now.
+    var tracks: Bool { !temporary && !busy && scanning == nil && app.folders.starts && entries.contains { $0.role == .user && !$0.text.isBlank } }
+    /// Finds the matter that this chat is about and puts the card of a folder in it, the same that asking for it by words leads to.
+    func keepTrack() {
+        search("Reading this chat", none: "Nothing to keep track of was found. Say what it is, like: Keep track of my laptop repair.") { [self] w, show in try await w.from(FolderTool.lines(entries), show) }
+    }
+    /// The same for the mail that the step `s` read.
+    func keepTrack(of s: Step) {
+        guard let id = MailTools.mail(of: s) else { return }
+        search("Reading the mail", none: "No folder could be made from this mail.") { [self] w, show in
+            guard let (box, mail) = try await app.mail.desk.mail(id) else { throw ToolFault("This mail is no longer in your mailbox.") }
+            return try await w.from(box, mail, show)
+        }
+    }
+    private func search(_ line: String, none: String, _ find: @escaping (FolderWork, (String) -> Void) async throws -> Folder?) {
+        guard tracks else { return }
+        hint = nil; scanning = line
+        scan = Task {
+            do {
+                let f = try await find(app.folders.work) { self.scanning = $0 }
+                try Task.checkCancellation()
+                if let f { put(FolderSlip(f.id)) } else { hint = none }
+            } catch { if !Task.isCancelled { hint = app.folders.told(error) } }
+            scanning = nil
+        }
+    }
+    /// Takes back what the card `e` says was noted in a folder. The next turns read that it is not in there.
+    func undoNote(_ e: Entry) {
+        guard let s = FolderSlip(e.text), let f = app.folders.folder(s.folder) else { return }
+        app.folders.word(f) { $0.untell(f, s.noted) }
+        if !s.call.isEmpty { for e in entries { if let was = e.kept, let now = was.answering(s.call, FolderTool.undone) { e.kept = now } } }
+        try? store.context.save()
     }
     /// The bills that the model asked to have shown in this turn.
     @ObservationIgnored var readBills: [Bill] = []
@@ -611,7 +647,7 @@ import SwiftData
     /// The tools that this chat could have now.
     private func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
         let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-        return Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
+        return Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
     }
     /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
     func prepare() {

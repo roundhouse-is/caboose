@@ -124,7 +124,13 @@ struct ChatsView: View {
         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.delete(c) }.tint(Ink.button) }
     }
     private func actions(_ c: Chat) -> [Choice] {
-        [Choice(label: c.pinned ? "Unpin chat" : "Pin chat", icon: c.pinned ? "pin.slash" : "pin") { pin(c) }] + synced(c) + [Choice(label: "Delete chat", icon: "trash", red: true) { router.delete(c) }]
+        [Choice(label: c.pinned ? "Unpin chat" : "Pin chat", icon: c.pinned ? "pin.slash" : "pin") { pin(c) }] + tracked(c) + synced(c) + [Choice(label: "Delete chat", icon: "trash", red: true) { router.delete(c) }]
+    }
+    private func tracked(_ c: Chat) -> [Choice] {
+        app.folders.starts && c.entries.contains { $0.role == .user && !$0.text.isBlank } ? [Choice(label: ChatModel.track, detail: ChatModel.trackNote, icon: "tray.full") {
+            let m = router.model(c)
+            router.open(m); m.keepTrack()
+        }] : []
     }
     /// Whether this chat goes to Nowledge Mem, where chats do.
     private func synced(_ c: Chat) -> [Choice] {

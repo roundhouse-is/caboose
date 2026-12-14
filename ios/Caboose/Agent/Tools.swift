@@ -52,8 +52,10 @@ struct ToolContext {
     var bill: @MainActor (String) async -> String = { _ in "error: bills are not available here." }
     /// Shows the card of a letter: of the attachment with this name, or of the newest in the chat when it is empty.
     var letter: @MainActor (String) async throws -> String = { _ in "error: letters are not available here." }
-    /// Looks for the mails of a matter and shows them on a card, and returns what the model is told.
-    var folder: @MainActor (Arguments) async throws -> String = { _ in "error: folders are not available here." }
+    /// Asks a folder, tells it something or starts one, for a call with this id, and returns what the model is told.
+    var folder: @MainActor (Arguments, String) async throws -> String = { _, _ in "error: folders are not available here." }
+    /// The id of the call that runs.
+    var call = ""
     var mem: Mem?
     /// Shows a plan for research in the chat, and returns what the model is told.
     var research: @MainActor (String) -> String = { _ in "error: research is not available here." }

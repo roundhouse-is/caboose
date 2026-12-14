@@ -40,6 +40,11 @@ enum MailTools {
 
     /// A call that opens an attachment takes as much room as reading an attached file.
     static func opens(_ c: ToolCall) -> Bool { c.name == read && Arguments(c.arguments)?.text("attachment").isEmpty == false }
+    /// The id of the mail that a step read, and not only a file of it.
+    static func mail(of s: Step) -> String? {
+        guard s.tool == read, s.state == .done, let a = Arguments(s.arguments), a.text("attachment").isEmpty else { return nil }
+        return a.text("id")
+    }
     /// What a finished step did, when it was more than reading a mail.
     static func title(_ s: Step) -> String? {
         guard s.tool == read, let file = Arguments(s.arguments)?.text("attachment"), !file.isEmpty else { return nil }

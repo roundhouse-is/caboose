@@ -24,18 +24,31 @@ import Foundation
 
     // MARK: From a chat
 
-    /// Searches, and returns what the model is told: that a card is there, and nothing of what is on it. `show` gets the folder for the card.
-    func start(_ a: Arguments, show: (UUID) -> Void) async throws -> String {
-        let name = String(MailText.header(a.text("name")).prefix(60))
-        guard !name.isBlank else { throw ToolFault("Give the folder a name.") }
-        guard let f = try await work.find(name, a.text("search").split { ",;".contains($0) }.map(String.init)) else { return FolderTool.none }
-        show(f.id)
-        return f.state == .offer ? FolderTool.found(f.inside) : FolderTool.there(f)
+    /// With a folder on this iPhone the tool is there without a mailbox too, and every chat has it from the start: whether a message is about one
+    /// is not to be seen in its words.
+    var any: Bool { !app.store.shelf.isEmpty }
+    /// What the tools may use: those of the mailboxes, and the folders that are there without one.
+    var tools: Set<String> { app.mail.offered.union(any ? [MailTools.folder] : []) }
+    /// Whether a folder can be started: a mailbox can be read and the server has a model for it.
+    var starts: Bool { app.caps.tools && app.mail.offered.contains(MailTools.folder) && app.settings.level(FolderTool.tool) != .off }
+    func folder(_ id: UUID) -> Folder? { app.store.folder(id).flatMap { $0.state == .removed ? nil : $0 } }
+    /// Addresses in what a chat reads of a folder come from mails.
+    func saw(_ text: String) { app.mail.found.note(text) }
+
+    /// Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that.
+    func fresh(_ id: UUID) async -> String {
+        guard let f = app.store.folder(id), work.due(f) else { return "" }
+        do { try await patiently(Self.wait, look(id)) } catch { return "New mails are still being looked for, so the newest may be missing." }
+        return busy[id].flatMap { $0.runs ? nil : "\($0.fault) New mails may be missing here." } ?? ""
     }
+    private static let wait = 8.0
+
+    /// What to tell the person when a search for a folder failed.
+    func told(_ e: any Error) -> String { (e as? MailFault).map(Self.why) ?? app.told(e, "The folder could not be made.") }
 
     // MARK: From the card and the page
 
-    func keep(_ f: Folder, _ ticked: Set<Int>) { work.keep(f, ticked); read(f.id) }
+    func keep(_ f: Folder, _ ticked: Set<Int>, without: Set<Int> = []) { work.keep(f, ticked, without: without); read(f.id) }
     /// Does a decision of the person at once and then reads what it brought in. Gives what `act` gave, for Undo.
     @discardableResult func word<T>(_ f: Folder, _ act: (FolderWork) -> T) -> T {
         let out = act(work)

@@ -73,18 +73,37 @@ struct FirstFew<Row: Identifiable, Content: View>: View {
     }
 }
 
-/// The card in a chat: what was found, and the one button that keeps it. After that it is the way to the page.
+/// An entry that the person said, with the sentence it is from.
+private struct SaidLines: View {
+    let entry: FolderEntry
+    var body: some View {
+        let known = entry.kind == .number || entry.kind == .person, value = FolderWords.value(entry)
+        VStack(alignment: .leading, spacing: 3) {
+            if known { Text(FolderWords.label(entry)).voice(.small, Ink.soft) } else { Text(entry.words).voice(.strong) }
+            if !value.isEmpty { Text(value).voice(known ? .strong : .body) }
+            Text(FolderWords.said(entry)).voice(.small, Ink.soft)
+        }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The card in a chat: what was found, and the one button that keeps it. After that it is the way to the page. With entries on its slip it says
+/// what was noted, and `undo` takes that back.
 struct FolderCard: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @Environment(Router.self) private var router
     @Query private var found: [Folder]
     @State private var mails: [FolderMail] = []
-    /// The mails whose tick the person has changed.
+    @State private var said: [FolderEntry] = []
+    /// The mails whose tick the person has changed, and what they said and do not want in it.
     @State private var turned: Set<Int> = []
+    @State private var without: Set<Int> = []
+    private let noted: Set<Int>, undo: () -> Void
 
-    init(id: UUID?) {
-        let id = id ?? UUID()
+    init(_ slip: FolderSlip?, undo: @escaping () -> Void) {
+        noted = Set(slip?.noted ?? []); self.undo = undo
+        let id = slip?.folder ?? UUID()
         _found = Query(filter: #Predicate { $0.id == id })
     }
     private var folder: Folder? { found.first.flatMap { $0.state == .removed ? nil : $0 } }
@@ -92,12 +111,30 @@ struct FolderCard: View {
     var body: some View {
         Group {
             switch folder?.state {
-            case .kept, .closed: if let folder { FolderRow(folder: folder) { router.path.append(.folder(folder.id)) } }
+            case .kept, .closed: if let folder { VStack(alignment: .leading, spacing: 8) { if !noted.isEmpty { told(folder) }; FolderRow(folder: folder) { router.path.append(.folder(folder.id)) } } }
             case .offer: if let folder { offer(folder) }
             default: Text("This folder is no longer here.").voice(.small, Ink.soft)
             }
         }
-        .onChange(of: folder?.turns, initial: true) { mails = folder?.state == .offer ? folder?.mails ?? [] : [] }
+        .onChange(of: folder?.turns, initial: true) { show() }
+    }
+    private func show() {
+        let offered = folder?.state == .offer
+        mails = offered ? folder?.mails ?? [] : []
+        said = offered || !noted.isEmpty ? (folder?.entries ?? []).filter { $0.said && !$0.gone && (noted.isEmpty || noted.contains($0.id)) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } : []
+    }
+
+    // MARK: Noted
+
+    private func told(_ f: Folder) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(said.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
+            ForEach(said) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
+            if !said.isEmpty, f.state == .kept {
+                Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this out of \(f.name)")
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, said.isEmpty ? 12 : 4).frame(maxWidth: .infinity, alignment: .leading).card()
     }
 
     // MARK: Offered
@@ -109,11 +146,13 @@ struct FolderCard: View {
         VStack(alignment: .leading, spacing: 0) {
             head
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) { Text(f.name).voice(.title); Text(FolderWords.mails(kept.count)).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 2) { Text(f.name).voice(.title); if !mails.isEmpty { Text(FolderWords.mails(kept.count)).voice(.small, Ink.soft) } }.accessibilityElement(children: .combine)
                 ticks(mails.filter { $0.place == .inside }, first: 3)
                 doubtful
+                if !said.isEmpty { Stencil("What you said", Ink.soft).padding(.top, 4).accessibilityAddTraits(.isHeader); ticks(said, first: 3) { e in tick(!without.contains(e.id), { without.formSymmetricDifference([e.id]) }) { SaidLines(entry: e) } } }
+                if mails.isEmpty { Text("No mail about it was found yet.").voice(.small) }
                 Text(FolderWords.consent).voice(.small, Ink.soft)
-                Button("Keep this folder") { keep(f) }.buttonStyle(MainButton()).disabled(kept.isEmpty)
+                Button("Keep this folder") { keep(f) }.buttonStyle(MainButton()).disabled(kept.isEmpty && said.allSatisfy { without.contains($0.id) })
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -133,28 +172,32 @@ struct FolderCard: View {
         }
     }
     private func ticks(_ l: [FolderMail], first: Int) -> some View {
+        ticks(l, first: first) { m in tick(ticked(m), { turned.formSymmetricDifference([m.id]) }) { MailLines(mail: m, why: m.place == .inside ? "" : FolderWords.why(m)) } }
+    }
+    private func ticks<Row: Identifiable, Line: View>(_ l: [Row], first: Int, @ViewBuilder _ row: @escaping (Row) -> Line) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            FirstFew(all: l, first: first) { m in
-                if m.id != l.first?.id { Rule() }
-                tick(m)
+            FirstFew(all: l, first: first) { x in
+                if x.id != l.first?.id { Rule() }
+                row(x)
             }
         }
     }
-    private func tick(_ m: FolderMail) -> some View {
-        let on = ticked(m), large = type.isAccessibilitySize
+    private func tick(_ on: Bool, _ turn: @escaping () -> Void, @ViewBuilder _ words: () -> some View) -> some View {
+        let large = type.isAccessibilitySize
         // In large text the words need the line, or a number breaks in the middle.
         let place = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        return Button { turned.formSymmetricDifference([m.id]) } label: {
+        let words = words()
+        return Button(action: turn) {
             place {
                 Image(systemName: on ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(on ? Ink.redText : Ink.soft)
-                MailLines(mail: m, why: m.place == .inside ? "" : FolderWords.why(m))
+                words
             }
             .padding(.vertical, 10).frame(minHeight: 56).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle).accessibilityValue(on ? "On" : "Off")
     }
     private func keep(_ f: Folder) {
-        app.folders.keep(f, kept)
+        app.folders.keep(f, kept, without: without)
         router.path.append(.folder(f.id))
     }
 }
