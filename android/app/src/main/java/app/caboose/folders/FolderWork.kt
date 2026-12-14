@@ -17,11 +17,11 @@ class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean)
 
 /** Finds the mails of a matter, reads them, and keeps the folder in line with what was read. Free of Android, so the steps can be tested. */
 class FolderWork(
-    private val dao: FolderDao,
-    private val accounts: () -> List<Linked>,
-    private val model: () -> FolderModel,
-    private val clock: () -> Long = System::currentTimeMillis,
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    internal val dao: FolderDao,
+    internal val accounts: () -> List<Linked>,
+    internal val model: () -> FolderModel,
+    internal val clock: () -> Long = System::currentTimeMillis,
+    internal val zone: ZoneId = ZoneId.systemDefault(),
     private val language: String = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
@@ -300,7 +300,7 @@ class FolderWork(
         ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f)) } ?: m
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
-    private suspend fun settled(id: Long) {
+    internal suspend fun settled(id: Long) {
         val old = dao.entriesOnce(id).associateBy { it.id }
         dao.updateEntries(FolderState.settle(old.values.toList(), dao.mailsOnce(id), zone).filter { it != old[it.id] })
         dao.setSaid(id, "")
@@ -322,7 +322,7 @@ class FolderWork(
 
     companion object {
         /** Held while something is taken from the tables and written back, never while a mailbox or a model is asked, so a tap counts at once. */
-        private val writing = Mutex()
+        internal val writing = Mutex()
         suspend fun replace(dao: FolderDao, c: FolderCopy) = writing.withLock { dao.replace(c) }
         private const val BOX = "all"
         private const val TERMS = 4
@@ -336,6 +336,6 @@ class FolderWork(
         private const val BACK = 180L
         private const val CHAT_LINE = 1_500
         private const val SAID_MOST = 60
-        private val reply = Regex("^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\\s*(?:\\[\\d+])?:\\s*)+", RegexOption.IGNORE_CASE)
+        internal val reply = Regex("^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\\s*(?:\\[\\d+])?:\\s*)+", RegexOption.IGNORE_CASE)
     }
 }

@@ -17,6 +17,8 @@ data class Folder(
     val said: String = "",
     /** The newest [FolderMail.news] that the person has had on the page. 0 before the first look, when everything is new and nothing has to be pointed out. */
     @ColumnInfo(defaultValue = "0") val seenAt: Long = 0,
+    /** What was said in reminders and the mail that is ready, see [FolderTold]. */
+    @ColumnInfo(defaultValue = "''") val told: String = "",
 ) {
     companion object {
         /** On a card in a chat, and nobody has said yes yet. */
@@ -143,6 +145,7 @@ interface FolderDao {
     @Update suspend fun updateEntries(l: List<FolderEntry>)
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)
     @Query("UPDATE folders SET said = :said WHERE id = :id") suspend fun setSaid(id: Long, said: String)
+    @Query("UPDATE folders SET told = :told WHERE id = :id") suspend fun setTold(id: Long, told: String)
     @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)
     @Query("UPDATE folders SET seenAt = MAX(seenAt, :at) WHERE id = :id") suspend fun setSeen(id: Long, at: Long)
     /** Both or none: entries without the mark would be made a second time. */
@@ -181,3 +184,5 @@ internal val MIGRATION_15_16 = listOf(
     "ALTER TABLE `folder_entries` ADD COLUMN `was` TEXT NOT NULL DEFAULT ''",
     "UPDATE `folders` SET `seenAt` = COALESCE((SELECT MAX(`readAt`) FROM `folder_mails` WHERE `folderId` = `folders`.`id`), 0)",
 )
+
+internal val MIGRATION_16_17 = listOf("ALTER TABLE `folders` ADD COLUMN `told` TEXT NOT NULL DEFAULT ''")

@@ -12,25 +12,25 @@ import java.time.ZoneId
 
 /** The claim in folders.json, which the iPhone app reads too. */
 class FolderCasesTest {
-    private val zone = ZoneId.of("Europe/Berlin")
-    private val doc = Json.parseToJsonElement(javaClass.getResource("/folders.json")!!.readText()).jsonObject
-    private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
-    private fun JsonObject.l(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
-    private fun ms(s: String) = OffsetDateTime.parse(s).toInstant().toEpochMilli()
-    private val ten = doc.l("mails"); private val later = doc.l("later"); private val follow = doc.l("follow")
-    private val own = doc.s("own")
+    internal val zone = ZoneId.of("Europe/Berlin")
+    internal val doc = Json.parseToJsonElement(javaClass.getResource("/folders.json")!!.readText()).jsonObject
+    internal fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+    internal fun JsonObject.l(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
+    internal fun ms(s: String) = OffsetDateTime.parse(s).toInstant().toEpochMilli()
+    internal val ten = doc.l("mails"); private val later = doc.l("later"); private val follow = doc.l("follow")
+    internal val own = doc.s("own")
 
     private fun full(uid: Long, m: JsonObject) = Full(Header(uid, m.s("from"), m.s("name"), m.s("subject"), ms(m.s("date")), m.s("messageId"), references = m.s("references"), listHeader = m["newsletter"]!!.jsonPrimitive.boolean), own,
         Parsed(if (m.s("auth").isEmpty()) emptyMap() else mapOf("authentication-results" to "mx.example; dmarc=${m.s("auth")}"), m.s("text"), m["links"]!!.jsonArray.map { it.jsonPrimitive.content }, emptyList()))
 
-    private fun row(id: Long, m: JsonObject) = FolderMail(id = id, folderId = 1, account = "1", box = "all", uid = id, messageId = m.s("messageId"), refs = m.s("references"), sender = m.s("from"), senderName = m.s("name"), subject = m.s("subject"),
+    internal fun row(id: Long, m: JsonObject) = FolderMail(id = id, folderId = 1, account = "1", box = "all", uid = id, messageId = m.s("messageId"), refs = m.s("references"), sender = m.s("from"), senderName = m.s("name"), subject = m.s("subject"),
         at = ms(m.s("date")), text = m.s("text"), hosts = m["links"]!!.jsonArray.joinToString(" ") { java.net.URI(it.jsonPrimitive.content).host }, own = m.s("from") == own, newsletter = m["newsletter"]!!.jsonPrimitive.boolean, failed = m.s("auth") == "fail",
         fits = m["sort"]!!.jsonObject.s("fits"), number = m["sort"]!!.jsonObject.s("number"))
 
     /** The answer of a model that returns what the case says for the mails of one request. */
     private fun answer(l: List<JsonObject>) = buildJsonObject { put("entries", JsonArray(l.flatMapIndexed { i, m -> m.l("entries").map { JsonObject(it - "check" + ("mail" to JsonPrimitive("${i + 1}"))) } })) }.toString()
 
-    private fun entries(id: Long, m: JsonObject) = FolderRead.parsed(answer(listOf(m)), listOf(FolderRead.Piece(row(id, m), m.s("text"))), zone)!!
+    internal fun entries(id: Long, m: JsonObject) = FolderRead.parsed(answer(listOf(m)), listOf(FolderRead.Piece(row(id, m), m.s("text"))), zone)!!
 
     /** The entries as the folder has them after the mails [l] were read in this order. */
     private fun page(l: List<JsonObject>): FolderState {
@@ -341,12 +341,13 @@ class FolderCasesTest {
     // ---- from the sentence to the page ----
 
     private val criteriaSeen = ArrayList<String>(); private var down: Exception? = null
-    private fun box(l: List<JsonObject>) = object : MailBackend {
+    internal fun box(l: List<JsonObject>) = object : MailBackend {
         val items get() = l.mapIndexed { i, m -> full(i + 1L, m) }
         override val own = this@FolderCasesTest.own
         override fun list(folder: String, criteria: String, limit: Int): List<Full> {
             val w = Regex("\"([^\"]*)\"").find(criteria)!!.groupValues[1]
             criteriaSeen += criteria; down?.let { throw it }
+            if (criteria.startsWith("HEADER")) return items.filter { it.header.messageId == w }
             return items.filter { f -> if (criteria.startsWith("TO")) f.header.from == own else if (criteria.startsWith("FROM")) f.header.from.contains(w, true) else (f.header.subject + f.parsed.text).contains(w, true) }.sortedByDescending { it.header.uid }.take(limit)
         }
         override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
@@ -357,12 +358,13 @@ class FolderCasesTest {
     }
 
     /** Answers like a model would, by the subject lines in the request. */
-    private inner class Model(var all: List<JsonObject>, val says: MutableList<String>) {
+    internal inner class Model(var all: List<JsonObject>, val says: MutableList<String>) {
         val asked = ArrayList<String>(); var heard = listOf<JsonObject>(); var matter = ""; var name = ""; var last = ""
         fun reply(system: String, user: String): String {
             asked += system
             if (system == FolderRead.MATTER) return matter
             if (system == FolderRead.NAME) return name
+            if (system == FolderFollow.ASK) return says.removeFirstOrNull().orEmpty()
             if (system.startsWith("You read what")) { last = user; return answer(heard) }
             if (system.startsWith("You tell")) return says.removeFirstOrNull() ?: "Pay 17 euros."
             val shown = Regex("subject: (.*)\ndate: (.*)").findAll(user).map { f -> all.first { m -> m.s("subject") == f.groupValues[1] && OffsetDateTime.parse(m.s("date")).dayOfMonth.toString() == f.groupValues[2].split(' ')[1] } }.toList()
@@ -411,11 +413,11 @@ class FolderCasesTest {
     }
 
     /** A folder of the claim that was kept and read, with a mailbox [box] that more can come into. [time] is the clock. */
-    private fun following(second: MailBackend? = null, test: suspend Follow.() -> Unit) = runBlocking {
+    internal fun following(second: MailBackend? = null, test: suspend Follow.() -> Unit) = runBlocking {
         val f = Follow(second); f.id = f.work.find("Laptop repair", listOf("laptop", "repair"))!!
         f.work.keep(f.id, f.dao.mailsOnce(f.id).filter { it.place == "in" }.map { it.id }.toSet()); f.work.read(f.id); f.model.asked.clear(); criteriaSeen.clear(); f.test()
     }
-    private inner class Follow(second: MailBackend?) {
+    internal inner class Follow(second: MailBackend?) {
         var id = 0L; var time = ms("2027-01-01T12:00:00+01:00"); val mail = ten.toMutableList(); val dao = FakeFolders(); val model = Model(ten + later + follow, MutableList(20) { "The repair goes on." }); val b = box(mail)
         val work = FolderWork(dao, { listOfNotNull(Linked("1", own, MailStore(MapKv()), null) { b }, second?.let { Linked("2", "two@post.example", MailStore(MapKv()), null) { it } }) }, { FolderModel(5_000, model::reply) }, { time }, zone, "English")
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
@@ -520,6 +522,7 @@ class FakeFolders : FolderDao {
     override suspend fun updateMails(l: List<FolderMail>) = l.forEach { mails[it.id] = it }
     override suspend fun updateEntries(l: List<FolderEntry>) = l.forEach { entries[it.id] = it }
     override suspend fun setState(id: Long, state: String) { folders[id] = folders[id]!!.copy(state = state) }
+    override suspend fun setTold(id: Long, told: String) { folders[id] = folders[id]!!.copy(told = told) }
     override suspend fun setSaid(id: Long, said: String) { folders[id] = folders[id]!!.copy(said = said) }
     override suspend fun confirm(entry: Long) { entries[entry] = entries[entry]!!.copy(confirmed = true) }
     override suspend fun allOnce() = folders.values.toList()
