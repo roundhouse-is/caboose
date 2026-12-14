@@ -32,6 +32,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** What took the place of [e], when it says something else. */
     fun changed(e: FolderEntry): FolderEntry? = byId[e.replacedBy]?.takeIf { it.value != e.value || it.kind == "step" }
 
+    /** The folder as it was before the mails [gone] came. */
+    fun without(gone: Set<Long>) = FolderState(mails, settle(all.filter { it.source != FolderEntry.MAIL || it.sourceId !in gone }, mails, zone), zone)
+
     /** The bookings that hold now, one entry for each. */
     val plans: List<FolderEntry> get() = now.filter { it.kind == Leg.KIND }
     /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */

@@ -194,7 +194,7 @@ object FolderSpot {
     /** At [QUIET], with the mail open. */
     const val READ = "read"
     fun entry(id: Long) = "e$id"
-    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

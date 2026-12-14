@@ -30,6 +30,8 @@ data class FolderTold(
     /** What the notice says that is out now. */
     val out: List<String> = emptyList(),
     val draft: FolderDraft? = null,
+    /** The day of a second notice, for a booking that changed shortly before it. */
+    val more: String = "",
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
@@ -48,8 +50,10 @@ data class FolderTold(
  */
 data class Nudge(val kind: Kind, val about: String, val key: String, val at: ZonedDateTime, val end: ZonedDateTime?, val entry: FolderEntry?, val told: Boolean) {
     /** In the order in which a notice leads with them. */
-    enum class Kind { Turn, Silence, Appointment, Change }
+    enum class Kind { Moved, Turn, Silence, Appointment, Booking, Change }
     fun due(now: ZonedDateTime) = at <= now && (end == null || now < end)
+    /** A change of a booking in the last day before it does not wait for tomorrow. */
+    fun urgent(now: ZonedDateTime) = kind == Kind.Moved && now >= end!!.minusDays(1)
 }
 
 /** When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. */
@@ -62,8 +66,11 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private val theirs: LocalDate? = (s.inside.filter { !it.own }.map { it.at } + spoken.filter { it.label != FolderEntry.DONE }.map { it.at }).maxOrNull()?.let(s::day)
     private val last: LocalDate? = (s.inside.map { it.at } + spoken.map { it.at }).maxOrNull()?.let(s::day)
 
+    /** The words about bookings, by what they are about. */
+    private val said = HashMap<String, String>()
+
     /** Everything that is or will be worth a notice, also what was said already. */
-    val all: List<Nudge> = if (told.off) emptyList() else (turn() + silence() + appointments() + changes()).sortedWith(compareBy({ it.kind }, { it.at }))
+    val all: List<Nudge> = if (told.off) emptyList() else (turn() + silence() + appointments() + bookings() + changes()).sortedWith(compareBy({ it.kind }, { it.at }))
 
     /** What has to be said now. */
     val due: List<Nudge> = all.filter { !it.told && it.due(now) }
@@ -74,10 +81,16 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** What stands open on the page, said or not. */
     fun open(kind: Nudge.Kind): Nudge? = all.filter { it.kind == kind && it.due(now) && told.moved[it.about].let { d -> d == null || d <= "$today" } }.maxByOrNull { it.at }
 
+    /** A booking is ahead, so a change of it may speak up once more. */
+    val booked get() = all.any { it.kind == Nudge.Kind.Booking && now < it.end!! }
+
     /** When to look again, or null when nothing is ahead. */
     val next: ZonedDateTime? = all.filter { !it.told && (it.end == null || now < it.end) }.mapNotNull { n ->
         var t = maxOf(n.at, now)
-        if (told.day == "${t.toLocalDate()}") t = at(t.toLocalDate().plusDays(1), QUIET_END)
+        if (told.day == "${t.toLocalDate()}") {
+            val soon = if (n.kind == Nudge.Kind.Moved && told.more != told.day) maxOf(t, n.end!!.minusDays(1)) else null
+            t = soon?.takeIf { it.toLocalDate() == t.toLocalDate() } ?: at(t.toLocalDate().plusDays(1), QUIET_END)
+        }
         // What is due now waits for a look at the mailbox or for the permission, and no clock helps with that.
         t = awake(t); t.takeIf { it > now && (n.end == null || it < n.end) }
     }.minOrNull()
@@ -119,6 +132,52 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         nudges(Nudge.Kind.Appointment, "appointment:${e.id}:${e.value}", e, listOf(Stage("before", at(d.minusDays(1), EVENING), end))) { x -> Stage("$x", maxOf(at(x, QUIET_END), minOf(at(x), end.minusHours(AHEAD))), end) }
     }
 
+    /**
+     * The evening before each booking, and what a later mail did to one. The evening is that of the phone, since it tells where the person is,
+     * and it is counted from the moment itself, whatever day the place has then.
+     */
+    private fun bookings(): List<Nudge> {
+        val t = trip ?: return emptyList()
+        val came = s.inside.filter { it.foundAt > 0 && !it.own && it.readAt > seenAt }.associateBy { it.id }
+        val old = if (t.stops.any { it.entry.sourceId in came }) FolderTrip.of(s.without(came.keys), zone, 1) else null
+        fun before(x: Stop): Stop? = s.chain(x.entry).map { it.id }.let { ids -> old?.stops?.firstOrNull { it.entry.id in ids } }
+        fun end(x: Stop) = t.begins(x).atZone(zone).let { if (x.time == null) at(it.toLocalDate().plusDays(1), LocalTime.MIN) else it }
+        fun late(end: ZonedDateTime): (LocalDate) -> Stage = { x -> Stage("$x", maxOf(at(x, QUIET_END), minOf(at(x), end.minusHours(AHEAD))), end) }
+        fun moved(about: String, e: FolderEntry, end: ZonedDateTime, words: String): List<Nudge> =
+            nudges(Nudge.Kind.Moved, about, e, listOf(Stage("", awake(java.time.Instant.ofEpochMilli(came.getValue(e.sourceId).readAt).atZone(zone)), end)), late(end)).onEach { said[it.about] = words }
+        val ahead = t.stops.filter { !it.leg.cancelled }.flatMap { x ->
+            // The booking is the same when a later mail only says it once more.
+            val about = "booking:${s.chain(x.entry).first().id}:${x.start}"; said[about] = ahead(x); val end = end(x)
+            nudges(Nudge.Kind.Booking, about, x.entry, listOf(Stage("before", at(t.begins(x).atZone(zone).toLocalDate().minusDays(1), EVENING), end)), late(end))
+        }
+        val changed = t.stops.filter { it.entry.sourceId in came }.flatMap { x -> before(x)?.let { o -> change(o, x) }?.let { moved("moved:${x.entry.id}", x.entry, end(x), it) }.orEmpty() }
+        val short = t.tight(now.toInstant()).flatMap { g ->
+            val e = listOf(g.leaves, g.arrives).map { it.entry }.filter { it.sourceId in came }.maxByOrNull { it.at } ?: return@flatMap emptyList()
+            val was = old?.tight(now.toInstant())?.firstOrNull { o -> o.arrives.entry.id == before(g.arrives)?.entry?.id && o.leaves.entry.id == before(g.leaves)?.entry?.id }
+            if (was?.gap == g.gap) emptyList() else moved("tight:${e.id}", e, end(g.leaves), g.words)
+        }
+        return ahead + changed + short
+    }
+    /** With one booking it is no trip, and it has its evening before all the same. */
+    private val trip get() = FolderTrip.of(s, zone, 1)
+
+    /** Says whose clock it is when the phone shows another one. */
+    private fun clock(x: Stop): String { val z = x.leg.from.zone; val rules = Zones.of(z); val t = x.day.atTime(x.time ?: LocalTime.NOON); return if (rules != null && rules.rules.getOffset(t) == zone.rules.getOffset(t)) "" else ", ${Zones.shown(z)}" }
+    /** A flight with its number is known without where it goes. */
+    private fun name(x: Stop): String = x.leg.let { l -> if (l.moves && l.number.isNotEmpty()) l.copy(to = Spot()).title() else if (l.type == Leg.STAY) "Check in at ${l.name.ifEmpty { "your hotel" }}" else l.title(x.entry.words) }
+    private fun gate(l: Leg) = FolderTrip.clock(l.closes)?.let { "gate closes $it" }
+    private fun ahead(x: Stop): String {
+        val l = x.leg; val on = day(x.day)
+        return name(x) + " " + on + when { l.moves -> (gate(l) ?: x.time?.let { "leaves $it" })?.let { ", $it${clock(x)}" }.orEmpty(); x.time == null -> ""; else -> (if (l.type == Leg.STAY) " from " else " at ") + x.time + clock(x) }
+    }
+    private fun change(o: Stop, x: Stop): String? {
+        val name = if (x.leg.type == Leg.STAY) x.leg.title(x.entry.words) else name(x)
+        if (x.leg.cancelled) return if (o.leg.cancelled) null else "$name ${day(o.day)} is cancelled"
+        if (Bookings.sameStart(o.start, x.start)) return null
+        val to = x.time?.toString().orEmpty(); val more = gate(x.leg)?.let { ", $it" }.orEmpty() + (if (to.isEmpty()) "" else clock(x))
+        return if (o.day == x.day) "$name ${day(x.day)} moved from ${o.time} to $to$more" else "$name moved from ${FolderTrip.on(o.day)} to ${FolderTrip.on(x.day)}" + (if (to.isEmpty()) "" else " at $to") + more
+    }
+
     /** What a later mail changed and the person has not seen on the page. The next thing the others do is not one of them. */
     private fun changes(): List<Nudge> {
         val came = s.inside.filter { it.foundAt > 0 && !it.own && it.readAt > seenAt }.associateBy { it.id }; val step = s.next?.takeIf { it.yours }?.entry
@@ -135,13 +194,13 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
 
     /** True when Later can still move [n] to tomorrow. */
-    fun canMove(n: Nudge): Boolean = n.kind != Nudge.Kind.Appointment || n.end!!.minusHours(AHEAD) >= at(today.plusDays(1), QUIET_END)
+    fun canMove(n: Nudge): Boolean = n.kind !in dated || n.end!!.minusHours(AHEAD) >= at(today.plusDays(1), QUIET_END)
 
     /** True when the mail that ends the silence [n] is written. */
     fun ready(n: Nudge): Boolean = told.draft?.about == n.about
 
     /** What a notice says about [l], one line for each thing. A step, a day and its change are one thing. */
-    fun lines(l: List<Nudge>): List<String> = l.distinctBy { it.entry?.id ?: it.about }.map(::words)
+    fun lines(l: List<Nudge>): List<String> = l.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
 
     fun words(n: Nudge): String {
         val e = n.entry; val what = e?.words.orEmpty().let(MailText::header)
@@ -149,6 +208,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             Nudge.Kind.Turn -> when (val by = FolderCheck.date(e!!.due)!!) { today -> "Today is the last day: $what"; today.plusDays(1) -> "$what, by tomorrow"; else -> if (by < today) "$what. It was due by ${FolderState.on(by)}" else "$what, by ${FolderState.on(by)}" }
             Nudge.Kind.Silence -> quiet() + (if (ready(n)) " A mail is ready" else "")
             Nudge.Kind.Appointment -> "${what.ifBlank { "An appointment" }} ${day(FolderCheck.date(e!!.value)!!)}" + (FolderCheck.time(e.value)?.let { " at $it" } ?: "")
+            Nudge.Kind.Booking, Nudge.Kind.Moved -> said.getValue(n.about)
             Nudge.Kind.Change -> when (e!!.kind) {
                 "step" -> "Your turn: $what" + (FolderCheck.date(e.due)?.let { ", by ${FolderState.on(it)}" } ?: "")
                 "money" -> "New amount: ${e.value}" + (if (what.isBlank()) "" else ", $what")
@@ -169,6 +229,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         private const val AHEAD = 2L
         private val MORNING: LocalTime = LocalTime.of(9, 0)
         private val EVENING: LocalTime = LocalTime.of(18, 0)
+        /** What has an hour of its own, after which nothing can be done. */
+        private val dated = setOf(Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved)
         /** The quiet hours that auto-replies have. */
         private val quiet = Quiet()
         private val QUIET_END: LocalTime = LocalTime.of(quiet.toHour, 0)

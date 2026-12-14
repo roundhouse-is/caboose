@@ -25,23 +25,25 @@ class FolderCare(private val work: FolderWork) {
 
     /**
      * What has to be said about the folder now, marked as said. Null when there is nothing, in the quiet hours, and after the one notice of the
-     * day, unless that one is still [out] and takes in the rest. [looked]: the mailbox was asked just now, and only then can anybody say that no answer came.
+     * day, unless that one is still [out] and takes in the rest. A booking that changed in its last day may speak up once more. [looked]: the mailbox was asked just now, and only then can anybody say that no answer came.
      */
     suspend fun notice(id: Long, looked: Boolean, out: Boolean): Notice? {
         val t = now(); if (FolderRemind.asleep(t)) return null
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
-        if (!out && FolderTold.of(f).day == "${t.toLocalDate()}") return null
+        val today = "${t.toLocalDate()}"
+        if (!out && FolderTold.of(f).let { it.day == today && (it.more == today || rules(f).due.none { n -> n.urgent(t) }) }) return null
         val silent = rules(f).notice.any { it.kind == Nudge.Kind.Silence }
         val sure = looked && dao.mailsOnce(id).none { it.place == FolderMail.IN && !it.own && it.readAt == 0L }
         // Written before the notice, which says that it is ready. When the server is away the page writes it.
         if (silent && sure) try { draft(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         return FolderWork.writing.withLock {
             val g = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val told = FolderTold.of(g); val r = rules(g)
-            val again = told.day == "${t.toLocalDate()}"; if (again && !out) return null
-            val l = r.notice.filter { it.kind != Nudge.Kind.Silence || sure }; if (l.none { it in r.due }) return null
-            val all = (r.all.filter { again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
-            note(id) { it.say(all.map(Nudge::key), t.toLocalDate()).copy(day = "${t.toLocalDate()}", out = all.map(Nudge::key)) }
-            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again)
+            val again = told.day == today; val once = again && told.more != today && r.due.any { it.urgent(t) }; if (again && !out && !once) return null
+            // Beside the one notice of the day only what cannot wait is said once more.
+            val l = r.notice.filter { (it.kind != Nudge.Kind.Silence || sure) && (!again || out || it.urgent(t)) }; if (l.none { it in r.due }) return null
+            val all = (r.all.filter { out && again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
+            note(id) { it.say(all.map(Nudge::key), t.toLocalDate()).copy(day = today, out = all.map(Nudge::key), more = if (once) today else it.more) }
+            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once)
         }
     }
 

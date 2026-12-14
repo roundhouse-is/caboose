@@ -134,7 +134,7 @@ fun ReminderSwitch(f: Folder, r: FolderRemind?) {
     LifecycleResumeEffect(f.told) { shows = Reminders.canShow(ctx); onPauseOrDispose { } }
     Panel { Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
         val next = r?.next?.takeIf { shows }?.let { "The next one can come on ${it.format(on)}. " }.orEmpty()
-        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + "At most one a day, and none at night.", strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
+        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + (if (r?.booked == true) "At most one a day, and one more when a booking changes on its last day. None at night." else "At most one a day, and none at night."), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
         if (!off && !shows) {
             Text("Android hides the notices of Caboose, so reminders only show here.", style = T.small, color = C.text2)
             Box(Modifier.offset(x = (-8).dp)) { TextAction("Allow notices", C.text) { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } } }

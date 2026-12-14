@@ -28,7 +28,7 @@ class TripDay(val day: LocalDate, val rows: List<TripRow>)
 class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant)
 
 /** A change that leaves less time between two parts of the journey. */
-class Tight(val words: String, val arrives: Stop, val leaves: Stop)
+class Tight(val words: String, val arrives: Stop, val leaves: Stop, /** Minutes between the two, below zero when the second leaves first. */ val gap: Long = 0)
 
 /**
  * The journey in the bookings of a folder. Every time is the one on the clocks of its place and is shown as the mail has it. Where the zone is
@@ -40,7 +40,7 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     private fun guess(d: LocalDate): ZoneId = stops.filter { it.leg.moves && !it.leg.cancelled && it.leg.to.zone.isNotEmpty() && (it.endDay ?: it.day) <= d }.maxByOrNull { it.endDay ?: it.day }?.let { Zones.of(it.leg.to.zone) } ?: home
     private fun at(t: LocalDateTime, zone: String) = t.atZone(Zones.of(zone) ?: guess(t.toLocalDate())).toInstant()
 
-    private fun begins(s: Stop): Instant {
+    internal fun begins(s: Stop): Instant {
         val t = at(s.day.atTime(s.time ?: NOON), s.leg.from.zone)
         if (s.leg.type != Leg.STAY) return t
         // "From 15:00" does not mean before the landing of that day.
@@ -97,7 +97,7 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
             val gap = gap(a.leg.end, b.start) ?: return@mapNotNull null; val first = gap(a.firstEnd, b.firstStart)
             if (begins(b) <= now || gap > DAY || !(gap < 0 || first != null && gap < first && gap < TIGHT)) return@mapNotNull null
             val t = "Your ${noun(a.leg)} arrives${b.leg.from.name.let { if (it.isEmpty()) "" else " in $it" }} at ${a.endTime}, and the ${if (b.leg.type == a.leg.type) "next ${noun(b.leg)}" else noun(b.leg)} leaves at ${b.time}."
-            Tight(t + if (gap < 0) " That is before you arrive." else " That leaves ${spoken(gap)}." + first?.takeIf { it > 0 }?.let { " It was ${spoken(it)} before the change." }.orEmpty(), a, b)
+            Tight(t + if (gap < 0) " That is before you arrive." else " That leaves ${spoken(gap)}." + first?.takeIf { it > 0 }?.let { " It was ${spoken(it)} before the change." }.orEmpty(), a, b, gap)
         }
     }
     private fun noun(l: Leg) = l.type
@@ -131,15 +131,15 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         fun clock(s: String): LocalTime? = s.removePrefix("T").takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
         fun spoken(minutes: Long): String { val h = minutes / 60; val m = minutes % 60; return listOf(if (h == 0L) "" else if (h == 1L) "1 hour" else "$h hours", if (m == 0L && h > 0) "" else if (m == 1L) "1 minute" else "$m minutes").filter { it.isNotEmpty() }.joinToString(" ") }
 
-        /** The journey, when at least two bookings that hold have a day and a place. */
-        fun of(state: FolderState, home: ZoneId): FolderTrip? {
+        /** The journey, when at least two bookings that hold have a day and a place. With [least] 1 also a single one, to know when it is. */
+        fun of(state: FolderState, home: ZoneId, least: Int = 2): FolderTrip? {
             val stops = state.plans.mapNotNull { e ->
                 val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, it == old.first) } }.filterNotNull()
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
                 Stop(e, leg, start, steps.lastOrNull { it.first != start && it.first.length > 10 || it.first.take(10) != start.take(10) }?.first.orEmpty(), steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
-            if (stops.size < 2) return null
+            if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
             return FolderTrip(state, stops.map { s -> Stop(s.entry, s.leg.copy(from = zoned(s.leg.from, if (s.leg.moves) "" else s.leg.name), to = zoned(s.leg.to, "")), s.start, s.before, s.endBefore, s.firstStart, s.firstEnd) }, home)

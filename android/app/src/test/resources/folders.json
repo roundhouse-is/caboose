@@ -2461,6 +2461,171 @@
     "home": "Europe/Berlin",
     "none": true
    }
+  ],
+  "reminders": [
+   {
+    "about": "The evening before a flight and the night after it",
+    "mails": [
+     "tickets",
+     "moved",
+     "hotel"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-18T18:00:00+01:00",
+    "lines": [
+     "Flight NV 412 tomorrow, gate closes 07:35",
+     "Check in at Casa Azulina tomorrow from 15:00, Lisbon time"
+    ],
+    "next": "2027-03-22T18:00"
+   },
+   {
+    "about": "Nothing is said in the afternoon",
+    "mails": [
+     "tickets",
+     "moved",
+     "hotel"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-18T17:59:00+01:00",
+    "lines": [],
+    "next": "2027-03-18T18:00"
+   },
+   {
+    "about": "The phone is still at home, and the time is that of the other place",
+    "mails": [
+     "tickets"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-22T18:00:00+01:00",
+    "lines": [
+     "Flight NV415 tomorrow, leaves 21:45, Lisbon time"
+    ],
+    "next": ""
+   },
+   {
+    "about": "The phone is there now",
+    "mails": [
+     "tickets"
+    ],
+    "home": "Europe/Lisbon",
+    "now": "2027-03-22T18:00:00+00:00",
+    "lines": [
+     "Flight NV415 tomorrow, leaves 21:45"
+    ],
+    "next": ""
+   },
+   {
+    "about": "The evening is that before the moment, also where the place has another day then",
+    "mails": [
+     "line"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-19T18:00:00+01:00",
+    "lines": [
+     "Flight LW 90 on Sunday 21 March 2027, leaves 00:30, Auckland time"
+    ],
+    "next": "2027-03-28T18:00"
+   },
+   {
+    "about": "A mail that moves a flight",
+    "mails": [
+     "tickets"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-16T12:00:00+01:00",
+    "lines": [
+     "Flight NV 412 on Friday 19 March 2027 moved from 07:20 to 08:05, gate closes 07:35"
+    ],
+    "next": "2027-03-18T18:00",
+    "came": [
+     "moved"
+    ]
+   },
+   {
+    "about": "A flight that moved is not said twice",
+    "mails": [
+     "tickets",
+     "moved"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-18T19:00:00+01:00",
+    "lines": [
+     "Flight NV 412 tomorrow moved from 08:05 to 08:40"
+    ],
+    "next": "2027-03-22T18:00",
+    "came": [
+     "later"
+    ]
+   },
+   {
+    "about": "A connection that got short",
+    "mails": [
+     "first"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-05-10T12:00:00+02:00",
+    "lines": [
+     "Flight SL 231 on Wednesday 12 May 2027 moved from 08:15 to 09:10",
+     "Your flight arrives in Frankfurt at 10:20, and the next flight leaves at 10:55. That leaves 35 minutes. It was 1 hour 30 minutes before the change."
+    ],
+    "next": "2027-05-11T18:00",
+    "came": [
+     "short"
+    ]
+   },
+   {
+    "about": "A flight that is cancelled",
+    "mails": [
+     "first",
+     "short"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-05-11T12:00:00+02:00",
+    "lines": [
+     "Flight SL 808 tomorrow is cancelled",
+     "Flight SL 231 tomorrow, leaves 09:10"
+    ],
+    "next": "2027-05-11T18:00",
+    "came": [
+     "off"
+    ]
+   },
+   {
+    "about": "One booking alone is no trip and has its evening too",
+    "mails": [
+     "rail"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-05-11T20:00:00+02:00",
+    "lines": [
+     "Train 6609 tomorrow, leaves 09:05"
+    ],
+    "next": ""
+   },
+   {
+    "about": "A new booking is no change",
+    "mails": [
+     "hotel"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-02-02T12:00:00+01:00",
+    "lines": [],
+    "next": "2027-03-18T18:00",
+    "came": [
+     "tickets"
+    ]
+   },
+   {
+    "about": "After it left there is nothing to say",
+    "mails": [
+     "tickets",
+     "moved"
+    ],
+    "home": "Europe/Berlin",
+    "now": "2027-03-19T08:06:00+01:00",
+    "lines": [],
+    "next": "2027-03-22T18:00"
+   }
   ]
  },
   "offers": [
