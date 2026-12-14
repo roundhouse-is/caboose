@@ -1,0 +1,165 @@
+{
+  "about": "The card of a letter as each app writes it into a backup. The other one has to open it. On Android the second notice of its card was deleted in the Timetable, so it has no row. The iPhone says the same with a field that Android passes over.",
+  "android": {
+    "note": {
+      "letter": {
+        "sender": "Amt Beispielstadt",
+        "date": "2026-12-04",
+        "country": "DE",
+        "countryBy": "paper",
+        "says": "Papers are missing.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Send proof of income",
+            "value": "2099-01-09",
+            "quote": "Bis 09.01.2099.",
+            "label": "send",
+            "place": "",
+            "period": "",
+            "from": "",
+            "counted": false,
+            "doubt": "",
+            "confirmed": false,
+            "before": "",
+            "doneOn": null
+          },
+          {
+            "kind": "money",
+            "words": "Fee",
+            "value": "58.50 EUR",
+            "quote": "58,50 EUR",
+            "label": "asked",
+            "place": "",
+            "period": "",
+            "from": "",
+            "counted": false,
+            "doubt": "compare",
+            "confirmed": false,
+            "before": "",
+            "doneOn": null
+          }
+        ],
+        "talks": false,
+        "cut": false
+      },
+      "files": [
+        "letter_5_0.jpg"
+      ],
+      "words": "letter_5.txt",
+      "codes": [],
+      "pays": true,
+      "here": false,
+      "folder": 3,
+      "kept": true,
+      "since": "2026-12-14T10:00:12.345",
+      "reminders": [
+        {
+          "id": 9,
+          "at": "2099-01-02T09:00",
+          "items": [
+            0
+          ]
+        },
+        {
+          "id": 12,
+          "at": "2099-01-09T09:00",
+          "items": [
+            0
+          ]
+        }
+      ],
+      "doneOn": null
+    },
+    "path": "/data/user/0/app/files/media/letter_5_0.jpg",
+    "reminders": [
+      {
+        "id": 9,
+        "text": "A letter has a last day: Friday 9 January 2099.",
+        "at": 4070937600000,
+        "shownAt": 0
+      }
+    ]
+  },
+  "iphone": {
+    "note": {
+      "letter": {
+        "sender": "Amt Beispielstadt",
+        "date": "2026-12-04",
+        "country": "DE",
+        "countryBy": "paper",
+        "says": "Papers are missing.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Send proof of income",
+            "value": "2099-01-09",
+            "quote": "Bis 09.01.2099.",
+            "label": "send",
+            "place": "",
+            "period": "",
+            "from": "",
+            "counted": false,
+            "doubt": "",
+            "confirmed": false,
+            "before": "",
+            "doneOn": null
+          },
+          {
+            "kind": "money",
+            "words": "Fee",
+            "value": "58.50 EUR",
+            "quote": "58,50 EUR",
+            "label": "asked",
+            "place": "",
+            "period": "",
+            "from": "",
+            "counted": false,
+            "doubt": "compare",
+            "confirmed": false,
+            "before": "",
+            "doneOn": null
+          }
+        ],
+        "talks": false,
+        "cut": false
+      },
+      "files": [
+        "8A1C5B0E.pdf"
+      ],
+      "words": "8A1C5B0F.txt",
+      "codes": [],
+      "pays": true,
+      "here": false,
+      "folder": 0,
+      "kept": false,
+      "since": "2026-12-14T10:00",
+      "reminders": [
+        {
+          "id": 1,
+          "at": "2099-01-02T09:00",
+          "items": [
+            0
+          ],
+          "off": true
+        },
+        {
+          "id": 2,
+          "at": "2099-01-09T09:00",
+          "items": [
+            0
+          ]
+        }
+      ]
+    },
+    "path": "/media/8A1C5B0E.pdf",
+    "reminders": [
+      {
+        "id": 2,
+        "text": "Last day today: something in a letter.",
+        "at": 4071542400000,
+        "shownAt": 0
+      }
+    ]
+  }
+}

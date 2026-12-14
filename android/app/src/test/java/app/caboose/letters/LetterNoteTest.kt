@@ -1,6 +1,12 @@
 package app.caboose.letters
 
+import app.caboose.data.Message
 import app.caboose.folders.FolderEntry
+import app.caboose.net.Json
+import app.caboose.remind.PlainReminder
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -19,6 +25,17 @@ class LetterNoteTest {
         assertEquals(n, LetterNote.of(m)); assertEquals("system", m.role)
         assertEquals(listOf("/data/media/letter_1_0.jpg", "/data/media/letter_1_1.jpg", "/data/media/letter_1.txt"), LetterNote.files(m))
         assertEquals("2026-12-20", LetterNote.of(n.copy(doneOn = "2026-12-20").on(m))!!.doneOn)
+    }
+
+    /** `letter-backups.json` holds a card as each app writes it, and the iPhone app opens the same. */
+    @Test fun `a card of either phone opens from a backup`() {
+        val all = Json.parseToJsonElement(javaClass.getResource("/letter-backups.json")!!.readText()).jsonObject
+        for (app in listOf("android", "iphone")) {
+            val o = all.getValue(app).jsonObject; val rows = Json.decodeFromJsonElement<List<PlainReminder>>(o.getValue("reminders")).map { it.id }
+            val m = Message(1, "c", "system", o.getValue("note").toString(), 1, LetterNote.KIND, o.getValue("path").jsonPrimitive.content); val n = LetterNote.of(m)!!
+            assertEquals(listOf("", LetterItem.COMPARE), n.letter.items.map { it.doubt }); assertEquals("2099-01-09", n.letter.main(today)!!.value)
+            assertEquals(2, LetterNote.files(m).size); assertEquals(1, n.reminders.count { it.id in rows })
+        }
     }
 
     @Test fun `what is due first stands on top`() {
