@@ -26,7 +26,7 @@ The main server is the first in the list. It does every job without a server of 
 
 There is no model or server per chat. `Conversation.model` holds the chat model of the last turn, and `Router.follow` raises `epoch` when Settings names another one. Old chats with a model of their own follow Settings the same way.
 
-A server at the address of a known service behaves a little differently: [service sign-in and plans](service-sign-in.md).
+A server at the address of a known service behaves a little differently: [service sign-in and plans](service-sign-in.md). One with a `login` was signed in to with [a ChatGPT plan](service-sign-in.md#a-chatgpt-plan). It has no key here, and it is never found by its address.
 
 ## Paths
 
@@ -104,6 +104,7 @@ A backup holds the id, name and address of each server, whether it had a key, ty
 | Its main server | Becomes the main one here, also at another address. When the main one here is another server of the file, both are kept |
 | An address the phone has | Joined. The key on the phone stays |
 | Any other server | Added with its paths, and asks for its key if it had one |
+| A ChatGPT plan | Added, or joined with the one of the same name or id, and asks for the sign-in. Neither a token nor the account is in the file |
 | An id the phone uses for another address | Added under a new id, and its jobs follow |
 
 The single model names are still written, so an older version can open a new file.

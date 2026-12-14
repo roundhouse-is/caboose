@@ -8,7 +8,7 @@ tags: [design, models, sign-in, setup, providers]
 
 # Hosted and home servers
 
-Steps 1, 2, 3 and 5 of the [build plan](#9-build-plan) are built on Android, and the rest is a plan. How the built part works: [service sign-in](../architecture/service-sign-in.md). Facts were read on 12 December 2026 from the providers' own pages, linked at the end. No account was made, nothing was signed in to, and no home server was installed on the machine used. So what a service does is read, not tested, and the app was tried against a stand-in. Mock: `design/mocks/hosted-providers.html`. Sibling: [model servers](providers.md).
+Steps 1 to 5 and 7 of the [build plan](#9-build-plan) are built on Android, and the rest is a plan. Step 7, the ChatGPT plan, was built from OpenAI's pages and tried against a stand-in. In the owner's trial with a Plus account the browser came back and chat worked. With a free account OpenAI did not let the sign-in through. How the built part works: [service sign-in](../architecture/service-sign-in.md). Facts were read on 12 December 2026 from the providers' own pages, linked at the end. Apart from that trial no account was made, nothing was signed in to, and no home server was installed on the machine used. So what a service does is read, not tested, and the app was tried against a stand-in. Mock: `design/mocks/hosted-providers.html`. Sibling: [model servers](providers.md).
 
 | Mark | Meaning |
 |---|---|
@@ -18,7 +18,7 @@ Steps 1, 2, 3 and 5 of the [build plan](#9-build-plan) are built on Android, and
 
 ## 1. Recommendation
 
-**The first page asks "Do you have an AI server?". Who has none, or does not know, goes to OpenRouter. For who has one, Roundhouse is the recommended way, and the only marked choice.** The owner decided this on 13 December 2026. ChatGPT gets a place with them once it works.
+**The first page asks "Do you have an AI server?". Who has none, or does not know, goes to OpenRouter. For who has one, Roundhouse is the recommended way, and the only marked choice.** The owner decided this on 13 December 2026. ChatGPT stands below them, above the other plans.
 
 ### The first page
 
@@ -29,12 +29,13 @@ Steps 1, 2, 3 and 5 of the [build plan](#9-build-plan) are built on Android, and
 | 1 | No, or I am not sure | Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set. | Sign in with OpenRouter | One sign-in and no computer needed |
 | 2, marked Recommended | Yes, Roundhouse | Your own computers, joined into one private AI service that you run yourself. | Connect Roundhouse | The same people make Caboose |
 | 3 | Yes, on my computer | With Lemonade, Ollama, LM Studio or another program. | My own computer | Free to run and private |
-| 4 | I have an AI plan already | Mammouth, Mistral, Gemini and others. | Your AI plan | People look for the name of what they already pay for |
+| 4 | Continue with ChatGPT | Needs ChatGPT Plus or Pro, not the free plan. For chats and photos. | Your ChatGPT plan | The wording that OpenAI asks for. Its own row, because it is a sign-in and not a key |
+| 5 | I have an AI plan already | Mammouth, Mistral, Gemini and others. | Your AI plan | People look for the name of what they already pay for |
 | Quiet lines | See an example, Type an address | | An example, Type an address | For looking around, and for people who know their server |
 
 The page used to ask "How do you want to power Caboose?", with Roundhouse first. A walk through the app as a new person showed that the four answers were product names, and the marked one needs a computer that runs models. Who has none could not tell what to choose.
 
-Android has this page. The iPhone takes over the same words and order for its first run. Its page for another server, in Settings, keeps its own words, since a person there has a server already.
+Android has this page. The iPhone takes over the same words and order for its first run, without the row for ChatGPT until it has that too. Its page for another server, in Settings, keeps its own words, since a person there has a server already.
 
 The table below ranks the work, not the choices on the page.
 
@@ -139,7 +140,7 @@ flowchart TD
   H --> M[Restore a backup, then the first message]
 ```
 
-The page holds four full choices on a small phone, and scrolls at large text. ChatGPT would be a fifth row of the same kind, or the first one behind **I have an AI plan already**.
+The page holds five choices and scrolls on a small phone and at large text.
 
 **See an example** opens a short chat with fixed words: a question, two steps, an approval to answer and the result. It is drawn with the parts of the real chat and has no model, tool or storage behind it. It says that it is an example above, at the answer and at the end.
 
@@ -181,9 +182,11 @@ A browser tab must stay the system's own (Custom Tab, or the sign-in sheet on iP
 | Limit for Caboose reached | "Caboose reached its $10 limit" / "Your OpenRouter account still has credit. Raise the limit for Caboose, then try again. Your message is kept." | `full`: **Change limit**, **Try again**. Stores: **Try again**, **Use another** |
 | Account empty | "No credit left on OpenRouter" / "You can add credit on the OpenRouter website. Your message is kept." | **Try again**, **Use another** |
 | A plan takes no more | "Mammouth takes no more for now. Try again later." and what the service said | **Try again**, **Use another server** |
-| Plan used up | "Your ChatGPT plan is used up for now" / "ChatGPT shows when it starts again. Caboose does not know the time." | **Manage usage**, **Use another** |
-| Plan does not cover it | "This ChatGPT account cannot be used here" / "Plus and Pro plans work." | **Use another** |
-| Sign-in ended | "Sign in to ChatGPT again" / "Your chats are safe, and this message goes out once you are back." | **Continue with ChatGPT** |
+| Usage limit | "ChatGPT usage limit reached" / "This can be the limit of your plan, or the one that is set for Caboose. ChatGPT shows which it is. Caboose does not know when it starts again. Your message is kept." OpenAI asks apps not to say that the whole plan is empty | **Manage usage**, **Try again**, **Use another server** |
+| Sign-in refused | "Not signed in" / "ChatGPT did not take the sign-in. The reason can be the plan: this needs ChatGPT Plus or Pro, and the free plan does not work. If you have one of them, start again." with the code of OpenAI in small text | **Continue with ChatGPT**, **Choose another way** |
+| Plan does not cover it | "This ChatGPT account cannot be used here" / "ChatGPT does not allow this account or workspace to be used in other apps. OpenAI names the Plus and Pro plans for it. Your message is kept." | **Try again**, **Use another server** |
+| Signed in without the plan | "Your ChatGPT plan is not in use yet" / "You are signed in, but Caboose may not use your plan yet. Continue with ChatGPT and allow it there, or use another server. Your message is kept." | **Continue with ChatGPT**, **Use another server** |
+| Sign-in ended | "Signed out" / "Sign in to ChatGPT again. Your chats are safe. Your message is kept." | **Continue with ChatGPT**, **Try again** |
 | Key refused | "Mistral refused this key" / "It may have been deleted on their page." | **Get a new key** |
 | Came back without saying yes | "Not signed in" / "Nothing was changed." | **Try again** |
 | Paste holds no key | "That does not look like a key" / "Copy it again on the key page." | **Open Mistral** |
@@ -401,8 +404,8 @@ Size: S is up to a day, M two to four days, L a week or more, for one person and
 | 3 | First-run page, "Ready" page, out-of-credit and sign-in-ended cards | M | 2 | Built |
 | 4 | My own computer: usual ports, `http` first, readers for Ollama, LM Studio and Lemonade, the Ollama note | M | 1 | Built. Tested with a real Lemonade, Ollama and LM Studio |
 | 5 | Guided key page for Mistral, Mammouth, Ollama Cloud and Gemini | S | 3 | Built |
-| 6 | ChatGPT trial: does the sign-in come back on a phone, do tools and photos work | S | The owner's own account | |
-| 7 | ChatGPT for real | L | 6 went well | |
+| 6 | ChatGPT trial: does the sign-in come back on a phone, do tools and photos work | S | The owner's own account | Sign-in and chat work |
+| 7 | ChatGPT for real | L | 6 went well | Built before 6, against a stand-in |
 | 8 | This model can, with **Try it now** | S | 1 | |
 | 9 | Look for it on this Wi-Fi. Local network permission when the target moves to 37 | M | 4 | |
 | 10 | Poe | M | Registration by the owner | |
@@ -440,7 +443,8 @@ Answered on 12 December 2026: Roundhouse is the only marked choice. The own comp
 - Whether OpenRouter or Poe accept an app scheme as the way back. Not needed with the listener.
 - Whether the local listener survives on an iPhone while the sign-in sheet is open.
 - Prompt caching and the exact plan list on the ChatGPT route. OpenAI's pages name Plus and Pro in one place and more plans in another.
-- Training on the ChatGPT route.
+- Training on the ChatGPT route. The app says that OpenAI's terms decide it.
+- How much a model of the ChatGPT route reads at once. Its list does not say, see [service sign-in](../architecture/service-sign-in.md#what-the-pages-leave-open).
 - A real key of Mammouth, Mistral, Gemini or Ollama Cloud, and what Mammouth answers when a limit is reached. Its home page says the model companies keep nothing, and its data page says up to 30 days. Caboose repeats the longer one.
 - How each of Windows, macOS and Linux words its firewall question.
 

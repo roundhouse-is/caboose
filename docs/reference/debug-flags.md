@@ -17,7 +17,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `rh_url`, `rh_key` | string | Preload the gateway and skip onboarding. The key travels in adb arguments, so use it on test devices only. |
 | `rh_compact` | boolean | On cold start, compact the newest chat as if it ran on an 8k model, to exercise the summary path. |
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
-| `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service. Kept until it is set to blank or the app's data is cleared. |
+| `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API. Kept until it is set to blank or the app's data is cleared. |
 | `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
 | `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
 

@@ -22,6 +22,8 @@ Caboose reads the model list of each [server](model-servers.md) and shows only w
 | an embedding model | nothing. Without it, [a question about an earlier chat](chat.md#asking-about-an-earlier-chat) finds words and not meanings, and so does the search in Library |
 | a decision model | nothing. Without it, words in your message decide which tools of your servers and mail a chat starts with, and the model can still get the others itself. The small chat model answers the other yes-or-no questions, such as whether a message is private. Message replies are then never sent on their own: drafts wait for you |
 
+A [ChatGPT plan](model-servers.md#your-chatgpt-plan) has chat models only. So pictures, clips, dictation and Live are gone unless another server or the phone does them, and Settings, Models says once `Pictures and voice need another service.` An earlier chat is found by words and not by meaning.
+
 [Change](rich-chat.md#change-an-image) under an image is never hidden by itself: a server that cannot edit a picture draws it again from a new description, and the result says so.
 
 Matching pickers disappear from Settings. If a server has never sent a list, nothing is hidden because of it. The last good list is kept on the phone, so a server that goes away changes nothing. While a server cannot be reached, features that cannot wait stay in place, dimmed, and say `Needs the server.`, or the server's name when there are several. When a chosen model is no longer listed, the first of its kind stands in and Settings says so. A saved voice the server does not have is replaced by the first one it has.

@@ -77,11 +77,33 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 | **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back. On iPhone, **I have a key** takes one you made there yourself |
 | **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
 | **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
+| **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan). Android only |
 | **I have an AI plan already** | Mammouth, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
 | **Type an address** | Any other server |
 | **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
 
 **Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server has no model named `auto` and several for chats, setup asks for one before it goes on. With only one, Caboose uses that. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
+
+### Your ChatGPT plan
+
+On Android. OpenAI lets open source apps use the ChatGPT plan you have, and names Plus and Pro for it. **The free plan does not work**, and the page says so before your browser opens. **Choose another way** leads back to the other servers. Caboose has no account, no server and no fee in between.
+
+1. Tap **Continue with ChatGPT**, on the first page or in Settings, Models, **Add another server**.
+2. Read what it uses and who gets your messages, then tap **Continue with ChatGPT** again.
+3. Sign in and agree in your browser. The app comes back by itself.
+
+| Part | With the plan |
+|---|---|
+| Chats, tools, skills, research, the Timetable | Work |
+| Photos | Sent. If the model takes none, Caboose says so |
+| Pictures and voice | Not in the plan. OpenAI does not let other apps use its voice with it. The microphone and Live ask [how Caboose should listen](voice.md#who-listens). Settings, Models has **Add pictures and voice**, which adds another server for them. What the [phone speaks and hears by itself](voice.md#who-speaks) works without one |
+| Models | Those that ChatGPT lists for your account, in its order. The first is used until you choose |
+
+Above the message box it says **Using ChatGPT plan**. **Manage usage** opens your ChatGPT settings, where you see what Caboose used and can limit it.
+
+**Sign out** on the page of the server ends the sign-in at ChatGPT too. If ChatGPT does not confirm that, Caboose says so, and you can disconnect it in your ChatGPT settings. **Use another account** replaces the one in use. For two accounts at once, add the plan a second time.
+
+If Android closes Caboose while your browser is open, the page cannot come back. Open Caboose, tap **Open the page again** and agree once more.
 
 ### What a service costs
 
@@ -97,9 +119,15 @@ Caboose takes nothing. Your account pays, and one message can take several reque
 | **Caboose reached its limit** | The limit of Caboose's key. The account may still have credit. Raise it on the website |
 | **No credit left** | The account is empty |
 | **A limit is reached** | A plan takes no more for now. The card quotes what the service said |
-| **Signed out** | The key is gone there. Tap **Sign in again** or **Paste a new key** |
+| **Signed out** | The key is gone there, or the sign-in ended. Tap **Sign in again**, **Paste a new key** or **Continue with ChatGPT** |
+| **ChatGPT usage limit reached** | The limit of your plan, or the one you set for Caboose there. **Manage usage** shows which |
+| **Not signed in**, after ChatGPT | The reason can be the plan. The card shows the code that OpenAI gave, which helps when you report it |
+| **This ChatGPT account cannot be used here** | OpenAI does not allow this plan or workspace in other apps |
+| **Your ChatGPT plan is not in use yet** | You signed in and did not allow the plan. **Continue with ChatGPT** asks again |
+| **ChatGPT cannot answer now** | It was tried three times. You are still signed in |
+| **ChatGPT said no** | The card quotes the reason. Trying again rarely helps |
 
-Your message is kept. **Try again** sends it once more, and **Use another server** lets you pick a chat model of another one. Links to change a limit or add credit are in the `full` build. The `play` build says where to go.
+Your message is kept. **Try again** sends it once more, and **Use another server** lets you pick a chat model of another one. Links to change a limit or add credit are in the `full` build. The `play` build says where to go. **Manage usage** is in both.
 
 ## Change, remove, sign out
 

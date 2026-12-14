@@ -1,20 +1,20 @@
 ---
 type: Architecture
 title: Service sign-in and plans
-description: "How Caboose signs in to OpenRouter, takes the key of a plan, tells limit, credit and a lost sign-in apart, and what it sends differently to a known service."
+description: "How Caboose signs in to OpenRouter and to a ChatGPT plan, takes the key of a plan, tells limit, credit and a lost sign-in apart, and what it sends differently to a known service."
 status: draft
 tags: [models, sign-in, security, setup]
 ---
 
 # Service sign-in and plans
 
-A known service becomes one of the [model servers](model-servers.md), with the same storage, jobs and rules. The design and the sources are in [hosted and home servers](../design/hosted-providers.md). Nothing here was run against a real service. Tests and screens used a stand-in.
+A known service becomes one of the [model servers](model-servers.md), with the same storage, jobs and rules. The design and the sources are in [hosted and home servers](../design/hosted-providers.md). Tests and screens used a stand-in. Only the ChatGPT plan was also tried with a real account, for the sign-in and a chat.
 
 ## Parts
 
 | Part | Code | Holds |
 |---|---|---|
-| Service | `net/Services.kt` | Address, list address, paths that differ, the jobs its documentation gives, and for a plan its cost and data text and the site of its key page. `Service.at(url)` finds it from the address of a server, so nothing new is stored |
+| Service | `net/Services.kt` | Address, list address, paths that differ, the jobs its documentation gives, and for a plan its cost and data text and the site of its key page. `Service.at(url)` finds it from the address of a server. Only a ChatGPT plan is marked, in `ModelServer.login`, because its address also serves people with a key |
 | Pages | `ServicePages` in `src/play` and `src/full` | The pages a build may open. Where `play` has none, the screen says the place in words |
 | Sign-in | `net/ModelSignIn.kt`, `net/OpenRouter.kt`, `net/Loopback.kt` | The browser round trip, the exchange for a key, the account |
 | Home | `net/HomeServer.kt` | The usual ports, asked at the one address a person typed |
@@ -69,6 +69,88 @@ The service, the limit, the exchange and the kinds of errors are the same. The w
 
 Code: `Net/Services.swift`, `Net/Loopback.swift`, `Net/ServiceFault.swift`, `Net/ServiceRequests.swift`, `App/ModelSignIn.swift`, `UI/PowerView.swift`. A computer at home: `Net/Home.swift`, `UI/HomeView.swift`.
 
+## A ChatGPT plan
+
+OpenAI lets open source apps use the ChatGPT plan of the person who signs in. Its [pages](https://developers.openai.com/siwc/token-sharing-open-source.md) are the contract, as read on 14 December 2026. Caboose uses the addresses and fields named there and the client id that OpenAI issues to it, and nothing of another app.
+
+| Part | Code |
+|---|---|
+| Addresses, the page, the way back, exchange, refresh, sign-out, the model list | `net/ChatGpt.kt` |
+| The check of the signed identity | `net/IdToken.kt` |
+| Accounts and tokens | `net/ChatGptAccounts.kt` |
+| The browser round trip | `net/ChatGptSignIn.kt`, with the `Loopback`, `SignInService` and page of the sign-in above |
+| Requests and answers | `net/Responses.kt`: `ResponsesBody` writes, `ResponsesReader` reads, neither touches the network |
+| Errors | `net/ChatGptFault.kt` |
+
+### Signing in
+
+```mermaid
+sequenceDiagram
+    participant A as Caboose
+    participant B as Browser tab
+    participant O as OpenAI
+    A->>A: state, nonce, verifier, listener on 127.0.0.1
+    A->>B: sign-in page, as a new client or with the issued id
+    B->>O: the person agrees
+    O->>B: go to http://127.0.0.1:port/auth/callback?code&state&client_id
+    B->>A: one request
+    A->>A: check state, then the id
+    A->>O: code and verifier
+    O->>A: access, refresh and identity token
+    A->>O: the keys that sign identities
+    A->>A: check the identity and the granted scopes
+```
+
+| Rule | How |
+|---|---|
+| First time | The page is opened as `dynamic_agent_client`, with Caboose as the name. The answer must bring an issued id, else it is not complete. That id is kept and used from then on. The id of the start is never kept |
+| Later | The issued id, the last identity token and the email address are sent along. An answer with another id, or for another person, is refused |
+| Identity | RS256 with a key from OpenAI's own list, and the right issuer, client, nonce and time. Any other signature is refused, and nothing is saved |
+| Permission for the plan | Read from the granted scopes. Without it the sign-in stays, nothing is asked of a model, and **Continue with ChatGPT** asks for it again with `prompt=consent` |
+| This phone | A random `urn:uuid:` that stays for the life of the installation. It is in no backup, so a new phone gets its own |
+| OpenAI refuses the code | The card names the plan as a possible reason and shows OpenAI's error code and the status, and only if it looks like such a code. After `invalid_grant` the next try uses the issued id, as OpenAI asks. That id belongs to one account and workspace, so after a second refusal the next try is a new registration |
+| An identity without an access token | Signed in, without the plan |
+| Killed while the browser is open | State, nonce, verifier and port wait sealed for 20 minutes. The app then says that it was closed, and the page is opened again. There is no code to paste, because OpenAI describes none |
+
+### Tokens
+
+`ChatGptAccounts` keeps one sealed record for each registration in the preferences file `chatgpt_auth`, which both backup rules leave out. A write is on the disk before anything uses it.
+
+| Rule | How |
+|---|---|
+| Renewal | Five minutes before the end, or once after a 401. One at a time, since every refresh token is good once. All four values are replaced together |
+| Stop | The renewal runs in a scope of its own, so stopping an answer cannot lose a token that was just replaced |
+| The sign-in ended | Only for the codes that OpenAI lists. The tokens are deleted, the server says **Signed out**, and the id stays. `invalid_client` makes the next sign-in a new registration |
+| A fault that may pass | The old token is used while it is good. Nobody is signed out |
+| Signing out | No request from that moment, the refresh token is revoked with up to three tries, then everything but the registration is deleted. Removing the server deletes that too. If OpenAI did not confirm it, the app says so. A sign-out that was cut short goes on at the next start |
+| Several accounts | One server each, and the email address on its page |
+
+### Requests
+
+`Rh.chatOnce` hands a server with this login to `Rh.responses`, and everything that asks a chat model goes through there: chats, titles, summaries, decisions, skills, research, the Timetable and browser tasks. The events are those of every other server.
+
+| Topic | How |
+|---|---|
+| Form | The first system message is `instructions`, later ones are from the developer. Each message becomes its items by itself, and `input` comes last in the body, so one turn is byte for byte the beginning of the next |
+| Tools | One namespace, `caboose`, with `strict` false in every function. Without it every field would be required |
+| Ids of calls | Unique in the body. Those of a server that counted from 0 in each round get a number |
+| Not sent | Every field that the preview refuses, also the limit for the length of an answer, and headers of Caboose |
+| The end | Only `response.completed` is an answer, and only then are calls carried out. `response.incomplete` is a cut-off one |
+| No room (503) | Two more tries, after 1 and 4 seconds, if nothing was heard |
+| Used up | Work that nobody waits for leaves the plan alone for ten minutes, or until an answer came |
+
+The list keeps the order of OpenAI and shows its names. The first one is used until the person chooses, see `SavedList.ordered`. It holds chat models only, so pictures, voice and finding by meaning are hidden.
+
+### What the pages leave open
+
+| Open | What Caboose does |
+|---|---|
+| Phones are not mentioned | It uses the route as described. If OpenAI refuses, the card says so and quotes the reason |
+| How much a model reads at once | It assumes 128,000 tokens, or takes what the list says. A request that is too long is refused and not cut, and the number in that error then counts |
+| Which models read photos | The first photo settles it, as with any server that does not say |
+| A page for a sign-in that cannot come back | None is described, so the page is opened again |
+| Training | The app says that OpenAI's terms decide it |
+
 ## What an error means
 
 | The service says | Kind | The card |
@@ -81,6 +163,18 @@ Code: `Net/Services.swift`, `Net/Loopback.swift`, `Net/ServiceFault.swift`, `Net
 | 401 | SignedOut | **Sign in again** or **Paste a new key** |
 | 403 with no name | Message | The message was refused, not the key |
 | 402 or 429 from a plan | Plan | Its own words are quoted. Mammouth does not document what it sends when its three hours or its credit are used up |
+
+A ChatGPT plan has codes of its own:
+
+| ChatGPT says | Kind | The card |
+|---|---|---|
+| `subscription_sharing_usage_limit_exceeded`, also in the middle of an answer | Usage | **Manage usage**. It can be the limit of the plan or of Caboose, and no time is named |
+| `subscription_sharing_user_not_eligible` | NotCovered | The account cannot be used in other apps |
+| `..._usage_unavailable`, `..._user_unavailable`, 503 | Later | Still signed in, try again |
+| No permission for the plan | PlanOff | **Continue with ChatGPT** |
+| `subscription_sharing_invalid_user`, or 401 with a fresh token | Refused | With the id of the request. The sign-in is kept |
+| 403 with another code or with none, such as for a region | Refused | What OpenAI said, with the id of the request |
+| `subscription_sharing_unsupported_capability` | none | The part it does not take. A photo or the tools are then left out as for any server |
 
 The kind and the id of the server are kept in the row (`Fault.service`), so the buttons are right after a restart. Any other server keeps the general texts of `Rh`. The message is kept in every case, and no other server gets it without a tap.
 
@@ -106,7 +200,6 @@ Marks are added when a request is written and are never stored. Taking them away
 | Next | Place |
 |---|---|
 | What a home server says about itself | `HomeServer.find` returns `Found` with the address and its list. `net/HomeProgram.kt` says which program it is, and `HomeGuide` in `ui/ServicesUi.kt` holds the instructions for each |
-| ChatGPT | A `Service` with its own sign-in, and one more `ChoiceCard` |
 | A connect link from Roundhouse | `Connect` in `ui/Setup.kt` takes an address and a key |
 
 ## Tests
@@ -114,6 +207,8 @@ Marks are added when a request is written and are never stored. Taking them away
 | Test | Shows |
 |---|---|
 | `OpenRouterTest` | Challenge, limit, state, the listener, the exchange, pasted codes, a sign-in that waits |
+| `ChatGptTest` | The page, every way back, identities that are not signed or not ours, renewal by many at once and under a stop, every end of a sign-in, signing out, and requests against a stand-in that rotates tokens |
+| `ResponsesTest` | The cases in `src/test/resources/chatgpt.json`: requests, streams, errors, the list. They are there for both apps and were written from the pages, not recorded |
 | `ServicesTest`, `HomeServerTest` | Paths, jobs, starting model, usual ports |
 | `ServiceFaultTest` | Every row above, cost, pictures and voices |
 | `CacheMarksTest` | Where marks go, that nothing else changes, and that other servers get none |
