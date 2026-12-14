@@ -98,16 +98,14 @@ No clock ends a part. Its rounds and the person do. The numbers under the answer
 The name, the one field and its place in the tool block stay. Only the words change, once, so each open chat is read again once after the update.
 
 ```
-delegate: When the user asks for parts or for work side by side, or for things from two or more
-different web sites, such as one price in three shops, and only then: split the job into 2 or 3 parts
-that do not need each other, one for each site, and do them at the same time. Then call it before any
-search of your own, so that the user can watch and stop each part. In every other case search
-yourself: that is faster and loses less. Each part can read what you can read, the web, the user's
-calendar, mail, past chats, and can use web pages in the browser, where the app asks the user before
-it buys, sends, posts or deletes. It changes nothing else and reports back. A report with sources is
-for research.
-tasks: One text for each part. It begins with a name of 2 to 4 words that no other part has, in the
-user's language, and a colon. Then all it has to know, such as the site and what to do there
+delegate: Work on 2 or 3 web sites, or on parts, at the same time. The right first call, before
+web_search and browser_open, whenever the message names two or more web sites or shops, whether to
+look up a price or opening hours there, to compare, or to order, book or fill a basket: one part for
+each site. Also when the user asks for parts or for work side by side. The user can watch and stop
+each part. Each part can search and read the web, the user's calendar, mail and past chats, and can
+use web pages in the browser, where the app asks the user before it buys, sends, posts or deletes.
+Not for one site, one question or a topic without named sites: search yourself there, that is
+faster. A report with sources is for research.
 ```
 
 A small window gets only the first sentence. A list of plain texts is easier for a small model than a list of objects. Without a colon the first words are the name. When there are more than three tasks, the result names the ones that were not done.
@@ -170,7 +168,7 @@ So a job that can be searched is split only when the person asks for it. With th
 | The same 6 without it | 1 split, 5 did not |
 | 3 that ask for a report, also in parts | None split. All 3 opened the plan for research |
 
-The words about web sites came on 14 December 2026, with the browser for parts. How often a real model splits such a message, and whether it splits more of the others, is not measured.
+The words about web sites came on 14 December 2026, with the browser for parts. On that day one server got ten invented messages, with made-up tools beside this one. With the first words it split 1 of the 4 messages that name several sites. With the words above it split 8 of 12 in three rounds, and none of 18 others. What it did not split it began with searches or pages of its own. An order at one place together with opening hours at two others was never split.
 
 ## Sources
 

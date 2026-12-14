@@ -206,6 +206,6 @@ class SubAgentTest {
     /** A chat already carries these words. Changing a byte makes the server read every open chat again. */
     @Test fun theToolsReadAsBefore() {
         val spec = ToolRegistry.render(Builtins.all.filter { it.name == "delegate" || it.name == "research" }, Tier.Full).toString()
-        assertEquals("fc4a9a66b489164c", java.security.MessageDigest.getInstance("SHA-256").digest(spec.toByteArray()).joinToString("") { "%02x".format(it) }.take(16))
+        assertEquals("fcc0a8d581fb4556", java.security.MessageDigest.getInstance("SHA-256").digest(spec.toByteArray()).joinToString("") { "%02x".format(it) }.take(16))
     }
 }
