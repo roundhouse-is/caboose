@@ -107,6 +107,12 @@ final class EverydayTests: ScreenTest {
         XCTAssert(end.frame.maxY <= box.frame.minY)
         end.tap()
         XCTAssert(end.waitForNonExistence(timeout: 5))
+        let last = app.staticTexts["That is all."].firstMatch
+        XCTAssert(last.isHittable && last.frame.maxY < box.frame.minY, "the end of the answer stands over the box")
+        // A finger that comes back to the end has the same effect as the button.
+        app.swipeDown(); XCTAssert(end.waitForExistence(timeout: patience))
+        for _ in 0..<3 where end.exists { app.swipeUp() }
+        XCTAssert(end.waitForNonExistence(timeout: 5))
     }
 
     func testAChatThatFitsHasNoWayToTheEnd() {

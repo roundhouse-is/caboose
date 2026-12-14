@@ -17,6 +17,7 @@ struct ChatScreen: View {
     @State private var follows = true
     /// Where the thread stands when its end is seen.
     @State private var end = 0.0
+    @State private var bar: CGFloat = 0
     /// Neither a finger nor an animation moves it.
     @State private var rests = true
     @FocusState private var typing: Bool
@@ -205,10 +206,10 @@ struct ChatScreen: View {
                 if now == .interacting { follows = false } else if rests, chat.place == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
-            .onScrollGeometryChange(for: [CGFloat].self) { [max(-$0.contentInsets.top, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.contentOffset.y] } action: { old, now in
-                end = now[0]
+            .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
+                end = now[0]; bar = now[2]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let p = chat.place { follows = false; Task { if chat.place == p { go(to: p, reader) } } }
+                if let p = chat.place { follows = now[0] - now[1] < 60; Task { if chat.place == p { go(to: p, reader) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
             }
             .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
@@ -216,6 +217,8 @@ struct ChatScreen: View {
         }
     }
 
+    /// Where the thread stops. The visible height holds the bars, which the size of the container leaves out on iOS 27.
+    private static func end(_ g: ScrollGeometry) -> CGFloat { max(-g.contentInsets.top, g.contentSize.height + g.contentInsets.bottom - g.visibleRect.height) }
     private static let ready = 10
     private func rows(_ some: ArraySlice<Entry>) -> some View {
         // The others of one request stand in the row of the first.
@@ -232,8 +235,8 @@ struct ChatScreen: View {
         reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: e?.kind == .bill ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
-    /// To a place and not to the edge, which also moves the thread sideways when rows above have grown.
-    private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end)) }
+    /// To a place and not to the edge, which also moves the thread sideways when rows above have grown. iOS puts the place below the top bar.
+    private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end + bar)) }
     /// Without an animation, so it does not cut into the one of the keyboard.
     private func atOnce(_ move: () -> Void) {
         var t = Transaction()
