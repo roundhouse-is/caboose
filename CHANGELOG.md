@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/roundhouse-is/caboose/compare/v0.1.0...v0.2.0) (2026-12-14)
+
+
+### Features
+
+* **android:** ease the app password for Gmail ([ec487b0](https://github.com/roundhouse-is/caboose/commit/ec487b033fce06a4cdc8b7faeb5e2c58b9192a7e))
+* draw without asking first ([1f577e5](https://github.com/roundhouse-is/caboose/commit/1f577e5c241d803b252c313fd656e54d49c03c39))
+* **ios:** archive the app for TestFlight ([13b8aca](https://github.com/roundhouse-is/caboose/commit/13b8aca8b5c3a536836c5abcc60924ca2599ede4))
+* **ios:** keep ways of doing things as skills ([ab78a6e](https://github.com/roundhouse-is/caboose/commit/ab78a6eda803e167989d943352fca0b58f83cfcf))
+* **ios:** take an OpenRouter key one has ([f40df12](https://github.com/roundhouse-is/caboose/commit/f40df127bc76920c8cb376b40cb1a76385964269))
+
+
+### Bug Fixes
+
+* **android:** do not call a missing auto a fault ([073e3d3](https://github.com/roundhouse-is/caboose/commit/073e3d362c425f18e8c5ddc51a2133d1a4ffdfd3))
+* **android:** draw with a model that can draw ([41b1e02](https://github.com/roundhouse-is/caboose/commit/41b1e02fd944727774adfb7de349bc4062c838d5))
+* **android:** lead a folded notice somewhere ([a21d0a0](https://github.com/roundhouse-is/caboose/commit/a21d0a02cc430ce04337e16ffb7dbbb57cdea86b))
+* **ios:** do not call a missing auto a fault ([3a0ed74](https://github.com/roundhouse-is/caboose/commit/3a0ed748e9ad9b67d81810b0e4eae308b3fb4670))
+* **ios:** draw with a model that can draw ([89b562d](https://github.com/roundhouse-is/caboose/commit/89b562dcca1470f85ebb17f967c6d0efa5c697c4))
+* **ios:** mark the app as iPhone only ([b2b8781](https://github.com/roundhouse-is/caboose/commit/b2b87811f02d0d80483264e41e4fc8c5c0fd0d1a))
+* **ios:** open the setting for what iOS refused ([7d247f9](https://github.com/roundhouse-is/caboose/commit/7d247f9db615c98854347dda3afc187790c6ff5b))
+
 ## 0.1.0 (2026-12-13)
 
 
