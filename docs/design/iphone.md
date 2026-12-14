@@ -76,7 +76,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | A permanent notice while work goes on | iOS has no such service. A Live Activity is the nearest thing |
 | Rail, sidebar, two panes, shortcuts for a keyboard | The app is for iPhone. They are for an iPad version |
 | Two builds, one for the store and one with everything | There is one way to an iPhone, the App Store. What its rules do not allow is left out |
-| The Python download | Code from the web may run only inside a web view. It comes with code, if at all |
+| The Python download | Apple forbids downloading code that changes what an app does. It comes [with code](iphone-code.md#if-python-comes-too), if at all |
 
 ## Still missing
 
@@ -84,7 +84,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 1 | [Code that the assistant runs](iphone-code.md) | Not there | The rules name no script that only calculates, see [what they say](iphone-code.md#what-the-rules-say) |
 | 2 | Small things: pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).

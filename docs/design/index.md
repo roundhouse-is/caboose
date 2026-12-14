@@ -26,4 +26,5 @@
 - [Plain words](plain-words.md) - Every screen read as someone who knows none of the technical words: what is there, what a person can do with it, what became of it, and what is left for the owner.
 - [Effortless home models](effortless-home-models.md) - What Caboose does by itself for a model on one's own computer: warm up, room, waiting, a computer that is off, and finding one (draft).
 - [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what is built, and why finding Lemonade needs a permission from Apple (draft).
+- [Code on iPhone](iphone-code.md) - How the assistant runs a script on the iPhone for sums, tables and charts, why without a download, what Apple's rules say, the words and the tests (draft).
 - [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.
