@@ -90,7 +90,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
             if app.link == .refused { notice(Ink.red, app.keyTrouble, settings: true) }
-            else if app.link == .down { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
+            else if app.link == .down { away }
             else if let gone = app.chatModelGone { let none = app.model(.chat).isEmpty; notice(Ink.amber, gone, settings: !none, choose: none) }
             else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
             else if app.showsTight { room }
@@ -98,6 +98,15 @@ struct ChatScreen: View {
             // Without it a line that scrolls away looks cut.
             if !chat.empty { Rule() }
         }
+    }
+    /// The card below says as much, and needs the room.
+    @ViewBuilder private var away: some View {
+        if let by = app.spare?.uses { notice(Ink.amber, Spare.helps(by.name), retry: true) }
+        else if spareAsk == nil { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
+    }
+    private var spareAsk: SpareCard? {
+        guard !chat.queue.isEmpty, !chat.busy, case .ask(let who, let pays) = app.spare else { return nil }
+        return SpareCard(who: who, pays: pays) { app.answer(who, $0) }
     }
     private func notice(_ lamp: Color, _ text: String, settings: Bool = false, choose: Bool = false, retry: Bool = false, open: Chat? = nil) -> some View {
         // In large text the words need the whole line.
@@ -179,6 +188,7 @@ struct ChatScreen: View {
                     // A lazy stack keeps a row that is gone until the next touch, and its lamp would go on blinking unseen.
                     if chat.busy { running.environment(\.partUse, nil) }
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
+                    if let spareAsk { spareAsk }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 16)
             }
@@ -364,7 +374,8 @@ private struct Composer: View {
     }
 
     /// In large text only one word fits into the line.
-    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .research: type.isAccessibilitySize ? "Question" : "What should I look into?"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
+    private var sendsLater: Bool { app.link == .down && app.list?.program != nil && app.spare?.uses == nil }
+    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : sendsLater ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .research: type.isAccessibilitySize ? "Question" : "What should I look into?"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
 
     @ViewBuilder private var action: some View {
         if chat.busy {

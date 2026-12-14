@@ -15,7 +15,7 @@ The iPhone's share of [effortless home models](effortless-home-models.md).
 | "Your computer is not answering" | Built. Another server than a program at home gets `Cannot reach the server.`, and one of several is named | Nothing |
 | The message waits | Built, for every server, see below | Nothing |
 | Finding Lemonade | | Apple's permission, see below |
-| Another server stands in | | The same as on Android. The servers for it can be added |
+| Another server stands in | Built, see [on iPhone](../usage/own-computer.md#on-iphone) | Nothing |
 
 ## The message that waits
 

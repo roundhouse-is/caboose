@@ -141,4 +141,5 @@ It works in the same way, with these differences:
 | A server | Tap it in Settings for its name, address, key, jobs and **Remove this server**. With one server that page is not there, and Settings shows it as before |
 | Decisions, and finding by meaning | Always on the server that chats run on, because both read the words of chats. There is no row for them |
 | Listening and speaking | Who steps in is under [Who speaks](voice.md#who-speaks) and [Who listens](voice.md#who-listens). Live needs the servers with those jobs only where the iPhone does not do it |
+| When a server is away | Only what needs it waits. When chats run on your own computer, Caboose can [ask another server](own-computer.md#when-the-computer-is-asleep-or-off) after your yes |
 | Unusual paths | Only the standard ones. A server that needs others works from Android |

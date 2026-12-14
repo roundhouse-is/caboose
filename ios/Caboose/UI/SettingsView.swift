@@ -18,6 +18,7 @@ struct SettingsView: View {
                     Section {
                         ForEach(Job.allCases.filter(shown)) { job in
                             NavigationLink { ModelPicker(job: job) } label: { row(job) }
+                            if job == .chat { spares }
                         }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
@@ -84,6 +85,14 @@ struct SettingsView: View {
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : "Not chosen"
         return valueRow(job.label, m.isEmpty ? none : m, under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+    }
+    private var spares: some View {
+        ForEach(app.sparesAsked, id: \.server.id) { s in
+            Toggle(isOn: Binding(get: { s.yes }, set: { app.setSpare(s.server, $0) })) {
+                VStack(alignment: .leading, spacing: 2) { Text(Spare.row(s.server.name)).voice(.body); Text(Spare.note).voice(.small, Ink.faint) }
+            }
+            .tint(Ink.green)
+        }
     }
     private var add: some View { Button("Add a server") { power = .add() }.voice(.body).sheet(item: $power) { $0 } }
     @ViewBuilder private var room: some View { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }

@@ -395,6 +395,8 @@ import SwiftData
             }
             do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
                 app.refusedPhoto(model, on: on)
+                // It was to stand in, so the message waits for the computer instead.
+                if on != nil, let typed, hadPhoto(), !app.caps(of: model, on: on).vision, takeBack(typed) { held = true; return }
                 if hadPhoto() || seeing != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
@@ -411,7 +413,7 @@ import SwiftData
                 // The connection can also have been lost while the server is there. Then it may have seen the question, and only a person asks twice.
                 let there = on ?? app.settings.of(.chat)
                 if app.link(of: there) != .down { await app.refresh(there, quiet: true) }
-                if let typed, on == nil, app.link == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
+                if let typed, app.link(of: there) == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
             }
             why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
         }
@@ -696,7 +698,9 @@ import SwiftData
 
     /// Sends the first one that may go by itself. The screen of the chat calls it, because an answer may need an approval.
     func sendNext() {
-        guard !busy, app.link == .ok, let w = queue.first(where: { !$0.old }), w !== editing else { return }
+        guard !busy, let w = queue.first(where: { !$0.old }), w !== editing else { return }
+        let by = app.link == .ok ? nil : app.spare?.uses
+        guard app.link == .ok || by.map({ app.reads(w, $0) }) == true else { return }
         typed = (w.typed, w.agreed)
         // What the prompt says of the memory and the date is of the day on which the chat starts.
         if entries.isEmpty { chat?.system = system(w.text) }
@@ -705,7 +709,7 @@ import SwiftData
         files.forEach { $0.waiting = nil }
         put(w.text, part: w.part, photos: w.photos, search: search, files: files)
         store.context.delete(w)
-        start(search ? .search : .text)
+        start(search ? .search : .text, another: by?.model, at: by?.server)
     }
     func change(_ w: Waiting, to text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

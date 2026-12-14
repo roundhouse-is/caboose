@@ -125,7 +125,7 @@ extension AppModel {
     func status(_ s: ModelServer) -> (light: Link, words: String) {
         let jobs = jobs(of: s), why = settings.servers.count > 1 && !jobs.isEmpty ? " " + ServerWords.needs(jobs) : "", used = settings.inUse.contains { $0.id == s.id }
         if s.needsKey { return (.refused, "Needs its key.\(why)") }
-        if !used { return (.unknown, "Not used") }
+        if !used { return (.unknown, settings.spares[s.url]?.isEmpty == false ? Spare.role : "Not used") }
         return switch states[s.url].link {
         case .ok: (.ok, states[s.url].list.map { "Connected, \(ServerWords.count($0))" } ?? "Connected")
         case .checking: (.checking, "Checking")
@@ -147,7 +147,7 @@ extension AppModel {
             s = s.putting(here)
             if id == nil, here.id != chats.id { s = s.choosing(.chat, "", on: here.id) }
         } else if let was = id.map({ s.server($0) ?? chats }) ?? (s.ready || s.servers.count == 1 ? chats : nil), !was.id.isEmpty {
-            states.forget(was.url)
+            states.forget(was.url); s.spares[was.url] = nil
             var new = was
             new.url = r.url; new.needsKey = false
             if was.name == Settings.name(of: was.url) || HomeProgram.allCases.contains(where: { $0.label == was.name }) { new.name = s.removing(was.id).freeName(r.url, r.list?.program) }
@@ -203,7 +203,7 @@ extension AppModel {
         // The usual chat model is nobody's choice there either.
         if let to = all[.chat], let o = settings.server(to.server) { all[.chat]?.model = Self.kept(.chat, to.model, at: o.url, typed: false) ?? "" }
         settings = settings.removing(s.id, all)
-        states.forget(s.url)
+        states.forget(s.url); settings.spares[s.url] = nil
     }
     /// Deletes the key of the only server. Chats and memory stay, and setup offers its address again.
     func signOut() {
@@ -225,6 +225,7 @@ extension AppModel {
     var missing: Bool { settings.inUse.contains { link(of: $0) == .down } }
     func lookAgain() async {
         for s in settings.inUse where link(of: s) == .down { Task { await refresh(s, quiet: true) } }
+        lookForSpare()
     }
     func refresh(_ s: ModelServer, quiet: Bool = false) async {
         guard ready, !s.needsKey else { return }

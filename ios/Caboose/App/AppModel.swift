@@ -29,6 +29,8 @@ nonisolated struct Settings: Codable, Equatable {
     /// The iPhone listens although the server can, so that the voice stays here.
     var phoneHears = false
     var phoneHearsTold = false
+    /// Who may answer while the own computer is away, by address: the model that was agreed on, or blank after a no. See `Spare`.
+    var spares: [String: String] = [:]
 
     init() {}
     /// A field that an older version did not write has its usual value. Without this one new field would lose the whole setup.
@@ -41,7 +43,7 @@ nonisolated struct Settings: Codable, Equatable {
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
-        speed = read(.speed, usual.speed)
+        speed = read(.speed, usual.speed); spares = read(.spares, usual.spares)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -106,6 +108,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
 
     var ready: Bool { settings.ready }
+    /// The iPhone has some network. Without one nobody else can be reached either.
+    var network = true
     /// Setup has found a server and still shows what works now.
     var greeting = false
     var service: Service? { Service.at(settings.url) }
@@ -174,6 +178,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Whether a chat can use skills. A temporary one uses none.
     func skilled(_ temporary: Bool = false) -> Bool { !temporary && caps.tools && Tools.named(SkillTool.name).map { settings.level($0) != .off } == true }
     func decide(_ questions: [Question], _ state: JSON, seconds: Double) async -> Scored {
+        // Nobody waits for a server that is known to be away.
+        guard link != .down else { return .silent }
         guard let model = list?.decider, !undecided.contains(sight(model)) else { return .missing }
         let place = sight(model), said = await server.decide(questions, state, model: model, seconds: seconds)
         if said == .missing { undecided.insert(place) }

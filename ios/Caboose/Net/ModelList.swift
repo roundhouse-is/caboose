@@ -17,6 +17,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var seed: Bool?
     /// The voices of a speech model, when the list names them.
     var voices: [String]?
+    /// A program at home only passes it on to a service. Nil when the list does not say.
+    var remote: Bool?
 }
 
 /// A server's model list, kept on the phone with the address it came from, so it never speaks for another one.
@@ -178,7 +180,7 @@ nonisolated private struct ModelRow {
             id: id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
             kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"))
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true)
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

@@ -5,6 +5,12 @@ import SwiftUI
 struct WaitingRow: View {
     let w: Waiting, chat: ChatModel
     @State private var edits = false
+    private var state: String {
+        if w.old { return "Old. Send anyway?" }
+        // Somebody answers meanwhile, so it has to say why this one waits.
+        if let by = chat.app.spare?.uses, !chat.app.reads(w, by) { return Spare.blind(by.model) }
+        return "Waiting"
+    }
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
             ForEach(w.photos, id: \.self) { f in PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
@@ -17,7 +23,7 @@ struct WaitingRow: View {
                 .padding(.horizontal, 16).padding(.vertical, 11)
                     .overlay { UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18).strokeBorder(Ink.text, style: StrokeStyle(lineWidth: 2, dash: [6, 5])) }
             }
-            HStack(spacing: 8) { Lamp(color: Ink.amber); Text(w.old ? "Old. Send anyway?" : "Waiting").voice(.small) }.padding(.top, 6).accessibilityElement(children: .combine)
+            HStack(spacing: 8) { Lamp(color: Ink.amber); Text(state).voice(.small) }.padding(.top, 6).accessibilityElement(children: .combine)
             HStack(spacing: 18) {
                 if w.old { Button("Send") { chat.sendAnyway(w); chat.sendNext() }.buttonStyle(WordButton()) }
                 Button("Edit") { chat.editing = w; edits = true }.buttonStyle(WordButton(color: Ink.text))
@@ -50,25 +56,49 @@ private struct EditWaiting: View {
     }
 }
 
+/// Asked once, under a message that waits. Waiting goes on until there is a yes.
+struct SpareCard: View {
+    let who: Spare.Who, pays: Bool
+    let answer: (Bool) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Spare.title(who.name)).voice(.strong)
+                Text(Spare.line(who, pays: pays)).voice(.small, Ink.soft)
+            }
+            .accessibilityElement(children: .combine)
+            Pair {
+                Button(Spare.wait) { answer(false) }.buttonStyle(OutlineButton())
+                Button("Ask \(who.name)") { answer(true) }.buttonStyle(MainButton())
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
+    }
+}
+
 /// Sends what waits while the chat is on the screen, and looks again for a server that is away.
 struct WaitingRunner: ViewModifier {
     let chat: ChatModel
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     private static let again = Duration.seconds(15)
-    private struct Now: Equatable { var link: AppModel.Link, busy: Bool, active: Bool, edits: Bool, count: Int }
+    private struct Now: Equatable { var link: AppModel.Link, busy: Bool, active: Bool, edits: Bool, count: Int, by: Spare.Who? }
     func body(content: Content) -> some View {
         let away = app.missing && phase == .active
         content
-            .onChange(of: Now(link: app.link, busy: chat.busy, active: phase == .active, edits: chat.editing != nil, count: chat.queue.count), initial: true) { if phase == .active { chat.sendNext() } }
-            .onChange(of: chat.queue.count) { was, now in
-                guard now > was else { return }
-                AccessibilityNotification.Announcement("\(app.notAnswering) Your message waits.").post()
-                // It may be back by now.
-                if app.link == .down { Task { await app.refresh(quiet: true) } }
-            }
+            .onChange(of: now, initial: true, goOn)
+            .onChange(of: app.link, initial: true) { if app.link == .down, phase == .active { app.lookForSpare() } }
+            .onChange(of: chat.queue.count, counted)
             .task(id: away) { while away, (try? await Task.sleep(for: Self.again)) != nil { await app.lookAgain() } }
             .onAppear { if app.missing { Task { await app.lookAgain() } } }
+    }
+    private var now: Now { Now(link: app.link, busy: chat.busy, active: phase == .active, edits: chat.editing != nil, count: chat.queue.count, by: app.spare?.uses) }
+    private func goOn() { if phase == .active { chat.sendNext() } }
+    private func counted(_ was: Int, _ now: Int) {
+        guard now > was else { return }
+        if app.spare?.uses == nil { AccessibilityNotification.Announcement("\(app.notAnswering) Your message waits.").post() }
+        // It may be back by now.
+        if app.link == .down { Task { await app.refresh(quiet: true) } }
     }
 }
 
@@ -78,7 +108,8 @@ struct NetworkWatch: ViewModifier {
     func body(content: Content) -> some View {
         content.task {
             var first = true
-            for await _ in NWPathMonitor() {
+            for await path in NWPathMonitor() {
+                app.network = path.status == .satisfied
                 // The first one says how things are, and the app looks for itself when it starts.
                 if !first, app.link != .unknown { await app.refresh(quiet: true) }
                 first = false

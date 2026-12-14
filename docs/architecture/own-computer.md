@@ -105,3 +105,4 @@ The window reaches the prompt through `Budget.forCtx`, like any other. Within on
 | `HomeWordsTest` | A cure for each failure, and when Settings says how to get more room |
 | `HomeBeaconTest` | What counts as an announcement, who cannot speak for whom, and that the list stays short. The message is the one in Lemonade's source |
 | `SpareTest` | When there is a question, and that a yes never moves to another server |
+| `SpareTests`, `SpareUITests` on iPhone | The same cases, and what two servers are sent: nothing before a yes, a photo only to a model that sees, and the message back in its place when the other one is away too |

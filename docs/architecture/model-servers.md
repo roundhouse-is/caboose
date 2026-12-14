@@ -121,6 +121,7 @@ The parts and rules are the same. What differs:
 | Decisions, meanings, summaries, research, scheduled runs | `AppModel.server` | The server of the chats, because they read the words of chats |
 | An added answer or a fault of another server | `Entry.place` | Its id. When that server is removed, nobody else is asked in its place |
 | Looking | `AppModel.refresh`, `lookAgain` | The servers with a job, at start, when the app comes back, when the network changes and every 15 seconds while one is away |
+| Standing in | `App/Spare.swift`, `Settings.spares` | [The rules of Android](own-computer.md#when-the-computer-is-away). A server without a job is not looked at before the yes, so it is offered from its kept list. A yes goes with its server |
 
 **Moving over.** Older settings hold one `url`, `lastURL` and `models`. Reading them makes the first server and its jobs. The old text stays until something is changed and is then replaced by one value, so a crash leaves all of the old or all of the new. The keys do not move.
 
