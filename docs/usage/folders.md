@@ -14,6 +14,8 @@ A folder holds one matter, such as a repair or a claim. Caboose finds the mails 
 
 Say "Keep track of my laptop repair". Caboose searches your mail and shows a card with what it found. Mails that fit are ticked. The ones under **Not sure about** are not, and each says why. Change the ticks if you like, then tap **Keep this folder**. Until then nothing is kept for good: a card you leave alone goes after a day.
 
+Ask for the same matter again and Caboose shows the folder you have, also when it is closed, and makes no second one. It tells them apart by their case or order number, and without one by their mails, not by the name.
+
 ## What the page shows
 
 It opens after **Keep this folder**, from the card in the chat and from the top of [Library](library.md).
@@ -22,11 +24,29 @@ It opens after **Keep this folder**, from the card in the chat and from the top 
 |---|---|
 | First lines | Where the matter stands, in one or two sentences |
 | **Your turn** or **Their turn** | The next step, and by when |
-| **Mail checked** | When your mailbox was last searched for this folder |
+| **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
+| **Since you last looked** | What new mails brought, with what it replaced struck through |
+| **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
 | **Numbers and people** | Case numbers, phone numbers and names. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
-| **Mails** | The copies in this folder |
+| **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
+
+## New mails
+
+Caboose looks for new mails when you open the folder, at most once in five minutes, and when you tap **Look now**. It does not look while the folder is not open. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
+
+In Library and in the chat, the folder shows how many new mails you have not seen. Opening the page clears that.
+
+When a mailbox cannot be reached, the page says so and stays as it was. **Mail checked** then keeps the time of the last look that worked, and the next one starts from there.
+
+## When something is not right
+
+Open the menu beside an entry and tap **Not right**. Write what is right and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after something was taken out.
+
+Your word stands, whatever a later mail says. A number you took out does not come back. When a later mail names another day, or says again what you took out, the folder asks under **You decide**: **Keep mine** or **Take theirs**.
+
+A mail you took out with **Not this** does not come back either. When no other mail of its thread is in the folder, later replies in that thread stay out too.
 
 ## Two marks to look at
 
@@ -37,10 +57,12 @@ Neither counts for the first lines or the next step until you tap **This is righ
 
 ## What is kept, and deleting
 
-The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. Attachments are not copied. Folders are not in a [backup](backup-and-restore.md) yet.
+The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. Attachments are not copied. Folders are in a [backup](backup-and-restore.md) only when it is locked with a passphrase.
+
+**Close folder**, in the menu at the top, is for a matter that is over. You can still read it. It looks for no new mails, nothing more is read, and it moves below the open ones in Library. **Open again** brings it back and looks for what came since.
 
 **Delete folder**, in the menu at the top, removes the folder and its copies. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
 
 ## What it does not do yet
 
-A folder has the mails that were there when you started it. New mails are not added by themselves yet. To bring in later ones, delete the folder and start it again.
+Caboose does not look for new mails in the background yet, and a folder sends no reminders.

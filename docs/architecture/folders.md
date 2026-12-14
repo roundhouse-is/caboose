@@ -8,7 +8,7 @@ tags: [folders, mail, android]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built, the first one, on Android. [Folders](../usage/folders.md) says how it works for the user. The code is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`.
+The [plan](../design/dossiers.md) has several steps. This page is what is built, the first two, on Android. [Folders](../usage/folders.md) says how it works for the user. The code is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`.
 
 ## From a sentence to a page
 
@@ -17,12 +17,26 @@ The [plan](../design/dossiers.md) has several steps. This page is what is built,
 3. The result is a folder in the state `offer` and a card in the chat. The answer of the tool holds the number of mails and none of their text. The message of the card holds only the id and the time of the folder.
 4. **Keep this folder** is the consent. Only then are the mails read in full. An offer that nobody kept is deleted after a day, at the next start of the app.
 
+Before an offer is made, `FolderFit.twin` holds the mails against the folders there are. A number in common makes it the same matter. Where one side has no number, more than half of the mails have to be the same. Then the card is that of the folder there is. The name counts only when no search could be made or nothing was found.
+
+## Looking again
+
+`FolderDesk.look` runs when the page comes to the front and when the person asks. `FolderWork.due` lets one through every five minutes, and none for a closed folder. `FolderWork.look` searches since two days before the last look, by whole days: for each number, and for mail from and to each known sender. What is already known by its Message-ID is left out. The rest goes through the table below together with the mails that wait, since a new mail can bring in its thread. The model is asked only about mails that end at the last row.
+
+- A mail that the model called something else is kept by its id alone, without words, so it is asked about once.
+- A look that finds nothing asks the model nothing. The sentences are written anew only when an entry changed.
+- `checkedAt` moves only when every mailbox answered. So the time on the page is true, and the next look covers the gap.
+- What the person decides is written at once, also while a look is running. Both read the tables again under one lock, which is never held during a request.
+
+`seenAt` is the time of the newest thing the person had on the page. Mails with a later `news` are counted on the row and listed on the page. The page keeps the value it began with until it is left. Before the first visit nothing counts as new.
+
 ## What belongs
 
 `FolderFit.place` decides, and the first line that fits counts. The model's word is used only where no number and no thread says more.
 
 | The mail | Where it goes |
 |---|---|
+| It is in a thread that the person took out whole | Out |
 | The person sent it | In, when it has the number or is in the thread. Otherwise out |
 | The provider's check failed (DMARC, or SPF and DKIM) | Not sure about |
 | Its sender is new to the folder | Not sure about, also with the right number |
@@ -50,6 +64,19 @@ What fails is kept with the mark **Compare**. An entry from a line that talks to
 
 An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail.
 
+### What the person says
+
+An entry has `fix`: `mine` when the person wrote what it holds, `gone` when they took it out. Both stay in the table, with `was` for what the mail said and `fixedAt` for the time. Marks and replacements are worked out from all entries each time, so a later reading can only add entries, never change these.
+
+| A later mail | What happens |
+|---|---|
+| Repeats a number or name that was corrected or taken out | Nothing is shown |
+| Names the day the person wrote | Agrees, and theirs stays |
+| Names another day, gives the person another task, or repeats what they took out | The entry is marked `asks`. It counts for nothing until **Take theirs** |
+| Says what the others do next | Takes the place of the step, since it speaks against nothing |
+
+Later means that the mail is newer and was read after the decision. A day that has passed, or a step the person has answered by mail, is history and asks nothing. A mail that is taken out keeps its entries in the table, where they count for nothing, so that **Undo** is exact.
+
 The sentences at the top are written from the entries. When they hold a day, an amount or a number that no valid entry has, they are asked for once more. After that the page stands without them.
 
 ## Requests
@@ -60,13 +87,15 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 ## Storage
 
-Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. They are not in a backup yet. A deleted folder is marked and then removed when its page is left, or at the next start.
+Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
 ## Known limits
 
-- New mails are not looked for after the start.
+- New mails are looked for only while the page is open.
+- A look takes the newest 50 mails for each sender and number in each mailbox. More than that since the last look are not seen.
+- Taking out a step does not say that it is done, so an older step without a last day can come back.
 - Sent mails are found only where the mailbox has a folder for all mail.
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `FolderCasesTest` reads it.
+`folders.json` holds cases that both apps have to pass. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads it.
