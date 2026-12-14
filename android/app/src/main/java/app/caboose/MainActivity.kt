@@ -168,7 +168,8 @@ class MainActivity : ComponentActivity() {
                     val l = androidx.core.util.Consumer<Intent> { if (it.data?.host == "live") live.about(null); if (nav.currentDestination != null) nav.handleDeepLink(it) }
                     addOnNewIntentListener(l); onDispose { removeOnNewIntentListener(l) }
                 }
-                LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
+                // What is shared during setup waits: the chat is the first screen afterwards and takes it.
+                LaunchedEffect(Unit) { Handoff.pending.collect { if (it != null && nav.currentDestination != null && nav.currentDestination?.route != "chat") nav.navigate("chat") { popUpTo("chat") } } }
                 LaunchedEffect(live) {
                     launch { live.mic.collect { LiveBus.mic.value = it } }
                     LiveBus.commands.collect { c ->
