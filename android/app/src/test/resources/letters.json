@@ -1405,6 +1405,49 @@
         ],
         "line": "By Monday 21 December, in 7 days"
       }
+    },
+    {
+      "id": "two-periods-in-one-sentence",
+      "why": "The sentence gives two periods and the model names none, so the card names none either and the person looks.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "10. Dezember 2026",
+          "Zahlen Sie innerhalb von zwei Wochen oder legen Sie innerhalb eines Monats Widerspruch ein."
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "date": "2026-12-10",
+        "date_quote": "10. Dezember 2026",
+        "country": "DE",
+        "country_quote": "Beispielweg 4, 12345 Beispielstadt",
+        "about": "The office sets two periods.",
+        "items": [
+          {
+            "kind": "may",
+            "words": "Object to the decision",
+            "label": "answer",
+            "last_day": "",
+            "quote": "Zahlen Sie innerhalb von zwei Wochen oder legen Sie innerhalb eines Monats Widerspruch ein."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "2026-12-10",
+        "country": "DE",
+        "by": "paper",
+        "items": [
+          {
+            "kind": "may",
+            "value": "",
+            "doubt": "compare"
+          }
+        ]
+      }
     }
   ],
   "periods": [

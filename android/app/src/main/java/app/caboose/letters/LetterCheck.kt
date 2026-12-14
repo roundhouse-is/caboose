@@ -158,7 +158,7 @@ object LetterCheck {
         // The sentence also names a day that is not the one of the letter. It may be the last day or the first one, so the person looks.
         here.singleOrNull { date == null || !it.names(date) }?.let { d -> near(d.day, d.month, d.year, date ?: today)?.let { return item.copy(value = it.toString(), doubt = LetterItem.COMPARE) } }
         val span = want?.takeIf { it in spans } ?: spans.singleOrNull()
-        return item.copy(period = (span ?: want).toString(), from = o.s("from").lowercase().let { if (it in letters) "letter" else it }, doubt = if (span == null) LetterItem.COMPARE else plain)
+        return item.copy(period = (span ?: want)?.toString().orEmpty(), from = o.s("from").lowercase().let { if (it in letters) "letter" else it }, doubt = if (span == null) LetterItem.COMPARE else plain)
     }
 
     private fun near(day: Int, month: Int, year: Int?, from: LocalDate): LocalDate? = (if (year != null) listOf(year) else listOf(from.year, from.year + 1)).firstNotNullOfOrNull { y -> runCatching { LocalDate.of(y, month, day) }.getOrNull()?.takeIf { year != null || it >= from } }
