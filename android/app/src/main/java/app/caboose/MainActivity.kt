@@ -243,7 +243,7 @@ class MainActivity : ComponentActivity() {
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
                         composable("tools") { ToolsScreen(app, win, goSettings, { nav.navigate("skills") }) }
-                        composable("folder/{id}") { e -> Constrained(win) { FolderPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0) { nav.popBackStack() } } }
+                        composable("folder/{id}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->

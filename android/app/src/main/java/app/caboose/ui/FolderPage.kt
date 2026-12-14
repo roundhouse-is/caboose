@@ -51,7 +51,8 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 @Composable
 fun FolderPage(id: Long, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val vm: FolderVm = viewModel(); vm.id = id
+    // A folder that is opened from another one takes over its place in the navigation, with everything in it.
+    val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
     val dao = remember { FolderDesk.dao(ctx) }
     val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
     val mails by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
