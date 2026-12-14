@@ -142,7 +142,7 @@ extension ChatModel {
     func file(_ e: Entry) {
         guard let n = e.letter, !n.kept, let f = n.home.flatMap(store.folder), f.state == .kept else { return }
         // Its entries name no mail, and the minus keeps them apart from the mails.
-        let place = -f.number()
+        let place = -f.numbered()
         app.folders.work.add(f, LetterSteps.entries(n.letter, mail: place, now: .now).map { var i = $0; i.letter = e.id; return i })
         book.change(e) { var n = $0; n.kept = true; return n }
     }

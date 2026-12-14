@@ -12,4 +12,9 @@ enum FolderTool {
     static func found(_ n: Int) -> String {
         "A card with \(n == 1 ? "1 mail" : "\(n) mails") is on the screen. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
     }
+    /// The model gives the name it was told, so the person hears which folder this is.
+    static func there(_ f: Folder) -> String {
+        "The user already has a folder for this matter, called \(f.name), so no second one was made. "
+            + (f.state == .closed ? "It is closed, and Open again on its page makes it look for new mails. " : "It looks for new mails when it is opened. ") + "It is on the screen and opens with a tap. Say no more than that in one short sentence."
+    }
 }

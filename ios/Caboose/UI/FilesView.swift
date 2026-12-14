@@ -232,12 +232,19 @@ private struct Undoes: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
             if case let all = router.removal.things, !all.isEmpty {
-                HStack { Text(Filed.deleted(all)).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo") { router.removal.undo() }.buttonStyle(WordButton(color: Ink.ground)) }
-                    .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
-                    .onAppear { AccessibilityNotification.Announcement(Filed.deleted(all)).post() }
+                UndoBar(said: Filed.deleted(all)) { router.removal.undo() }
             }
         }
         .animation(.snappy(duration: 0.22), value: router.removal.things)
+    }
+}
+/// What was just done, and the way back.
+struct UndoBar: View {
+    let said: String, undo: () -> Void
+    var body: some View {
+        HStack { Text(said).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo", action: undo).buttonStyle(WordButton(color: Ink.ground)) }
+            .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
+            .onAppear { AccessibilityNotification.Announcement(said).post() }
     }
 }
 extension View {

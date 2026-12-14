@@ -111,6 +111,20 @@ nonisolated enum FolderDates {
         return out.sorted { $0.at.location < $1.at.location }
     }
 
+    /// Days that are named by how far off they are, in the same languages. The longer names hold the shorter ones, so they come first.
+    private static let off: [(days: Int, name: Finder)] = [
+        (2, "day after tomorrow|übermorgen|après-demain|pasado mañana|dopodomani|overmorgen|depois de amanhã|pojutrze|i ?övermorgon|i ?overmorgen|ylihuomenna|pozítří"),
+        (1, "tomorrow|morgen|demain|mañana|domani|amanhã|jutro|i ?morgon|huomenna|zítra"),
+        (0, "today|tonight|this (?:morning|afternoon|evening)|heute|aujourd.hui|hoy|oggi|vandaag|vanavond|hoje|dziś|dzisiaj|i ?dag|i aften|i kveld|ikväll|tänään|dnes"),
+    ].map { n, w in (n, Finder(#"(?<!\p{L})(?:"# + w + #")(?!\p{L})"#)) }
+
+    /// How many days off the days are that `text` names like "tomorrow". Two of them, as in "heute Morgen", say nothing for sure.
+    static func near(_ text: String) -> Set<Int> {
+        var left = text.lowercased(), out = Set<Int>()
+        for (n, name) in off where name.hit(left) { out.insert(n); left = name.replacing(left) { _ in " " } }
+        return out
+    }
+
     /// The weekdays that `text` names in full, also without a date.
     static func weekdays(_ text: String) -> Set<Int> { Set(word.groups(text).compactMap { $0[0].flatMap { days[key($0)] } }) }
 }

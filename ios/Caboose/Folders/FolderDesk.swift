@@ -2,12 +2,13 @@ import Foundation
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
-    /// What is done for a folder right now. `fault` is why it stopped before the end.
-    struct Busy: Equatable { var done = 0, of = 0, fault = "" }
+    /// What is done for a folder right now. `fault` is why it stopped before the end, and `mail` says that a mailbox is the reason.
+    struct Busy: Equatable { var done = 0, of = 0, fault = "", looking = false, mail = false; var runs: Bool { fault.isEmpty } }
     private(set) var busy: [UUID: Busy] = [:]
+    /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
-    /// Something was decided while its folder was being read.
-    @ObservationIgnored private var again: Set<UUID> = []
+    /// What a folder was before it was deleted on its page.
+    @ObservationIgnored private var was: [UUID: Folder.State] = [:]
     @ObservationIgnored private unowned let app: AppModel
     init(_ app: AppModel) { self.app = app }
 
@@ -29,47 +30,71 @@ import Foundation
         guard !name.isBlank else { throw ToolFault("Give the folder a name.") }
         guard let f = try await work.find(name, a.text("search").split { ",;".contains($0) }.map(String.init)) else { return FolderTool.none }
         show(f.id)
-        return FolderTool.found(f.inside)
+        return f.state == .offer ? FolderTool.found(f.inside) : FolderTool.there(f)
     }
 
     // MARK: From the card and the page
 
     func keep(_ f: Folder, _ ticked: Set<Int>) { work.keep(f, ticked); read(f.id) }
-    func decide(_ f: Folder, _ mail: Int, belongs: Bool) { work.decide(f, mail, belongs: belongs); if belongs { read(f.id) } }
-    func confirm(_ f: Folder, _ entry: Int) { work.confirm(f, entry); read(f.id) }
+    /// Does a decision of the person at once and then reads what it brought in. Gives what `act` gave, for Undo.
+    @discardableResult func word<T>(_ f: Folder, _ act: (FolderWork) -> T) -> T {
+        let out = act(work)
+        read(f.id)
+        return out
+    }
+    func saw(_ f: Folder, _ news: Date) { f.saw(news); save() }
+    func close(_ f: Folder) { f.state = .closed; save() }
+    func open(_ f: Folder) { f.state = .kept; save(); look(f.id, asked: true) }
 
-    /// Reads what is not read yet and writes the sentences. One at a time for each folder.
-    func read(_ id: UUID) {
-        guard jobs[id] == nil else { again.insert(id); return }
-        let mark = UUID()
-        busy[id] = Busy()
-        jobs[id] = (mark, Task { await run(id, mark) })
+    /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
+    @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
+        run(id) { [weak self] w in
+            guard let self, let f = app.store.folder(id), w.due(f, asked: asked) else { return "" }
+            busy[id] = Busy(looking: true)
+            do { return try await w.look(id).joined(separator: " ") } catch let e as MailFault { return Self.why(e) } catch let e as ToolFault { return e.told("") }
+        }
     }
-    private func run(_ id: UUID, _ mark: UUID) async {
+    static func why(_ e: MailFault) -> String { e.kind == .offline ? "Your mailbox could not be reached." : e.told("") }
+    /// Reads what is not read yet and writes the sentences. What a mailbox could not say before is still so.
+    private func read(_ id: UUID) { run(id) { [weak self] _ in self?.busy[id].flatMap { $0.mail ? $0.fault : nil } ?? "" } }
+
+    /// Does `step`, which gives what kept it from the mailbox, and then reads.
+    @discardableResult private func run(_ id: UUID, _ step: @escaping (FolderWork) async throws -> String) -> Task<Void, Never> {
+        let before = jobs[id]?.task, mark = UUID()
+        let task = Task<Void, Never> {
+            await withTaskCancellationHandler { await before?.value } onCancel: { before?.cancel() }
+            if !Task.isCancelled { await go(id, step) }
+            if jobs[id]?.mark == mark { jobs[id] = nil }
+        }
+        jobs[id] = (mark, task)
+        return task
+    }
+    private func go(_ id: UUID, _ step: (FolderWork) async throws -> String) async {
         let stay = Stay(app.away, nil, now: { .init(line: "", share: 0) }, over: { [weak self] in self?.jobs[id]?.task.cancel() })
-        var fault: String?
-        repeat {
-            again.remove(id)
-            do { try await work.read(id) { done, of in if jobs[id]?.mark == mark { busy[id] = Busy(done: done, of: of) } } } catch { fault = Task.isCancelled || error is CancellationError ? "" : app.told(error, "The mails could not be read.") }
-        } while fault == nil && again.contains(id)
-        stay.end(done: fault == nil)
-        guard jobs[id]?.mark == mark else { return }
-        jobs[id] = nil
-        busy[id] = fault.flatMap { $0.isEmpty ? nil : Busy(fault: $0) }
+        var left: Busy?
+        do {
+            let w = work, fault = try await step(w)
+            try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) }
+            left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
+        } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
+        stay.end(done: left == nil)
+        busy[id] = left
     }
-    /// Goes on where the app was closed or iOS ended the work.
-    func resume(_ f: Folder) { if busy[f.id] == nil, f.state == .kept, !FolderWork.unread(f).isEmpty { read(f.id) } }
 
     func remove(_ f: Folder) {
-        jobs[f.id]?.task.cancel(); jobs[f.id] = nil; busy[f.id] = nil
+        jobs[f.id]?.task.cancel()
+        was[f.id] = f.state
         f.state = .removed
-        try? app.store.context.save()
+        save()
     }
-    func undo(_ f: Folder) { f.state = .kept; try? app.store.context.save(); resume(f) }
+    func undo(_ f: Folder) { f.state = was[f.id] ?? .kept; save(); look(f.id) }
     /// Its page was left, so a folder that was deleted on it is gone for good.
     func left(_ id: UUID) {
         guard let f = app.store.folder(id), f.state == .removed else { return }
         app.store.context.delete(f)
-        try? app.store.context.save()
+        save()
     }
+    /// A restore puts other folders in their place.
+    func stop() { jobs.values.forEach { $0.task.cancel() }; busy = [:] }
+    private func save() { try? app.store.context.save() }
 }

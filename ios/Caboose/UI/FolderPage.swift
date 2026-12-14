@@ -9,32 +9,55 @@ struct FolderPage: View {
     let id: UUID
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @Environment(\.openURL) private var browse
     @Environment(\.scenePhase) private var phase
-    @Environment(\.dynamicTypeSize) private var type
     @Query private var found: [Folder]
     @State private var state = FolderState([], [])
     @State private var more = false
     /// The letter that was tapped is gone.
     @State private var missing = false
-    /// The entry whose value was just copied.
-    @State private var copied: Int?
+    /// What the sheet with the rest of a row is about.
+    @State private var row: FolderItem?
+    @State private var asks = false
+    @State private var fixing: FolderEntry?
+    /// What was taken away last, and the way back.
+    @State private var back: Back?
+    /// What was seen before this visit. What came after it stays pointed out until the page is left.
+    @State private var since: Date??
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
     private var desk: FolderDesk { app.folders }
 
-    var body: some View {
-        List {
-            if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
+    /// What became of a folder that was closed or deleted stands at the top.
+    private var list: some View {
+        ScrollViewReader { reader in
+            List {
+                if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
+            }
+            .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+    }
+    private static let top = "top"
+    var body: some View {
+        list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .choices($missing, "This letter is not on this iPhone any more.")
+        .refreshable { if folder?.state == .kept { desk.look(id, asked: true) } }
         .navigationTitle(folder?.name ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
-        .background { Color.clear.choices($more, folder?.name ?? "") { [Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { if let folder { desk.remove(folder) } }] } }
-        .onChange(of: folder?.turns, initial: true) { if let folder { state = FolderState(folder.mails, folder.entries) } }
-        .onChange(of: phase, initial: true) { if phase == .active, let folder { desk.resume(folder) } }
-        .task(id: copied) { if copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil { copied = nil } }
+        .background { Color.clear.choices($more, folder?.name ?? "") { folder.map(choices) ?? [] } }
+        .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
+        .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
+        .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said) { back.undo(); self.back = nil } } }
+        .onChange(of: folder?.turns, initial: true) { show() }
+        .onChange(of: phase, initial: true) { if phase == .active { desk.look(id) } }
+        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(Removal<Folder>.seconds))) != nil { back = nil } }
+    }
+    private func show() {
+        guard let folder else { return }
+        let mails = folder.mails
+        state = FolderState(mails, folder.entries)
+        if since == nil { since = .some(folder.seen) }
+        if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
@@ -43,7 +66,42 @@ struct FolderPage: View {
         }
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.name).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        VStack(alignment: .leading, spacing: 10) { Text(f.name).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
+    }
+
+    // MARK: What can be done
+
+    private func choices(_ f: Folder) -> [Choice] {
+        let turn = f.state == .closed ? Choice(label: "Open again", detail: "It looks for new mails again", icon: "tray.full") { desk.open(f) }
+            : Choice(label: "Close folder", detail: "It stays here to read and looks for no new mails", icon: "archivebox") { desk.close(f) }
+        return [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+    }
+    private func choices(_ item: FolderItem) -> [Choice] {
+        let open = folder?.state == .kept
+        switch item {
+        case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
+        case .entry(let e):
+            return (e.said ? [] : [Choice(label: e.posted ? "Open its letter" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
+        }
+    }
+    private func acts(_ open: Bool) -> FolderActs {
+        FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { desk.word(folder) { $0.confirm(folder, e.id) } } }
+    }
+    private func read(_ e: FolderEntry) {
+        if e.said { return }
+        guard e.posted else { return router.path.append(.mail(FolderPlace(folder: id, mail: e.mail, quote: e.quote))) }
+        if e.letter.map(router.open(letter:)) != true { missing = true }
+    }
+    private func read(_ m: FolderMail) { router.path.append(.mail(FolderPlace(folder: id, mail: m.id))) }
+    private func notThis(_ m: FolderMail) {
+        guard let folder else { return }
+        let old = desk.word(folder) { $0.decide(folder, m.id, belongs: false) }
+        back = Back(said: "Taken out of this folder") { desk.word(folder) { $0.undo(folder, mails: old) } }
+    }
+    private func takeOut(_ e: FolderEntry, _ said: String) {
+        guard let folder else { return }
+        let old = desk.word(folder) { $0.takeOut(folder, e.id) }
+        back = Back(said: said) { desk.word(folder) { $0.undo(folder, entries: old) } }
     }
 
     // MARK: Deleted
@@ -56,18 +114,21 @@ struct FolderPage: View {
             Button("Undo") { desk.undo(f) }.buttonStyle(MainButton())
         }
         .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        .onAppear { AccessibilityNotification.Announcement("Folder deleted").post() }
+        .onAppear { back = nil; AccessibilityNotification.Announcement("Folder deleted").post() }
     }
 
     // MARK: Where it stands
 
     @ViewBuilder private func parts(_ f: Folder) -> some View {
+        let open = f.state == .kept, acts = acts(open)
         title(f)
         top(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { number($0).plainRow() } } }
-        if !state.timeline.isEmpty { part("Timeline") { FirstFew(all: state.timeline) { entry($0).plainRow() } } }
-        if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in opens(m) { MailLines(mail: m) }.plainRow() } } }
-        if !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
+        if open { asked(acts); news(acts) }
+        checked(f).plainRow().listRowSeparator(.hidden)
+        if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        if !state.timeline.isEmpty { part("Timeline") { FirstFew(all: state.timeline) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in mail(m, open).plainRow() } } }
+        if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
     }
     /// The title is a row like the others. One that stays at the top takes a third of the screen in large text.
     @ViewBuilder private func part(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View {
@@ -76,25 +137,34 @@ struct FolderPage: View {
     }
     private func top(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let b = desk.busy[f.id] { if b.fault.isEmpty { busy(b) } else { fault(f, b.fault) } }
-            if !state.empty { Text(f.said.isEmpty ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+            if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
+            if !state.empty { Text(f.said.isBlank ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
             if let n = state.next { next(n) }
-            Text(FolderWords.checked(f.checked)).voice(.small, Date.now.timeIntervalSince(f.checked) > 86_400 ? Ink.amberText : Ink.soft)
         }
+    }
+    private func closed(_ f: Folder) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("This folder is closed. It looks for no new mails.").voice(.body)
+            Button("Open again") { desk.open(f) }.buttonStyle(OutlineButton())
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        .onAppear { AccessibilityNotification.Announcement("This folder is closed. It looks for no new mails.").post() }
     }
     private func busy(_ b: FolderDesk.Busy) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(FolderWords.busy(b)).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
     }
-    private func fault(_ f: Folder, _ why: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func fault(_ f: Folder, _ b: FolderDesk.Busy) -> some View {
+        let why = b.mail ? "\(b.fault) New mails may be missing here." : b.fault
+        return VStack(alignment: .leading, spacing: 4) {
             Text(why).voice(.body)
-            Button("Try again") { desk.read(f.id) }.buttonStyle(WordButton(color: Ink.text))
+            Button("Try again") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text))
         }
         .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
         .onAppear { AccessibilityNotification.Announcement(why).post() }
     }
     private func next(_ n: NextStep) -> some View {
-        Button { if let e = n.entry { show(e) } } label: {
+        let source = n.entry.flatMap { $0.said ? nil : $0 }
+        return Button { source.map(read) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil(n.yours ? "Your turn" : "Their turn", n.yours ? Ink.text : Ink.soft)
                 Text(n.words).voice(.strong)
@@ -103,104 +173,48 @@ struct FolderPage: View {
             .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .card(n.yours ? Ink.amber : Ink.edge, fill: n.yours ? Ink.amberFill : Ink.surface).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(n.entry == nil).accessibilityElement(children: .combine).accessibilityHint(n.entry == nil ? "" : "Opens its mail")
+        .buttonStyle(.plain).disabled(source == nil).accessibilityElement(children: .combine).accessibilityHint(source.map(FolderWords.opens) ?? "")
     }
-
-    // MARK: Rows
-
-    private func show(_ e: FolderEntry) {
-        guard e.mail < 0 else { return router.path.append(.mail(FolderPlace(folder: id, mail: e.mail, quote: e.quote))) }
-        if let card = e.letter, !router.open(letter: card) { missing = true }
-    }
-    /// A row with a sign for what a tap does. In large text the words need the line.
-    private func tap(_ icon: String, _ act: @escaping () -> Void, @ViewBuilder _ words: () -> some View) -> some View {
-        let inner = words()
-        return Button(action: act) {
-            HStack(spacing: 12) {
-                inner.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                if !type.isAccessibilitySize { Image(systemName: icon).font(icon == "chevron.right" ? .caption.bold() : .body).foregroundStyle(Ink.faint).frame(minWidth: 24).accessibilityHidden(true) }
-            }
-            .padding(.vertical, 4).padding(.trailing, 8).frame(minHeight: 48).contentShape(.rect)
+    /// When the mailboxes were looked at, and the way to do it now for who does not pull the page down.
+    private func checked(_ f: Folder) -> some View {
+        let old = f.state == .kept && Date.now.timeIntervalSince(f.checked) > 86_400
+        return Wrap(gap: 14) {
+            Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).frame(minHeight: 44)
+            if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Look for new mails now") }
         }
-        .buttonStyle(.plain).accessibilityElement(children: .combine)
-    }
-    private func opens(_ m: FolderMail, @ViewBuilder _ words: () -> some View) -> some View {
-        tap("chevron.right", { router.path.append(.mail(FolderPlace(folder: id, mail: m.id))) }, words).accessibilityHint("Opens this mail")
     }
 
-    private func number(_ e: FolderEntry) -> some View {
-        let calls = e.sure && e.label == "phone", icon = !e.sure ? "chevron.right" : calls ? "phone" : "doc.on.doc"
-        return VStack(alignment: .leading, spacing: 0) {
-            tap(icon, { if !e.sure { show(e) } else if calls { call(e) } else { copy(e) } }) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(FolderWords.label(e)).voice(.small, Ink.soft)
-                    Text(e.value).voice(.strong)
-                    if e.sure { Text(copied == e.id ? "Copied" : calls ? "Tap to call" : "Tap to copy").voice(.small, Ink.faint) }
+    @ViewBuilder private func asked(_ acts: FolderActs) -> some View {
+        if !state.asks.isEmpty {
+            part("You decide") { ForEach(state.asks) { e in FolderAskRow(state: state, entry: e, acts: acts) { takeOut(e, "Left as it was") }.plainRow() } }
+        }
+    }
+    @ViewBuilder private func news(_ acts: FolderActs) -> some View {
+        let n = state.news(since ?? nil)
+        if !n.none {
+            part("Since you last looked") {
+                FirstFew(all: n.entries) { e in
+                    if e.kind == .number || e.kind == .person { FolderNumberRow(state: state, entry: e, acts: acts).plainRow() } else { FolderTimeRow(state: state, entry: e, acts: acts, before: true).plainRow() }
                 }
+                FirstFew(all: n.mails) { m in mail(m, false).plainRow() }
+                if n.waiting > 0 { Text(n.waiting == 1 ? "1 new mail waits under Not sure about." : "\(n.waiting) new mails wait under Not sure about.").voice(.body).padding(.vertical, 8).plainRow() }
             }
-            .accessibilityHint(e.sure ? "" : "Opens its mail")
-            doubt(e)
-        }
-    }
-    private func copy(_ e: FolderEntry) {
-        UIPasteboard.general.string = e.value
-        copied = e.id
-        AccessibilityNotification.Announcement("Copied").post()
-    }
-    /// iOS asks before it calls. Where nothing can call, the number is copied.
-    private func call(_ e: FolderEntry) {
-        let number = e.value.filter { $0.isASCII && $0.isNumber || $0 == "+" }
-        guard let u = URL(string: "tel:\(number)") else { return copy(e) }
-        browse(u) { if !$0 { copy(e) } }
-    }
-
-    private func entry(_ e: FolderEntry) -> some View {
-        let now = state.changed(e), ink = now == nil ? Ink.text : Ink.soft
-        return VStack(alignment: .leading, spacing: 0) {
-            tap("chevron.right", { show(e) }) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(FolderWords.day(e.at)).voice(.small, Ink.soft)
-                    Text(e.words.isBlank ? FolderWords.label(e) : e.words).voice(.strong, ink)
-                    value(e, over: now != nil, ink)
-                    if let now { Text("Now: \(e.kind == .step ? now.words : FolderState.shown(now))").voice(.small, Ink.soft) }
-                }
-            }
-            .accessibilityHint("Opens its mail")
-            doubt(e)
-        }
-    }
-    @ViewBuilder private func value(_ e: FolderEntry, over: Bool, _ ink: Color) -> some View {
-        if e.kind == .step {
-            if let d = FolderCheck.date(e.due) { Text("By \(d.full)").voice(.body, ink) }
-        } else if !e.value.isEmpty {
-            let v = FolderState.shown(e)
-            Text(v).strikethrough(over).voice(.body, ink).accessibilityLabel(over ? "No longer: \(v)" : v)
         }
     }
 
-    /// What is wrong with a doubtful entry, what to do about it, and the person's word that it is right.
-    @ViewBuilder private func doubt(_ e: FolderEntry) -> some View {
-        if !e.sure {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(e.doubt == .new ? "New. Check it" : "Compare").voice(.smallStrong, Ink.amberText)
-                Text(advice(e)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                Button("This is right") { if let folder { desk.confirm(folder, e.id) } }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("This is right: \(e.words) \(FolderState.shown(e))")
-            }
-            .padding(.trailing, 8).frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: Mails
+
+    private func mail(_ m: FolderMail, _ menu: Bool) -> some View {
+        FolderLine(menu: menu ? "More for this mail: \(m.subject)" : nil, more: { row = .mail(m); asks = true }) {
+            Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
         }
     }
-    private func advice(_ e: FolderEntry) -> String {
-        if e.doubt == .compare { return "It does not agree with its sentence in the mail." }
-        guard let old = state.known(e) else { return "Anybody can ask for this in a mail. Ask them in a way you know." }
-        return "Anybody can ask for this in a mail. Call them on the number from \(FolderWords.day(old.at)): \(old.value)"
-    }
-
     private func waits(_ f: Folder, _ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            opens(m) { MailLines(mail: m, why: FolderWords.why(m)) }
+            Button { read(m) } label: { MailLines(mail: m, why: FolderWords.why(m)).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
             Pair {
-                Button("Not this") { desk.decide(f, m.id, belongs: false) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
-                Button("Belongs here") { desk.decide(f, m.id, belongs: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
+                Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
+                Button("Belongs here") { desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
             }
             .padding(.trailing, 8).padding(.bottom, 8)
         }

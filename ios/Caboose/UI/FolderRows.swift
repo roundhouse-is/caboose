@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// What the rest of a row is about.
+enum FolderItem {
+    case mail(FolderMail), entry(FolderEntry)
+    var title: String {
+        switch self {
+        case .mail(let m): FolderWords.subject(m)
+        case .entry(let e): e.kind == .number || e.kind == .person ? "\(FolderWords.label(e)) \(e.value)" : e.words
+        }
+    }
+}
+
+/// What the rows of entries can do. Nothing is changed in a folder that is not `open`.
+struct FolderActs {
+    let open: Bool, read: (FolderEntry) -> Void, more: (FolderItem) -> Void, sure: (FolderEntry) -> Void
+}
+
+/// A row with the rest of what can be done with it behind one button at its end. `menu` is what VoiceOver calls that.
+struct FolderLine<Content: View>: View {
+    let menu: String?, more: () -> Void
+    @ViewBuilder let content: Content
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            content.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            if let menu { Button(menu, systemImage: "ellipsis", action: more).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target() }
+        }
+    }
+}
+
+/// A number or a name. A tap copies it, calls it, or opens where a doubtful one comes from.
+struct FolderNumberRow: View {
+    let state: FolderState, entry: FolderEntry, acts: FolderActs
+    @Environment(\.openURL) private var browse
+    @State private var copied = false
+    private var calls: Bool { entry.sure && entry.label == "phone" }
+    var body: some View {
+        FolderLine(menu: acts.open || !entry.said ? "More for \(FolderWords.label(entry)) \(entry.value)" : nil, more: { acts.more(.entry(entry)) }) {
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: tap) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(FolderWords.label(entry)).voice(.small, Ink.soft)
+                        Text(entry.value).voice(.strong)
+                        if entry.sure { Text(copied ? "Copied" : calls ? "Tap to call" : "Tap to copy").voice(.small, Ink.faint) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(entry.sure ? "" : FolderWords.opens(entry))
+                FolderDoubt(state: state, entry: entry, acts: acts)
+            }
+        }
+        .task(id: copied) { if copied, (try? await Task.sleep(for: .seconds(2))) != nil { copied = false } }
+    }
+    private func tap() { if !entry.sure { acts.read(entry) } else if calls { call() } else { copy() } }
+    private func copy() {
+        UIPasteboard.general.string = entry.value
+        copied = true
+        AccessibilityNotification.Announcement("Copied").post()
+    }
+    /// iOS asks before it calls. Where nothing can call, the number is copied.
+    private func call() {
+        let number = entry.value.filter { $0.isASCII && $0.isNumber || $0 == "+" }
+        guard let u = URL(string: "tel:\(number)") else { return copy() }
+        browse(u) { if !$0 { copy() } }
+    }
+}
+
+/// One thing of the timeline. With `before` it also says what it took the place of.
+struct FolderTimeRow: View {
+    let state: FolderState, entry: FolderEntry, acts: FolderActs
+    var before = false
+    var body: some View {
+        FolderLine(menu: acts.open || !entry.said ? "More for \(entry.words)" : nil, more: { acts.more(.entry(entry)) }) {
+            VStack(alignment: .leading, spacing: 0) {
+                // What the person said has nothing to open.
+                if entry.said { words.accessibilityElement(children: .combine) } else {
+                    Button { acts.read(entry) } label: { words }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(FolderWords.opens(entry))
+                }
+                FolderDoubt(state: state, entry: entry, acts: acts)
+            }
+        }
+    }
+    private var words: some View {
+        let now = state.changed(entry), ink = now == nil ? Ink.text : Ink.soft
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(FolderWords.day(entry.at)).voice(.small, Ink.soft)
+            Text(entry.words.isBlank ? FolderWords.label(entry) : entry.words).voice(.strong, ink)
+            value(over: now != nil && entry.kind != .step, ink)
+            if let now { Text("Now: \(entry.kind == .step ? now.words : FolderState.shown(now))").voice(.small, Ink.soft) }
+            if before, let old = state.before(entry) {
+                let was = entry.kind == .step ? old.words : FolderState.shown(old)
+                Text(was).strikethrough().voice(.small, Ink.soft).accessibilityLabel("Before: \(was)")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+    }
+    @ViewBuilder private func value(over: Bool, _ ink: Color) -> some View {
+        let v = FolderWords.value(entry)
+        if !v.isEmpty { Text(v).strikethrough(over).voice(.body, ink).accessibilityLabel(over ? "No longer: \(v)" : v) }
+    }
+}
+
+/// What the person said about an entry, or what is wrong with a doubtful one, what to do about it, and the word that it is right.
+private struct FolderDoubt: View {
+    let state: FolderState, entry: FolderEntry, acts: FolderActs
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if entry.said { Text(FolderWords.said(entry)).voice(.small, Ink.soft) }
+            if entry.mine, !entry.said || !(entry.was ?? "").isEmpty { Text("You wrote this").voice(.small, Ink.soft) }
+            if !entry.sure {
+                Text(entry.doubt == .new ? "New. Check it" : "Compare").voice(.smallStrong, Ink.amberText)
+                Text(advice).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if acts.open { Button("This is right") { acts.sure(entry) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("This is right: \(entry.words) \(FolderState.shown(entry))") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var advice: String {
+        let paper = entry.posted ? "letter" : "mail"
+        if entry.doubt != .new { return "It does not agree with its sentence in the \(paper)." }
+        guard let old = state.known(entry) else { return "Anybody can ask for this in a \(paper). Ask them in a way you know." }
+        return "Anybody can ask for this in a \(paper). Call them on the number from \(FolderWords.day(old.at)): \(old.value)"
+    }
+}
+
+/// A mail or a letter says something else than the person did. Theirs stands until they answer.
+struct FolderAskRow: View {
+    let state: FolderState, entry: FolderEntry, acts: FolderActs, mine: () -> Void
+    var body: some View {
+        let said = state.against(entry)
+        VStack(alignment: .leading, spacing: 12) {
+            Button { acts.read(entry) } label: { words(said) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(FolderWords.opens(entry))
+            Pair {
+                Button(said == nil ? "Leave it out" : "Keep mine", action: mine).buttonStyle(OutlineButton()).accessibilityLabel((said == nil ? "Leave it out: " : "Keep mine: ") + FolderWords.line(said ?? entry))
+                Button(said == nil ? "Take it" : "Take theirs") { acts.sure(entry) }.buttonStyle(OutlineButton()).accessibilityLabel((said == nil ? "Take it: " : "Take theirs: ") + FolderWords.line(entry))
+            }
+        }
+        .padding(.trailing, 8).padding(.bottom, 8)
+    }
+    private func words(_ said: FolderEntry?) -> some View {
+        let from = state.mail(entry).map { "\(FolderWords.from($0)), \(FolderWords.day($0.at))" } ?? (entry.posted ? "A letter, \(FolderWords.day(entry.at))" : "A mail")
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(said == nil ? "You took this out" : said?.said == true ? "You said" : "You wrote").voice(.small, Ink.soft)
+            Text(FolderWords.line(said ?? entry)).voice(.strong)
+            Text(said == nil ? "\(from), says it again" : from).voice(.small, Ink.soft).padding(.top, 8)
+            if said != nil { Text(FolderWords.line(entry)).voice(.strong) }
+        }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+    }
+}

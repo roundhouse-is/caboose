@@ -29,18 +29,23 @@ final class FolderUITests: ScreenTest {
         return r.body.contains(#""role":"tool""#) ? .words("I found the mails about it. Look at the card.") : .call("folder", #"{"name":"Laptop repair","search":"laptop, repair"}"#)
     }
 
-    private func start() throws {
+    /// The mails of folders.json that come later, by their id.
+    private var follow: [String: Case] = [:]
+    private func start(_ folder: Bool = true) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
         let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init)
+        for m in doc["follow"] as? [[String: Any]] ?? [] { follow[m["id"] as? String ?? ""] = Case(m) }
+        let every = all + follow.values
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: all.map(\.raw))
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
-        server.on("/v1/chat/completions") { Self.reply($0, all) }
+        server.on("/v1/chat/completions") { Self.reply($0, every) }
         open(); openSettings(); tap("Services"); tap("Add mail")
         app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
         seen("Connected")
         app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()
+        guard folder else { return }
         say("Keep track of my laptop repair")
         seen("Not kept yet")
     }
@@ -101,6 +106,49 @@ final class FolderUITests: ScreenTest {
         seen("This folder is deleted")
         back()
         seen("This folder is no longer here.")
+    }
+
+    /// A new mail that differs from what the person wrote only asks, and a closed folder takes nothing in.
+    func testWhatThePersonSaysHolds() throws {
+        try start()
+        find("Keep this folder").tap()
+        seen("The screen is late.")
+        find("More for Repair ready").tap(); tap("Not right")
+        seen("What is right?"); seen("The mail says:")
+        shot("fix")
+        app.datePickers.firstMatch.buttons.firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\b12\\b.*")).firstMatch.tap()
+        shot("fix-day")
+        app.buttons["PopoverDismissRegion"].firstMatch.tap()
+        tap("Save")
+        seen("You wrote this")
+        mail.add(try XCTUnwrap(follow["moved"]).raw)
+        for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
+        tap("Look for new mails now")
+        seen("You decide")
+        seen("14 January 2027")
+        shot("decide")
+        find("Keep mine").tap()
+        seen("Left as it was"); tap("Undo")
+        find("Take theirs").tap()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Take theirs'")).firstMatch.waitForNonExistence(timeout: patience))
+        shot("theirs")
+
+        tap("More for this folder"); tap("Close folder")
+        seen("This folder is closed."); XCTAssertFalse(button("Look for new mails now").exists)
+        shot("closed")
+        tap("Open again")
+        XCTAssert(button("Look for new mails now").waitForExistence(timeout: patience))
+
+        find("More for this mail").tap(); tap("Not this")
+        seen("Taken out of this folder"); shot("undo"); tap("Undo")
+        // Pulled down, the page looks again.
+        for _ in 0..<8 where !app.staticTexts["Laptop repair"].firstMatch.isHittable { app.swipeDown(velocity: .fast) }
+        let searches = mail.commands.count { $0.contains("SEARCH") }
+        let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.9)))
+        let again = XCTNSPredicateExpectation(predicate: NSPredicate { [mail] _, _ in mail!.commands.count { $0.contains("SEARCH") } > searches }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: patience), .completed)
     }
 
     /// It stands over the chats, and everything can be reached in the largest text.

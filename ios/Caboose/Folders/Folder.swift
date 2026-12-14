@@ -4,18 +4,28 @@ import SwiftData
 /// One page for one matter, such as a repair. The texts of its mails are copied, so it can be read without a connection and after a mail is
 /// gone. Mails and entries are kept as data inside the folder, so they always go with it.
 @Model final class Folder {
-    /// `offer`: on a card in a chat, and nobody has said yes yet. `removed`: deleted on its page, where it can still be undone.
-    enum State: String { case offer, kept, removed }
+    /// `offer`: on a card in a chat, and nobody has said yes yet. `closed`: still there to read, but nothing is looked for and nothing is read.
+    /// `removed`: deleted on its page, where it can still be undone.
+    enum State: String { case offer, kept, closed, removed }
+    /// The model was asked for the sentences and nothing that it wrote holds.
+    static let none = " "
     var id = UUID()
+    /// What a backup and a chat call it, where the `id` is too long. 0 until it has one, see `Store.number`.
+    var code = 0
     var name = ""
     var stateName = State.offer.rawValue
     var created = Date.now
-    /// When the mailbox was last looked at for it.
+    /// When every mailbox was last looked at for it. One that could not be reached leaves it as it was.
     var checked = Date.now
-    /// The sentences on top as the model wrote them from the entries. Blank when the app has to write them, see `FolderState.own`.
+    /// The sentences on top as the model wrote them from the entries. Empty when it has to be asked. Where it is blank the app writes them, see
+    /// `FolderState.own`.
     var said = ""
-    /// How many mails are in it, so that a list does not have to read them.
+    /// The newest `FolderMail.news` that the person has had on the page. Nil before the first look, when everything is new and nothing has to be
+    /// pointed out.
+    private(set) var seen: Date?
+    /// How many mails are in it and how many of them are news, so that a list does not have to read them.
     var inside = 0
+    var fresh = 0
     /// The number that the next mail or entry gets, and how often something changed.
     var next = 1
     var turns = 0
@@ -28,13 +38,14 @@ import SwiftData
     /// The newest first.
     var mails: [FolderMail] {
         get { ((try? JSONDecoder().decode([FolderMail].self, from: mailData)) ?? []).sorted { ($0.at, $0.id) > ($1.at, $1.id) } }
-        set { mailData = (try? JSONEncoder().encode(newValue)) ?? mailData; inside = newValue.count { $0.place == .inside }; turns += 1 }
+        set { mailData = (try? JSONEncoder().encode(newValue)) ?? mailData; inside = newValue.count { $0.place == .inside }; fresh = FolderState.fresh(newValue, seen).count; turns += 1 }
     }
     var entries: [FolderEntry] {
         get { (try? JSONDecoder().decode([FolderEntry].self, from: entryData)) ?? [] }
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
-    func number() -> Int { defer { next += 1 }; return next }
+    func saw(_ news: Date) { seen = max(seen ?? news, news); fresh = FolderState.fresh(mails, seen).count }
+    func numbered() -> Int { defer { next += 1 }; return next }
 }
 
 /// A copy of one mail.
@@ -64,16 +75,27 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var place = Place.waits, why: Why?
     /// The person decided `place`, so no rule changes it.
     var byPerson = false
-    /// Its entries were made.
+    /// Its entries were made, and when. What was read before this was kept has no time.
     var read = false
+    var readAt: Date?
+    /// When it came in with a later look. Nil for those of the first search.
+    var found: Date?
+
+    /// When the page last got something new from it.
+    var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
 }
 
-/// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail, which
-/// alone decides what is newer.
+/// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
+/// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money }
-    /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it.
-    enum Doubt: String, Codable { case compare, new }
+    /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
+    /// of the person.
+    enum Doubt: String, Codable { case compare, new, asks }
+    /// What the person said about it: they wrote what it holds now, or they took it out. No reading changes that.
+    enum Fix: String, Codable { case mine, gone }
+    /// The `label` of an event with which the person did what was asked of them.
+    static let done = "done"
     var id = 0
     var kind: Kind, label = "", words = ""
     /// A day or time as 2027-01-11 or 2027-01-11T10:30, an amount as 89.00 EUR, or the number or name itself.
@@ -83,8 +105,9 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// The last day of a step.
     var due = ""
     var quote: String
-    /// The id of its mail, below 0 for what came from a letter.
+    /// The id of its mail, below 0 for what came from a letter, and 0 for what the person said in the chat message `message`.
     var mail: Int
+    var message: UUID?
     /// The card of that letter in a chat.
     var letter: UUID?
     var at: Date
@@ -93,23 +116,40 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var confirmed = false
     /// The entry that holds in place of this one.
     var replaced: Int?
+    var fix: Fix?
+    /// When the person decided. A mail read after that is one they did not know of.
+    var fixed: Date?
+    /// What the mail said before the person wrote something else: the value, or the words of a kind without one.
+    var was: String?
 
+    var mine: Bool { fix == .mine }
+    var gone: Bool { fix == .gone }
+    /// The person said it in a chat. Then `quote` is in their own words, and it is `mine` from the start.
+    var said: Bool { message != nil }
+    /// It comes from a letter on paper, so no mail has it.
+    var posted: Bool { mail < 0 }
     /// The page and the sentences may rest on it.
-    var sure: Bool { doubt == nil || confirmed }
+    var sure: Bool { !gone && (doubt == nil || confirmed || mine) }
     var current: Bool { sure && replaced == nil }
 }
 
 extension Store {
     func folder(_ id: UUID) -> Folder? { try? context.fetch(FetchDescriptor<Folder>(predicate: #Predicate { $0.id == id })).first }
-    /// The folders that somebody has said yes to, the newest first.
-    var folders: [Folder] {
-        let kept = Folder.State.kept.rawValue
-        return (try? context.fetch(FetchDescriptor<Folder>(predicate: #Predicate { $0.stateName == kept }, sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? []
+    var everyFolder: [Folder] { (try? context.fetch(FetchDescriptor<Folder>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
+    /// The open ones, the newest first.
+    var folders: [Folder] { everyFolder.filter { $0.state == .kept } }
+    /// Those that the person has, the open ones first.
+    var shelf: [Folder] { let all = everyFolder; return all.filter { $0.state == .kept } + all.filter { $0.state == .closed } }
+    /// Gives `f` a number that no other folder has. It is not the next one, so that an old chat does not lead to another folder.
+    func number(_ f: Folder) {
+        let taken = Set(everyFolder.filter { $0 !== f }.map(\.code))
+        while f.code == 0 || taken.contains(f.code) { f.code = .random(in: 1_000...99_999) }
     }
     /// Takes away what was deleted before the app ended, and cards of the day before that nobody said yes to.
     func sweepFolders(_ now: Date = .now) {
-        let kept = Folder.State.kept.rawValue
-        for f in (try? context.fetch(FetchDescriptor<Folder>(predicate: #Predicate { $0.stateName != kept }))) ?? [] where f.state == .removed || now.timeIntervalSince(f.created) > 86_400 { context.delete(f) }
+        for f in everyFolder {
+            if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { context.delete(f) } else if f.code == 0 { number(f) }
+        }
         try? context.save()
     }
 }

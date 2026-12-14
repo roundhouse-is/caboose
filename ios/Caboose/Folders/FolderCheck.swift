@@ -26,8 +26,8 @@ nonisolated enum FolderCheck {
         if MailText.suspicious(whole.substring(with: whole.lineRange(for: at))) { return nil }
         let sent = Day(e.at, zone)
         let right = switch e.kind {
-        case .deadline, .appointment: named(e.value, e.quote, sent)
-        case .step: e.due.isEmpty || named(e.due, e.quote, sent)
+        case .deadline, .appointment: named(e.value, e.quote, sent, e.said)
+        case .step: e.due.isEmpty || named(e.due, e.quote, sent, e.said)
         case .number: has(e.quote, e.value)
         case .person: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
@@ -40,12 +40,15 @@ nonisolated enum FolderCheck {
     private static let run = Finder(#"\d+"#)
     private static func runs(_ s: String) -> Set<String> { Set(run.groups(s).compactMap { $0[0].map { String($0.drop { $0 == "0" }) } }) }
 
-    private static func named(_ value: String, _ quote: String, _ sent: Day) -> Bool {
+    /// `said`: the person wrote it in a chat, on the day `sent`. Then "tomorrow" counts too, and a weekday does not on that same weekday.
+    private static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool) -> Bool {
         guard let d = date(value) else { return false }
         let all = FolderDates.find(quote), seen = all.filter { $0.names(d) }
         if seen.isEmpty {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
-            guard all.isEmpty, FolderDates.weekdays(quote) == [d.weekday], d > sent, d <= sent.plus(days: 7) else { return false }
+            let week = FolderDates.weekdays(quote), near = said ? FolderDates.near(quote).map { sent.plus(days: $0) } : []
+            guard all.isEmpty, near.isEmpty || near == [d] else { return false }
+            guard week.isEmpty ? !near.isEmpty : week == [d.weekday] && d > sent && d <= sent.plus(days: said ? 6 : 7) else { return false }
         } else {
             guard !seen.contains(where: { $0.unsure || ($0.weekday ?? d.weekday) != d.weekday }) else { return false }
             // Without a year it is the one closest ahead.

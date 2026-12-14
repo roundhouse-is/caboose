@@ -9,25 +9,50 @@ nonisolated struct FolderState: Sendable {
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
     /// Newest first. Numbers and people have a part of their own.
     let timeline: [FolderEntry], numbers: [FolderEntry]
+    /// What speaks against a word of the person and waits for their answer.
+    let asks: [FolderEntry]
     let inside: [FolderMail], waiting: [FolderMail]
+    /// The mails that gave an entry which the person took out.
+    private let emptied: Set<Int>
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
-        let all = entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
+        let all = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
-        timeline = all.filter { !known($0) }
+        timeline = all.filter { !known($0) && $0.doubt != .asks }
+        asks = all.filter { $0.doubt == .asks && !$0.sure }
+        emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
         inside = mails.filter { $0.place == .inside }; waiting = mails.filter { $0.place == .waits }
     }
 
     func day(_ d: Date) -> Day { Day(d, zone) }
-    func mail(_ e: FolderEntry) -> FolderMail? { mails.first { $0.id == e.mail } }
+    func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
 
     /// What took the place of `e`, when it says something else.
     func changed(_ e: FolderEntry) -> FolderEntry? { e.replaced.flatMap { byId[$0] }.flatMap { $0.value != e.value || $0.kind == .step ? $0 : nil } }
+    /// What `e` took the place of, when that said something else.
+    func before(_ e: FolderEntry) -> FolderEntry? { newest.first { $0.replaced == e.id && changed($0) != nil } }
+    /// The entry of the person that `e` speaks against, or nil when they took out what it says.
+    func against(_ e: FolderEntry) -> FolderEntry? {
+        newest.first { $0.mine && $0.kind == e.kind && $0.at < e.at && $0.current && (Self.single.contains(e.kind) || Self.equal(e.kind, Self.held(e), $0.was ?? "")) }
+    }
+
+    /// What the person has not seen yet. `mails` gave no entry, and `waiting` is how many more wait for them.
+    struct News { var entries: [FolderEntry] = [], mails: [FolderMail] = [], waiting = 0; var none: Bool { entries.isEmpty && mails.isEmpty && waiting == 0 } }
+    /// What came in after `since`, the `Folder.seen` of the last visit.
+    func news(_ since: Date?) -> News {
+        let l = Self.fresh(mails, since), came = l.filter { $0.place == .inside }, ids = Set(came.map(\.id)), open = Set(asks.map(\.id))
+        let new = newest.filter { !$0.said && ids.contains($0.mail) && ($0.replaced == nil || !$0.sure) && !open.contains($0.id) }, told = Set((new + asks).map(\.mail)).union(emptied)
+        return News(entries: new, mails: came.filter { !told.contains($0.id) }, waiting: l.count - came.count)
+    }
+    /// The mails of others that gave the page something after `since`. None before the first look.
+    static func fresh(_ mails: [FolderMail], _ since: Date?) -> [FolderMail] { since.map { s in mails.filter { !$0.own && ($0.news ?? .distantPast) > s } } ?? [] }
+
     /// The number of this kind that was known before the doubtful `e`.
     func known(_ e: FolderEntry) -> FolderEntry? { numbers.first { $0.sure && $0.label == "phone" && $0.at < e.at && $0.value != e.value } }
 
@@ -36,16 +61,44 @@ nonisolated struct FolderState: Sendable {
         guard let d = FolderCheck.date(e.due) else { return false }
         return inside.contains { !$0.own && !$0.failed && $0.at > e.at && day($0.at) > d }
     }
+    /// When the card of its letter said that the step `e` is done, or nil. It is the step of the letter itself or one that asks for the same in
+    /// its place, unless that came later.
+    private func ended(_ e: FolderEntry) -> Date? {
+        let from = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+        func about(_ d: FolderEntry, _ s: FolderEntry) -> Bool { s.kind == .step && Self.same(s, done: d) && (s.id == e.id || last(s) == e.id && Self.alike(s, e)) }
+        return now.filter { d in d.posted && d.label == FolderEntry.done && d.at >= from && newest.contains { about(d, $0) } }.map(\.at).min()
+    }
+    /// The entry that holds in the place of `e`.
+    private func last(_ e: FolderEntry) -> Int {
+        var x = e, seen: Set<Int> = []
+        while let r = x.replaced, seen.insert(x.id).inserted, let new = byId[r] { x = new }
+        return x.id
+    }
+    /// `done` is the word of the card of a letter that its step `e` is done. The words are those that the letter gave, also after the person wrote
+    /// others.
+    static func same(_ e: FolderEntry, done d: FolderEntry) -> Bool {
+        let was = e.mine ? e.was ?? "" : ""
+        return e.posted && e.mail == d.mail && e.quote == d.quote && d.words == did(was.isEmpty ? e.words : was)
+    }
+    static func did(_ words: String) -> String { "Done: \(words)" }
+    /// The last step of a chain can be about something else.
+    private static func alike(_ a: FolderEntry, _ b: FolderEntry) -> Bool { plain(a.words) == plain(b.words) || !a.due.isEmpty && a.due == b.due && a.label == b.label }
+
     var next: NextStep? {
-        let steps = now.filter { $0.kind == .step && !over($0) }
+        let all = now.filter { $0.kind == .step && !over($0) }, new = newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure }
+        let done = Dictionary((all + new).compactMap { e in ended(e).map { (e.id, $0) } }) { a, _ in a }, steps = all.filter { done[$0.id] == nil }
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
         guard let e = steps.filter(\.yours).min(by: { due($0) < due($1) }) ?? steps.first else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
-            return newest.first { $0.kind == .step && $0.yours && $0.doubt == .new }.map { NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day($0.at), entry: $0) }
+            if let e = new.first(where: { done[$0.id] == nil }) { return NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day(e.at), entry: e) }
+            return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promised.flatMap { FolderCheck.date($0.value) }, since: day($0), entry: nil) }
         }
         let promise = promised.flatMap { FolderCheck.date($0.value) }, due = FolderCheck.date(e.due)
         guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise, since: day(e.at), entry: e) }
-        if let answered = inside.filter({ $0.own && $0.at > e.at }).map(\.at).min() { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise, since: day(answered), entry: nil) }
+        // Who says after their answer that it is still their turn knows better than the order of the mails.
+        let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+        if let answered = inside.filter({ $0.own && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise, since: day(answered), entry: nil) }
+        if let did = now.filter({ $0.said && $0.label == FolderEntry.done && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise, since: day(did), entry: nil) }
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }
 
@@ -72,7 +125,7 @@ nonisolated struct FolderState: Sendable {
         var out = "The matter: \(name)\nThe other side: \(they)\n"
         if let n = next, n.entry?.sure != false { out += "Next, \(n.yours ? "the person has to act" : "the others have to act"), since \(n.since.full): \(n.words)" + (n.by.map { ", by \($0.full)" } ?? "") + "\n" }
         for e in timeline.filter({ $0.current && $0.kind != .step }).prefix(12) {
-            out += "\(e.kind.rawValue) (mail of \(day(e.at).full)): \(e.words)" + (e.value.isEmpty ? "" : ": \(Self.shown(e))") + "\n"
+            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (e.value.isEmpty ? "" : ": \(Self.shown(e))") + "\n"
         }
         return out
     }
@@ -113,35 +166,119 @@ nonisolated struct FolderState: Sendable {
 
     // MARK: What holds
 
+    /// The entries whose mail is in the folder. Those of a mail that was taken out are kept beside, in case it comes back.
+    private static func live(_ entries: [FolderEntry], _ mails: [FolderMail]) -> [FolderEntry] {
+        let out = Set(mails.filter { $0.place != .inside }.map(\.id))
+        return entries.filter { $0.said || !out.contains($0.mail) }
+    }
+    /// Of these a folder has one at a time, and a newer one takes the place of the one before.
+    private static let single: Set<FolderEntry.Kind> = [.deadline, .appointment, .step]
+    private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
+    private static func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
+    private static func equal(_ kind: FolderEntry.Kind, _ a: String, _ b: String) -> Bool {
+        if kind == .money, let x = FolderCheck.amount(a) { return FolderCheck.amount(b) == x }
+        return plain(a) == plain(b)
+    }
+    /// `e` says what the person changed or took out with `d`.
+    private static func repeats(_ e: FolderEntry, _ d: FolderEntry) -> Bool {
+        guard e.kind == d.kind else { return false }
+        if d.gone, equal(e.kind, held(e), held(d)) || e.kind == .step && !e.due.isEmpty && e.due == d.due && e.label == d.label { return true }
+        guard let was = d.was, !was.isEmpty else { return false }
+        return !equal(e.kind, held(d), was) && equal(e.kind, held(e), was)
+    }
+    private static func agrees(_ e: FolderEntry, _ d: FolderEntry) -> Bool { equal(e.kind, held(e), held(d)) && e.due == d.due }
+
     /// Marks what a stranger could have asked for and says which entry took the place of which. Only the time of the mail counts, so the order
     /// in which the mails were read changes nothing.
+    ///
+    /// What the person wrote or took out stands above that. A mail that they did not know of when they decided and that says otherwise only
+    /// asks, see `FolderEntry.Doubt`.
     static func settle(_ entries: [FolderEntry], _ mails: [FolderMail], zone: TimeZone = .current) -> [FolderEntry] {
-        let doubts = Doubts(entries: entries, mails: mails)
-        var marked: [FolderEntry] = []
-        // Oldest first, so that a number is known only when the one before it was not doubtful.
-        for var e in entries.sorted(by: { ($0.at, $0.id) < ($1.at, $1.id) }) {
-            e.replaced = nil
-            if e.doubt != .compare { e.doubt = doubts.asked(e, marked) ? .new : nil }
-            marked.append(e)
+        let now = live(entries, mails), ids = Set(now.map(\.id))
+        var settling = Settling(now, mails, zone)
+        return entries.filter { !ids.contains($0.id) } + settling.result()
+    }
+
+    private struct Settling {
+        let all: [FolderEntry], mails: [FolderMail], zone: TimeZone, doubts: Doubts
+        /// What says the same as a word of the person, with the entry that holds in its place.
+        var follows: [Int: Int] = [:]
+        init(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone) {
+            all = entries.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+            self.mails = mails; self.zone = zone; doubts = Doubts(entries: entries, mails: mails)
         }
-        let sure = marked.filter(\.sure)
-        return marked.map { e in
-            var e = e
-            let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
-            e.replaced = switch e.kind {
-            case .deadline, .step: after.last.flatMap { l in after.first { $0.at == l.at } }?.id
-            // One that was over when the newer mail came has taken place.
-            case .appointment: after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
-            case .number, .person: sure.first { $0.kind == e.kind && same($0, e) }.flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money: nil
+
+        mutating func result() -> [FolderEntry] {
+            var marked: [FolderEntry] = []
+            // Oldest first, so that a number is known only when the one before it was not doubtful.
+            for e in all {
+                let asks = e.fix == nil && !e.confirmed && speaksAgainst(e, marked)
+                var e = e
+                e.replaced = nil
+                if e.doubt != .compare { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
+                marked.append(e)
             }
-            return e
+            let sure = marked.filter { $0.sure && follows[$0.id] == nil }
+            return marked.map { e in
+                var e = e
+                if !e.gone { e.replaced = follows[e.id] ?? over(e, sure) }
+                return e
+            }
+        }
+        /// What took the place of `e`.
+        private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
+            let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
+            switch e.kind {
+            case .deadline, .step: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
+            // One that was over when the newer mail came has taken place.
+            case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
+            // What the person wrote comes first where two say the same.
+            case .number, .person:
+                let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
+                return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
+            case .event, .money: return nil
+            }
+        }
+
+        private func later(_ e: FolderEntry, _ d: FolderEntry) -> Bool {
+            guard e.at > d.at, e.said != d.said || e.mail != d.mail || e.message != d.message else { return false }
+            guard let m = e.said ? nil : mails.first(where: { $0.id == e.mail }) else { return true }
+            return m.readAt ?? .distantPast > d.fixed ?? .distantPast
+        }
+        /// What the person wrote and what still counts when `e` comes. A day that has passed and a step that was answered are history.
+        private func holder(_ e: FolderEntry, _ before: [FolderEntry]) -> FolderEntry? {
+            guard let h = all.last(where: { $0.mine && $0.kind == e.kind && $0.at < e.at }) else { return nil }
+            // That the others would do something next is no word against what they then ask for.
+            if h.said, (h.was ?? "").isEmpty, h.kind == .step, !h.yours { return nil }
+            if all.contains(where: { $0.kind == h.kind && $0.confirmed && !$0.gone && $0.at > h.at }) { return nil }
+            if before.contains(where: { $0.kind == h.kind && $0.sure && $0.at > h.at && !later($0, h) }) { return nil }
+            if let last = FolderCheck.date(h.kind == .step ? h.due : h.value), last < Day(e.at, zone) { return nil }
+            guard h.kind == .step else { return h }
+            let from = max(h.at, h.fixed ?? h.at)
+            func between(_ d: Date) -> Bool { d > from && d < e.at }
+            let answered = mails.contains { $0.own && $0.place == .inside && between($0.at) } || all.contains { $0.said && $0.label == FolderEntry.done && !$0.gone && between($0.at) }
+            return answered ? nil : h
+        }
+        /// Notes in `follows` when `e` only repeats a word of the person. True when it says otherwise and they have to decide.
+        private mutating func speaksAgainst(_ e: FolderEntry, _ before: [FolderEntry]) -> Bool {
+            let named = e.kind == .number || e.kind == .person, single = FolderState.single.contains(e.kind)
+            let h = single ? holder(e, before).flatMap { later(e, $0) ? $0 : nil } : nil
+            if let h, agrees(e, h) { follows[e.id] = h.id; return false }
+            // A mail whose word the person took after that has settled it.
+            let word = all.last { d in
+                d.fix != nil && repeats(e, d) && (d.gone || named || !single && later(e, d))
+                    && !all.contains { $0.confirmed && !$0.gone && $0.at > d.at && $0.kind == e.kind && equal(e.kind, held(e), held($0)) }
+            }
+            // The next thing the others do is no word against what the person wrote.
+            guard let d = word else { return h != nil && (e.kind != .step || e.yours) }
+            // It was history before that decision, and stays so.
+            if single, all.contains(where: { $0.mine && $0.kind == e.kind && $0.at > e.at && $0.at < d.at }) { return false }
+            if !named, later(e, d) { return true }
+            follows[e.id] = d.id
+            return false
         }
     }
-    private static func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
-        func bare(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
-        return bare(a.value) == bare(b.value)
-    }
+    private static func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { plain(a.value) == plain(b.value) }
 
     /// Finds what anybody could ask for in a mail: money, a number to call, an account to pay to.
     private struct Doubts {
@@ -154,7 +291,7 @@ nonisolated struct FolderState: Sendable {
             return !older.isEmpty && !foreign(m).isSubset(of: older.reduce(into: Set<String>()) { $0.formUnion(foreign($1)) })
         }
         func asked(_ e: FolderEntry, _ before: [FolderEntry]) -> Bool {
-            let m = mails.first { $0.id == e.mail }, money = entries.filter { $0.kind == .money && $0.mail == e.mail }
+            let m = e.said ? nil : mails.first { $0.id == e.mail }, money = entries.filter { $0.kind == .money && $0.mail == e.mail && $0.message == e.message }
             switch e.kind {
             case .money: return e.label == "asked"
             case .number:

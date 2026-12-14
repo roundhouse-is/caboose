@@ -4,26 +4,26 @@ import Testing
 
 /// The claim in folders.json, which the Android app reads too.
 @MainActor struct FolderTests {
-    private let zone = TimeZone(identifier: "Europe/Berlin")!, doc: JSON, ten: [JSON], later: [JSON], own: String
+    let zone = TimeZone(identifier: "Europe/Berlin")!, doc: JSON, ten: [JSON], later: [JSON], follow: [JSON], own: String
     init() throws {
         doc = try vectors("folders")
-        ten = try #require(doc["mails"]?.items); later = try #require(doc["later"]?.items); own = try #require(doc["own"]?.text)
+        ten = try #require(doc["mails"]?.items); later = try #require(doc["later"]?.items); follow = try #require(doc["follow"]?.items); own = try #require(doc["own"]?.text)
     }
-    private func s(_ m: JSON, _ k: String) -> String { m[k]?.text ?? "" }
-    private func list(_ m: JSON, _ k: String) -> [JSON] { m[k]?.items ?? [] }
-    private func named(_ id: String) throws -> JSON { try #require((ten + later).first { s($0, "id") == id }) }
-    private func date(_ t: String) -> Date { When.date(t) ?? .distantPast }
-    private var inside: [JSON] { ten.filter { s($0, "place") == "in" } }
+    func s(_ m: JSON, _ k: String) -> String { m[k]?.text ?? "" }
+    func list(_ m: JSON, _ k: String) -> [JSON] { m[k]?.items ?? [] }
+    func named(_ id: String) throws -> JSON { try #require((ten + later + follow).first { s($0, "id") == id }) }
+    func date(_ t: String) -> Date { When.date(t) ?? .distantPast }
+    var inside: [JSON] { ten.filter { s($0, "place") == "in" } }
 
-    private func with(_ m: JSON, _ new: (String, JSON)...) -> JSON { .object((m.fields ?? []).map { f in JSON.Field(f.key, new.first { $0.0 == f.key }?.1 ?? f.value) }) }
-    private func mail(_ uid: Int, _ m: JSON) -> Mail {
+    func with(_ m: JSON, _ new: (String, JSON)...) -> JSON { .object((m.fields ?? []).map { f in JSON.Field(f.key, new.first { $0.0 == f.key }?.1 ?? f.value) }) }
+    func mail(_ uid: Int, _ m: JSON) -> Mail {
         var p = Parsed(text: s(m, "text"), links: list(m, "links").compactMap(\.text))
         if !s(m, "auth").isEmpty { p.headers["authentication-results"] = "mx.example; dmarc=\(s(m, "auth"))" }
         if m["newsletter"]?.flag == true { p.headers["list-id"] = "<offers>" }
         p.headers["references"] = s(m, "references")
         return Mail(uid: uid, from: s(m, "from"), name: s(m, "name"), to: own, subject: s(m, "subject"), date: date(s(m, "date")), id: s(m, "messageId"), unread: false, parsed: p)
     }
-    private func row(_ id: Int, _ m: JSON, _ f: (inout FolderMail) -> Void = { _ in }) -> FolderMail {
+    func row(_ id: Int, _ m: JSON, _ f: (inout FolderMail) -> Void = { _ in }) -> FolderMail {
         var r = FolderMail(id: id, box: 1, uid: id, messageId: s(m, "messageId"), refs: s(m, "references").split(separator: " ").map(String.init), sender: s(m, "from"), name: s(m, "name"), subject: s(m, "subject"), at: date(s(m, "date")), text: s(m, "text"))
         r.hosts = list(m, "links").compactMap { $0.text.flatMap { URLComponents(string: $0)?.host } }
         r.own = s(m, "from") == own; r.newsletter = m["newsletter"]?.flag == true; r.failed = s(m, "auth") == "fail"
@@ -32,11 +32,11 @@ import Testing
         return r
     }
     /// The answer of a model that returns what the case says for the mails of one request.
-    private func answer(_ l: [JSON]) -> String {
+    func answer(_ l: [JSON]) -> String {
         let all = l.enumerated().flatMap { i, m in list(m, "entries").map { e in JSON.object((e.fields ?? []).filter { $0.key != "check" } + [.init("mail", .string("\(i + 1)"))]) } }
         return JSON.obj(("entries", .array(all))).encoded
     }
-    private func entries(_ id: Int, _ m: JSON) throws -> [FolderEntry] { try #require(FolderRead.parsed(answer([m]), [.init(mail: row(id, m), text: s(m, "text"))], zone: zone)) }
+    func entries(_ id: Int, _ m: JSON) throws -> [FolderEntry] { try #require(FolderRead.parsed(answer([m]), [.init(mail: row(id, m), text: s(m, "text"))], zone: zone)) }
 
     /// The entries as the folder has them after the mails `l` were read in this order.
     private func page(_ l: [JSON]) throws -> (state: FolderState, kept: [FolderEntry]) {
@@ -177,13 +177,16 @@ import Testing
 
     // MARK: From the sentence to the page
 
-    nonisolated private final class Box: MailBackend, @unchecked Sendable {
-        let items: [Mail]
-        init(_ items: [Mail]) { self.items = items }
+    nonisolated final class Box: MailBackend, @unchecked Sendable {
+        var items: [Mail], criteria: [String] = [], down = false
+        let own: String
+        init(_ items: [Mail], own: String) { self.items = items; self.own = own }
         func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] {
+            criteria.append(c)
+            if down { throw MailFault(.offline, "No connection.") }
             let w = c.split(separator: "\"")[1]
             func has(_ t: String) -> Bool { t.range(of: w, options: .caseInsensitive) != nil }
-            return Array(items.filter { c.hasPrefix("FROM") ? has($0.from) : has($0.subject + $0.parsed.text) }.sorted { $0.uid > $1.uid }.prefix(limit))
+            return Array(items.filter { c.hasPrefix("TO") ? $0.from == own : c.hasPrefix("FROM") ? has($0.from) : has($0.subject + $0.parsed.text) }.sorted { $0.uid > $1.uid }.prefix(limit))
         }
         func get(all: Bool, _ uid: Int) async throws -> Mail? { items.first { $0.uid == uid } }
         func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
@@ -191,7 +194,7 @@ import Testing
         func send(_ to: [String], _ raw: Data) async throws { Issue.record("nothing is sent") }
     }
     /// Answers like a model would, by the subjects and days in the request.
-    private final class Model {
+    final class Model {
         var says: [String], asked: [String] = [], inputs: [String] = [], broken = 0
         let reply: (String, String) -> String
         init(_ says: [String], _ reply: @escaping (String, String) -> String) { self.says = says; self.reply = reply }
@@ -203,23 +206,23 @@ import Testing
         }
         func count(_ start: String) -> Int { asked.count { $0.hasPrefix(start) } }
     }
-    private func model(_ says: String...) -> Model {
-        let all = ten
-        return Model(says) { system, user in
+    func model(_ says: String...) -> Model { model(says, ten) }
+    func model(_ says: [String], _ all: [JSON]) -> Model {
+        Model(says) { system, user in
             let shown = Finder(#"subject: (.*)\ndate: \w+ (\d+)"#).groups(user).compactMap { g in all.first { m in s(m, "subject") == g[1] && Day(date(s(m, "date")), zone).day == Int(g[2] ?? "") } }
             if system != FolderRead.sort { return answer(shown) }
             let said = shown.enumerated().map { i, m in JSON.object((m["sort"]?.fields ?? []) + [.init("mail", .string("\(i + 1)"))]) }
             return "```json\n\(JSON.obj(("mails", .array(said))).encoded)\n```"
         }
     }
-    private static let well = "The screen is late. Your laptop should be ready on Monday 11 January."
+    static let well = "The screen is late. Your laptop should be ready on Monday 11 January."
     private func work(_ m: Model, _ store: Store, room: Int = 5_000) -> FolderWork {
         var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
         b.id = 1
-        let box = Box(ten.enumerated().map { mail($0.offset + 1, $0.element) })
+        let box = Box(ten.enumerated().map { mail($0.offset + 1, $0.element) }, own: own)
         return FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: room) { m.ask($0, $1) } }, now: { Date(timeIntervalSince1970: 1_000) }, zone: zone, language: "English")
     }
-    private func insiders(_ f: Folder) -> Set<Int> { Set(f.mails.filter { $0.place == .inside }.map(\.id)) }
+    func insiders(_ f: Folder) -> Set<Int> { Set(f.mails.filter { $0.place == .inside }.map(\.id)) }
 
     @Test func fromTheSentenceToThePage() async throws {
         let store = try Store.temporary(), m = model(Self.well), w = work(m, store), f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))
@@ -238,7 +241,7 @@ import Testing
         let store = try Store.temporary(), m = model(), w = work(m, store), f = try #require(try await w.find("Laptop repair", ["laptop"]))
         m.says = says
         w.keep(f, insiders(f)); try await w.read(f.id)
-        #expect(f.said == want && m.count("You tell") == 2)
+        #expect(f.said.trimmingCharacters(in: .whitespaces) == want && m.count("You tell") == 2)
     }
     @Test func belongsHereBringsInTheMailAndNotThisTakesTheThread() async throws {
         let store = try Store.temporary(), m = model(Self.well, Self.well), w = work(m, store), f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))

@@ -12,18 +12,19 @@ extension Sequence {
     }
 }
 
-/// What a folder knows its mails by. A sender is in `senders` once the person kept a mail of theirs.
+/// What a folder knows its mails by. A sender is in `senders` once the person kept a mail of theirs. `out` are the threads they took out whole.
 nonisolated struct FolderKey: Equatable, Sendable {
-    var senders: Set<String> = [], numbers: Set<String> = [], ids: Set<String> = []
-    init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = []) { self.senders = senders; self.numbers = numbers; self.ids = ids }
+    var senders: Set<String> = [], numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []
+    init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out }
     init(_ mails: [FolderMail]) {
         for m in mails where m.place == .inside {
             if !m.own { senders.insert(FolderFit.sender(m.sender)) }
             if !m.number.isEmpty { numbers.insert(m.number) }
             ids.formUnion(FolderFit.ids(m))
         }
+        out = Set(mails.filter { $0.place == .out && $0.byPerson }.flatMap(FolderFit.ids)).subtracting(ids)
     }
-    func with(_ k: FolderKey) -> FolderKey { FolderKey(senders: senders.union(k.senders), numbers: numbers.union(k.numbers), ids: ids.union(k.ids)) }
+    func with(_ k: FolderKey) -> FolderKey { FolderKey(senders: senders.union(k.senders), numbers: numbers.union(k.numbers), ids: ids.union(k.ids), out: out.union(k.out).subtracting(k.ids)) }
 }
 
 /// Decides what belongs to a folder. The first rule that fits decides, as in the table of docs/architecture/folders.md.
@@ -54,7 +55,8 @@ nonisolated enum FolderFit {
 
     /// Where `m` goes for the folder `here`, and why when it waits. `others` are the other open folders.
     static func place(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey] = []) -> (place: FolderMail.Place, why: FolderMail.Why?) {
-        let known = here.numbers.contains { has(m, $0) } || ids(m).contains(where: here.ids.contains), from = sender(m.sender)
+        let thread = ids(m).contains(where: here.ids.contains), known = thread || here.numbers.contains { has(m, $0) }, from = sender(m.sender)
+        if !thread, ids(m).contains(where: here.out.contains) { return (.out, nil) }
         if m.own { return (known ? .inside : .out, nil) }
         if m.failed { return (.waits, .failed) }
         if !here.senders.contains(from) { return (.waits, .sender) }
@@ -86,6 +88,19 @@ nonisolated enum FolderFit {
             if next == now { return now }
             now = next
         }
+    }
+
+    /// What makes two copies one mail.
+    static func same(_ m: FolderMail) -> String { m.messageId.isBlank ? "\(m.box):\(m.uid):\(m.at.timeIntervalSince1970)" : m.messageId }
+
+    /// Whether the mails that were `found` for a new folder are about the matter that the folder with the mails `old` has already. Their numbers
+    /// say it. Where one side has none, most of the mails have to be the same. The names say nothing: a second repair may have the same one.
+    static func twin(_ found: [FolderMail], _ old: [FolderMail]) -> Bool {
+        func core(_ l: [FolderMail]) -> [FolderMail] { let sure = l.filter { $0.place == .inside }; return sure.isEmpty ? l.filter { $0.place == .waits } : sure }
+        let a = FolderKey(found).numbers, b = FolderKey(old).numbers
+        if !a.isEmpty, !b.isEmpty { return !Set(a.map { $0.lowercased() }).isDisjoint(with: b.map { $0.lowercased() }) }
+        let new = core(found), known = Set(core(old).map(same))
+        return !new.isEmpty && new.count { known.contains(same($0)) } * 2 > new.count
     }
 
     /// A mail that a search found and that has nothing to do with the folder, so the person is not asked about it.

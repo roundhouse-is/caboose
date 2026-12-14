@@ -13,20 +13,26 @@ enum FolderWords {
         case .unsure, nil: "It does not say clearly what it is about"
         }
     }
+    /// Where a tap on `e` leads, for VoiceOver.
+    static func opens(_ e: FolderEntry) -> String { e.posted ? "Opens its letter" : "Opens its mail" }
     static func label(_ e: FolderEntry) -> String {
         func own(_ other: String) -> String { e.words.isBlank ? other : e.words }
-        if e.kind == .person { return own("Contact") }
-        return switch e.label {
-        case "case": "Case number"
-        case "order": "Order number"
-        case "serial": "Serial number"
-        case "tracking": "Parcel number"
-        case "phone": "Phone"
-        case "account": "Account"
-        case "address": "Address"
-        default: own("Number")
-        }
+        return e.kind == .person ? own("Contact") : kinds.first { $0.0 == e.label }?.1 ?? own("Number")
     }
+    /// What the model may call a number, as the person reads it.
+    static let kinds = [("case", "Case number"), ("order", "Order number"), ("serial", "Serial number"), ("tracking", "Parcel number"), ("phone", "Phone"), ("account", "Account"), ("address", "Address")]
+    /// The day, amount or last day of an entry.
+    static func value(_ e: FolderEntry) -> String { e.kind == .step ? FolderCheck.date(e.due).map { "By \($0.full)" } ?? "" : FolderState.shown(e) }
+    /// An entry in one line, as in: Repair ready: Monday 11 January 2027.
+    static func line(_ e: FolderEntry) -> String {
+        let v = value(e)
+        if v.isEmpty || e.words.isBlank { return v.isEmpty ? e.words : v }
+        return e.kind == .step ? "\(e.words), \(v.prefix(1).lowercased())\(v.dropFirst())" : "\(e.words): \(v)"
+    }
+    /// Where an entry comes from that the person said in a chat.
+    static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }
+    static let consent = "Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies."
+    static func news(_ n: Int) -> String { n == 1 ? "1 new mail" : "\(n) new mails" }
     static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String { let a = Day(d, zone); return a.year == Day(now, zone).year ? a.short : a.long }
     static func checked(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
         let a = Day(d, zone), b = Day(now, zone), when = a == b ? "today" : a == b.plus(days: -1) ? "yesterday" : "on \(day(d, now: now, zone: zone))"
@@ -36,7 +42,8 @@ enum FolderWords {
     }
     static func from(_ m: FolderMail) -> String { m.own ? "You" : m.name.isBlank ? m.sender : m.name }
     static func subject(_ m: FolderMail) -> String { m.subject.isBlank ? "No subject" : m.subject }
-    static func busy(_ b: FolderDesk.Busy) -> String { b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
+    static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
+    static func busy(_ b: FolderDesk.Busy) -> String { b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
 
 /// Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name.
@@ -85,27 +92,12 @@ struct FolderCard: View {
     var body: some View {
         Group {
             switch folder?.state {
-            case .kept: if let folder { row(folder) }
+            case .kept, .closed: if let folder { FolderRow(folder: folder) { router.path.append(.folder(folder.id)) } }
             case .offer: if let folder { offer(folder) }
             default: Text("This folder is no longer here.").voice(.small, Ink.soft)
             }
         }
         .onChange(of: folder?.turns, initial: true) { mails = folder?.state == .offer ? folder?.mails ?? [] : [] }
-    }
-
-    // MARK: Kept
-
-    private func row(_ f: Folder) -> some View {
-        Button { router.path.append(.folder(f.id)) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) { Text(f.name).voice(.strong); Text("Folder, \(FolderWords.mails(f.inside))").voice(.small, Ink.soft) }
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 
     // MARK: Offered
@@ -120,7 +112,7 @@ struct FolderCard: View {
                 VStack(alignment: .leading, spacing: 2) { Text(f.name).voice(.title); Text(FolderWords.mails(kept.count)).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
                 ticks(mails.filter { $0.place == .inside }, first: 3)
                 doubtful
-                Text("Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. Delete the folder and the copies go too.").voice(.small, Ink.soft)
+                Text(FolderWords.consent).voice(.small, Ink.soft)
                 Button("Keep this folder") { keep(f) }.buttonStyle(MainButton()).disabled(kept.isEmpty)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -167,27 +159,68 @@ struct FolderCard: View {
     }
 }
 
+/// The way to the page of a folder, under an answer.
+struct FolderRow: View {
+    let folder: Folder, open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 14) {
+                // In large text the words need the line.
+                if !type.isAccessibilitySize { Image(systemName: "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
+                FolderLines(folder: folder, line: FolderWords.kept(folder))
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
+    }
+}
+private struct FolderLines: View {
+    let folder: Folder, line: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(folder.name).voice(.strong)
+            Text(line).voice(.small, Ink.soft)
+            if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong) } }
+        }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// The folders, above the chats. Nothing when there are none.
 struct FolderShelf: View {
+    /// The open ones first.
     let folders: [Folder]
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
+    @State private var whole = false
+    /// Closed ones come last and may be many.
+    private static let closed = 2
+    private var shown: ArraySlice<Folder> {
+        let most = folders.count { $0.state == .kept } + Self.closed
+        return folders.prefix(whole || folders.count <= most + 1 ? folders.count : most)
+    }
     var body: some View {
-        if !folders.isEmpty { Section { ForEach(folders) { row($0) } } header: { Stencil("Folders").padding(.top, 8) } }
+        if !folders.isEmpty {
+            Section {
+                ForEach(shown) { row($0) }
+                if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
+            } header: { Stencil("Folders").padding(.top, 8) }
+        }
     }
     private func row(_ f: Folder) -> some View {
         NavigationLink(value: Router.Page.folder(f.id)) {
             HStack(spacing: 12) {
-                // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-                VStack(alignment: .leading, spacing: 3) { Text(f.name).voice(.strong); Text(line(f)).voice(.small, Ink.faint) }.frame(maxWidth: .infinity, alignment: .leading)
+                FolderLines(folder: f, line: line(f))
             }
             .frame(minHeight: 48)
         }
         .plainRow()
     }
     private func line(_ f: Folder) -> String {
-        guard let b = app.folders.busy[f.id] else { return FolderWords.mails(f.inside) }
-        return b.fault.isEmpty ? FolderWords.busy(b) : "Not finished. Open it to try again."
+        guard f.state == .kept, let b = app.folders.busy[f.id] else { return f.state == .closed ? FolderWords.kept(f) : FolderWords.mails(f.inside) }
+        return b.runs ? FolderWords.busy(b) : "Not finished. Open it to try again."
     }
 }

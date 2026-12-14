@@ -7,7 +7,8 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     /// What is attached to the last mail.
     struct File { let name: String, type: String, data: Data }
     private let files: [File]
-    private let mails: [String], imap: NWListener, smtp: NWListener
+    private var held: [String]
+    private let imap: NWListener, smtp: NWListener
     private let queue = DispatchQueue(label: "mail-stand-in"), lock = NSLock()
     private var said: [String] = [], mail: [String] = []
     /// The two ports, as the app is told them.
@@ -15,6 +16,9 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     var imapPort: Int { Int(imap.port!.rawValue) }
     /// What the app said to both, without the password.
     var commands: [String] { lock.withLock { said } }
+    private var mails: [String] { lock.withLock { held } }
+    /// One more comes in.
+    func add(_ m: String) { lock.withLock { held.append(m.replacing("\n", with: "\r\n")) } }
     var sent: [String] { lock.withLock { mail } }
 
     convenience init(password: String, _ mails: String..., files: [File] = []) throws { try self.init(password: password, mails: mails, files: files) }
@@ -25,7 +29,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             let parts = files.map { "Content-Type: \($0.type); name=\"\($0.name)\"\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename=\"\($0.name)\"\n\n\(Self.packed($0))" }
             mails.append("\(last[..<end.lowerBound])\nContent-Type: multipart/mixed; boundary=B1\n\n" + (["Content-Type: text/plain; charset=utf-8\n\n\(last[end.upperBound...])"] + parts).map { "--B1\n\($0)\n" }.joined() + "--B1--\n")
         }
-        self.mails = mails.map { $0.replacing("\n", with: "\r\n") }
+        held = mails.map { $0.replacing("\n", with: "\r\n") }
         imap = try NWListener(using: .tcp, on: .any); smtp = try NWListener(using: .tcp, on: .any)
         for (l, greeting) in [(imap, "* OK ready"), (smtp, "220 ready")] {
             let ready = DispatchSemaphore(value: 0)

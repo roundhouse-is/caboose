@@ -76,7 +76,7 @@ struct MailDesk {
         }
     }
     /// Asks several at the same time. One that fails or hangs is named and holds up nobody. It is an error only when all fail.
-    private func ask<T: Sendable>(_ l: [Mailbox], _ act: @escaping (MailBackend) async throws -> T) async throws -> (got: [(Mailbox, T)], missed: [String]) {
+    private func ask<T: Sendable>(_ l: [Mailbox], _ act: @escaping (MailBackend) async throws -> T) async throws -> (got: [(Mailbox, T)], missed: [(box: Mailbox, why: String)]) {
         if l.count == 1 { return ([(l[0], try await ask(l[0], act))], []) }
         let jobs = l.map { b in (b, Task { try await ask(b, act) }) }, end = ContinuousClock.now + .seconds(most)
         defer { jobs.forEach { $0.1.cancel() } }
@@ -89,7 +89,7 @@ struct MailDesk {
             }
         }
         if got.isEmpty { throw ToolFault(missed.map { "\($0.0.address): \($0.1)" }.joined(separator: ". ") + ".") }
-        return (got, missed.map { "\($0.0.address) (\($0.1))" })
+        return (got, missed)
     }
 
     private func wrapped(_ b: Mailbox, _ all: Bool, _ m: Mail, body: String, extra: String = "", unread: Bool? = nil) -> String {
@@ -106,7 +106,7 @@ struct MailDesk {
         if use.isEmpty { try usable(named[0], .read) }
         let (got, missed) = try await ask(use) { try await $0.list(all: all, criteria, limit) }
         // Said with every result that does not cover all of them, so that "nothing found" is never more than was looked at.
-        let out = named.filter { !works($0) }.map { "\($0.address) (\(Self.signIn))" } + missed, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
+        let out = named.filter { !works($0) }.map { "\($0.address) (\(Self.signIn))" } + missed.map { "\($0.box.address) (\($0.why))" }, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
         let hits = Array(got.flatMap { b, l in l.map { (b, $0) } }.sorted { got.count > 1 && ($0.1.date ?? .distantPast) > ($1.1.date ?? .distantPast) }.prefix(limit))
         let place = boxes().count > 1 ? " Searched \(names(got.map(\.0)))." : ""
         if hits.isEmpty { return "\(gaps)No messages found.\(place)" }
@@ -156,16 +156,19 @@ struct MailDesk {
 
     // MARK: For a folder
 
-    /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read.
-    func look(_ criteria: [String], _ limit: Int) async throws -> [(Mailbox, Mail)] {
+    /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read. `missed` has a sentence for each of
+    /// those that could not be asked.
+    func look(_ criteria: [String], _ limit: Int) async throws -> (found: [(Mailbox, Mail)], missed: [String]) {
         let all = try some(), use = all.filter { works($0) && $0.read }
         if use.isEmpty { try usable(all[0], .read) }
-        let got = try await ask(use) { s in
+        let (got, missed) = try await ask(use) { s in
             var out: [Mail] = []
             for c in criteria { out += try await s.list(all: true, c, limit) }
             return out
-        }.got
-        return got.flatMap { b, l in l.map { (b, $0) } }
+        }
+        // One that just refused its password is known by now.
+        let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
+        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(Self.signIn)." } + away.map { "\($0.box.address) could not be reached." })
     }
     /// All of one mail. Nil when it or its mailbox is gone, or the mailbox may not be read.
     func whole(_ box: Int, _ uid: Int) async throws -> Mail? {

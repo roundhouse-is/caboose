@@ -11,7 +11,7 @@ struct ChatsView: View {
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }) private var attached: [Attached]
     @Query private var runs: [Automation]
-    @Query(filter: #Predicate<Folder> { $0.stateName == "kept" }, sort: \Folder.created, order: .reverse) private var folders: [Folder]
+    @Query(filter: #Predicate<Folder> { $0.stateName == "kept" || $0.stateName == "closed" }, sort: \Folder.created, order: .reverse) private var folders: [Folder]
     @Environment(\.dynamicTypeSize) private var type
     @State private var desk = FileDesk()
     @State private var words = ""
@@ -33,7 +33,7 @@ struct ChatsView: View {
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
         let found = typed.isEmpty ? there : app.store.search(words).filter { $0 != router.deleted }, known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
-        let matters = folders.filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
+        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
