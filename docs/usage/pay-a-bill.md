@@ -8,7 +8,7 @@ tags: [bills, payments, scan, share]
 
 # Pay a bill
 
-This page is about the Android app. The iPhone app does not read bills yet.
+This page is about the Android app. For the iPhone, see [Pay a bill on iPhone](bills-on-iphone.md).
 
 Scan a bill, check one card, tap once, and your bank app shows the transfer filled in. **Caboose never pays.** It has no access to your account and does not know whether you paid unless you say so.
 
