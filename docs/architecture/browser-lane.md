@@ -180,6 +180,21 @@ The browser opens `http` and `https` addresses only. Private, LAN, localhost and
 
 The WebView has its own data directory (`app_webview_browser`), which keeps its cookies apart from Chrome, Firefox and anything else. Android takes the folder name only before the first web engine call of the process, and Python and Settings make such calls too, so `CabooseApp` sets it before anything else. The directory, the default one (`app_webview`) and the site list are excluded from cloud backup and from phone-to-phone transfer. Settings lists the allowed sites with *Sign out* per site and *Clear all sign-ins*. The user signs in by hand; the agent never types a password.
 
+## On iPhone
+
+There is no browser for the agent on the iPhone. A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Page/`) loads it in a web view that nobody sees, reads the words and throws the page away. `Web.page` calls it, so `web_fetch` and [research](research-and-subagents.md#on-iphone) both have it, and what it returns is marked as untrusted text and kept for 30 minutes like any other page.
+
+| Rule | Detail |
+|---|---|
+| When | Only when the quiet read gave a page without a single word. A refusal (401, 403, 429, 503) stays a refusal |
+| When it is read | After 1.5 seconds without a change when the page is loaded and has 200 letters, else after 5. After 20 seconds it is read as it is |
+| No sign-ins | A new store in memory for each page: no cookies, nothing kept, nothing shared with another page. A question for a password is refused |
+| Where it goes | `http` and `https` only, with up to five more steps when the page moves on by itself. No new windows, downloads or other apps |
+| What it cannot do | Nothing is clicked or typed. Camera, microphone, motion and place are refused, and pictures, sound and fonts are not loaded |
+| Not in front | iOS stops the pages of an app that is not on the screen, so a run in the background gets "This page has no text of its own." |
+
+`WebPagesTests` has a page that draws itself late, tries to leave, to open a window and to ask for the place.
+
 ## Not built
 
 - Private tasks with an empty jar, and the read card in chat.

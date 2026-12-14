@@ -53,7 +53,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Long pasted text as a card | The same | Built |
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
-| A long web page in parts, with its headings and a search in it | The same. There is no browser in the app that could read a page drawn by its scripts | Built |
+| A long web page in parts, with its headings and a search in it | The same. A page that its scripts draw is [loaded unseen](../architecture/browser-lane.md#on-iphone) and read too | Built |
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Another server that stands in while one's own computer is away | [The same question](../usage/own-computer.md#on-iphone), asked once | Built |
@@ -88,7 +88,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | Small things: pages drawn by their scripts, Nowledge Mem | Not there | Yes |
+| 1 | Small things: Nowledge Mem | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
