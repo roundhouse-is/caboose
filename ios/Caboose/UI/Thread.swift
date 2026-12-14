@@ -241,7 +241,7 @@ struct EntryView: View {
 
     /// The picture of this message, or the line that says it was deleted.
     @ViewBuilder private func picture(_ name: String, _ view: (String) -> some View) -> some View {
-        let removed = chat.removal.thing == .picture(entry)
+        let removed = chat.removal.things.contains(.picture(entry))
         if entry.gone || removed {
             DeletedLine(what: name, undo: removed ? { chat.removal.undo() } : nil)
         } else if let f = entry.file { Button { show(entry) } label: { view(f) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
@@ -299,12 +299,12 @@ struct EntryView: View {
                 all.append(Choice(label: "Ask another model", detail: to.map { chat.who($0.model, chat.app.settings.server($0.server)) }, icon: "person.2") { ask(o) })
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
-            if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
+            if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
             all.append(Choice(label: Report.label, icon: "flag") { reports = true })
-            if entry.file != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
+            if entry.file != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
             return all
         }
         .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }

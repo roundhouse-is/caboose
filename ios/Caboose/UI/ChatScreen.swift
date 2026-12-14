@@ -418,6 +418,12 @@ struct PictureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
+    @State private var turns = false
+    private func turn(_ file: String) {
+        guard !turns else { return }
+        turns = true
+        Task { if await Pictures.turn(store.media.appending(path: file)) { AccessibilityNotification.Announcement("Turned to the right").post() }; turns = false }
+    }
     var body: some View {
         NavigationStack {
             GeometryReader { g in
@@ -441,6 +447,7 @@ struct PictureSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                if let f = entry.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(entry)); dismiss() }.tint(Ink.text) }
                 if let f = entry.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
             }

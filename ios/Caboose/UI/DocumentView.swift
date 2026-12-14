@@ -31,7 +31,7 @@ struct DocumentEntry: View {
     let newest: Bool
     var body: some View {
         if let d = chat.chat?.paper(card.doc) {
-            if chat.removal.thing == .document(d) { DeletedLine(what: "Document") { chat.removal.undo() } } else {
+            if chat.removal.things.contains(.document(d)) { DeletedLine(what: "Document") { chat.removal.undo() } } else {
                 VStack(alignment: .leading, spacing: 0) {
                     DocumentCard(name: card.name, line: card.line) { chat.reading = .init(doc: d.id) }
                     if newest, !chat.busy, chat.writes, d.newest.map({ !$0.whole && $0.number == card.version }) == true { Button("Go on") { chat.submit("Go on") }.buttonStyle(WordButton()) }

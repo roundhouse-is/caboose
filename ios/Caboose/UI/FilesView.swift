@@ -4,10 +4,11 @@ import SwiftUI
 /// Every document, picture and attached file of the saved chats.
 struct FilesView: View {
     @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var app
     @Query(sort: \Document.changed, order: .reverse) private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }, sort: \Entry.created, order: .reverse) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }, sort: \Attached.created, order: .reverse) private var attached: [Attached]
-    @State private var desk = FileDesk()
+    @State private var desk = FileDesk(selects: true)
     /// The long lists that are shown as a whole. They would hide that there is more below them.
     @State private var whole: Set<String> = []
     @Environment(\.dynamicTypeSize) private var type
@@ -26,12 +27,35 @@ struct FilesView: View {
             .padding(.horizontal, 16).padding(.vertical, 6)
         }
         .grounded()
-        .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+        .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
+        .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
         .undoes().files(desk)
     }
 
+    /// While files are chosen the bar says how many and has the ways out.
+    @ToolbarContentBuilder private func bar(_ all: [Filed]) -> some ToolbarContent {
+        let some = desk.chosen.map { c in all.count(where: c.contains) }
+        ToolbarItem(placement: .principal) { Text(some.map { $0 == 0 ? "Choose" : "\($0) chosen" } ?? "").voice(.smallStrong).accessibilityHidden(some == nil) }
+        if let some {
+            ToolbarItem(placement: .topBarLeading) { Button("Stop choosing", systemImage: "xmark") { desk.chosen = nil }.tint(Ink.text) }
+            if some < all.count { ToolbarItem(placement: .topBarTrailing) { Button("All") { desk.chosen = Set(all) }.tint(Ink.text).accessibilityLabel("Select all") } }
+        } else if !all.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) { Button("Select") { desk.chosen = [] }.tint(Ink.text) }
+        }
+    }
+    @ViewBuilder private func together(_ all: [Filed]) -> some View {
+        let some: [Filed] = all.filter { desk.chosen?.contains($0) == true }
+        if !some.isEmpty {
+            Pair {
+                Button("Share") { desk.share(some, app.store.media) }.buttonStyle(OutlineButton())
+                Button("Delete") { desk.chosen = nil; router.removal.start(some) }.buttonStyle(OutlineButton())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() }
+        }
+    }
+
     @ViewBuilder private func list(_ title: String, _ files: [Filed], last: Bool) -> some View {
-        let some = whole.contains(title) || last || files.count <= Self.few + 1 ? files : Array(files.prefix(Self.few))
+        let some = whole.contains(title) || last || desk.chosen != nil || files.count <= Self.few + 1 ? files : Array(files.prefix(Self.few))
         section(title, files.count, some) { ForEach($0) { FileRow(file: $0, desk: desk); Rule() } }
         if some.count < files.count { Button("Show all \(files.count) \(title.lowercased())") { whole.insert(title) }.buttonStyle(WordButton()) }
     }
@@ -61,10 +85,21 @@ struct FilesView: View {
     fileprivate var shared: Filed?
     fileprivate var more: Filed?
     fileprivate var asks = false
+    /// The files that are chosen for something together. Nil while nobody chooses.
+    fileprivate(set) var chosen: Set<Filed>?
+    fileprivate var parcel: Parcel?
+    fileprivate struct Parcel: Identifiable { let id = UUID(), urls: [URL] }
+    /// Whether the list can choose several.
+    fileprivate let selects: Bool
+    init(selects: Bool = false) { self.selects = selects }
     /// Starts when what is open is gone from the screen.
     @ObservationIgnored fileprivate var next: (() -> Void)?
 
+    fileprivate func share(_ some: [Filed], _ media: URL) {
+        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls) } }
+    }
     fileprivate func open(_ f: Filed, _ router: Router) {
+        if let c = chosen { chosen = c.symmetricDifference([f]); return }
         switch f {
         case .chat(let c): router.open(c)
         case .picture(let e): picture = e
@@ -94,22 +129,34 @@ private struct FileSheets: ViewModifier {
                 Color.clear.sheet(item: $desk.shared) { f in
                     switch f {
                     case .document(let d): DocumentShare(name: d.name, kind: d.kind, text: d.newest?.text ?? "", store: app.store)
-                    case .picture(let e): if let file = e.file { SystemShare(item: app.store.media.appending(path: file)).ignoresSafeArea() }
-                    case .file(let f): SystemShare(item: f.text?.parts.joined(separator: "\n\n") ?? "").ignoresSafeArea()
+                    case .picture(let e): if let file = e.file { SystemShare(items: [app.store.media.appending(path: file)]).ignoresSafeArea() }
+                    case .file(let f): SystemShare(items: [f.text?.parts.joined(separator: "\n\n") ?? ""]).ignoresSafeArea()
                     case .chat: EmptyView()
                     }
                 }
             }
+            .background { Color.clear.sheet(item: $desk.parcel, onDismiss: DocFile.clear, content: several) }
             // An answer that changes the document goes on when the reader is closed.
             .onChange(of: desk.reader) { old, _ in if let old { old.reading = nil; router.left(old) } }
     }
+    private func several(_ p: FileDesk.Parcel) -> some View { SystemShare(items: p.urls).ignoresSafeArea() }
     private func actions(_ f: Filed) -> [Choice] {
-        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { desk.shared = f },
-         Choice(label: "Delete", icon: "trash", red: true) { desk.more = nil; router.removal.start(f) }]
+        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { desk.shared = f }]
+            + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +
+        [Choice(label: "Delete", icon: "trash", red: true) { desk.more = nil; router.removal.start(f) }]
     }
 }
 extension View {
     func files(_ desk: FileDesk) -> some View { modifier(FileSheets(desk: desk)) }
+}
+
+/// The circle of a file that can be chosen. Filled and with a tick when it is, so it does not need its colour.
+private struct ChosenMark: View {
+    let on: Bool
+    var body: some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle").resizable().symbolRenderingMode(.palette).foregroundStyle(on ? Ink.ground : Ink.text, Ink.text).frame(width: 28, height: 28)
+            .background(Ink.ground, in: .circle).accessibilityHidden(true)
+    }
 }
 
 /// One file as a line. `near` are the words around what was looked for.
@@ -119,11 +166,13 @@ struct FileRow: View {
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
+    private var on: Bool? { desk.chosen?.contains(file) }
     private var icon: String { if case .file = file { "doc" } else { "doc.text" } }
     var body: some View {
         HStack(spacing: 4) {
             Button { desk.open(file, router) } label: {
                 HStack(spacing: 12) {
+                    if let on { ChosenMark(on: on) }
                     if case .picture(let e) = file, let f = e.file { PictureTile(store: app.store, file: f).frame(width: 48, height: 48).accessibilityHidden(true) }
                     else if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 3) {
@@ -135,8 +184,8 @@ struct FileRow: View {
                 }
                 .frame(minHeight: 48).padding(.vertical, 8).contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            Button("More for \(file.name)", systemImage: "ellipsis") { desk.ask(file) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target()
+            .buttonStyle(.plain).accessibilityAddTraits(on == true ? .isSelected : [])
+            if on == nil { Button("More for \(file.name)", systemImage: "ellipsis") { desk.ask(file) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target() }
         }
     }
 }
@@ -147,9 +196,13 @@ private struct FileTile: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if case .picture(let e) = file, let f = e.file {
-            PictureTile(store: app.store, file: f).contentShape(.rect)
-                .onTapGesture { desk.open(file, router) }.onLongPressGesture { desk.ask(file) }
-                .accessibilityElement().accessibilityLabel("\(file.name). \(file.from)").accessibilityAddTraits([.isButton, .isImage]).accessibilityAction { desk.open(file, router) }.accessibilityAction(named: "More") { desk.ask(file) }
+            let on = desk.chosen?.contains(file), traits: AccessibilityTraits = on == true ? [.isButton, .isImage, .isSelected] : [.isButton, .isImage]
+            PictureTile(store: app.store, file: f)
+                .overlay { if on == true { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.text, lineWidth: 4) } }
+                .overlay(alignment: .topTrailing) { if let on { ChosenMark(on: on).padding(6) } }
+                .contentShape(.rect)
+                .onTapGesture { desk.open(file, router) }.onLongPressGesture { if on == nil { desk.ask(file) } }
+                .accessibilityElement().accessibilityLabel("\(file.name). \(file.from)").accessibilityAddTraits(traits).accessibilityAction { desk.open(file, router) }.accessibilityAction(named: "More") { desk.ask(file) }
         }
     }
 }
@@ -162,8 +215,8 @@ private struct PictureTile: View {
 
 /// The share sheet of the system for something that has no button of its own.
 private struct SystemShare: UIViewControllerRepresentable {
-    let item: Any
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [item], applicationActivities: nil) }
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }
 
@@ -172,18 +225,13 @@ private struct Undoes: ViewModifier {
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
-            if let f = router.removal.thing {
-                HStack { Text(words(f)).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo") { router.removal.undo() }.buttonStyle(WordButton(color: Ink.ground)) }
+            if case let all = router.removal.things, !all.isEmpty {
+                HStack { Text(Filed.deleted(all)).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo") { router.removal.undo() }.buttonStyle(WordButton(color: Ink.ground)) }
                     .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
-                    .onAppear { AccessibilityNotification.Announcement(words(f)).post() }
+                    .onAppear { AccessibilityNotification.Announcement(Filed.deleted(all)).post() }
             }
         }
-        .animation(.snappy(duration: 0.22), value: router.removal.thing)
-    }
-    /// What goes with a chat is named before it is gone.
-    private func words(_ f: Filed) -> String {
-        guard case .chat(let c) = f, case let n = c.documents.count, n > 0 else { return "\(f.what) deleted" }
-        return "Chat deleted, with " + (n == 1 ? "1 document." : "\(n) documents.")
+        .animation(.snappy(duration: 0.22), value: router.removal.things)
     }
 }
 extension View {

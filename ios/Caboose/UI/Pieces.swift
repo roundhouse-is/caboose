@@ -254,6 +254,8 @@ struct PictureView: View {
     var fills = false
     @State private var image: UIImage?
     @State private var missing = false
+    private struct Seen: Equatable { let file: String, turns: Int }
+    private var seen: Seen { Seen(file: file, turns: Pictures.turned.times[file] ?? 0) }
     var body: some View {
         Group {
             if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: fills ? .fill : .fit) } else {
@@ -262,7 +264,7 @@ struct PictureView: View {
         }
         .clipShape(.rect(cornerRadius: 14))
         .accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isImage)
-        .task(id: file) {
+        .task(id: seen) {
             let url = store.media.appending(path: file)
             image = await Pictures.load(url, most: most)
             missing = image == nil

@@ -10,6 +10,26 @@ nonisolated enum Pictures {
         let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceCreateThumbnailWithTransform: true]
         return CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary).map { UIImage(cgImage: $0) }
     }
+    /// How often each picture was turned since the start, so that it is drawn again.
+    @MainActor static let turned = Turned()
+    @MainActor @Observable final class Turned { fileprivate(set) var times: [String: Int] = [:] }
+    /// Turns the stored picture a quarter to the right, for good. It keeps its name, because documents and earlier turns hold it.
+    @MainActor static func turn(_ url: URL) async -> Bool {
+        guard await quarter(url) else { return false }
+        turned.times[url.lastPathComponent, default: 0] += 1
+        return true
+    }
+    @concurrent private static func quarter(_ url: URL) async -> Bool {
+        guard let data = try? Data(contentsOf: url), let s = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return false }
+        let side = max(image.width, image.height)
+        // The same way in which it is shown, so that one that is only marked as turned starts from what the person sees.
+        guard let seen = small(data, CGFloat(side))?.cgImage else { return false }
+        let size = CGSize(width: seen.height, height: seen.width), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let next = UIGraphicsImageRenderer(size: size, format: format).image { _ in UIImage(cgImage: seen, scale: 1, orientation: .right).draw(in: CGRect(origin: .zero, size: size)) }
+        guard let out = data.starts(with: [0xFF, 0xD8]) ? next.jpegData(compressionQuality: 0.92) : next.pngData() else { return false }
+        return (try? out.write(to: url, options: .atomic)) != nil
+    }
     /// In one message.
     static let most = 4
     /// What is sent and kept of a photo: small enough for a request, turned the way it was held, and without the place it was taken at.

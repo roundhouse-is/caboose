@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 @testable import Caboose
 
 /// What is kept beside the chats: documents and pictures.
@@ -39,6 +40,43 @@ import Testing
         #expect(c.documents.isEmpty && c.entries.count == 3)
         r.delete(c)
         #expect(!r.shows(f[2]) && r.deleted == c, "what goes with the chat is out of sight with it")
+    }
+    @Test func severalGoAndComeBackTogether() throws {
+        let (a, r, c, f) = try made()
+        r.removal.start([f[0], f[2]])
+        #expect(f.map(r.shows) == [false, true, false] && Filed.deleted(r.removal.things) == "Deleted: 2 files" && Filed.deleted([f[2]]) == "Photo deleted" && Filed.deleted([.chat(c)]) == "Chat deleted, with 1 document.")
+        r.removal.undo()
+        #expect(f.allSatisfy(r.shows) && c.documents.count == 1)
+        r.removal.start([f[0], f[2]]); r.removal.finish()
+        #expect(c.documents.isEmpty && c.ordered[0].gone && !c.ordered[1].gone && a.store.files("red") == [f[1]])
+    }
+    @Test func severalAreSharedAsFiles() async throws {
+        let (a, _, c, f) = try made(), twin = Document(name: "Report", about: "", kind: .csv)
+        a.store.context.insert(twin); twin.chat = c; twin.add("a,b", whole: true)
+        let third = Document(name: "Report", about: "", kind: .markdown)
+        a.store.context.insert(third); third.chat = c; third.add("Again", whole: true)
+        let urls = await DocFile.make(f + [.document(twin), .document(third)], media: a.store.media)
+        #expect(urls.map(\.lastPathComponent) == ["Report.md", c.ordered[1].file, c.ordered[0].file, "Report.csv", "Report 2.md"])
+        #expect(try Data(contentsOf: urls[1]) == Data([2]))
+        DocFile.clear()
+    }
+    @Test(arguments: ["png", "jpg"]) func aPictureIsTurnedToTheRight(_ type: String) async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        // Red on the left, so it is on top after a quarter to the right.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 20), format: format).image { c in
+            UIColor.blue.setFill(); c.fill(CGRect(x: 0, y: 0, width: 60, height: 20))
+            UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 30, height: 20))
+        }
+        let data = try #require(type == "png" ? image.pngData() : image.jpegData(compressionQuality: 1)), name = "\(UUID().uuidString).\(type)", url = URL.temporaryDirectory.appending(path: name)
+        try data.write(to: url)
+        #expect(await Pictures.turn(url) && Pictures.turned.times[name] == 1)
+        let next = try Data(contentsOf: url), turned = try #require(UIImage(data: next)?.cgImage)
+        #expect(turned.width == 20 && turned.height == 60 && next.starts(with: [0xFF, 0xD8]) == (type == "jpg"))
+        let top = try #require(turned.cropping(to: CGRect(x: 8, y: 8, width: 1, height: 1))), one = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in UIImage(cgImage: top).draw(at: .zero) }
+        let dot = try #require(one.cgImage?.dataProvider?.data as Data?)
+        #expect(dot.contains { $0 > 200 } && Pictures.small(next, 60)?.size == CGSize(width: 20, height: 60))
+        #expect(await !Pictures.turn(.temporaryDirectory.appending(path: "nothing.png")))
     }
     @Test func theChatOfAFileOpensAtItsPlace() throws {
         let (_, r, c, f) = try made()

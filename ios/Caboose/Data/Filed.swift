@@ -41,6 +41,13 @@ enum Filed: Hashable, Identifiable {
         return (start.startIndex == text.startIndex ? "" : "\u{2026}") + (start + text[hit] + end).trimmingCharacters(in: .whitespaces) + (after.endIndex == text.endIndex ? "" : "\u{2026}")
     }
 
+    /// What the line with Undo says. What goes with a chat is named before it is gone.
+    static func deleted(_ all: [Filed]) -> String {
+        guard all.count == 1 else { return "Deleted: \(all.count) files" }
+        guard case .chat(let c) = all[0], case let n = c.documents.count, n > 0 else { return "\(all[0].what) deleted" }
+        return "Chat deleted, with " + (n == 1 ? "1 document." : "\(n) documents.")
+    }
+
     /// Newest first. Many things get a heading for each month, a few have none.
     static func byMonth(_ all: [Filed]) -> [(month: String, files: [Filed])] {
         guard all.count > 12 else { return all.isEmpty ? [] : [("", all)] }

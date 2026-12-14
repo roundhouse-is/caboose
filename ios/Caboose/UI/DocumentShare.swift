@@ -71,8 +71,39 @@ struct DocFile: FileDocument {
     private static let folder = URL.temporaryDirectory.appending(path: "documents")
     static func clear() { try? FileManager.default.removeItem(at: folder) }
     @MainActor static func make(_ name: String, _ kind: DocKind, _ text: String, _ form: DocForm, media: URL) async throws -> DocFile {
+        let data = try await data(name, kind, text, form, media: media)
+        try Task.checkCancellation()
+        clear()
+        return DocFile(data: data, url: try write(data, name, form.ext))
+    }
+    /// Several at once, each as it is most useful to another app: a document as it was written, a table as CSV, an attached file as its words.
+    @MainActor static func make(_ all: [Filed], media: URL) async -> [URL] {
+        clear()
+        var out: [URL] = []
+        for f in all {
+            switch f {
+            case .chat: break
+            case .picture(let e): if let file = e.file { out.append(media.appending(path: file)) }
+            case .file(let f): if let t = f.text, let u = try? write(Data(t.parts.joined(separator: "\n\n").utf8), (f.name as NSString).deletingPathExtension, "txt") { out.append(u) }
+            case .document(let d):
+                let form: DocForm = switch d.kind { case .csv: .table; case .text: .text; case .web: .web; case .markdown: .markdown }
+                if let data = try? await data(d.name, d.kind, d.newest?.text ?? "", form, media: media), let u = try? write(data, d.name, form.ext) { out.append(u) }
+            }
+        }
+        return out
+    }
+    /// Two of one name both get a place.
+    private static func write(_ data: Data, _ name: String, _ ext: String) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = DocExport.fileName(name)
+        var url = folder.appending(path: "\(name).\(ext)"), n = 1
+        while FileManager.default.fileExists(atPath: url.path) { n += 1; url = folder.appending(path: "\(name) \(n).\(ext)") }
+        try data.write(to: url, options: .completeFileProtection)
+        return url
+    }
+    @MainActor private static func data(_ name: String, _ kind: DocKind, _ text: String, _ form: DocForm, media: URL) async throws -> Data {
         func picture(_ name: String) -> PagePicture? { DocPictures.read(name, in: media) }
-        let data = switch form {
+        return switch form {
         case .pdf where kind == .web: try await DocPaper.pdf(await DocPictures.page(text, name, in: media))
         case .pdf: try await DocPaper.pdf(name, kind, text, picture: picture)
         case .web where kind == .web: Data(PageSource(html: text, title: name).alone { picture($0)?.inside }.utf8)
@@ -81,12 +112,6 @@ struct DocFile: FileDocument {
         case .markdown: Data(DocExport.markdown(name, text).utf8)
         case .text: Data(DocExport.text(name, kind, text).utf8)
         }
-        try Task.checkCancellation()
-        clear()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: "\(DocExport.fileName(name)).\(form.ext)")
-        try data.write(to: url, options: .completeFileProtection)
-        return DocFile(data: data, url: url)
     }
     private init(data: Data, url: URL) { self.data = data; self.url = url }
     init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }

@@ -2,7 +2,8 @@ import UIKit
 
 /// The one thing that was deleted last. It is out of sight at once and goes for good when the time for Undo is over.
 @Observable final class Removal<Thing> {
-    private(set) var thing: Thing?
+    private(set) var things: [Thing] = []
+    var thing: Thing? { things.first }
     @ObservationIgnored private let gone: (Thing) -> Void
     @ObservationIgnored private var timer: Task<Void, Never>?
     /// `gone` deletes it.
@@ -17,14 +18,18 @@ import UIKit
     }
     static func seconds(reads: Bool) -> Double { reads ? 60 : 5 }
 
-    func start(_ t: Thing, seconds: Double = Removal.seconds) {
+    func start(_ t: Thing, seconds: Double = Removal.seconds) { start([t], seconds: seconds) }
+    /// Several go and come back together.
+    func start(_ all: [Thing], seconds: Double = Removal.seconds) {
         finish()
-        thing = t
+        things = all
         timer = Task { try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { finish() } }
     }
-    func undo() { timer?.cancel(); thing = nil }
+    func undo() { timer?.cancel(); things = [] }
     func finish() {
         timer?.cancel()
-        if let t = thing { thing = nil; gone(t) }
+        let all = things
+        things = []
+        all.forEach(gone)
     }
 }

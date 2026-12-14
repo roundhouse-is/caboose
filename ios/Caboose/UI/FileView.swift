@@ -70,7 +70,7 @@ struct FileChips: View {
     @State private var open: Attached?
     var body: some View {
         ForEach(files) { f in
-            let removed = chat.removal.thing == .file(f)
+            let removed = chat.removal.things.contains(.file(f))
             if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
             else { Button { open = f } label: { FileChip(name: f.name, line: f.status) }.buttonStyle(.plain).accessibilityHint("Shows what was read") }
         }

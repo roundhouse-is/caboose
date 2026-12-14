@@ -43,7 +43,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | More than one server, and a server of its own for a job | [The same](../usage/model-servers.md#on-iphone), without paths of one's own | Built |
 | Ask another model, and a model set for second opinions | The same, also on another server. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
-| Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
+| Documents, attached files and pictures in Library, with Open chat, Share and Delete, for one or several, and Turn | The same under Files | Built |
 | Mail: search, read, draft and send, with several mailboxes | [The same](../usage/email.md#on-iphone) with an app password, where the mail servers are looked up. No Outlook and Microsoft 365, rules, reminders or codes | Built |
 | Where am I, how far is it, and tell me when I am near | The same, with [a notification that iOS sends](location.md#tell-me-when-i-am-near-on-iphone) in the place of a notice that stays | Built |
 | Attached files: PDF, Word, Excel, OpenDocument text, RTF, web pages and text | The same | Built |
@@ -84,7 +84,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 2 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
+| 2 | Small things: an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -119,6 +119,8 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | | What it shows | Left out, and why |
 |---|---|---|
 | Widget and buttons | Small: **New chat** over the signs of Live and the last chat. Medium: **Ask Caboose** over **Live** and **Last chat**. The same three are buttons for Control Center, the Lock Screen and the Action button. Each opens the app | The next run, a grey Live and the name of the last chat. The widget would have to read the chats and the server for them, and its words can be read on a locked phone. Without models for Live the app says so after the tap |
+| Several files | **Select** in the bar of Files, then a circle on every file, how many are chosen, **All**, and **Share** and **Delete** at the foot. **Select** is also in the menu of a file. Undo brings all of them back | The same in the search of Chats, whose rows are chats as well. Open chat for a choice of one, which its menu has |
+| Turning a picture | **Turn** beside Delete and Share over an open picture. Each tap is a quarter to the right and stays | Undo, because three more taps are the way back. The left, for the same reason |
 
 ## Screens
 

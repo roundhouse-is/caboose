@@ -34,6 +34,15 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(picture.exists)
     }
 
+    func testSeveralFilesAreDeletedAndBroughtBack() {
+        server.add(.call("image_generate", #"{"prompt":"A small red train"}"#), .words("Here it is."), .call("image_generate", #"{"prompt":"A blue boat"}"#), .words("no"), .words("And this."))
+        open(); say("A train, please"); seen("Here it is."); say("A boat, please"); seen("And this.")
+        app.navigationBars.buttons.firstMatch.tap(); tap("Files"); tap("Select"); tap("Select all")
+        seen("2 chosen"); tap("Delete")
+        seen("Deleted: 2 files"); tap("Undo")
+        seen("A blue boat")
+    }
+
     /// A held paragraph is picked, and the question goes out with it.
     func testAPartOfAnAnswerIsAskedAbout() {
         server.add(.words("Plant the beans in May.\n\nWater them twice a week."), .words("Because of the heat."))
