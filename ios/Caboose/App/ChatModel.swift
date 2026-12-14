@@ -113,6 +113,14 @@ import SwiftData
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    /// Takes the events of a step out of the calendar again. The next turns read that they are gone.
+    func takeBack(_ s: Step, _ e: Entry) async -> Bool {
+        guard let ids = s.events, await Phone.takeBack(ids) else { return false }
+        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = [] }; return n }
+        for e in entries { if let was = e.kept, let now = was.answering(s.id, "Added, but the user took it out of the calendar again.") { e.kept = now } }
+        try? store.context.save()
+        return true
+    }
     func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
         part = Quote.clip(words)
@@ -297,7 +305,7 @@ import SwiftData
     private func askAway() {
         if let run { if let a = approval, run.leaves(a.id) { end(.approval) }; return }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
-        Task { if await app.away.tell(temporary ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
+        Task { if await app.away.tell(temporary || (a.plan?.open ?? 0) > 0 ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
     }
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {

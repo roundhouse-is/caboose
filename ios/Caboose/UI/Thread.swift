@@ -101,22 +101,28 @@ struct ApprovalCard: View {
     let approval: Approval
     let answer: (Approval.Answer) -> Void
     @AccessibilityFocusState private var focus: Bool
+    /// A day has to be picked first.
+    private var open: Bool { (approval.plan?.open ?? 0) > 0 }
     var body: some View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
                 .padding(.horizontal, 14).padding(.vertical, 10).background(Ink.amberFill)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(lines.first ?? approval.step.label).voice(.strong)
-                if lines.count > 1 { Text(lines[1]).voice(.small, Ink.soft) }
+            if let plan = approval.plan {
+                EventPlanView(plan: plan, focus: $focus)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(lines.first ?? approval.step.label).voice(.strong)
+                    if lines.count > 1 { Text(lines[1]).voice(.small, Ink.soft) }
+                }
+                .padding(14).accessibilityElement(children: .combine).accessibilityLabel("Permission request. \(approval.summary)").accessibilityFocused($focus)
             }
-            .padding(14).accessibilityElement(children: .combine).accessibilityLabel("Permission request. \(approval.summary)").accessibilityFocused($focus)
             VStack(spacing: 2) {
                 Pair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
-                    Button("Allow once") { answer(.once) }.buttonStyle(MainButton())
+                    Button("Allow once") { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
-                Button("Always for this tool") { answer(.always) }.buttonStyle(WordButton(color: Ink.text))
+                if !open { Button("Always for this tool") { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }
             .padding([.horizontal, .bottom], 14).padding(.bottom, -8)
         }
@@ -129,12 +135,17 @@ struct ApprovalCard: View {
 /// What a decided approval leaves behind.
 struct ReceiptView: View {
     let step: Step
-    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step) } }
+    /// Takes back what the step added. Nil while the answer still runs.
+    var undo: ((Step) async -> Bool)?
+    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo) } }
 }
 
 private struct PlainReceipt: View {
     let step: Step
+    let undo: ((Step) async -> Bool)?
     @State private var set = false
+    @State private var there = false
+    @State private var stuck = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // In large text the words need the whole line.
@@ -148,16 +159,28 @@ private struct PlainReceipt: View {
             .padding(.vertical, 10)
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
+            if there, undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
         }
         .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done ? Ink.green.opacity(0.12) : .clear)
-        .accessibilityElement(children: .combine)
-        .onAppear { set = step.alarm.map(Phone.stillSet) ?? false }
+        .accessibilityElement(children: step.events == nil ? .combine : .contain)
+        .onAppear(perform: look)
+    }
+    private func look() { set = step.alarm.map(Phone.stillSet) ?? false; there = step.events.map(Phone.canTakeBack) ?? false }
+    private func takeBack() {
+        Task { @MainActor in
+            if await undo?(step) == true { there = false; AccessibilityNotification.Announcement("Taken out of your calendar").post() } else { stuck = true }
+        }
     }
     private var words: String {
         if step.state == .skipped { return "Skipped. \(step.label)" }
         // Why a script failed is for the model. The steps above the answer have it.
         if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
-        let how = switch step.decision { case .always: "always allowed"; case .auto: "auto mode"; default: "once" }
+        let how = switch step.decision { case .always, nil: "always allowed"; case .auto: "auto mode"; default: "once" }
+        if let events = step.events {
+            if stuck { return "Not taken back. Delete it in the Calendar app." }
+            if events.isEmpty { return "Taken out of your calendar again" }
+            return (events.count == 1 ? "Event" : "\(events.count) events") + " added to your calendar, \(how)"
+        }
         let receipt = Tools.named(step.tool)?.receipt ?? ""
         let what = step.alarm != nil ? (step.result.hasSuffix(".") ? String(step.result.dropLast()) : step.result) : receipt.isEmpty ? "\(step.label): done" : receipt
         return "\(what), \(how)"
@@ -294,11 +317,16 @@ struct EntryView: View {
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    /// What was taken back stands below the words, which were written before and still say that it is there.
+    private func receipts(gone: Bool) -> some View {
+        ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { ReceiptView(step: $0) { await chat.takeBack($0, entry) }.padding(.bottom, 4) }
+    }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps) }
-            ForEach(entry.steps.filter(\.receipted)) { ReceiptView(step: $0).padding(.bottom, 4) }
+            receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
+            receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }

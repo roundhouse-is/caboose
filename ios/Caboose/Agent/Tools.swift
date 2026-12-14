@@ -17,6 +17,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var title: String?
     /// iOS refused it, and the way out is in the Settings app.
     var settings: Bool?
+    /// The calendar events this call added, so they can be taken back from its receipt. Empty once they were.
+    var events: [String]?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -25,6 +27,7 @@ struct ToolContext {
     /// Draws from words, as many pictures as are asked for.
     var draw: @MainActor (String, Int) async throws -> String
     var alarm: @MainActor (UUID) -> Void
+    var events: @MainActor ([String]) -> Void = { _ in }
     var search: @MainActor (String) async throws -> String
     /// Characters of one read of a page.
     var room = 3_000
@@ -54,6 +57,8 @@ struct Settled {
     var arguments: Arguments, question: String
     /// It is asked about in auto mode too.
     var asks = false
+    /// The events it would add. A day that is open in it is asked about whatever is allowed, because only the person knows it.
+    var plan: EventPlan?
 }
 
 struct Tool: Identifiable {
@@ -125,10 +130,8 @@ enum Tools {
             guard !p.isEmpty else { throw ToolFault("There was no description to draw.") }
             return try await c.draw(p, a.int("count_n") ?? 1)
         },
-        Tool(name: "calendar_add", label: "Add to calendar", icon: "calendar", description: "Add an event to the user's calendar. Times are local, like 2026-12-19T21:40.", usual: .ask,
-             parameters: [("title", "Event title", true), ("start", "Start, local ISO time", true), ("end", "End, local ISO time (optional)", false), ("location", "Where (optional)", false), ("notes", "Notes (optional)", false)],
-             ask: { a in ["Add \"\(a.text("title"))\" on \(When.Span(a.text("start"), a.text("end"))?.words() ?? a.text("start"))", a.text("location")].filter { !$0.isEmpty }.joined(separator: "\n") },
-             receipt: "Event added to your calendar") { a, _ in try await Phone.addEvent(a) },
+        Tool(name: EventPlan.name, label: "Add to calendar", icon: "calendar", description: EventPlan.description, usual: .ask, parameters: [],
+             ask: { EventPlan.about($0) }, settle: { try EventPlan.settle($0, $1) }, receipt: "Added to your calendar", schema: EventPlan.schema) { a, c in try await Phone.addEvents(a, c.events) },
         Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
              parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
              ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },

@@ -210,6 +210,44 @@ final class EverydayTests: ScreenTest {
         app.resetAuthorizationStatus(for: .calendar)
     }
 
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private static let letter = #"{"events":[{"title":"Parents' evening","start":"2027-01-14T19:00","end":"2027-01-14T20:30","location":"Room 4, Elm School","weekday":"Thursday"},{"title":"Swimming trip","start":"2027-01-22","weekday":"Thursday","notes":"Bring a towel and 5 euros"}]}"#
+    /// Two dates of a letter, one of which does not fit its weekday: pick the day, one OK, and Undo. iOS lets Caboose only add.
+    func testSeveralEventsTakeOneOKAndComeBackOut() {
+        app.resetAuthorizationStatus(for: .calendar)
+        server.add(.call("calendar_add", Self.letter), .words("Both are in your calendar."), .words("They are out again."))
+        open(); say("Put the dates of this letter into my calendar")
+        seen("Add 2 events to your calendar?")
+        XCTAssertFalse(app.buttons["Allow once"].isEnabled, "the day is asked first")
+        shot("events-open")
+        tap("Thu 21")
+        shot("events-picked")
+        tap("Allow once")
+        allow("Allow")
+        seen("Both are in your calendar.")
+        seen("2 events added to your calendar")
+        XCTAssert(server.chats[1].body.contains("Added 2 events") && server.chats[1].body.contains("Swimming trip, Thu 21"))
+        shot("events-added")
+        tap("Undo")
+        if question("Allow Full Access").waitForExistence(timeout: 5) { allow("Allow Full Access") }
+        seen("Taken out of your calendar again")
+        shot("events-undone")
+        say("Are they gone?"); seen("They are out again.")
+        XCTAssert(server.chats[2].body.contains("the user took it out of the calendar again"))
+        app.resetAuthorizationStatus(for: .calendar)
+    }
+    func testTheEventsAreReadInTheLargestText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        server.add(.call("calendar_add", Self.letter), .words("Not added."))
+        open(); say("Add these")
+        let pick = button("Thu 21")
+        XCTAssert(pick.waitForExistence(timeout: patience))
+        shot("events-large-end")
+        app.swipeDown(); sleep(1); shot("events-large-middle")
+        app.swipeDown(); sleep(1); shot("events-large-top")
+        tap("Not now"); seen("Not added.")
+    }
+
     /// iOS asks when an answer needs the calendar and not before, and one calendar can be left out.
     func testTheCalendarIsAskedForAndRead() {
         app.resetAuthorizationStatus(for: .calendar)

@@ -165,6 +165,15 @@ nonisolated struct CalendarRead {
         return read.text(events.filter { $0.status != .canceled }.map(read.occurrence), w, words: words)
     }
 
+    /// What is in the calendar between two moments, for a look before something is added. Nil when iOS does not let Caboose read it: the card
+    /// comes before any question of iOS. Holidays and birthdays are in nobody's way.
+    @MainActor static func there(off: Set<String>) -> EventPlan.Look? {
+        guard allowed else { return nil }
+        let store = EKEventStore(), read = CalendarRead(), use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) && $0.type != .birthday && $0.type != .subscription }
+        guard !use.isEmpty else { return nil }
+        return { from, to in store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence) }
+    }
+
     @concurrent static func calendars() async -> [PhoneCalendar] {
         guard allowed else { return [] }
         return EKEventStore().calendars(for: .event).map { PhoneCalendar(id: $0.calendarIdentifier, name: $0.title, account: $0.source?.title ?? "") }

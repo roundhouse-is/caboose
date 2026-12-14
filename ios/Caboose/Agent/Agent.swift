@@ -5,6 +5,8 @@ struct Approval: Identifiable, Equatable {
     enum Answer { case once, always, no, stopped }
     let id = UUID()
     let step: Step, summary: String
+    /// The events it is about, each with its own lines on the card.
+    var plan: EventPlan?
 }
 
 /// What the turn loop tells the screen.
@@ -226,18 +228,20 @@ struct Agent {
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         var alarm: UUID?
-        let context = context { alarm = $0 }
-        var question = tool.ask(args), always = false
+        var events: [String]?, context = context { alarm = $0 }
+        context.events = { events = $0 }
+        var question = tool.ask(args), always = false, plan: EventPlan?
         if let settle = tool.settle {
-            do { let s = try settle(args, context); args = s.arguments; question = s.question; always = s.asks; step.arguments = args.json.encoded } catch {
+            do { let s = try settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {
                 end(.failed, error.told("It did not work."))
                 return "Error: \(error.told("It did not work."))"
             }
         }
-        if level(tool) == .ask, !tool.plans {
-            if autoMode(), !always { step.decision = .auto } else {
+        let open = (plan?.open ?? 0) > 0
+        if open || level(tool) == .ask, !tool.plans {
+            if autoMode(), !always, !open { step.decision = .auto } else {
                 step.state = .waiting; show(step)
-                switch await ask(Approval(step: step, summary: question)) {
+                switch await ask(Approval(step: step, summary: question, plan: plan)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, "You said no."); return "The user said no. Do not try it again unless they ask."
@@ -245,12 +249,16 @@ struct Agent {
                 }
             }
         }
+        if let plan {
+            guard plan.open == 0 else { end(.skipped, "The day was not picked."); return "The user has not said which day is right. Nothing was added. Ask them." }
+            args = plan.settled(args); step.arguments = args.json.encoded
+        }
         step.state = .running; show(step)
         let start = Date.now
         do {
             let result = try await tool.run(args, context)
             try Task.checkCancellation()
-            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm
+            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result

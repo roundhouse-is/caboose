@@ -152,12 +152,19 @@ struct CalendarTests {
         #expect(trip.contains("- all day since") && trip.contains(": Two day trip, at Harbour") && !trip.contains("until"), "\(trip)")
         func iso(_ d: Date) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d) }
         let name = "Fair \(UUID().uuidString.prefix(8))"
-        _ = try await Phone.addEvent(#require(Arguments(#"{"title":"\#(name)","start":"\#(iso(day))","end":"\#(iso(day + 86_400 + 43_200))"}"#)))
+        var ids: [String] = []
+        let call = try #require(Arguments(#"{"events":[{"title":"\#(name)","start":"\#(iso(day))","end":"\#(iso(day + 86_400 + 43_200))"},{"title":"\#(name) walk","start":"\#(iso(day + 43_200))T18:15"}]}"#))
+        _ = try await Phone.addEvents(call) { ids = $0 }
         defer {
             let all = store.predicateForEvents(withStart: day, end: day + 3 * 86_400, calendars: nil)
-            store.events(matching: all).filter { $0.title == name }.forEach { try? store.remove($0, span: .thisEvent) }
+            store.events(matching: all).filter { $0.title.hasPrefix(name) }.forEach { try? store.remove($0, span: .thisEvent) }
         }
         #expect(try await CalendarRead.run("tomorrow", "", String(name.suffix(8)), off: []).contains("- all day since"), "an event that was added lasts to the end of its last day")
+        let there = CalendarRead.there(off: []), again = try EventPlan(call, there: there)
+        #expect(again.looked && again.events.allSatisfy(\.again), "a page that is read twice says so")
+        #expect(ids.count == 2 && Phone.canTakeBack(ids))
+        #expect(await Phone.takeBack(ids) && !Phone.canTakeBack(ids))
+        #expect(try await !CalendarRead.run("today", "tomorrow", "", off: []).contains(name))
         #expect(try await !CalendarRead.run("today", "", "", off: [home.calendarIdentifier]).contains("Gymnastics"))
     }
 }

@@ -98,6 +98,8 @@ struct Chip: View {
     /// For what stays on until somebody turns it off: filled in the colour of its lamp.
     enum Lit { case amber, green }
     var lit: Lit?
+    /// For an answer that has to be given, with more room for the finger.
+    var tall = false
     let action: () -> Void
     private var lamp: Color? { switch lit { case .amber: Ink.amber; case .green: Ink.green; case nil: nil } }
     var body: some View {
@@ -107,9 +109,9 @@ struct Chip: View {
                 if let icon { Image(systemName: icon).imageScale(.small) }
                 Text(text).multilineTextAlignment(.leading)
             }
-            .voice(.smallStrong, on ? Ink.ground : Ink.text).padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 36)
+            .voice(.smallStrong, on ? Ink.ground : Ink.text).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 36)
             .background(on ? Ink.text : lit == .amber ? Ink.amberFill : lit == .green ? Ink.greenFill : .clear, in: .rect(cornerRadius: 18, style: .circular)).overlay { RoundedRectangle(cornerRadius: 18, style: .circular).strokeBorder(on ? Ink.text : lamp ?? Ink.edge, lineWidth: 2) }
-            .padding(.vertical, 4).contentShape(.rect)
+            .padding(.vertical, tall ? 6 : 4).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }

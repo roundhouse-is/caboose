@@ -22,5 +22,6 @@ The user owns the phone and the account. Approval cards that cannot be dismissed
 
 - The card is still drawn by the app and cannot be styled by the agent.
 - The download of Python asks in auto mode too, with its size. It puts something on the phone and is not an action of a tool.
+- An event whose date does not fit the weekday in its source asks in auto mode too, on iPhone. It is a question which day is right, and only the user knows.
 - `web_fetch` and the browser accept any http or https address, including the home network and the tailnet.
 - This replaces [Phone actions ask first](0002-phone-actions-ask-first.md).

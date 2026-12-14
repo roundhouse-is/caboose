@@ -70,9 +70,24 @@ The questions and the answers are the same. These parts differ:
 | After "Don't Allow" | iOS does not ask again. Allow **Full Access** in the Settings app, under Caboose, Calendars. An event that could not be added has **Open Settings** under it |
 | Access that can only add | Enough for **Add to calendar**. The first question about your events asks for full access |
 | Level and calendars | Settings, **What Caboose may do**. **Calendars** has a switch for each one |
-| Adding an event | Caboose writes it itself after your approval |
+| Adding events | Caboose writes them itself after your approval, one or up to 40 at once, see [below](#several-events-with-one-ok) |
 | Runs | A [scheduled run](timetable.md#on-iphone) can read it. Caboose asks for the access when you add the run |
+
+### Several events with one OK
+
+Photograph a letter, attach it or ask about a mail, and say "put the dates into my calendar". One card lists every event with its day and weekday, time, place and note. **Allow once** writes all of them, or none when iOS refuses one.
+
+| The card says | When |
+|---|---|
+| "The source says Thursday, but the date is a Friday. Which day is it?" | The weekday beside the date is another one. You pick the day: the date, the nearest Thursday, or the same date in another year when that is one. **Allow once** waits for it, and it is asked in auto mode too |
+| "At the same time" and what is there | Something in your calendar has that time. Declined events, what is marked as free, holidays and birthdays do not count |
+| "This is already in your calendar." | An event with that name and start is there |
+| "This is over." | The time has passed, which can mean a wrong year |
+| "Where it is" with day and time | The event is in another time zone. The other line is your time |
+| "Clashes are not shown" | Caboose may only add to your calendar, or not read it yet. Ask what is on, and iOS asks you for full access |
+
+**Undo** under the answer takes them out again. When Caboose may only add, that works until the app is closed, and iOS asks for full access only if it does not let go of them.
 
 ## Limits
 
-One look covers at most 366 days and lists at most 60 events, and the answer says when there are more. Guests and reminders are not read. Caboose does not change or delete events.
+One look covers at most 366 days and lists at most 60 events, and the answer says when there are more. Guests and reminders are not read. Caboose does not change events, and deletes only what it added, with **Undo** on iPhone.

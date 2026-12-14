@@ -105,6 +105,12 @@ enum DocRead {
 }
 
 nonisolated extension KeptTurn {
+    /// This turn with another result of one call. Nil when the call is not in it.
+    func answering(_ id: String, _ words: String) -> KeptTurn? {
+        var t = self
+        for r in t.rounds.indices { for c in t.rounds[r].calls.indices where t.rounds[r].calls[c].id == id { t.rounds[r].calls[c].result = words } }
+        return t == self ? nil : t
+    }
     static let deleted = "[The user deleted it.]"
     /// This turn without the text of the document `name`. Nil when it holds nothing of it.
     func without(_ name: String) -> KeptTurn? {
