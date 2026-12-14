@@ -32,3 +32,4 @@
 - [Adaptive layouts](adaptive-layouts.md) - The window rules, two panes, the details panel, keyboard shortcuts, and what is tested.
 - [Home-screen widget](home-widget.md) - How the widget is drawn from local data, what it stores and how its taps reach the app.
 - [Python in code_run](python-code-run.md) - How code_run runs Python in a hidden WebView with no network or files, the pinned download, limits and timing numbers.
+- [Code on iPhone](code-on-iphone.md) - How code_run runs JavaScript on the iPhone in a web worker that reaches nothing, what was tried to get out, and what Apple says.

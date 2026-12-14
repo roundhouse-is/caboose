@@ -43,6 +43,7 @@ The privacy policy opens from About in Settings. Guideline 5.1.1(i) asks for the
 |---|---|
 | The sign-in page of OpenRouter also leads to its shop | It is opened to sign in, not to pay, but a reviewer may see it as a way to another purchase. Ask Apple in writing before a build with it goes to the store. Without it, the key can be made in a browser and pasted |
 | Which exception fits an app that uses an account of another company | 3.1.3(f) is for free companions of a paid web tool and names four kinds. AI is not one of them |
+| Whether a script that the model wrote falls under 2.5.2 | It only calculates, with the JavaScript of iOS, and nothing is downloaded. The rule does not name it, see [Code on iPhone](../architecture/code-on-iphone.md#what-apple-says). Ask with the question above. TestFlight need not wait |
 | The privacy label in App Store Connect | It has to say the same as the manifest. "None" holds only when the server that the person picked is no partner of the makers. If that is in doubt, declare photos, sound, other user content and search history for the function of the app, in both places |
 
 ## Checked and not found

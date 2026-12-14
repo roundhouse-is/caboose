@@ -7,4 +7,4 @@ kind: Creation
 status: stable
 ---
 
-[Code on iPhone](../../design/iphone-code.md) says how the assistant runs a script there, with the words of each state, the locks and the tests. It recommends JavaScript without a download. [Caboose on iPhone](../../design/iphone.md#still-missing) no longer says that Apple allows code from the web inside a web view, because its rules do not say so.
+[Code on iPhone](../../architecture/code-on-iphone.md) began as a design that says how the assistant runs a script there, with the words of each state, the locks and the tests. It recommends JavaScript without a download. [Caboose on iPhone](../../design/iphone.md#still-missing) no longer says that Apple allows code from the web inside a web view, because its rules do not say so.

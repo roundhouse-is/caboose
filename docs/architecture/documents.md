@@ -132,4 +132,4 @@ The text of each file is in `files/media/doc-<id>.txt`, named by the message. It
 | Storage | `Attached` in the database, with the words in a file beside it. `sent` is what went out with the message. It is written once, when the window of the model is known |
 | Deleting | The words go, `sent` says that the user deleted the file, and what `document_read` had returned of it is dropped from the turns that are sent again |
 | The tool | In every chat whose model can use tools |
-| Scripts | There is no `code_run` |
+| Scripts | [`code_run`](code-on-iphone.md) has JavaScript. A page without words is named after the result |

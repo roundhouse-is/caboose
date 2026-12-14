@@ -20,7 +20,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
-| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, Nowledge Mem |
+| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps, [scripts that calculate](../architecture/code-on-iphone.md) | Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode, [from a notification](../usage/chat.md#on-iphone) | |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
@@ -78,7 +78,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | A permanent notice while work goes on | iOS has no such service. A Live Activity is the nearest thing |
 | Rail, sidebar, two panes, shortcuts for a keyboard | The app is for iPhone. They are for an iPad version |
 | Two builds, one for the store and one with everything | There is one way to an iPhone, the App Store. What its rules do not allow is left out |
-| The Python download | Apple forbids downloading code that changes what an app does. It comes [with code](iphone-code.md#if-python-comes-too), if at all |
+| The Python download | Apple forbids downloading code that changes what an app does. [JavaScript](../architecture/code-on-iphone.md) is in iOS and calculates without one |
 
 ## Still missing
 
@@ -86,8 +86,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | [Code that the assistant runs](iphone-code.md) | Not there | The rules name no script that only calculates, see [what they say](iphone-code.md#what-the-rules-say) |
-| 2 | Small things: pages drawn by their scripts, Nowledge Mem | Not there | Yes |
+| 1 | Small things: pages drawn by their scripts, Nowledge Mem | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

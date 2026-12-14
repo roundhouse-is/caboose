@@ -275,7 +275,9 @@ A [long pasted text](#long-pasted-text) becomes a card in the same way. While yo
 
 Tap a file in the chat to read its words, share them or delete them. After **Delete** the message stays and says so, and no model gets the words again. [Files](library.md#on-iphone) has the files of all your chats.
 
-The camera and a script over the rows of a long table are not there yet.
+To add up, count or sort a long table, Caboose runs a small script over the whole file, as it does for other sums. A tap on **Run code** above the answer shows the script and what came out. It runs on the iPhone, without any connection, for 5 seconds at most and only while Caboose is open. How it is kept apart is in [Code on iPhone](../architecture/code-on-iphone.md).
+
+The camera is not there yet.
 
 ## Header
 
