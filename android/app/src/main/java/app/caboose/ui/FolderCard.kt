@@ -94,7 +94,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
                 Column { Some(entries.sortedBy { it.at }, 3) { e -> Tick(e.id !in without, { without = if (e.id in without) without - e.id else without + e.id }) { SaidLines(e, it) } } }
             }
             if (mails.isEmpty()) Text("No mail about it was found yet.", style = T.small, color = C.text)
-            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. For a trip, tickets and other files in these mails are kept too. Deleting the folder also deletes the copies.", style = T.small, color = C.text2)
+            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. PDF files, pictures and tickets in these mails are kept too. The phone reads the words in them, and your server reads those words. Deleting the folder also deletes the copies.", style = T.small, color = C.text2)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
                 FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()) }
                 onPage(id)
@@ -152,7 +152,7 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: List<FolderMail>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, (if (f.state == Folder.CLOSED) "Closed folder" else "Folder") + mails.count { it.place == FolderMail.IN }.let { if (it == 0) "" else ", ${FolderWords.mails(it)}" }, icon = Ic.Library,
+fun FolderRow(f: Folder, mails: List<FolderMail>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, (if (f.state == Folder.CLOSED) "Closed folder" else "Folder") + mails.count { it.place == FolderMail.IN && !it.isPaper }.let { if (it == 0) "" else ", ${FolderWords.mails(it)}" }, icon = Ic.Library,
     news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { onPage(f.id) }
 
 /** The folders, on top of Library. Nothing when there are none. */

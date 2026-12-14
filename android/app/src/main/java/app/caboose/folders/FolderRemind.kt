@@ -138,7 +138,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
      */
     private fun bookings(): List<Nudge> {
         val t = trip ?: return emptyList()
-        val came = s.inside.filter { it.foundAt > 0 && !it.own && it.readAt > seenAt }.associateBy { it.id }
+        val came = s.came(seenAt)
         val old = if (t.stops.any { it.entry.sourceId in came }) FolderTrip.of(s.without(came.keys), zone, 1) else null
         fun before(x: Stop): Stop? = s.chain(x.entry).map { it.id }.let { ids -> old?.stops?.firstOrNull { it.entry.id in ids } }
         fun end(x: Stop) = t.begins(x).atZone(zone).let { if (x.time == null) at(it.toLocalDate().plusDays(1), LocalTime.MIN) else it }
@@ -180,7 +180,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
 
     /** What a later mail changed and the person has not seen on the page. The next thing the others do is not one of them. */
     private fun changes(): List<Nudge> {
-        val came = s.inside.filter { it.foundAt > 0 && !it.own && it.readAt > seenAt }.associateBy { it.id }; val step = s.next?.takeIf { it.yours }?.entry
+        val came = s.came(seenAt); val step = s.next?.takeIf { it.yours }?.entry
         return s.timeline.filter { it.current && it.source == FolderEntry.MAIL && it.sourceId in came }.mapNotNull { e ->
             val end = when (e.kind) {
                 "step" -> if (e.id != step?.id) return@mapNotNull null else FolderCheck.date(e.due)?.let { at(it.plusDays(1), LocalTime.MIN) }

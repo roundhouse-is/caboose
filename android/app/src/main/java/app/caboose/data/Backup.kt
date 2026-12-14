@@ -94,7 +94,9 @@ object Backup {
                 bills = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).bills().allOnce(),
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
             )
-            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.inputStream() } }.orEmpty() else emptyList()
+            // The papers that the person put into folders exist nowhere else.
+            val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
+            val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.inputStream() } }.orEmpty() + papers else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
             to.parentFile?.mkdirs()
             to.outputStream().buffered().use { BackupCodec.pack(doc, header, media, pass, it) { p -> _progress.value = p } }

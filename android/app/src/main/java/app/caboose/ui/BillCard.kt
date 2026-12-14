@@ -117,7 +117,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 
         if (closed) {
             PaperLine("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
-            Box(Modifier.offset(x = (-8).dp)) { TextAction("Not paid after all", C.text2) { desk.unpaid(m) } }
+            FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextAction("Not paid after all", C.text2) { desk.unpaid(m) }; if (!temporary) KeepInFolder({ f -> desk.file(m, f) }, desk::tell) }
             return@Column
         }
 
@@ -154,6 +154,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             if (!asksNow) TextAction("I paid it", C.text) { desk.paid(m) }
             // A notice of a fine or a fee has more days than the one to pay by.
             if (m.mediaPath != null) TextAction("What else does it say?", C.text) { desk.letter(m) }
+            if (!temporary) KeepInFolder({ f -> desk.file(m, f) }, desk::tell)
         }
     }
 

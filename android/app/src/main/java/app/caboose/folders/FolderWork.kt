@@ -283,7 +283,7 @@ class FolderWork(
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.state != Folder.KEPT) return
-        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.readAt == 0L }.sortedBy { it.at }
+        val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val boxes = accounts().associateBy { it.id }
@@ -291,7 +291,7 @@ class FolderWork(
             val texts = whole.associateBy { it.id }
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { it.copy(text = texts.getValue(it.id).text, hosts = texts.getValue(it.id).hosts, data = texts.getValue(it.id).data) }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.name ?: return
-            val batches = whole.groupBy { it.sender }.values.flatMap { FolderRead.batches(it, m.room) }
+            val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
             val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>()
             for (batch in batches) {
@@ -303,7 +303,8 @@ class FolderWork(
                 if (got == null) lost += batch.map { it.mail.id } else got.groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 writing.withLock {
-                    dao.keepRead(ready.flatMap { Bookings.join(texts.getValue(it), found[it].orEmpty()) }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
+                    val known = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
+                    dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m -> Bookings.join(m, found[i].orEmpty()).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it } } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
                     settled(id)
                 }
                 progress(open.count { it.value == 0 }, todo.size)

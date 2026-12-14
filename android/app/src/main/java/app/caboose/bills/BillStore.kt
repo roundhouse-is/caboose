@@ -133,6 +133,8 @@ object BillSay {
         val n = java.text.DecimalFormat("#,##0.00", java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)).format(java.math.BigDecimal(v))
         return when (currency) { null -> n; "EUR" -> "€$n"; "GBP" -> "£$n"; "USD" -> "$$n"; else -> "$currency $n" }
     }
+    /** The card as a text, for a bill that came without a file. */
+    fun paper(b: Bill): String = listOfNotNull(b.payee?.let { "Pay to $it" }, b.amount?.let { "Amount ${amount(it, b.currency)}" }, b.account?.let { "Account ${account(it)}" }, b.reference?.let { "Reference $it" }, b.due?.let { "Pay by ${LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH))}" }).joinToString("\n")
     fun mark(m: Mark, typed: Boolean, matched: Boolean): String = when {
         typed -> "You typed it"
         m == Mark.compare && matched -> "You compared it"

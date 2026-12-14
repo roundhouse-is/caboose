@@ -64,13 +64,13 @@ class MigrationTest {
         assertEquals(7, want.size)
         // A column that was added stands at the end of the table, also in the class, so both ways lead to the same statement.
         val made = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll(app.caboose.folders.MIGRATION_17_18.filter { it.startsWith("CREATE") }) }
-        for (a in (app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18).filter { it.startsWith("ALTER") }) {
+        for (a in (app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("ALTER") }) {
             val (table, column) = Regex("ALTER TABLE (`\\w+`) ADD COLUMN (.+)").matchEntire(a)!!.destructured
             val i = made.indexOfFirst { it.startsWith("CREATE TABLE IF NOT EXISTS $table") }
             made[i] = made[i].let { c -> (c.indexOf(", FOREIGN KEY").takeIf { it > 0 } ?: c.lastIndexOf(')')).let { c.substring(0, it) + ", " + column + c.substring(it) } }
         }
         assertEquals(want, made.toSet())
-        assertTrue((app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18).none { "DROP" in it || "DELETE FROM" in it })
+        assertTrue((app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).none { "DROP" in it || "DELETE FROM" in it })
     }
     @Test fun versionsGoWithTheirDocument() = assertTrue("REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_9_10[2])
     @Test fun whatAToolSaidGoesWithItsMessage() = assertTrue("REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_8_9.first())

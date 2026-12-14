@@ -87,7 +87,7 @@ object FolderRead {
         val out = ArrayList<MutableList<Piece>>(); var used = 0
         for (m in mails) for (t in pieces(fresh(m.text), most)) {
             val size = t.length + FRAME
-            if (out.isEmpty() || used + size > room || out.last().last().mail.sender != m.sender) { out += ArrayList<Piece>(); used = 0 }
+            if (out.isEmpty() || used + size > room || FolderPapers.writer(out.last().last().mail) != FolderPapers.writer(m)) { out += ArrayList<Piece>(); used = 0 }
             out.last() += Piece(m, t); used += size
         }
         return out
@@ -122,7 +122,7 @@ object FolderRead {
 
     fun input(name: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault()): String = "The matter: ${MailText.header(name)}\n\n" + pieces.withIndex().joinToString("\n") { (i, p) ->
         val m = p.mail
-        MailText.wrap(MailView("${i + 1}", "${m.senderName} <${m.sender}>".trim(), m.subject, Instant.ofEpochMilli(m.at).atZone(zone).format(day), p.text), attrs = if (m.own) mapOf("by" to "person") else emptyMap())
+        MailText.wrap(MailView("${i + 1}", if (m.added) "a paper of the person" else "${m.senderName} <${m.sender}>".trim(), if (m.isPaper && !m.added) "Attachment ${m.subject}" else m.subject, Instant.ofEpochMilli(m.at).atZone(zone).format(day), p.text), attrs = if (m.own) mapOf("by" to "person") else emptyMap())
     }
 
     private fun whole(raw: String): JsonObject? {

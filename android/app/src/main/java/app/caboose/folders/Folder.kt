@@ -32,7 +32,7 @@ data class Folder(
     }
 }
 
-/** A copy of one mail. [place] says whether it belongs: [IN], [WAITS] for the person with [why], or [OUT]. */
+/** A copy of one mail, or a paper with its words. Both are read and checked the same way. [place] says whether it belongs: [IN], [WAITS] for the person with [why], or [OUT]. */
 @Serializable @Entity(tableName = "folder_mails", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class FolderMail(
@@ -64,13 +64,22 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val foundAt: Long = 0,
     /** The reservations that it holds as data for programs, see [app.caboose.mail.MailData]. */
     @ColumnInfo(defaultValue = "''") val data: String = "",
-    /** When its files were kept, 0 for not yet. Only those of a trip are, see [FolderFiles]. */
+    /** When its files were kept, 0 for not yet, see [FolderFiles]. For a paper, when its words were read. */
     @ColumnInfo(defaultValue = "0") val filesAt: Long = 0,
+    /** Blank for a mail. Otherwise this is a paper and says how it came in: [ATTACHED], [CAMERA], [SHARED] or [BILL]. [subject] is its name and [text] its words. */
+    @ColumnInfo(defaultValue = "''") val paper: String = "",
+    /** The mail that the paper came with, 0 when the person put it in. */
+    @ColumnInfo(defaultValue = "0") val part: Long = 0,
+    /** The [FolderFile] of the paper, 0 when there is none on the phone. */
+    @ColumnInfo(defaultValue = "0") val file: Long = 0,
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
+    val isPaper get() = paper.isNotEmpty()
+    /** The person put this paper in. Nobody else has it, so it is not fetched again. */
+    val added get() = isPaper && part == 0L
 
-    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out" }
+    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill" }
 }
 
 /**
@@ -123,16 +132,16 @@ data class FolderEntry(
     companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
-/** A file of a mail of a trip, such as a ticket. It is on the phone under its [id], see [FolderFiles]. */
-@Entity(tableName = "folder_files", indices = [Index("folderId")],
+/** A file of a mail, such as a ticket, or of the paper [mailId] that the person put in. It is on the phone under its [id], see [FolderFiles]. */
+@Serializable @Entity(tableName = "folder_files", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class FolderFile(@PrimaryKey(autoGenerate = true) val id: Long = 0, val folderId: Long, val mailId: Long, val name: String, /** [PDF], [PASS] or a picture, by its first bytes. */ val mime: String, val size: Long) {
     companion object { const val PDF = "application/pdf"; const val PASS = "application/vnd.apple.pkpass" }
 }
 
-/** The folders of a backup. They hold the words of mails, so they are only in one that is locked. Files are not in it, and come from the mailbox again. */
+/** The folders of a backup. They hold the words of mails, so they are only in one that is locked. [files] are the papers that the person put in. Those of mails come from the mailbox again. */
 @Serializable
-class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>)
+class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>, val files: List<FolderFile> = emptyList())
 
 @Dao
 interface FolderDao {
@@ -152,6 +161,8 @@ interface FolderDao {
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun entriesOnce(id: Long): List<FolderEntry>
     @Insert suspend fun insert(f: Folder): Long
     @Insert suspend fun insertMails(l: List<FolderMail>)
+    @Insert suspend fun insertMail(m: FolderMail): Long
+    @Query("DELETE FROM folder_mails WHERE id IN (:ids)") suspend fun dropMails(ids: List<Long>)
     @Insert suspend fun insertEntries(l: List<FolderEntry>): List<Long>
     @Query("DELETE FROM folder_entries WHERE id IN (:ids)") suspend fun dropEntries(ids: List<Long>)
     @Update suspend fun updateMails(l: List<FolderMail>)
@@ -168,17 +179,24 @@ interface FolderDao {
     @Query("DELETE FROM folders") suspend fun clear()
     @Transaction suspend fun copy(): FolderCopy {
         val l = allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }; val ids = l.map { it.id }.toSet()
-        return FolderCopy(l, allMails().filter { it.folderId in ids }, allEntries().filter { it.folderId in ids })
+        val mails = allMails().filter { it.folderId in ids }; val papers = mails.filter { it.added && it.place == FolderMail.IN }.map { it.file }.toSet()
+        return FolderCopy(l, mails, allEntries().filter { it.folderId in ids }, allFiles().filter { it.id in papers })
     }
     @Query("SELECT * FROM folder_files WHERE folderId = :id ORDER BY id") fun files(id: Long): Flow<List<FolderFile>>
     @Query("SELECT * FROM folder_files") suspend fun allFiles(): List<FolderFile>
     @Insert suspend fun insertFile(f: FolderFile): Long
     @Query("DELETE FROM folder_files WHERE id IN (:ids)") suspend fun dropFiles(ids: List<Long>)
     @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
+    @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)
+    /** The words of a paper. One without any has nothing to read, so it is done. */
+    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long)
     /** The numbers stay, since a card in a chat names its folder by one. */
     @Transaction suspend fun replace(c: FolderCopy) {
         clear(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
-        insertMails(c.mails.filter { it.folderId in ids }.map { it.copy(filesAt = 0) }); insertEntries(c.entries.filter { it.folderId in ids })
+        val files = c.files.filter { it.folderId in ids }; val here = files.map { it.id }.toSet()
+        // A paper of a mail finds its file again when the mail is fetched, and is not read twice.
+        insertMails(c.mails.filter { it.folderId in ids }.map { if (!it.isPaper) it.copy(filesAt = 0) else if (it.file in here) it else it.copy(file = 0) })
+        insertEntries(c.entries.filter { it.folderId in ids }); files.forEach { insertFile(it) }
     }
     @Query("DELETE FROM folders WHERE id = :id AND state = 'removed'") suspend fun purge(id: Long)
     /** What was deleted before the app ended, and cards that nobody said yes to since [before]. */
@@ -212,4 +230,11 @@ internal val MIGRATION_17_18 = listOf(
     "ALTER TABLE `folder_entries` ADD COLUMN `plan` TEXT NOT NULL DEFAULT ''",
     "CREATE TABLE IF NOT EXISTS `folder_files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `mailId` INTEGER NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `size` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     "CREATE INDEX IF NOT EXISTS `index_folder_files_folderId` ON `folder_files` (`folderId`)",
+)
+
+/** Papers: how one came in, the mail it came with, and its file. */
+internal val MIGRATION_18_19 = listOf(
+    "ALTER TABLE `folder_mails` ADD COLUMN `paper` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `folder_mails` ADD COLUMN `part` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_mails` ADD COLUMN `file` INTEGER NOT NULL DEFAULT 0",
 )

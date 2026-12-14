@@ -516,6 +516,8 @@ class FakeFolders : FolderDao {
     private fun id(own: Long) = if (own == 0L) ++n else own.also { n = maxOf(n, it) }
     override suspend fun insert(f: Folder) = id(f.id).also { folders[it] = f.copy(id = it) }
     override suspend fun insertMails(l: List<FolderMail>) = l.forEach { m -> id(m.id).let { mails[it] = m.copy(id = it) } }
+    override suspend fun insertMail(m: FolderMail) = id(m.id).also { mails[it] = m.copy(id = it) }
+    override suspend fun dropMails(ids: List<Long>) = ids.forEach { mails.remove(it) }
     override suspend fun insertEntries(l: List<FolderEntry>) = l.map { e -> id(e.id).also { entries[it] = e.copy(id = it) } }
     override suspend fun dropEntries(ids: List<Long>) = ids.forEach { entries.remove(it) }
     override suspend fun any() = folders.values.any { it.state == Folder.KEPT || it.state == Folder.CLOSED }
@@ -539,5 +541,7 @@ class FakeFolders : FolderDao {
     override suspend fun allFiles() = files.values.toList()
     override suspend fun insertFile(f: FolderFile) = id(f.id).also { files[it] = f.copy(id = it) }
     override suspend fun dropFiles(ids: List<Long>) = ids.forEach { files.remove(it) }
+    override suspend fun setPaper(paper: Long, file: Long) { mails[paper] = mails[paper]!!.copy(file = file) }
+    override suspend fun setWords(paper: Long, text: String, at: Long) { mails[paper] = mails[paper]!!.let { it.copy(text = text, filesAt = at, readAt = if (text.isEmpty()) at else it.readAt) } }
     override suspend fun setFiles(mail: Long, at: Long) { mails[mail] = mails[mail]!!.copy(filesAt = at) }
 }

@@ -26,7 +26,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** What speaks against a word of the person and waits for their answer. */
     val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
-    val inside = mails.filter { it.place == FolderMail.IN }
+    /** The mails that belong. The papers stand apart, since one says nothing about who wrote last. */
+    val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }
+    val papers = mails.filter { it.isPaper && !gone(it, mails) }
+    /** The mails and papers that the app found by itself and whose words are news to a person who last looked at [since]. */
+    fun came(since: Long): Map<Long, FolderMail> = (inside + papers).filter { it.foundAt > 0 && !it.own && it.readAt > since }.associateBy { it.id }
     val waiting = mails.filter { it.place == FolderMail.WAITS }
 
     /** What took the place of [e], when it says something else. */
@@ -54,7 +58,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** What came in after [since], the [Folder.seenAt] of the last visit. */
     fun news(since: Long): News {
-        val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet()
+        val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet() + if (since == 0L) emptyList() else papers.filter { !it.own && it.readAt > since }.map { it.id }
         val new = newest.filter { it.source == FolderEntry.MAIL && it.sourceId in ids && (it.replacedBy == null || !it.sure) && it !in asks }
         return News(new, came.filter { m -> (new + asks).none { it.sourceId == m.id } && all.none { it.gone && !it.said && it.sourceId == m.id } }, l.size - came.size)
     }
@@ -145,11 +149,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
         /** The mails of others that gave the page something after [since]. None before the first look. */
-        fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && it.news > since }
+        fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && !it.isPaper && it.news > since }
+
+        /** A paper goes with the mail that it came with. */
+        private fun gone(m: FolderMail, all: List<FolderMail>) = m.place != FolderMail.IN || m.part != 0L && all.none { it.id == m.part && it.place == FolderMail.IN }
 
         /** The entries whose mail is in the folder. Those of a mail that was taken out stay, in case it comes back. */
         private fun live(entries: List<FolderEntry>, mails: List<FolderMail>): List<FolderEntry> {
-            val out = mails.filter { it.place != FolderMail.IN }.map { it.id }.toSet()
+            val out = mails.filter { gone(it, mails) }.map { it.id }.toSet()
             return entries.filter { it.source != FolderEntry.MAIL || it.sourceId !in out }
         }
 

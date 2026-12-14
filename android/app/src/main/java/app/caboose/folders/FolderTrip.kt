@@ -111,11 +111,13 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     fun from(s: Stop): String {
         if (s.entry.mine) return "You wrote this." + if (s.leg.moves) " Check the board." else ""
         val m = state.mail(s.entry) ?: return ""
+        if (m.isPaper) return "From the paper \"${m.subject}\"." + if (s.leg.moves) " Check the board." else ""
         return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + if (s.leg.moves) " Check the board." else ""
     }
 
-    /** The mails that [s] comes from. */
-    fun mails(s: Stop): Set<Long> = state.chain(s.entry).filter { it.source == FolderEntry.MAIL }.map { it.sourceId }.toSet()
+    fun paper(s: Stop) = state.mail(s.entry)?.isPaper == true
+    /** The mails and papers that [s] comes from. */
+    fun mails(s: Stop): Set<Long> = state.chain(s.entry).filter { it.source == FolderEntry.MAIL }.flatMap { e -> listOfNotNull(e.sourceId, state.mail(e)?.part?.takeIf { it != 0L }) }.toSet()
 
     fun said(now: Instant): String = next(now).firstOrNull()?.let { "Next: ${it.words}, on ${FolderState.on(it.day)}." }
         ?: if (stops.all { it.leg.cancelled }) "All bookings of this trip are cancelled." else if (over(now)) "This trip is over." else "Nothing more is booked for this trip."

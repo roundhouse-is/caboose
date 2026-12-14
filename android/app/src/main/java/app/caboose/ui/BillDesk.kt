@@ -8,6 +8,10 @@ import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderFiles
+import app.caboose.folders.FolderMail
+import app.caboose.folders.PaperFault
 import app.caboose.letters.LetterNote
 import app.caboose.letters.LetterRun
 import app.caboose.letters.LetterSay
@@ -135,6 +139,15 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun edit(m: Message, f: (BillNote) -> BillNote) = change(m) { n, p ->
         val next = f(n); val seen = if (p.temp) emptyList() else p.db.bills().allOnce()
         next.copy(before = BillMemory.changed(seen, next.bill.payee, next.bill.account), again = BillMemory.paid(seen, next.bill))
+    }
+
+    fun tell(s: String) = say(s)
+
+    /** Puts the bill of the card [m] into the folder [f], as the file it came in or else as the words of the card. Gives what went wrong. */
+    suspend fun file(m: Message, f: Folder): String? {
+        val b = BillNote.of(m)?.bill ?: return "The paper could not be kept."; val name = listOfNotNull("Bill", b.payee).joinToString(" of ")
+        val from = m.mediaPath?.let(::File)?.takeIf { it.isFile } ?: return try { FolderFiles.add(ctx, f.id, FolderMail.BILL, name, BillSay.paper(b)); null } catch (e: PaperFault) { e.message }
+        return keepPaper(ctx, f.id, FolderMail.BILL, listOf(Uri.fromFile(from)), "$name.${from.extension}")
     }
 
     // ----- to the bank -----

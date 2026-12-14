@@ -10,6 +10,7 @@ import app.caboose.mail.MailException
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailToolException
 import app.caboose.net.Rh
+import app.caboose.net.RhException
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -22,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the app does for a folder right now. [fault] is why it stopped before the end, and [mail] says that a mailbox is the reason. */
-data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false, /** The tickets of a trip are being fetched. */ val files: Boolean = false) { val running get() = fault.isEmpty() }
+data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false, /** What is done with the papers now. */ val papers: String = "") { val running get() = fault.isEmpty() }
 
 /** The search that began at an open mail: what it does now, then the [card] or why there is none. */
 data class FolderFound(val line: String = "", val card: String = "", val fault: String = "")
@@ -104,8 +105,11 @@ object FolderDesk {
             turns.getOrPut(id) { Mutex() }.withLock {
                 try {
                     val w = work(app); val fault = step(w, ::said)
+                    // A server that is away does not keep the papers from the phone.
+                    val lost = try { w.read(id) { done, of -> said(FolderBusy(done, of)) }; null } catch (e: RhException) { e }
+                    FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
+                    if (lost != null) throw lost
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
-                    FolderFiles.keep(app, id) { said(FolderBusy(files = true)) }
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }
@@ -115,8 +119,9 @@ object FolderDesk {
     }
 
     /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.tidy(ctx) }
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx) }
 
-    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx) } }
+    /** The page was left, so what could be undone on it is over. */
+    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true) } }
 }

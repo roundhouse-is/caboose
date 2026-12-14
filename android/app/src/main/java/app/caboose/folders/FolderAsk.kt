@@ -48,7 +48,8 @@ object FolderAsk {
     } + if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
     private fun source(w: FolderWhole, e: FolderEntry): String = if (e.said) "the user said it on ${on(e.at, w.zone)}" else {
-        val m = w.state.mail(e); (if (m?.own == true) "mail the user wrote on " else "mail from ${MailText.header(m?.let { it.senderName.ifBlank { it.sender } } ?: "an unknown sender")}, ") + on(e.at, w.zone) + (m?.subject?.ifBlank { null }?.let { ", \"${MailText.header(it)}\"" } ?: "")
+        val m = w.state.mail(e); if (m?.isPaper == true) "paper \"${MailText.header(m.subject)}\" " + (if (m.added) "that the user put in on " else "that came with a mail from ${MailText.header(m.senderName.ifBlank { m.sender })}, ") + on(m.at, w.zone)
+        else (if (m?.own == true) "mail the user wrote on " else "mail from ${MailText.header(m?.let { it.senderName.ifBlank { it.sender } } ?: "an unknown sender")}, ") + on(e.at, w.zone) + (m?.subject?.ifBlank { null }?.let { ", \"${MailText.header(it)}\"" } ?: "")
     }
 
     private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
@@ -77,10 +78,10 @@ object FolderAsk {
         val want = words.map { it.trim().lowercase() }.filter { it.length > 1 }.let { l -> l.filter { it.length > 3 || it.any(Char::isDigit) }.ifEmpty { l } }
         if (want.isEmpty()) return ""
         val out = ArrayList<String>(); var left = room
-        for (m in w.state.inside.sortedByDescending { it.at }) {
+        for (m in (w.state.inside + w.state.papers).sortedByDescending { it.at }) {
             val hit = FolderRead.fresh(m.text).lines().filter { l -> l.isNotBlank() && want.any { it in l.lowercase() } && !MailText.suspicious(l) }.take(LINES).joinToString("\n") { it.trim().take(400) }
             if (hit.isEmpty()) continue
-            val s = MailText.wrap(MailView("${w.id}-${m.id}", if (m.own) "the user" else "${m.senderName} <${m.sender}>".trim(), m.subject, on(m.at, w.zone), hit))
+            val s = MailText.wrap(MailView("${w.id}-${m.id}", if (m.own) "the user" else if (m.added) "a paper that the user put in" else "${m.senderName} <${m.sender}>".trim(), m.subject, on(m.at, w.zone), hit))
             if (s.length > left || out.size == MAILS) break
             out += s; left -= s.length + 1
         }

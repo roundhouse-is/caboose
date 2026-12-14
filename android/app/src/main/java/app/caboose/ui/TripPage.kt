@@ -87,7 +87,7 @@ private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands"
 private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?) {
     val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
     val menu = buildList {
-        if (!s.entry.said) add(MsgAction("Open its mail") { acts.show(s.entry) })
+        if (!s.entry.said) add(MsgAction(if (t.paper(s)) "Open its paper" else "Open its mail") { acts.show(s.entry) })
         if (l.booking.isNotEmpty()) add(MsgAction("Copy booking number", note = l.booking) { copyText(ctx, l.booking) })
         if (onCalendar != null) add(MsgAction("Add to your calendar", note = "It asks before anything is added") { onCalendar() })
         if (acts.open) add(MsgAction("Not right", note = "Correct it or take it out") { acts.fix(s.entry) })

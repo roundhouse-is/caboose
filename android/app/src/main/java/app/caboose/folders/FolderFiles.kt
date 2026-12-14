@@ -1,7 +1,14 @@
 package app.caboose.folders
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import app.caboose.scan.PaperPages
 import app.caboose.mail.*
+import app.caboose.net.Told
+import app.caboose.share.PicturePdf
+import app.caboose.vision.Photo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -10,27 +17,38 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import java.io.File
+import java.io.IOException
+import java.time.LocalDate
 import java.util.zip.ZipFile
 
+/** Why a paper cannot be kept, in words for the person. */
+class PaperFault(message: String) : IOException(message), Told
+
 /**
- * The tickets of a trip, kept with its folder so that they open without a connection: PDF files, pictures and passes. What a file is, its
+ * The papers of a folder, kept on the phone so that they open without a connection: PDF files, pictures and passes. What a file is, its
  * first bytes say and not its name. A file whose row is gone is deleted by [tidy], whatever way the row went.
  */
 object FolderFiles {
     private const val DIR = "folders"
-    private const val PER_MAIL = 10
-    private const val MAX = MailFiles.MAX_MB * 1024 * 1024
+    private const val MB = 1024L * 1024
+    private const val MAX = FolderPapers.MAX_MB * MB
+    private const val ROOM = FolderPapers.ROOM_MB * MB
+    /** Anything smaller is a logo and no paper. */
+    private const val EDGE = 100
+    private const val KEEP_EDGE = 2400
     private val one = Mutex()
 
     fun dir(ctx: Context) = File(ctx.filesDir, DIR)
     private val ends = mapOf(FolderFile.PDF to "pdf", FolderFile.PASS to "pkpass", "image/png" to "png", "image/jpeg" to "jpg", "image/webp" to "webp")
-    fun file(ctx: Context, f: FolderFile) = File(dir(ctx), "${f.id}.${ends[f.mime]}")
+    fun end(f: FolderFile) = ends[f.mime].orEmpty()
+    fun file(ctx: Context, f: FolderFile) = File(dir(ctx), "${f.id}.${end(f)}")
 
-    /** True for what may be a ticket by its name. A picture that stands in the mail itself is a part of its looks. */
-    fun wanted(f: MailFile): Boolean {
+    /** True for what may be a paper by its name. A picture that stands in the mail itself is a part of its looks. */
+    fun paper(f: MailFile): Boolean {
         val end = f.name.substringAfterLast('.', "").lowercase()
-        return f.bytes in 1..MAX && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || !f.inline && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
+        return f.bytes > 0 && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || !f.inline && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
     }
+    fun wanted(f: MailFile): Boolean = f.bytes <= MAX && paper(f)
 
     /** What [f] is, or null for what is not kept. */
     fun kind(f: File): String? {
@@ -39,60 +57,157 @@ object FolderFiles {
         return when {
             "%PDF-" in s -> FolderFile.PDF
             s.startsWith("\u0089PNG\r\n") -> "image/png"
-            s.startsWith("\u00ff\u00d8\u00ff") -> "image/jpeg"
+            s.startsWith("ÿØÿ") -> "image/jpeg"
             s.startsWith("RIFF") && s.startsWith("WEBP", 8) -> "image/webp"
             s.startsWith("PK") && runCatching { ZipFile(f).use { it.getEntry(Pass.NAME) != null } }.getOrDefault(false) -> FolderFile.PASS
             else -> null
         }
     }
+    private fun logo(f: File, mime: String) = mime.startsWith("image/") && BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }.let { maxOf(it.outWidth, it.outHeight) < EDGE }
 
-    /** The mails of a trip whose files were not fetched yet. */
-    fun missing(mails: List<FolderMail>) = mails.filter { it.place == FolderMail.IN && it.filesAt == 0L && !it.own }
+    /** The mails whose files were not fetched yet. */
+    fun missing(mails: List<FolderMail>) = mails.filter { it.place == FolderMail.IN && it.filesAt == 0L && !it.isPaper }
 
-    /** Fetches what the mails of the trip [id] came with and is not on the phone yet. What fails now is tried at the next visit. */
-    suspend fun keep(ctx: Context, id: Long, begins: () -> Unit = {}) {
+    /**
+     * Fetches what the mails of the folder [id] came with and is not on the phone yet, and reads the words of each paper. What fails now is
+     * tried at the next visit. [begins] hears when there is something to do, with the words for it. True when there are new words to read.
+     */
+    suspend fun keep(ctx: Context, id: Long, begins: (String) -> Unit = {}): Boolean {
         tidy(ctx)
-        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) return
-        val mails = dao.mailsOnce(id); if (FolderState(mails, dao.entriesOnce(id)).trip == null) return
-        val boxes = MailHub.linkedAll(ctx).filter { it.trouble == null }.associateBy { it.id }.toMutableMap()
-        val todo = missing(mails).ifEmpty { return }; begins()
-        for (m in todo) try {
-            val box = boxes[m.account]?.open() ?: continue
-            val there = withContext(Dispatchers.IO) { box.get(m.box, m.uid) }
-            if (there?.header?.messageId == m.messageId) {
-                // What a broken attempt left is fetched again, since two travellers can have tickets of the same name.
-                dao.dropFiles(dao.allFiles().filter { it.mailId == m.id }.map { it.id })
-                for (f in there.files.filter(::wanted).take(PER_MAIL)) fetch(ctx, dao, box, m, f)
-            }
-            // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
-            dao.setFiles(m.id, System.currentTimeMillis())
-        } catch (e: CancellationException) { throw e } catch (e: MailException) { boxes -= m.account } catch (e: MailToolException) { boxes -= m.account } catch (e: java.io.IOException) { boxes -= m.account }
-        tidy(ctx)
+        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) return false
+        val mails = dao.mailsOnce(id); val rows = mails.filter { it.isPaper }.map { it.file }.toSet()
+        // Tickets that an earlier version kept.
+        dao.allFiles().filter { it.folderId == id && it.id !in rows }.forEach { f -> mails.firstOrNull { it.id == f.mailId }?.let { m -> dao.insertMail(FolderPapers.of(m, f.name, f.id, "", 0)) } }
+        val todo = missing(mails)
+        if (todo.isNotEmpty()) {
+            val boxes = MailHub.linkedAll(ctx).filter { it.trouble == null }.associateBy { it.id }.toMutableMap(); begins("Keeping the papers on this phone")
+            for (m in todo) try {
+                // What was sent from the page has no place in the mailbox yet.
+                if (m.uid == 0L) { dao.setFiles(m.id, System.currentTimeMillis()); continue }
+                val box = boxes[m.account]?.open() ?: continue
+                val there = withContext(Dispatchers.IO) { box.get(m.box, m.uid) }
+                if (there?.header?.messageId == m.messageId) fetch(ctx, dao, box, m, there.files.filter(::paper))
+                // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
+                dao.setFiles(m.id, System.currentTimeMillis())
+            } catch (e: CancellationException) { throw e } catch (e: MailException) { boxes -= m.account } catch (e: MailToolException) { boxes -= m.account } catch (e: IOException) { boxes -= m.account }
+            tidy(ctx)
+        }
+        return words(ctx, dao, id, begins)
     }
 
-    private suspend fun fetch(ctx: Context, dao: FolderDao, box: MailBackend, m: FolderMail, f: MailFile) = withContext(Dispatchers.IO) {
-        val sent = File.createTempFile("sent", null, ctx.cacheDir); val plain = File.createTempFile("plain", null, ctx.cacheDir)
+    /** The papers [files] of the mail [m]. One that was there before, as after a restore, gets its row back and is not read again. */
+    private suspend fun fetch(ctx: Context, dao: FolderDao, box: MailBackend, m: FolderMail, files: List<MailFile>) {
+        val old = dao.mailsOnce(m.folderId).filter { it.part == m.id }.toMutableList(); val here = dao.allFiles().associateBy { it.id }
+        files.forEachIndexed { i, f ->
+            coroutineContext.ensureActive()
+            val name = MailText.header(f.name).take(120); val row = old.firstOrNull { it.subject == name }?.also { old -= it }
+            if (row != null && (row.place != FolderMail.IN || row.why.isNotEmpty() || row.file in here)) return@forEachIndexed
+            val used = dao.allFiles().filter { it.folderId == m.folderId }.sumOf { it.size }
+            val why = if (f.bytes > MAX) FolderPapers.BIG else if (i >= FolderPapers.PER_MAIL) FolderPapers.MANY else if (used + f.bytes > ROOM) FolderPapers.FULL else ""
+            if (why.isNotEmpty()) { if (row == null) dao.insertMail(FolderPapers.of(m, name, 0, why, System.currentTimeMillis())); return@forEachIndexed }
+            withContext(Dispatchers.IO) {
+                val sent = File.createTempFile("sent", null, ctx.cacheDir); val plain = File.createTempFile("plain", null, ctx.cacheDir)
+                try {
+                    val job = coroutineContext
+                    box.file(m.box, m.uid, sent, { job.ensureActive() }) { f }
+                    MailFiles.decode(sent, plain, f.encoding)
+                    val mime = kind(plain)?.takeUnless { logo(plain, it) } ?: return@withContext
+                    one.withLock {
+                        // Taken out or deleted meanwhile.
+                        if (dao.mailsOnce(m.folderId).none { it.id == m.id && it.place == FolderMail.IN }) return@withLock
+                        val file = put(ctx, dao, FolderFile(folderId = m.folderId, mailId = m.id, name = name, mime = mime, size = plain.length()), plain)
+                        if (row == null) dao.insertMail(FolderPapers.of(m, name, file, "", 0)) else dao.setPaper(row.id, file)
+                    }
+                } finally { sent.delete(); plain.delete() }
+            }
+        }
+    }
+
+    private suspend fun put(ctx: Context, dao: FolderDao, row: FolderFile, from: File): Long {
+        val id = dao.insertFile(row); dir(ctx).mkdirs()
+        try { from.copyTo(file(ctx, row.copy(id = id)), overwrite = true) } catch (e: IOException) { dao.dropFiles(listOf(id)); throw e }
+        return id
+    }
+
+    /** Reads the words of the papers on the phone, with the reader for bills. A pass holds only codes and names that its mail has too. */
+    private suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit): Boolean {
+        val files = dao.allFiles().associateBy { it.id }; var any = false
+        for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
+            val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
+            val text = if (f.mime == FolderFile.PASS) "" else withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { "" } }
+            dao.setWords(p.id, text, System.currentTimeMillis()); any = any || text.isNotEmpty()
+        }
+        return any
+    }
+    private suspend fun read(ctx: Context, f: File, pdf: Boolean): String { val job = coroutineContext; return MailText.clean(PaperPages.read(ctx, f, pdf) { _, _ -> job.ensureActive() }.joinToString("\n\n") { it.text }).trim() }
+
+    // ---- what the person puts in ----
+
+    /** A paper for the folder [id]: one file under its [name], or photos of its pages, which become one document. Gives why it could not be kept. */
+    suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "") = withContext(Dispatchers.IO) {
+        val dao = FolderDesk.dao(ctx); val temp = ArrayList<File>(); fun temp() = File.createTempFile("paper", null, ctx.cacheDir).also { temp += it }
         try {
-            val job = coroutineContext
-            box.file(m.box, m.uid, sent, { job.ensureActive() }) { f }
-            MailFiles.decode(sent, plain, f.encoding)
-            val mime = kind(plain) ?: return@withContext
-            one.withLock {
-                // Taken out or deleted meanwhile.
-                if (dao.mailsOnce(m.folderId).none { it.id == m.id && it.place == FolderMail.IN }) return@withLock
-                val row = FolderFile(folderId = m.folderId, mailId = m.id, name = MailText.header(f.name).take(120), mime = mime, size = plain.length())
-                val to = file(ctx, row.copy(id = dao.insertFile(row))); dir(ctx).mkdirs()
-                plain.copyTo(to, overwrite = true)
+            val came = from.map { u -> temp().also { f ->
+                (runCatching { ctx.contentResolver.openInputStream(u) }.getOrNull() ?: throw PaperFault("This file could not be opened.")).use { i -> f.outputStream().use { o ->
+                    val b = ByteArray(64 * 1024); var n = 0L
+                    while (true) { val r = i.read(b); if (r < 0) break; n += r; if (n > MAX) throw PaperFault("This file is larger than ${FolderPapers.MAX_MB} MB, so it cannot be kept here."); o.write(b, 0, r) }
+                } }
+            } }
+            val kinds = came.map { kind(it) }
+            val (file, mime) = if (came.size == 1 && (kinds[0] == FolderFile.PDF || kinds[0] == FolderFile.PASS || kinds[0] == "image/png")) came[0] to kinds[0]!! else {
+                // A photo loses what its file says about the place and the device.
+                val l = came.map { f -> temp().also { to -> val b = runCatching { Photo.decode(ctx, Uri.fromFile(f), KEEP_EDGE) }.getOrNull() ?: throw PaperFault("Only PDF files, pictures and passes can be kept here."); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle() } }
+                if (how != FolderMail.CAMERA && l.size == 1) l[0] to "image/jpeg" else temp().also { f -> f.outputStream().use { PicturePdf.write(l, it) } } to FolderFile.PDF
             }
-        } finally { sent.delete(); plain.delete() }
+            one.withLock {
+                if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
+                val rows = dao.allFiles().filter { it.folderId == id }; val all = dao.mailsOnce(id); val inside = all.filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()
+                if (rows.any { r -> r.id in inside && r.size == file.length() && file(ctx, r).let { it.isFile && it.readBytes().contentEquals(file.readBytes()) } }) throw PaperFault("This paper is in the folder already.")
+                if (rows.sumOf { it.size } + file.length() > ROOM) throw PaperFault("The papers of this folder take ${FolderPapers.ROOM_MB} MB already. Take some out to make room.")
+                val title = MailText.header(name).take(120).ifBlank { FolderPapers.name(LocalDate.now(), all.map { it.subject }) }
+                val p = dao.insertMail(FolderPapers.added(id, how, title, System.currentTimeMillis()))
+                try { dao.setPaper(p, put(ctx, dao, FolderFile(folderId = id, mailId = p, name = title, mime = mime, size = file.length()), file)) } catch (e: IOException) { dao.dropMails(listOf(p)); throw PaperFault("This phone has too little free space for the paper.") }
+            }
+        } finally { temp.forEach { it.delete() } }
+        FolderDesk.rest(ctx, id)
     }
 
-    /** Deletes the files of mails that were taken out, and every file that no folder holds. */
-    suspend fun tidy(ctx: Context) = withContext(Dispatchers.IO) { one.withLock {
-        val dao = FolderDesk.dao(ctx); val rows = dao.allFiles(); val here = dao.allMails().filter { it.place == FolderMail.IN }.map { it.id }.toSet()
-        val (stay, go) = rows.partition { it.mailId in here && file(ctx, it).isFile }
-        if (go.isNotEmpty()) { dao.dropFiles(go.map { it.id }); go.map { it.mailId }.distinct().forEach { dao.setFiles(it, 0) } }
+    /** A paper that has only words, such as the card of a bill that came without a file. */
+    suspend fun add(ctx: Context, id: Long, how: String, name: String, text: String) {
+        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
+        if (dao.mailsOnce(id).any { it.added && it.place == FolderMail.IN && it.text == text }) throw PaperFault("This paper is in the folder already.")
+        dao.insertMail(FolderPapers.added(id, how, MailText.header(name).take(120), System.currentTimeMillis(), MailText.clean(text))); FolderDesk.rest(ctx, id)
+    }
+
+    /**
+     * Deletes the files of mails and papers that were taken out, and every file that no folder holds. A single paper can come back with
+     * **Undo** until the page is left, see [left], and nobody else may have it.
+     */
+    suspend fun tidy(ctx: Context, left: Boolean = false) = withContext(Dispatchers.IO) { one.withLock {
+        val dao = FolderDesk.dao(ctx); val mails = dao.allMails().associateBy { it.id }; val papers = mails.values.filter { it.isPaper }
+        if (left) {
+            val out = papers.filter { it.place != FolderMail.IN && (it.file != 0L || it.added) }
+            if (out.isNotEmpty()) {
+                val ids = out.map { it.id }.toSet(); dao.dropEntries(dao.allEntries().filter { it.source == FolderEntry.MAIL && it.sourceId in ids }.map { it.id })
+                dao.dropFiles(out.map { it.file }); dao.dropMails(out.filter { it.added }.map { it.id })
+                // One of a mail stays known, so that it is not fetched again.
+                out.filter { !it.added }.forEach { dao.setPaper(it.id, 0); dao.setWords(it.id, "", System.currentTimeMillis()) }
+            }
+        }
+        val (stay, go) = dao.allFiles().partition { f -> mails[f.mailId]?.let { it.place == FolderMail.IN || it.added } == true && file(ctx, f).isFile }
+        if (go.isNotEmpty()) {
+            dao.dropFiles(go.map { it.id }); val ids = go.map { it.id }.toSet(); papers.filter { it.file in ids }.forEach { dao.setPaper(it.id, 0) }
+            go.mapNotNull { mails[it.mailId] }.filter { !it.isPaper }.distinctBy { it.id }.forEach { dao.setFiles(it.id, 0) }
+        }
         val names = stay.map { file(ctx, it).name }.toSet()
         dir(ctx).listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
     } }
+
+    // ---- the backup ----
+
+    private const val SAVED = "folder-"
+    /** The files of [l] under the names that they have in a backup. */
+    fun saved(ctx: Context, l: List<FolderFile>): Map<String, File> = l.associate { "$SAVED${it.id}.${end(it)}" to file(ctx, it) }.filterValues { it.isFile }
+    /** Moves the files of a restored backup from [media] to their place. */
+    fun restored(ctx: Context, media: File, l: List<FolderFile>) { dir(ctx).mkdirs(); l.forEach { f -> File(media, "$SAVED${f.id}.${end(f)}").takeIf { it.isFile }?.let { it.copyTo(file(ctx, f), overwrite = true); it.delete() } } }
 }

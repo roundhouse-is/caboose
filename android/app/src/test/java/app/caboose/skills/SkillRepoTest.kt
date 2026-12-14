@@ -222,9 +222,9 @@ class SkillBackupAndMigrationTest {
         assertTrue(SKILL_MIGRATION_3_4.any { "UNIQUE INDEX" in it && "`name`" in it })
     }
 
-    @Test fun theDatabaseHasNoDestructiveFallbackAndIsAtVersion18() {
+    @Test fun theDatabaseHasNoDestructiveFallbackAndIsAtVersion19() {
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertFalse(Regex("fallbackToDestructiveMigration(?!OnDowngrade)").containsMatchIn(src.lines().filter { !it.trim().startsWith("//") }.joinToString("\n")))
-        assertTrue(src.contains("version = 18")); assertTrue(src.contains("MIGRATION_BILLS"))
+        assertTrue(src.contains("version = 19")); assertTrue(src.contains("MIGRATION_BILLS"))
     }
 }

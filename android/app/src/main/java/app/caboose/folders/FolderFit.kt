@@ -9,7 +9,7 @@ import app.caboose.mail.Providers
 /** What a folder knows its mails by. A sender is in [senders] once the person kept a mail of theirs. [out] are the threads they took out whole. */
 class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet()) {
     companion object {
-        fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN }.let { l ->
+        fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN && !it.isPaper }.let { l ->
             val ids = l.flatMap { FolderFit.ids(it) }.toSet()
             FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
                 mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids)
@@ -98,7 +98,7 @@ object FolderFit {
     }
 
     /** What makes two copies one mail. */
-    fun same(m: FolderMail): String = m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" }
+    fun same(m: FolderMail): String = if (m.isPaper) "paper:${m.id}" else m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" }
 
     /** True for a mail that a search found and that has nothing to do with the folder, so the person is not asked about it. */
     fun stray(m: FolderMail, here: FolderKey?): Boolean = when {

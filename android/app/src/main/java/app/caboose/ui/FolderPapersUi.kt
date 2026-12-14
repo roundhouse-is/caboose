@@ -1,0 +1,164 @@
+package app.caboose.ui
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import app.caboose.scan.Originals
+import app.caboose.folders.*
+import app.caboose.mail.MailFiles
+import app.caboose.net.told
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** The words about where a paper is from, and why it is not here. */
+internal object PaperWords {
+    fun from(p: FolderMail): String { val day = FolderWords.day(p.at); return when (p.paper) {
+        FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else "From the mail of ${FolderWords.from(p)}, $day"
+        FolderMail.CAMERA -> "You took it with the camera on $day"
+        FolderMail.BILL -> "From a bill in a chat, put in on $day"
+        else -> "You put it in on $day"
+    } }
+    fun missing(p: FolderMail): String? = when {
+        p.why == FolderPapers.BIG -> "It is larger than ${FolderPapers.MAX_MB} MB, so it stays in its mail."
+        p.why == FolderPapers.FULL -> "The papers of this folder take ${FolderPapers.ROOM_MB} MB already, so it stays in its mail."
+        p.why == FolderPapers.MANY -> "Its mail has more than ${FolderPapers.PER_MAIL} files, so this one stays there."
+        p.file != 0L || p.paper == FolderMail.BILL && p.text.isNotBlank() -> null
+        p.added -> "The paper is not on this phone any more. Its words are."
+        else -> "It is not on this phone yet. Tap Look now while you are online."
+    }
+}
+
+/** What can be done on the part with the papers. */
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit)
+
+/** Every paper that the folder keeps, with where it is from. [missing] is how many mails were not asked for theirs yet. */
+@Composable
+internal fun PapersPart(id: Long, papers: List<FolderMail>, files: List<FolderFile>, missing: Int, acts: PaperActs, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (papers.isNotEmpty() || missing > 0) Part("Papers") {
+        Some(papers) { p ->
+            val f = files.firstOrNull { it.id == p.file }; val gone = PaperWords.missing(p)
+            val menu = buildList {
+                if (p.text.isNotBlank()) add(MsgAction("What it says", note = "The words that were read in it") { acts.words(p) })
+                if (acts.open) add(MsgAction("Not this", note = "Takes out the paper and what it says") { acts.out(p) })
+            }
+            WithMenu(menu, "More for this paper: ${p.subject}") { row ->
+                val able = f != null || p.text.isNotBlank()
+                Column(if (able) row.opens("open this paper") { if (f != null) acts.view(f) else acts.words(p) } else row.line(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(p.subject.ifBlank { f?.let(::kind) ?: "Paper" }, style = T.bold, color = C.text)
+                    if (f != null) Text("${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
+                    Text(PaperWords.from(p), style = T.small, color = C.text2)
+                    gone?.let { Text(it, style = T.small, color = C.amberText) }
+                }
+            }
+        }
+        if (missing > 0) { if (papers.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
+    }
+    if (acts.open) AddPaper(id, say)
+}
+
+/** Puts a paper into a folder: pages from the camera, photos or a file. */
+@Composable
+private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var choosing by rememberSaveable { mutableStateOf(false) }; var pages by rememberSaveable { mutableStateOf(listOf<String>()) }; var next by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    fun add(how: String, from: List<Uri>, name: String = "", after: () -> Unit = {}) { if (from.isNotEmpty()) scope.launch { busy = true; try { keepPaper(ctx, id, how, from, name)?.let { say(it) } } finally { busy = false; after() } } }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pages = pages + next }
+    fun camera() {
+        val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("page-${System.nanoTime()}.jpg"); val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); next = f.path
+        try { take.launch(u) } catch (_: ActivityNotFoundException) { scope.launch { say("No camera app found.") } }
+    }
+    // The manifest declares the camera for Live, and Android then refuses to open the camera app until the permission is granted.
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) camera() else scope.launch { say("Camera is blocked. You can allow it in the settings of Android.") } }
+    fun shoot() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera() else allow.launch(Manifest.permission.CAMERA) }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l -> add(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "") }
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
+    if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { choosing = true }
+    if (choosing) PickSheet("Add a paper", { choosing = false }) {
+        Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
+        SheetRow("Camera", "One page after the other") { choosing = false; shoot() }
+        SheetRow("Photos", "Pages that you photographed before") { choosing = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        SheetRow("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB") { choosing = false; file.launch(arrayOf("*/*")) }
+    }
+    fun clear() { pages.forEach { File(it).delete() }; pages = emptyList() }
+    if (pages.isNotEmpty() && !busy) PickSheet(if (pages.size == 1) "1 page" else "${pages.size} pages", ::clear) {
+        PrimaryButton("Put it in", Modifier.fillMaxWidth()) { add(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, after = ::clear) }
+        if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shoot() }
+        OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shoot() }
+    }
+}
+
+/** Puts a paper in, and gives what the person has to hear, or null when all is well. */
+internal suspend fun keepPaper(ctx: Context, id: Long, how: String, from: List<Uri>, name: String): String? = try { FolderFiles.add(ctx, id, how, from, name); null }
+    catch (e: CancellationException) { throw e } catch (e: Exception) { e.told("The paper could not be kept.") } catch (_: OutOfMemoryError) { "This picture is too large for this phone." }
+
+internal fun fileName(ctx: Context, u: Uri): String = runCatching { ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull().orEmpty()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PickSheet(title: String, onClose: () -> Unit, rows: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Display(title, 28); rows() }
+    }
+
+@Composable
+internal fun SheetRow(title: String, note: String, onClick: () -> Unit) = Panel { Column(Modifier.opens("choose", onClick), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(title, style = T.bold, color = C.text); if (note.isNotEmpty()) Text(note, style = T.small, color = C.text2)
+} }
+
+/** The open folders, for something that can go into one. Null until they are known. */
+@Composable
+internal fun openFolders(): List<Folder>? {
+    val ctx = LocalContext.current; val dao = remember { FolderDesk.dao(ctx) }
+    val all by remember { dao.shelf() }.collectAsState(null)
+    return all?.filter { it.state == Folder.KEPT }
+}
+
+/** Asks which of [folders] something goes into. */
+@Composable
+internal fun FolderSheet(folders: List<Folder>, onClose: () -> Unit, onPick: (Folder) -> Unit) = PickSheet("Keep in a folder", onClose) {
+    Text("It stays there on your phone. The phone reads the words in it, and your server reads those words.", style = T.small, color = C.text2)
+    folders.forEach { f -> key(f.id) { SheetRow(f.name, "") { onClose(); onPick(f) } } }
+}
+
+/** A button that puts something into a folder. With one folder it names it, and with none it is not there. */
+@Composable
+internal fun KeepInFolder(onKeep: suspend (Folder) -> String?, say: (String) -> Unit) {
+    val scope = rememberCoroutineScope(); val l = openFolders().orEmpty(); var asking by remember { mutableStateOf(false) }
+    if (l.isEmpty()) return
+    fun keep(f: Folder) { scope.launch { say(onKeep(f) ?: "Kept in ${f.name}") } }
+    TextAction(if (l.size == 1) "Keep in ${l[0].name}" else "Keep in a folder", C.text) { if (l.size == 1) keep(l[0]) else asking = true }
+    if (asking) FolderSheet(l, { asking = false }, ::keep)
+}
+
+/** Puts what is attached to the unsent message into a folder instead. Photos that came together are the pages of one paper. */
+@Composable
+internal fun KeepAttached(all: List<Attachment>, onGone: (List<Attachment>) -> Unit, say: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val photos = all.filterIsInstance<Attachment.Image>(); val files = all.filterIsInstance<Attachment.Doc>().mapNotNull { a -> Originals.of(ctx, null, a.id)?.let { a to it } }
+    if (photos.isEmpty() && files.isEmpty()) return
+    KeepInFolder({ f ->
+        var fault: String? = null
+        if (photos.isNotEmpty()) { fault = keepPaper(ctx, f.id, if (photos.size > 1) FolderMail.CAMERA else FolderMail.SHARED, photos.map { it.uri }, ""); if (fault == null) onGone(photos) }
+        for ((a, from) in files) { val no = keepPaper(ctx, f.id, FolderMail.SHARED, listOf(Uri.fromFile(from)), a.name); if (no == null) onGone(listOf(a)) else fault = no }
+        fault
+    }, say)
+}

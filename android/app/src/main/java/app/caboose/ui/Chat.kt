@@ -757,6 +757,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(shared && mode == "Text" && attach.isNotEmpty() && input.isBlank() && reading == null && bill == null && !busy) {
                 OutlineButton("Read it as a bill or letter", Modifier.padding(vertical = 4.dp)) { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.bills.attached(l) }
             }
+            OptionSlot(shared && attach.isNotEmpty() && !temporary) { KeepAttached(attach, { attach = attach - it.toSet() }) { vm.notice.tryEmit(it) } }
             OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
                 val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)

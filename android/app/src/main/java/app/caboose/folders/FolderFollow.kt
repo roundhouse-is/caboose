@@ -34,7 +34,7 @@ object FolderFollow {
      * kept themselves. An address that only stands in a mail, or that came in by a rule, is never written to.
      */
     fun answered(mails: List<FolderMail>): FolderMail? {
-        val inside = mails.filter { it.place == FolderMail.IN }; val theirs = inside.filter { !it.own && !it.failed && it.sender.isNotBlank() }
+        val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }; val theirs = inside.filter { !it.own && !it.failed && it.sender.isNotBlank() }
         val replied = inside.filter { it.own }.flatMap { it.refs.split(' ') }.toSet()
         val wrote = theirs.filter { it.messageId.isNotBlank() && it.messageId in replied }.map { it.sender.lowercase() }.toSet()
         val kept = theirs.filter { it.byPerson && !it.newsletter }.map { it.sender.lowercase() }.toSet()

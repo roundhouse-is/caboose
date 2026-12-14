@@ -47,17 +47,7 @@ internal fun FileAction(f: FolderFile, named: Boolean, onOpen: (FolderFile) -> U
     TextAction("Open " + if (!named || f.name.isBlank()) short else if (f.name.length > 28) f.name.take(18) + "…" + f.name.takeLast(8) else f.name, C.text, "Open $short ${f.name}") { onOpen(f) }
 }
 
-/** Every file that the folder keeps. [missing] is how many mails were not asked for theirs yet. */
-@Composable
-internal fun TripFiles(files: List<FolderFile>, missing: Int, onOpen: (FolderFile) -> Unit) = Part("Files on this phone") {
-    files.forEachIndexed { i, f -> if (i > 0) Rule(); Column(Modifier.opens("open this file") { onOpen(f) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(f.name.ifBlank { kind(f) }, style = T.bold, color = C.text)
-        Text("${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
-    } }
-    if (missing > 0) { if (files.isNotEmpty()) Rule(); Text(if (missing == 1) "The files of 1 mail are not on this phone yet. Tap Look now while you are online." else "The files of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
-}
-
-/** A ticket over the whole screen, from the phone alone. */
+/** A paper over the whole screen, from the phone alone. */
 @Composable
 internal fun FolderFileView(f: FolderFile, onClose: () -> Unit) {
     val ctx = LocalContext.current; val file = remember(f.id) { FolderFiles.file(ctx, f) }; var large by rememberSaveable { mutableStateOf(false) }
