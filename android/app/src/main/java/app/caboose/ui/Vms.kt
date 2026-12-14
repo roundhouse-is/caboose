@@ -480,7 +480,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Steps -> { steps = ev.steps; if (ev.steps.any { it.name in ScreenLane.phoneTools && it.status == "done" }) s.turn.onScreen = true; s.live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                 is AgentEvent.Gate -> gate(s, ev)
                 // Events at once: they are in the calendar now, also when this answer never ends.
-                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
+                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Remembered -> remembered += ev.text
@@ -1299,7 +1299,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card

@@ -94,10 +94,10 @@ object MailHub {
         else -> MailRoute.NEEDS_SIGN_IN
     }) { backend(core) }
 
-    private fun allLinked(ctx: Context) = accounts(ctx).all.map { linked(it) }
+    fun linkedAll(ctx: Context) = accounts(ctx).all.map { linked(it) }
 
     /** What the accounts that work allow. Offline never removes a tool, and an account that fails takes none from the others. */
-    fun tools(ctx: Context) = if (offered(ctx)) MailTools.offered(accounts(ctx).ready().map { it.store.value }) else emptyList()
+    fun tools(ctx: Context) = if (offered(ctx)) MailTools.offered(accounts(ctx).ready().map { it.store.value }).let { l -> if (l.any { it.name == "email_search" }) l + app.caboose.folders.FolderTool.def else l } else emptyList()
 
     /** The tools join the tool block only while an account can work and the models allow it. */
     fun offered(ctx: Context): Boolean = accounts(ctx).ready().isNotEmpty() && Caps.of(Catalog.models, Prefs.get(ctx).value).email
@@ -126,12 +126,12 @@ object MailHub {
     fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailFiles.forget(); MailNotif.forget(ctx, id); sync(ctx) }
 
     fun ops(ctx: Context): MailOps =
-        MailOps({ allLinked(ctx) }, openMailApp = { uri, done ->
+        MailOps({ linkedAll(ctx) }, openMailApp = { uri, done ->
             app.caboose.surfaces.PhoneStart.open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse(uri)), "open the email draft", done)
         }, judge = { GatewayJudge(ctx) }, onCode = { CodeCards.shared.show(it) })
 
     /** See [MailGate.pin]. */
-    fun pin(ctx: Context, tool: String, a: JsonObject): JsonObject = MailGate.pin(tool, a) { allLinked(ctx) }
+    fun pin(ctx: Context, tool: String, a: JsonObject): JsonObject = MailGate.pin(tool, a) { linkedAll(ctx) }
 
     /** True when auto mode may not grant this pinned call. */
     fun mustAsk(ctx: Context, tool: String, a: JsonObject): Boolean =

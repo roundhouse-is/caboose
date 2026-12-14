@@ -14,6 +14,8 @@ sealed interface Place {
     data class Mail(val account: String = "") : Place
     /** A new chat with this skill loaded. [name] finds a skill that was imported again under another id. */
     data class Skill(val id: String, val name: String = "") : Place
+    /** The page of a folder. */
+    data class Folder(val id: Long) : Place
     data object Temporary : Place
     /** The search over the chats, ready to type in. */
     data object Search : Place
@@ -25,13 +27,14 @@ object Links {
     private const val CHAT = ROOT + "chat/"
     private const val MAIL = ROOT + "mail"
     private const val SKILL = ROOT + "skill/"
+    private const val FOLDER = ROOT + "folder/"
     private const val TEMPORARY = ROOT + "temporary"
     private const val SEARCH = ROOT + "search"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
@@ -40,6 +43,7 @@ object Links {
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }
+        uri?.startsWith(FOLDER) == true -> uri.removePrefix(FOLDER).toLongOrNull()?.let { Place.Folder(it) }
         else -> null
     }
 

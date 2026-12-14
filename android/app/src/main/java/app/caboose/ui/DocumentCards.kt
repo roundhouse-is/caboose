@@ -62,12 +62,12 @@ fun DocumentRow(m: Message, there: Boolean, onOpen: (Long) -> Unit) {
 fun ReportRow(d: Document, onOpen: (Long) -> Unit) = Row(Modifier.fillMaxWidth().padding(start = gutter())) { DocumentCard(d.name, d.about) { onOpen(d.id) } }
 
 @Composable
-fun DocumentCard(name: String, line: String, modifier: Modifier = Modifier, busy: Boolean = false, onClick: (() -> Unit)?) =
+fun DocumentCard(name: String, line: String, modifier: Modifier = Modifier, busy: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector = Ic.Doc, onClick: (() -> Unit)?) =
     Row(modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
         .then(if (onClick == null) Modifier else Modifier.focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "open", onClick = onClick))
-        .semantics(mergeDescendants = true) { contentDescription = DocWords.spoken(name, line) }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        .semantics(mergeDescendants = true) { contentDescription = if (icon == Ic.Doc) DocWords.spoken(name, line) else "$name. $line" }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Image(rememberVectorPainter(Ic.Doc), null, colorFilter = ColorFilter.tint(if (onClick == null) C.text3 else C.text), modifier = Modifier.size(iconSize()))
+        Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(if (onClick == null) C.text3 else C.text), modifier = Modifier.size(iconSize()))
         // The description above says both, so the words are not read a second time.
         Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = T.bold, color = if (onClick == null) C.text2 else C.text)

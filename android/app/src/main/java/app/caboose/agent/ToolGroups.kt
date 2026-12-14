@@ -18,7 +18,7 @@ object ToolGroups {
         ToolGroup("Cards, documents and parts", "ui_show", "document_write", "delegate"),
     )
     val mail = listOf(
-        ToolGroup("Read mail", "email_search", "email_read", "email_verification_code"),
+        ToolGroup("Read mail", "email_search", "email_read", "email_verification_code", "folder"),
         ToolGroup("Draft, send and watch", "email_draft", "email_send", "email_watch"),
     )
 

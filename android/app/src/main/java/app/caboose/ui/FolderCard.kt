@@ -1,0 +1,128 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.Message
+import app.caboose.folders.*
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The words on the card and the page of a folder. */
+object FolderWords {
+    fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
+    fun why(m: FolderMail): String = when (m.why) {
+        FolderFit.FAILED -> "Your mail provider says this sender may be forged"
+        FolderFit.SENDER -> "From a sender that is new to this folder"
+        FolderFit.NUMBER -> "It has another number: ${m.number}"
+        FolderFit.TWO -> "You have two folders with this sender"
+        else -> "It does not say clearly what it is about"
+    }
+    fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else when (e.label) {
+        "case" -> "Case number"; "order" -> "Order number"; "serial" -> "Serial number"; "tracking" -> "Parcel number"
+        "phone" -> "Phone"; "account" -> "Account"; "address" -> "Address"; else -> e.words.ifBlank { "Number" }
+    }
+    private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+    private val long = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+    private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    fun day(ms: Long, now: Long = System.currentTimeMillis()): String = at(ms).let { it.format(if (it.year == at(now).year) short else long) }
+    fun checked(ms: Long, now: Long = System.currentTimeMillis()): String = "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
+    fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
+}
+
+private const val SHOWN = 6
+
+/** The card in a chat: what was found, and the one button that keeps it. After that it leads to the page. */
+@Composable
+fun FolderCard(m: Message) {
+    val ctx = LocalContext.current
+    val id = remember(m.content) { m.content.substringBefore(' ').toLongOrNull() ?: 0 }
+    val dao = remember { FolderDesk.dao(ctx) }
+    val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
+    val mails by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
+    if (read?.createdAt == -1L) return
+    val f = read?.takeIf { FolderTool.card(it) == m.content && it.state != Folder.REMOVED }
+    if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
+    if (f.state == Folder.KEPT) { FolderRow(f, mails.count { it.place == FolderMail.IN }); return }
+    val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
+    var changed by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
+    val ticked = mails.filter { (it.place == FolderMail.IN) != (it.id in changed) }.map { it.id }.toSet()
+    fun turn(x: Long) { changed = if (x in changed) changed - x else changed + x }
+    Panel {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("${f.name}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+            Column { Some(sure, 3) { x -> MailTick(x, x.id in ticked, "") { turn(x.id) } } }
+            if (doubt.isNotEmpty()) {
+                Section("Not sure about")
+                Column { Some(doubt) { x -> MailTick(x, x.id in ticked, FolderWords.why(x)) { turn(x.id) } } }
+            }
+            Text("The ticked mails are copied to this phone and read by your server, and so are new mails that fit, until you delete the folder.", style = T.small, color = C.text2)
+            PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty()) {
+                FolderDesk.run(ctx, id) { it.keep(id, ticked) }
+                Links.wanted.value = Place.Folder(id)
+            }
+        }
+    }
+}
+
+/** The first few of [all], and the rest after a tap. */
+@Composable
+internal fun <X> Some(all: List<X>, first: Int = SHOWN, row: @Composable (X) -> Unit) {
+    var whole by rememberSaveable { mutableStateOf(false) }
+    val cut = !whole && all.size > first + 1
+    (if (cut) all.take(first) else all).forEachIndexed { i, x -> if (i > 0) Rule(); row(x) }
+    if (cut) TextAction("Show ${all.size - first} more", C.text) { whole = true }
+}
+
+@Composable
+private fun MailTick(m: FolderMail, on: Boolean, why: String, onTurn: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTurn() }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.edge, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+            if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = ColorFilter.tint(C.bg), modifier = Modifier.size(15.dp))
+        }
+        MailLines(m, why, Modifier.weight(1f))
+    }
+
+/** Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name. */
+@Composable
+internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(m.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
+    Text("${FolderWords.from(m)}, ${FolderWords.day(m.at)}", style = T.small, color = C.text2)
+    if (why.isNotEmpty()) { Text(m.sender, style = T.small, color = C.text2); Text(why, style = T.small, color = C.amberText) }
+}
+
+@Composable
+fun FolderRow(f: Folder, mails: Int) = DocumentCard(f.name, "Folder, ${FolderWords.mails(mails)}", icon = Ic.Library) { Links.wanted.value = Place.Folder(f.id) }
+
+/** The folders, on top of Library. Nothing when there are none. */
+@Composable
+fun FolderShelf(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val dao = remember { FolderDesk.dao(ctx) }
+    val all by remember { dao.kept() }.collectAsStateWithLifecycle(emptyList())
+    if (all.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("Folders")
+        all.forEach { f -> key(f.id) { val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); FolderRow(f, mails.count { it.place == FolderMail.IN }) } }
+    }
+}

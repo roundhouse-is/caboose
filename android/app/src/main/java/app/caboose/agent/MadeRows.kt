@@ -13,6 +13,7 @@ object MadeRows {
         is AgentEvent.Clip -> Message(conversationId = conv, role = "assistant", content = ev.text, createdAt = now, kind = "audio", mediaPath = ev.path)
         is AgentEvent.Remembered -> Message(conversationId = conv, role = "system", content = ev.text, createdAt = now, kind = "memory")
         is AgentEvent.Events -> Message(conversationId = conv, role = "system", content = ev.text, createdAt = now, kind = app.caboose.calendar.CalendarAdd.KIND, made = ev.made)
+        is AgentEvent.Offer -> Message(conversationId = conv, role = "system", content = ev.card, createdAt = now, kind = app.caboose.folders.FolderTool.KIND)
         is AgentEvent.Doc -> ev.card.row(conv, now)
         else -> null
     }

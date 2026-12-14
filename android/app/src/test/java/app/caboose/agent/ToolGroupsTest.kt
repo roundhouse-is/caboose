@@ -12,7 +12,7 @@ class ToolGroupsTest {
 
     @Test fun everyToolIsInOneGroupAndNoNameIsMisspelled() {
         assertEquals(Builtins.all.map { it.name }.filter { it != "skill" }.sorted(), groups.values.flatten().map { it.name }.sorted())
-        (ToolGroups.builtin + ToolGroups.mail).flatMap { it.tools }.let { l -> assertEquals(l.size, l.toSet().size); assertEquals(emptySet<String>(), l.toSet() - (Builtins.all + MailTools.all).map { it.name }.toSet()) }
+        (ToolGroups.builtin + ToolGroups.mail).flatMap { it.tools }.let { l -> assertEquals(l.size, l.toSet().size); assertEquals(emptySet<String>(), l.toSet() - (Builtins.all + MailTools.all + app.caboose.folders.FolderTool.def).map { it.name }.toSet()) }
         assertEquals(setOf("Draw an image", "Research a question", "Make an audio clip"), groups.keys - ToolGroups.builtin.map { it.name }.toSet())
     }
 

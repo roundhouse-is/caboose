@@ -132,7 +132,7 @@ object PartTools {
     val open = listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run")
     /** They act, spend, ask, need the screen, or say something that is not kept: where the person is, or a code. */
     val closed = setOf("memory_save", MemTools.SAVE, "image_generate", ClipTool.NAME, "device_info", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url", "location_read", "trip_follow", "maps_open",
-        "document_read", "document_write", "delegate", "research", "ui_show", "screen", "email_verification_code", "email_draft", "email_send", "email_watch") + app.caboose.browser.BrowserTools.names
+        "document_read", "document_write", "delegate", "research", "ui_show", "screen", "email_verification_code", "email_draft", "email_send", "email_watch", "folder") + app.caboose.browser.BrowserTools.names
 
     /**
      * From [offered], which is what the turn itself was offered: a scheduled run has only the tools its draft showed, and its parts get

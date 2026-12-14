@@ -58,6 +58,10 @@ class MigrationTest {
         assertTrue(move.startsWith("INSERT INTO `meanings`") && move.endsWith("FROM `talk_meanings`")); assertEquals("DROP TABLE `talk_meanings`", drop)
         assertTrue("as the app names it", "'${Subject.talk(0).key.dropLast(1)}' || `messageId`" in move)
     }
+    @Test fun theFoldersAreTheOnesRoomExpects() {
+        val want = created().filter { "`folders`" in it || "`folder_" in it }.toSet()
+        assertEquals(5, want.size); assertEquals(want, app.caboose.folders.MIGRATION_13_14.toSet())
+    }
     @Test fun versionsGoWithTheirDocument() = assertTrue("REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_9_10[2])
     @Test fun whatAToolSaidGoesWithItsMessage() = assertTrue("REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_8_9.first())
     @Test fun runsGoWithTheirSchedule() = assertTrue("REFERENCES `automations`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_5_6.first())

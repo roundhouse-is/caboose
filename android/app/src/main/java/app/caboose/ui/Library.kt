@@ -213,8 +213,9 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             }
         } else when (if (choosing != null) "Files" else tab) {
             "History" -> {
-                if (convs.isEmpty()) Empty("No chats yet", "Start one from the Chat tab. It is stored on this phone.")
+                if (convs.isEmpty()) { FolderShelf(Modifier.padding(horizontal = 16.dp)); Empty("No chats yet", "Start one from the Chat tab. It is stored on this phone.") }
                 else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp)) {
+                    item("folders") { FolderShelf(Modifier.padding(bottom = 8.dp)) }
                     var last = ""
                     convs.forEach { c ->
                         val g = historyGroup(c.updatedAt, c.pinned)
@@ -225,6 +226,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             }
             "Memory" -> {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!history) FolderShelf()
                     Panel(Modifier.clickable { onSettings("Backup") }) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Lock), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(22.dp))

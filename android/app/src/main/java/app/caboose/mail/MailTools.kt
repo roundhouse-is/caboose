@@ -34,7 +34,7 @@ object MailTools {
     private suspend fun <T> io(block: suspend () -> T): T = try { withContext(Dispatchers.IO) { block() } } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
 
     /** One rule for offering a mail tool to a run: the model must be able to call tools, and a run with nobody to ask gets no tool that writes. */
-    fun mayOffer(name: String, emailCap: Boolean, attended: Boolean): Boolean = name !in names || (emailCap && (name !in attendedOnly || attended))
+    fun mayOffer(name: String, emailCap: Boolean, attended: Boolean): Boolean = if (name == app.caboose.folders.FolderTool.NAME) emailCap && attended else name !in names || (emailCap && (name !in attendedOnly || attended))
 
     /** The recipients of a send, for the gate and for the mail-recipient rule. */
     fun recipients(a: JsonObject): List<String> = a["to"]?.jsonPrimitive?.contentOrNull.orEmpty().split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }

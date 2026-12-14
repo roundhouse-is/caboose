@@ -33,6 +33,8 @@ sealed interface AgentEvent {
     data class Image(val path: String, val prompt: String, val model: String, val made: String, val tiles: String? = null) : AgentEvent
     /** A clip that speaks [text]. */
     data class Clip(val path: String, val text: String) : AgentEvent
+    /** Found mails of a matter, for a card that asks whether to keep them, see [app.caboose.folders.FolderTool]. */
+    data class Offer(val card: String) : AgentEvent
     /** A question for the plan card, where the person reads and starts it, see [Research.PLANNED]. */
     data class Plan(val question: String) : AgentEvent
     /** What the turn waits for, before there is anything else to show. */

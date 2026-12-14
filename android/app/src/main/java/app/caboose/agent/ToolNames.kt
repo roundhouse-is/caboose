@@ -27,7 +27,7 @@ object ToolNames {
         "location.read" to "Find where you are", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
         "alarm.set" to "Set an alarm", "reminder.add" to "Set a reminder", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Offer a link",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",
-        "email.draft" to "Draft an email", "email.send" to "Send an email", "email.watch" to "Watch for mail",
+        "email.draft" to "Draft an email", "email.send" to "Send an email", "email.watch" to "Watch for mail", "folder" to "Start a folder",
         "browser.open" to "Open a page", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
         "browser.type" to "Type on the page", "screen" to "Use another app", "skill" to "Skills", UiShow.LABEL to "Show a card", MoreTools.LABEL to "Get more tools",
         "Nowledge Mem/search" to "Search Nowledge Mem", "Nowledge Mem/save" to "Save to Nowledge Mem",
