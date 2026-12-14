@@ -14,12 +14,12 @@ tags: [ci, github, contribution]
 |---|---|---|
 | `hygiene` | The pre-commit hooks on every file, a search for secrets in every commit, `make docs/check`, `make site/build` | Always |
 | `android` | `make lint` and `make test` | Something in `android/`, the `Makefile` or the workflow changed |
-| `ios` | `make ios/test` on a Mac | Something in `ios/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
+| `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand | Something in `ios/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
 | `gate` | Fails when one of the others failed | Always. This is the one to require before a merge |
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. Xcode may repeat all the others with it, which took a run over its time limit of 90 minutes once. The tests therefore run in two halves, each on a Mac of its own and short enough to fit in twice. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
+On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. All interface tests take an hour or more there, so a push gets only the unit tests and `FirstRunTests`. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
 
 ## Tools
 
