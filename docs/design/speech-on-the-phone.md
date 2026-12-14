@@ -131,6 +131,59 @@ There is no error and no end, only silence. **An app cannot bring the recogniser
 - The screen off, heat and battery. Not run, since a good result would not change the decision.
 - The iPhone: nothing of its recogniser was measured.
 
+## Speaking, compared
+
+Nothing here is built. The phone's own voice speaks when no server does, and it sounds less natural than a server's. Compared: what the phone offers beside it, and voices that run on the sherpa-onnx 2.0.4 that is in both apps already. Both packages hold the code for speaking, so a model adds its download and nothing to the app.
+
+**Without a download**
+
+| What is left out today | What it could bring | Privacy |
+|---|---|---|
+| `Voice.getQuality` on Android and `quality` on iOS are not read. The voice the engine takes by itself wins | The best voice there is as the usual one, above all on an iPhone with an enhanced or premium voice. Whether Android's engine gives its voices different values [T] | The same |
+| Voices that are offered but not installed | A way to the phone's own page for them | The same |
+| Other speech engines, `TextToSpeech.getEngines` | Whatever the person has installed | The text goes to that app, which may send it on |
+| Voices where `isNetworkConnectionRequired` is true | Perhaps better sound [T] | The text of every answer goes to the maker of the engine. Against rule 2 above, so only after asking |
+
+**Models**
+
+| | Supertonic 3 int8 [S9] | Pocket TTS int8 [S10] | Kokoro 1.0 int8 [S11] | Piper [S12] |
+|---|---|---|---|---|
+| Languages | 31 with German: all that Parakeet hears but Maltese | English in the release. German, French, Italian, Portuguese and Spanish need a file changed by hand | English and Chinese without espeak-ng | About 35, one file for each voice |
+| Download | 129 MB for all languages, 145 MB unpacked | 98 MB for each language | 132 MB | 13 to 131 MB for each voice |
+| Licence of the weights | OpenRAIL-M, with limits on use. The MIT text beside the int8 files is for the code only | CC BY 4.0, voices apart: some are not for commercial use | Apache 2.0 | MIT for the collection, each voice by its own card |
+| Turns text into sounds with | Itself | Itself | A word list, Apache 2.0 | espeak-ng, GPL 3.0 |
+| Sound before a sentence is done | No | Yes | No | No |
+| Sample rate | 44.1 kHz | 24 kHz | 24 kHz | 22.05 kHz for the good ones |
+| Memory of the process [M] | 350 MB | 610 MB, German 1,070 MB | 560 MB | Not run |
+| Time for 1 s of speech [M] | 0.25 to 0.32 s, for 1.5 s of speech 0.45 s | 0.6 to 0.7 s, German 0.6 to 1.1 s | 1.6 to 1.9 s | Not run |
+| First sound of "Yes, that works." [M] | 0.7 s | 0.5 s, German 1.1 s | Not run | Not run |
+| Words, heard back by Parakeet [M] | All right in both languages when numbers are words. Digits go wrong: 2027 was heard as 2020 | English right, but the phone number was unclear. German lost the start of short sentences | **Leaves out every word it does not know**, without an error: names, "Grafana", all digits | Not run |
+
+Measured on 2026-12-15 on two threads of a server processor from 2019 that had other work, with sherpa-onnx 2.0.4 for Python. That is no phone: the speed on a phone is open [T]. Others report 2.1 s for one Finnish sentence and 0.7 s for a single word on an Android 15 phone they do not name, with four threads and half the steps used here [S13]. Parakeet shows whether the words are there, not whether a voice sounds natural. It heard foreign names wrong from all of them. `SpokenNumbers` already writes numbers as words, which Supertonic needs.
+
+| Ruled out | Why |
+|---|---|
+| Piper, and everything else that needs espeak-ng | sherpa-onnx left espeak-ng out in 2.0.0 because of its licence [S14], and has word lists for English, Chinese and Vietnamese only. With espeak-ng inside, the app as a whole would have to be given out under GPL 3.0. Our Apache 2.0 code allows that and the Play Store can carry it, but the terms of the App Store conflict with the GPL [S15] |
+| Kokoro, and Kitten 0.8 in English | A voice that skips names is worse than a plain one. Kokoro is also the slowest, and neither speaks German |
+| Kitten 2 | Apache 2.0 with German, but espeak-ng for all but English and Japanese, and not in sherpa-onnx 2.0.4 |
+| MMS | CC BY-NC 4.0 |
+
+**Recommendation: Supertonic 3**, if the owner likes its sound, accepts its licence and a phone is quick enough. It is the only one whose German came back whole, and one file has all languages. Pocket TTS in English is second.
+
+| The licence of Supertonic 3 asks | What that means |
+|---|---|
+| Users are bound to its limits on use, and get its text | Shown before the download, and in About |
+| No medical advice, and no text passed on without saying that a machine made it | An assistant reads out whatever was asked, so the first limit is hard to promise. **To be cleared before it is shipped** |
+| Reasonable efforts to use the newest version | Against a pinned file only if a new one is never taken over |
+
+| In the app | |
+|---|---|
+| Choice | One entry in the list of voices, next to those of the phone: `Natural voice`, `129 MB, stays on this phone`. It has ten voices |
+| Download | As for hearing: a pinned version and SHA-256, Wi-Fi or a question, Delete |
+| A language it does not have, or the model fails | The phone's voice reads, as today |
+| Where it runs | The process that hears. With Parakeet's 1.3 GB beside it, whether both fit in 6 GB is open [T] |
+| Sound | One sentence at a time. About 0.5 s of silence on both ends of each has to be cut |
+
 ## 1. Who hears, who speaks
 
 Each job goes down its own list and stops at the first that works.
@@ -330,10 +383,11 @@ Each slice is useful alone.
 |---|---|---|
 | 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or a model of our own? | Decided: a model of our own, Parakeet, without measuring it first |
 | 2 | On a phone without its own recogniser, may Caboose offer another app, after asking, which may send the voice to its maker? | Not now. Build it when somebody has such a phone. Screen 8 of the mock shows how it would ask |
+| 3 | A natural voice as a download, see [Speaking, compared](#speaking-compared)? | Supertonic 3, after listening, a look at its licence and a measurement on a phone |
 
 ## Sources
 
-Read on 2026-12-13, S6 to S8 on 2026-12-14.
+Read on 2026-12-13, S6 to S8 on 2026-12-14, S9 to S15 on 2026-12-15.
 
 | Mark | Source |
 |---|---|
@@ -345,3 +399,10 @@ Read on 2026-12-13, S6 to S8 on 2026-12-14.
 | S6 | [Android 14: apps can kill only their own background processes](https://developer.android.com/about/versions/14/behavior-changes-all) |
 | S7 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), NVIDIA, and its [int8 files](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8) |
 | S8 | Radford and others, [Robust Speech Recognition via Large-Scale Weak Supervision](https://arxiv.org/abs/2212.04356), the table for FLEURS |
+| S9 | Supertonic 3: [card](https://huggingface.co/Supertone/supertonic-3), [licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), [int8 files](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) |
+| S10 | Pocket TTS: [card](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), [licences of the voices](https://huggingface.co/kyutai/tts-voices), [German files](https://huggingface.co/KevinAHM/pocket-tts-onnx), [the change they need](https://github.com/k2-fsa/sherpa-onnx/pull/4148) |
+| S11 | Kokoro: [card](https://huggingface.co/hexgrad/Kokoro-82M), [its word list](https://github.com/hexgrad/misaki). Kitten: [0.8](https://huggingface.co/KittenML/kitten-tts-mini-0.8), [2](https://github.com/KittenML/KittenTTS/blob/main/docs/kitten-tts-2-tiny.md). [MMS](https://huggingface.co/facebook/mms-tts-deu) |
+| S12 | Piper: [voices](https://huggingface.co/rhasspy/piper-voices), [espeak-ng](https://github.com/espeak-ng/espeak-ng) |
+| S13 | [Supertonic 3 on Android, sherpa-onnx 3813](https://github.com/k2-fsa/sherpa-onnx/issues/3813) |
+| S14 | [espeak-ng removed, sherpa-onnx 4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055) |
+| S15 | FSF, [the App Store and the GPL](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement). Apache, [GPL compatibility](https://www.apache.org/licenses/GPL-compatibility.html) |
