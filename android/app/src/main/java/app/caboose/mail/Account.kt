@@ -22,6 +22,8 @@ data class MailAccount(
     /** true: STARTTLS on submission (587). false: implicit TLS (465). */
     val smtpStarttls: Boolean = false,
     val username: String = address,
+    /** The name that signed in for reading, blank when it is [username]. */
+    val imapUser: String = "",
     val secret: String = "",
     val provider: String = "Other",
     /** OAuth only: `secret` then holds the access token. All three are sealed with the rest of the record. */
@@ -45,6 +47,7 @@ object Providers {
     )
 
     val gmail = table.first()
+    val icloud = table.single { it.name == "iCloud" }
     val outlook = Provider("Outlook", "outlook.office365.com", "smtp.office365.com", 587, true, emptySet())
 
     /** Outlook.com and Microsoft 365 take only OAuth for IMAP, so these addresses are offered Microsoft sign-in. */
@@ -61,6 +64,16 @@ object Providers {
         val a = address.trim().lowercase()
         val domain = a.substringAfterLast('@', "")
         return if (domain != "gmail.com" && domain != "googlemail.com") a else a.substringBeforeLast('@').substringBefore('+').replace(".", "") + "@gmail.com"
+    }
+
+    /**
+     * Finds the name that a server takes, and gives back what [check] found. At iCloud that can be the part before the @, and only for reading:
+     * https://support.apple.com/en-us/102525
+     */
+    suspend fun <T> named(a: MailAccount, check: suspend (MailAccount) -> T): Pair<MailAccount, T> = try { a to check(a) } catch (refused: MailException) {
+        if (refused.fault != Fault.PasswordRefused || a.imapHost != icloud.imap || '@' !in a.username) throw refused
+        val short = a.copy(imapUser = a.username.substringBeforeLast('@'))
+        try { short to check(short) } catch (_: MailException) { throw refused }
     }
 
     fun account(address: String, secret: String, p: Provider) = MailAccount(

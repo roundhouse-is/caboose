@@ -16,6 +16,7 @@ User-facing design and the comparison of routes: [Email design](../design/email.
 |---|---|
 | Kind | `imap_password` (app password) and `imap_oauth` (Google or Microsoft, XOAUTH2). Any number of accounts, see [several accounts](#several-accounts) |
 | Server | Host, port, security. IMAP 993 over TLS, SMTP 465 over TLS or 587 with STARTTLS required. Plain text is refused, and a certificate error is a fault with no bypass |
+| User name | The address, or what was typed by hand. iCloud wants [the part before the @ for IMAP and the full address for SMTP](https://support.apple.com/en-us/102525) and says that the full one may work for IMAP too. So both apps try the full address first. When iCloud refuses it, they try the short name once and keep what worked, for IMAP only |
 | Provider table | Built in for Gmail, iCloud, Fastmail and Yahoo. Outlook.com and Microsoft 365 addresses are offered OAuth, a Gmail address an app password (Outlook: `outlook.office365.com` 993, `smtp.office365.com` 587 STARTTLS). Anything else is entered by hand |
 | Secret | The app password, or for OAuth the access token, the refresh token, its expiry and the granted scope, in the preferences file `mail_auth`, sealed by the `Vault` key. A record that cannot be opened reads as signed out (`NeedsSignIn`) |
 | Backup | `mail_auth` and `mail_state` are excluded in `backup_rules.xml` and `data_extraction_rules.xml`, and the app's own backup never reads them. Removing an account deletes its records in both files, its code handles and its code card. The recipient taint set goes with the last account |
@@ -256,6 +257,7 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Code card secrecy | Code found | In the card, not in the tool result, not in `toString` |
 | No answer after the text | The connection ends, or no reply can be read, once the text of a mail is on its way | `Fault.Unsure`: it may have gone out. The mailbox keeps its state, and nothing sends it again |
 | Refusal after the text | The server answers 451 or 554 | `Slow`, or the code in words. It was not sent |
+| iCloud user name | The full address is refused, the short name works | Two sign-ins, then the short name for IMAP and the full address for SMTP. Other providers and other faults get one |
 | Certificate failure | A handshake or certificate error | `Failed(Cert)`, no connection, no bypass |
 
 ## On iPhone

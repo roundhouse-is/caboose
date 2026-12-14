@@ -82,6 +82,19 @@ class MailAccountsTest {
         assertEquals(a.id, b.id); assertEquals(1, all.all.size); assertEquals("new", b.account()!!.secret); assertEquals(1, b.store.value.rules.size)
     }
 
+    /** Apple's page gives the name without the domain for reading and the whole address for sending. */
+    @Test fun onlyICloudIsAskedASecondTimeWithTheShortName() = runBlocking<Unit> {
+        val names = ArrayList<String>()
+        suspend fun tried(address: String, p: Provider, takes: String?, no: MailException = Faults.refusal("")) = runCatching {
+            names.clear(); Providers.named(Providers.account(address, "pw", p)) { a -> a.imapUser.ifBlank { a.username }.also { names += it; if (it != takes) throw no } }.first
+        }
+        assertEquals("", tried("alex@icloud.com", Providers.icloud, "alex@icloud.com").getOrThrow().imapUser); assertEquals(listOf("alex@icloud.com"), names)
+        val short = tried("alex@icloud.com", Providers.icloud, "alex").getOrThrow()
+        assertEquals(listOf("alex@icloud.com", "alex"), names); assertEquals("alex", short.imapUser); assertEquals("sending keeps the whole address", "alex@icloud.com", short.username)
+        assertEquals(Fault.PasswordRefused, (tried("alex@icloud.com", Providers.icloud, null).exceptionOrNull() as MailException).fault); assertEquals(2, names.size)
+        assertTrue(tried("alex@gmail.com", Providers.gmail, "alex").isFailure); assertEquals(1, names.size)
+        assertTrue(tried("alex@icloud.com", Providers.icloud, "alex", Faults.classify(java.io.EOFException())).isFailure); assertEquals(1, names.size)
+    }
     @Test fun gmailWritesOneMailboxInManyWays() {
         assertEquals(Providers.key("alexsmith@gmail.com"), Providers.key(" Alex.Smith+news@GoogleMail.com"))
         assertNotEquals(Providers.key("alex.smith@work.example"), Providers.key("alexsmith@work.example"))

@@ -117,9 +117,9 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
         step = Step.Working
         scope.launch {
             try {
-                val n = MailHub.verify(a)
+                val (worked, n) = Providers.named(a) { MailHub.verify(it) }
                 val now = System.currentTimeMillis()
-                val core = accounts.save(a, account, now)
+                val core = accounts.save(worked, account, now)
                 core.store.update { it.copy(inbox = n, checkedAt = now) }
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
