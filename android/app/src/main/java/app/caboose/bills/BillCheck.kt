@@ -26,7 +26,9 @@ internal object BillCheck {
     /** [good] have a right sum. [wrong] look like an account number and have not. */
     class Accounts(val good: List<String>, val wrong: List<String>)
 
-    private val start = Regex("(?<![A-Za-z0-9])[A-Z]{2}\\s?\\d{2}")
+    /** What a camera reads into the gaps of a number. The check sum says whether the rest is right. */
+    private const val SPECKS = "'’`´"
+    private val start = Regex("(?<![A-Za-z0-9])[A-Z]{2}[\\s'’`´]?\\d{2}")
     private val grouped = Regex("[A-Z]{2}\\d{2}( [A-Z0-9]{4})+( [A-Z0-9]{1,3})?|[A-Z]{2}\\d{2}[A-Z0-9]+")
 
     /** Any run of letters and digits with the length and the sum of an account number, also without the word IBAN and over a line break. */
@@ -38,7 +40,7 @@ internal object BillCheck {
             from = m.range.first + 2
             val size = Checks.length(text.substring(m.range.first, m.range.first + 2)) ?: continue
             val got = StringBuilder(); var i = m.range.first
-            while (i < text.length && got.length < size) { val c = text[i]; if (c.isDigit() || c in 'A'..'Z') got.append(c) else if (!c.isWhitespace()) break; i++ }
+            while (i < text.length && got.length < size) { val c = text[i]; if (c.isDigit() || c in 'A'..'Z') got.append(c) else if (!c.isWhitespace() && c !in SPECKS) break; i++ }
             val s = got.toString()
             val ends = i >= text.length || !text[i].isLetterOrDigit()
             if (ends && Checks.account(s)) { good += s; from = i; continue }
