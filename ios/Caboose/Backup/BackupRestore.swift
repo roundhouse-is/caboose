@@ -67,7 +67,7 @@ struct BackupRestore {
         return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures))
     }
 
-    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) }
+    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (e.letter?.media ?? []) }
 
     /// Puts the skills of the file in the place of those of the phone. The hash is made anew from the text, so one that does not say what was
     /// read is off.
@@ -214,6 +214,14 @@ struct BackupRestore {
             guard var b = Bill(m.content) else { return [] }
             b.keep(media)
             return [Entry(order: 0, role: .system, kind: .bill, text: b.text)]
+        case "letter":
+            guard var n = LetterNote(m.content) else { return [] }
+            n.files = n.files.filter(media.contains)
+            if !media.contains(n.words) { n.words = "" }
+            n.folder = 0; n.home = nil
+            // One that was deleted in the list of Android has no row any more.
+            if let rows = doc.reminders, case let live = Set(rows.map(\.id)) { n.reminders = n.reminders.map { var t = $0; if !live.contains(t.id) { t.off = true }; return t } }
+            return [Entry(order: 0, role: .system, kind: .letter, text: n.text)]
         case "folder": return [Entry(order: 0, role: .system, kind: .folder, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
@@ -223,7 +231,9 @@ struct BackupRestore {
         case "text", "audio":
             if role == .user { return [question(m)] }
             guard role == .assistant else { return [] }
-            let e = Entry(order: 0, role: role, text: m.content)
+            // A call that a person made on a card has no words and no model.
+            let own = m.content.isEmpty && m.model == nil && m.mediaPath == nil && m.toolJson != nil
+            let e = Entry(order: 0, role: own ? .system : role, text: m.content)
             e.model = m.model; e.cost = m.cost; e.steps = BackupWords.steps(m.toolJson)
             if let a = BackupWords.asked(m.mediaPath) { e.asked = a.asked; e.another = a.added ? a.asked : nil; e.place = a.added ? place(m.mediaPath) : nil }
             return [e]

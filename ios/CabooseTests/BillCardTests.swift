@@ -25,12 +25,14 @@ import UIKit
         c.store.delete(try #require(c.chat))
         #expect(!FileManager.default.fileExists(atPath: at.path))
     }
+    /// A paper with a gap may be a letter, so that question comes first. When money is all that it wants, the bill takes over.
     @Test func theServerIsAskedForWhatTheRulesDidNotFind() async throws {
-        let s = try StandIn(.words(#"{"payee":"Beispiel Holding","amount":"240 Euro","reference":"Winterkurs","due":""}"#)), (_, c) = try saved(s)
+        let s = try StandIn(.words(#"{"sender":"Seminarhaus am See","items":[{"kind":"do","label":"pay","words":"Pay the course","quote":"Offener Posten 240 Euro"}]}"#), .words(#"{"payee":"Beispiel Holding","amount":"240 Euro","reference":"Winterkurs","due":""}"#)), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(seminar)])))
         await settled(c)
         let (e, b) = try shown(c)
-        #expect(s.chats.count == 1 && s.chats[0].body.contains("88123") && !s.chats[0].body.contains("data:image"))
+        #expect(s.chats.count == 2 && s.chats.allSatisfy { $0.body.contains("88123") && !$0.body.contains("data:image") })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: c.store.media.path()).count(where: { $0.hasSuffix(".txt") }) == 0, "nothing of the letter stays")
         #expect(b.payee.value == nil && b.amount == { var f = Bill.Field("240.00", .compare); f.cut = b.amount.cut; return f }() && b.amount.cut != nil && b.reference.value == "Winterkurs" && !b.ready && !b.whole)
         c.typed(e, BillTyped(payee: "Beispiel Seminare", account: "DE89370400440532013000", amount: "240.00", reference: "Winterkurs", due: nil))
         let now = try shown(c).1
@@ -38,17 +40,17 @@ import UIKit
         #expect(now.ready && now.payee.mark == .typed && now.account.mark == .sum && BillCode.read(code)?.payee == "Beispiel Seminare")
     }
     @Test func withoutTheServerThePersonTypes() async throws {
-        let s = try StandIn(.json(500, "{}"), .json(500, "{}"), .json(500, "{}")), (_, c) = try saved(s)
+        let s = try StandIn(.json(500, "{}"), .json(500, "{}"), .json(500, "{}"), .json(500, "{}"), .json(500, "{}"), .json(500, "{}")), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(seminar)])))
         await settled(c)
         let b = try shown(c).1
         #expect(b.unread && b.account.value == "DE89370400440532013000")
     }
-    @Test func aLetterIsNoBill() async throws {
-        let s = try StandIn(), (_, c) = try saved(s)
+    @Test func withoutAnAnswerThereIsNoCard() async throws {
+        let s = try StandIn(.words("I cannot say."), .words("I cannot say.")), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(["Liebe Leserinnen und Leser,", "die Bücherei bleibt geschlossen."])])))
         await settled(c)
-        #expect(c.entries.isEmpty && c.chat == nil && c.hint == ChatModel.noBill && s.chats.isEmpty)
+        #expect(c.entries.isEmpty && c.chat == nil && c.hint == LetterSay.unread && s.chats.count == 2)
     }
     @Test func codeAgainstPrintWaitsForAPerson() throws {
         let s = try StandIn(), (_, c) = try saved(s)

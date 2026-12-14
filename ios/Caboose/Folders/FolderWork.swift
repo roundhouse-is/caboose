@@ -10,7 +10,7 @@ struct FolderWork {
     let store: Store, mail: MailDesk, model: () async throws -> FolderModel
     var now: () -> Date = { .now }
     var zone = TimeZone.current
-    var language = Locale(identifier: "en").localizedString(forLanguageCode: Locale.preferredLanguages.first ?? "en") ?? "English"
+    var language = Locale.spoken
 
     private static let terms = 4, perTerm = 20, most = 40, snippet = 500
 
@@ -118,6 +118,12 @@ struct FolderWork {
     /// The person looked at a doubtful entry and it is right.
     func confirm(_ f: Folder, _ id: Int) {
         f.entries = f.entries.map { e in var e = e; if e.id == id { e.confirmed = true }; return e }
+        settle(f)
+    }
+
+    /// Puts in what a letter says, which counts like what a mail says.
+    func add(_ f: Folder, _ new: [FolderEntry]) {
+        f.entries += new.map { var e = $0; e.id = f.number(); return e }
         settle(f)
     }
 

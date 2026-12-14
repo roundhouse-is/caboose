@@ -50,6 +50,8 @@ struct ToolContext {
     var mail: MailDesk?
     /// Shows the card of a bill that is in the chat, and returns what the model is told: that it is there, and nothing of what is on it.
     var bill: @MainActor (String) async -> String = { _ in "error: bills are not available here." }
+    /// Shows the card of a letter: of the attachment with this name, or of the newest in the chat when it is empty.
+    var letter: @MainActor (String) async throws -> String = { _ in "error: letters are not available here." }
     /// Looks for the mails of a matter and shows them on a card, and returns what the model is told.
     var folder: @MainActor (Arguments) async throws -> String = { _ in "error: folders are not available here." }
     var mem: Mem?
@@ -208,6 +210,7 @@ enum Tools {
         Tool(name: "bill_read", label: "Read a bill", icon: "qrcode.viewfinder", description: "Show an attached bill as a card to pay it from. Use it when the user wants to pay. Only they can pay.", usual: .auto, levels: [.auto, .off],
              parameters: [("file", "File name, if there are several", false)], ask: { $0.text("file") }) { a, c in await c.bill(a.text("file")) },
         FolderTool.tool,
+        LetterTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }

@@ -25,7 +25,7 @@ final class BillUITests: ScreenTest {
     func testABillGoesToTheBankApp() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom GmbH", "Rechnungsbetrag   84,30 €"], code: epc)
         open()
-        turnOn("Scan a bill")
+        turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Pay Musterstrom GmbH")
         XCTAssert(button("Open in my bank app").waitForExistence(timeout: patience))
         XCTAssertFalse(button("Go to the end").exists, "the whole card is on the screen")
@@ -46,15 +46,14 @@ final class BillUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom GmbH", "Rechnungsbetrag   84,30 €"], code: epc)
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         open()
-        turnOn("Scan a bill")
+        turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Pay Musterstrom GmbH"); shot("largest-start")
         XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Pay Musterstrom'")).firstMatch.isHittable, "the top of the card is on the screen")
     }
     func testABillWithoutACodeIsCompared() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(craft)
-        server.add(.words("{}"))
         open()
-        turnOn("Scan a bill")
+        turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Compare the amber lines with your bill."); shot("compare")
         tap("They match"); XCTAssert(button("Open in my bank app").waitForExistence(timeout: patience)); shot("matched")
         tap("Show the code"); XCTAssert(app.images["Payment code"].waitForExistence(timeout: patience)); shot("code")

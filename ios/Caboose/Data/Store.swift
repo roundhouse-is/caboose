@@ -35,8 +35,8 @@ import SwiftData
 @Model final class Entry {
     /// `photo` is one of several photos of a question, which follows with the last of them and goes out with all in one message. `fault` says why
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
-    /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, and `folder` the card of a folder, by its id. None of these seven goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder }
+    /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, `folder` the card of a folder, by its id, and `letter` what a letter wants. None of these eight goes to the model.
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -92,8 +92,9 @@ import SwiftData
     var role: Turn.Role { Turn.Role(rawValue: roleName) ?? .system }
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
-    /// It stands beside an answer and is not one, so the answer above it is still the newest.
-    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder].contains(kind) }
+    /// It stands beside an answer and is not one, so the answer above it is still the newest. Words of the system are the receipt of what a
+    /// person did on a card.
+    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter].contains(kind) || kind == .text && role == .system }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -106,6 +107,7 @@ import SwiftData
         if kind == .document { return DocCard.of(text).map { "\($0.name)\n\($0.about)" } ?? "" }
         if kind == .research { return research.map { ([$0.question] + $0.subs).joined(separator: "\n") } ?? "" }
         if kind == .bill { return [bill?.payee.value, bill?.reference.value].compactMap(\.self).joined(separator: "\n") }
+        if kind == .letter { return letter.map { n in ([n.letter.sender, n.letter.says] + n.letter.items.flatMap { [$0.words, $0.quote] }).filter { !$0.isEmpty }.joined(separator: "\n") } ?? "" }
         if kind == .folder { return "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
@@ -237,7 +239,12 @@ final class Store {
     func data(_ file: String) -> Data? { try? Data(contentsOf: media.appending(path: file)) }
 
     func delete(_ entries: [Entry]) {
-        for e in entries { if e.bill?.reminder != nil { BillBell.drop(e.id) }; forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? [])); context.delete(e) }
+        for e in entries {
+            if e.bill?.reminder != nil { BillBell.drop(e.id) }
+            let note = e.letter
+            if let note { LetterBell.drop(e.id, note.reminders.map(\.id)) }
+            forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (note?.media ?? [])); context.delete(e)
+        }
     }
     /// The message stays, so the chat can still be read.
     func deletePicture(_ e: Entry) {
@@ -322,7 +329,7 @@ final class Store {
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research, .bill, .folder].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
+        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research, .bill, .folder, .letter].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
         return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
     }
 }

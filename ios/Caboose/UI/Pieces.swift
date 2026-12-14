@@ -117,6 +117,20 @@ struct Chip: View {
     }
 }
 
+/// The frame of a sheet with a few things to read or to fill in.
+struct SheetPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
+                .scrollDismissesKeyboard(.interactively).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+        }
+    }
+}
+
 /// One thing to choose on a sheet.
 struct Choice: Identifiable {
     let label: String

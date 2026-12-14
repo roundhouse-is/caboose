@@ -59,6 +59,8 @@ nonisolated struct LetterNote: Codable, Equatable, Sendable {
     }
     private func with(_ f: (inout Letter) -> Void) -> LetterNote { var n = self; f(&n.letter); return n }
 
+    /// The notices that are still to come.
+    func ahead(_ now: Moment) -> [LetterTime] { doneOn == nil ? reminders.filter { $0.off != true && $0.time.map { $0 > now } ?? false } : [] }
     /// Everything that goes with the card.
     var media: [String] { files + (words.isEmpty ? [] : [words]) }
 }
@@ -118,6 +120,8 @@ nonisolated enum LetterSteps {
         return (today + ahead).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: " ")
     }
 
+    /// The sure days that are not over.
+    static func ahead(_ l: Letter, _ today: Day) -> [LetterItem] { l.days.filter { $0.day.map { $0 >= today } ?? false } }
     /// The call of the calendar tool for all `days`.
     static func events(_ l: Letter, _ days: [LetterItem]) -> JSON {
         .obj(("events", .array(days.map { i in
@@ -172,6 +176,8 @@ nonisolated enum LetterSay {
     private static func left(_ d: Day, _ today: Day) -> String { switch today.days(to: d) { case 0: "today"; case 1: "tomorrow"; case let n: "in \(n) days" } }
 
     static func title(_ l: Letter, _ today: Day) -> String { l.main(today).map(name) ?? (l.asked.isEmpty ? "This letter wants nothing from you." : "It asks for money") }
+    /// What was done, on top of a card that is done. Its steps may have been ended one by one.
+    static func ended(_ l: Letter, _ today: Day) -> String { l.main(today) != nil || l.done.isEmpty ? title(l, today) : list(l.done.map(what)) }
     /// "1, 2 and 3".
     static func list(_ l: [String]) -> String { l.count < 2 ? l.joined() : l.dropLast().joined(separator: ", ") + " and " + l.last! }
     static func what(_ i: LetterItem) -> String { i.words.isEmpty ? "An appointment" : i.words }

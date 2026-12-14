@@ -236,7 +236,7 @@ struct ChatScreen: View {
 
     private func go(to place: UUID, _ reader: ScrollViewProxy) {
         let e = chat.entries.first { $0.id == place }
-        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: e?.kind == .bill || e?.kind == .folder ? .top : .center)
+        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter].contains(e?.kind) ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown. iOS puts the place below the top bar.
@@ -286,7 +286,11 @@ private struct Composer: View {
     @State private var opening = false
     @State private var shooting = false
     @State private var cameraOff = false
+    @State private var scans = false
     @State private var scanning = false
+    @State private var pickingPages = false
+    @State private var openingPaper = false
+    @State private var pages: [PhotosPickerItem] = []
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -316,6 +320,7 @@ private struct Composer: View {
             if cameraOff { CameraOff().padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
                 if !alone { PartRow(part: $chat.part) }
+                if isPaper { Button("Read it as a bill or letter") { typing.wrappedValue = false; note = nil; chat.readDraft() }.buttonStyle(OutlineButton()).padding(6) }
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
@@ -365,10 +370,39 @@ private struct Composer: View {
             .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
             .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
             .background { Color.clear.modifier(PageCamera(open: $scanning, take: scanned, failed: noCamera, refused: $cameraOff)) }
+            .background { Color.clear.choices($scans, "Scan a bill or letter", note: Self.scanNote) { papers } }
+            .background { Color.clear.photosPicker(isPresented: $pickingPages, selection: $pages, maxSelectionCount: BillEye.most, selectionBehavior: .ordered, matching: .images) }
+            .background { Color.clear.fileImporter(isPresented: $openingPaper, allowedContentTypes: [.pdf], onCompletion: openedPaper) }
+            .onChange(of: pages) { pickedPages() }
     }
     private func opened(_ r: Result<[URL], any Error>) { if case .success(let all) = r { note = nil; chat.attach(all) } }
     private func photographed(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.attach(pages: pages, photo) }
     private func scanned(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.scan(pages: pages, photo) }
+    /// What another app shared may be a paper. One tap shows its card, without a question in words.
+    private var isPaper: Bool { chat.shared != nil && chat.mode == .text && chat.draft.isBlank && chat.files.reading == nil && chat.scanning == nil && !chat.busy && (!chat.files.isEmpty || chat.shared?.isEmpty == false) }
+    private static let scanNote = "Caboose tells which one it is. The words are read on this phone. A bill that can be read completely stays here. For a letter, or when a bill leaves something open, your server gets the words, never the picture. Caboose pays nothing and answers nobody."
+    /// Where a bill or a letter comes from.
+    private var papers: [Choice] {
+        (PageCamera.there ? [Choice(label: "Take a photo", icon: "camera") { cameraOff = false; scanning = true }] : [])
+            + [Choice(label: "Pick photos of it", icon: "photo.on.rectangle") { pickingPages = true }, Choice(label: "Pick a PDF", icon: "doc") { openingPaper = true }]
+    }
+    private func openedPaper(_ r: Result<URL, any Error>) {
+        guard case .success(let u) = r else { return }
+        let open = u.startAccessingSecurityScopedResource()
+        defer { if open { u.stopAccessingSecurityScopedResource() } }
+        note = nil
+        if let d = try? Data(contentsOf: u) { chat.scan(d) } else { note = "The file could not be opened." }
+    }
+    private func pickedPages() {
+        guard !pages.isEmpty else { return }
+        let all = pages
+        pages = []; note = nil
+        Task {
+            var read: [Data] = []
+            for p in all { if let d = try? await p.loadTransferable(type: Data.self) { read.append(d) } }
+            if read.count == all.count { chat.scan(read) } else { note = "The photos could not be read. Try again." }
+        }
+    }
     private func noCamera() { note = "The camera did not work. Try again." }
 
     private var auto: Bool { caps.tools && app.settings.autoMode }
@@ -381,7 +415,7 @@ private struct Composer: View {
         if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if !alone, chat.files.all.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
         if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
-        if PageCamera.there, !chat.busy, chat.scanning == nil { all.append(Choice(label: "Scan a bill", detail: "Fills in the transfer for your bank app", icon: "qrcode.viewfinder") { cameraOff = false; scanning = true }) }
+        if !chat.busy, chat.scanning == nil { all.append(Choice(label: "Scan a bill or letter", detail: "Shows what it wants and by when", icon: "qrcode.viewfinder") { scans = true }) }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }

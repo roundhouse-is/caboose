@@ -44,10 +44,14 @@ nonisolated enum MailFile {
     }
 }
 
-/// The attachment that was opened last, so that its other pages are not loaded again. It is only in memory.
+/// The attachments that were opened last, so that their other pages are not loaded again, and the card of a letter can look at the paper
+/// itself. They are only in memory.
 final class OpenedFile {
-    private var last: (id: MailId, part: String, text: FileText)?
-    func callAsFunction(_ id: MailId, _ part: String) -> FileText? { last.flatMap { $0.id == id && $0.part == part ? $0.text : nil } }
-    func keep(_ id: MailId, _ part: String, _ text: FileText) { last = (id, part, text) }
-    func forget() { last = nil }
+    private static let most = 4
+    private var all: [(id: MailId, part: String, text: FileText, name: String, data: Data)] = []
+    func callAsFunction(_ id: MailId, _ part: String) -> FileText? { all.first { $0.id == id && $0.part == part }?.text }
+    func keep(_ id: MailId, _ part: String, _ text: FileText, _ name: String, _ data: Data) { all = all.suffix(Self.most - 1) + [(id, part, text, name, data)] }
+    func forget() { all = [] }
+    /// The newest of this name, as it came.
+    func paper(_ name: String) -> (text: FileText, data: Data)? { all.last { $0.name.lowercased() == name.lowercased() }.map { ($0.text, $0.data) } }
 }

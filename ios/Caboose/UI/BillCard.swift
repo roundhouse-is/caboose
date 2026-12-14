@@ -190,6 +190,8 @@ struct BillCard: View {
             Button("Change details") { sheet = .form }.buttonStyle(BillWord())
             shows
             if drawable { Button("Other ways") { otherWays = true }.buttonStyle(BillWord()) }
+            // A notice of a fine or a fee has more days than the one to pay by.
+            if bill.original != nil { Button("What else does it say?") { chat.letter(of: entry) }.buttonStyle(BillWord()).disabled(chat.scanning != nil) }
         }
         .padding(.bottom, -8)
     }
@@ -290,7 +292,8 @@ enum BillWords {
 
 /// A quiet action under the card, as high as a thumb needs it.
 struct BillWord: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.voice(.smallStrong, Ink.redText).frame(minWidth: 48, minHeight: 48).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1) }
+    var color = Ink.redText
+    func makeBody(configuration: Configuration) -> some View { configuration.label.voice(.smallStrong, color).multilineTextAlignment(.leading).padding(.vertical, 8).frame(minWidth: 48, minHeight: 48, alignment: .leading).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1) }
 }
 
 /// Who gets how much, and how sure each line is.

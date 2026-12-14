@@ -1,14 +1,14 @@
 ---
 type: Architecture
 title: Letters
-description: How Android finds out what a letter wants and by when, how days are counted for Germany and the UK, and what is kept.
+description: How the apps find out what a letter wants and by when, how days are counted for Germany and the UK, and what is kept.
 status: stable
 tags: [letters, deadlines, ocr, share, mail]
 ---
 
 # Letters
 
-[What a letter wants](../usage/what-a-letter-wants.md) says what the person sees, [the shared piece](../design/life-admin.md#the-shared-piece) why it is so. The code is in `android/`, package `letters`, with the card in `ui/LetterCard.kt`. Reading pages is shared with [bills](bills.md), in the package `scan`.
+[What a letter wants](../usage/what-a-letter-wants.md) says what the person sees, [the shared piece](../design/life-admin.md#the-shared-piece) why it is so. On Android the code is in the package `letters`, with the card in `ui/LetterCard.kt`. Reading pages is shared with [bills](bills.md), in the package `scan`. The iPhone has its part [below](#on-iphone).
 
 ```mermaid
 flowchart LR
@@ -119,4 +119,24 @@ On 14 December 2026, 12 invented letters in German and English were each read tw
 
 A [temporary chat](temporary-chat.md) keeps its files in its own folder, compares with nothing, and offers no reminder and no folder.
 
-Both apps share the test cases in `android/app/src/test/resources/letters.json`.
+## On iPhone
+
+Code: `ios/Caboose/Letters/`, `App/LetterDesk.swift` and `UI/LetterCard.swift`. The question to the server, the checks, the counting, the sentences and the text of `letter_read` are the same as on Android.
+
+| Part | What differs |
+|---|---|
+| Reading | `BillEye` reads words and codes of a page with Vision, for [bills](bills-on-iphone.md) and letters |
+| The paper | All pages are kept as one PDF, beside a file with its words. Both are files of the card's `Entry` and go with it |
+| A photo in a chat | It goes to the server with the message, as any photo. `letter_read` reads its words on the iPhone and sends only those |
+| An attachment of a mail | The newest four that were opened stay in memory until the app ends, and never as a file |
+| Calendar | `calendar_add` runs without a model and always asks, also in auto mode. What it did stands in the chat with **Undo** |
+| Reminders | Local notifications with an id made of the card and a number. `LetterBook.change` is the only way to change a card, and sets and drops them with it |
+| What a notification cannot do | Be listed in the Timetable and deleted there, or wait for later. iOS keeps 64 for each app |
+| When the chat is deleted | Its reminders go, because no page could stop them |
+| Folders | No notices, so a folder and a card cannot both announce a day. The entry names the card, and opens the chat at it |
+
+A [backup](storage.md#on-iphone) holds a card in the form of Android. A reminder is a row of its own there, and one without a row was deleted in the Timetable. The iPhone keeps that mark when it reads the file, so the reminder stays away. Reminders are set again after a restore. The link to a folder is not in the file, because a folder on iPhone is in no backup.
+
+## Test cases
+
+Both apps share `letters.json` in `android/app/src/test/resources/`. `letter-backups.json` beside it holds a card as each app writes it into a backup, and each app opens both.

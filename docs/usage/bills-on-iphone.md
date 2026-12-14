@@ -14,9 +14,11 @@ Caboose reads a bill and fills in the transfer. You check and send it in your ba
 
 | Way | What happens |
 |---|---|
-| Plus menu, **Scan a bill** | The camera for documents opens. One page with the payment code is enough |
-| Share a photo or PDF with Caboose | When it holds a payment code, the card appears by itself and nothing is sent. Anything else stays an attachment |
+| Plus menu, **Scan a bill or letter** | Take a photo, pick photos of it or pick a PDF. Caboose tells which one it is. Of a bill, one page with the payment code is enough |
+| Share a photo or PDF with Caboose | When it holds a payment code, the card appears by itself and nothing is sent. For anything else tap **Read it as a bill or letter**, or write about it |
 | Attach a bill to a message and say that you want to pay it | The card comes below the answer. This needs a chat model that can use tools |
+
+When a bill says more than what to pay, such as a right to object, **What else does it say?** opens the card of [a letter](what-a-letter-wants.md).
 
 It reads codes on German, Austrian, other euro, Swiss and Slovak bills. A bill without a code works too: the iPhone reads its words.
 
@@ -52,4 +54,4 @@ A [temporary chat](temporary-chat.md) keeps no payees and sets no reminders.
 
 ## What leaves the iPhone
 
-A bill with a code needs no server. Without one, the words of the bill go to your server when the iPhone did not find everything, and never the picture. The list of payees is never sent. What you attach to a chat message goes to your server like any other attachment. How it works is in [Bills on iPhone](../architecture/bills-on-iphone.md).
+A bill with a code needs no server, and neither does one whose words say everything. Otherwise the words go to your server, which says whether it is a bill or a letter and what is missing. It never gets the picture. The list of payees is never sent. What you attach to a chat message goes to your server like any other attachment. How it works is in [Bills on iPhone](../architecture/bills-on-iphone.md).

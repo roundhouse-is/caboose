@@ -10,6 +10,7 @@ enum Debug {
     private nonisolated static let env = ProcessInfo.processInfo.environment
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
     static var undo: Double? { env["CABOOSE_UNDO_SECONDS"].flatMap(Double.init) }
+    static var notice: Double? { env["CABOOSE_NOTICE_SECONDS"].flatMap(Double.init) }
 
     /// Starts as after an install.
     static func reset() {

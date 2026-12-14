@@ -2,7 +2,16 @@ import CoreImage
 import PDFKit
 import Vision
 
-/// Looks at the pages of a bill on the phone: the codes, the words of a photo, and the places where a person has to compare. Nothing leaves
+/// What was read on a paper: the words of each page, line by line, and its payment codes.
+nonisolated struct Paper: Sendable {
+    var pages: [[String]] = [], codes: [String] = []
+    var lines: [String] { pages.flatMap(\.self) }
+    var isEmpty: Bool { pages.isEmpty && codes.isEmpty }
+    func bill(today: String) -> Bill { BillRead.read(pages, codes: codes, today: today) }
+    static func + (a: Paper, b: Paper) -> Paper { Paper(pages: a.pages + b.pages, codes: a.codes + b.codes) }
+}
+
+/// Looks at the pages of a paper on the phone: the codes, the words of a photo, and the places where a person has to compare. Nothing leaves
 /// the phone for it.
 nonisolated enum BillEye {
     /// The long side of A4 at 300 dots per inch. At half of that a dense code is missed.
@@ -68,11 +77,19 @@ nonisolated enum BillEye {
         return await PhotoPages.pdf(small)
     }
 
-    /// Reads a whole bill. `step` hears which page of how many is read. The pictures are cut out of it for the fields that a person compares.
-    @concurrent static func read(_ pdf: Data, today: String, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> (bill: Bill, lines: [String]) {
+    /// Several files as one paper. Nil when there is none.
+    @concurrent static func joined(_ all: [Data?]) async -> Data? {
+        let all = all.compactMap(\.self)
+        guard all.count > 1 else { return all.first }
+        let d = PDFDocument()
+        for one in all.compactMap({ PDFDocument(data: $0) }) { for i in 0..<one.pageCount { if let p = one.page(at: i) { d.insert(p, at: d.pageCount) } } }
+        return d.dataRepresentation()
+    }
+    /// Reads every page. `step` hears which of how many it is.
+    @concurrent static func read(_ pdf: Data, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> Paper {
         guard let d = PDFDocument(data: pdf) else { throw ToolFault(Zip.broken) }
         guard !d.isLocked else { throw ToolFault(FileReader.locked) }
-        guard d.pageCount <= most else { throw ToolFault("This file has \(d.pageCount) pages. Share only the pages of the bill.") }
+        guard d.pageCount <= most else { throw ToolFault("This file has \(d.pageCount) pages. Share only the pages of the paper.") }
         var pages: [[String]] = [], found: [String] = []
         for i in 0..<d.pageCount {
             try Task.checkCancellation()
@@ -82,7 +99,7 @@ nonisolated enum BillEye {
             let t = autoreleasepool { page.string ?? "" }
             pages.append(FileText.readable(t) ? t.components(separatedBy: .newlines) : try await rows(page))
         }
-        return (BillRead.read(pages, codes: found, today: today), pages.flatMap(\.self))
+        return Paper(pages: pages, codes: found)
     }
     static let most = 30
     /// Looking for a code takes a moment for each page, so a longer file in a chat is only read for its words.

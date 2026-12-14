@@ -39,34 +39,72 @@ nonisolated extension Bill {
     var whole: Bool { payee.value != nil && account.value != nil && (amount.value != nil || code != nil) }
 }
 
-/// Reads a bill and keeps its card in the chat. A model has no way to make or to change one.
+/// Reads a paper and keeps the card of a bill in the chat. A model has no way to make or to change one. The card of a letter is in `LetterDesk`.
 extension ChatModel {
     static let today = { BillCheck.day(.now) }
     static let noBill = "I found no payment details. Take the photo again, or share the PDF."
 
-    /// Pages from the camera.
+    /// Pages from the camera, which a person may call a bill or a letter.
     func scan(pages: Int, _ photo: @escaping (Int) -> UIImage) {
-        reads("Reading the bill") { [self] in
+        reads("Reading the paper") { [self] in
             var all: [Data] = []
             for i in 0..<pages { if let d = photo(i).jpegData(compressionQuality: 0.9) { all.append(d) }; await Task.yield() }
-            guard let pdf = await BillEye.pages(all) else { hint = "The photos could not be read. Try again."; return }
-            try await read(pdf)
+            try await scan(photos: all)
         }
     }
-    func scan(_ pdf: Data) { reads("Reading the bill") { [self] in try await read(pdf) } }
-    private func reads(_ line: String, _ work: @escaping () async throws -> Void) {
+    func scan(_ photos: [Data]) { reads("Reading the paper") { [self] in try await scan(photos: photos) } }
+    func scan(_ pdf: Data) { reads("Reading the paper") { [self] in try await take(pdf) } }
+    private func scan(photos: [Data]) async throws {
+        guard let pdf = await BillEye.pages(photos) else { hint = "The photos could not be read. Try again."; return }
+        try await take(pdf)
+    }
+    /// What waits beside the text box as one paper, so that nobody has to ask for the card in words.
+    func readDraft() {
+        guard scanning == nil, !busy else { return }
+        let photos = shared ?? photos, files = files.take()
+        shared = nil; self.photos = []
+        reads("Reading the paper") { [self] in
+            let pdf = await BillEye.joined((photos.isEmpty ? [] : [BillEye.pages(photos)]) + files.map(\.pdf))
+            let rest = files.filter { $0.pdf == nil }
+            try await take(pdf, and: Paper(pages: rest.flatMap(\.text.parts).map { $0.components(separatedBy: .newlines) }, codes: rest.flatMap(\.codes)))
+        }
+    }
+    func reads(_ line: String, _ work: @escaping () async throws -> Void) {
         guard scanning == nil else { return }
         hint = nil; scanning = line
         scan = Task {
-            do { try await work() } catch is CancellationError {} catch { hint = (error as? ToolFault)?.errorDescription ?? Self.noBill }
+            do { try await work() } catch is CancellationError {} catch { hint = (error as? ToolFault)?.errorDescription ?? LetterSay.nothing }
             scanning = nil
         }
     }
-    private func read(_ pdf: Data) async throws {
-        let got = try await BillEye.read(pdf, today: Self.today()) { page, of in if of > 1 { await MainActor.run { self.scanning = "Reading the bill, page \(page) of \(of)" } } }
+    func look(_ pdf: Data?) async throws -> Paper {
+        guard let pdf else { return Paper() }
+        let line = scanning ?? "Reading the paper", paper = try await BillEye.read(pdf) { page, of in if of > 1 { await MainActor.run { self.scanning = "\(line), page \(page) of \(of)" } } }
         try Task.checkCancellation()
-        guard got.bill.kind != .nothing else { hint = Self.noBill; return }
-        _ = put(await finish(got.bill, got.lines, pdf))
+        return paper
+    }
+    /// A paper that nobody named. The rules decide where they can: with a payment code, or with everything that a transfer needs in words, it is
+    /// a bill, and nothing is sent. Anything else is read as a letter, and when money is all that one wants the bill takes over.
+    private func take(_ pdf: Data?, and more: Paper = Paper()) async throws {
+        let paper = try await look(pdf) + more, b = paper.bill(today: Self.today())
+        func bill() async { _ = put(await finish(b, paper.lines, pdf)) }
+        if b.kind == .several || b.kind != .nothing && !paper.codes.isEmpty || b.kind == .pay && [b.payee, b.amount, b.reference].allSatisfy({ $0.value != nil }) { return await bill() }
+        switch try await letter(paper, pdf, here: false) {
+        case .note(let n) where n.letter.onlyPay && b.kind == .pay: store.removeMedia(n.media); await bill()
+        case .note(let n): put(n)
+        case .no(let why): if b.kind == .nothing { hint = why } else { await bill() }
+        }
+    }
+    /// The card of the bill that a letter holds.
+    func pay(_ e: Entry) {
+        guard let n = e.letter else { return }
+        let pdf = n.files.first.flatMap(store.data)
+        reads("Reading the bill") { [self] in
+            // Codes that came without a file were read before, and those of a file are read again.
+            let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
+            let b = paper.bill(today: Self.today())
+            if b.kind == .nothing { hint = Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
+        }
     }
     /// Asks for what the rules left open, and cuts out the places that a person has to compare.
     private func finish(_ bill: Bill, _ lines: [String], _ pdf: Data?) async -> Bill {
@@ -103,8 +141,8 @@ extension ChatModel {
         if let f = photos.isEmpty ? file ?? files.last : name.isBlank ? here.last : file {
             let lines = (f.text?.parts ?? []).map { $0.components(separatedBy: .newlines) }
             b = await finish(BillRead.read(lines, codes: f.codes, today: Self.today()), lines.flatMap(\.self), nil)
-        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf, today: Self.today()) {
-            b = await finish(got.bill, got.lines, pdf)
+        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf) {
+            b = await finish(got.bill(today: Self.today()), got.lines, pdf)
         }
         guard let b, b.kind != .nothing else { return "No payment details were found. Tell the user to photograph the bill again, or to attach the PDF." }
         readBills.append(b)
@@ -118,8 +156,9 @@ extension ChatModel {
             for (name, pdf) in [photos.map { ("", $0) }].compactMap(\.self) + pdfs.map({ ($0.name, $0.data) }) {
                 guard !(await BillEye.codes(of: pdf)).isEmpty, !Task.isCancelled else { continue }
                 if name.isEmpty { self.photos.removeAll(where: shared.contains); hint = nil } else { files.leave([name]) }
-                scanning = "Reading the bill"
-                try? await read(pdf)
+                scanning = "Reading the paper"
+                self.shared = nil
+                try? await take(pdf)
                 scanning = nil
                 // One card. Whatever else was shared stays in the draft.
                 return
@@ -130,8 +169,8 @@ extension ChatModel {
     func again(_ e: Entry) {
         guard let file = e.bill?.original, let pdf = store.data(file) else { return }
         reads("Reading the bill") { [self] in
-            let got = try await BillEye.read(pdf, today: Self.today())
-            var b = got.bill
+            let got = try await look(pdf)
+            var b = got.bill(today: Self.today())
             await ask(&b, got.lines)
             await cut(&b, pdf)
             let old = (e.bill?.files ?? []).filter { $0 != file }

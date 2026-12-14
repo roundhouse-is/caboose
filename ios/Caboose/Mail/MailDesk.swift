@@ -144,7 +144,7 @@ struct MailDesk {
         if let had = opened(id, one.file.part) { text = had } else {
             guard let d = try await ask(b, { try await $0.file(all: id.all, id.uid, one.file) }), !d.isEmpty else { throw ToolFault("\(one.name) could not be loaded from the mailbox.") }
             text = try await MailFile.read(d, as: one.name)
-            opened.keep(id, one.file.part, text)
+            opened.keep(id, one.file.part, text, one.name, d)
         }
         // An address in a file is as little known as one in the mail.
         found.note(text.parts.joined(separator: "\n"), now: now())

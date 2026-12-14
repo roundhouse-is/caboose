@@ -53,7 +53,9 @@ import SwiftData
     private(set) var askingAt: ModelServer?
     /// What an answer that has not begun waits for, when it is worth a line.
     private(set) var waitsFor: String?
-    /// What is being done with a bill, see `BillDesk`.
+    /// The photos that another app shared, when nothing but photos and PDFs came. They may be a paper, and then one tap shows its card.
+    var shared: [Data]?
+    /// What is being done with a bill or a letter, see `BillDesk`.
     var scanning: String?
     @ObservationIgnored var scan: Task<Void, Never>?
     /// Read out once by VoiceOver when an answer is whole.
@@ -110,7 +112,7 @@ import SwiftData
         if mode == .research, app.research.taken(chat) { hint = ResearchDesk.busy; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = alone(mode) ? [] : files.take()
-        draft = ""; self.part = ""; self.photos = []; hint = nil; self.mode = .text
+        draft = ""; self.part = ""; self.photos = []; shared = nil; hint = nil; self.mode = .text
         defer { many = 1 }
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
@@ -140,7 +142,7 @@ import SwiftData
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; mode = c.mode }
+    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; mode = c.mode }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live.
@@ -171,6 +173,32 @@ import SwiftData
         place = e.id
         return e
     }
+    /// Adds the card of a letter. The title of its chat is in the list that a model may search, so it names nobody.
+    func put(_ n: LetterNote) {
+        begin(LetterSay.chat(n.letter, Day(.now, .current)))
+        let e = Entry(order: 0, role: .system, kind: .letter, text: n.text)
+        add(e)
+        place = e.id
+    }
+    /// Runs one call that the person asked for on a card. It is asked about like any other, also in auto mode, and leaves the same receipt, which
+    /// no model reads. False while an answer is on its way.
+    func run(_ tool: Tool, _ arguments: JSON) -> Bool {
+        guard !busy, let chat else { return false }
+        streaming = ""; looked = []; cards = []; papers = []; hint = nil
+        work = Task {
+            let agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
+                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id) }, level: { _ in .ask }, autoMode: { false }, ask: { [unowned self] in await ask($0) })
+            var log: [Step] = []
+            _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { if case .steps(let s) = $0 { steps = s } }
+            if let s = log.last, s.state != .skipped {
+                let e = Entry(order: 0, role: .system, text: "")
+                e.steps = log
+                add(e)
+            }
+            steps = []; work = nil
+        }
+        return true
+    }
     /// What the desk added to this chat or took out of it.
     func got(_ e: Entry) { entries.append(e) }
     func lost(_ ids: Set<UUID>) { entries.removeAll { ids.contains($0.id) } }
@@ -191,14 +219,16 @@ import SwiftData
         // One that was added is asked for again in its place. The answer above it stays.
         if let e = entries.last, let another = e.another { return ask(another: another, on: e.place) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
-        let old = Array(entries[(at + 1)...])
+        // A card that a person scanned after the answer is no part of it.
+        let after = entries[(at + 1)...], tools = Set(after.flatMap(\.steps).map(\.tool))
+        let old = after.filter { !($0.kind == .letter && !tools.contains(LetterTool.name) || $0.kind == .bill && !tools.contains("bill_read")) }
         let written = old.compactMap { DocCard.of($0)?.doc }
         // Research that was started behind the plus has no answer in front of it.
         let question = old.first?.kind == .research ? entries[at].text : nil
         let drew = entries[at].draws || old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
         // As many as the chat model drew, when nothing but pictures came.
         if drew, !entries[at].draws { entries[at].many = old.count { $0.kind == .picture } }
-        entries.removeSubrange((at + 1)...)
+        entries.removeAll(where: old.contains)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
         entries[at].files.forEach { if !$0.gone { $0.sent = "" } }
@@ -271,7 +301,7 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; offers = []
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; offers = []
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -397,7 +427,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }) },
@@ -474,6 +504,8 @@ import SwiftData
         if let r = reading, r.doc == nil { reading = nil }
         let bills = readBills; readBills = []
         bills.forEach { _ = put($0) }
+        let letters = readLetters; readLetters = []
+        letters.forEach(put)
         for id in offers {
             let e = Entry(order: 0, role: .system, kind: .folder, text: id.uuidString)
             add(e); place = e.id
@@ -488,6 +520,7 @@ import SwiftData
     }
     /// The bills that the model asked to have shown in this turn.
     @ObservationIgnored var readBills: [Bill] = []
+    @ObservationIgnored var readLetters: [LetterNote] = []
     @ObservationIgnored private var remembered: [String] = []
 
     /// Writes down how the files of a question go out, in the size of the window that answers it first.

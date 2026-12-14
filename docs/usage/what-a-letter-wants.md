@@ -8,7 +8,7 @@ tags: [letters, deadlines, scan, share]
 
 # What a letter wants
 
-This page is about the Android app. The iPhone app does not read letters yet.
+Both apps do this. [On iPhone](#on-iphone) says what differs there.
 
 A letter from an office, an insurer, a school or a landlord usually wants one thing by one day. Caboose finds both and puts them on a card. You need a [server](model-servers.md), because understanding a letter needs a model.
 
@@ -52,3 +52,18 @@ Caboose can misread a letter and does not know whether it is genuine. The card i
 ## What is kept
 
 The letter and its card stay in the chat and are deleted with it. The reminders name nobody, because a locked screen can show them. In a [temporary chat](temporary-chat.md) nothing is kept.
+
+## On iPhone
+
+| | What differs |
+|---|---|
+| **Scan a bill or letter** | It asks whether to take a photo, pick photos of it or pick a PDF. The camera for documents takes page after page |
+| A bill with a payment code that you share | Its card comes by itself. Anything else waits for **Read it as a bill or letter** |
+| An attachment of a mail | The iPhone reads the words of photos and scanned PDFs itself. Your server gets the picture of a page only when a chat opens one and no words were found on it |
+| **Show the letter** | Opens the pages that the card was made from |
+| **Another date** | You pick the day in a calendar |
+| Reminders | They are notifications. Hold one for **Done**, which needs the iPhone unlocked. They are not in the Timetable: to stop them, tap **Done** on the card |
+| When you delete the chat | Its reminders are deleted too |
+| Folders | A folder does not remind you on iPhone, so only the card does. After a restore the card no longer knows its folder |
+
+iOS keeps at most 64 notifications waiting for each app, and drops more than that without a word. When notifications are off for Caboose, the card says so and opens the setting.

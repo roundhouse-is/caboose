@@ -18,20 +18,6 @@ enum BillFile {
     }
 }
 
-/// The frame of the sheets of a bill.
-private struct BillPage<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
-                .scrollDismissesKeyboard(.interactively).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
-        }
-    }
-}
-
 /// Each detail with a button of its own. The sheet stays, because a bank app asks for one after the other.
 struct BillCopy: View {
     let bill: Bill, took: () -> Void
@@ -44,7 +30,7 @@ struct BillCopy: View {
         return all.compactMap { n, s, c in if let s, let c { (n, s, c) } else { nil } }
     }
     var body: some View {
-        BillPage(title: "Copy details") {
+        SheetPage(title: "Copy details") {
             Text("Copy one, paste it in your bank app, and come back for the next.").voice(.small, Ink.soft)
             VStack(spacing: 0) { ForEach(rows, id: \.name) { r in if r.name != rows[0].name { Rule() }; row(r.name, r.shown, r.copy) } }.card(Ink.edge)
             if let d = BillWords.due(bill) { Text(d).voice(.body) }
@@ -66,7 +52,7 @@ struct BillCopy: View {
 struct BillCodeView: View {
     let bill: Bill
     var body: some View {
-        BillPage(title: "Payment code") {
+        SheetPage(title: "Payment code") {
             if let i = PaymentPicture.code(bill).flatMap({ PaymentPicture.square($0, side: 1_200) }) {
                 Image(uiImage: i).resizable().interpolation(.none).scaledToFit().clipShape(.rect(cornerRadius: 14)).accessibilityLabel("Payment code")
             }
@@ -89,7 +75,7 @@ struct BillForm: View {
     @State private var fault: String?
 
     var body: some View {
-        BillPage(title: "Details of the bill") {
+        SheetPage(title: "Details of the bill") {
             field("Payee", "The name beside the account", $payee)
             field("Account (IBAN)", "Letters and numbers as on the bill", $account).textInputAutocapitalization(.characters).autocorrectionDisabled()
             field("Amount in \(bill.currency)", "Like 84,30", $amount).keyboardType(.decimalPad)

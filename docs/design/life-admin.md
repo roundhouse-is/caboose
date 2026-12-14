@@ -8,7 +8,7 @@ tags: [design, research, life-admin]
 
 # Life admin
 
-Ten jobs where people lose time or money to paper and mail, ranked. Job 2 is built on Android, see [Letters](../architecture/letters.md). Paying a bill is designed separately; [what connects to it](#what-connects-to-paying-a-bill) is named below.
+Ten jobs where people lose time or money to paper and mail, ranked. Job 2 is built in both apps, see [Letters](../architecture/letters.md). Paying a bill is designed separately; [what connects to it](#what-connects-to-paying-a-bill) is named below.
 
 Read on 14 December 2026, from public pages. The scores are our judgement, not a measurement.
 

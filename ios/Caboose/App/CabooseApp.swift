@@ -59,8 +59,11 @@ extension ChatModel: Hashable {
             r.open(c, at: id); r.granted += 1
             return
         }
+        if chat.hasPrefix(LetterBell.front) { if let e = LetterBook(store: r.app.store).entry(of: chat), r.open(letter: e.id) { r.granted += 1 }; return }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
+    /// **Done** on the notice of a letter. No chat has to be open for it.
+    static func did(letter notice: String) { if let r = current { LetterBook(store: r.app.store).done(notice) } }
     /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.
     static func answer(_ approval: UUID, _ yes: Bool) -> Bool {
         guard let r = current, let c = r.chats.first(where: { $0.approval?.id == approval }) else { return false }
@@ -104,6 +107,8 @@ extension ChatModel: Hashable {
         if !parcel.pictures.isEmpty {
             if app.caps.vision { c.attach(photos: parcel.pictures) } else { c.hint = "Your chat model cannot read pictures, so \(parcel.pictures.count == 1 ? "the picture was" : "the pictures were") left out." }
         }
+        // The phone reads the words of a paper itself, so its card needs no model that sees.
+        c.shared = parcel.text.isEmpty && parcel.files.allSatisfy { FileReader.kind($0) == .pdf } ? parcel.pictures : nil
         // The files go when they were read, so their bytes are taken first.
         let pdfs = parcel.files.filter { FileReader.kind($0) == .pdf }.compactMap { f in (try? Data(contentsOf: f)).map { (name: f.lastPathComponent, data: $0) } }
         if !parcel.files.isEmpty { c.attach(parcel.files, mine: true) }
@@ -136,6 +141,12 @@ extension ChatModel: Hashable {
     /// The chat that a file came from, at its place.
     func open(_ f: Filed) { if let c = f.chat { open(c, at: f.place) } }
 
+    /// The chat with the card of a letter, at the card. False when it is gone.
+    func open(letter id: UUID) -> Bool {
+        guard let c = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first?.chat, c != deleted else { return false }
+        open(c, at: id)
+        return true
+    }
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }
@@ -162,7 +173,7 @@ extension ChatModel: Hashable {
             path = []
         }
         timetable.restored()
-        await BillBook(store: app.store).remindAgain()
+        await BillBook(store: app.store).remindAgain(); await LetterBook(store: app.store).remindAgain()
         if app.ready { new() }
         return report
     }

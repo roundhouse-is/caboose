@@ -7,6 +7,7 @@ struct BackupMake {
     private var store: Store { app.store }
     private(set) var media: [BackupFile.Media] = []
     private var named: Set<String> = []
+    private var reminders: [BackupDoc.Reminder] = [], notices = 0
 
     init(_ app: AppModel) { self.app = app }
 
@@ -38,6 +39,25 @@ struct BackupMake {
         // One that never went out has only its name.
         let sent = f.sent.isEmpty ? FileMessage.head(f.name, f.status) + (f.text.map { FileMessage.wrap(f.name, $0.unit, $0.total, "", pasted: $0.pasted) } ?? "") : f.sent
         return .init(name: f.name, status: f.gone ? "File deleted" : f.status, file: f.gone ? nil : name, whole: f.whole, sent: sent)
+    }
+
+    /// A card of a letter. Its notices get numbers that no other card has, because Android keeps those of all cards together. `folder` is a number
+    /// there, so the folder here stays behind.
+    private mutating func add(_ note: LetterNote) -> LetterNote {
+        var n = note
+        n.media.forEach { add($0) }
+        n.home = nil
+        let now = Date.now
+        n.reminders = n.reminders.map { t in
+            var t = t
+            notices += 1; t.id = notices
+            // One without a row is one that was deleted.
+            if t.off != true, let time = t.time, case let at = time.date(.current) {
+                reminders.append(.init(id: t.id, text: LetterSteps.notice(t.items.map { n.letter.items[$0] }, time), at: at.milliseconds, shownAt: at <= now ? at.milliseconds : 0))
+            }
+            return t
+        }
+        return n
     }
 
     /// `keys` says whether the fixed keys of connected services go along. Those of model servers and searches and every sign-in never do.
@@ -74,6 +94,8 @@ struct BackupMake {
                     let shots = e.files.flatMap(\.shots)
                     if !shots.isEmpty { m.shots = shots }
                     if !apart, e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.draws ? BackupWords.draws(e.changes.flatMap { sent[$0] }, sure: e.sure) : e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
+                // The receipt of what a person did on a card, which Android keeps as an answer without words.
+                case .text where e.role == .system: m.role = Turn.Role.assistant.rawValue; m.toolJson = BackupWords.json(e.steps)
                 case .text:
                     m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another, place: e.place); m.toolJson = BackupWords.json(e.steps)
                 case .photo, .picture:
@@ -89,6 +111,9 @@ struct BackupMake {
                     guard let b = e.bill else { continue }
                     m.kind = "bill"; m.content = b.text
                     b.files.forEach { add($0) }
+                case .letter:
+                    guard let n = e.letter.map({ add($0) }) else { continue }
+                    m.kind = "letter"; m.content = n.text; m.mediaPath = n.media.first.map(BackupWords.path)
                 // Only the card: the folders are in no backup.
                 case .folder: m.kind = "folder"
                 case .card:
@@ -142,7 +167,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, app: BackupDoc.iPhone)
     }
 }
 

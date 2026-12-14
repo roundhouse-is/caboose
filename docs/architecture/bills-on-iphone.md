@@ -17,6 +17,7 @@ The iPhone's part of paying a bill. What a person sees is in [Pay a bill on iPho
 | Codes | Vision on each page at high resolution, then Core Image, which finds codes that Vision missed. EPC versions 1 and 2, BezahlCode, Swiss and payme links. Every other code is left alone |
 | Words | `BillEye.rows` joins what stands on one line of the page, so that an amount on the right stays with its label |
 | Rules | Check sums of accounts and references, sums of net and tax, dates. Two different totals or accounts are never decided by the app |
+| Bill or letter | A paper without everything a transfer needs is first read as a [letter](letters.md#bill-or-letter). When money is all that it wants, or the server does not answer, the bill takes over |
 | Model | Only for fields that the rules did not find, and only from the words. An answer counts only when it stands on the page, and it is always amber |
 
 ## The card
@@ -25,7 +26,7 @@ The iPhone's part of paying a bill. What a person sees is in [Pay a bill on iPho
 |---|---|
 | A model cannot make or change a card | `bill_read` takes a file name and returns that the card is shown, and not what is on it |
 | A bill cannot give orders | Its words go to a request of their own that has no tools, and the answer fills fields |
-| The tool block stays the same between turns | `bill_read` stands last in `Tools.all` and is there whether or not a bill is attached |
+| The tool block stays the same between turns | `bill_read` and `letter_read` stand last in `Tools.all` and are there whether or not a paper is attached |
 | The picture says what the card says | `PaymentPicture.draw` reads its own code again and gives nothing when it differs |
 | A link opens a bank app or nothing | payme links are opened with `universalLinksOnly`, so never in a browser |
 

@@ -100,7 +100,7 @@ import UIKit
         let t = try #require(Tools.named(CodeRun.name)), short = t.spec(.minimal).encoded
         #expect(short.contains(#""description":"Run JavaScript for sums and for tables in files; it cannot draw a chart""#) && !short.contains("python"))
         // With mailboxes it is asked for by name there. Without them it is in every chat.
-        #expect(ToolKit(Tools.all.filter { !MailTools.names.contains($0.name) }, Budget.of(window: 8_192)).tools.suffix(2).map(\.name) == [CodeRun.name, "bill_read"])
+        #expect(ToolKit(Tools.all.filter { !MailTools.names.contains($0.name) }, Budget.of(window: 8_192)).tools.suffix(3).map(\.name) == [CodeRun.name, "bill_read", LetterTool.name])
         let k = ToolKit(Tools.all, Budget.of(window: 8_192)), spec = k.next()
         #expect(k.find(CodeRun.name) == nil && spec.last?.encoded.contains("Caboose: \(CodeRun.name)") == true && k.takes(CodeRun.name))
     }

@@ -217,7 +217,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    private func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count

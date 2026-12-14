@@ -83,8 +83,10 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// The last day of a step.
     var due = ""
     var quote: String
-    /// The id of its mail.
+    /// The id of its mail, below 0 for what came from a letter.
     var mail: Int
+    /// The card of that letter in a chat.
+    var letter: UUID?
     var at: Date
     var doubt: Doubt?
     /// The person looked at a doubtful one and said that it is right.

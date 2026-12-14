@@ -29,11 +29,11 @@ struct BillEyeTests {
 
     @Test func aCodeOnAPhotoIsRead() async throws {
         let pdf = try #require(await BillEye.pages([Self.photo(["Musterstrom GmbH", "Rechnungsbetrag\t84,30 €", "Zahlbar bis 28.12.2026"], code: Self.epc)]))
-        let b = try await BillEye.read(pdf, today: "2026-12-14").bill
+        let b = try await BillEye.read(pdf).bill(today: "2026-12-14")
         #expect(b.account == .init("DE71110220330123456789", .code) && b.amount.value == "84.30" && b.reference.value == "RF18539007547034" && b.due == .init("2026-12-28", .printed) && b.differs.isEmpty)
     }
     @Test func theWordsOfAPhotoAreRead() async throws {
-        let pdf = try #require(await BillEye.pages([Self.photo(Self.craft)])), (b, lines) = try await BillEye.read(pdf, today: "2026-12-14")
+        let pdf = try #require(await BillEye.pages([Self.photo(Self.craft)])), paper = try await BillEye.read(pdf), b = paper.bill(today: "2026-12-14"), lines = paper.lines
         #expect(b.account == .init("DE89370400440532013000", .sum) && b.amount == .init("196.95", .adds) && b.reference.value == "RE-2026-0417" && b.payee.value == "Handwerk Beispiel GmbH" && b.due.value == "2027-01-04", "\(lines)")
         let cuts = await BillEye.cuts(pdf, ["payee": "Handwerk Beispiel GmbH", "reference": "RE-2026-0417", "other": "Nobody"])
         let cut = try #require(cuts["reference"].flatMap(UIImage.init))

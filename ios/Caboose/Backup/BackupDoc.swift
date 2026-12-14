@@ -24,6 +24,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Run: Codable { var id: Int, automationId: Int, at: Int, status: String, text: String, conversationId: String? }
     /// One picture of several for one prompt.
     struct Take: Codable { var state: String?, path: String?, why: String?, seed: Int? }
+    /// A notice of a letter as Android keeps it, under the number that the card names. `shownAt` is 0 before it came.
+    struct Reminder: Codable { var id: Int, text: String, at: Int, shownAt: Int? }
     /// How a picture came to be: `Made`, with the number of the message that it was made from, and which of its pictures when it has several.
     struct Origin: Codable { var seed: Int?, how: String?, from: Int?, take: Int?, words: String?, unsure: Bool?, photo: Bool? }
     /// A skill as Android keeps it. Dates are milliseconds, `allowedTools` and `extra` are JSON.
@@ -47,6 +49,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var memSkip: [String]?
     /// The tools of each scheduled run. Without the last field it is from a time when `delegate` brought the web along.
     var runs: [Run]?, runTools: [String: [String]]?, runToolsForHelpers: Bool?
+    var reminders: [Reminder]?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

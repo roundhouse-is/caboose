@@ -6,6 +6,8 @@ import UIKit
         let id = UUID(); let name: String; var text: FileText; var pictures: [Data] = []
         /// The payment codes on its pages, because the file itself is not kept.
         var codes: [String] = []
+        /// The file while it waits beside the text box, where one tap can make it a card. It is in no message.
+        var pdf: Data?
         /// As it goes to a chat model that `sees` or not. Another one can be chosen until it is sent.
         func seen(_ sees: Bool) -> Draft { var d = self; if !sees { d.text.shown = []; d.pictures = [] }; return d }
     }
@@ -54,10 +56,9 @@ import UIKit
             reading = "Reading \(name)"
             do {
                 let got = try await FileReader.read(url, as: name, sees: sees) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
-                var codes: [String] = []
-                if FileReader.kind(url) == .pdf, let pdf = try? Data(contentsOf: url) { codes = await BillEye.codes(of: pdf, most: BillEye.mostInChat) }
+                let pdf = FileReader.kind(url) == .pdf ? try? Data(contentsOf: url) : nil, codes = if let pdf { await BillEye.codes(of: pdf, most: BillEye.mostInChat) } else { [String]() }
                 try Task.checkCancellation()
-                all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures, codes: codes))
+                all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures, codes: codes, pdf: pdf))
             } catch is CancellationError {} catch { problem = (error as? ToolFault)?.errorDescription ?? "\(name) could not be read." }
         }
         reading = nil

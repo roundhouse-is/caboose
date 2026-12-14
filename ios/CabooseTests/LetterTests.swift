@@ -87,6 +87,9 @@ struct LetterNoteTests {
         // What is over makes room, and a letter with nothing but rights wants nothing.
         #expect(l.steps(Day("2026-12-19")!) == [step, visit, right])
         let free = with([right])
+        var over = letter
+        for i in over.items.indices where over.items[i].step { over.items[i].doneOn = "2026-12-20" }
+        #expect(LetterSay.ended(over, today) == "Talk at the office and Send proof of income" && LetterSay.ended(letter, today) == "Send proof of income")
         #expect(LetterSay.title(free, today) == "This letter wants nothing from you." && free.rest(today) == [right] && LetterSay.chat(free, today) == "Letter, by 18 December")
         #expect(Letter(items: [made(step) { $0.label = "pay" }, fee]).onlyPay && LetterSay.title(Letter(items: [fee]), today) == "It asks for money")
         // A day in doubt does not push a sure one down.

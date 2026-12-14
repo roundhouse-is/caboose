@@ -43,6 +43,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
 | `CABOOSE_FRESH` | Start as after an install: chats, memory, settings, keys and place alerts are deleted |
 | `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
+| `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on |
 | `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service |
 | `CABOOSE_DRIVE` | Use a stand-in for Google at this address for backups to [Google Drive](../architecture/drive-backup.md#on-iphone): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. The build needs no Google client |

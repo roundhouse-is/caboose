@@ -15,6 +15,8 @@ struct FolderPage: View {
     @Query private var found: [Folder]
     @State private var state = FolderState([], [])
     @State private var more = false
+    /// The letter that was tapped is gone.
+    @State private var missing = false
     /// The entry whose value was just copied.
     @State private var copied: Int?
 
@@ -27,6 +29,7 @@ struct FolderPage: View {
             if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+        .choices($missing, "This letter is not on this iPhone any more.")
         .navigationTitle(folder?.name ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
         .background { Color.clear.choices($more, folder?.name ?? "") { [Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { if let folder { desk.remove(folder) } }] } }
         .onChange(of: folder?.turns, initial: true) { if let folder { state = FolderState(folder.mails, folder.entries) } }
@@ -105,7 +108,10 @@ struct FolderPage: View {
 
     // MARK: Rows
 
-    private func show(_ e: FolderEntry) { router.path.append(.mail(FolderPlace(folder: id, mail: e.mail, quote: e.quote))) }
+    private func show(_ e: FolderEntry) {
+        guard e.mail < 0 else { return router.path.append(.mail(FolderPlace(folder: id, mail: e.mail, quote: e.quote))) }
+        if let card = e.letter, !router.open(letter: card) { missing = true }
+    }
     /// A row with a sign for what a tap does. In large text the words need the line.
     private func tap(_ icon: String, _ act: @escaping () -> Void, @ViewBuilder _ words: () -> some View) -> some View {
         let inner = words()
