@@ -199,6 +199,7 @@ import Testing
         c.resolve(.always); await c.wait()
         #expect(c.entries.last?.text == "The light is on." && c.entries.last?.steps.map(\.label) == ["Set the lights on Home"] && a.settings.levels == ["home__lights_set": .auto])
         #expect(home.web.requests.last?.body.contains(#""params":{"name":"lights_set","arguments":{"room":"Hall"}}"#) == true)
+        #expect(s.chats.last?.body.contains(#"<service_text trust=\"untrusted\">"#) == true)
         c.submit("Thanks"); await c.wait()
 
         // Four requests: the block grows once, when the model asks for it, and is the same bytes from then on.

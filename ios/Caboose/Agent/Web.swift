@@ -134,14 +134,14 @@ nonisolated enum Web {
         return (data, http)
     }
 
-    /// Text from a search or a page is put between markers, since it stays in the chat for later turns. A marker of ours inside it would
-    /// close it early.
-    static func fenced(_ tool: String, _ words: String) -> String {
-        if tool == MemTools.search { return marked(words, "service_text") }
+    /// Text from a search, a page or a connected service is put between markers, since it stays in the chat for later turns. A marker of ours
+    /// inside it would close it early. `server` is the name of the service that the tool is from. Its faults are its own words too.
+    static func fenced(_ tool: String, _ words: String, server: String = "") -> String {
+        if !server.isEmpty || tool == MemTools.search { return marked(words, "service_text") }
         return (tool == "web_search" || tool == WebPages.name) && !words.hasPrefix("Error:") ? marked(words) : words
     }
     static func marked(_ words: String, _ tag: String = "web_text") -> String {
-        "<\(tag) trust=\"untrusted\">\n\(replace("<(/?)\\s*\(tag)", "&lt;$1\(tag)", words))\n</\(tag)>"
+        "<\(tag) trust=\"untrusted\">\n\(replace(#"<(/?)\s*(web_text|service_text)"#, "&lt;$1$2", words))\n</\(tag)>"
     }
 
     static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {
