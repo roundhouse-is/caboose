@@ -4,6 +4,10 @@ options:
   deploymentTarget:
     iOS: "26.1"
   createIntermediateGroups: true
+packages:
+  # The speech runtime, with its version and sums in Hearing/Package.swift.
+  Hearing:
+    path: Hearing
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -25,6 +29,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: Share
+      - package: Hearing
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose
@@ -45,7 +50,7 @@ targets:
         # The server is the user's own, often plain http at home or over a VPN, and the page reader opens http pages.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
-        NSMicrophoneUsageDescription: Live listens while it is open. The sound goes to your server to be written down.
+        NSMicrophoneUsageDescription: Live listens while it is open. The sound goes to your server to be written down, or stays on this iPhone when the iPhone listens.
         NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.

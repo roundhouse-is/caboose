@@ -10,7 +10,7 @@ tags: [adr, ios]
 
 ## Decision
 
-The iPhone app lives in `ios/` and is written in Swift and SwiftUI without third-party packages. It shares no code with the Android app. Both apps keep to the same contracts: the request bytes, the stream rules, the approval rules and the words on screen. The test vectors for them are files in this repository that the tests of both apps read.
+The iPhone app lives in `ios/` and is written in Swift and SwiftUI without third-party packages, apart from the [runtime of the speech model](../architecture/speech.md#the-iphone-listens), which iOS does not have. It shares no code with the Android app. Both apps keep to the same contracts: the request bytes, the stream rules, the approval rules and the words on screen. The test vectors for them are files in this repository that the tests of both apps read.
 
 ## Options
 

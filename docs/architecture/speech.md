@@ -126,6 +126,26 @@ Numbers follow the same rules, in `SpokenNumbers.swift`. Both apps run the cases
 
 The speed is that of `AVAudioPlayer`, which keeps the pitch. A backup takes it along.
 
+### The iPhone listens
+
+`WhoHears.swift` has the order of [Who listens](#who-listens) and the rules for cutting, hesitations, time and memory, with the tests of Android. Only Live uses it, because the keyboard of iOS has the dictation key. Model, version, sizes and sums are those of `EarModel` on Android.
+
+iOS gives an app no process of its own for the model, and it ends an app that takes too much. So this part is built another way:
+
+| Part | What it does |
+|---|---|
+| `EarLine` | A background `URLSession`. Files come in parts of 8 MB with a task each, three at a time, so that Stop loses little. When Caboose is left it asks for all the rest, and iOS goes on by itself. Without leave for mobile data the tasks refuse it themselves |
+| `EarFiles` | Puts the parts together, checks the sum and only then gives the file its name. The folder is left out of the iCloud backup |
+| `EarRun` | One model on a queue of its own. When a limit is over, whoever waits is let go and told, and the next recording gets a new model. The one that hangs gives its memory back if it ever ends |
+| `PhoneEar` | Starts the model when Live begins. Lets it go when Live ends, when iOS says that memory is short and when Caboose is left |
+| First start | Noted before and after. When iOS ended Caboose in between, the model is not started again without a tap |
+| `EarFit` | 6 GB of memory, which iPhones report as a little less. iOS was [seen to end an app](https://developer.apple.com/forums/thread/688973) on an iPhone with 4 GB at 2.1 GB, and the model takes 1.3 |
+| Before each start | iOS has to leave the app 1.6 GB more, see `os_proc_available_memory`. Else the person is told |
+
+The runtime is the package `ios/Hearing`: the static XCFrameworks of sherpa-onnx 2.0.4 and ONNX Runtime 1.28.2 from the release pages of their makers, with the sums that the package of sherpa-onnx names.
+
+### The iPhone speaks
+
 Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is the voice of the iPhone:
 
 | Part | What it does |

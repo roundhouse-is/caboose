@@ -47,6 +47,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service |
 | `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
 | `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
+| `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 
 ```sh
 SIMCTL_CHILD_CABOOSE_SERVER_URL="$SERVER_URL" SIMCTL_CHILD_CABOOSE_SERVER_KEY="$SERVER_KEY" xcrun simctl launch booted is.roundhouse.caboose

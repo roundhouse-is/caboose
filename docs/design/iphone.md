@@ -26,7 +26,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
 | Timetable | [Scheduled runs](../usage/timetable.md#on-iphone) from a sentence, with the last runs, a notification at the time, a start by iOS and one by Shortcuts | Snooze, Preview |
 | Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat, Run from the timetable | Running a Shortcut from a chat |
-| Live | Record, transcribe, answer, speak, with the turntable and captions | Camera, background, Live Activity |
+| Live | Record, transcribe, answer, speak, with the turntable and captions. [Listening](../architecture/speech.md#the-iphone-listens) and speaking on the iPhone itself where the server cannot | Camera, background, Live Activity |
 
 ## Compared with Android
 
@@ -59,6 +59,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Backup and restore with a passphrase | The same file, by hand, to and from Files. The passphrase is typed each time | Built |
 | Research with a plan that a person starts, and a report with numbered sources | The same [rules](../architecture/research-and-subagents.md#on-iphone), with a pause when iOS ends it. Without jobs in parts (`delegate`), which were slower than the chat's own searches when measured | Built |
 | Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
+| The phone listens by itself when the server cannot, or when the person wants it | The same model and [rules](../architecture/speech.md#the-iphone-listens), in Live. The keyboard has the dictation key | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
 | Android has | Why it makes no sense here |

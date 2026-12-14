@@ -377,6 +377,8 @@ private struct ReadyView: View {
     @State private var account: OpenRouter.Account?
     /// Empty when the server does both.
     private func speech(_ c: Caps, _ no: String) -> String {
+        if c.earToLoad { return "This iPhone can listen after a download of \(megabytes(app.ear.bytes))." }
+        if !c.hear, c.ear == .hear { return c.speak ? "This iPhone listens. Your server speaks." : c.phone ? "This iPhone listens and speaks." : "This iPhone listens, but nothing speaks." }
         if c.hear { return c.speak ? "" : c.phone ? "Your server listens. This iPhone speaks." : "It listens, but cannot speak." }
         return c.speak ? "It speaks, but cannot listen." : c.phone ? "This iPhone reads answers aloud. Your server cannot listen." : no
     }
@@ -390,7 +392,7 @@ private struct ReadyView: View {
                 row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(chat)", true)
                 Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
                 Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
-                Rule(); row("Speaking and listening", speech(caps, no), caps.live)
+                Rule(); row("Speaking and listening", speech(caps, no), caps.live && !caps.earToLoad)
             }
             .card()
             if let limit = account?.limit { Text("OpenRouter stops Caboose at \(Money.dollars(limit)). You can change that in your account there.").voice(.small, Ink.soft) }

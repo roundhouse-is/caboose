@@ -15,7 +15,7 @@ The app is in `ios/`. [Caboose on iPhone](../design/iphone.md) says what it hold
 - A Mac with Xcode 26.1 or newer and an iOS simulator runtime of 26.1 or newer. The app was built on iOS 27.2, and GitHub runs the tests on iOS 26.5.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen). `ios/project.yml` is the project. `Caboose.xcodeproj` is made from it and is not in the repository.
 
-There are no third-party packages and nothing to sign for a simulator. The fonts and the test vectors are read from `android/`, so the whole repository has to be there.
+There is one package with code of others, `ios/Hearing`, the speech runtime. Xcode loads its two files from GitHub at the first build, about 60 MB, and checks their sums. There is nothing to sign for a simulator. The fonts and the test vectors are read from `android/`, so the whole repository has to be there.
 
 ## Build and test
 
@@ -59,7 +59,7 @@ On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the
 | `Net` | The server, the chat stream, the model list and what it makes possible, the MCP client and its sign-in |
 | `Agent` | The prompt, the tools, approvals and the turn loop |
 | `Data` | Chats and memory in SwiftData, keys and sign-ins in the Keychain |
-| `Voice` | Microphone, speech detection, read aloud and Live |
+| `Voice` | Microphone, speech detection, read aloud, Live, and [listening on the iPhone](../architecture/speech.md#the-iphone-listens) |
 | `Timetable` | Scheduled runs: the rules, the notices and what iOS starts |
 | `App` | What lives as long as the app or an open chat, and the actions for Siri and Shortcuts |
 | `UI` | Theme, shared pieces and one file per screen |

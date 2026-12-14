@@ -24,9 +24,13 @@ nonisolated struct Caps: Equatable {
     var visionKnown = false
     /// The iPhone has a voice of its own.
     var phone = false
+    /// Whether the iPhone can listen by itself. `hear` is the server.
+    var ear = EarCan.no
     /// Somebody can read aloud.
     var aloud: Bool { speak || phone }
-    var live: Bool { hear && aloud }
+    var live: Bool { (hear || ear != .no) && aloud }
+    /// Nobody listens yet, and the iPhone can after a download.
+    var earToLoad: Bool { !hear && ear == .load }
 
     static func of(_ list: ModelList?, chatModel: String, service: Service? = nil) -> Caps {
         guard let list, !list.models.isEmpty else {

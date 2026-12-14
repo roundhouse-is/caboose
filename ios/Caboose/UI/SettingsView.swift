@@ -31,6 +31,7 @@ struct SettingsView: View {
                         }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
+                    ListenSection()
                     VoiceSection()
 
                     if app.caps.tools {
@@ -57,6 +58,7 @@ struct SettingsView: View {
                             valueRow("Last answer", l.model)
                             valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
                         }
+                        if app.ear.can != .no { NavigationLink { EarCredits() } label: { Text("Credits").voice(.body) } }
                         Link("Privacy policy", destination: Self.privacy).voice(.body, Ink.redText)
                     } header: { head("About") }
                 }

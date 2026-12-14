@@ -157,6 +157,7 @@ extension ChatModel: Hashable {
         Keychain.reopen()
         UNUserNotificationCenter.current().delegate = Bell.shared
         let app = AppModel(store: store)
+        app.hearing()
         _app = State(initialValue: app)
         let router = Router(app)
         router.takeWishes()

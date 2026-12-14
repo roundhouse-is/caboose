@@ -8,7 +8,7 @@ tags: [design, voice, live, on-device, privacy]
 
 # Speech on the phone
 
-The voice of the phone is built on Android and on iPhone, and hearing on Android, with a model of our own: see [Who speaks](../architecture/speech.md#who-speaks), [Who listens](../architecture/speech.md#who-listens) and [what was built](#hearing-as-built). Hearing on iPhone is not built. The page says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
+The voice of the phone and its hearing, with a model of our own, are built on Android and on iPhone: see [Who speaks](../architecture/speech.md#who-speaks), [Who listens](../architecture/speech.md#who-listens) and [what was built](#hearing-as-built). What differs on the iPhone is in [the iPhone listens](../architecture/speech.md#the-iphone-listens). The page says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
 
 Marks: **[M]** measured on 2026-12-13 and 14 on one Android 15 phone with a Snapdragon 8 Gen 2, **[S]** from a source listed at the end, **[I]** inferred, **[T]** still to be measured.
 
@@ -139,7 +139,7 @@ Each job goes down its own list and stops at the first that works.
 |---|---|---|---|
 | 1 | What the person chose in Settings | The same | No |
 | 2 | The server | The server | No, connecting was consent |
-| 3 | Android: [a model of our own](#hearing-as-built). Not `createOnDeviceSpeechRecognizer`, see [the hang](#hearing-measured). iPhone: `SpeechTranscriber`, else `DictationTranscriber` [S5] | `TextToSpeech` with a voice where `isNetworkConnectionRequired` is false. iPhone: `AVSpeechSynthesizer` | No. A download on mobile data is asked |
+| 3 | Android: [a model of our own](#hearing-as-built). Not `createOnDeviceSpeechRecognizer`, see [the hang](#hearing-measured). iPhone: the same model | `TextToSpeech` with a voice where `isNetworkConnectionRequired` is false. iPhone: `AVSpeechSynthesizer` | No. A download on mobile data is asked |
 | 4 | Another recogniser app, named | None | **Yes, once.** [For the owner](#for-the-owner) |
 | 5 | Nobody: the button is hidden | Nobody: the same | |
 
@@ -283,9 +283,8 @@ No screen names a kind of model. The mock was rendered in light and dark, at nor
 
 | iPhone | Change |
 |---|---|
-| `Voice/PhoneEar.swift`, new | `SpeechAnalyzer` with `AssetInventory` for the download. The app needs iOS 26.1, so there is no older way to keep |
-| `Voice/PhoneVoice.swift`, new | `AVSpeechSynthesizer.write` into PCM |
-| `Voice/Sound.swift`, `Voice/LiveModel.swift` | The tap hands on its pieces, and words arrive while one speaks |
+| `Voice/PhoneEar.swift`, `EarFiles.swift`, `WhoHears.swift`, built | The model of Android, its download and who listens. Not `SpeechAnalyzer`: both apps hear with the same model |
+| `Voice/PhoneVoice.swift`, built | `AVSpeechSynthesizer.write` into PCM |
 | `Net/Models.swift`, `App/AppModel.swift` | `Caps.hear` and `Caps.speak` with the facts of the phone |
 | `UI/LiveView.swift`, `UI/SettingsView.swift`, `UI/PowerView.swift`, `project.yml` | The words above and the microphone text |
 
@@ -320,9 +319,9 @@ Each slice is useful alone.
 |---|---|---|
 | 1, built | The phone's voice, Android | Read aloud on every server, and Live where the server only hears |
 | 2, done | Measuring plan with Android's recogniser | It is not good enough to build on |
-| 3, built on Android | The phone hears with a model of our own, in dictation and Live, and steps in when the server fails | Live on a server that only chats |
-| 4 | Both on the iPhone | The same there |
-| 5, built on Android | The phone steps in when the server fails, and the choice in Settings | No sentence is lost |
+| 3, built | The phone hears with a model of our own, in dictation and Live, and steps in when the server fails | Live on a server that only chats |
+| 4, built | Both on the iPhone | The same there, without dictation |
+| 5, built | The phone steps in when the server fails, and the choice in Settings | No sentence is lost |
 | 6 | The change of language without the button, if it passed | One tap less |
 
 ## For the owner

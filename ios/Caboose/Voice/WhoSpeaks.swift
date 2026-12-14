@@ -1,6 +1,6 @@
 import Foundation
 
-/// Who reads an answer aloud. The server does it when it can, and the iPhone does what the server cannot.
+/// Who reads an answer aloud, or listens. The server does it when it can, and the iPhone does what the server cannot.
 nonisolated enum Who {
     case server, phone
 
@@ -9,8 +9,6 @@ nonisolated enum Who {
         let all = (server ? [Who.server] : []) + (phone ? [.phone] : [])
         return phoneFirst ? all.reversed() : all
     }
-    /// Said in Live until the first words of the first talk in which the iPhone speaks.
-    static let live = "Your server listens and answers. This iPhone speaks."
     static let steppedIn = "Your server could not speak. This iPhone does for now."
 }
 

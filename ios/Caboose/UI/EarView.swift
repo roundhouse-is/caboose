@@ -1,0 +1,107 @@
+import SwiftUI
+
+/// The download of the hearing of the iPhone, from the offer to the end of it. `then` is what the person came for.
+struct EarOffer: View {
+    var why = "", then = ""
+    var go: (() -> Void)?
+    @Environment(AppModel.self) private var app
+    private static let offer = "This iPhone can write down what you say. It understands German, English and 23 more languages, and your voice stays here."
+
+    var body: some View {
+        let ear = app.ear, size = megabytes(ear.bytes), far = "\(megabytes(ear.done).replacing(" MB", with: "")) of \(size)"
+        VStack(alignment: .leading, spacing: 12) {
+            switch ear.at {
+            case .unfit: text(ear.note, Ink.soft)
+            case .none, .broken:
+                if ear.at == .broken { text(ear.note, Ink.redText) } else { text(why.isEmpty ? Self.offer : "\(why) \(Self.offer)", Ink.soft) }
+                if ear.done >= ear.bytes {
+                    text("The download of \(size) is here. It has to start once.")
+                    Button("Start it") { ear.load(mobile: false) }.buttonStyle(MainButton())
+                } else {
+                    text("One download of \(size)\(ear.done > 0 ? ", \(megabytes(ear.done)) of it is here" : "").")
+                    if ear.metered {
+                        text("You are on mobile data.")
+                        Pair { Button("Wait for Wi-Fi") { ear.load(mobile: false) }.buttonStyle(OutlineButton()); mobile }
+                    } else { Button("Download \(size)") { ear.load(mobile: false) }.buttonStyle(MainButton()) }
+                }
+            case .waiting:
+                text("Waiting for \(ear.metered ? "Wi-Fi" : "a connection"), \(far). It goes on by itself.")
+                Pair { stop; if ear.metered { mobile } }
+            case .loading:
+                text("Downloading, \(far)")
+                ProgressView(value: min(1, Double(ear.done) / Double(max(1, ear.bytes)))).tint(Ink.red).accessibilityLabel("Download")
+                Text("You can leave Caboose meanwhile.").voice(.small, Ink.soft)
+                stop
+            case .checking:
+                text("Downloaded. Starting it once to see that it works.")
+                ProgressView().accessibilityLabel("Starting")
+            case .ready:
+                text("This iPhone is ready to listen.")
+                if let go { Button(then, action: go).buttonStyle(MainButton()) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: ear.at) { _, now in
+            if now == .ready || now == .broken { AccessibilityNotification.Announcement(now == .ready ? "This iPhone is ready to listen." : ear.note).post() }
+        }
+    }
+    private func text(_ t: String, _ c: Color = Ink.text) -> some View { Text(t).voice(.body, c).fixedSize(horizontal: false, vertical: true) }
+    private var mobile: some View { Button("Use mobile data") { app.ear.load(mobile: true) }.buttonStyle(MainButton()) }
+    private var stop: some View { Button("Stop") { app.ear.stop() }.buttonStyle(OutlineButton()) }
+}
+
+/// Who writes down what is said, as one row of Settings.
+struct ListenSection: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let who = switch app.hearers.first { case .server: "Your server"; case .phone: "This iPhone"; case nil: "Nobody yet" }
+        Section { NavigationLink { ListenView() } label: { valueRow("Who listens", who) } } header: { head("Listening") }
+    }
+}
+
+private struct ListenView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let server = app.caps.hear, ready = app.ear.ready, name = app.serverName, start = name.prefix(1).uppercased() + name.dropFirst()
+        let phone = !server || ready && app.settings.phoneHears
+        List {
+            Group {
+                if server || ready {
+                    Section {
+                        if server { ModelChoice(name: "Your server", detail: "Your voice goes to \(name).", plain: true, on: !phone) { app.settings.phoneHears = false } }
+                        if ready { ModelChoice(name: "This iPhone", detail: "Your voice stays here.\(server ? "" : " \(start) does not listen.")", plain: true, on: phone) { if server { app.settings.phoneHears = true } } }
+                    }
+                }
+                Section {
+                    if ready {
+                        ViewThatFits(in: .horizontal) {
+                            HStack { size; Spacer(); delete }
+                            VStack(alignment: .leading, spacing: 4) { size; delete }
+                        }
+                    } else { EarOffer(why: server ? "" : "\(start) does not listen.").padding(.vertical, 6) }
+                }
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Who listens")
+    }
+    private var size: some View { Text("\(megabytes(app.ear.bytes)) on this iPhone.").voice(.body) }
+    private var delete: some View { Button { app.settings.phoneHears = false; app.ear.delete() } label: { Text("Delete").frame(minHeight: 48) }.buttonStyle(WordButton()).accessibilityLabel("Delete the download for listening") }
+}
+
+/// Whose work the iPhone listens with.
+struct EarCredits: View {
+    var body: some View {
+        List {
+            Section {
+                Text("Parakeet TDT 0.6B v3 by NVIDIA, CC BY 4.0, in the smaller int8 files of the sherpa-onnx project. It runs on sherpa-onnx, Apache 2.0, with ONNX Runtime, MIT.").voice(.body)
+                link("Parakeet licence", "https://creativecommons.org/licenses/by/4.0/")
+                link("sherpa-onnx licence", "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE")
+                link("ONNX Runtime licence", "https://github.com/microsoft/onnxruntime/blob/main/LICENSE")
+            } header: { head("Listening on this iPhone") }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Credits")
+    }
+    private func link(_ name: String, _ to: String) -> some View { Link(name, destination: URL(string: to)!).voice(.body, Ink.redText).frame(minHeight: 48) }
+}

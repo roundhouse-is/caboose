@@ -1,0 +1,189 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The cases of WhoHearsTest and EarFilesTest on Android, and what differs on an iPhone.
+@MainActor @Suite struct EarTests {
+    // MARK: Who listens
+
+    @Test func theServerKeepsItsEarsAndThePhoneHearsWhatItCannot() {
+        func who(_ server: Bool, _ phone: Bool, chosen: Bool = false, down: Bool = false) -> [Who] { Who.hears(server: server, phone: phone, chosen: chosen, down: down) }
+        #expect(who(true, true) == [.server, .phone] && who(true, false) == [.server] && who(false, true) == [.phone] && who(false, false).isEmpty)
+        #expect(who(true, true, chosen: true) == [.phone] && who(true, false, chosen: true) == [.server], "whoever chose the iPhone keeps the voice there")
+        #expect(who(true, true, down: true) == [.phone] && who(true, false, down: true) == [.server])
+    }
+    @Test func thePhoneHearsTheSameRecordingWhenTheServerFails() async throws {
+        let busy = ServerError.refused(503, "busy")
+        var told: [ServerError?] = []
+        #expect(try await Who.first([.server, .phone], fell: { told.append($0 as? ServerError) }) { if $0 == .server { throw busy }; return "phone" } == "phone" && told == [busy])
+        told = []
+        #expect(try await Who.first([.server, .phone], fell: { told.append($0 as? ServerError) }) { $0 == .server ? "" : "phone" } == "" && told.isEmpty, "nothing said is an answer")
+        await #expect(throws: busy, "the first fault is told") { try await Who.first([.server, .phone], fell: { _ in }) { if $0 == .server { throw busy }; throw EarFault(text: "x") } }
+        await #expect(throws: CancellationError.self) { try await Who.first([.server, .phone], fell: { _ in }) { if $0 == .server { throw CancellationError() }; return "phone" } }
+    }
+    @Test func liveIsThereWhenThePhoneCanLearnToHear() {
+        func caps(_ ear: EarCan, hear: Bool = false) -> Caps { var c = Caps(hear: hear, speak: false); c.phone = true; c.ear = ear; return c }
+        #expect(caps(.load).live && caps(.load).earToLoad && caps(.hear).live && !caps(.hear).earToLoad && !caps(.no).live && !caps(.load, hear: true).earToLoad)
+    }
+    @Test func liveSaysWhoDoesWhat() {
+        #expect(Who.live(hears: .server, speaks: .server) == nil && Who.live(hears: .phone, speaks: .phone) == "This iPhone listens and speaks. Your server answers.")
+        #expect(Who.live(hears: .phone, speaks: .server) == "This iPhone listens. Your server answers and speaks." && Who.live(hears: .server, speaks: .phone) == "Your server listens and answers. This iPhone speaks.")
+    }
+    @Test func anIPhoneThatIsTooSmallIsToldWhy() { #expect(EarFit.why(memory: 5_900_000_000) == nil && EarFit.why(memory: 3_900_000_000) == EarFit.memory) }
+
+    // MARK: The recording
+
+    @Test func aLongRecordingIsCutWhereItIsQuiet() {
+        let rate = EarCut.rate
+        #expect(EarCut.parts([Int16](repeating: 900, count: 10 * rate)) == [0..<10 * rate] && EarCut.parts([]).isEmpty)
+        let long = (0..<70 * rate).map { i -> Int16 in (22 * rate..<23 * rate).contains(i) || (45 * rate..<46 * rate).contains(i) ? 0 : 5000 }
+        let p = EarCut.parts(long)
+        #expect(p.first?.lowerBound == 0 && p.last?.upperBound == long.count && zip(p, p.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound } && p.allSatisfy { $0.count <= EarCut.most })
+        #expect((22 * rate..<23 * rate).contains(p[0].upperBound) && (45 * rate..<46 * rate).contains(p[1].upperBound))
+    }
+    @Test func noiseThatBecomesAHesitationIsNothingSaid() {
+        for t in ["Uh", "Um.", " uh, um ", "Äh...", ""] { #expect(EarWords.said(t) == "") }
+        for t in ["Uh, set a timer.", "Ja.", "Mhm.", "Um acht Uhr", "No"] { #expect(EarWords.said(t) == t) }
+    }
+    @Test func theLimitGrowsWithTheRecording() { #expect(EarLimits.hear(60 * EarCut.rate) == EarLimits.hear(0) + 60 && EarLimits.hear(5 * EarCut.rate) <= 15) }
+
+    // MARK: The files
+
+    private let one = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 * 7) }), two = Data((0..<5_000).map { UInt8(truncatingIfNeeded: $0) })
+    private func pin(_ name: String, _ d: Data) -> EarFile { EarFile(name: name, size: Int64(d.count), sha256: EarFiles.hex(SHA256.hash(data: d))) }
+    private func files(free: Int64 = .max) throws -> EarFiles {
+        let f = EarFiles(dir: .temporaryDirectory.appending(path: UUID().uuidString), files: [pin("one", one), pin("two", two)], most: 60_000, free: { free })
+        return f
+    }
+    private func came(_ p: EarPart, _ from: Data? = nil) throws -> URL {
+        let u = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try (from ?? (p.file.name == "one" ? one : two))[Int(p.at)..<Int(p.at + p.size)].write(to: u)
+        return u
+    }
+    private func names(_ f: EarFiles) throws -> Set<String> { try Set(FileManager.default.contentsOfDirectory(atPath: f.dir.path())) }
+
+    @Test func thePartsBecomeTheFilesInAnyOrder() throws {
+        let f = try files(); try f.prepare()
+        #expect(f.missing().map(\.mark) == ["one|0", "one|60000", "one|120000", "one|180000", "two|0"] && f.missing().map(\.whole) == [false, false, false, false, true])
+        for k in ["one|60000", "two|0", "one|0", "one|180000"] { try f.take(came(f.part(k)!), f.part(k)!) }
+        #expect(f.have() == 145_000 && f.missing().map(\.mark) == ["one|120000"] && !f.here)
+        try f.take(came(f.part("one|120000")!), f.part("one|120000")!); try f.check()
+        #expect(f.here && f.have() == f.bytes)
+        #expect(try Data(contentsOf: f.dir.appending(path: "one")) == one && names(f) == ["one", "two"], "no leftovers")
+        #expect(try f.dir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+    @Test func aPartThatWasCutOffByTheEndOfTheAppIsWrittenAgain() throws {
+        let f = try files(); try f.prepare()
+        try one.prefix(100_000).write(to: f.dir.appending(path: "one.part"))
+        #expect(f.have() == 60_000)
+        for p in f.missing() { try f.take(came(p), p) }
+        try f.check(); #expect(try Data(contentsOf: f.dir.appending(path: "one")) == one)
+    }
+    @Test func anotherFileThanThePinnedOneIsThrownAway() throws {
+        let f = try files(); try f.prepare()
+        var bad = one; bad[9] += 1
+        for p in f.missing() { try f.take(came(p, p.file.name == "one" ? bad : two), p) }
+        #expect(throws: EarFiles.changed) { try f.check() }
+        #expect(try !names(f).contains { $0.hasPrefix("one") } && !f.here)
+    }
+    @Test func withoutRoomNothingIsFetched() throws {
+        let f = try files(free: 100_000_000)
+        #expect { try f.prepare() } throws: { ($0 as? EarFault)?.text.contains("This iPhone has 100 MB.") == true }
+    }
+    @Test func deleteTakesThePartsToo() throws {
+        let f = try files(); try f.prepare(); try f.take(came(f.missing()[1]), f.missing()[1]); f.delete()
+        #expect(f.have() == 0 && !FileManager.default.fileExists(atPath: f.dir.path()))
+    }
+    @Test func thePinnedModelIsWhole() {
+        let m = EarModel.parakeet
+        #expect(m.bytes == 671_607_391 && m.files.allSatisfy { $0.sha256.count == 64 } && megabytes(m.bytes) == "672 MB" && m.base.contains(/\/resolve\/[0-9a-f]{40}\/$/))
+    }
+
+    // MARK: The download and the model
+
+    private nonisolated final class Fake: EarEngine, @unchecked Sendable {
+        nonisolated(unsafe) static var made = 0, gone = 0
+        let hangs: Bool
+        init() { Self.made += 1; hangs = Self.made == 2 }
+        deinit { Self.gone += 1 }
+        func hear(_ pcm: [Int16]) -> String { if hangs { Thread.sleep(forTimeInterval: 2) }; return "\(pcm.count) samples" }
+    }
+    private func ear(_ s: StandIn, _ dir: URL = .temporaryDirectory.appending(path: UUID().uuidString), _ defaults: UserDefaults, start: @escaping @Sendable (URL) throws -> any EarEngine = { _ in Fake() }) -> PhoneEar {
+        let e = PhoneEar()
+        e.pause = 0.05
+        e.attach(dir, model: EarModel(base: s.url + "/m/", files: [pin("one", one), pin("two", two)], start: start), defaults: defaults, memory: 8_000_000_000, part: 60_000) { .ephemeral }
+        return e
+    }
+    /// Sends the parts that are asked for.
+    private func serve(_ s: StandIn) {
+        for (name, d) in [("one", one), ("two", two)] {
+            s.on("/m/\(name)") { r in
+                guard let range = r.headers["range"]?.dropFirst(6).split(separator: "-").compactMap({ Int($0) }) else { return StandIn.Reply(type: "application/octet-stream", pieces: [d]) }
+                return StandIn.Reply(code: 206, type: "application/octet-stream", pieces: [Data(d[range[0]...range[1]])])
+            }
+        }
+    }
+    private func until(_ what: () -> Bool) async throws { for _ in 0..<200 where !what() { try await Task.sleep(for: .milliseconds(50)) } }
+
+    @Test func theDownloadGoesOnWhereItStoppedAndAHangDoesNotStay() async throws {
+        Fake.made = 0; Fake.gone = 0
+        let s = try StandIn(), dir = URL.temporaryDirectory.appending(path: UUID().uuidString), d = UserDefaults(suiteName: UUID().uuidString)!
+        serve(s)
+        s.on("/m/two") { _ in .json(503, "") }
+        let e = ear(s, dir, d)
+        #expect(e.at == .none && e.can == .load && s.requests.isEmpty, "nothing without a tap")
+        e.load(mobile: true)
+        try await until { e.done == 200_000 }
+        e.stop(); #expect(e.at == .none && e.done == 200_000)
+        // The app starts again, when the last try of the first one is over.
+        try await Task.sleep(for: .milliseconds(300))
+        serve(s)
+        let again = ear(s, dir, d), asked = s.requests.count
+        #expect(again.done == 200_000)
+        again.load(mobile: true); try await until { again.at == .ready }
+        #expect(again.ready && s.requests.count == asked + 1 && Fake.made == 1, "only what was missing")
+        #expect(ear(s, dir, d).ready, "also after a start")
+
+        let wav = Wave.wav(Data(count: 3_200), rate: Wave.rate)
+        again.limit = { _ in 0.3 }
+        await #expect(throws: EarFault(text: PhoneEar.slow)) { try await again.hear(wav) }
+        again.limit = { _ in 10 }
+        #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 3, "a fresh one, while the other still hangs")
+        again.hold(false); try await until { Fake.gone == 3 }
+        #expect(Fake.gone == 3, "all the memory comes back")
+        again.delete(); #expect(again.at == .none && again.done == 0 && !FileManager.default.fileExists(atPath: dir.path()))
+    }
+    @Test func aModelThatDoesNotStartIsNotOffered() async throws {
+        let s = try StandIn(), d = UserDefaults(suiteName: UUID().uuidString)!, dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        serve(s)
+        let e = ear(s, dir, d) { _ in throw EarFault(text: "No.") }
+        e.load(mobile: true); try await until { e.at == .broken }
+        #expect(e.at == .broken && e.note == "No." && !ear(s, dir, d).ready)
+        d.set(true, forKey: "earTrying")
+        let next = ear(s, dir, d)
+        #expect(next.at == .broken && next.note == PhoneEar.ended, "the app was ended by it, so it is not tried again without a tap")
+    }
+    @Test func withoutWiFiItWaitsUnlessMobileDataIsAllowed() async throws {
+        let s = try StandIn(); s.hold("/m/one"); s.hold("/m/two")
+        let e = ear(s, .temporaryDirectory.appending(path: UUID().uuidString), UserDefaults(suiteName: UUID().uuidString)!)
+        e.path(online: true, metered: true); e.load(mobile: false); #expect(e.at == .waiting)
+        e.load(mobile: true); #expect(e.at == .loading)
+        e.path(online: false, metered: false); #expect(e.at == .waiting)
+        e.stop()
+    }
+    @Test func theVoiceStaysHereWhenThePhoneWasChosen() async throws {
+        let s = try StandIn(), (a, _) = try saved(s)
+        serve(s)
+        a.ear.attach(.temporaryDirectory.appending(path: UUID().uuidString), model: EarModel(base: s.url + "/m/", files: [pin("two", two)]) { _ in Still() }, defaults: UserDefaults(suiteName: UUID().uuidString)!, memory: 8_000_000_000) { .ephemeral }
+        a.ear.load(mobile: true); try await until { a.ear.ready }
+        let wav = Wave.wav(Data(count: 3_200), rate: Wave.rate)
+        s.on("/v1/audio/transcriptions") { _ in .json(503, "{}") }
+        var told = 0
+        #expect(try await a.hear(wav) { told += 1 } == "here" && told == 1)
+        a.settings.phoneHears = true
+        let before = s.paths.count { $0 == "/v1/audio/transcriptions" }
+        #expect(try await a.hear(wav) { told += 1 } == "here" && told == 1 && s.paths.count { $0 == "/v1/audio/transcriptions" } == before)
+    }
+    private nonisolated final class Still: EarEngine { func hear(_ pcm: [Int16]) -> String { "here" } }
+}

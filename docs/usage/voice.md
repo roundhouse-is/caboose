@@ -27,7 +27,7 @@ On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for 
 
 ## Who listens
 
-Your server writes down what you say when it has a model for it. On Android, a phone can do it when the server cannot, after one download of 672 MB. Then dictation and Live work on a server that only chats.
+Your server writes down what you say when it has a model for it. When the server cannot, the phone can do it after one download of 672 MB. Then Live works on a server that only chats, and on Android dictation too.
 
 | What you do | What happens |
 |---|---|
@@ -41,7 +41,12 @@ Your server writes down what you say when it has a model for it. On Android, a p
 - When the server fails to hear a recording, a phone that has the download hears the same one. When you picked **This phone**, the server never gets your voice.
 - The first words after a pause take a few seconds longer, because the model has to start. It leaves the memory when Live ends, a minute after dictation, and when memory is short.
 
-On iPhone only the server listens.
+On iPhone it is the same with these differences:
+
+- Caboose has no microphone button in a chat, because the keyboard has one. So **Listen on this iPhone** opens with Live.
+- **Who listens** is a row of its own in Settings.
+- It needs an iPhone with 6 GB of memory. On a smaller one **Who listens** says so.
+- Closing Caboose does not end the download. iOS goes on with it, and Caboose checks it when you open it again.
 
 ## Voice and speed
 

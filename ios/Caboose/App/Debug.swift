@@ -1,4 +1,5 @@
 #if DEBUG
+import CryptoKit
 import Foundation
 import Network
 import UserNotifications
@@ -38,6 +39,19 @@ enum Debug {
         guard let p = env["CABOOSE_MAIL_PORTS"]?.split(separator: ":").compactMap({ NWEndpoint.Port(String($0)) }), p.count == 2 else { return nil }
         return (p[0], p[1])
     }()
+
+    /// A stand-in for the speech model: one small file of words, which is what it hears each time.
+    static let words = "How long is the platform?"
+    static var ear: EarModel? {
+        env["CABOOSE_EAR_URL"].map { at in
+            EarModel(base: at, files: [EarFile(name: "words.txt", size: Int64(words.utf8.count), sha256: EarFiles.hex(SHA256.hash(data: Data(words.utf8))))]) { try Words(text: String(contentsOf: $0.appending(path: "words.txt"), encoding: .utf8)) }
+        }
+    }
+    private nonisolated final class Words: EarEngine {
+        let text: String
+        init(text: String) { self.text = text }
+        func hear(_ pcm: [Int16]) -> String { text }
+    }
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
     static var speaksForMicrophone: Bool { voices != nil }

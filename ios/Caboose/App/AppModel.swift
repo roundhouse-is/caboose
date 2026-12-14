@@ -24,6 +24,9 @@ nonisolated struct Settings: Codable, Equatable {
     var phoneVoices: [String: String] = [:]
     /// Live has said once that the iPhone speaks.
     var phoneSpeaksTold = false
+    /// The iPhone listens although the server can, so that the voice stays here.
+    var phoneHears = false
+    var phoneHearsTold = false
     /// The server before a sign-out. Coming back to it keeps the chosen models.
     var lastURL = ""
 
@@ -37,6 +40,7 @@ nonisolated struct Settings: Codable, Equatable {
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
+        phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); lastURL = read(.lastURL, usual.lastURL)
     }
 
@@ -56,6 +60,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let connections: Connections
     let mail: Mailboxes
     let phone = PhoneVoice()
+    let ear = PhoneEar()
     var settings: Settings { didSet { if settings != oldValue { save(settings, "settings") } } }
     private(set) var list: ModelList?
     private(set) var voices: [String] = []
@@ -98,7 +103,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         var c = Caps.of(list, chatModel: chat, service: service)
         if let until = blind[sight(chat)], until > .now { c.vision = false }
         if unlisted { c.images = !model(.images).isEmpty; c.hear = !model(.hear).isEmpty; c.speak = !model(.speak).isEmpty }
-        c.phone = phone.ready
+        c.phone = phone.ready; c.ear = ear.can
         return c
     }
     /// Until when a model counts as one that takes no photos, because it refused one.

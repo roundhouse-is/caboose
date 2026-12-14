@@ -49,15 +49,15 @@ struct LiveView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
-                Lamp(color: live.muted ? Ink.amber : Ink.red, pulse: !live.muted && live.phase != .fault)
-                TimelineView(.periodic(from: live.started, by: 1)) { t in
+                Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
+                if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
                     let s = max(0, Int(t.date.timeIntervalSince(live.started)))
                     Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
-                }
+                } }
                 Spacer()
             }
             .frame(minHeight: 44)
-            GeometryReader { g in
+            if live.deaf { offer } else { GeometryReader { g in
                 // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
                 let dial = min(g.size.width * 0.78, g.size.height * 0.52)
                 ViewThatFits(in: .vertical) {
@@ -67,17 +67,17 @@ struct LiveView: View {
                     ScrollView { content(dial: nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            } }
             HStack(spacing: 24) {
-                Button { live.muted.toggle() } label: {
+                if !live.deaf { Button { live.muted.toggle() } label: {
                     Image(systemName: live.muted ? "mic.slash.fill" : "mic").font(.system(size: 22)).foregroundStyle(live.muted ? Ink.ground : Ink.text).frame(width: 64, height: 64)
                         .background(live.muted ? Ink.text : .clear, in: .circle).overlay { Circle().strokeBorder(Ink.text, lineWidth: 2) }
                 }
-                .accessibilityLabel("Mute microphone").accessibilityAddTraits(live.muted ? [.isToggle, .isSelected] : .isToggle)
+                .accessibilityLabel("Mute microphone").accessibilityAddTraits(live.muted ? [.isToggle, .isSelected] : .isToggle) }
                 Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live")
             }
             .buttonStyle(.plain)
-            if !type.isAccessibilitySize { note }
+            if !type.isAccessibilitySize, !live.deaf { note }
         }
         .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
         .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
@@ -90,6 +90,16 @@ struct LiveView: View {
         .onChange(of: scene) { if scene == .background { live.muted = true } }
     }
 
+    private var offer: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Display("Listen on this iPhone", 30)
+                EarOffer(why: "Your server cannot listen.", then: "Start talking") { live.start() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true).frame(maxHeight: .infinity)
+    }
     private func content(dial: CGFloat?) -> some View {
         VStack(spacing: 18) {
             if let dial { Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial) }

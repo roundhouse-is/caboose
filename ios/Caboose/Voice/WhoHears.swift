@@ -1,0 +1,107 @@
+import Foundation
+
+/// Whether the iPhone can write down what is said: not at all, after a download, or now.
+nonisolated enum EarCan { case no, load, hear }
+
+nonisolated extension Who {
+    /// Who begins to listen, and then who hears the same recording when that one fails. Whoever picked the iPhone did it for a voice that
+    /// stays there, so the server is not asked then.
+    static func hears(server: Bool, phone: Bool, chosen: Bool, down: Bool) -> [Who] {
+        phone && (chosen || down) ? [.phone] : order(server: server, phone: phone, phoneFirst: false)
+    }
+    /// Said in Live until the first words of the first talk in which the iPhone has a part.
+    static func live(hears: Who?, speaks: Who?) -> String? {
+        switch (hears, speaks) {
+        case (.phone, .phone): "This iPhone listens and speaks. Your server answers."
+        case (.phone, _): "This iPhone listens. Your server answers and speaks."
+        case (_, .phone): "Your server listens and answers. This iPhone speaks."
+        default: nil
+        }
+    }
+    static let heardInstead = "Your server did not hear this. This iPhone listens for now."
+
+    /// The answer of the first one that has one. `fell` gets the fault of the one before it, and when all fail the first fault is told.
+    @MainActor static func first<T>(_ order: [Who], fell: (Error) -> Void, ask: (Who) async throws -> T) async throws -> T {
+        var fault: Error?
+        for w in order {
+            do {
+                let a = try await ask(w)
+                if let fault { fell(fault) }
+                return a
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
+                fault = fault ?? error
+            }
+        }
+        throw fault ?? ToolFault("Neither your server nor this iPhone can listen.")
+    }
+}
+
+extension AppModel {
+    var hearers: [Who] { Who.hears(server: caps.hear, phone: ear.ready, chosen: settings.phoneHears, down: link == .down) }
+
+    /// Lets the iPhone listen by itself, once at the start of the app.
+    func hearing() {
+        var model = EarModel.parakeet
+        #if DEBUG
+        model = Debug.ear ?? model
+        #endif
+        ear.attach(store.home.appending(path: "ear"), model: model) {
+            let c = URLSessionConfiguration.background(withIdentifier: "is.roundhouse.caboose.ear")
+            c.sessionSendsLaunchEvents = false
+            return c
+        }
+    }
+
+    /// The words of a WAV recording. `steppedIn` hears that the server failed and the iPhone did it.
+    func hear(_ wav: Data, steppedIn: () -> Void) async throws -> String {
+        try await Who.first(hearers, fell: { e in
+            if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(quiet: true) } }
+            steppedIn()
+        }) { w in
+            switch w {
+            case .server: try await server.transcribe(wav: wav, model: model(.hear))
+            case .phone: try await ear.hear(wav)
+            }
+        }
+    }
+}
+
+/// Whether an iPhone is up to it.
+nonisolated enum EarFit {
+    static let memory = "This iPhone has too little memory to listen by itself. That needs 6 GB."
+    /// An iPhone with 6 GB reports a little less. iOS ends an app on one with 4 GB at about 2.1 GB, and the model alone takes 1.3.
+    static func why(memory n: UInt64) -> String? { n < 5_200_000_000 ? memory : nil }
+}
+
+/// Cuts a long recording, because the memory it takes to hear one grows with its length.
+nonisolated enum EarCut {
+    static let rate = 16_000, most = 30 * rate
+    private static let least = 15 * rate, quiet = rate * 3 / 10, step = rate / 20
+
+    /// Parts of at most `most` samples that follow each other, cut in the middle of the quietest moment.
+    static func parts(_ pcm: [Int16]) -> [Range<Int>] {
+        var all: [Range<Int>] = [], at = 0
+        while pcm.count - at > most { let to = still(pcm, at + least, at + most); all.append(at..<to); at = to }
+        return at < pcm.count ? all + [at..<pcm.count] : all
+    }
+    private static func still(_ x: [Int16], _ from: Int, _ to: Int) -> Int {
+        func loud(_ k: Int) -> Int { x[k..<k + quiet].reduce(0) { $0 + Int($1) * Int($1) } }
+        return stride(from: from, through: to - quiet, by: step).map { ($0, loud($0)) }.min { $0.1 < $1.1 }!.0 + quiet / 2
+    }
+}
+
+/// The model writes silence and a click as a hesitation, and nobody means anything by that alone.
+nonisolated enum EarWords {
+    private static let hesitation: Set = ["uh", "um", "äh", "ähm"]
+    static func said(_ text: String) -> String {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.allSatisfy { hesitation.contains(String($0)) } ? "" : text
+    }
+}
+
+/// How long the iPhone may take before it counts as stuck, in seconds.
+nonisolated enum EarLimits {
+    static let load = 60.0
+    /// As long as the recording, and some.
+    static func hear(_ samples: Int) -> Double { 10 + Double(samples) / Double(EarCut.rate) }
+}

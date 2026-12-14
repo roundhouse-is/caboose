@@ -12,6 +12,8 @@ import SwiftUI
     /// Who speaks, where that is not the server.
     private(set) var note: String?
     private(set) var denied = false
+    /// Nobody can listen yet, and the iPhone can after a download. Live waits until the person starts it.
+    private(set) var deaf = false
     private(set) var started = Date.now
     private(set) var turns = 0
     var muted = false { didSet { if muted { ear?.cancel() } } }
@@ -20,6 +22,9 @@ import SwiftUI
     private let microphone = Microphone(), speaker = Speaker()
     /// That the iPhone took over is said once in a session.
     private var stepped = false
+    private var heardInstead = false
+    /// What is said about the iPhone in the first talk.
+    private var first: String?
     private var loop: Task<Void, Never>?
     private var ear: Task<Data?, Error>?
     /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
@@ -30,8 +35,13 @@ import SwiftUI
 
     func start() {
         guard loop == nil else { return }
-        problem = nil; started = .now; stepped = false
-        note = !chat.app.settings.phoneSpeaksTold && chat.app.speakers.first == .phone ? Who.live : nil
+        let app = chat.app, hears = app.hearers.first, speaks = app.speakers.first
+        deaf = hears == nil && app.ear.can == .load
+        guard !deaf else { return }
+        problem = nil; started = .now; stepped = false; heardInstead = false
+        first = hears == .phone && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
+        note = first
+        if hears == .phone { app.ear.hold(true) }
         loop = Task { await run(); loop = nil }
     }
 
@@ -39,6 +49,7 @@ import SwiftUI
         loop?.cancel(); ear?.cancel()
         chat.heard = nil; chat.unheard = nil
         chat.resolve(.stopped); chat.stop()
+        chat.app.ear.hold(false)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -63,10 +74,16 @@ import SwiftUI
             guard let wav, !muted, !Task.isCancelled else { continue }
             phase = .thinking
             do {
-                let text = try await chat.app.server.transcribe(wav: wav, model: chat.app.model(.hear))
+                var instead = false
+                let text = try await chat.app.hear(wav) { instead = true }
                 guard !text.isEmpty else { continue }
-                if note == Who.live { chat.app.settings.phoneSpeaksTold = true }
+                if first != nil {
+                    if chat.app.speakers.first == .phone { chat.app.settings.phoneSpeaksTold = true }
+                    if chat.app.hearers.first == .phone { chat.app.settings.phoneHearsTold = true }
+                    first = nil
+                }
                 said = text; caption = ""; problem = nil; note = nil
+                if instead, !heardInstead { heardInstead = true; note = Who.heardInstead }
                 await turn(text)
             } catch {
                 guard !Task.isCancelled else { return }
