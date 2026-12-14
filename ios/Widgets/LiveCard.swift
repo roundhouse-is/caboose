@@ -4,7 +4,7 @@ import SwiftUI
 import WidgetKit
 
 @main struct Widgets: WidgetBundle {
-    var body: some Widget { LiveCard() }
+    var body: some Widget { LiveCard(); HomeCard(); NewChatControl(); LiveControl(); LastChatControl() }
 }
 
 /// Live on the Lock Screen and in the Dynamic Island: a lamp, ON AIR or MUTED, the time and End. It says nothing of the talk.

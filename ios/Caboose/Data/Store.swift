@@ -305,6 +305,11 @@ final class Store {
         return hits.count == 1 ? hits[0] : nil
     }
 
+    /// The chat used last.
+    func newest(but gone: Chat? = nil) -> Chat? {
+        (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)])))?.first { $0 != gone }
+    }
+
     /// The chats whose title or messages hold the words, newest first.
     func search(_ words: String) -> [Chat] {
         let q = words.trimmingCharacters(in: .whitespacesAndNewlines)

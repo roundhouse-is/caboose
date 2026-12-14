@@ -1,9 +1,9 @@
 ---
 type: Guide
 title: Home-screen widget
-description: The 4x2 widget with the next scheduled run, a text entry and a voice entry, and the states it shows.
+description: The 4x2 widget with the next scheduled run, a text entry and a voice entry, and the states it shows. On iPhone a widget and buttons for Control Center and the Lock Screen.
 status: stable
-tags: [android, widget, surfaces]
+tags: [android, ios, widget, surfaces]
 ---
 
 # Home-screen widget
@@ -34,3 +34,17 @@ The voice button follows the same rule as the Live tab: it is drawn only when th
 - A widget one row high shows only the entry row, in the middle. The run shows as soon as there is room for its name, and the relative-time line when there is room for that too. Larger text needs more room. When the text size of the phone changes, the widget follows within seconds, also when Caboose is not open.
 - On the lock screen the run name reads `Scheduled run`. Chat text never appears in the widget.
 - The widget makes no network call. It reads the automation list on the phone and refreshes when an automation, the setup state or the text size changes, and about once an hour. Nothing of Caboose keeps running for that: Android watches the text size and starts the app when it changed.
+
+## On iPhone
+
+Hold an empty place of the home screen, tap **Edit**, **Add Widget** and look for Caboose. It comes in two sizes with the same three buttons.
+
+| Button | Opens |
+|---|---|
+| **New chat**, or **Ask Caboose** in the wide one | A new chat with the keyboard up. A message you had not sent yet is still there |
+| **Live** | [Live](voice.md) in a new chat. When your server has no models for it, a new chat opens and says so |
+| **Last chat** | The chat you used last, or a new one when there is none |
+
+The same three are buttons of their own for Control Center, for the Lock Screen and for the Action button: choose **Caboose** where iOS lets you add one. On a locked iPhone you unlock it first.
+
+The widget shows no name of a chat and no word from one, and it does not contact your server. It knows nothing that could be shown.

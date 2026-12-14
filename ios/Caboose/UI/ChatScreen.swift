@@ -52,7 +52,7 @@ struct ChatScreen: View {
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
-            .onAppear { if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) } }
+            .onAppear(perform: begin)
             .onDisappear { aloud.stop() }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
             .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
@@ -66,6 +66,12 @@ struct ChatScreen: View {
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
+    }
+
+    /// What was asked for outside the app.
+    private func begin() {
+        if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) }
+        if chat.startsTyping { chat.startsTyping = false; typing = true }
     }
 
     /// Another saved chat with messages that wait, and how many. They go out only while that one is open.

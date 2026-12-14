@@ -105,7 +105,7 @@ targets:
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.wordprocessingml.document").@count >= 1
               && $e.attachments.@count <= 4).@count >= 1
-  # What iOS shows of Live on the Lock Screen and in the Dynamic Island.
+  # What iOS shows of Live on the Lock Screen and in the Dynamic Island, the widget and the buttons for Control Center.
   Widgets:
     type: app-extension
     platform: iOS
@@ -114,6 +114,7 @@ targets:
       - path: Caboose/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Caboose/App/LiveActivity.swift
+      - path: Caboose/App/Openers.swift
       - path: Caboose/UI/Theme.swift
       - path: ../android/app/src/main/res/font
         buildPhase: resources

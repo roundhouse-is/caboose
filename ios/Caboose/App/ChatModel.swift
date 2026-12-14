@@ -21,6 +21,8 @@ import SwiftData
     var hint: String?
     /// Set when a Shortcut asked for Live. The screen of the chat takes it once.
     @ObservationIgnored var startsLive = false
+    /// Opens with the keyboard up.
+    @ObservationIgnored var startsTyping = false
     /// Live that is on in this chat. Its sound keeps Caboose running, so nothing here has to ask iOS for time.
     @ObservationIgnored weak var talking: LiveModel?
     /// The picture of the camera that goes with the question of this turn. It is in no file, and no later turn sends it again.

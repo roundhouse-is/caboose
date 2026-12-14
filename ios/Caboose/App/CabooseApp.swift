@@ -40,10 +40,12 @@ extension ChatModel: Hashable {
         self.app = app; removal = Removal { app.store.delete($0) }
         app.research.hidden = { [weak self] in self?.deleted }
     }
-    func takeWishes() { Router.current = self }
-    static func grant(_ w: Wish) throws {
-        guard let r = current, r.app.ready else { throw IntentFault.notSetUp }
-        try r.grant(w)
+    func takeWishes() {
+        Router.current = self
+        Wish.grant = { [weak self] w in
+            guard let self, self.app.ready else { throw IntentFault.notSetUp }
+            try self.grant(w)
+        }
     }
     /// From a notice.
     static func show(_ chat: String) {
@@ -61,9 +63,17 @@ extension ChatModel: Hashable {
     /// An answer is on its way that somebody can be told about.
     var answers: Bool { app.research.works || (running + [now].compactMap(\.self)).contains { $0.busy || $0.talking != nil } }
     func grant(_ w: Wish) throws {
-        if w == .live, !app.caps.live { throw IntentFault.noLive }
+        if w == .live, now?.talking != nil { return }
+        if w == .last, let last = app.store.newest(but: deleted) { if now?.chat != last { open(last) }; granted += 1; return }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
-        c.startsLive = w == .live
+        if w == .live, !app.caps.live {
+            // The widget and Control Center show no fault of an action, so the app says it too.
+            c.hint = String(localized: IntentFault.noLive.localizedStringResource); path = [.chat(c)]; granted += 1
+            throw IntentFault.noLive
+        }
+        c.startsLive = w == .live; c.startsTyping = w == .new || w == .last
+        // What is typed and not sent stays.
+        if w == .new, let now, now.empty, !now.temporary { c.continues(now) }
         path = [.chat(c)]; granted += 1
         if case .ask(let q) = w { c.draft = q; c.send() }
     }

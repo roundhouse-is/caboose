@@ -24,4 +24,4 @@
 - [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved.
 - [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
 - [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.
-- [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states.
+- [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states. On iPhone a widget and buttons for Control Center.

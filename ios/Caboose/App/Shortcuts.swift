@@ -1,37 +1,19 @@
 import AppIntents
 
-/// What Siri, Shortcuts, Spotlight and the Action button can start. Each one opens the app, so the answer and every approval are on the screen.
-nonisolated enum Wish: Equatable, Sendable { case ask(String), temporary, live }
-
-struct IntentFault: Error, CustomLocalizedStringResourceConvertible {
-    let localizedStringResource: LocalizedStringResource
-    static let notSetUp = IntentFault(localizedStringResource: "Open Caboose and connect it to your server first.")
-    static let noRun = IntentFault(localizedStringResource: "This run is not in the timetable any more.")
-    static let away = IntentFault(localizedStringResource: "Your server is not answering. The run waits in the timetable.")
-    static let noLive = IntentFault(localizedStringResource: "Your server has no models for Live.")
-}
-
 struct AskCaboose: AppIntent {
     static let title: LocalizedStringResource = "Ask Caboose"
     static let description = IntentDescription("Asks in a new chat and shows the answer.")
     static let supportedModes: IntentModes = .foreground
     @Parameter(title: "Question", requestValueDialog: "What do you want to ask?") var question: String
     static var parameterSummary: some ParameterSummary { Summary("Ask Caboose \(\.$question)") }
-    @MainActor func perform() async throws -> some IntentResult { try Router.grant(.ask(question)); return .result() }
+    @MainActor func perform() async throws -> some IntentResult { try Wish.grant(.ask(question)); return .result() }
 }
 
 struct NewTemporaryChat: AppIntent {
     static let title: LocalizedStringResource = "New temporary chat"
     static let description = IntentDescription("Opens a chat that is not saved.")
     static let supportedModes: IntentModes = .foreground
-    @MainActor func perform() async throws -> some IntentResult { try Router.grant(.temporary); return .result() }
-}
-
-struct StartLive: AppIntent {
-    static let title: LocalizedStringResource = "Start Live"
-    static let description = IntentDescription("Opens Live, where you talk and Caboose answers aloud.")
-    static let supportedModes: IntentModes = .foreground
-    @MainActor func perform() async throws -> some IntentResult { try Router.grant(.live); return .result() }
+    @MainActor func perform() async throws -> some IntentResult { try Wish.grant(.temporary); return .result() }
 }
 
 /// An entry of the timetable, as Shortcuts lists it.

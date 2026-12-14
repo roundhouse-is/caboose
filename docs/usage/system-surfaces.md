@@ -53,16 +53,18 @@ Back follows the system back gesture with its preview animation.
 
 ## On iPhone
 
-Caboose has four actions. They are in the Shortcuts app under Caboose, in Spotlight and for Siri, and can be put on the Action button or into an automation.
+Caboose has six actions, and [a widget and buttons for Control Center and the Lock Screen](home-widget.md#on-iphone). The actions are in the Shortcuts app under Caboose, in Spotlight and for Siri, and can be put on the Action button or into an automation.
 
 | Action | Say | Result |
 |---|---|---|
 | Ask Caboose | "Ask Caboose" | Asks for the question, opens a new chat and sends it. You gave the question to the action yourself, so it does not wait as a draft |
+| New chat | Nothing | Opens a new chat with the keyboard up |
+| Open the last chat | Nothing | Opens the chat you used last |
 | Start Live | "Start Live in Caboose" or "Talk to Caboose" | Opens Live in a new chat. On a server without the models for it the action says so |
 | New temporary chat | "New temporary chat in Caboose" | Opens a [temporary chat](temporary-chat.md) |
 | Run from the timetable | Nothing, it is for an automation | Starts a [scheduled run](timetable.md#on-iphone) without opening the app. The result comes as a notification, and so does the word that it needs your OK |
 
-The first three open the app, so every approval is on the screen as usual. Before the app is connected to a server the actions say that this comes first. Text selection actions, tiles and the widget are not there yet.
+All but the last open the app, so every approval is on the screen as usual. Before the app is connected to a server the actions say that this comes first. Text that you selected in another app comes in through **Share** in its menu.
 
 ### Share to Caboose
 

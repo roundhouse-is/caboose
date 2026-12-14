@@ -86,7 +86,7 @@ The simulator starts nothing in the background. Before a release try on a real i
 | `App` | What lives as long as the app or an open chat, and the actions for Siri and Shortcuts |
 | `UI` | Theme, shared pieces and one file per screen |
 | `Share` | The Share extension. It has only the theme and the inbox in common with the app, and no way to reach the server or the chats |
-| `Widgets` | What iOS shows of Live on the Lock Screen. It has the theme and `App/LiveActivity.swift` in common with the app |
+| `Widgets` | What iOS shows of Live on the Lock Screen, the widget and the buttons for Control Center. It has the theme, `App/LiveActivity.swift` and `App/Openers.swift` in common with the app. iOS runs their actions in the app, so it needs no App Group |
 | `StandIn` | A small model server and an MCP server with a sign-in page. Both test targets start them on the loopback address |
 
 ## Rules that are easy to break

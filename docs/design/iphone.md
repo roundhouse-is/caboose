@@ -25,7 +25,8 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
 | Timetable | [Scheduled runs](../usage/timetable.md#on-iphone) from a sentence, with the last runs, a notification at the time, a start by iOS and one by Shortcuts | Snooze, Preview |
-| Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat, Run from the timetable | Running a Shortcut from a chat |
+| Siri and Shortcuts | Ask Caboose, New chat, Open the last chat, Start Live, New temporary chat, Run from the timetable | Running a Shortcut from a chat |
+| Widget, Control Center and Lock Screen | [New chat, Live and the last chat](../usage/home-widget.md#on-iphone) | The next run |
 | Live | Record, transcribe, answer, speak, with the turntable and captions. [Listening](../architecture/speech.md#the-iphone-listens) and speaking on the iPhone itself where the server cannot. [The camera](../usage/live-vision.md#on-iphone), and [going on with the screen off](../usage/chat.md#live-on-iphone) | Mute on the Lock Screen |
 
 ## Compared with Android
@@ -83,8 +84,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 2 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 3 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
+| 2 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -113,6 +113,12 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | Whether iOS shows the Live Activity while Caboose is still open | Ask only for an answer that has run for some seconds |
 | Whether turning off Background App Refresh also turns off longer work | Keep the half minute, which needs no setting |
 | How long iOS lets it run, and how soon it ends work whose progress stands still, such as a model that thinks or an approval that waits | Keep the words so far and offer Go on |
+
+## Small things
+
+| | What it shows | Left out, and why |
+|---|---|---|
+| Widget and buttons | Small: **New chat** over the signs of Live and the last chat. Medium: **Ask Caboose** over **Live** and **Last chat**. The same three are buttons for Control Center, the Lock Screen and the Action button. Each opens the app | The next run, a grey Live and the name of the last chat. The widget would have to read the chats and the server for them, and its words can be read on a locked phone. Without models for Live the app says so after the tap |
 
 ## Screens
 
