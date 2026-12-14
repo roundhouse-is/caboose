@@ -22,7 +22,7 @@ import XCTest
     }
     /// A tap that can be the first of a test run, which the simulator can lose, so it is done again when `next` does not come. In a bare app
     /// with one button, 7 of 12 test runs lost their first tap and none of the 24 taps after later launches. Here 2 of 6 and 2 of 5 runs of
-    /// the Live test lost it, with no touch at the window of the app. Every other tap in the app has to work the first time.
+    /// the Live test lost it, with no touch at the window of the app. Beside this and `send` every tap in the app has to work the first time.
     func tapFirst(_ b: XCUIElement, until next: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
         twice(b, file, line) { next.waitForExistence(timeout: $0) }
     }
@@ -37,7 +37,7 @@ import XCTest
         XCTAssert(b.waitForExistence(timeout: patience), "\(b) is not on the screen", file: file, line: line)
         b.tap()
         if worked(5) { return }
-        XCTContext.runActivity(named: "The first tap was lost") { _ in b.tap() }
+        XCTContext.runActivity(named: "The first tap on \(b) was lost") { _ in b.tap() }
         XCTAssert(worked(patience), "two taps on \(b) did nothing", file: file, line: line)
     }
     /// Leaves the first screen.
@@ -60,7 +60,14 @@ import XCTest
         let whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: field)
         XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: patience), .completed, "the field holds \(field.value ?? "nothing")", file: file, line: line)
     }
-    func send(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) { write(text, file, line); app.buttons["Send"].tap() }
+    /// Types and sends. Each Send in the app first takes the cursor out of the field, also when it then sends nothing, so a field that keeps
+    /// the cursor and the text means that the tap never got to the button. On GitHub 1 of 168 did not: the app was at rest 0.01 s after it, as
+    /// after a tap on nothing, and 0.11 s or more after each of the others.
+    func send(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        write(text, file, line)
+        let kept = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true AND value CONTAINS %@", text)).firstMatch
+        twice(app.buttons["Send"], file, line) { kept.waitForNonExistence(timeout: $0) }
+    }
     /// A button by the start of its label, for rows that also read their value.
     func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     func tap(_ start: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
