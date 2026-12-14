@@ -29,7 +29,7 @@ object FolderTool {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says, to answer a question. note: the user tells what happened, what was promised or what comes next. start: find the mails of a new matter and show a card on which the user decides", READ, NOTE, START))
+            put("action", p("read: what a folder says, to answer a question. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. start: only when the user asks to keep track of a new matter. It finds the mails itself and shows a card on which the user decides", READ, NOTE, START))
             put("name", p("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it"))
             put("words", p("For note: the sentence of the user, copied sign by sign"))
@@ -37,7 +37,7 @@ object FolderTool {
         put("required", JsonArray(listOf(JsonPrimitive("action"))))
     }
 
-    val def = ToolDef(NAME, NAME, "Read, update or start the user's folder on a matter, like a repair or a claim. Use it when they ask where such a matter stands, tell what happened in it, or want to keep track of one. " +
+    val def = ToolDef(NAME, NAME, "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
         "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.", schema, "read", "auto", MailTools.GROUP) { a, env -> run(a, env) }
 
     /** What the message of a card holds. With the time, since a chat can come back from a backup to a phone where the number is another folder. [noted] are the entries that it can take back. */
@@ -111,12 +111,17 @@ object FolderTool {
         if (f.state == Folder.CLOSED) { env.show(AgentEvent.Offer(card(f))); return "Nothing was noted: the folder $title is closed. It is on the screen, and Open again on its page lets it take things in. Tell the user that." }
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
+        return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title. If they said it in an earlier message, call this again and copy that sentence into words."
+    }
+
+    /** Shows what was [told] on a card with Undo, and gives the model its words. Null when nothing was. */
+    private suspend fun noted(f: Folder, told: FolderRead.Told, env: ToolEnv): String? {
+        if (told.entries.isEmpty()) return null
         val unclear = if (told.unclear) " No day was noted, because the user's words do not name one for sure. Ask them for the date." else ""
-        if (told.entries.isEmpty()) return "Nothing was noted: the user's message states nothing about $title. If they said it in an earlier message, call this again and copy that sentence into words."
         env.show(AgentEvent.Offer(card(f, told.entries.map { it.id }), call = env.call))
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
-        return "Noted in the folder $title: " + told.entries.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") } +
+        return "Noted in the folder ${MailText.header(f.name)}: " + told.entries.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") } +
             ". A card with Undo is on the screen. Say in one short sentence what was noted." + unclear
     }
     private const val RECENT = 10
@@ -130,6 +135,8 @@ object FolderTool {
             catch (e: MailToolException) { work.named(name) ?: throw RhException(e.message.orEmpty()) } catch (e: MailException) { work.named(name) ?: throw RhException(e.message.orEmpty()) }
         val id = found ?: work.named(name) ?: return "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
         val w = work.whole(id) ?: throw RhException("The folder is no longer there."); val f = w.folder
+        // Models start a folder now and then when the person only tells what happened in one. What they said must not get lost.
+        if (f.state == Folder.KEPT) chat.lastOrNull { it.mine }?.let { work.tell(f.id, it) }?.let { noted(f, it, env) }?.let { return it }
         env.show(AgentEvent.Offer(card(f)))
         // The model gives the name it was told, so the user hears which folder this is.
         if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.name}, so no second one was made. " +

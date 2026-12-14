@@ -28,7 +28,7 @@ Before an offer is made, `FolderFit.twin` holds the mails against the folders th
 
 ## In any chat
 
-`folder` has one fixed text and three actions, `read`, `note` and `start`. It names no folder, so the [prompt prefix](context-engine.md) stays the same. It is in the group `Email` while a mailbox can be read. Once there is a folder, each new chat carries it from its first turn, also without a mailbox. A chat that began before that gets it once. A temporary chat never does.
+`folder` has one fixed text and three actions, `read`, `note` and `start`. It names no folder, so the [prompt prefix](context-engine.md) stays the same. It is in the group `Email` while a mailbox can be read. Once there is a folder, each new chat carries it from its first turn, also without a mailbox. A chat that began before that gets it once. A temporary chat never does. When a model calls `start` for a folder that is already kept, the newest message of the person is read as a note first, because models choose `start` now and then for "I called them".
 
 `FolderAsk.pick` takes a whole name, an id such as `f3`, or a number that is in the folder. Anything else gives the model the real names, to call again with an id or to ask the person. No part of a name is guessed from.
 
