@@ -22,8 +22,6 @@ final class EverydayTests: ScreenTest {
 
     func testAPictureIsDeletedAndBroughtBack() {
         server.add(.call("image_generate", #"{"prompt":"A small red train"}"#), .words("Here it is."))
-        // Long enough for a slow machine to find Undo, and not so long that its end is missed.
-        app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
         open(); say("A train, please"); seen("Here it is.")
         let picture = app.buttons["A small red train"]
         picture.tap(); tap("Delete")

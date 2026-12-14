@@ -12,6 +12,8 @@ import XCTest
         server = try StandIn()
         app = XCUIApplication()
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        // Long enough for a slow machine to find Undo, and not so long that its end is missed.
+        app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
     }
 
     /// Starts the app on a new chat, past setup.

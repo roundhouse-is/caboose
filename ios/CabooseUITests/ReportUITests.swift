@@ -13,7 +13,9 @@ final class ReportUITests: ScreenTest {
         app.buttons["More"].tap()
         app.buttons["Report this answer"].tap()
         seen("Nothing is sent by itself.")
-        seen("App: Caboose 0.1.0 (iPhone)")
+        // The tests are built with the version of the app.
+        let version = Bundle(for: Self.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "no version"
+        seen("App: Caboose \(version) (iPhone)")
         XCTAssert(app.buttons["Write a mail"].exists && app.buttons["Share"].exists)
         app.buttons["Close"].tap()
         seen("23 m long")
