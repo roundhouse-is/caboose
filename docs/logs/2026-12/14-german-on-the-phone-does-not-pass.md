@@ -11,4 +11,4 @@ German and English were loaded for Android's on-device recogniser on the test ph
 
 In the 94th sentence the recogniser stopped without an error and answered nothing after that. It was seen once and the cause is not known. English, noise and the other sets were therefore not measured.
 
-Nothing was built. [Speech on the phone](../../design/speech-on-the-phone.md#german-measured) has the numbers, what is only guessed, and what is open.
+Nothing was built. [Speech on the phone](../../design/speech-on-the-phone.md#hearing-measured) has the numbers, what is only guessed, and what is open.
