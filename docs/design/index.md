@@ -28,3 +28,4 @@
 - [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what is built, and why finding Lemonade needs a permission from Apple (draft).
 - [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.
 - [Life admin](life-admin.md) - Which paperwork jobs Caboose could take over, such as dates, letters, contracts, returns and refunds, ranked, with the one shared piece behind them (draft).
+- [Pay a bill](pay-a-bill.md) - How a scanned or shared bill becomes a filled-in transfer in the person's own bank app: what each country and bank accepts, reading and checks, handing over, words, fraud, law and the first version (draft).
