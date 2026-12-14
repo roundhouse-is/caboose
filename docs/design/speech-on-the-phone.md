@@ -139,7 +139,7 @@ Nothing here is built. The phone's own voice speaks when no server does, and it 
 
 | What is left out today | What it could bring | Privacy |
 |---|---|---|
-| `Voice.getQuality` on Android and `quality` on iOS are not read. The voice the engine takes by itself wins | The best voice there is as the usual one, above all on an iPhone with an enhanced or premium voice. Whether Android's engine gives its voices different values [T] | The same |
+| **Built since:** `Voice.getQuality` on Android and `quality` on iOS, for the usual voice | The best voice there is as the usual one, above all on an iPhone with an enhanced or premium voice. Google's engine on Android gave all nine English voices of an emulator the same value, so nothing changes there | The same |
 | Voices that are offered but not installed | A way to the phone's own page for them | The same |
 | Other speech engines, `TextToSpeech.getEngines` | Whatever the person has installed | The text goes to that app, which may send it on |
 | Voices where `isNetworkConnectionRequired` is true | Perhaps better sound [T] | The text of every answer goes to the maker of the engine. Against rule 2 above, so only after asking |
@@ -168,7 +168,9 @@ Measured on 2026-12-15 on two threads of a server processor from 2019 that had o
 | Kitten 2 | Apache 2.0 with German, but espeak-ng for all but English and Japanese, and not in sherpa-onnx 2.0.4 |
 | MMS | CC BY-NC 4.0 |
 
-**Recommendation: Supertonic 3**, if the owner likes its sound, accepts its licence and a phone is quick enough. It is the only one whose German came back whole, and one file has all languages. Pocket TTS in English is second.
+**Decided on 15 December 2026: none of them.** The owner heard samples and found Supertonic 3 good enough but still like a machine, and its licence would bind everybody who uses Caboose to its limits. A server's voice comes first, and without one the best voice that is installed on the phone reads. Asked again when a natural voice with a free licence speaks German.
+
+What spoke for Supertonic 3: it is the only one whose German came back whole, and one file has all languages. Pocket TTS in English is second.
 
 | The licence of Supertonic 3 asks | What that means |
 |---|---|
@@ -383,7 +385,7 @@ Each slice is useful alone.
 |---|---|---|
 | 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or a model of our own? | Decided: a model of our own, Parakeet, without measuring it first |
 | 2 | On a phone without its own recogniser, may Caboose offer another app, after asking, which may send the voice to its maker? | Not now. Build it when somebody has such a phone. Screen 8 of the mock shows how it would ask |
-| 3 | A natural voice as a download, see [Speaking, compared](#speaking-compared)? | Supertonic 3, after listening, a look at its licence and a measurement on a phone |
+| 3 | A natural voice as a download, see [Speaking, compared](#speaking-compared)? | Decided on 15 December 2026: no, because of the licence. The best installed voice reads |
 
 ## Sources
 

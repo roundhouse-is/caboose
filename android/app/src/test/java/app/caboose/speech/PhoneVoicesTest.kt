@@ -18,6 +18,12 @@ class PhoneVoicesTest {
     @Test fun theChosenVoiceOfALanguageCountsWhileItIsThere() {
         assertEquals("de-a", pick("de", mapOf("de" to "de-a", "en" to "gb-a"))); assertEquals("gb-a", pick("en", mapOf("en" to "gb-a"))); assertEquals("de-c", pick("de", mapOf("de" to "gone")))
     }
+    @Test fun aBetterVoiceReadsInPlaceOfTheEnginesOwn() {
+        val l = listOf(LocalVoice("a", "de-DE", quality = 300), LocalVoice("b", "de-DE", quality = 400), LocalVoice("c", "de-DE", quality = 500), LocalVoice("d", "de-AT", quality = 500), LocalVoice("e", "en-US", quality = 400), LocalVoice("f", "en-US", quality = 400))
+        fun usual(vararg engines: String) = PhoneVoices.usual(l, engines.toSet()).filter { it.usual }.map { it.id }
+        assertEquals("the best of its language and region", listOf("c", "f"), usual("a", "f")); assertEquals("one that is as good stays", listOf("c", "e"), usual("c", "e")); assertEquals(emptyList<String>(), usual())
+        assertEquals("a chosen one still counts", "a", pick("de", mapOf("de" to "a"), PhoneVoices.usual(l, setOf("a"))))
+    }
     @Test fun thePhonesLanguagesAndRegionsComeFirst() {
         assertEquals(listOf("en", "de", "fr"), PhoneVoices.languages(all, own)); assertEquals(listOf("us-c", "us-b", "gb-a", "au-a"), PhoneVoices.of(all, "en", own).map { it.id })
     }

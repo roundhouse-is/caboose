@@ -58,6 +58,12 @@ import Testing
     @Test func theChosenVoiceOfALanguageCountsWhileItIsThere() {
         #expect(pick("de", ["de": "de-a", "en": "gb-a"]) == "de-a" && pick("en", ["en": "gb-a"]) == "gb-a" && pick("de", ["de": "gone"]) == "de-c")
     }
+    @Test func aBetterVoiceReadsInPlaceOfTheOneThatIOSTakes() {
+        let l = [LocalVoice(id: "a", tag: "de-DE", name: "", quality: 1), .init(id: "b", tag: "de-DE", name: "", quality: 2), .init(id: "c", tag: "de-DE", name: "", quality: 3), .init(id: "d", tag: "de-AT", name: "", quality: 3), .init(id: "e", tag: "en-US", name: "", quality: 1), .init(id: "f", tag: "en-US", name: "", quality: 1)]
+        func usual(_ engines: String...) -> [String] { PhoneVoices.usual(l, engines: Set(engines)).filter(\.usual).map(\.id) }
+        #expect(usual("a", "f") == ["c", "f"] && usual("c", "e") == ["c", "e"] && usual() == [], "the best of its language and region, and one that is as good stays")
+        #expect(pick("de", ["de": "a"], from: PhoneVoices.usual(l, engines: ["a"])) == "a", "a chosen one still counts")
+    }
     @Test func thePhonesLanguagesAndRegionsComeFirst() {
         #expect(PhoneVoices.languages(all, own: own) == ["en", "de", "fr"] && PhoneVoices.of(all, "en", own: own).map(\.id) == ["us-c", "us-b", "gb-a", "au-a"])
         let de = PhoneVoices.of(all, "de", own: own)

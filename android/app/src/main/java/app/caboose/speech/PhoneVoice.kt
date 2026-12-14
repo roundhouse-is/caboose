@@ -19,8 +19,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** A voice of the phone that needs no network. [tag] is its language and region, [usual] marks the one the speech engine takes by itself. */
-@Serializable data class LocalVoice(val id: String, val tag: String, val usual: Boolean = false) {
+/** A voice of the phone that needs no network. [tag] is its language and region, [usual] marks the one that reads until the person picks another. */
+@Serializable data class LocalVoice(val id: String, val tag: String, val usual: Boolean = false, val quality: Int = 0) {
     val locale: Locale get() = Locale.forLanguageTag(tag)
     val language: String get() = locale.language
 }
@@ -39,7 +39,7 @@ object PhoneVoices {
     fun languages(all: List<LocalVoice>, own: List<Locale>): List<String> =
         all.map { it.language }.distinct().sortedWith(compareBy({ l -> own.indexOfFirst { it.language == l }.let { if (it < 0) own.size else it } }, { Locale(it).getDisplayLanguage(Locale.ENGLISH) }))
 
-    /** The voices of one language in the order to show them: the region of the phone, then the engine's own choice. Their ids say nothing a person could use, so they count for the order only. */
+    /** The voices of one language in the order to show them: the region of the phone, then the usual one. Their ids say nothing a person could use, so they count for the order only. */
     fun of(all: List<LocalVoice>, language: String, own: List<Locale>): List<LocalVoice> =
         all.filter { it.language == language }.sortedWith(compareBy({ v -> own.indexOfFirst { it.language == language && it.country == v.locale.country }.let { if (it < 0) own.size else it } }, { it.tag }, { !it.usual }, { it.id }))
 
@@ -47,6 +47,12 @@ object PhoneVoices {
     fun pick(all: List<LocalVoice>, language: Locale?, own: List<Locale>, chosen: Map<String, String>): LocalVoice? {
         val l = language?.language ?: languages(all, own).firstOrNull() ?: return null
         return of(all, l, own).let { v -> v.firstOrNull { it.id == chosen[l] } ?: v.firstOrNull { it.usual } ?: v.firstOrNull() }
+    }
+
+    /** Marks the usual voices: those in [engines], which the engine takes by itself, or one of the same language and region that it calls better. */
+    fun usual(all: List<LocalVoice>, engines: Set<String>): List<LocalVoice> {
+        val best = all.filter { it.id in engines }.map { e -> all.filter { it.tag == e.tag && it.quality > e.quality }.maxByOrNull { it.quality } ?: e }.map { it.id }
+        return all.map { it.copy(usual = it.id in best) }
     }
 
     /** The engine gives codes and no names, so they are counted: "German 2". The region is added where it differs. */
@@ -121,14 +127,14 @@ object PhoneVoice {
     private fun read(t: TextToSpeech) {
         val all = runCatching { t.voices }.getOrNull().orEmpty()
             .filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
-            .map { LocalVoice(it.name, PhoneVoices.tag(it.locale)) }.distinctBy { it.id }
+            .map { LocalVoice(it.name, PhoneVoices.tag(it.locale), quality = it.quality) }.distinctBy { it.id }
         val own = own()
         // Asking for a language makes the engine take its own voice for it.
-        val usual = PhoneVoices.languages(all, own).mapNotNull { l ->
+        val engines = PhoneVoices.languages(all, own).mapNotNull { l ->
             val at = PhoneVoices.of(all, l, own).first().locale
             runCatching { t.language = at; t.voice?.name }.getOrNull()
         }.toSet()
-        val now = all.map { it.copy(usual = it.id in usual) }
+        val now = PhoneVoices.usual(all, engines)
         if (now == found.value) return
         found.value = now
         disk?.edit()?.putString("voices", Json.encodeToString(now))?.apply()

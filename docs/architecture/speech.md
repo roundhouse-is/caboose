@@ -27,7 +27,7 @@ The second one steps in at the first failure of any kind: no connection, an erro
 | Part | What it does |
 |---|---|
 | Voices | Only those where `isNetworkConnectionRequired` is false and that are installed. The list is saved, so Live opens from a shortcut before the engine has started. It is read again when the app starts and when the Voice settings open |
-| Choice | The chosen voice of the language, else the one the engine takes for it, else the first. A text in a language without a voice is not read in another one |
+| Choice | The chosen voice of the language, else the one the engine takes for it, or one of the same region that the engine calls better (`Voice.getQuality`), else the first. A text in a language without a voice is not read in another one |
 | Language | Told by the text classifier: from the whole answer for Read aloud, and in Live from the answer so far. When that is too short to tell, the question is added |
 | Sound | `synthesizeToFile` into the cache folder. The file is deleted once it is read, and the player gets the same PCM and rate as from a server, so speed, captions and Stop are one code |
 | Engine | Started for the first text and let go after a minute without one. When the system ended it meanwhile, it is started once more. Its speed is set to normal, because the player has the speed |
@@ -166,7 +166,7 @@ Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is t
 
 | Part | What it does |
 |---|---|
-| Voices | What `AVSpeechSynthesisVoice` lists. Those are on the iPhone, so nothing that is read leaves it. Novelty voices are left out. The list is read again each time the app opens. Until it was read, nothing is hidden |
+| Voices | What `AVSpeechSynthesisVoice` lists. Those are on the iPhone, so nothing that is read leaves it. Novelty voices are left out. An enhanced or premium voice that the person has loaded reads in place of the plain one of its region. The list is read again each time the app opens. Until it was read, nothing is hidden |
 | Language | Told by `NLLanguageRecognizer`, with the same limits and the same help from the question |
 | Sound | `AVSpeechSynthesizer.write` gives pieces of PCM, which are joined and played like those of a server |
 

@@ -23,7 +23,7 @@ Your server reads answers aloud when it has a voice. When it has none, the phone
 - An answer is read in its own language. When the phone has no voice for that language, the server reads it, or the app says which voice is missing. You add voices in the settings of Android, under text-to-speech.
 - Clips are made by the server only.
 
-On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**.
+On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**. An **Enhanced** or **Premium** one sounds more natural, and once it is there Caboose reads with it, unless you picked another.
 
 ## Who listens
 

@@ -4,10 +4,12 @@ import NaturalLanguage
 /// Speech as 16-bit mono PCM, from the server or from the iPhone, so that everything behind it is the same for both.
 typealias Sound = (pcm: Data, rate: Double)
 
-/// A voice that is on the iPhone. `tag` is its language and region, `usual` marks the one that iOS takes by itself.
+/// A voice that is on the iPhone. `tag` is its language and region, `usual` marks the one that reads until the person picks another.
 nonisolated struct LocalVoice: Equatable {
     let id: String, tag: String, name: String
     var usual = false
+    /// More is better, such as a premium voice that the person has loaded.
+    var quality = 0
     var language: String { PhoneVoices.language(tag) }
 }
 
@@ -24,7 +26,7 @@ nonisolated enum PhoneVoices {
         let mine = own.map(language)
         return Set(all.map(\.language)).sorted { (mine.firstIndex(of: $0) ?? mine.count, name($0)) < (mine.firstIndex(of: $1) ?? mine.count, name($1)) }
     }
-    /// The voices of one language in the order to show them: the region of the iPhone, then the one that iOS takes.
+    /// The voices of one language in the order to show them: the region of the iPhone, then the usual one.
     static func of(_ all: [LocalVoice], _ language: String, own: [String]) -> [LocalVoice] {
         let mine = own.filter { self.language($0) == language }.map(region)
         func place(_ v: LocalVoice) -> (Int, String, Int, String) { (mine.firstIndex(of: region(v.tag)) ?? mine.count, v.tag, v.usual ? 0 : 1, v.name) }
@@ -36,6 +38,11 @@ nonisolated enum PhoneVoices {
         guard let language = language ?? languages(all, own: own).first else { return nil }
         let there = of(all, language, own: own)
         return there.first { $0.id == chosen[language] } ?? there.first(where: \.usual) ?? there.first
+    }
+    /// Marks the usual voices: those in `engines`, which iOS takes by itself, or one of the same language and region that is better.
+    static func usual(_ all: [LocalVoice], engines: Set<String>) -> [LocalVoice] {
+        let best = Set(all.filter { engines.contains($0.id) }.map { e in all.filter { $0.tag == e.tag && $0.quality > e.quality }.max { $0.quality < $1.quality }?.id ?? e.id })
+        return all.map { var v = $0; v.usual = best.contains(v.id); return v }
     }
     /// The region of a voice, where the voices of its language differ in it.
     static func about(_ v: LocalVoice, among all: [LocalVoice]) -> String? {
@@ -108,8 +115,8 @@ private nonisolated enum Mouth {
     @concurrent static func voices() async -> [LocalVoice] {
         // The joke voices sing or whisper.
         let all = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
-        let usual = Set(Set(all.map(\.language)).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
-        return all.map { LocalVoice(id: $0.identifier, tag: $0.language, name: $0.name, usual: usual.contains($0.identifier)) }
+        let engines = Set(Set(all.map(\.language)).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
+        return PhoneVoices.usual(all.map { LocalVoice(id: $0.identifier, tag: $0.language, name: $0.name, quality: $0.quality.rawValue) }, engines: engines)
     }
 
     @concurrent static func say(_ text: String, _ voice: LocalVoice) async throws -> Sound {
