@@ -2462,5 +2462,14 @@
     "none": true
    }
   ]
- }
+ },
+  "meant": [
+    {"text": "Where does my laptop repair stand?", "named": true, "about": "The whole name"},
+    {"text": "Anything new on KL-4471902?", "named": true, "about": "The number"},
+    {"text": "what about kl 4471902", "named": true, "about": "The number as it is said"},
+    {"text": "Did Kestrel Laptops write back?", "named": false, "about": "Who writes"},
+    {"text": "My laptop is slow", "named": null, "about": "A part of the name"},
+    {"text": "What is 4471?", "named": null, "about": "A part of the number"},
+    {"text": "Find a repair shop for bikes", "named": null, "about": "Another repair"}
+  ]
 }

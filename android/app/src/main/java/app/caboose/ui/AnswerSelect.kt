@@ -147,7 +147,7 @@ private class SelectBar(private val view: View, private val label: String) : Tex
 
 /** The bar that marks words as quoted, on the side where reading starts. */
 @Composable
-private fun Modifier.quoteBar(color: Color): Modifier {
+internal fun Modifier.quoteBar(color: Color): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     return drawBehind { val w = 3.dp.toPx(); drawRect(color, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height)) }.padding(start = 12.dp)
 }

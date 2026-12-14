@@ -49,7 +49,7 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
@@ -109,11 +109,13 @@ fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
             } }
             val trip = state.trip
             if (entries.isNotEmpty() && trip == null) Text(f.said.ifBlank { state.own() }, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
+            if (trip == null) OutlineButton("Ask about this") { onAsk(f) }
             val show = { e: FolderEntry -> open = e.sourceId to e.quote }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
             val does = RowActs(!closed, show, sure) { fixing = it.id }
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }) { scope.launch { dao.setState(id, Folder.CLOSED) } }; val clock = if (trip != null) rememberNow() else null
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
+            if (trip != null) OutlineButton("Ask about this") { onAsk(f) }
             state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
             if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }

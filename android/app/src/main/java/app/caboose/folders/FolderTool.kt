@@ -11,6 +11,7 @@ import app.caboose.net.RhException
 import app.caboose.ui.FolderWords
 import app.caboose.ui.Quote
 import app.caboose.ui.splitDocs
+import app.caboose.vision.Look
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -23,13 +24,13 @@ object FolderTool {
     const val NAME = "folder"
     /** The kind of the message that holds the card. */
     const val KIND = "folder"
-    private const val READ = "read"; private const val NOTE = "note"; private const val START = "start"
+    private const val READ = "read"; private const val NOTE = "note"; private const val START = "start"; private const val UNDO = "undo"
 
     private val schema = buildJsonObject {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says, to answer a question. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. start: only when the user asks to keep track of a new matter. It finds the mails itself and shows a card on which the user decides", READ, NOTE, START))
+            put("action", p("read: what a folder says, to answer a question. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. start: only when the user asks to keep track of a new matter. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", READ, NOTE, START, UNDO))
             put("name", p("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it"))
             put("words", p("For note: the sentence of the user, copied sign by sign"))
@@ -54,7 +55,7 @@ object FolderTool {
 
     /** The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes. */
     fun lines(l: List<Message>): List<ChatLine> = l.filter { (it.role == "user" || it.role == "assistant") && (it.kind == "text" || it.kind == "image" && it.role == "user") }.map {
-        ChatLine(it.id, it.createdAt, Quote.split(splitDocs(it.content).first).second, it.role == "user")
+        ChatLine(it.id, it.createdAt, Look.shown(Quote.split(splitDocs(it.content).first).second), it.role == "user")
     }.filter { it.text.isNotBlank() }
 
     private suspend fun run(a: JsonObject, env: ToolEnv): String {
@@ -63,6 +64,7 @@ object FolderTool {
         return when (s("action").lowercase()) {
             NOTE -> note(s("name"), s("words"), env)
             START -> start(s("name"), s("search"), env)
+            UNDO -> undo(env)
             READ -> read(s("name"), s("search"), env)
             else -> if (s("words").isNotEmpty()) note(s("name"), s("words"), env) else read(s("name"), s("search"), env)
         }
@@ -80,19 +82,22 @@ object FolderTool {
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all()); if (hit == null) return ask
         env.progress("Looking for new mails")
-        val news = FolderDesk.fresh(env.ctx, hit.folder.id)
+        val news = FolderDesk.fresh(env.ctx, hit.folder.id, if (env.voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS)
         val w = work.whole(hit.folder.id) ?: throw RhException("The folder is no longer there.")
         if (env.chat.isEmpty() || shown(env, w.folder)) env.show(AgentEvent.Offer(card(w.folder), late = true))
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
         val foot = "\nAnswer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
-            (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is on the screen and opens with a tap."
+            (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap."
         val left = room - head.length - foot.length
         val found = if (search.isEmpty()) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
         val page = FolderAsk.page(w, left - found.length - 1)
         MailTaint.note(page + found)
         return head + page + (if (found.isEmpty()) (if (search.isEmpty()) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
     }
+
+    /** Where a card is. The Live screen shows what was noted, and a way to the rest. */
+    private fun at(env: ToolEnv) = if (env.voice) "in the chat" else "on the screen"
 
     /** One card for a folder in one answer, however often it is read. */
     private suspend fun shown(env: ToolEnv, f: Folder): Boolean {
@@ -108,7 +113,7 @@ object FolderTool {
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all()); if (hit == null) return ask
         val f = hit.folder; val title = MailText.header(f.name)
-        if (f.state == Folder.CLOSED) { env.show(AgentEvent.Offer(card(f))); return "Nothing was noted: the folder $title is closed. It is on the screen, and Open again on its page lets it take things in. Tell the user that." }
+        if (f.state == Folder.CLOSED) { env.show(AgentEvent.Offer(card(f))); return "Nothing was noted: the folder $title is closed. It is ${at(env)}, and Open again on its page lets it take things in. Tell the user that." }
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
         return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title. If they said it in an earlier message, call this again and copy that sentence into words."
@@ -121,10 +126,29 @@ object FolderTool {
         env.show(AgentEvent.Offer(card(f, told.entries.map { it.id }), call = env.call))
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
-        return "Noted in the folder ${MailText.header(f.name)}: " + told.entries.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") } +
+        return "Noted in the folder ${MailText.header(f.name)}: " + words(told.entries) +
             ". A card with Undo is on the screen. Say in one short sentence what was noted." + unclear
     }
     private const val RECENT = 10
+
+    /** Takes back what the newest card of the chat noted, as Undo on it does. */
+    private suspend fun undo(env: ToolEnv): String {
+        val dao = FolderDesk.dao(env.ctx)
+        for (m in env.db.dao().messagesOnce(env.chat).asReversed()) {
+            if (m.kind != KIND) continue
+            val f = dao.one(folder(m.content))?.takeIf { of(m.content, it) } ?: continue; val ids = noted(m.content)
+            val said = dao.entriesOnce(f.id).filter { it.id in ids }.ifEmpty { null } ?: continue
+            FolderDesk.work(env.ctx).untell(f.id, ids); FolderDesk.word(env.ctx, f.id) {}
+            return "Taken back from the folder ${MailText.header(f.name)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
+        }
+        return "Nothing was taken back: nothing that this chat noted is in a folder now."
+    }
+
+    /** Undo on the card [m]: what it noted is out again, and the next turn reads [UNTOLD] in place of what the call said. */
+    fun untell(ctx: Context, m: Message) { val id = folder(m.content); FolderDesk.word(ctx, id) { it.untell(id, noted(m.content)) } }
+    const val UNTOLD = "The user took this back with Undo. It is not in the folder."
+
+    private fun words(l: List<FolderEntry>) = l.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") }
 
     /** It only searches and shows a card, and the button on the card is the consent to keep and read the mails. No mail text goes back to the chat. */
     private suspend fun start(given: String, search: String, env: ToolEnv): String {
@@ -140,8 +164,8 @@ object FolderTool {
         env.show(AgentEvent.Offer(card(f)))
         // The model gives the name it was told, so the user hears which folder this is.
         if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.name}, so no second one was made. " +
-            (if (f.state == Folder.CLOSED) "It is closed, and Open again on its page makes it look for new mails. " else "It looks for new mails when it is opened. ") + "It is on the screen and opens with a tap. Say no more than that in one short sentence."
+            (if (f.state == Folder.CLOSED) "It is closed, and Open again on its page makes it look for new mails. " else "It looks for new mails when it is opened. ") + "It is ${at(env)} and opens with a tap. Say no more than that in one short sentence."
         val n = w.state.inside.size
-        return "A card with ${if (n == 0 && w.entries.isNotEmpty()) "what the user said, and no mail," else if (n == 1) "1 mail" else "$n mails"} is on the screen. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
+        return "A card with ${if (n == 0 && w.entries.isNotEmpty()) "what the user said, and no mail," else if (n == 1) "1 mail" else "$n mails"} is ${if (env.voice) "in the chat, where the user picks the mails. That cannot be done by voice" else "on the screen"}. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
     }
 }

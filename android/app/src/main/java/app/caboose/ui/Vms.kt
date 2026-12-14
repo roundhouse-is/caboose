@@ -143,6 +143,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The skill the next chat starts with, picked by its icon on the home screen. It goes with the new chat it was picked for. */
     val skill = MutableStateFlow<SkillFull?>(null)
     private val keep = state
+    /** The folder that the open chat is about, see [app.caboose.folders.FolderChats]. Blank for none. */
+    val about = MutableStateFlow("")
+    fun pickAbout(card: String) {
+        if (temp != null) return
+        about.value = card; val id = convId.value
+        if (id == null) { turn.value.about = card; keep["about"] = card } else if (card.isEmpty()) app.caboose.folders.FolderChats.forget(ctx, id) else app.caboose.folders.FolderChats.mark(ctx, id, card)
+    }
+    /** A new chat about the folder [f]. Nothing is sent. */
+    fun askFolder(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); ComposerFocus.wanted.value = true }
     private fun pickSkill(f: SkillFull?) { skill.value = f; keep["skill"] = f?.row?.id }
     private val desk = FileDesk()
     /** The document that is open, see [DocDesk]. */
@@ -294,8 +303,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun open(id: String?) {
         moved = true; pickSkill(null); warmUp.stop()
         // The store is switched before the id, so the message flows never look a saved id up in the temporary database.
-        if (convId.value == id && temp == null) return
+        if (convId.value == id && temp == null) { if (id == null) pickAbout(""); return }
         stash(); endTemporary(); convId.value = id; keep["chat"] = id; turn.value = id?.let(Turns::of) ?: Turn(chat = id); quote.value = ""
+        about.value = app.caboose.folders.FolderChats.of(ctx, id); keep["about"] = null
         show(drafts.of(id))
     }
     fun newChat() = open(null)
@@ -331,7 +341,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         stash(); endTemporary()
         val t = TempChat.start(ctx)
         temp = t; tempAgent = Agent(ctx, t.db, temporary = true, tempDir = t.files.dir); temporary.value = true; store.value = t.db
-        convId.value = null; keep["chat"] = null; turn.value = Turn(temporary = true); quote.value = ""
+        convId.value = null; keep["chat"] = null; turn.value = Turn(temporary = true); quote.value = ""; about.value = ""
         show(Draft())
     }
 
@@ -387,7 +397,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** The chat of [t] has its first message. Another one may be open by now, and stays open. */
     private fun began(t: Turn, id: String) {
-        t.chat = id; if (turn.value !== t) return
+        t.chat = id; if (t.about.isNotEmpty() && !t.temporary) app.caboose.folders.FolderChats.mark(ctx, id, t.about)
+        if (turn.value !== t) return
         convId.value = id; if (t.temporary) return
         // What is typed by now is for this chat.
         keep["chat"] = id; drafts.put(null, Draft()); stash()
@@ -481,8 +492,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private val docs = mutableListOf<DocCard>()
         private val bills = mutableListOf<AgentEvent.Bill>()
         private val folders = LinkedHashSet<AgentEvent.Offer>()
+        /** The folders that have a card in this turn already. */
+        private val shown = HashSet<Long>()
         val nothingYet get() = words.isEmpty && steps.isEmpty() && docs.isEmpty()
         val cut get() = done?.cut
+        val whole get() = done != null && cut == null
         /** Not even a card came. */
         val failed get() = nothingYet && cards.isEmpty()
 
@@ -494,7 +508,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Steps -> { steps = ev.steps; if (ev.steps.any { it.name in ScreenLane.phoneTools && it.status == "done" }) s.turn.onScreen = true; s.live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                 is AgentEvent.Gate -> gate(s, ev)
                 // Events at once: they are in the calendar now, also when this answer never ends.
-                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> if (ev is AgentEvent.Offer && ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) }
+                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> if (ev is AgentEvent.Offer && ev.late) folders += ev else { if (ev is AgentEvent.Offer) shown += FolderTool.folder(ev.card); MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Remembered -> remembered += ev.text
@@ -522,7 +536,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
             cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
-            folders.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
+            folders.filter { FolderTool.folder(it.card) !in shown }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             bills.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
@@ -614,7 +628,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     init {
         // Android closed the app in the background: back to where it was.
-        show(drafts.of(null)); keep.get<String>("chat")?.let(::open)
+        show(drafts.of(null)); val was = keep.get<String>("chat"); if (was != null) open(was) else keep.get<String>("about")?.let(::pickAbout)
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         viewModelScope.launch { snapshotFlow { written() }.drop(1).debounce(400).collect { stash() } }
         // After a restart the app comes back to the chat that still has something to send.
@@ -1099,17 +1113,19 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun tracks() = app.caboose.folders.FolderDesk.offered(ctx)
 
     /** Finds the matter that the open chat is about and puts the card of a folder in the chat, the same that asking for it by words leads to. */
-    fun keepTrack() {
+    fun keepTrack() = track("Reading this chat", "Nothing to keep track of was found. Say what it is, like: Keep track of my laptop repair.") { work, lines, said -> work.from(lines, said) }
+
+    private fun track(first: String, none: String, find: suspend (app.caboose.folders.FolderWork, List<app.caboose.folders.ChatLine>, suspend (String) -> Unit) -> Long?) {
         val id = convId.value ?: return
         if (temp != null || busy || needsGateway()) return
         val s = here(); warmUp.stop()
-        s.live.value = LiveTurn(working = "Reading this chat")
+        s.live.value = LiveTurn(working = first)
         Turns.start(s.turn) {
             try {
                 val desk = app.caboose.folders.FolderDesk
-                val found = withContext(Dispatchers.IO) { desk.work(ctx).from(FolderTool.lines(s.dao.messagesOnce(id))) { line -> s.live.update { (it ?: LiveTurn()).copy(working = line) } } }
+                val found = withContext(Dispatchers.IO) { find(desk.work(ctx), FolderTool.lines(s.dao.messagesOnce(id))) { line -> s.live.update { (it ?: LiveTurn()).copy(working = line) } } }
                 val f = found?.let { desk.dao(ctx).one(it) }
-                if (f == null) notice.tryEmit("Nothing to keep track of was found. Say what it is, like: Keep track of my laptop repair.")
+                if (f == null) notice.tryEmit(none)
                 else { MadeRows.row(AgentEvent.Offer(FolderTool.card(f)), id, System.currentTimeMillis())?.let { s.dao.insert(it) }; touch(s.dao, id) }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(app.caboose.folders.FolderDesk.why(e)) }
@@ -1119,19 +1135,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Takes back what the card [m] says was noted in a folder. The next turn reads that it is not in there. */
     fun undoNote(m: Message) {
-        val s = here(); val folder = FolderTool.folder(m.content)
-        app.caboose.folders.FolderDesk.word(ctx, folder) { it.untell(folder, FolderTool.noted(m.content)) }
+        val s = here(); FolderTool.untell(ctx, m)
         val call = m.made ?: return
-        viewModelScope.launch(Dispatchers.IO) { answerAnew(s, m, call, "The user took this back with Undo. It is not in the folder.") }
+        viewModelScope.launch(Dispatchers.IO) { answerAnew(s, m, call, FolderTool.UNTOLD) }
     }
 
     /** What the call [call] said is replaced in the turn that the card [m] came with, so the model reads what became of it. */
     private suspend fun answerAnew(s: Here, m: Message, call: String, text: String) {
         // A turn is kept when it ends, and the card is there before that.
-        s.live.first { it == null }
-        val asked = s.dao.messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
-        val turns = s.db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return
-        KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
+        s.live.first { it == null }; answerAnew(s.db, m, call, text)
     }
 
     /** Takes the events of [m] out of the calendar again. */
@@ -1218,6 +1230,13 @@ private const val SLOW_MS = 8_000L
 
 private const val CARD_SAID = "I put it in the chat."
 
+/** In a chat whose answer is stored, see [ChatVm]: the turn that the card [m] came with reads [text] as what its [call] said. */
+private suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
+    val asked = db.dao().messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
+    val turns = db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return
+    KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
+}
+
 /** A chat that is open, for Live to talk in. [title] is blank before its first message, and [began] is told when that has made it. */
 class TalkIn(val db: AppDb, val agent: Agent, val turn: Turn, val title: String, val began: (String) -> Unit)
 
@@ -1254,6 +1273,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     val gate = MutableStateFlow<GateReq?>(null)
     val error = MutableStateFlow("")
     val seconds = MutableStateFlow(0)
+    /** The card of a folder that the last turn made. It is in the chat too. */
+    val folder = MutableStateFlow<Message?>(null)
+    private val answering = MutableStateFlow(false)
+    /** The chat of this session, once it has one. */
+    val chat get() = convId
     /** The recorder is open only while listening, so every other phase is off. */
     val mic: Flow<Mic> = combine(phase, muted) { p, m -> micOf(p, m) }
     val level: Flow<Float> get() = combine(recorder.level, speaker.level) { a, b -> maxOf(a, b) }
@@ -1270,7 +1294,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(1000); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
         into.value?.turn?.talk = loop
@@ -1311,7 +1335,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 val frame = look.takeForTurn()
                 val text = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(1500); error.value = ""; continue }
                 if (text.isBlank()) { look.finishSend(false); continue }
-                heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList()
+                heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
                 ready?.join()
                 turn(text, frame)
             }
@@ -1327,11 +1351,13 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val history = dao.messagesOnce(id)
         val lastUser = frame?.let { userImageMessage(text, Base64.encodeToString(it, Base64.NO_WRAP)) }
         var sentFrame = false
+        var finished = false
         var fault: Throwable? = null
         var cut: String? = null
         val cards = mutableListOf<AgentEvent.Card>()
         val docs = mutableListOf<DocCard>()
-        val full = StringBuilder()
+        val folders = LinkedHashSet<AgentEvent.Offer>()
+        val full = StringBuilder(); answering.value = true
         val language = LanguageSoFar { IcuNumbers.language(ctx, it, text) }
         val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.maker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
             play = { words, sound -> phase.value = LivePhase.Speaking; saying.value = words; speaker.play(sound.first, sound.second, prefs.value.ttsSpeed) },
@@ -1352,12 +1378,13 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Offer, is AgentEvent.Bill -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card
                     is AgentEvent.Working, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan -> {}
-                    is AgentEvent.Finished -> cut = ev.cut
+                    is AgentEvent.Finished -> { cut = ev.cut; finished = true }
                 }
             }
             // A card cannot be spoken. It is in the chat, so say that it is.
@@ -1373,12 +1400,21 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     toolJson = SavedSteps.encode(steps.value)))
                 cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
                 docs.forEach { dao.insert(it.row(id, System.currentTimeMillis())) }
+                folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
                 dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
                 (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
             }
+            answering.value = false
             if (!voice.end()) saying.value = ""
         }
         if (fault != null) { delay(2000); error.value = "" }
+    }
+
+    /** Undo on the screen, while the talk goes on. */
+    fun undoNote(m: Message) {
+        val db = into.value?.db ?: saved
+        FolderTool.untell(ctx, m); val call = m.made ?: return
+        viewModelScope.launch(Dispatchers.IO) { answering.first { !it }; answerAnew(db, m, call, FolderTool.UNTOLD) }
     }
 
     override fun onCleared() { end(); super.onCleared() }

@@ -44,6 +44,8 @@ class Turn(val temporary: Boolean = false, @Volatile var chat: String? = null) {
     /** What is on the screen of the answer being written, null when there is none. */
     val live = MutableStateFlow<LiveTurn?>(null)
     @Volatile var job: Job? = null
+    /** The folder that a chat is begun about, until it has its first message, see [app.caboose.folders.FolderChats]. */
+    @Volatile var about = ""
     /** A Live session that writes into this chat. */
     @Volatile var talk: Job? = null
     @Volatile var end: End? = null

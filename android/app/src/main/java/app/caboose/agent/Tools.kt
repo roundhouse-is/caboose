@@ -57,6 +57,8 @@ class ToolEnv(
     val call: String = "",
     /** Set for a part of a job that uses the browser. */
     val lane: PartLane? = null,
+    /** The answer is spoken, so a card is in the chat and not in front of the person. */
+    val voice: Boolean = false,
 ) {
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
@@ -269,7 +271,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

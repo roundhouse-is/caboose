@@ -87,17 +87,20 @@ object FolderAsk {
         return out.joinToString("\n")
     }
 
+    private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.name, "", b))
+    /** Where it stands, and the next step. */
+    private fun top(w: FolderWhole): List<String> = w.state.let { s -> buildList {
+        if (s.timeline.any { it.current }) add("Where it stands: " + MailText.header(w.folder.said.ifBlank { s.own() }))
+        s.next?.let { n -> add((if (n.yours) "Whose turn: the user's. " else "Whose turn: the others'. ") + MailText.header(n.words) + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") + ", since ${FolderState.on(n.since)}" + (n.entry?.let { " [${source(w, it)}]" } ?: "")) }
+    } }
+
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
     fun page(w: FolderWhole, room: Int): String {
-        val s = w.state
-        val top = buildList {
-            if (s.timeline.any { it.current }) add("Where it stands: " + MailText.header(w.folder.said.ifBlank { s.own() }))
-            s.next?.let { n -> add((if (n.yours) "Whose turn: the user's. " else "Whose turn: the others'. ") + MailText.header(n.words) + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") + ", since ${FolderState.on(n.since)}" + (n.entry?.let { " [${source(w, it)}]" } ?: "")) }
-        }
+        val s = w.state; val top = top(w)
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
         fun body(l: List<String>, o: List<String>) = (top + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
-        fun fenced(b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.name, "", b))
+        fun fenced(b: String) = fenced(w, b)
         val frame = fenced("").length
         fun fits(b: String) = b.length + frame <= room
         val whole = body(list.map { line(w, it, true) }, old.map { line(w, it, false) }); if (fits(whole)) return fenced(whole)
@@ -107,6 +110,43 @@ object FolderAsk {
         return fenced(body(bare.take(n), emptyList()) + LEFT)
     }
     private const val LEFT = "\n[Older entries are left out]"
+
+    /** The start of the fence around the card or the page of [w]. */
+    fun opens(w: FolderWhole) = "<email_data id=\"${w.id}\""
+
+    /**
+     * The short form for the tail of a message: where it stands, the next step, the numbers and the last change, in at most [room] characters
+     * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
+     */
+    fun card(w: FolderWhole, room: Int): String {
+        val s = w.state; val last = s.timeline.firstOrNull { it.current && it.kind != "step" }
+        val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
+        val lines = top(w) + listOfNotNull(
+            s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) }.ifEmpty { null }?.let { "Numbers and people: $it" },
+            change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
+            last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },
+            (s.timeline + s.numbers + s.asks).count { !it.sure }.let { if (it == 0) null else if (it == 1) "1 entry is not confirmed and not in here" else "$it entries are not confirmed and not in here" })
+        val frame = fenced(w, "").length; var left = room - frame
+        // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
+        val fit = lines.sortedBy { !it.startsWith("Whose turn") }.filter { l -> (l.length + 1 <= left).also { if (it) left -= l.length + 1 } }.toSet()
+        return fenced(w, lines.filter { it in fit }.joinToString("\n"))
+    }
+    private const val CARD_NUMBERS = 6
+
+    /**
+     * The folders that [text] is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
+     * sender counts when only one open folder has it. No part of a name is guessed from.
+     */
+    fun meant(text: String, all: List<FolderWhole>): Map<Long, Boolean> {
+        val t = " " + word.findAll(text.lowercase()).joinToString(" ") { it.value } + " "
+        fun says(s: String) = s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t
+        val sure = all.filter { w -> says(w.folder.name) || (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) } }.map { it.folder.id }
+        val open = all.filter { it.folder.state == Folder.KEPT }
+        fun senders(w: FolderWhole) = w.state.inside.filter { !it.own }.flatMap { m -> listOf(m.senderName) + FolderFit.sender(m.sender).let { d -> if ('@' in d) emptyList() else listOfNotNull(d.split('.').dropLast(1).maxByOrNull { it.length }) } }.toSet()
+        val by = open.filter { w -> senders(w).any(::says) }.map { it.folder.id }
+        return sure.associateWith { true } + if (by.size == 1 && by[0] !in sure) mapOf(by[0] to false) else emptyMap()
+    }
+    private val word = Regex("[\\p{L}\\p{N}]+")
 
     /** What the app knows about the folder besides its entries. [news]: how the look for new mails just now went. */
     fun about(w: FolderWhole, news: String, checked: String): String = listOfNotNull(

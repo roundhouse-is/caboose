@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.LiveService
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import app.caboose.agent.PartWords
 import app.caboose.agent.ToolNames
 import app.caboose.agent.Action
@@ -127,6 +129,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
     val said by vm.said.collectAsStateWithLifecycle()
     val saying by vm.saying.collectAsStateWithLifecycle()
     val steps by vm.steps.collectAsStateWithLifecycle()
+    val folder by vm.folder.collectAsStateWithLifecycle()
     val gate by vm.gate.collectAsStateWithLifecycle()
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
@@ -221,7 +224,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            if (!short && dial > 0.dp && !(denied && bigText()) && !earless) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
+            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !earless) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
             when {
                 earless -> CompositionLocalProvider(LocalC provides DarkC) {
@@ -261,6 +264,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                     }
                 }
             }
+            folder?.let { f -> CompositionLocalProvider(LocalC provides DarkC) { Column(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                TalkFolder(f.content, { vm.undoNote(f) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; vm.end(); onEnd(here); if (place != null) Links.wanted.value = place }
+            } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
             if (short && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))

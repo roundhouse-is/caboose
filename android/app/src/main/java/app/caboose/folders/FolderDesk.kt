@@ -32,7 +32,9 @@ object FolderDesk {
     val busy = MutableStateFlow<Map<Long, FolderBusy>>(emptyMap())
     private val turns = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
     private const val OFFER_MS = 86_400_000L
-    private const val WAIT_MS = 8_000L
+    const val WAIT_MS = 8_000L
+    /** The same for somebody who waits for a voice. */
+    const val WAIT_LIVE_MS = 3_000L
 
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
@@ -58,10 +60,10 @@ object FolderDesk {
     fun rest(ctx: Context, id: Long): Job = run(ctx, id) { _, _ -> "" }
 
     /** Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that. */
-    suspend fun fresh(ctx: Context, id: Long): String {
+    suspend fun fresh(ctx: Context, id: Long, wait: Long = WAIT_MS): String {
         if (!work(ctx).due(id)) return ""
         val job = look(ctx, id)
-        if (withTimeoutOrNull(WAIT_MS) { job.join() } == null) return "New mails are still being looked for, so the newest may be missing."
+        if (withTimeoutOrNull(wait) { job.join() } == null) return "New mails are still being looked for, so the newest may be missing."
         return busy.value[id]?.takeIf { !it.running }?.let { "${it.fault} New mails may be missing here." }.orEmpty()
     }
 

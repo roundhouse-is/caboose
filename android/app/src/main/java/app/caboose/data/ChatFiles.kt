@@ -57,6 +57,7 @@ object ChatFiles {
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
             db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); dao.deleteConversation(id) }
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
+            app.caboose.folders.FolderChats.forget(ctx, id)
             release(paths, dirs(ctx), used(db))
         }
     }

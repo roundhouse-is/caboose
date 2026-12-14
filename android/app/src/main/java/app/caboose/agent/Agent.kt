@@ -6,6 +6,8 @@ import app.caboose.calendar.CalendarAdd
 import app.caboose.data.*
 import app.caboose.docs.DocTool
 import app.caboose.documents.*
+import app.caboose.folders.FolderTail
+import app.caboose.folders.FolderTool
 import app.caboose.net.*
 import kotlinx.coroutines.CompletableDeferred
 import app.caboose.ui.splitDocs
@@ -147,7 +149,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
         val usable = if (toolsState == Tri.No) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
-        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.folders.FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual))
+        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual))
         val kit = ToolKit(usable, budget, sensed.extra) { registry.spec(it, budget.tier) }
 
         val skillBudget = SkillBudget.forCtx(budget.ctx)
@@ -200,10 +202,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
         var found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
 
+        val folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, userTexts.lastOrNull().orEmpty(), ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
+
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + found.tail).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + found.tail).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size
@@ -288,7 +292,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id) { emit(it) })
+                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live) { emit(it) })
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r

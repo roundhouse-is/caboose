@@ -1,0 +1,70 @@
+package app.caboose.folders
+
+import android.content.Context
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.KeepRules
+import app.caboose.agent.ToolRegistry
+import app.caboose.data.ChatDao
+import app.caboose.mail.MailTaint
+import app.caboose.ui.FolderWords
+
+/**
+ * The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
+ * first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
+ */
+class FolderTail internal constructor(private val cards: List<Card>) {
+    /** [body] is all that decides whether the folder changed. [head] has the time of the last look, which moves by itself. */
+    internal class Card(val w: FolderWhole, val why: Why, val head: String, val body: String)
+    /** Why a folder is meant. [Shown]: only an earlier message of the chat had its card. */
+    enum class Why { Chat, Named, Sender, Shown }
+
+    /** What goes out with the newest message. [tails] are those of the messages before it, as the model still sees them, and a card that stands there unchanged is not sent again. */
+    fun of(tails: List<String>): String = cards.mapNotNull { c ->
+        val last = tails.lastOrNull { FolderAsk.opens(c.w) in it }
+        if (last == null && c.why == Why.Shown || last != null && c.body in last) return@mapNotNull null
+        "\n\n[" + when { last != null -> "This folder of the user has changed since its card above."; c.why == Why.Chat -> "The user is asking about this folder of theirs."; else -> "The message may be about this folder of the user." } + " ${c.head}]\n${c.body}"
+    }.joinToString("")
+
+    companion object {
+        val None = FolderTail(emptyList())
+        /** Characters of one card in a window of [ctx] tokens. */
+        fun room(ctx: Int) = if (ctx > 8_192) 1_200 else 600
+        private const val MOST = 2
+
+        /** [tool]: the chat can ask the folder for more. */
+        internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean) = Card(w, why,
+            FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + " If the answer is in here, give it from this alone and name where it comes from. " +
+                (if (tool) "For anything else about it call ${FolderTool.NAME} with the name ${w.id}." else "If it is not, say so."),
+            // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
+            KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx))))
+
+        /**
+         * The folder that [chat] is about, and those that [text] names. With a name or a number the app looks for new mails first, which a
+         * [voice] waits less for. A named folder that the chat does not show yet comes under the answer, so that a tap leads to where it is from.
+         */
+        suspend fun of(tools: ToolRegistry, chats: ChatDao, chat: String, text: String, window: Int, tool: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): FolderTail {
+            val ctx = tools.env.ctx; val dao = FolderDesk.dao(ctx)
+            // Who turned the tool off wants no folder in a chat.
+            if (!tools.enabled(FolderTool.def) || tools.perm(FolderTool.def) == "off" || !dao.any()) return None
+            val work = FolderDesk.work(ctx); val all = work.all(); val own = FolderChats.of(ctx, chat)
+            val meant = FolderAsk.meant(text, all)
+            val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }
+            val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }
+            return FolderTail((first + all.filter { why[it] == Why.Shown }).map { w ->
+                val y = why.getValue(w); val looks = y == Why.Chat || y == Why.Named; val id = w.folder.id
+                if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))
+                val news = if (looks) FolderDesk.fresh(ctx, id, if (voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS) else ""
+                if (y == Why.Named && chats.messagesOnce(chat).none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
+                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool).also { if (y != Why.Shown) MailTaint.note(it.body) }
+            })
+        }
+    }
+}
+
+/** The folder that a chat was begun about, as [FolderTool.card] names it. It goes with the chat and is not a part of the prompt. */
+object FolderChats {
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("folder_chats", Context.MODE_PRIVATE)
+    fun of(ctx: Context, chat: String?): String = chat?.let { sp(ctx).getString(it, null) }.orEmpty()
+    fun mark(ctx: Context, chat: String, card: String) = sp(ctx).edit().putString(chat, card).apply()
+    fun forget(ctx: Context, chat: String) = sp(ctx).edit().remove(chat).apply()
+}

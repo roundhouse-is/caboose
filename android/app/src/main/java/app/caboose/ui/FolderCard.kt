@@ -105,23 +105,24 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
 
 /** What the person said and the folder now holds. Undo takes it out again, as if it had not been said. */
 @Composable
-private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NotedPanel(f, entries, onUndo); FolderRow(f, mails, onPage) }
+
+@Composable
+internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Unit, quotes: Boolean = true) =
     Panel {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (entries.isEmpty()) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (entries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
-            entries.forEach { SaidLines(it) }
+            entries.forEach { SaidLines(it, quote = quotes) }
             if (entries.isNotEmpty() && f.state == Folder.KEPT) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, take this out of ${f.name}", onUndo) }
         }
     }
-    FolderRow(f, mails, onPage)
-}
 
 /** An entry that the person said, with the sentence it is from. */
 @Composable
-private fun SaidLines(e: FolderEntry, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun SaidLines(e: FolderEntry, modifier: Modifier = Modifier, quote: Boolean = true) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     if (e.kind == "number" || e.kind == "person") Text(FolderWords.label(e), style = T.small, color = C.text2) else Text(e.words, style = T.bold, color = C.text)
     FolderWords.value(e).let { if (it.isNotEmpty()) Text(it, style = if (e.kind == "number" || e.kind == "person") T.bold else T.body, color = C.text) }
-    Text(FolderWords.said(e), style = T.small, color = C.text2)
+    if (quote) Text(FolderWords.said(e), style = T.small, color = C.text2)
 }
 
 /** The first few of [all], and the rest after a tap. */

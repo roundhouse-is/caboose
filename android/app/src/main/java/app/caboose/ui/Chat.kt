@@ -613,6 +613,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     /** The card goes with the decision. A screen reader stands on Stop next, which is there for as long as the answer is. */
     fun decide(allow: Boolean, always: Boolean = false) { if (listens(ctx)) runCatching { button.requestFocus() }; vm.resolveGate(allow, always) }
+    val about by vm.about.collectAsStateWithLifecycle()
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
 
     val win = rememberWin(); val short = win.short; val big = win.bigFont
@@ -743,6 +744,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(needsServer) { NeedsGateway(needs(SendQueue.job(mode))) }
             OptionSlot(attachFault != null) { attachFault?.let { Text(it, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) } }
             OptionSlot(audioLong) { Text("Too long for one clip. Split it.", style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) }
+            OptionSlot(about.isNotEmpty()) { FolderStrip(about) { vm.pickAbout("") } }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
