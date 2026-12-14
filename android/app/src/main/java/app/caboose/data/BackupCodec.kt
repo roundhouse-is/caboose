@@ -57,6 +57,8 @@ data class BackupDoc(
     /** Documents of the chats with their last versions. Empty in a file from before there were any. */
     val documents: List<Document> = emptyList(),
     val documentVersions: List<DocVersion> = emptyList(),
+    /** Payees and paid bills. Only in a locked backup. Null in one that is not locked and in a file from before there were any. */
+    val bills: List<app.caboose.bills.BillRow>? = null,
 )
 
 /**

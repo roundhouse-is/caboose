@@ -91,6 +91,7 @@ object Backup {
                 runs = AppDb.get(ctx).runs().allOnce(), reminders = AppDb.get(ctx).reminders().allOnce(),
                 runTools = db.automationsOnce().mapNotNull { a -> RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(), runToolsForHelpers = true,
                 documents = documents, documentVersions = texts,
+                bills = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).bills().allOnce(),
             )
             val media = if (s.backupMedia) mediaDir(ctx).listFiles()?.filter { it.isFile && it.name in named }?.map { f -> BackupCodec.Media(f.name, f.length()) { f.inputStream() } }.orEmpty() else emptyList()
             val header = BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, s.backupMedia, !pass.isNullOrEmpty(), Build.MODEL ?: "")
@@ -134,6 +135,7 @@ object Backup {
         onStage(RestoreStage.Memories)
         dao.clearMemories()
         d.memories.forEach { dao.insert(it) }
+        d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
