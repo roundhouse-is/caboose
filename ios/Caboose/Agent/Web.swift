@@ -92,7 +92,8 @@ nonisolated enum Web {
     /// `cut` is set when the page went on after what was read.
     struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false }
 
-    /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it.
+    /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
+    /// without a word in its markup is opened by `DrawnPage`.
     @concurrent static func page(_ address: String) async throws -> Page {
         guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
             throw ToolFault("Only web addresses can be opened.")
@@ -108,8 +109,13 @@ nonisolated enum Web {
         let raw = latin ? String(data: read, encoding: .isoLatin1) ?? "" : String(decoding: read, as: UTF8.self)
         let at = resp.url?.absoluteString ?? address, cut = data.count > most
         guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
-        let t = text(html: raw, at: resp.url)
-        return Page(url: at, title: t.title, text: t.text, links: t.links, cut: cut)
+        let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
+        guard page.text.isEmpty, !cut else { return page }
+        return try await DrawnPage.read(resp.url ?? url, most: most) ?? page
+    }
+    @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
+        let t = text(html: html, at: at)
+        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut)
     }
 
     /// The whole page.

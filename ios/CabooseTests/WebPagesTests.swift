@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Caboose
 
 @MainActor struct WebPagesTests {
@@ -37,6 +38,40 @@ import Testing
     }
     @Test func aPageDrawnByItsScriptsSaysSo() async throws {
         #expect(try await read(site("<title>App</title><body><div id=root></div><script>draw()</script></body>")).hasSuffix("This page has no text of its own."))
+    }
+    /// The words come late and in two steps, the page wants to be clicked, to leave and to ask, and none of that happens.
+    @Test func aPageDrawnByItsScriptsIsRead() async throws {
+        let s = try site("""
+        <title>App</title><body><div id=root></div><img src=/photo.png><a id=go href=/clicked></a><script>
+        document.cookie = 'seen=1';
+        const root = document.getElementById('root');
+        setTimeout(() => { root.textContent = 'Loading'; document.getElementById('go').textContent = 'More trains'; }, 300);
+        setTimeout(async () => {
+            const rows = await (await fetch('/rows')).json();
+            root.innerHTML = '<main><h1>Departures</h1>' + rows.map(r => '<p>' + r + ' leaves from the first platform, right behind the old clock tower.</p>').join('') + '</main>';
+            window.open('/window'); location.href = 'caboose://leave'; alert('Stop');
+            navigator.geolocation?.getCurrentPosition(() => fetch('/position'));
+        }, 1500);
+        </script></body>
+        """)
+        s.on("/rows") { _ in .json(200, #"["Bern","Chur","Basel","Geneva","Lugano"]"#) }
+        for p in ["/photo.png", "/clicked", "/window", "/position"] { s.on(p) { _ in .json(200, "{}") } }
+        let said = try await read(s)
+        #expect(said.contains("Title: App") && said.contains("# Departures") && said.contains("Lugano leaves from the first platform") && !said.contains("no text of its own"))
+        #expect(Set(s.paths).isDisjoint(with: ["/photo.png", "/clicked", "/window", "/position"]), "\(s.paths)")
+        #expect(try await read(s, search: "Lugano").contains("Lugano leaves") && s.paths.count { $0 == "/rows" } == 1, "it is kept like any other page")
+    }
+    /// What one page leaves behind is not there for the next, and nothing is left in the window.
+    @Test func aDrawnPageHasNoPast() async throws {
+        let s = try site("<body><div id=root></div><script>root.textContent = 'Cookies: ' + document.cookie + ' Store: ' + (localStorage.was ?? ''); document.cookie = 'was=here'; localStorage.was = 'here'</script></body>")
+        for _ in 1...2 { #expect(try await read(s).hasSuffix("Cookies: Store:")) }
+        #expect(!UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.contains { $0.subviews.contains { $0 is WKWebView } })
+    }
+    /// Only a page without a word is opened. One that says something is taken at its word.
+    @Test func aPageWithWordsRunsNoScript() async throws {
+        let s = try site("<body><p>Closed today.</p><script>fetch('/ran')</script></body>")
+        s.on("/ran") { _ in .json(200, "{}") }
+        #expect(try await read(s).hasSuffix("Closed today.") && !s.paths.contains("/ran"))
     }
     /// A chat reads on in a page for more rounds than it has for other things, and what it read is marked as text from outside.
     @Test func readingOnGetsMoreRounds() async throws {
