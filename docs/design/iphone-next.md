@@ -1,18 +1,18 @@
 ---
 type: Design
 title: Next on iPhone
-description: "Build-ready designs for the iPhone app: automatic backups and Google Drive, research, the camera and a dark screen in Live, and more than one server (draft)."
+description: "Build-ready designs for the iPhone app: automatic backups and Google Drive, the camera and a dark screen in Live, and more than one server (draft)."
 status: draft
-tags: [ios, backup, research, live, models]
+tags: [ios, backup, live, models]
 ---
 
 # Next on iPhone
 
-Nothing on this page is built. It covers rows 2 to 5 of [Still missing](iphone.md#still-missing). Android has all four, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
+Nothing on this page is built. It covers rows 2 to 4 of [Still missing](iphone.md#still-missing). Android has all three, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
 
 Apple's and Google's pages were read on 14 December 2026.
 
-## For all four
+## For all three
 
 | Rule | Detail |
 |---|---|
@@ -121,71 +121,7 @@ A locked iPhone [cannot read files](https://developer.apple.com/documentation/ui
 | The iPhone client in the same Google project, or one of its own? | The same. It has the verified page already, and only there is a chance that each phone sees the other's backups |
 | Keep the passphrase on the iPhone? | Yes, in the Keychain of this device. Without it no locked backup can be made alone |
 
-## 2. Research
-
-**Outcome.** A person asks for a report, sees a plan, starts it and can leave. The report with numbered sources comes into the chat, and what iOS cuts off goes on when Caboose is opened.
-
-The engine, its prompts, its limits and the report are those of [Research](../architecture/research-and-subagents.md#research): 3 to 6 questions, 8 sources, 3 at a time, 5 minutes of work, 120,000 tokens.
-
-### Screens
-
-One card in the chat, with **RESEARCH** and a lamp with its word. VoiceOver hears each new word once.
-
-| State | Word | On the card |
-|---|---|---|
-| Checks the question | PLANNING | "Checking the question. Nothing is searched yet." **Cancel** |
-| Too vague | NEEDS YOU | "Answer what you can. These change what is searched." Up to three questions, the field "Your answers", **Continue**, **Skip**, **Cancel** |
-| Plan | PLAN READY | The questions. "Up to 5 min, from up to 8 sources. It goes on if you leave the app." With a paid search: "Searches with Kagi, on your key. 4 paid searches." **Start research**, **Change**, **Cancel** |
-| Change | PLAN READY | A cross at each question, "Add a question" up to six, "Sources to try", "The report", **Done** |
-| Works | WORKING, WRITING | Three stops: "Searching the web, 4 questions", "3 of 8 sources read", "Writing the report". The time, **Cancel** |
-| iOS paused it | WAITING | "iOS paused this after 3 of 8 sources. It goes on while Caboose is open." **Cancel** |
-| No server or network | WAITING | "Waiting for the server" |
-| Done | DONE, or DONE, GAPS | "Report ready. 8 sources, 4:10." With gaps: "Some sources could not be read; the report says so." The report is the document under it |
-| Failed, stopped | FAILED, STOPPED | The reason, or "Stopped." **Run again** |
-
-The way in is the words of the person, or **Research a question** behind the plus. The Live Activity says "Researching" and one of the three stops. The notices are "Report ready" with "8 sources, 4 min.", "No report", and "Research paused" with "Open Caboose to go on." None of them has the question, which differs from Android, because no notice on iPhone says what a chat is about.
-
-### Rules
-
-| Case | Rule |
-|---|---|
-| Approval | **Start research** is the approval. Auto mode, or **Always** for this tool, starts the plan by itself. Nothing is searched before |
-| Longer work | Asked for at the tap on **Start research**, not after some seconds, because Apple wants it to follow an action of a person |
-| Progress | Counted: each search, each source and the report are one unit. iOS ends first what does not move |
-| iOS ends it | What was read stays: the notes of each source are saved as it finishes. The next time Caboose is on the screen it goes on from there without a question, because it was approved. Searches and sources that are done are not asked again |
-| The person ends it in the Live Activity | The app cannot tell that from iOS ending it, so the card waits and has **Cancel** |
-| Time | Only time at work counts, so a pause does not use up the five minutes |
-| No Live Activity, or refused | Half a minute, then WAITING |
-| Notes | In the chat's own store, gone with the report, with **Cancel** and with the chat. Never in a backup. A backup shows a run that had not ended as STOPPED |
-| Chat | Can be used meanwhile. One run in a chat and one at work in the app, others wait |
-| Temporary chat, no model with tools | Not offered |
-| Prompt | `research` is added at the end of `Tools.all`, so the tool block changes once with the update and then stays. The card has the role `system` and is never sent. The report goes in as an ordinary answer |
-| While a plan waits | A second call gets the same note back, as `Research.waits` does |
-
-### APIs
-
-[BGContinuedProcessingTask](https://developer.apple.com/documentation/backgroundtasks/performing-long-running-tasks-on-ios-and-ipados) through `Stay`, with the network. Apple does not promise a length, may end it at any time and may refuse it at the start. A `BGProcessingTask` is not used to go on: it would run at night, long after the person wanted the report. A background URLSession is not used either: it only loads files and cannot run the steps between.
-
-### Files and tests
-
-| | |
-|---|---|
-| Add | `Agent/Research.swift` (engine), `Agent/ResearchPlan.swift` (check, draft, citations, report), `App/ResearchRun.swift` (state, notes, pause), `UI/ResearchCard.swift` |
-| Change | `Tools`, `Need` (report, with the question and the limit 0.5 of `Wish.Report`), `Store` (kind `research`), `ChatModel`, `Away` (name, title and counted progress), `Kept`, `BackupMake` and `BackupRestore`, `Thread`, `ChatScreen`, `project.yml` |
-| Reuse | `mode-sentences.json`, `chat-bodies.txt`, `kept.json`, `backups/android.cbk` |
-| Write first | `research.json` from the cases in `ResearchTest` and `ResearchPrepTest`: plans with broken JSON, numbering, invented markers, the shape of a report. Both apps run it. Then `ResearchTests`: nothing is searched before the start, a failed source, no source, a report that was not written, a pause after three sources that reads only the other five, time that stands still in a pause, cancel ends every request, no notes in a backup |
-
-### Privacy policy
-
-| Today | New |
-|---|---|
-| "An answer you asked for can go on after you leave the app." | "An answer or a report you asked for can go on after you leave the app, and a report that was paused goes on when you open it again." |
-
-**Left out.** [A job in parts](subtasks.md) with `delegate`: it was slower than the chat's own searches when measured, and research is the one job where parts help. Depth levels, an estimate of tokens and a list of every source while it runs, which Android does not have either.
-
-**For the owner.** Nothing. A paid search is named on the plan before it costs anything.
-
-## 3. Live
+## 2. Live
 
 **Outcome.** A person can put the iPhone in a pocket and go on talking, and can show Caboose what the camera sees. The first line always says which chat the words go to.
 
@@ -262,7 +198,7 @@ At the accessibility sizes the preview takes the place of the turntable, the thr
 |---|---|
 | May the microphone stay open with the screen off without a switch for it? | Yes. The person started Live, the Lock Screen shows it, and silence ends it. A switch would be one more thing to find |
 
-## 4. More than one server
+## 3. More than one server
 
 **Outcome.** A person can add servers and give a single job, such as pictures or speech, to another one. With one server nothing looks different and no server name appears.
 

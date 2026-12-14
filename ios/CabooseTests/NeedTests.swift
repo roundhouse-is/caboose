@@ -8,15 +8,16 @@ struct NeedTests {
     private func lines() throws -> [Line] {
         try #require(try vectors("mode-sentences").items).map { Line(lang: $0["lang"]?.text ?? "", text: $0["text"]?.text ?? "", want: $0["want"]?.text ?? "") }
     }
-    private func wish(_ want: String) -> Need? { switch want { case "web", "fact": .search; case "picture": .picture; default: nil } }
+    private func wish(_ want: String) -> Need? { switch want { case "web", "fact": .search; case "picture": .picture; case "report": .report; default: nil } }
     private func said(_ p: [Need: Double]) -> Scored { .of(.object(p.map { .init($0.key.rawValue, .obj(("noul", .of($0.value)))) })) }
 
     @Test func theDecisionModelDecidesInAnyLanguage() throws {
         for l in try lines() {
             #expect(Need.of(l.text, Need.allCases, said(wish(l.want).map { [$0: 0.9] } ?? [:])) == wish(l.want))
-            #expect(Need.of(l.text, Need.allCases, said([.picture: 0.3, .search: 0.3])) == nil, "its no counts, whatever the words are: \(l.text)")
+            #expect(Need.of(l.text, Need.allCases, said([.picture: 0.3, .report: 0.3, .search: 0.3])) == nil, "its no counts, whatever the words are: \(l.text)")
         }
         #expect(Need.of("Can you make pictures?", Need.allCases, said([.picture: 0.55])) == nil)
+        #expect(Need.of("x", Need.allCases, said([.report: 0.9, .search: 0.9])) == .report && Need.of("x", Need.allCases, said([.report: 0.45])) == nil)
         #expect(Need.of("x", [.search], said([.picture: 0.9, .search: 0.9])) == .search)
     }
     /// The same sentences are missed as on Android.
@@ -27,12 +28,13 @@ struct NeedTests {
             #expect(all.filter { of($0) != nil && of($0) != wish($0.want) }.map(\.text) == [], "nothing is taken for another wish")
             func missed(_ want: String) -> [String] { all.filter { $0.want == want && of($0) == nil }.map(\.lang) }
             #expect(missed("web") == ["el", "vi"])
+            #expect(missed("report") == ["el"])
             #expect(missed("picture") == ["en", "en", "el", "en", "en", "de", "fr", "ja", "en", "de", "es", "en"])
         }
     }
     @Test func onlyWhatTheChatCanDoIsAsked() {
         let tools = Tools.all
-        #expect(Need.able(tools, photo: false) == [.picture, .search])
+        #expect(Need.able(tools, photo: false) == [.picture, .report, .search])
         #expect(Need.able(tools, photo: true) == [.picture] && Need.able([], photo: false).isEmpty, "a photo can only be changed")
     }
 

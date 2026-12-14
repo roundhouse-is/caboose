@@ -118,11 +118,11 @@ A question is `Approvals.ask` with a wait of one hour. Without permission to pos
 
 | Part | Role |
 |---|---|
-| `Stay` | Carries one answer, from its first moment to its last. It takes the half minute that every app gets, and asks for longer work once the answer has run for `Away.after`, so a short one never shows a Live Activity. iOS takes the request only from an open app. |
+| `Stay` | Carries one answer or one piece of [research](research-and-subagents.md#on-iphone), from its first moment to its last. It takes the half minute that every app gets, and asks for longer work once the answer has run for `Away.after`, so a short one never shows a Live Activity. Research asks at the tap that starts it, and its progress is counted. iOS takes the request only from an open app. |
 | `LongerTask` | A `BGContinuedProcessingTask`, which iOS has since version 26 for work that a person started. iOS draws its Live Activity from a title, a line and a progress. The progress moves with every word and finished step and never reaches its end, because nobody knows how long an answer gets. iOS ends first what does not move. |
 | `Bell` | The notices, the one question for them, and the tap on one. A chat has one notice: the next one takes its place, so an approval that nobody gave in time turns into an answer that was cut off. They have the words of Android and nothing of the chat. |
 | `Chat.half` | The words so far, written every two seconds. A start of the app that finds some puts them into the chat with the red card, see `Store.keepHalves`. |
 
-When the time is up the answer is stopped, its words stay and the card offers Go on. If that happens while Caboose is on the screen, the answer goes on, because it needs no leave then. The only thing to declare is the name of the work under `BGTaskSchedulerPermittedIdentifiers` in Info.plist.
+When the time is up the answer is stopped, its words stay and the card offers Go on. If that happens while Caboose is on the screen, the answer goes on, because it needs no leave then. The only thing to declare is the name of the work under `BGTaskSchedulerPermittedIdentifiers` in Info.plist. Research that runs out of time waits and goes on when Caboose is open.
 
 What Apple's documentation leaves open, and what only a real iPhone can show, is in [the design](../design/iphone.md#an-answer-after-leaving). `AwayTests` covers our side with a stand-in for iOS, because the simulator has no longer work.

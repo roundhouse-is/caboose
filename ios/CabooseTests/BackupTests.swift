@@ -256,7 +256,7 @@ import UIKit
         #expect(e[4].files.map(\.name) == ["lease.pdf"] && e[4].files[0].text?.parts == ["Two rooms and a bath."] && e[4].turn?.tail.hasPrefix("\n\n[attached: lease.pdf | The page is read]\nAll of") == true)
         #expect(e[5].file == "img_3.png" && e[6].gone && DocCard.of(e[7]).flatMap { c.paper($0.doc)?.newest?.text } == "# Plan\n![](picture:img_3.png)")
         #expect(e[8].picks == [1] && e[9].text == "Picked: Tuesday" && e[10].service == .credit && e[11].text == "Likes trains")
-        #expect(all[1].ordered.map(\.kind) == [.text, .text, .document] && all[1].papers.map(\.name) == ["Report"])
+        #expect(all[1].ordered.map(\.kind) == [.text, .research, .text, .document] && all[1].papers.map(\.name) == ["Report"])
         #expect(b.settings.models == ["chat": "big", "speak": "say"] && b.settings.lastURL == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
         #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("1 more model server.") } && report.missing.contains { $0.contains("The key for Kagi") })
         let plan = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)

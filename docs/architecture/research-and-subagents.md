@@ -130,3 +130,19 @@ question -> clarify? (decision model score, else model for short jobs) -> up to 
 | Background | One unique WorkManager job per card, network required, no foreground service. Cancel stops the coroutine, and every child call with it. |
 | Notifications | Channel "Research". A quiet ongoing notification with Cancel while it runs. Done, gaps and failure notifications carry the question and counts, never report text. |
 | Report | Stored as an assistant message in the chat by `Research.run`, so a follow-up sees it in context. |
+
+## On iPhone
+
+The engine, its prompts, its limits and the shape of a report are the same, and both apps run the cases of `research.json`. There is no `delegate`. Code: `ios/Caboose/Agent/Research.swift` (engine), `ResearchPlan.swift` (check, plan, numbers, report), `ios/Caboose/App/ResearchRun.swift` (the state and `ResearchDesk`, which runs it) and `ios/Caboose/UI/ResearchCard.swift`.
+
+| Concern | Handling |
+|---|---|
+| State | One `Entry` of the kind `research` with the role `system`, which is never sent. Its text is the JSON of Android with two more numbers, sources read and in all |
+| Notes | `ResearchNotes` in the same entry, saved after each search and each source. They go with the report, with **Cancel** and with the chat, and a [backup](../usage/backup-and-restore.md) has none |
+| Going on | `ResearchDesk.wake` runs when Caboose comes to the screen and when the server answers again. It asks only for what the notes do not have. The time starts from the seconds that were worked |
+| A lost server | A step that fails while the server does not answer is not counted as a failed source. The run waits |
+| Longer work | Asked for at the tap on **Start research**, see [answers without a screen](background-answers.md#on-iphone). A run that goes on by itself has no tap, so it does not ask and has half a minute when Caboose is left |
+| Progress | Each search, each of 8 sources and the report are one unit. The unit of the report fills with its words |
+| The tool | `research` only opens the card, also when it needs no approval: then the plan starts by itself. It stands last in `Tools.all`. While a chat has unfinished research, another call gets the same note. It is not in temporary chats, in scheduled runs or for a second model |
+| Report | Put in at the end of the chat as an answer and a document, after the answer that is being written, so nothing that was sent before changes |
+| Backup | Research that was being planned or done is written as `stopped` |

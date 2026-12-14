@@ -232,7 +232,7 @@ struct Agent {
                 return "Error: \(error.told("It did not work."))"
             }
         }
-        if level(tool) == .ask {
+        if level(tool) == .ask, !tool.plans {
             if autoMode(), !always { step.decision = .auto } else {
                 step.state = .waiting; show(step)
                 switch await ask(Approval(step: step, summary: question)) {

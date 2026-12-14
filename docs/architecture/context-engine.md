@@ -174,6 +174,8 @@ A tool that the user switched off, that the server cannot serve or that a run ma
 
 The description of `more_tools` depends on what is on offer and on the window, not on what was added, so its bytes do not change when the set grows. A group whose names do not fit is named with its size, and asking for the group returns the names.
 
+On iPhone the app's own tools are in every chat. With servers they take no more than three quarters of the room for tools. In a window of 8k the last ones of the list, such as research, then stand in `more_tools` under "Caboose".
+
 ### Measurements
 
 Requests in 12 languages against the gateway, with the 28 tools of the app and six invented server tools. Calls were recorded, not run. "Before" is the plan of at most 12 tools picked by words. Set 1 has 62 messages, 12 of them plain chat, and was in view while the design, the prompt line and the limits of the decision model were chosen. Set 2 has 56 new messages, 12 of them plain chat, and was run afterwards. More than half of the messages follow one or two unrelated turns. "Right" counts the messages where the right tool was called within five rounds.

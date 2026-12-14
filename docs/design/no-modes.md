@@ -104,7 +104,7 @@ The numbers say where the app sees to it. Elsewhere the chat model still has the
 
 The iPhone asks the same questions with the same limits, and has the same words for when no decision model answers. Both apps are tested with `mode-sentences.json`.
 
-- There is no research on iPhone, so it is not asked about.
+- Research is asked about in a saved chat only, where the plan has a place. The plan card comes after the answer.
 - A document is asked about together with a picture and the web, and not alone. The line "Thinking about the document" stands until the first words or the first step.
 - A message with a photo is asked about a picture only, because what the photo shows is not on the web.
 - The decision model is the one that the server lists. There is no setting for it.

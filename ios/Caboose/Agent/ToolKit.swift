@@ -7,16 +7,18 @@ enum MoreTools {
     nonisolated static let name = "more_tools"
     /// A server with more tools than this is added by name and not as a whole.
     static let wholeGroup = 8
+    /// Under which name a tool is listed. The app's own are there only when a small window has no room for all of them.
+    static func group(_ t: Tool) -> String { t.server.isEmpty ? "Caboose" : t.server }
 
     /// Nil when the chat has everything from the start.
     static func spec(_ rest: [Tool], _ tier: Budget.Tier) -> JSON? {
         guard !rest.isEmpty else { return nil }
         let most = tier == .minimal ? 900 : 2_000
         var used = 0, groups: [String] = []
-        for t in rest where !groups.contains(t.server) { groups.append(t.server) }
+        for t in rest where !groups.contains(group(t)) { groups.append(group(t)) }
         // A long list is shortened to its server: asking for the server then tells the names.
         let list = groups.map { g in
-            let l = rest.filter { $0.server == g }, names = "\(g): " + l.map(\.name).joined(separator: ", ")
+            let l = rest.filter { group($0) == g }, names = "\(g): " + l.map(\.name).joined(separator: ", ")
             guard used + names.count <= most else { return "\(g): \(l.count) tools, ask for \"\(g)\"" }
             used += names.count
             return names
@@ -36,10 +38,10 @@ enum MoreTools {
 }
 
 /// The tools of one turn. They can grow between two rounds and never shrink, and a tool can be called only once the model has seen its
-/// parameters, so `find` answers from the block that was sent last. The app's own tools are always in it, at the front.
+/// parameters, so `find` answers from the block that was sent last. The app's own tools are at its front, see `core`.
 final class ToolKit {
-    private let all: [Tool], budget: Budget, more: JSON?
-    /// The tools of servers the chat carries, in the order they came.
+    private let all: [Tool], budget: Budget, core: [Tool], rest: [Tool], more: JSON?
+    /// The other tools the chat carries, in the order they came.
     private var extra: [String]
     private var sent: [Tool] = []
     private(set) var tools: [Tool] = []
@@ -52,8 +54,11 @@ final class ToolKit {
     init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false) {
         let servers = all.filter { !$0.server.isEmpty }
         self.all = all; self.budget = budget
+        core = Self.core(all, budget)
+        let always = Set(core.map(\.name))
+        rest = all.filter { !always.contains($0.name) && !(whole && !$0.server.isEmpty) }
         self.extra = extra + (whole ? servers.map(\.name).filter { !extra.contains($0) } : [])
-        more = whole ? nil : MoreTools.spec(servers, budget.tier)
+        more = MoreTools.spec(rest, budget.tier)
         tools = plan()
         if whole { added = servers.map(\.name).filter { !extra.contains($0) } }
     }
@@ -67,15 +72,22 @@ final class ToolKit {
     /// so a chat carries them all when that is cheap.
     static func fits(_ all: [Tool], _ budget: Budget) -> Bool {
         let servers = all.filter { !$0.server.isEmpty }
-        return servers.count <= budget.serverTools && cost(servers, budget) <= min(budget.toolTokens / 2, budget.toolTokens - cost(all.filter { $0.server.isEmpty }, budget))
+        return servers.count <= budget.serverTools && cost(servers, budget) <= min(budget.toolTokens / 2, budget.toolTokens - cost(core(all, budget), budget))
+    }
+    /// The app's own tools that every chat has. With servers they leave a quarter of the room to them: in a small window the last ones of the
+    /// list, which are needed least, then have to be asked for too.
+    private static func core(_ all: [Tool], _ budget: Budget) -> [Tool] {
+        var own = all.filter { $0.server.isEmpty }
+        let most = own.count == all.count ? budget.toolTokens : budget.toolTokens * 3 / 4
+        while cost(own, budget) > most { own.removeLast() }
+        return own
     }
     private static func cost(_ tools: [Tool], _ budget: Budget) -> Int { tools.reduce(0) { $0 + $1.spec(budget.tier).encoded.count * 10 / 36 + 1 } }
 
     /// Each tool is taken or left by what came before it, so a later one never pushes out one that is already carried. The result keeps the
     /// order of `all`.
     private func plan() -> [Tool] {
-        let base = all.filter { $0.server.isEmpty }
-        var keep = Set(base.map(\.name)), room = budget.toolTokens - Self.cost(base, budget), left = budget.serverTools
+        var keep = Set(core.map(\.name)), room = budget.toolTokens - Self.cost(core, budget), left = budget.serverTools
         for t in extra.compactMap({ n in all.first { $0.name == n } }) where !keep.contains(t.name) && left > 0 {
             let c = Self.cost([t], budget)
             if c <= room { keep.insert(t.name); room -= c; left -= 1 }
@@ -96,7 +108,7 @@ final class ToolKit {
         var want: [String] = [], tell: [String] = []
         func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
         for a in direct ? [name] : MoreTools.asked(arguments) {
-            let ends = all.filter { $0.name.lowercased().hasSuffix("__\(a.lowercased())") }, group = all.filter { !$0.server.isEmpty && same($0.server, a) }
+            let ends = all.filter { $0.name.lowercased().hasSuffix("__\(a.lowercased())") }, group = rest.filter { same(MoreTools.group($0), a) }
             if let one = all.first(where: { same($0.name, a) }) ?? (ends.count == 1 ? ends[0] : nil) { want.append(one.name) }
             else if (1...MoreTools.wholeGroup).contains(group.count) { want += group.map(\.name) }
             else if !group.isEmpty { tell.append("\(a) has these, ask for the ones you need by name:\n" + group.map { "\($0.name): \($0.description.prefix(80))" }.joined(separator: "\n")) }

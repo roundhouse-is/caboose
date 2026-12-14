@@ -198,3 +198,19 @@ Web search needs no account, and a [search service](web-search.md) of your own c
 When the chosen service bills each search, the plan card names it and says how many paid searches the plan makes. **Start research** approves them. If the service gives no answer, the built-in search takes over and the report says why.
 
 The job survives leaving the app. It is not a foreground service: if the system kills the app, the job starts again from the top, and a card that still says working after 20 minutes shows as failed with **Run again**.
+
+### On iPhone
+
+The same steps, with one card in the chat. Its lamp has a word: `PLANNING`, `NEEDS YOU`, `PLAN READY`, `WORKING`, `WRITING`, `WAITING`, `DONE`, `DONE, GAPS`, `STOPPED` or `FAILED`. Ask for research in your own words, or pick **Research a question** behind the plus. It takes words only, so it is not there while a photo or a file is attached, and not in a temporary chat.
+
+| When | What happens |
+|---|---|
+| You leave the app | A Live Activity says "Researching" and which step it is at, and never what it is about |
+| iOS ends it, or you end it there | The card reads `WAITING` and a notification says "Research paused". It goes on by itself when Caboose is open. What was searched and read is not asked for again, and only the time at work counts |
+| iOS gives no Live Activity | It has half a minute after you leave, then it waits the same way |
+| The server does not answer | It waits for the server |
+| You ask for research in two chats | The second waits for the first. A chat has one at a time |
+| It is done while you are elsewhere | "Report ready", with the number of sources and the minutes. The report is a [document](documents.md) under its first paragraph |
+| Auto mode is on, or the tool is always allowed | The plan starts by itself and asks nothing back |
+
+You can go on writing in the chat meanwhile. A report that is done waits until the answer being written is finished. **Cancel** before the start removes the card, and later it reads `STOPPED` with **Run again**.

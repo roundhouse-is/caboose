@@ -94,6 +94,6 @@ import Testing
         c.submit("Sure?"); await c.wait()
         let all = s.chats.map { JSON.parse($0.body) }
         #expect(all.count == 3 && all.allSatisfy { $0?["tools"] == all[0]?["tools"] && $0?["messages"]?.items?.first == all[0]?["messages"]?.items?.first })
-        #expect(!Tools.offered(Caps(), { $0.usual }, temporary: true).contains { $0.name == NearTool.name } && Tools.all.last?.name == NearTool.name)
+        #expect(!Tools.offered(Caps(), { $0.usual }, temporary: true).contains { $0.name == NearTool.name })
     }
 }

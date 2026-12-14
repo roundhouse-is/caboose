@@ -64,6 +64,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var last: LastTurn?
     /// The built-in search. A test puts its own here, so it does not reach the web.
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
+    /// The same search and the pages for research.
+    @ObservationIgnored var find: @MainActor (String) async throws -> WebFound = { try await Web.find($0) }
+    @ObservationIgnored var page: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
+    @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
 
     @ObservationIgnored var away = Away()
     @ObservationIgnored var position = Position()
@@ -270,9 +274,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The searches of one answer.
     func searching() -> WebSearches {
         let k = settings.search, login = searchLogin(k)
-        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search) }
+        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find) }
         let service = SearchProvider(k, url: login.url, key: login.key)
-        return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search)
+        return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search, find: find)
     }
 
     // MARK: My own computer

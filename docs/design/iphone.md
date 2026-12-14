@@ -20,7 +20,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backup to a file](../usage/backup-and-restore.md#on-iphone) that the Android app opens too | Backups by themselves |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
-| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, research, Nowledge Mem |
+| Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
@@ -53,10 +53,11 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
-| A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone), without research | Built |
+| A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone) | Built |
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Skills: saved from a chat, written, opened from a file, with versions | The same [files](../architecture/skills.md#on-iphone), without scripts, test runs and suggestions from use | Built |
 | Backup and restore with a passphrase | The same file, by hand, to and from Files. The passphrase is typed each time | Built |
+| Research with a plan that a person starts, and a report with numbered sources | The same [rules](../architecture/research-and-subagents.md#on-iphone), with a pause when iOS ends it. Without jobs in parts (`delegate`), which were slower than the chat's own searches when measured | Built |
 | Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
@@ -75,17 +76,16 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 
 ## Still missing
 
-What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 2 to 5 are designed in [Next on iPhone](iphone-next.md).
+What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 2 to 4 are designed in [Next on iPhone](iphone-next.md).
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
-| 2 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
-| 3 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 4 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 5 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 6 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 7 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 2 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 3 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 4 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 5 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 6 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

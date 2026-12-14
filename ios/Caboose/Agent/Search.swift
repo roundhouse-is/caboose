@@ -117,24 +117,32 @@ nonisolated struct SearchProvider: Sendable {
 final class WebSearches {
     private let label: String
     private let chosen: ((String) async throws -> [WebHit])?
-    private let usual: (String) async throws -> String
+    private let usual: (String) async throws -> String, find: (String) async throws -> WebFound
     private var failure: String?
+    /// What there is to say about the service that was chosen.
+    var note: String? { failure.map { "\(label) could not be used: \($0). The built-in search answered instead." } }
 
-    init(_ label: String, chosen: ((String) async throws -> [WebHit])?, usual: @escaping (String) async throws -> String) {
-        self.label = label; self.chosen = chosen; self.usual = usual
+    init(_ label: String, chosen: ((String) async throws -> [WebHit])?, usual: @escaping (String) async throws -> String, find: @escaping (String) async throws -> WebFound = { try await Web.find($0) }) {
+        self.label = label; self.chosen = chosen; self.usual = usual; self.find = find
     }
 
+    private func own(_ query: String) async throws -> [WebHit]? {
+        guard let chosen, failure == nil else { return nil }
+        do { return try await chosen(query) } catch {
+            try Task.checkCancellation()
+            failure = (error as? SearchFault)?.why ?? "it gave an error"
+            return nil
+        }
+    }
     /// The results as the model reads them.
     func text(_ query: String) async throws -> String {
-        if let chosen, failure == nil {
-            do { return Web.list(try await chosen(query)) } catch {
-                try Task.checkCancellation()
-                failure = (error as? SearchFault)?.why ?? "it gave an error"
-            }
-        }
-        guard let failure else { return try await usual(query) }
-        let note = "\(label) could not be used: \(failure). The built-in search answered instead."
-        return "\(note)\n\(try await usual(query))"
+        if let hits = try await own(query) { return Web.list(hits) }
+        return (note.map { "\($0)\n" } ?? "") + (try await usual(query))
+    }
+    /// The same for research, which opens the pages itself.
+    func found(_ query: String) async throws -> WebFound {
+        if let hits = try await own(query) { return WebFound(hits: hits) }
+        return try await find(query)
     }
 }
 
@@ -142,6 +150,8 @@ final class WebSearches {
 nonisolated enum SearchCheck {
     static let note = "No web search was run for this answer."
     static let write = "These are a user's messages, oldest first. Write one web search query that finds what the last one asks. Reply with the query only."
+    /// The same for research.
+    static let ask = "These are a user's messages, oldest first. Write the one question that the last one wants researched. Reply with the question only, in the language of the last message."
     static let most = 300
 
     static func tidy(_ s: String) -> String {

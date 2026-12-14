@@ -2,7 +2,7 @@
 
 - [Design foundations](foundations.md) - Concept, principles, information architecture, flows, generative UI catalogue and visual system.
 - [Caboose on iPhone](iphone.md) - What the first iPhone version holds, what iOS does not allow, the screens and the look (draft).
-- [Next on iPhone](iphone-next.md) - Backups by themselves and in Google Drive, research, the camera and a dark screen in Live, and more than one server: screens, rules, Apple's APIs, tests and what is left out (draft).
+- [Next on iPhone](iphone-next.md) - Backups by themselves and in Google Drive, the camera and a dark screen in Live, and more than one server: screens, rules, Apple's APIs, tests and what is left out (draft).
 - [Connections](connections.md) - MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision.
 - [Research and sub-agents](research.md) - Research mode as a background job with a cited report, and delegate with read-only sub-agents. Mock at `design/mocks/research.html`.
 - [A job in parts](subtasks.md) - A bigger job as a short list in the chat that ticks itself off, with a stop for each part, and what a part may read. Mock at `design/mocks/subtasks.html`.

@@ -200,6 +200,7 @@ struct BackupRestore {
             return [e]
         case "memory": return [Entry(order: 0, role: .system, kind: .memory, text: m.content)]
         case "ui": return [Entry(order: 0, role: .system, kind: .card, text: m.content)]
+        case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }
             return [Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: k.name, about: k.about ?? "", version: k.version ?? 1, whole: k.whole ?? true).kept)]

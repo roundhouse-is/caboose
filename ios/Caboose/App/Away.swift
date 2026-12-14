@@ -10,32 +10,62 @@ struct Away {
     var beat = Duration.seconds(2)
     var open: () -> Bool = { UIApplication.shared.applicationState != .background }
     /// Asks for more than the half minute that every app gets, and calls back when iOS or the person ends it. Nil when there is none.
-    var longer: (_ line: String, _ over: @escaping () -> Void) -> (any LongerWork)? = { LongerTask($0, over: $1) }
-    /// Says how it stands with the answer in this chat. False when nothing could be shown.
+    var longer: (_ kind: LongerKind, _ line: String, _ over: @escaping () -> Void) -> (any LongerWork)? = { LongerTask($0, $1, over: $2) }
+    /// Says how it stands in this chat. False when nothing could be shown.
     var tell: (Notice, UUID) async -> Bool = { await Bell.ring($0, $1) }
 }
 
 /// What a notice says, in the words of Android. It holds nothing of the chat, because it can be read on a locked phone.
-enum Notice: String { case ready = "Answer ready", asks = "Caboose needs your OK", cut = "Answer cut off" }
+enum Notice: Equatable {
+    case ready, asks, cut, report(_ sources: Int, _ minutes: Int), noReport, paused
+    var title: String {
+        switch self {
+        case .ready: "Answer ready"
+        case .asks: "Caboose needs your OK"
+        case .cut: "Answer cut off"
+        case .report: "Report ready"
+        case .noReport: "No report"
+        case .paused: "Research paused"
+        }
+    }
+    var body: String {
+        switch self {
+        case .ready, .cut: ""
+        case .asks: "Open the chat to answer."
+        case .report(let n, let min): "\(ResearchRun.sources(n)), \(min) min."
+        case .noReport: "Open the chat to see why."
+        case .paused: "Open Caboose to go on."
+        }
+    }
+}
+
+/// What the Live Activity is about. An answer asks for it when it takes long, research at the tap that starts it.
+enum LongerKind: String {
+    case answer, research
+    var title: String { self == .answer ? "Answering" : "Researching" }
+}
 
 protocol LongerWork: AnyObject {
     /// iOS has started it, so it carries the answer.
     var runs: Bool { get }
-    func show(_ line: String, size: Int)
+    /// `share` of the work is done, from 0 to 1.
+    func show(_ line: String, share: Double)
     func end(done: Bool)
 }
 
-/// Keeps one answer going when Caboose is left: with the half minute that every app gets, and for one that takes longer with a task that iOS
+/// Keeps one answer or one piece of research going when Caboose is left: with the half minute that every app gets, and for one that takes longer with a task that iOS
 /// shows in a Live Activity. iOS takes the request for it only while the app is open.
 final class Stay {
-    struct Now { let line: String, size: Int }
-    private let away: Away, now: () -> Now, over: () -> Void
+    struct Now { let line: String, share: Double }
+    private let away: Away, kind: LongerKind?, now: () -> Now, over: () -> Void
     private var grace = UIBackgroundTaskIdentifier.invalid, longer: (any LongerWork)?, asked = false, beats: Task<Void, Never>?
 
-    /// `now` is called at every beat. `over` is called when the time is up and the app is not open.
-    init(_ away: Away, now: @escaping () -> Now, over: @escaping () -> Void) {
-        self.away = away; self.now = now; self.over = over
+    /// Without a `kind` iOS is asked for no more than the half minute. `now` is called at every beat. `over` is called when the time is up and the app is not open.
+    init(_ away: Away, _ kind: LongerKind? = .answer, now: @escaping () -> Now, over: @escaping () -> Void) {
+        self.away = away; self.kind = kind; self.now = now; self.over = over
         grace = UIApplication.shared.beginBackgroundTask { [weak self] in self?.graceEnds() }
+        // Nobody has to wait to know that research takes long.
+        if kind == .research { look(late: true) }
         beats = Task { [weak self] in
             let start = ContinuousClock.now
             while (try? await Task.sleep(for: away.beat)) != nil { self?.look(late: ContinuousClock.now - start >= away.after) }
@@ -43,11 +73,11 @@ final class Stay {
     }
     private func look(late: Bool) {
         let n = now()
-        if late, !asked, away.open() {
+        if late, !asked, let kind, away.open() {
             asked = true
-            longer = away.longer(n.line) { [weak self] in self?.longerEnds() }
+            longer = away.longer(kind, n.line) { [weak self] in self?.longerEnds() }
         }
-        longer?.show(n.line, size: n.size)
+        longer?.show(n.line, share: n.share)
     }
     private func graceEnds() { if longer?.runs == true { endGrace() } else { over() } }
     private func longerEnds() {
@@ -63,22 +93,22 @@ final class Stay {
     }
 }
 
-/// The task of iOS for longer work that a person started. Its Live Activity says what the answer does and never what it is about.
+/// The task of iOS for longer work that a person started. Its Live Activity says what is being done and never what it is about.
 final class LongerTask: LongerWork {
-    private static let title = "Answering"
-    /// Each answer has its own name, because one can be registered only once. Info.plist allows all that begin like this.
-    private let name = "\(Bundle.main.bundleIdentifier ?? "").answer.\(UUID().uuidString)"
-    private var task: BGContinuedProcessingTask?, ended: Bool?, line: String, size = 0
+    /// Each has its own name, because one can be registered only once. Info.plist allows all that begin like this.
+    private let name: String, title: String
+    private var task: BGContinuedProcessingTask?, ended: Bool?, line: String, share = 0.0
     private let over: () -> Void
     var runs: Bool { task != nil }
 
-    init?(_ line: String, over: @escaping () -> Void) {
-        self.line = line; self.over = over
+    init?(_ kind: LongerKind, _ line: String, over: @escaping () -> Void) {
+        self.line = line; self.over = over; title = kind.title
+        name = "\(Bundle.main.bundleIdentifier ?? "").\(kind.rawValue).\(UUID().uuidString)"
         let mine = BGTaskScheduler.shared.register(forTaskWithIdentifier: name, using: .main) { @Sendable [weak self] t in
             nonisolated(unsafe) let given = t
             MainActor.assumeIsolated { self?.start(given) ?? given.setTaskCompleted(success: false) }
         }
-        let r = BGContinuedProcessingTaskRequest(identifier: name, title: Self.title, subtitle: line)
+        let r = BGContinuedProcessingTaskRequest(identifier: name, title: title, subtitle: line)
         // One that had to wait for its turn would begin when the answer is done or cut off.
         r.strategy = .fail
         guard mine, (try? BGTaskScheduler.shared.submit(r)) != nil else { return nil }
@@ -88,13 +118,13 @@ final class LongerTask: LongerWork {
         task = t
         t.progress.totalUnitCount = 1_000
         t.expirationHandler = { @Sendable [weak self] in Task { @MainActor in self?.over() } }
-        show(line, size: size)
+        show(line, share: share)
     }
-    /// Nobody knows how long an answer gets, so the bar moves with every word and never reaches its end. iOS ends first what does not move.
-    func show(_ line: String, size: Int) {
-        self.size = max(self.size, size)
-        task?.progress.completedUnitCount = Int64(1_000 * self.size / (self.size + 2_000))
-        if let task, task.subtitle != line { task.updateTitle(Self.title, subtitle: line) }
+    /// iOS ends first what does not move.
+    func show(_ line: String, share: Double) {
+        self.share = max(self.share, share)
+        task?.progress.completedUnitCount = Int64(1_000 * self.share)
+        if let task, task.subtitle != line { task.updateTitle(title, subtitle: line) }
         self.line = line
     }
     func end(done: Bool) {
@@ -105,7 +135,7 @@ final class LongerTask: LongerWork {
     }
 }
 
-/// The notices about answers that nobody is looking at.
+/// The notices about answers and reports that nobody is looking at.
 final class Bell: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Bell()
     private static var center: UNUserNotificationCenter { .current() }
@@ -119,8 +149,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     static func ring(_ n: Notice, _ chat: UUID) async -> Bool {
         guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
         let c = UNMutableNotificationContent()
-        c.title = n.rawValue; c.sound = .default
-        if n == .asks { c.body = "Open the chat to answer." }
+        c.title = n.title; c.body = n.body; c.sound = .default
         return (try? await center.add(UNNotificationRequest(identifier: chat.uuidString, content: c, trigger: nil))) != nil
     }
     static func refused() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }

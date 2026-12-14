@@ -1,0 +1,54 @@
+{
+  "plans": [
+    {"why": "valid JSON inside fences", "raw": "```json\n{\"queries\": [\"heat pump cold climate\", \"heat pump COP at -10C\", \"heat pump defrost cycle\"]}\n```", "question": "How do heat pumps work in winter?", "want": ["heat pump cold climate", "heat pump COP at -10C", "heat pump defrost cycle"]},
+    {"why": "no answer", "raw": "", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "no JSON", "raw": "not json", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "not a list", "raw": "{\"queries\":\"x\"}", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "an empty list", "raw": "{\"queries\":[]}", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "no words", "raw": "{\"queries\":[1,2,3]}", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "too short", "raw": "{\"queries\":[\"\",\"  \",\"a\"]}", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "cut off", "raw": "{broken", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "cut off in the list", "raw": "{\"queries\":[\"heat pump cold climate\",\"heat", "question": "How do heat pumps work in winter?", "want": ["How do heat pumps work in winter?"]},
+    {"why": "at most six", "raw": "{\"queries\": [\"query number 1\", \"query number 2\", \"query number 3\", \"query number 4\", \"query number 5\", \"query number 6\", \"query number 7\", \"query number 8\", \"query number 9\"]}", "question": "How do heat pumps work in winter?", "want": ["query number 1", "query number 2", "query number 3", "query number 4", "query number 5", "query number 6"]},
+    {"why": "the same twice is one, and the question fills up", "raw": "{\"queries\": [\"same one\", \"other one\", \"SAME ONE\"]}", "question": "How do heat pumps work in winter?", "want": ["same one", "other one", "How do heat pumps work in winter?"]},
+    {"why": "one is too few", "raw": "{\"queries\": [\"only this\"]}", "question": "How do heat pumps work in winter?", "want": ["only this", "How do heat pumps work in winter?"]},
+    {"why": "the question itself is enough", "raw": "{\"queries\": [\"HOW DO HEAT PUMPS WORK IN WINTER?\"]}", "question": "How do heat pumps work in winter?", "want": ["HOW DO HEAT PUMPS WORK IN WINTER?"]},
+    {"why": "too long or with a break", "raw": "{\"queries\": [\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"two\\nlines\", \"fine query\"]}", "question": "How do heat pumps work in winter?", "want": ["fine query", "How do heat pumps work in winter?"]}
+  ],
+  "questions": [
+    {"why": "at most three, each once", "raw": "{\"questions\": [\"Which country is this for?\", \"Which country is this for?\", \"What budget do you have?\", \"Over what period?\", \"Anything else you need?\", \"x\"]}", "want": ["Which country is this for?", "What budget do you have?", "Over what period?"]},
+    {"why": "no JSON", "raw": "sure, I will help", "want": []},
+    {"why": "a clear question", "raw": "{\"questions\":[]}", "want": []},
+    {"why": "too long, and no words", "raw": "{\"questions\": [\"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\", 5]}", "want": []},
+    {"why": "breaks become spaces", "raw": "{\"questions\": [\"Which one\\n do you mean?\"]}", "want": ["Which one do you mean?"]}
+  ],
+  "drafts": [
+    {"why": "all of it", "raw": "{\"sub_questions\": [\"heat pump cost uk\", \"heat pump running cost\", \"heat pump grants\"], \"sources\": [\"gov.uk\", \"consumer reports\"], \"expected\": \"A cost comparison.\"}", "question": "heat pumps", "subs": ["heat pump cost uk", "heat pump running cost", "heat pump grants"], "sources": ["gov.uk", "consumer reports"], "expected": "A cost comparison."},
+    {"why": "no JSON", "raw": "no json", "question": "heat pumps", "subs": ["heat pumps"], "sources": [], "expected": "A short report with numbered sources."},
+    {"why": "queries in place of sub_questions", "raw": "{\"queries\": [\"one way\", \"two ways\", \"three ways\"], \"expected\": \" \"}", "question": "heat pumps", "subs": ["one way", "two ways", "three ways"], "sources": [], "expected": "A short report with numbered sources."},
+    {"why": "at most four sources, each once", "raw": "{\"sub_questions\": [\"one way\", \"two ways\", \"three ways\"], \"sources\": [\"a1\", \"a1\", \"b2\", \"c3\", \" \", 7, \"d4\", \"e5\"], \"expected\": \"Two\\n lines.\"}", "question": "heat pumps", "subs": ["one way", "two ways", "three ways"], "sources": ["a1", "b2", "c3", "d4"], "expected": "Two lines."}
+  ],
+  "refined": [
+    {"question": "heat pumps", "answers": "  ", "want": "heat pumps"},
+    {"question": "heat pumps", "answers": "UK,\n small house", "want": "heat pumps\nDetails from the user: UK, small house"}
+  ],
+  "dated": [
+    {"question": "night trains", "day": "2026-12-13", "want": "night trains\n\nToday is 13 December 2026."}
+  ],
+  "numbered": [
+    {"why": "one number for each page, in the order they came", "found": [["https://a.example/x", "A", "n1"], ["https://b.example/y/", "", "n2"], ["https://A.example/x#top", "A again", "n3"], ["https://b.example/y?utm_source=z", "B", "n4"], ["https://c.example/", "C", "n5"], ["https://c.example/?b=2&a=1", "C1", "n6"], ["https://c.example?a=1&b=2", "C2", "n7"]], "want": [[1, "https://a.example/x", "A", "n1"], [2, "https://b.example/y/", "https://b.example/y/", "n2"], [3, "https://c.example/", "C", "n5"], [4, "https://c.example/?b=2&a=1", "C1", "n6"]]}
+  ],
+  "markers": [
+    {"text": "Fact [1] and fact [2]. Made up [3] [0] [12].", "count": 2, "want": "Fact [1] and fact [2]. Made up."},
+    {"text": "See [2024].", "count": 2, "want": "See [2024]."}
+  ],
+  "reports": [
+    {"question": "  What   is it? ", "body": "Body [1][2] [5]", "sources": [["https://a.example/", "Page A"], ["https://b.example/", "Page B"]], "notes": ["Could not read c.example: timeout"], "want": "# What is it?\n\nBody [1][2]\n\n## Sources\n1. [Page A](https://a.example/), a.example\n2. [Page B](https://b.example/), b.example\n\n## Notes\n- Could not read c.example: timeout"},
+    {"question": "Q", "body": "x", "sources": [["https://www.a.example/b_(c)", "A [pdf] *b*"], ["https://b.example/", "https://b.example/"]], "notes": [], "want": "# Q\n\nx\n\n## Sources\n1. [A (pdf) b](https://www.a.example/b_%28c%29), a.example\n2. https://b.example/"},
+    {"question": "Q", "body": "none", "sources": [], "notes": [], "want": "# Q\n\nnone\n\n## Sources\nNone."}
+  ],
+  "leads": [
+    {"report": "# Q\n\nHeat pumps work in the cold [1][2]. Some ice up [3].\n\nMore.\n\n## Sources\nNone.", "want": "Heat pumps work in the cold. Some ice up."},
+    {"report": "# Q\n\n- only [1]\n- a list\n\n## Sources\n1. https://a.example/", "want": null}
+  ]
+}

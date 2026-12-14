@@ -82,6 +82,9 @@ struct BackupMake {
                 case .fault:
                     m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another)
                 case .memory: m.kind = "memory"
+                case .research:
+                    guard let r = e.research else { continue }
+                    m.kind = "research"; m.content = r.halted.text; m.cost = nil
                 case .card:
                     m.kind = "ui"
                     if let p = e.picked { picked = "ui:\(m.id):\(p)" }

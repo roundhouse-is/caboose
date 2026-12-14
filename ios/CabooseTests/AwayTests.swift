@@ -7,14 +7,14 @@ import Testing
 @MainActor @Suite struct AwayTests {
     /// What iOS would give, and when it would end it.
     private final class Given: LongerWork {
-        var runs = true, lines: [String] = [], sizes: [Int] = [], done: Bool?, over: () -> Void = {}
-        func show(_ line: String, size: Int) { lines.append(line); sizes.append(size) }
+        var runs = true, lines: [String] = [], sizes: [Double] = [], done: Bool?, over: () -> Void = {}
+        func show(_ line: String, share: Double) { lines.append(line); sizes.append(share) }
         func end(done: Bool) { self.done = self.done ?? done }
     }
     private final class Seen { var open = true, asked = 0, may = true, told: [Notice] = [], chats: Set<UUID> = [] }
     private func away(_ a: AppModel, after: Double = 0.1, none: Bool = false) -> (Given, Seen) {
         let g = Given(), s = Seen()
-        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { n, chat in if s.may { s.told.append(n); s.chats.insert(chat) }; return s.may })
+        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { n, chat in if s.may { s.told.append(n); s.chats.insert(chat) }; return s.may })
         return (g, s)
     }
     private nonisolated static let slow = String(repeating: "slow ", count: 30)

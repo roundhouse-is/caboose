@@ -234,8 +234,8 @@ struct ChatScreen: View {
 }
 
 extension ChatModel.Mode {
-    var name: String { switch self { case .text: "Text"; case .search: "Search the web"; case .image: "Make a picture" } }
-    var icon: String { switch self { case .text: "text.bubble"; case .search: "magnifyingglass"; case .image: "photo" } }
+    var name: String { switch self { case .text: "Text"; case .search: "Search the web"; case .image: "Make a picture"; case .research: "Research a question" } }
+    var icon: String { switch self { case .text: "text.bubble"; case .search: "magnifyingglass"; case .image: "photo"; case .research: Tools.named(Research.name)?.icon ?? "" } }
 }
 
 /// The text box with its one round button, and over it what was turned on for the next messages.
@@ -259,7 +259,9 @@ private struct Composer: View {
 
     private var caps: Caps { app.caps }
     private var thumb: CGFloat { type.isAccessibilitySize ? 80 : 64 }
-    private var searches: Bool { Tools.offered(caps, app.settings.level, temporary: false).contains { $0.name == "web_search" } }
+    private func has(_ tool: String) -> Bool { Tools.offered(caps, app.settings.level, temporary: chat.temporary).contains { $0.name == tool } }
+    /// What is made from the words in the box alone.
+    private var alone: Bool { chat.mode == .image || chat.mode == .research }
     private var writes: Bool { !chat.draft.isEmpty || !chat.photos.isEmpty || !chat.files.isEmpty || chat.files.reading != nil }
 
     var body: some View {
@@ -276,7 +278,7 @@ private struct Composer: View {
             if chat.mode == .image { PictureStart(chat: chat) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
-                if chat.mode != .image { PartRow(part: $chat.part) }
+                if !alone { PartRow(part: $chat.part) }
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
@@ -307,7 +309,7 @@ private struct Composer: View {
         .padding(.top, 4).background(Ink.ground)
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
-        .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text } }
+        .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text }; if !has(Research.name), chat.mode == .research { chat.mode = .text } }
         .onChange(of: picks) {
             guard !picks.isEmpty else { return }
             let all = picks
@@ -329,10 +331,11 @@ private struct Composer: View {
     private var additions: [Choice] {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
-        if caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
-        if chat.mode != .image, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
-        if searches { mode(.search, "Looks on the web for this message") }
+        if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
+        if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
+        if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }
         if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
         if caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
         return all
@@ -350,7 +353,7 @@ private struct Composer: View {
     }
 
     /// In large text only one word fits into the line.
-    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
+    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : app.link == .down && app.list?.program != nil ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .research: type.isAccessibilitySize ? "Question" : "What should I look into?"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
 
     @ViewBuilder private var action: some View {
         if chat.busy {

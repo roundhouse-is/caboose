@@ -42,6 +42,8 @@ struct ToolContext {
     /// Finds, loads and proposes skills.
     var skill: @MainActor (Arguments) -> String = { _ in "error: skills are not available here." }
     var mail: MailDesk?
+    /// Shows a plan for research in the chat, and returns what the model is told.
+    var research: @MainActor (String) -> String = { _ in "error: research is not available here." }
 }
 
 /// What a call comes to before anybody is asked about it.
@@ -58,6 +60,8 @@ struct Tool: Identifiable {
     var levels = Permission.allCases
     /// Name, what it is, and whether it is needed. A name that ends in `_n` is a number.
     let parameters: [(String, String, Bool)]
+    /// Its card in the chat is the approval, so no other one is asked for.
+    var plans = false
     /// What an approval says will happen.
     var ask: @MainActor (Arguments) -> String = { _ in "" }
     /// Fills in what the call leaves open, or says why it cannot be done.
@@ -179,11 +183,18 @@ enum Tools {
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
         Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in c.skill(a) },
-    ] + MailTools.all + [NearTool.tool]
+    ] + MailTools.all + [NearTool.tool,
+        Tool(name: Research.name, label: "Research a question", icon: "text.magnifyingglass", description: "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.", usual: .ask,
+             parameters: [("question", "The question to research", true)], plans: true, ask: { "Research \"\($0.text("question"))\"" }) { a, c in
+            let q = a.text("question").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty else { throw ToolFault("No question to research.") }
+            return c.research(q)
+        },
+    ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name])
+    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name, Research.name])
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.

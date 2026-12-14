@@ -24,7 +24,10 @@ struct TrackView: View {
     let steps: [Step]
     var live = false
     @State var open = false
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        // In large text a word beside the name would break the name in the middle of its words.
+        let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
                 HStack(spacing: 8) {
@@ -39,7 +42,7 @@ struct TrackView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(steps) { s in
                         VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            line {
                                 Text(s.heading).voice(.smallStrong)
                                 Text(s.word).voice(.small, Ink.faint)
                             }
@@ -213,6 +216,7 @@ struct EntryView: View {
             }
         case .card: CardView(kept: entry.text, picks: entry.picks, pick: chat.busy ? nil : { chat.pick(entry, $0) })
         case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
+        case .research: if let r = entry.research { ResearchCard(entry: entry, run: r, desk: chat.app.research) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

@@ -103,7 +103,7 @@ import Testing
     }
     private func table(_ s: StandIn) throws -> (Router, Timetable, Seen) {
         let (a, _) = try saved(s), r = Router(a), seen = Seen()
-        a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
+        a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
         r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text in seen.posted.append((id, title, text)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 })
         return (r, r.timetable, seen)
     }

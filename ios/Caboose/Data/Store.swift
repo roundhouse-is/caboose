@@ -31,8 +31,8 @@ import SwiftData
 @Model final class Entry {
     /// `photo` is one of several photos of a question, which follows with the last of them and goes out with all in one message. `fault` says why
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
-    /// that an answer wrote. None of these four goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document }
+    /// that an answer wrote, and `research` how research in this chat stands. None of these five goes to the model.
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -73,6 +73,8 @@ import SwiftData
     var cost: Double?
     /// On a card: what was picked on it, as indexes with a comma between two. It can be picked once.
     var picked: String?
+    /// On research that is not finished: how far it is, see `ResearchNotes`. It goes with the report and is in no backup.
+    var notesData: Data?
     var chat: Chat?
     @Relationship(deleteRule: .cascade, inverse: \Meaning.entry) var meanings: [Meaning] = []
 
@@ -83,7 +85,7 @@ import SwiftData
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
     /// It stands beside an answer and is not one, so the answer above it is still the newest.
-    var beside: Bool { [.memory, .card, .document].contains(kind) }
+    var beside: Bool { [.memory, .card, .document, .research].contains(kind) }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -94,6 +96,7 @@ import SwiftData
     /// What can be read in it. A card is kept as data.
     var words: String {
         if kind == .document { return DocCard.of(text).map { "\($0.name)\n\($0.about)" } ?? "" }
+        if kind == .research { return research.map { ([$0.question] + $0.subs).joined(separator: "\n") } ?? "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
     }
@@ -297,7 +300,7 @@ final class Store {
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
         let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
+        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
         return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
     }
 }

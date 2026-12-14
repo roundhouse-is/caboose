@@ -2,6 +2,12 @@ import Foundation
 
 nonisolated struct WebHit: Equatable, Sendable { var title: String, url: String, snippet: String }
 
+/// What one search gave. `wikipedia`: the engine turned the phone away, so only Wikipedia was searched.
+nonisolated struct WebFound: Equatable, Sendable { var hits: [WebHit], wikipedia = false }
+
+/// The engine turned the phone away, and Wikipedia had nothing either. That is not the same as finding nothing.
+nonisolated struct SearchRefused: Told { var errorDescription: String? { "The web search does not answer right now." } }
+
 nonisolated struct ToolFault: Told {
     let errorDescription: String?
     /// iOS refused, and only the page of Caboose in the Settings app can change that.
@@ -24,7 +30,13 @@ nonisolated enum Web {
 
     // MARK: Search
 
-    @concurrent static func search(_ query: String) async throws -> String {
+    static func search(_ query: String) async throws -> String {
+        do {
+            let found = try await find(query)
+            return (found.wikipedia ? "\(refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(stillReads)\n" : "") + list(found.hits)
+        } catch is SearchRefused { return "\(refusedNote). Try again later. \(stillReads)" }
+    }
+    @concurrent static func find(_ query: String) async throws -> WebFound {
         let q = String(query.prefix(400))
         guard !q.isEmpty else { throw ToolFault("There was nothing to search for.") }
         var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
@@ -35,9 +47,9 @@ nonisolated enum Web {
         let (data, resp) = try await fetch(r)
         let html = String(decoding: data, as: UTF8.self)
         if resp.statusCode >= 500 { throw ToolFault("The search does not answer now (\(resp.statusCode)). Try again later.") }
-        if !refused(resp.statusCode, html) { return list(results(html)) }
-        guard let wiki = try? await wikipedia(q), !wiki.isEmpty else { return "\(refusedNote). Try again later. \(stillReads)" }
-        return "\(refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(stillReads)\n" + list(wiki)
+        if !refused(resp.statusCode, html) { return WebFound(hits: results(html)) }
+        guard let wiki = try? await wikipedia(q), !wiki.isEmpty else { try Task.checkCancellation(); throw SearchRefused() }
+        return WebFound(hits: wiki, wikipedia: true)
     }
 
     /// A check for people comes as 202, or as a page with its own script. It is left alone.
@@ -119,8 +131,10 @@ nonisolated enum Web {
     /// Text from a search or a page is put between markers, since it stays in the chat for later turns. A marker of ours inside it would
     /// close it early.
     static func fenced(_ tool: String, _ words: String) -> String {
-        guard tool == "web_search" || tool == WebPages.name, !words.hasPrefix("Error:") else { return words }
-        return "<web_text trust=\"untrusted\">\n\(replace(#"<(/?)\s*web_text"#, "&lt;$1web_text", words))\n</web_text>"
+        (tool == "web_search" || tool == WebPages.name) && !words.hasPrefix("Error:") ? marked(words) : words
+    }
+    static func marked(_ words: String) -> String {
+        "<web_text trust=\"untrusted\">\n\(replace(#"<(/?)\s*web_text"#, "&lt;$1web_text", words))\n</web_text>"
     }
 
     static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {

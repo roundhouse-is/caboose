@@ -36,7 +36,10 @@ extension ChatModel: Hashable {
     /// The router of the running app, for what starts outside its windows.
     private static weak var current: Router?
 
-    init(_ app: AppModel) { self.app = app; removal = Removal { app.store.delete($0) } }
+    init(_ app: AppModel) {
+        self.app = app; removal = Removal { app.store.delete($0) }
+        app.research.hidden = { [weak self] in self?.deleted }
+    }
     func takeWishes() { Router.current = self }
     static func grant(_ w: Wish) throws {
         guard let r = current, r.app.ready else { throw IntentFault.notSetUp }
@@ -52,7 +55,7 @@ extension ChatModel: Hashable {
     /// A place alert has rung.
     static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
-    var answers: Bool { (running + [now].compactMap(\.self)).contains(where: \.busy) }
+    var answers: Bool { app.research.works || (running + [now].compactMap(\.self)).contains(where: \.busy) }
     func grant(_ w: Wish) throws {
         if w == .live, !app.caps.live { throw IntentFault.noLive }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
@@ -116,7 +119,7 @@ extension ChatModel: Hashable {
 
     /// Puts a backup in the place of the chats. No answer may be on its way into one of them.
     func restore(_ file: URL, pass: String) async throws -> BackupReport {
-        let busy = ToolFault("An answer is still being written. Wait for it or stop it first.")
+        let busy = ToolFault(app.research.works ? "Research is still being done. Wait for it or cancel it first." : "An answer is still being written. Wait for it or stop it first.")
         if answers { throw busy }
         let report = try await BackupRestore.run(app, file, pass: pass) {
             if answers { throw busy }
@@ -131,6 +134,7 @@ extension ChatModel: Hashable {
     /// Takes the chat out of sight at once and out of the store when the time for Undo is over.
     func delete(_ chat: Chat) {
         running.filter { $0.chat?.id == chat.id }.forEach { $0.stop() }
+        app.research.drop(chat.entries)
         removal.start(.chat(chat))
     }
 }
@@ -193,10 +197,11 @@ struct RootView: View {
             await app.store.cleanSteps()
         }
         .modifier(NetworkWatch())
-        .onChange(of: app.link) { if app.link == .ok { Task { await router.timetable.wake() } } }
+        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
+            if now == .active, app.link == .ok { app.research.wake() }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

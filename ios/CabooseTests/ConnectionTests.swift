@@ -66,7 +66,7 @@ import Testing
     }
 }
 
-/// The cases of MoreToolsTest and ToolNamesTest on Android. All tools of the app are in every chat on iPhone.
+/// The cases of MoreToolsTest and ToolNamesTest on Android. The app's own tools are in every chat on iPhone, as long as they leave room for others.
 @MainActor struct ToolKitTests {
     private static func tool(_ name: String, _ server: String, _ words: String, schema: JSON = .obj(("type", .string("object")))) -> Tool { Tool(name: name, label: name, icon: "", description: words, usual: .ask, parameters: [], schema: schema, server: server) { _, _ in "" } }
     private let home = ["lights_set", "heating_set", "devices"].map { tool("home__\($0)", "Home", "Does \($0).") }
@@ -93,6 +93,14 @@ import Testing
         #expect(k.find("home__heating_set") != nil && k.added == ["home__heating_set"])
         #expect(Array(after.prefix(before.count - 1)) == Array(before.dropLast()) && after.last == before.last)
         #expect(ToolKit(all, small, extra: k.added).next() == after, "the next turn starts with the same bytes")
+    }
+    @Test func aSmallWindowLeavesRoomForServersAndHidesNothing() {
+        let s = ToolKit(all, small).next(), own = Set(names(s)), listed = Tools.all.map(\.name).filter { !own.contains($0) }
+        #expect(!listed.isEmpty && listed.allSatisfy { text(s).contains($0) } && own.contains("web_search"))
+        let k = ToolKit(all, small); _ = k.next()
+        #expect(k.answer(MoreTools.name, ask(listed[0])).hasPrefix("Ready: \(listed[0])"))
+        #expect(names(ToolKit(all, full).next()) == Tools.all.map(\.name) + [MoreTools.name])
+        #expect(ToolKit(Tools.all, small).tools.count >= own.count - 1, "without servers the room is all for the app")
     }
     @Test func aToolCalledByNameAloneIsAddedFirst() {
         let k = ToolKit(all, full); _ = k.next()

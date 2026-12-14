@@ -11,7 +11,7 @@ extension ChatModel {
         guard !busy, let last = entries.last(where: { !$0.beside }), last.role != .user, !last.text.isEmpty,
               // A drawing that failed has no model that was asked, and words are no second drawing.
               last.kind == .text || (last.kind == .fault && last.asked != nil),
-              let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
+              let at = entries.lastIndex(where: { $0.role == .user }), !entries[at...].contains(where: { $0.kind == .research }) else { return nil }
         let answers = entries[at...].dropFirst().filter { $0.kind == .text }
         let by = answers.isEmpty ? [last.asked] : answers.flatMap { [$0.asked, $0.model] }
         return Offer(by: Set(by.compactMap(\.self)), photo: !photos(at: at).isEmpty, failed: last.kind == .fault)

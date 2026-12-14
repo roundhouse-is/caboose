@@ -3,14 +3,15 @@ import Foundation
 /// What a message can ask for that only a tool gives. The first that holds is taken. The questions, the limits and the words are those of `Wish` on
 /// Android, measured there and held to the same sentences, see docs/design/no-modes.md.
 nonisolated enum Need: String, CaseIterable, Sendable {
-    case picture, search
+    case picture, report, search
 
-    var tool: String { switch self { case .picture: "image_generate"; case .search: "web_search" } }
+    var tool: String { switch self { case .picture: "image_generate"; case .report: Research.name; case .search: "web_search" } }
     /// From here on the answer of the decision model is yes.
-    var limit: Double { switch self { case .picture: 0.6; case .search: 0.5 } }
+    var limit: Double { switch self { case .picture: 0.6; case .report, .search: 0.5 } }
     var question: Question {
         let words = switch self {
         case .picture: "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."
+        case .report: "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."
         case .search: "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores, opening hours or the weather? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."
         }
         return Question(name: rawValue, words: words)
@@ -44,6 +45,7 @@ nonisolated enum Need: String, CaseIterable, Sendable {
         func has(_ r: NSRegularExpression) -> Bool { r.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
         return switch self {
         case .picture: Self.pictures.contains(where: has) && !has(Self.figures)
+        case .report: Self.reports.contains(where: has)
         case .search: Self.searches.contains(where: has)
         }
     }
@@ -63,6 +65,13 @@ nonisolated enum Need: String, CaseIterable, Sendable {
     ].map(read)
     /// An order, so it stands at the start.
     private static let ask = #"^\W*(hey |hi |ok |now |please |can you |could you |would you |will you |i want you to |i'd like you to )*"#
+    private static let reports = [
+        ask + #"(research|investigate)\b(?! (papers?|methods?|questions?|is|are)\b)"#, ask + #"(do|run|start|make)\b.{0,20}\b(research|deep dive)\b"#, ask + #"(write|make|prepare|give me)\b.{0,20}\bresearch report\b"#,
+        #"^\W*(bitte |kannst du |könntest du )*(recherchiere?)\b"#, #"^\W*(fais|lance)\b.{0,20}\brecherches? (approfondies?|complètes?|sur)"#, #"^\W*(investiga|investígame)(?!\p{L})"#, #"^\W*(pesquisa|pesquise) a fundo"#,
+        #"^\W*(faz|faça)(?!\p{L}).{0,12}\bpesquisa (completa|profunda|detalhada)"#, #"araştırma yap\W*$"#, #"(गहरा|गहन) शोध (करो|कीजिए|करें)"#, #"^\W*(fai|fammi)\b.{0,12}\bricerca\b"#,
+        #"^\W*(doe|maak)\b.{0,12}\bonderzoek\b"#, #"^\W*(gör|gjør|lav)(?!\p{L}).{0,20}(research|efterforskning|undersökning|undersøkelse|undersøgelse)"#, #"^\W*(zbadaj|przygotuj raport)(?!\p{L})"#,
+        #"^\W*(исследуй|проведи исследование|досліди)"#, #"(詳しく|徹底的に)(調査|調べ)"#, #"(深入|全面)(研究|调查|調查|调研)"#, #"(자세히|심층) ?(조사|연구)"#,
+    ].map(read)
     private static let pictures = [
         ask + #"(draw|paint|sketch|illustrate)\b"#, ask + #"(make|create|generate|design|render|give|show)\b.{0,30}\b(picture|image|drawing|painting|illustration|photo|logo|wallpaper|sketch)\b(?! (of my|book|from (the|my)))"#,
         #"^\W*(bitte |kannst du |könntest du )*(zeichne?|male?)\b"#, #"^\W*(bitte |kannst du |könntest du )*(erstelle?|mach|mache|erzeuge?|generiere?)\b.{0,30}\b(bild|zeichnung|logo|foto)\b"#,

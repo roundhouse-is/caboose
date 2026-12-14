@@ -91,7 +91,7 @@ Restoring takes the place of the chats, documents, memory and skills on the phon
 |---|---|
 | Comes over | Chats with their pictures, files and documents, memory, skills, instructions, the look, model choices, connected services, the search service, what a tool may do |
 | Comes over once | The address of your server is filled in. Enter its key |
-| Does not | Keys and sign-ins, as above. Mailboxes. Research comes over as its question and its report |
+| Does not | Keys and sign-ins, as above. Mailboxes. Research that was not finished comes over as stopped and can be run again |
 | Asks first again | A tool that only opens a draft on Android but writes on an iPhone, such as adding to the calendar |
 
 There are no backups by itself on iPhone, and none in Google Drive, except through Files.

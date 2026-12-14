@@ -1,0 +1,296 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The rules of research, with the cases of `research.json`, which the Android app runs too.
+struct ResearchPlanTests {
+    private func each(_ name: String, _ f: (JSON) throws -> Void) throws { let all = try #require(vectors("research")[name]?.items); #expect(!all.isEmpty); try all.forEach(f) }
+    private func s(_ j: JSON, _ k: String) -> String { j[k]?.text ?? "" }
+    private func words(_ j: JSON?) -> [String] { (j?.items ?? []).compactMap(\.text) }
+
+    @Test func aPlanThatCannotBeReadIsTheQuestion() throws { try each("plans") { #expect(ResearchPlan.queries(s($0, "raw"), s($0, "question")) == words($0["want"]), "\(s($0, "why"))") } }
+    @Test func theQuestionsAskedBack() throws { try each("questions") { #expect(ResearchPlan.questions(s($0, "raw")) == words($0["want"]), "\(s($0, "why"))") } }
+    @Test func theDraft() throws {
+        try each("drafts") { #expect(ResearchPlan.read(s($0, "raw"), s($0, "question")) == ResearchPlan(queries: words($0["subs"]), sources: words($0["sources"]), expected: s($0, "expected")), "\(s($0, "why"))") }
+    }
+    @Test func theQuestionAsItIsAsked() throws {
+        try each("refined") { #expect(ResearchPlan.refined(s($0, "question"), s($0, "answers")) == s($0, "want")) }
+        try each("dated") { c in
+            let day = try Date("\(s(c, "day"))T12:00:00Z", strategy: .iso8601)
+            #expect(ResearchPlan.dated(s(c, "question"), day, zone: .gmt) == s(c, "want"))
+        }
+    }
+    @Test func sourcesAreNumbered() throws {
+        try each("numbered") { c in
+            let found = (c["found"]?.items ?? []).map(words).map { (url: $0[0], title: $0[1], note: $0[2]) }
+            #expect(Citations.numbered(found) == (c["want"]?.items ?? []).map { p in let w = words(p); return .init(n: Int(p.items?[0].double ?? 0), url: w[0], title: w[1], note: w[2]) })
+        }
+    }
+    @Test func madeUpMarkersGo() throws { try each("markers") { #expect(Citations.clean(s($0, "text"), Int($0["count"]?.double ?? 0)) == s($0, "want")) } }
+    @Test func theShapeOfAReport() throws {
+        try each("reports") { c in
+            let from = (c["sources"]?.items ?? []).map(words).enumerated().map { Citations.Source(n: $0.offset + 1, url: $0.element[0], title: $0.element[1], note: "") }
+            #expect(Citations.report(s(c, "question"), s(c, "body"), from, words(c["notes"])) == s(c, "want"))
+        }
+    }
+    @Test func whatStandsInTheChat() throws { try each("leads") { #expect(Citations.lead(s($0, "report")) == $0["want"]?.text ?? "The report is ready.") } }
+    @Test func onlyAVagueQuestionIsAskedBack() async {
+        func said(_ p: Double) -> Scored { .of(.obj(("vague", .obj(("noul", .of(p)))))) }
+        for (s, want) in [(said(0.7), 1), (said(0.5), 0), (.missing, 1), (.silent, 0)] { #expect(await ResearchPlan.asks(s) { #"{"questions":["Which country?"]}"# }.count == want) }
+    }
+    @Test func aCardOfAndroidIsRead() throws {
+        var r = try #require(ResearchRun(#"{"question":"Q","status":"working","stage":"x","startedAt":1000,"subs":["one","two"],"paidBy":"Kagi","later":1}"#))
+        #expect(r.active && r.subs == ["one", "two"] && r.started == Date(timeIntervalSince1970: 1) && r.halted.status == .stopped)
+        r.read = 3; r.total = 8
+        #expect(ResearchRun(r.text) == r && r.paused == "iOS paused this after 3 of 8 sources. It goes on while Caboose is open.")
+        r.status = .plan
+        #expect(r.halted == r && ResearchRun("no json") == nil)
+    }
+}
+
+/// One run, with a web and a model of its own.
+struct ResearchEngineTests {
+    private final class World {
+        var queries: [String] = [], pages: [String] = [], written: [String] = [], kept: [ResearchNotes] = [], told: String?, away = false
+        var find: (String) async throws -> WebFound = { q in WebFound(hits: (1...2).map { WebHit(title: "Page \(q)\($0)", url: "https://\(q)\($0).example/", snippet: "") }) }
+        var page: (String) async throws -> Web.Page = { Web.Page(url: $0, title: "", text: "Text of \($0)", links: [], cut: false) }
+        var ask: (Bool, String) async throws -> String = { writes, _ in writes ? "It works [1]. Made up [99]." : "- a fact" }
+        func engine(_ queries: [String] = ["a", "b", "c", "d"], _ notes: ResearchNotes? = nil, budget: ResearchBudget = ResearchBudget()) -> Research {
+            Research("Q", notes ?? ResearchNotes(queries), .init(
+                ask: { w, _, text, _ in if w { self.written.append(text) }; return (try await self.ask(w, text), 10) },
+                find: { self.queries.append($0); return try await self.find($0) }, page: { self.pages.append($0); return try await self.page($0) }, told: { self.told }, away: { self.away }), budget: budget) { self.kept.append($0) }
+        }
+    }
+
+    @Test func eightSourcesMakeAReport() async throws {
+        let w = World(), e = w.engine()
+        try await e.run()
+        let report = try #require(e.notes.report)
+        #expect(Set(w.queries) == ["a", "b", "c", "d"] && Set(w.pages).count == 8 && w.pages.count == 8 && w.written.count == 1)
+        #expect(report.hasPrefix("# Q\n\nIt works [1]. Made up.\n\n## Sources\n1. [Page a1](https://a1.example/), a1.example\n2. ") && e.notes.remarks.isEmpty)
+        #expect(e.notes.units(ResearchBudget()) == (13, 13) && w.kept.map { $0.units(ResearchBudget()).done } == w.kept.map { $0.units(ResearchBudget()).done }.sorted())
+        #expect(w.written[0].contains("<web_text trust=\"untrusted\">\n[1] Page a1 (a1.example)\n- a fact") && w.written[0].contains("Today is "))
+    }
+    @Test func aSourceThatFailsIsToldAndDoesNotEndIt() async throws {
+        let w = World()
+        w.page = { if $0.contains("a1") { throw ToolFault("the page is gone") }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        w.ask = { writes, text in writes ? "Fine [1]" : text.contains("a2") ? "none" : "- a fact" }
+        w.told = "Kagi could not be used: it gave an error. The built-in search answered instead."
+        let e = w.engine()
+        try await e.run()
+        #expect(e.notes.used == 6 && e.notes.remarks == [w.told, "Could not read a1.example: the page is gone", "A page from a2.example had nothing relevant."])
+    }
+    @Test func noSourceIsNoReport() async throws {
+        let w = World()
+        w.find = { _ in throw SearchRefused() }
+        let e = w.engine()
+        try await e.run()
+        #expect(e.notes.used == 0 && e.notes.refused == "The web search does not answer right now." && w.written.isEmpty && w.pages.isEmpty)
+    }
+    @Test func aReportThatWasNotWrittenIsItsNotes() async throws {
+        for (say, why) in [({ _, _ in throw ToolFault("no") } as (Bool, String) async throws -> String, "did not work"), ({ _, _ in " " }, "gave no text")] {
+            let w = World(), e = w.engine(["a"])
+            w.ask = { writes, t in writes ? try await say(writes, t) : "- a fact" }
+            try await e.run()
+            #expect(e.notes.report?.contains("[1] - a fact\n\n[2] - a fact") == true && e.notes.remarks == ["The writing step \(why), so these are the notes it would have used."])
+        }
+    }
+    @Test func wikipediaAloneAlsoGetsTheQuestion() async throws {
+        let w = World()
+        w.find = { WebFound(hits: $0 == "Q" ? [WebHit(title: "Q", url: "https://wiki.example/Q", snippet: "")] : [], wikipedia: true) }
+        let e = w.engine(["a", "b"])
+        try await e.run()
+        #expect(w.queries.last == "Q" && e.notes.used == 1 && e.notes.remarks == ["The web search does not answer right now, so only Wikipedia was searched."])
+    }
+    /// What was searched and read before a pause is asked for no more, and the pause takes no time.
+    @Test func afterAPauseOnlyTheRestIsRead() async throws {
+        let w = World(), one = ResearchBudget(atOnce: 1), first = w.engine(budget: one)
+        w.page = { if w.pages.count > 3 { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        let t = Task { try await first.run() }
+        try await until { w.pages.count == 4 }
+        t.cancel()
+        await #expect(throws: CancellationError.self) { try await t.value }
+        let notes = try #require(w.kept.last), read = w.pages.prefix(3)
+        #expect(notes.read == 3 && notes.sources?.count == 8 && notes.seconds < 5 && notes.stage == "3 of 8 sources read")
+        // As it comes back out of the store, much later.
+        var back = try JSONDecoder().decode(ResearchNotes.self, from: JSONEncoder().encode(notes))
+        back.seconds = 42
+        w.queries = []; w.pages = []; w.page = { Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        let second = w.engine([], back, budget: one)
+        #expect(second.seconds >= 42 && second.seconds < 43)
+        try await second.run()
+        #expect(w.queries.isEmpty && w.pages.count == 5 && Set(w.pages).isDisjoint(with: read) && second.notes.used == 8)
+    }
+    @Test func aServerThatIsGoneIsNoFailedSource() async throws {
+        let w = World(), e = w.engine(budget: ResearchBudget(atOnce: 1))
+        w.ask = { _, _ in if w.pages.count == 2 { w.away = true; throw ServerError.unreachable }; return "- a fact" }
+        await #expect(throws: Research.Away.self) { try await e.run() }
+        #expect(w.kept.last?.read == 1 && w.kept.last?.report == nil)
+    }
+    @Test func whenTheTimeIsUpItWritesFromWhatItHas() async throws {
+        let w = World()
+        w.page = { if !$0.contains("a1") { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        let e = w.engine(budget: ResearchBudget(seconds: 0.6, writing: 0.1))
+        try await e.run()
+        #expect(e.notes.used == 1 && e.notes.remarks == ["Stopped when the time was up. The sources read by then are used."])
+    }
+}
+
+/// The card, from the question to the report.
+struct ResearchDeskTests {
+    private nonisolated static let plan = #"{"sub_questions":["night trains europe","sleeper train prices","new night lines"],"sources":["railway news"],"expected":"What runs and what it costs."}"#
+    private func desk(_ questions: String = #"{"questions":[]}"#) throws -> (StandIn, AppModel, ChatModel) {
+        let s = try StandIn(), (a, c) = try saved(s)
+        s.on("/v1/chat/completions") { r in
+            if r.body.contains("too vague to research") { return .words(questions) }
+            if r.body.contains("Plan a web research job") { return .words(Self.plan) }
+            if r.body.contains("Read the page text") { return .words("- a fact") }
+            if r.body.contains("Write a short, plain report") { return .words("Night trains grow [1].") }
+            return .words("An answer.")
+        }
+        a.find = { q in WebFound(hits: (1...3).map { WebHit(title: "\(q) \($0)", url: "https://news.example/\(q.prefix(3))/\($0)", snippet: "") }) }
+        a.page = { Web.Page(url: $0, title: "", text: "Words", links: [], cut: false) }
+        a.away.open = { true }; a.away.longer = { _, _, _ in nil }; a.away.tell = { _, _ in true }
+        return (s, a, c)
+    }
+    private func card(_ c: ChatModel) throws -> Entry { try #require(c.entries.last { $0.kind == .research }) }
+
+    @Test func nothingIsSearchedBeforeTheStart() async throws {
+        let (s, a, c) = try desk()
+        var kinds: [LongerKind] = []
+        a.away.longer = { k, _, _ in kinds.append(k); return nil }
+        let find = a.find
+        var searched = 0
+        a.find = { searched += 1; return try await find($0) }
+        c.submit("Night trains in Europe", mode: .research)
+        #expect(!c.busy && c.chat?.title == "Night trains in Europe" && c.entries.map(\.kind) == [.text, .research])
+        await a.research.wait()
+        let e = try card(c), r = try #require(e.research)
+        #expect(r.status == .plan && r.subs == ["night trains europe", "sleeper train prices", "new night lines"] && r.sources == ["railway news"] && r.expected == "What runs and what it costs.")
+        #expect(searched == 0 && kinds.isEmpty && s.chats.count == 2 && e.turn == nil)
+        #expect(a.research.taken(c.chat))
+        c.draft = "Another"; c.mode = .research; c.send()
+        #expect(c.hint == ResearchDesk.busy && c.draft == "Another" && c.entries.count == 2)
+
+        a.research.start(e); await a.research.wait()
+        #expect(searched == 3 && kinds == [.research] && c.entries.map(\.kind) == [.text, .research, .text, .document])
+        let done = try #require(e.research), paper = try #require(c.chat?.papers.first)
+        #expect(done.status == .done && done.found == 6 && !done.gaps && e.notes == nil && done.word == "Done")
+        #expect(c.entries[2].text == "Night trains grow." && paper.name == "Night trains in Europe" && paper.newest?.text.contains("## Sources\n1. [night trains europe 1]") == true)
+        #expect(c.offer == nil)
+    }
+    @Test func aVagueQuestionIsAskedBackOnce() async throws {
+        let (s, a, c) = try desk(#"{"questions":["Which country is it for?"]}"#)
+        c.submit("Trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        #expect(e.research?.status == .clarify && e.research?.questions == ["Which country is it for?"])
+        a.research.answer(e, "Austria"); await a.research.wait()
+        #expect(e.research?.status == .plan && s.chats.count == 2 && s.chats.last?.body.contains("Details from the user: Austria") == true)
+        a.research.edit(e, ["one way", " ", "One way", "second way"])
+        #expect(e.research?.subs == ["one way", "second way"])
+        a.research.cancel(e)
+        #expect(c.entries.map(\.kind) == [.text] && c.chat?.entries.count == 1)
+    }
+    @Test func theModelGetsANoteAndThePersonAPlan() async throws {
+        let (s, a, c) = try desk()
+        let said = s.chats.count
+        s.on("/v1/chat/completions") { r in
+            r.body.contains("Plan a web research job") ? .words(Self.plan) : r.body.contains("too vague to research") ? .words("{}") : r.body.components(separatedBy: #""role":"user""#).last?.contains(#""role":"tool""#) == true ? .words("A plan is in the chat.") : .call("research", #"{"question":"Night trains"}"#)
+        }
+        c.submit("Research night trains", waits: false); await c.wait(); await a.research.wait()
+        #expect(said == 0 && c.approval == nil && c.entries.map(\.kind) == [.text, .text, .research] && c.entries[1].steps.map(\.result) == [Research.planned])
+        #expect(try card(c).research?.question == "Night trains" && card(c).research?.status == .plan)
+        c.submit("And again", waits: false); await c.wait(); await a.research.wait()
+        #expect(c.entries.count { $0.kind == .research } == 1 && c.entries.last?.steps.map(\.result) == [Research.planned], "one at a time")
+    }
+    @Test func autoModeStartsThePlanItself() async throws {
+        let (s, a, c) = try desk(#"{"questions":["Which one?"]}"#)
+        a.settings.autoMode = true
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        #expect(try card(c).research?.status == .done && !s.chats.contains { $0.body.contains("too vague to research") })
+    }
+    @Test func iosPausesItAndItGoesOnByItself() async throws {
+        let (s, a, c) = try desk()
+        var told: [Notice] = [], over: (() -> Void)?, open = true, read: [String] = []
+        final class Given: LongerWork { var runs = true; func show(_ line: String, share: Double) {}; func end(done: Bool) {} }
+        a.away.open = { open }; a.away.tell = { n, _ in told.append(n); return true }; a.away.longer = { over = $2; return Given() }
+        a.research.budget.atOnce = 1
+        a.page = { read.append($0); if read.count > 2 { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: "Words", links: [], cut: false) }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.start(e)
+        try await until { read.count == 3 }
+        #expect(e.research?.stage == "2 of 6 sources read" && e.research?.status == .working)
+        open = false; over?(); await a.research.wait()
+        #expect(e.research?.status == .queued && e.research?.stage == "iOS paused this after 2 of 6 sources. It goes on while Caboose is open." && told == [.paused] && e.notes?.read == 2)
+        a.research.wake()
+        #expect(!a.research.works, "not while the app is closed")
+        open = true; read = []
+        a.page = { read.append($0); return Web.Page(url: $0, title: "", text: "Words", links: [], cut: false) }
+        a.research.wake(); await a.research.wait()
+        #expect(read.count == 4 && e.research?.status == .done && e.research?.found == 6 && told == [.paused] && e.notes == nil && s.chats.count { $0.body.contains("Write a short, plain report") } == 1)
+    }
+    @Test func itWaitsForAServerThatIsAway() async throws {
+        let (s, a, c) = try desk()
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c), page = a.page
+        a.page = { s.sleep(true); return try await page($0) }
+        a.research.start(e); await a.research.wait()
+        #expect(e.research?.status == .queued && e.research?.stage == "Waiting for the server" && e.notes?.read == 0 && e.notes?.sources?.count == 6)
+        s.sleep(false); a.page = page
+        await a.refresh(quiet: true)
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .done && e.research?.gaps == false && e.research?.found == 6)
+    }
+    /// The order of a chat never changes, so a report that is done first still comes after the answer that is being written.
+    @Test func theReportWaitsForTheAnswerThatIsBeingWritten() async throws {
+        let (s, a, c) = try desk()
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let slow = StandIn.Reply.words(String(repeating: "slow ", count: 40), gap: 0.02)
+        s.on("/v1/chat/completions") { r in r.body.contains("Read the page text") ? .words("- a fact") : r.body.contains("Write a short, plain report") ? .words("Night trains grow [1].") : slow }
+        c.submit("Something else", waits: false)
+        a.research.start(try card(c)); await a.research.wait()
+        #expect(!c.busy && c.entries.map(\.kind) == [.text, .research, .text, .text, .text, .document] && c.entries[3].text.hasPrefix("slow") && c.entries[4].text == "Night trains grow.")
+    }
+    @Test func cancelEndsItAndTheNextOneBegins() async throws {
+        let (s, a, c) = try desk(), other = ChatModel(a)
+        let page = a.page
+        a.page = { if $0.contains("nig") { try await Task.sleep(for: .seconds(60)) }; return try await page($0) }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        other.submit("Other trains", mode: .research); await a.research.wait()
+        let e = try card(c), o = try card(other)
+        a.research.start(e); a.research.start(o)
+        #expect(o.research?.status == .queued && o.research?.stage == ResearchRun.next)
+        try await until { e.research?.total == 6 }
+        a.research.cancel(e)
+        #expect(e.research?.status == .stopped && e.notes == nil)
+        let before = s.chats.count
+        a.page = page
+        await a.research.wait()
+        #expect(e.research?.status == .stopped && e.notes == nil && c.entries.count == 2 && o.research?.status == .done)
+        #expect(s.chats.count > before)
+        a.research.again(e); await a.research.wait()
+        #expect(e.research?.status == .done)
+    }
+    @Test func aBackupHoldsNoNotesAndNoRunThatGoesOn() async throws {
+        let (s, a, c) = try desk()
+        a.page = { _ in try await Task.sleep(for: .seconds(60)); throw ToolFault("no") }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.start(e)
+        try await until { e.notes?.sources != nil }
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).cbk")
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = try await BackupMake.write(a, pass: "", pictures: true, to: file)
+        let b = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        _ = try await BackupRestore.run(b, file, pass: "")
+        let back = try #require(b.store.search("").first?.ordered.last)
+        #expect(back.kind == .research && back.research?.status == .stopped && back.research?.subs.count == 3 && back.notesData == nil)
+        a.research.cancel(e); await a.research.wait()
+        #expect(s.chats.count == 2, "only the plan was asked for")
+    }
+    @Test func aChatThatIsNotKeptHasNoResearch() {
+        #expect(!Tools.offered(Caps(tools: true), { $0.usual }, temporary: true).contains { $0.name == Research.name } && Tools.all.last?.name == Research.name)
+        #expect(RunTools.hold(Tools.all, nil).allSatisfy { $0.name != Research.name }, "nobody could start its plan")
+    }
+}

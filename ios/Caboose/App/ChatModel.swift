@@ -3,7 +3,7 @@ import SwiftData
 
 /// One open chat: its thread, the answer that is being written and the approval that waits.
 @Observable final class ChatModel: Identifiable {
-    enum Mode { case text, search, image }
+    enum Mode { case text, search, image, research }
     let id = UUID()
     let app: AppModel
     let store: Store
@@ -75,21 +75,26 @@ import SwiftData
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
+        app.research.opened(self)
     }
 
     var temporary: Bool { store.temporary }
     var busy: Bool { work != nil }
     var title: String { temporary ? "Temporary" : chat?.title ?? "New chat" }
     var empty: Bool { entries.isEmpty && queue.isEmpty && !busy }
-    var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (mode != .image && (!photos.isEmpty || !files.isEmpty))) }
+    var canSend: Bool { !busy && files.reading == nil && (!draft.isBlank || (!alone(mode) && (!photos.isEmpty || !files.isEmpty))) }
+
+    /// What is made from the words in the box and nothing else.
+    private func alone(_ m: Mode) -> Bool { m == .image || m == .research }
 
     // MARK: Sending
 
     func send() {
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
+        if mode == .research, app.research.taken(chat) { hint = ResearchDesk.busy; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let part = mode == .image ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = mode == .image ? [] : files.take()
+        let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = alone(mode) ? [] : files.take()
         draft = ""; self.part = ""; self.photos = []; hint = nil; self.mode = .text
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
@@ -97,7 +102,7 @@ import SwiftData
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
     func ask(about words: String) {
         part = Quote.clip(words)
-        if mode == .image { mode = .text }
+        if alone(mode) { mode = .text }
     }
     func attach(photos new: [Data]) {
         let all = photos + new
@@ -106,7 +111,7 @@ import SwiftData
     }
     /// A long text that came into the box at once becomes a card, so that the chat stays easy to scroll. A picture is drawn from the box only.
     func typed(_ before: String) {
-        if mode != .image, let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
+        if !alone(mode), let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
@@ -120,11 +125,23 @@ import SwiftData
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
         if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
-        typed = waits && mode != .image ? (.now, false) : nil
+        typed = waits && !alone(mode) ? (.now, false) : nil
         put(text, part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
+        if mode == .research { return research(text) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits || run != nil)
     }
+    /// Adds the card of research, which plans it. No answer of the model comes with it.
+    private func research(_ question: String) {
+        let e = app.research.card(question)
+        add(e); app.research.plan(e)
+    }
+    /// What the desk added to this chat or took out of it.
+    func got(_ e: Entry) { entries.append(e) }
+    func lost(_ ids: Set<UUID>) { entries.removeAll { ids.contains($0.id) } }
+    /// The question that the model asked to have researched in this turn.
+    @ObservationIgnored private var planned: String?
+
     static let goOn = "Go on from where you stopped."
     /// Takes up a turn that was ended in the middle. What it did is kept with its question, so nothing is done twice.
     func goOn() {
@@ -139,13 +156,16 @@ import SwiftData
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
         let old = Array(entries[(at + 1)...])
         let written = old.compactMap { DocCard.of($0)?.doc }
+        // Research that was started behind the plus has no answer in front of it.
+        let question = old.first?.kind == .research ? entries[at].text : nil
         let drew = entries[at].draws || old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
         entries.removeSubrange((at + 1)...)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
         entries[at].files.forEach { if !$0.gone { $0.sent = "" } }
-        store.delete(old)
+        app.research.drop(old); store.delete(old)
         try? store.context.save()
+        if let question { return research(question) }
         start(drew ? .image : entries[at].search ? .search : .text, again: written)
     }
 
@@ -204,11 +224,16 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; cut = nil
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; cut = nil; planned = nil
         let meter = CostMeter()
         self.meter = meter
         work = Task {
-            let stay = Stay(app.away, now: { self.keepHalf(); self.askAway(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.end(.time) })
+            let stay = Stay(app.away, now: {
+                self.keepHalf(); self.askAway()
+                // Nobody knows how long an answer gets, so its bar moves with every word and never reaches its end.
+                let size = Double(self.full.count + 500 * self.steps.count { $0.state == .done })
+                return .init(line: self.doing, share: size / (size + 2_000))
+            }, over: { self.end(.time) })
             keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
             let done = !Task.isCancelled && !held && entries.last?.kind != .fault
@@ -279,7 +304,7 @@ import SwiftData
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-            let all = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary) + others, tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
+            let all = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { another == nil || !$0.plans } + others, tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
@@ -312,7 +337,10 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk) },
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, research: { [unowned self] q in
+                            if planned == nil, !app.research.taken(chat) { planned = q }
+                            return app.research.itself && planned != nil ? Research.starts : Research.planned
+                        }) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in
@@ -385,6 +413,8 @@ import SwiftData
         if let r = reading, r.doc == nil { reading = nil }
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
+        // Stop is for the research too. What iOS ended can go on.
+        if let q = planned, !Task.isCancelled || cut == .time { research(q) }
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
         if let room { tidy(room.budget, room.block) }
     }
@@ -517,14 +547,15 @@ import SwiftData
             switch wish {
             case .picture: .obj(("prompt", .string(text)))
             case .search: .obj(("query", .string(await query(model))))
+            case .report: .obj(("question", .string(await query(model, SearchCheck.ask))))
             }
         }
     }
-    /// What to search for when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
-    private func query(_ model: String) async -> String {
+    /// What to search for or to research when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
+    private func query(_ model: String, _ how: String = SearchCheck.write) async -> String {
         let texts = entries.filter { $0.role == .user && $0.kind == .text }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
         guard texts.count > 1, let chat else { return last }
-        let said = await app.server.ask(model, SearchCheck.write, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
+        let said = await app.server.ask(model, how, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
         let tidy = SearchCheck.tidy(said ?? "")
         return tidy.isEmpty ? last : tidy
     }
@@ -607,7 +638,7 @@ import SwiftData
     static let mostWaiting = 5, full = "5 messages are waiting. Send or cancel one first."
 
     /// A new message waits while the server is away, and behind others that are still to go out.
-    private func waits(_ mode: Mode) -> Bool { mode != .image && (app.link == .down || queue.contains { !$0.old }) }
+    private func waits(_ mode: Mode) -> Bool { !alone(mode) && (app.link == .down || queue.contains { !$0.old }) }
     private func hold(_ w: Waiting, _ files: [Attached] = []) {
         store.context.insert(w)
         files.forEach { $0.entry = nil; $0.waiting = w }
