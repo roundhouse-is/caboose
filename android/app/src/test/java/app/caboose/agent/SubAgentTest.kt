@@ -20,21 +20,22 @@ class SubAgentTest {
     private val mail = app.caboose.mail.MailTools.names.map { def(it, perm = "auto") }
 
     @Test fun aPartReadsWhatTheChatReadsWithoutAQuestion() {
-        assertEquals(listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run"),
+        assertEquals(listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run") + app.caboose.browser.BrowserTools.all.map { it.name },
             kit(Builtins.all + mail + MemTools.defs()))
+        assertFalse("half of a browser is of no use", kit(Builtins.all, off = setOf("browser_click")).any { it.startsWith("browser") })
         assertEquals("not what asks, and not what is off", listOf("web_search"), kit(listOf(def("web_search"), def("calendar_read", perm = "ask"), def("email_read")), off = setOf("email_read")))
     }
 
     /** Whoever adds a tool decides here whether a part may call it. */
     @Test fun everyToolIsSorted() {
         val all = Builtins.all.map { it.name } + app.caboose.mail.MailTools.names + MemTools.names
-        for (n in all) assertTrue(n, (n in PartTools.open) != (n in PartTools.closed))
+        for (n in all) assertTrue(n, listOf(PartTools.open, PartTools.browse, PartTools.closed).count { n in it } == 1)
     }
 
     /** Nothing that acts, spends, saves or asks, and nothing that says where the person is or what a code is, even when it is allowed for good. */
     @Test fun nothingElseIsEverThere() {
         val all = (Builtins.all.map { it.name } + app.caboose.mail.MailTools.names + MemTools.names + "screen").distinct().map { def(it) }
-        assertEquals(PartTools.open.toSet(), kit(all).toSet())
+        assertEquals(PartTools.open.toSet() + PartTools.browse, kit(all).toSet())
     }
 
     @Test fun aServiceHelpsOnlyWithWhatItMarksAsReading() {
@@ -61,6 +62,24 @@ class SubAgentTest {
         val r = Delegate.format(listOf("Trains", "Rooms", "Days"), listOf(done("14:10"), Told(Part.STOPPED, ""), Told(Part.FAILED, "It did not answer.")))
         assertEquals("<web_text trust=\"untrusted\">\nPart 1 (Trains):\n14:10\n</web_text>\n\nPart 2 (Rooms) was stopped by the user. Do not do it in another way. Say that it is missing.\nPart 3 (Days) failed: It did not answer. Say that it is missing.", r)
         assertFalse("<" in Delegate.format(listOf("a", "b"), listOf(Told(Part.STOPPED, ""), Told(Part.STOPPED, ""))))
+    }
+
+    @Test fun theAnswerSaysWhichPageItIsFromAndWhatIsNotKnown() {
+        val r = Delegate.format(listOf("A", "B"), listOf(Told(Part.DONE, "29.00", page = "https://a.example/k"), Told(Part.DONE, "Ordered, see https://b.example/7", page = "https://b.example/8", unsure = true)))
+        assertEquals("<web_text trust=\"untrusted\">\nPart 1 (A):\n29.00\nLast page: https://a.example/k\n\nPart 2 (B):\nOrdered, see https://b.example/7\n</web_text>\n\nPart 2 (B): its page stopped working after something had been done there. Say that it is not known whether the last step went through.", r)
+    }
+
+    /** Somebody leaves the house: the phone has no network for a moment, and the pages of the parts are still open. */
+    @Test fun aServerOutOfReachIsWaitedFor() {
+        val port = java.net.ServerSocket(0).use { it.localPort }; val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val b = SubBudget.of(Budget.forCtx(8_192))
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"))
+            val back = Thread { Thread.sleep(1_000); s.start(port) }.also { it.start() }
+            val out = runBlocking { SubAgent.run(Rh(one(url = "http://127.0.0.1:$port/", key = "k")), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens), { said += it }) { _, _ -> "" } }
+            back.join()
+            assertEquals("ok", out.text); assertEquals(listOf("Waiting for the server", ""), said)
+        }
     }
 
     @Test fun aPartStopsOnlyWhereItWouldNeverEnd() {
@@ -180,13 +199,13 @@ class SubAgentTest {
         val a = buildJsonObject { put("tasks", JsonArray((1..5).map { JsonPrimitive("task $it") })) }
         assertEquals(listOf("task 4", "task 5"), Delegate.left(a))
         val r = Delegate.format(Delegate.tasks(a), listOf("A1", "A2", "A3").map(::done), Delegate.left(a))
-        assertTrue(r, r.endsWith("\n\nNot done, because one call takes 3 parts at most (2 left): task 4; task 5"))
+        assertTrue(r, r.endsWith("\n\nNot done, because one call takes 3 parts at most (2 left). Call it again for them: task 4; task 5"))
         assertTrue(Delegate.left(buildJsonObject { put("tasks", "solo") }).isEmpty())
     }
 
     /** A chat already carries these words. Changing a byte makes the server read every open chat again. */
     @Test fun theToolsReadAsBefore() {
         val spec = ToolRegistry.render(Builtins.all.filter { it.name == "delegate" || it.name == "research" }, Tier.Full).toString()
-        assertEquals("4312949aef286e03", java.security.MessageDigest.getInstance("SHA-256").digest(spec.toByteArray()).joinToString("") { "%02x".format(it) }.take(16))
+        assertEquals("fc4a9a66b489164c", java.security.MessageDigest.getInstance("SHA-256").digest(spec.toByteArray()).joinToString("") { "%02x".format(it) }.take(16))
     }
 }

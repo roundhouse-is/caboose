@@ -16,6 +16,7 @@ import app.caboose.agent.ImageChange
 import app.caboose.agent.ToolNames
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
+import app.caboose.agent.PartWords
 import app.caboose.agent.PastChats
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAdd
@@ -215,7 +216,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
         // A job in parts is a list of its own, in its place among the other steps.
         val (jobs, rest) = steps.partition { it.parts.isNotEmpty() }
         if (rest.isNotEmpty()) StepsView(rest, startOpen, live)
-        jobs.forEach { key(it.id) { PartsView(it, live) } }
+        jobs.forEach { key(it.id) { if (live && PartWords.above(it)) WorkingLine("Working on ${PartWords.title(it)}, see the card above") else PartsView(it, live) } }
         return
     }
     // A first step that waits has its own card, which says the same.
@@ -632,7 +633,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         MailCodeCard()
         SignInAgain { vm.notice.tryEmit(it) }
         ScreenLane.TaskCard()
-        BrowserCard(convId)
+        BrowserCard(convId, live?.steps.orEmpty())
         if (link == Link.Refused) {
             Notice(C.redBg, C.accent, { Text(linkNote.ifBlank { "Your server is not answering." }, style = T.small, color = C.text) }) { TextAction("Settings", onClick = onModels) }
         }

@@ -2,6 +2,7 @@ package app.caboose.browser
 
 import android.app.ActivityManager
 import android.content.Context
+import app.caboose.agent.PartLane
 import app.caboose.agent.ToolEnv
 import app.caboose.turns.Away
 import app.caboose.turns.Turns
@@ -21,13 +22,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
- * The browser tasks: one for each reply that uses the browser, side by side. They share the cookie jar and nothing else. A task begins with
+ * The browser tasks: one for each reply that uses the browser, or for each part of a job, side by side. They share the cookie jar and nothing else. A task begins with
  * the first browser call of a reply and ends with the reply, however that ends. One page at a time is on the screen, and only the person puts it there.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,12 +57,12 @@ object Browser {
     fun find(id: String): BrowserTask? = _tasks.value.firstOrNull { it.id == id }
 
     /** The task of the reply that runs here. */
-    internal suspend fun task(env: ToolEnv): BrowserTask = begin(currentCoroutineContext().job, env.chat, env.ctx.applicationContext, env.temporary, env.attended)
+    internal suspend fun task(env: ToolEnv): BrowserTask = begin(currentCoroutineContext().job, env.chat, env.ctx.applicationContext, env.temporary, env.attended, env.lane)
 
-    @Synchronized internal fun begin(job: Job, chat: String = "", ctx: Context? = null, temporary: Boolean = false, attended: Boolean = true): BrowserTask {
-        of(job)?.let { return it }
+    @Synchronized internal fun begin(job: Job, chat: String = "", ctx: Context? = null, temporary: Boolean = false, attended: Boolean = true, lane: PartLane? = null): BrowserTask {
+        of(job)?.let { it.wake(); return it }
         // A page the person kept open after the last reply of this chat goes on with the next one.
-        val t = _tasks.value.firstOrNull { chat.isNotEmpty() && it.chat == chat && it.over } ?: BrowserTask(ctx, chat, temporary, attended).also { n -> _tasks.update { it + n } }
+        val t = _tasks.value.firstOrNull { lane == null && it.lane == null && chat.isNotEmpty() && it.chat == chat && it.over } ?: BrowserTask(ctx, chat, temporary, attended, lane).also { n -> _tasks.update { it + n } }
         t.begin(job)
         if (ctx != null && notice?.isActive != true) {
             room = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.let { room(it.totalMem) }
@@ -69,6 +71,9 @@ object Browser {
         job.invokeOnCompletion { t.finish(job); tidy(t) }
         return t
     }
+
+    /** The reply [job] goes on in parts, see [BrowserTask.rest]. */
+    internal fun rest(job: Job) { of(job)?.rest() }
 
     /** Lets go of the page of a task that is over or was stopped, unless somebody is looking at it. */
     @Synchronized internal fun tidy(t: BrowserTask) {
@@ -96,6 +101,13 @@ object Browser {
 
     /** The tasks with the mode each is in, newest state. */
     val modes: Flow<List<Pair<BrowserTask, Mode>>> = _tasks.flatMapLatest { l -> if (l.isEmpty()) flowOf(emptyList()) else combine(l.map { t -> t.ui.map { t to it.mode } }) { it.filter { (_, m) -> m.active } } }.distinctUntilChanged()
+
+    /** The parts that use the browser, by [PartLane.key]. */
+    val parts: Flow<Map<String, Pair<BrowserTask, BrowserUi>>> = _tasks.map { l -> l.filter { it.lane != null } }.distinctUntilChanged()
+        .flatMapLatest { l -> if (l.isEmpty()) flowOf(emptyMap()) else combine(l.map { t -> t.ui.map { t to it } }) { a -> a.associateBy { it.first.lane!!.key } } }
+    internal fun part(key: String): BrowserTask? = _tasks.value.firstOrNull { it.lane?.key == key }
+    /** The sites the part [key] is on, one after the other. */
+    internal fun sites(key: String): Flow<String> = parts.mapNotNull { it[key]?.second?.site?.ifBlank { null } }.distinctUntilChanged()
 
     /** While a task is out of sight a notification carries Stop. One that needs the person has its own, and the notice of the answers has Stop for those it keeps going. */
     private suspend fun keepStopInReach(ctx: Context) {

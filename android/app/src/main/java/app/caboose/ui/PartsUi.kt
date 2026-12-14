@@ -90,8 +90,9 @@ private fun PartRow(p: Part, running: Boolean, large: Boolean) {
             Mark(p, running)
             Column(Modifier.weight(1f)) {
                 // One sentence for a screen reader: the name, how it stands and what it does.
-                Column(Modifier.clearAndSetSemantics { contentDescription = "${p.name}, ${if (running && p.state == Part.WORKING) "working, " else ""}$line" }) {
+                Column(Modifier.clearAndSetSemantics { contentDescription = "${p.name}, ${if (p.site.isEmpty()) "" else "${p.site}, "}${if (running && p.state == Part.WORKING) "working, " else ""}$line" }) {
                     Text(p.name, style = T.bold, color = C.text)
+                    if (p.site.isNotEmpty()) Text(p.site, style = T.mono, color = C.text2)
                     Text(line, style = T.small, color = if (p.state == Part.FAILED) C.text else C.text2)
                 }
                 // A screen reader needs the name, because there are up to three of these buttons.
@@ -109,14 +110,14 @@ private fun PartRow(p: Part, running: Boolean, large: Boolean) {
 }
 
 @Composable
-private fun StopPart(name: String, onClick: () -> Unit) =
+internal fun StopPart(name: String, onClick: () -> Unit) =
     Box(Modifier.size(48.dp).clip(CircleShape).focusRing(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Stop $name" }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(30.dp).border(2.dp, C.text3, CircleShape), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).background(C.text)) }
     }
 
 /** Each state has a shape of its own, so that the colour is not all there is. */
 @Composable
-private fun Mark(p: Part, running: Boolean) {
+internal fun Mark(p: Part, running: Boolean) {
     val state = if (!running && !p.ended) Part.STOPPED else p.state
     val grey = C.text3
     Box(Modifier.padding(top = 1.dp).size(22.dp), contentAlignment = Alignment.Center) {
@@ -132,7 +133,7 @@ private fun Mark(p: Part, running: Boolean) {
 
 /** A screen reader hears that the parts have begun, and then each one that ends. Not every line in between. */
 @Composable
-private fun Heard(s: ToolStep) {
+internal fun Heard(s: ToolStep) {
     var was by remember(s.id) { mutableStateOf(emptyList<Part>()) }
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(s.parts) { PartWords.heard(was, s.parts).let { if (it.isNotEmpty()) view.announceForAccessibility(it) }; was = s.parts }

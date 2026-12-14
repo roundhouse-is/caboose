@@ -94,6 +94,11 @@ class TurnsTest {
         assertSame(new, b.seen.value)
     }
 
+    @Test fun thePhoneMaySleepOnlyWhenNoPartGoesOn() {
+        val you = app.caboose.browser.Mode.Waiting; val runs = app.caboose.browser.Mode.Running; val line = app.caboose.browser.Mode.Queued
+        assertTrue(Notes.still(listOf(you), 0)); assertTrue(Notes.still(listOf(you, line), 2)); assertFalse(Notes.still(listOf(you, runs), 2))
+        assertFalse("a part without a page thinks or reads", Notes.still(listOf(you, line), 3)); assertFalse(Notes.still(emptyList(), 0))
+    }
     @Test fun `a locked screen gets no chat name`() {
         assertEquals(Note("Answer ready", "Trip to Oslo", "Answer ready"), Notes.ended(End.Ready, "Trip to Oslo"))
         assertEquals("", Notes.ended(End.Ready, null).text)

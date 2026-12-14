@@ -1,5 +1,6 @@
 package app.caboose.browser
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,6 +46,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import app.caboose.agent.PartWords
+import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
 import app.caboose.ui.ApprovalButtons
 import app.caboose.ui.ButtonPair
@@ -62,31 +65,52 @@ import app.caboose.ui.focusRing
 import app.caboose.ui.rememberWin
 import app.caboose.ui.wholeSheet
 
-/** The browser as the chat [chat] shows it: its own task, and one line for those of other chats. The steps also stay in the thread as tool steps. */
+/** The browser as the chat [chat] shows it: its own task, or one card for the parts of a job, and one line for the tasks of other chats. The steps also stay in the thread as tool steps. */
 @Composable
-fun BrowserCard(chat: String?) {
+fun BrowserCard(chat: String?, steps: List<ToolStep> = emptyList()) {
     val modes by remember { Browser.modes }.collectAsState(emptyList())
     val (mine, others) = modes.partition { it.first.chat.isNotEmpty() && it.first.chat == chat }
-    mine.forEach { (t, _) -> key(t.id) { TaskCard(t, null) } }
+    val job = steps.lastOrNull(PartWords::above); val parts = job?.parts.orEmpty().map { it.key }
+    job?.let { key(it.id) { PartsCard(it) } }
+    mine.filter { it.first.lane?.key !in parts }.forEach { (t, _) -> key(t.id) { TaskCard(t, null) } }
     OtherTasks(others, alone = mine.isEmpty())
 }
 
-/** One task. [name]: its chat, where that is not the one on the screen. The text gives way and scrolls, so that the buttons stay whole on a small screen with large text. */
-@OptIn(ExperimentalLayoutApi::class)
+/** One task. [name]: its chat, where that is not the one on the screen. */
 @Composable
 private fun TaskCard(t: BrowserTask, name: String?, onOpen: () -> Unit = {}) {
-    val ui by t.ui.collectAsState(); val still by t.still.collectAsState()
-    if (!ui.mode.active) return
-    val big = rememberWin().bigFont
+    val ui by t.ui.collectAsState()
+    if (ui.mode.active) Panel(if (name == null) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier, border = if (ui.mode == Mode.Queued) C.edge else C.amber) { TaskBody(t, ui, name, onOpen = onOpen) }
+}
+
+/** What the card says and asks. The text gives way and scrolls, so that the buttons stay whole on a small screen with large text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Composable () -> Unit)? = null, onOpen: () -> Unit = {}) {
+    val still by t.still.collectAsState()
+    val win = rememberWin(); val big = win.bigFont
     val screen = LocalConfiguration.current.screenHeightDp.dp
+    // Only the two answers stay below the question there. What else can be pressed scrolls with it.
+    val crowded = ui.approval != null && big && win.heightDp < 700
     val high = when {
         ui.approval == null -> screen * if (big) 0.33f else 0.25f
         // A question has to be read whole, so it gets more room, less what its buttons and the bars need in large letters.
+        crowded -> (screen - 450.dp).coerceIn(110.dp, screen * 0.4f)
         big -> (screen - 530.dp).coerceIn(110.dp, screen * 0.4f)
         else -> screen * 0.4f
     }
     val about = name ?: "Browser"
-    Panel(if (name == null) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier, border = if (ui.mode == Mode.Queued) C.edge else C.amber) {
+    // The next question can come to the place of this one at once, under a finger that taps twice.
+    val since = remember(ui.approval) { SystemClock.uptimeMillis() }
+    fun say(a: Approval, r: String) { if (SystemClock.uptimeMillis() - since > TWICE_MS) t.answer(a, r) }
+    val others: @Composable (Approval) -> Unit = { a ->
+        FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (a.always) TextAction("Always for this site", C.text) { say(a, BrowserTask.ALWAYS) }
+            if (ui.drawn) TextAction("See the page", C.text) { onOpen(); Browser.show(t) }
+            TextAction("Stop", C.accentText, "Stop ${t.lane?.name ?: "Caboose"}") { t.stop() }
+        }
+    }
+    Column {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.heightIn(max = high).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$about. ${ui.mode.tag.lowercase()}" + if (ui.mode.needsYou) ". ${ui.doing()}" else "" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -106,24 +130,24 @@ private fun TaskCard(t: BrowserTask, name: String?, onOpen: () -> Unit = {}) {
                     // Large letters need the width, and the words say the same.
                     if (!big) still?.let { Image(it.asImageBitmap(), null, Modifier.size(64.dp, 84.dp).clip(RoundedCornerShape(6.dp)).border(BorderStroke(1.dp, C.line), RoundedCornerShape(6.dp)), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
                 }
+                if (crowded) { ui.approval?.let { others(it) }; more?.invoke() }
             }
             // Before the first page there is nothing to open.
             if (ui.approval == null) ButtonPair {
                 val open = { onOpen(); Browser.show(t) }
-                if (ui.mode == Mode.Yours) { OutlineButton("Stop", spoken = "Stop Caboose") { t.stop() }; PrimaryButton("Open", onClick = open) }
-                else { if (ui.drawn) OutlineButton("Open", onClick = open); PrimaryButton("Stop", spoken = "Stop Caboose") { t.stop() } }
+                if (ui.mode == Mode.Yours) { OutlineButton("Stop", spoken = "Stop ${t.lane?.name ?: "Caboose"}") { t.stop() }; PrimaryButton("Open", onClick = open) }
+                else { if (ui.drawn) OutlineButton("Open", onClick = open); PrimaryButton("Stop", spoken = "Stop ${t.lane?.name ?: "Caboose"}") { t.stop() } }
             }
         }
         ui.approval?.let { a ->
-            ApprovalButtons(always = null, onNo = { t.answer(a, BrowserTask.NO) }, onAlways = {}, onYes = { t.answer(a, BrowserTask.ONCE) })
-            FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (a.always) TextAction("Always for this site", C.text) { t.answer(a, BrowserTask.ALWAYS) }
-                if (ui.drawn) TextAction("See the page", C.text) { onOpen(); Browser.show(t) }
-                TextAction("Stop", C.accentText, "Stop Caboose") { t.stop() }
-            }
+            ApprovalButtons(always = null, onNo = { say(a, BrowserTask.NO) }, onAlways = {}, onYes = { say(a, BrowserTask.ONCE) })
+            if (!crowded) others(a)
         }
+        if (!crowded) more?.invoke()
     }
 }
+
+private const val TWICE_MS = 400L
 
 /** What the line about other chats says. [more]: this chat has a task of its own above it. */
 internal fun othersLine(modes: List<Mode>, more: Boolean): String {
@@ -157,9 +181,12 @@ private fun OtherTasks(others: List<Pair<BrowserTask, Mode>>, alone: Boolean) {
     }
 }
 
-/** The name of the chat of [t]. */
+/** The name of the chat of [t], and of its part of a job. */
 @Composable
-internal fun nameOf(t: BrowserTask): String {
+internal fun nameOf(t: BrowserTask): String = listOfNotNull(t.lane?.name, chatOf(t)).joinToString(" · ")
+
+@Composable
+private fun chatOf(t: BrowserTask): String {
     val db = AppDb.get(LocalContext.current)
     val name by produceState(if (t.temporary) "Temporary chat" else "", t) { if (!t.temporary && t.chat.isNotEmpty()) db.dao().conversationFlow(t.chat).collect { value = it?.title.orEmpty() } }
     return name.ifBlank { "A chat" }

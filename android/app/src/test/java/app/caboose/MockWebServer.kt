@@ -39,7 +39,7 @@ class MockWebServer : Closeable {
         }
     }
 
-    fun start() = server.start()
+    fun start(port: Int = 0) = server.start(port)
     fun url(path: String) = server.url(path)
     fun enqueue(response: MockResponse) { answers += response.clone() }
     fun takeRequest(): RecordedRequest = takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("The app sent no request.")

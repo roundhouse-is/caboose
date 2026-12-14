@@ -38,13 +38,16 @@ object QuietRead {
     // ---- the pages that are not open now, by chat ----
 
     private class Later(val job: Job?, val asked: String, val url: String)
-    private val later = object : LinkedHashMap<String, Later>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Later>?) = size > 8 }
+    private val later = object : LinkedHashMap<String, Later>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Later>?) = size > 16 }
     private fun at(chat: String): Later? = synchronized(later) { later[chat] }
     private fun keep(chat: String, l: Later) = synchronized(later) { later.remove(chat); later[chat] = l }
     private fun drop(chat: String): Later? = synchronized(later) { later.remove(chat) }
 
     /** The browser let go of the page of [chat] with its reply. The next one can go on there. */
     fun leave(chat: String, url: String) { if (chat.isNotEmpty()) keep(chat, Later(null, url, url)) }
+
+    /** The part [lane] has ended, and what it only read goes with it. */
+    fun forget(lane: String) { drop(lane) }
 
     // ---- the tools ----
 
@@ -66,7 +69,8 @@ object QuietRead {
     }
 
     private class Real(private val env: ToolEnv, private val mail: Boolean) : Lane {
-        override val chat get() = env.chat
+        /** A part of a job has a page of its own. */
+        override val chat get() = env.lane?.key ?: env.chat
         override val attended get() = env.attended
         override val room get() = minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars)
         override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" }

@@ -57,6 +57,8 @@ fun BrowserUi.ask(a: Approval) = if (mode == Mode.Stopped) this else copy(mode =
 fun BrowserUi.answered() = if (mode == Mode.Waiting) copy(mode = Mode.Running, approval = null) else copy(approval = null)
 fun BrowserUi.queued(w: Wait) = if (mode == Mode.Running || mode == Mode.Queued) copy(mode = Mode.Queued, wait = w) else this
 fun BrowserUi.admitted() = if (mode == Mode.Queued) copy(mode = Mode.Running, wait = null) else copy(wait = null)
+/** The reply works in its browser again after its parts. */
+fun BrowserUi.woken() = if (mode == Mode.Idle) copy(mode = Mode.Running) else this
 /** A page is there to see. Until the first one the view is empty, and white in a dark theme. */
 fun BrowserUi.drew() = copy(drawn = true)
 /** The page is gone, after a crash or at the end. */

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.caboose.R
 import app.caboose.agent.Answer
+import app.caboose.agent.Parts
 import app.caboose.surfaces.ActionReceiver
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Pile
@@ -56,7 +57,8 @@ object BrowserNotice {
         try { NotificationManagerCompat.from(ctx).notify(ID_RUN, n) } catch (_: SecurityException) { /* notification permission was refused; the chat still has Stop */ }
     }
 
-    fun stop(i: Intent) { i.getStringArrayExtra(TASKS).orEmpty().forEach { Browser.find(it)?.stop() } }
+    /** Stop all also ends the parts of a job that have no page yet. */
+    fun stop(i: Intent) { val l = i.getStringArrayExtra(TASKS).orEmpty().mapNotNull(Browser::find); l.forEach { it.stop() }; if (l.size > 1) l.forEach { t -> t.lane?.let { Parts.stopJob(it.key) } } }
     fun clear(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(ID_RUN)
 
     /** Says that it is the user's turn, and takes that back when it is no longer waited for. Without a [name] it says no more than that. */

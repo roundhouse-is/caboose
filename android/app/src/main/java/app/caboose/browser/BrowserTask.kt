@@ -16,6 +16,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import app.caboose.agent.Answer
 import app.caboose.agent.Gates
+import app.caboose.agent.PartLane
+import app.caboose.agent.Parts
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.mail.MailLinks
@@ -50,9 +52,9 @@ import kotlin.coroutines.resume
 /**
  * The browser of one reply: a page of its own, driven by the browser tools. It works without being on the screen. Stop, takeover and the
  * answer to a question are plain methods that the panel, the card and the notification call; nothing the page or the model says can reach
- * them, and each holds for this task only.
+ * them, and each holds for this task only. [lane] is set for a part of a job: several of them work for one reply, and Stop ends the part.
  */
-class BrowserTask internal constructor(private val home: Context?, val chat: String, val temporary: Boolean, private val attended: Boolean) {
+class BrowserTask internal constructor(private val home: Context?, val chat: String, val temporary: Boolean, private val attended: Boolean, val lane: PartLane? = null) {
     /** New in every process, so a notification that outlived its task leads to no other one. */
     val id: String = UUID.randomUUID().toString()
     private val _ui = MutableStateFlow(BrowserUi())
@@ -77,6 +79,15 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     /** Done when the page of the running step has crashed. */
     @Volatile private var gone = CompletableDeferred<Unit>()
     @Volatile private var crashed = false
+    /** Where the page is, also after it has crashed. */
+    @Volatile private var place = ""
+    /** Something was pressed that may count, or the person used the page. Opening it again could do that twice, or hide that it was done. */
+    @Volatile private var changed = false
+    @Volatile private var reopened = false
+    /** It crashed after that, so nobody knows how the last step ended. */
+    @Volatile internal var unsure = false; private set
+    /** The agent can look for a code in the mail. */
+    private var mailTool = false
     @Volatile private var pending: CompletableDeferred<String>? = null
     /** The address from a mail that was opened here. It works once. */
     @Volatile private var mailed: String? = null
@@ -95,6 +106,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     /** A Stop holds for the reply it stopped and ends here. */
     internal fun begin(job: Job) {
         owner = job; stopSignal = CompletableDeferred(); handOver.reset()
+        changed = false; reopened = false; unsure = false
         // A page kept from the last reply is the person's until this one may work on it.
         driving = web == null
         update { it.begin() }
@@ -109,6 +121,10 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         Browser.desk.leave(this)
     }
 
+    /** The reply goes on in parts. Its own page stays, but holds no site and no place while they work. */
+    internal fun rest() { if (_ui.value.mode.active) { driving = false; snap = null; update { it.finish() }; Browser.desk.leave(this) } }
+    internal fun wake() = update { it.woken() }
+
     // ---- user controls (panel, cards, notification) ----
 
     fun stop() {
@@ -118,9 +134,10 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         pending?.complete(NO)
         Gates.stop(owner)
         Browser.desk.leave(this); Browser.tidy(this)
+        lane?.let { Parts.stop(it.key) }
     }
 
-    fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; update { it.touched() } } }
+    fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; changed = true; update { it.touched() } } }
     /** After a sign-in the page may still be on its way through other sites, so the site list holds again only once it has settled. */
     fun handBack() { if (_ui.value.mode == Mode.Yours) { driving = _ui.value.turn == null; update { it.handedBack() } } }
     /** [to] is the question that was on the card, so a tap that comes late never answers the next one. */
@@ -180,7 +197,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     internal fun release() {
         oneShot.clear(); snap = null; _still.value = null
         val at = _ui.value.url
-        if (over && !temporary && at.isNotEmpty() && at != mailed) QuietRead.leave(chat, at)
+        if (over && !temporary && lane == null && at.isNotEmpty() && at != mailed) QuietRead.leave(chat, at)
         mailed = null
         if (web != null) main.launch { _page.value?.let { w -> _page.value = null; drop(w); CookieManager.getInstance().flush() } }
         update { it.emptied() }
@@ -202,9 +219,9 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
             return null
         }
 
-        override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { update { it.copy(url = url) } }
+        override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { place = url; update { it.copy(url = url) } }
         override fun onPageCommitVisible(v: WebView, url: String) { update { it.drew() } }
-        override fun onPageFinished(v: WebView, url: String) { update { it.copy(url = url, title = v.title.orEmpty()).drew() }; loadDone?.complete(Unit) }
+        override fun onPageFinished(v: WebView, url: String) { place = url; update { it.copy(url = url, title = v.title.orEmpty()).drew() }; loadDone?.complete(Unit) }
         /** Every page in the app is drawn by one process, so each task hears of this. Without it the app went down too. The next open makes a new view. */
         override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
             if (web === v) { crashed = true; _page.value = null; snap = null; _still.value = null; update { it.emptied() } }
@@ -232,14 +249,15 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
 
     // ---- waiting for the person ----
 
-    /** What the notifications call this task. A temporary chat has no name outside of it. */
-    private suspend fun name(): String = chat.takeIf { !temporary && it.isNotEmpty() }?.let { AppDb.get(home!!).dao().conversation(it)?.title } ?: "Caboose"
+    /** What the notifications call this task: the part, which is cut last, and the chat. A temporary chat has no name outside of it. */
+    private suspend fun name(): String = listOfNotNull(lane?.name?.takeIf { !temporary }, chat.takeIf { !temporary && it.isNotEmpty() }?.let { AppDb.get(home!!).dao().conversation(it)?.title }).joinToString(" · ").ifEmpty { "Caboose" }
 
     /** How long a question waits for somebody who is elsewhere. A run without a chat screen has less time itself. */
     private val patience get() = if (attended) Away.ASK_MS else Approvals.TIMEOUT_MS
 
     /** Waits for [until]. For as long as the person looks elsewhere [notice] calls them, and says how that ended when it did. */
     private suspend fun <R> called(notice: suspend () -> R, until: suspend () -> R): R = coroutineScope {
+        lane?.rest()
         val end = CompletableDeferred<R>()
         val n = launch { if (attended) Browser.away(this@BrowserTask).collectLatest { if (it) end.complete(notice()) } else end.complete(notice()) }
         val w = launch { end.complete(until()) }
@@ -267,6 +285,8 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         val back = called({ BrowserNotice.tell(ctx, this, if (temporary) null else name(), _ui.value, patience); false }, { _ui.first { it.mode != Mode.Yours }; true })
         need()
         if (!back) throw RhException(_ui.value.turn?.let(HandOver::waiting) ?: HandOver.KEPT)
+        // They may have signed in, paid or sent something there.
+        changed = true
         web?.let { settle(it) }
         driving = true
     }
@@ -284,7 +304,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     private suspend fun claim(host: String): Boolean {
         if (host.isBlank()) return false
         val site = BrowserDesk.site(host); var waited = false
-        try { Browser.desk.claim(this, site) { w -> waited = true; update { it.queued(w) } } }
+        try { Browser.desk.claim(this, site) { w -> waited = true; lane?.rest(); update { it.queued(w) } } }
         catch (_: Stuck) { throw RhException("Another task is using $site and waits for this one. Go on without $site, or tell the user what is left.") }
         finally { update { it.admitted() } }
         if (stopped() || over) Browser.desk.leave(this)
@@ -317,16 +337,35 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
 
     private fun done(state: String) = update { u -> u.copy(trace = u.trace.mapIndexed { i, s -> if (i == u.trace.lastIndex && s.state == "running") s.copy(state = state) else s }) }
 
-    /** Runs [block] and abandons it the moment the user taps Stop, or the page is lost. */
-    private suspend fun <T> guarded(ctx: Context, block: suspend () -> T): T = lock.withLock {
+    private class Lost : Exception()
+
+    /**
+     * Runs [block] and abandons it the moment the user taps Stop. A page that is lost is opened again, once, as long as nothing has been done
+     * there that counts. The step itself is not repeated: its number was for the page that is gone.
+     */
+    private suspend fun guarded(ctx: Context, block: suspend () -> String): String = lock.withLock {
         need()
+        try { attempt(ctx, block) } catch (_: Lost) {
+            // The link of a mail works once.
+            if (changed || reopened || mailed != null || !place.startsWith("http")) lost()
+            reopened = true; step("Open", place.substringAfter("://").substringBefore('/'))
+            try { AGAIN + attempt(ctx) { load(ctx, webView(ctx), place) } } catch (_: Lost) { lost() }
+        }
+    }
+
+    private fun lost(): Nothing {
+        unsure = unsure || changed
+        done("failed"); throw RhException(if (changed) UNSURE else CRASHED)
+    }
+
+    private suspend fun attempt(ctx: Context, block: suspend () -> String): String {
         gone = CompletableDeferred()
-        coroutineScope {
+        return coroutineScope {
             val j = async { if (_ui.value.mode == Mode.Yours) { untilHandedBack(ctx); snap = null }; block() }
             val ends = listOf(stopSignal, gone).map { it.invokeOnCompletion { j.cancel(CancellationException("stopped")) } }
             val f = launch { frames() }
             try { j.await() }
-            catch (e: CancellationException) { if (stopped()) throw RhException("The user stopped the browser. Nothing more was done.") else if (gone.isCompleted) { done("failed"); throw RhException(CRASHED) } else throw e }
+            catch (e: CancellationException) { if (stopped()) throw RhException("The user stopped the browser. Nothing more was done.") else if (gone.isCompleted) { done("failed"); throw Lost() } else throw e }
             catch (e: RhException) { done("failed"); throw e }
             finally { f.cancel(); ends.forEach { it.dispose() } }
         }
@@ -334,7 +373,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
 
     /** The open page, once this task may work on it. */
     private suspend fun open(): WebView {
-        if (crashed) throw RhException(CRASHED)
+        if (crashed) throw Lost()
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         claim(currentHost()); need(); driving = true
         return w
@@ -342,6 +381,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
 
     /** Opens [raw]. [mail]: the agent can look for a one-time code in the user's mail, so a code field is not at once the user's turn. */
     suspend fun open(ctx: Context, raw: String, mail: Boolean = false): String = guarded(ctx) {
+        mailTool = mail
         val fromMail = raw.startsWith(MailSecrets.PREFIX)
         val url = BrowserUrl.check(MailLinks.resolve(raw, currentHost()) { host ->
             ask(ctx, Approval("OPEN A MAIL LINK", host, listOf("Open the link in your mail?"), "It goes to $host, which is not the site you are on.", null, false, "Open a link to $host?")) == ONCE
@@ -356,17 +396,30 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         }
         claim(host)
         val w = webView(ctx)
-        blockedNote = null
+        mailed = if (fromMail) url.toString() else null
+        load(ctx, w, url.toString())
+    }
+
+    private suspend fun load(ctx: Context, w: WebView, url: String): String {
+        blockedNote = null; place = url
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
-        if (fromMail) mailed = url.toString()
-        withContext(Dispatchers.Main) { driving = true; snap = null; w.loadUrl(url.toString()) }
+        withContext(Dispatchers.Main) { driving = true; snap = null; w.loadUrl(url) }
         withTimeoutOrNull(20_000) { signal.await() }
-        val out = readNow(ctx, w, mail)
+        val out = readNow(ctx, w, mailTool)
         done("done")
-        blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
+        return blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
+    }
+
+    /** Asks for a tool that the person wants to be asked about each time. [what] is the question. */
+    internal suspend fun permit(ctx: Context, what: String) {
+        guarded(ctx) {
+            if (ask(ctx, Approval("NEEDS YOUR OK", hostOf(), listOf(what), "You chose to be asked about this each time.", null, false)) == NO) throw RhException("The user declined. Do not try to do this another way.")
+            ""
+        }
     }
 
     suspend fun read(ctx: Context, mail: Boolean = false): String = guarded(ctx) {
+        mailTool = mail
         val w = open()
         step("Read page", _ui.value.url.substringAfter("://").substringBefore('/'))
         readNow(ctx, w, mail).also { done("done") }
@@ -402,6 +455,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     private suspend fun described(w: WebView, i: Int): El? = Snapshots.parseEl(js(w, PageJs.describe(i)))
 
     suspend fun click(ctx: Context, index: Int, mail: Boolean = false): String = guarded(ctx) {
+        mailTool = mail
         val w = open()
         val store = BrowserStore.get(ctx)
         val shown = snap?.els?.firstOrNull { it.i == index } ?: throw RhException("Read the page first, then use an element number from it.")
@@ -410,7 +464,8 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         val label = PageText.line(now).substringAfter(": ")
         step("Click", label)
         // Judging takes a moment, so a press without a card looks at the element once more too.
-        val act = if (store.trusted(hostOf()) || Prefs.get(ctx).value.autoMode) null else PageControl.act(ctx, now, hostOf(), _ui.value.title) { js(w, it) }
+        val free = store.trusted(hostOf()) || Prefs.get(ctx).value.autoMode
+        val act = if (free) null else PageControl.act(ctx, now, hostOf(), _ui.value.title) { js(w, it) }
         if (act == null && described(w, index)?.let { BrowserPolicy.fingerprint(it) } != BrowserPolicy.fingerprint(now)) throw RhException("The page changed. Read it again.")
         if (act != null) {
             var tries = 0
@@ -427,6 +482,8 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         }
         js(w, PageJs.ring(index)); delay(400)
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
+        // Nobody has judged a press on a trusted site.
+        if (act != null || free) changed = true
         if (js(w, PageJs.click(index)).contains("missing")) throw RhException("The page changed. Read it again.")
         withTimeoutOrNull(4_000) { signal.await() }
         delay(500)
@@ -452,12 +509,16 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         if (now == null || BrowserPolicy.fingerprint(now) != BrowserPolicy.fingerprint(shown) || !ok(now)) throw RhException("The page changed. Read it again.")
         step("Type", if (resolve == null) "\"" + text.take(60) + "\" into " + PageText.line(now).substringAfter(": ") else "a code from your mail")
         js(w, PageJs.ring(index)); delay(400)
+        if (resolve != null) changed = true
         val value = resolve?.invoke() ?: text
         if (js(w, PageJs.type(index, value)).contains("missing")) throw RhException("The page changed. Read it again.")
         done("done")
         if (resolve != null) handOver.done(YourTurn.Code, hostOf())
         if (resolve == null) "Typed ${value.length} characters into [$index]." else "Typed the code from the mail into [$index]. It was used once."
     }
+
+    /** The address of the page for the answer, or blank. That of a link in a mail is a secret. */
+    internal val from get() = place.takeIf { it.startsWith("http") && mailed == null }.orEmpty()
 
     /** The host of the page now open, or blank. */
     fun currentHost(): String = hostOf().substringBefore(':')
@@ -471,6 +532,8 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         private const val LATE = "late"
         private const val UNSEEN = "unseen"
         private const val CRASHED = "The page stopped working and was closed. It is not known whether the last step went through. Open it again with browser_open and look."
+        private const val UNSURE = "The page stopped working and was closed, after something had been done there. It was not opened again by itself. It is not known whether the last step went through: look at the page with browser_open before you do anything again, and tell the user."
+        private const val AGAIN = "The page stopped working and was opened again from its start. Nothing had been sent or changed. The last step was not done: do it again with the numbers of this page.\n"
         private const val ANSWER_MS = 30_000L
         private const val FRAME_MS = 250L
         private const val STILL_PX = 240

@@ -1,5 +1,9 @@
 package app.caboose.browser
 
+import app.caboose.agent.Part
+import app.caboose.agent.PartLane
+import app.caboose.agent.PartTurns
+import app.caboose.agent.PartWords
 import kotlinx.coroutines.Job
 import org.junit.Assert.*
 import org.junit.Test
@@ -42,6 +46,34 @@ class BrowserStateTest {
         assertEquals(card, ui.approval)
         assertNull(ui.finish().approval); assertEquals(Mode.Idle, ui.finish().mode)
         assertEquals("stopped", ui.finish().trace.last().state)
+    }
+
+    // ---- the parts of a job ----
+
+    private fun lane(key: String) = PartLane(key, key, PartTurns(3)) {}
+    @Test fun eachPartHasAPageOfItsOwnAndEndsWithItself() {
+        val chat = Job(); val own = Browser.begin(chat, "c"); Browser.rest(chat)
+        assertEquals("the page of the chat waits for its parts", Mode.Idle, own.ui.value.mode)
+        val a = Job(); val b = Job(); val ta = Browser.begin(a, "c", lane = lane("j-0")); val tb = Browser.begin(b, "c", lane = lane("j-1"))
+        assertNotSame(own, ta); assertNotSame(ta, tb); assertSame(ta, Browser.part("j-0"))
+        ta.stop(); assertEquals(Mode.Running, tb.ui.value.mode)
+        a.complete(); assertNull(Browser.part("j-0")); assertSame(tb, Browser.part("j-1")); b.complete()
+        assertSame(own, Browser.begin(chat, "c")); assertEquals(Mode.Running, own.ui.value.mode); chat.complete()
+    }
+    @Test fun aPageOfAPartThatIsStillOpenIsNotTakenByTheNextReply() {
+        val a = Job(); val t = Browser.begin(a, "c", lane = lane("k-0")); Browser.show(t); a.complete()
+        val next = Job(); assertNotSame(t, Browser.begin(next, "c")); next.complete(); Browser.hide(); assertFalse(t in Browser.tasks.value)
+    }
+    @Test fun aQuestionKeepsItsPlaceOnTheCard() {
+        val l = listOf("a", "b", "c").map { Part(it, Part.WORKING, key = it) }
+        assertNull(asksFirst(l, mapOf("a" to Mode.Running), null)); assertEquals("b", asksFirst(l, mapOf("b" to Mode.Waiting), null))
+        val two = mapOf("a" to Mode.Waiting, "b" to Mode.Waiting)
+        assertEquals("a tap must not meet another question", "b", asksFirst(l, two, "b")); assertEquals("a", asksFirst(l, two - "b", "b"))
+    }
+    @Test fun theRowOfAPartSaysWhatItDoes() {
+        val p = Part("a", Part.WORKING, "Using the page")
+        assertEquals("Using the page", rowLine(p, null)); assertEquals("Click: Next", rowLine(p, running)); assertEquals("Needs your OK too", rowLine(p, running.ask(card)))
+        assertEquals(PartWords.TURN, rowLine(p.copy(line = PartWords.TURN), running)); assertEquals("Stopped by you", rowLine(p.copy(state = Part.STOPPED), running))
     }
 
     // ---- stop, questions and the line ----

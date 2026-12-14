@@ -20,6 +20,7 @@ import app.caboose.surfaces.Pile
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
 import app.caboose.agent.ContextEngine
+import app.caboose.agent.Part
 import app.caboose.agent.PartWords
 import app.caboose.browser.BrowserNotice
 import app.caboose.browser.Mode
@@ -49,6 +50,10 @@ internal object Notes {
         chats > 1 -> "Writing $chats answers"
         else -> "Writing your answer"
     }
+    /** How many parts of a job are at work for an answer. */
+    fun working(t: LiveTurn?): Int = t?.steps?.lastOrNull { it.status == "running" }?.parts?.count { it.state == Part.WORKING } ?: 0
+    /** Nothing goes on in the browser of an answer until a person or another task does something. A part without a page still thinks or reads. */
+    fun still(browser: List<Mode>, working: Int): Boolean = browser.isNotEmpty() && browser.all { it.needsYou || it == Mode.Queued } && working <= browser.size
     /** How far the one answer is. With several there is no line, because it would not say which. */
     fun parts(turns: List<LiveTurn?>): String? = turns.singleOrNull()?.takeIf { it.gate == null }?.let { PartWords.quiet(it.steps) }
 }

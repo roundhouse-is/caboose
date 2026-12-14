@@ -49,7 +49,7 @@ class AnswerService : Service() {
         }
         if (intent.action == ACTION_STOP) { Turns.stopAway(::UserStop); if (watch == null) stopSelf(); return START_NOT_STICKY }
         val turns = Turns.running.value
-        val n = Away.working(turns, Browser.tasks.value.filter { t -> turns.any { it.chat == t.chat } }.map { it.ui.value.mode })
+        val n = Away.working(turns, Browser.tasks.value.filter { t -> turns.any { it.chat == t.chat } }.map { it.ui.value.mode }.filter { it.active })
         // Refused once the six hours a day are used up, or when the app was not on the screen a moment ago.
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Away.ID_WORK, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(Away.ID_WORK, n) }
         catch (_: IllegalStateException) { stopSelf(); return START_NOT_STICKY }
@@ -58,18 +58,18 @@ class AnswerService : Service() {
         return START_STICKY
     }
 
-    private data class Now(val turns: List<Turn>, val asking: Int, val parts: String?, val browser: Map<String, Mode>, val front: Boolean)
+    private data class Now(val turns: List<Turn>, val asking: Int, val parts: String?, val browser: Map<String, List<Mode>>, /** Parts at work, by chat. */ val working: Map<String?, Int>, val front: Boolean)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun follow() {
-        val asking = Turns.running.flatMapLatest { l -> if (l.isEmpty()) flowOf(0 to null) else combine(l.map { it.live }) { a -> a.count { it?.gate != null } to Notes.parts(a.toList()) } }
-        val browser = Browser.modes.map { l -> l.associate { (t, m) -> t.chat to m } }
-        combine(Turns.running, asking, browser, Away.front) { r, (a, p), b, f -> Now(r, a, p, b, f) }.distinctUntilChanged().first { now ->
+        val asking = Turns.running.flatMapLatest { l -> if (l.isEmpty()) flowOf(Triple<Int, String?, Map<String?, Int>>(0, null, emptyMap())) else combine(l.map { it.live }) { a -> Triple(a.count { it?.gate != null }, Notes.parts(a.toList()), l.indices.associate { i -> l[i].chat to Notes.working(a[i]) }) } }
+        val browser = Browser.modes.map { l -> l.groupBy({ it.first.chat }) { it.second } }
+        combine(Turns.running, asking, browser, Away.front) { r, (a, p, w), b, f -> Now(r, a, p, b, w, f) }.distinctUntilChanged().first { now ->
             if (now.turns.isEmpty() || now.front) return@first true
             // While every answer waits for a person there is nothing to compute.
-            val still = now.turns.count { t -> now.browser[t.chat]?.let { it.needsYou || it == Mode.Queued } == true }
+            val still = now.turns.count { t -> Notes.still(now.browser[t.chat].orEmpty(), now.working[t.chat] ?: 0) }
             stayAwake(now.asking + still < now.turns.size)
-            getSystemService(NotificationManager::class.java).notify(Away.ID_WORK, Away.working(now.turns, now.turns.mapNotNull { now.browser[it.chat] }))
+            getSystemService(NotificationManager::class.java).notify(Away.ID_WORK, Away.working(now.turns, now.turns.flatMap { now.browser[it.chat].orEmpty() }))
             false
         }
         stopForeground(STOP_FOREGROUND_REMOVE)

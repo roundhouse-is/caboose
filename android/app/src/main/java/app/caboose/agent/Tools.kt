@@ -55,11 +55,15 @@ class ToolEnv(
     val carries: Set<String> = emptySet(),
     /** The id of the call that runs, for what has to be found again in the kept turn. */
     val call: String = "",
+    /** Set for a part of a job that uses the browser. */
+    val lane: PartLane? = null,
 ) {
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. */
     fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars)
+    /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */
+    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, own, attended, window, chars, lane = lane)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -239,14 +243,14 @@ object Builtins {
         PastChats.def,
         // Before delegate and research, which stay last: the order of what a chat already carries must not move.
         app.caboose.skills.SkillRuntime.def,
-        ToolDef("delegate", "delegate", "When the user asks for parts, for helpers or for work side by side, and only then: split the job into 2 or 3 parts that do not need each other and do them at the same time. Then call it before any search of your own, so that the user can watch and stop each part. In every other case search yourself: that is faster and loses less. Each part can read what you can read, the web, the user's calendar, mail, past chats, and reports back. It changes nothing. A report with sources is for research.",
+        ToolDef("delegate", "delegate", "When the user asks for parts or for work side by side, or for things from two or more different web sites, such as one price in three shops, and only then: split the job into 2 or 3 parts that do not need each other, one for each site, and do them at the same time. Then call it before any search of your own, so that the user can watch and stop each part. In every other case search yourself: that is faster and loses less. Each part can read what you can read, the web, the user's calendar, mail, past chats, and can use web pages in the browser, where the app asks the user before it buys, sends, posts or deletes. It changes nothing else and reports back. A report with sources is for research.",
             buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("tasks", buildJsonObject {
                         put("type", "array"); put("maxItems", SubBudget.MAX_AGENTS)
                         put("items", buildJsonObject { put("type", "string") })
-                        put("description", "One text for each part. It begins with a name of 2 to 4 words that no other part has, in the user's language, and a colon. Then all it has to know")
+                        put("description", "One text for each part. It begins with a name of 2 to 4 words that no other part has, in the user's language, and a colon. Then all it has to know, such as the site and what to do there")
                     })
                 })
                 put("required", JsonArray(listOf(JsonPrimitive("tasks"))))

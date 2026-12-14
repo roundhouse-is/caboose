@@ -68,7 +68,8 @@ fun stepRounds(ctx: Int, resultChars: Int, chars: Int): Int = (ctx.coerceAtLeast
  * What one part of a job has room for, by the window of its model. [rounds] and [tokens] only stop one that would never end: work that
  * gets on does not meet them. Past [window] tokens it has read enough and answers.
  */
-data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val resultChars: Int, val maxOut: Int, val window: Int, val tier: Tier) {
+data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val resultChars: Int, val maxOut: Int, val window: Int, val tier: Tier,
+    /** The same once it uses the browser, where each step is a page. */ val pageRounds: Int = rounds, val pageChars: Int = resultChars) {
     companion object {
         fun of(b: Budget) = SubBudget(
             rounds = 12,
@@ -78,6 +79,8 @@ data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val
             maxOut = minOf(b.maxOut ?: 1_024, 1_024),
             window = b.compactAt,
             tier = if (b.tier == Tier.Full) Tier.Compact else b.tier,
+            pageRounds = maxOf(12, app.caboose.browser.BrowserTools.rounds(app.caboose.browser.BrowserTools.OPEN, b.ctx, b.toolResultChars)),
+            pageChars = b.toolResultChars,
         )
         const val MAX_AGENTS = 3
     }
