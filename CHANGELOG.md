@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/roundhouse-is/caboose/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **ios:** find, read and send mail ([beb2455](https://github.com/roundhouse-is/caboose/commit/beb24553fe59a9d37a5025a5c8397170284895ed))
+
+
+### Bug Fixes
+
+* **android:** say when a mail may have gone out ([7e47b13](https://github.com/roundhouse-is/caboose/commit/7e47b135edf763b425879364dce3efac08c54f8c))
+* **android:** try the short iCloud user name ([7917f29](https://github.com/roundhouse-is/caboose/commit/7917f290ea059b4318978bd03e1734323babdc64))
+
 ## [0.2.0](https://github.com/roundhouse-is/caboose/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
