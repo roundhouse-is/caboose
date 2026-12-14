@@ -174,12 +174,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # Only what is known to be good passes. GitHub has more ways to end a job than failure, such as "abandoned" when no machine was free.
       - name: Every job passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-          PASSED: >-
-            ${{ needs.changes.result == 'success' && needs.hygiene.result == 'success'
-            && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
         run: |
           echo "$RESULTS"
-          test "$PASSED" = true
+          jq -e '.changes.result == "success" and .hygiene.result == "success"
+            and all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"
