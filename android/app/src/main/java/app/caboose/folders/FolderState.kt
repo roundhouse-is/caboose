@@ -53,6 +53,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** True when the person said after [since] that they did what was asked of them. */
     private fun did(since: Long) = now.filter { it.said && it.label == FolderEntry.DONE && it.at > since }.minOfOrNull { it.at }
 
+    /**
+     * When the card of its letter said that the step [e] is done, or null. It is the step of the letter itself or one that asks for the same
+     * in its place, unless that came later.
+     */
+    private fun ended(e: FolderEntry): Long? = now.filter { d -> d.source == FolderEntry.LETTER && d.label == FolderEntry.DONE && d.at >= maxOf(e.at, if (e.mine) e.fixedAt else 0) && newest.any { it.kind == "step" && same(it, d) && (it.id == e.id || holds(it) == e.id && alike(it, e)) } }.minOfOrNull { it.at }
+    private fun holds(e: FolderEntry): Long { var x = e; val seen = HashSet<Long>(); while (x.replacedBy != null && seen.add(x.id)) x = byId[x.replacedBy] ?: break; return x.id }
+
     /** What the person has not seen yet. [mails] gave no entry, and [waiting] is how many more wait for them. */
     class News(val entries: List<FolderEntry>, val mails: List<FolderMail>, val waiting: Int) { val none get() = entries.isEmpty() && mails.isEmpty() && waiting == 0 }
 
@@ -69,10 +76,15 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** True when the last day of the step [e] had passed when a newer mail came. */
     private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d -> inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d } } == true
 
-    val next: NextStep? = now.filter { it.kind == "step" && !over(it) }.let { l ->
+    val next: NextStep? = now.filter { it.kind == "step" && !over(it) }.let next@{ all ->
+        val new = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
+        val ended = (all + new).mapNotNull { e -> ended(e)?.let { e.id to it } }.toMap(); val l = all.filter { it.id !in ended }
         val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull()
+        if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
-            ?: return@let newest.firstOrNull { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW }?.let { NextStep(true, "Look at what is marked New", null, day(it.at), it) }
+            new.firstOrNull { it.id !in ended }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
+            return@next ended.values.maxOrNull()?.let { at -> NextStep(false, "You did your part. Wait for $they", promised?.let { FolderCheck.date(it.value) }, day(at), null) }
+        }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
         val answered = inside.filter { it.own && it.at > since }.minOfOrNull { it.at }; val did = did(since)
@@ -150,6 +162,12 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         /** The mails of others that gave the page something after [since]. None before the first look. */
         fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && !it.isPaper && it.news > since }
+
+        /** True when [done] is the word of the card of a letter that its step [e] is done. The words are those that the letter gave, also after the person wrote others. */
+        fun same(e: FolderEntry, done: FolderEntry) = e.source == FolderEntry.LETTER && e.sourceId == done.sourceId && e.quote == done.quote && done.words == did(if (e.mine) e.was.ifEmpty { e.words } else e.words)
+        /** The last step of a chain can be about something else. */
+        private fun alike(a: FolderEntry, b: FolderEntry) = plain(a.words) == plain(b.words) || a.due.isNotEmpty() && a.due == b.due && a.label == b.label
+        fun did(words: String) = "Done: $words"
 
         /** A paper goes with the mail that it came with. */
         private fun gone(m: FolderMail, all: List<FolderMail>) = m.place != FolderMail.IN || m.part != 0L && all.none { it.id == m.part && it.place == FolderMail.IN }

@@ -62,7 +62,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun at(d: LocalDate, t: LocalTime = MORNING) = d.atTime(t).atZone(zone)
 
     /** The day of the last word from the others, and of the last one from anybody. What they said on the phone counts too. */
-    private val spoken = s.timeline.filter { it.said }
+    private val spoken = s.timeline.filter { it.said || it.label == FolderEntry.DONE }
     private val theirs: LocalDate? = (s.inside.filter { !it.own }.map { it.at } + spoken.filter { it.label != FolderEntry.DONE }.map { it.at }).maxOrNull()?.let(s::day)
     private val last: LocalDate? = (s.inside.map { it.at } + spoken.map { it.at }).maxOrNull()?.let(s::day)
 

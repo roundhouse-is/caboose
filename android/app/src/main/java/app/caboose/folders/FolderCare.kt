@@ -67,7 +67,7 @@ class FolderCare(private val work: FolderWork) {
     suspend fun done(id: Long): Long? = FolderWork.writing.withLock {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val step = state(id).next?.takeIf { it.yours }?.entry?.takeIf { it.sure } ?: return null; val at = work.clock()
-        val e = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = "Done: ${step.words}", quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
+        val e = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         dao.insertEntries(listOf(e)).first().also { work.settled(id); note(id) { it.copy(out = emptyList()) } }
     }
 

@@ -47,7 +47,7 @@ object FolderAsk {
         "${w.id}: ${MailText.header(w.folder.name)}" + (if (w.folder.state == Folder.CLOSED) " (closed)" else "") + (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") + (if (numbers.isEmpty()) "" else ", $numbers")
     } + if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
-    private fun source(w: FolderWhole, e: FolderEntry): String = if (e.said) "the user said it on ${on(e.at, w.zone)}" else {
+    private fun source(w: FolderWhole, e: FolderEntry): String = if (e.said) "the user said it on ${on(e.at, w.zone)}" else if (e.source == FolderEntry.LETTER) "letter on paper, ${on(e.at, w.zone)}" else {
         val m = w.state.mail(e); if (m?.isPaper == true) "paper \"${MailText.header(m.subject)}\" " + (if (m.added) "that the user put in on " else "that came with a mail from ${MailText.header(m.senderName.ifBlank { m.sender })}, ") + on(m.at, w.zone)
         else (if (m?.own == true) "mail the user wrote on " else "mail from ${MailText.header(m?.let { it.senderName.ifBlank { it.sender } } ?: "an unknown sender")}, ") + on(e.at, w.zone) + (m?.subject?.ifBlank { null }?.let { ", \"${MailText.header(it)}\"" } ?: "")
     }
@@ -102,9 +102,11 @@ object FolderAsk {
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
         fun body(l: List<String>, o: List<String>) = (top + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
         fun fenced(b: String) = fenced(w, b)
+        // What the papers say is among the entries. Their names are for a question about a paper itself.
+        val papers = s.papers.sortedByDescending { it.at }.let { l -> if (l.isEmpty()) "" else "\nPapers: " + l.take(LISTED).joinToString("; ") { "${MailText.header(it.subject)}, ${on(it.at, w.zone)}" } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }
         val frame = fenced("").length
         fun fits(b: String) = b.length + frame <= room
-        val whole = body(list.map { line(w, it, true) }, old.map { line(w, it, false) }); if (fits(whole)) return fenced(whole)
+        val whole = body(list.map { line(w, it, true) }, old.map { line(w, it, false) }); if (fits(whole + papers)) return fenced(whole + papers); if (fits(whole)) return fenced(whole)
         val bare = list.map { line(w, it, false) }; body(bare, emptyList()).let { if (fits(it)) return fenced(it) }
         var n = bare.size
         while (n > 0 && !fits(body(bare.take(n), emptyList()) + LEFT)) n--

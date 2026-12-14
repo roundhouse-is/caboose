@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderWatch
 import app.caboose.remind.PlainReminder
 import app.caboose.remind.Reminders
@@ -28,7 +29,11 @@ object LetterKeep {
         val today = LocalDate.now(); val was = LetterSay.chat(old.letter, today); val now = LetterSay.chat(new.letter, today)
         // A title that the person or a model gave stays.
         if (now != was && new.doneOn == null) dao.retitle(m.conversationId, was, now)
-        if (new.kept) FolderWatch.refresh(ctx)
+        if (new.kept) {
+            val did = LetterSteps.did(new, id, System.currentTimeMillis())
+            if (!old.kept || did.map { it.words to it.quote } != LetterSteps.did(old, id, 0).map { it.words to it.quote }) FolderDesk.work(ctx).letter(new.folder, -id, did)
+            FolderWatch.refresh(ctx)
+        }
         old to new
     }
 

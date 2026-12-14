@@ -6,6 +6,7 @@ import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderDates
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderRemind
+import app.caboose.folders.FolderState
 import app.caboose.net.Json
 import app.caboose.scan.Amounts
 import kotlinx.serialization.Serializable
@@ -137,6 +138,10 @@ object LetterSteps {
 
     /** True when an answer in writing is a next step. Paying and turning up are none. */
     fun answers(l: Letter) = l.items.any { it.open && it.kind != LetterItem.APPOINTMENT && it.label != "pay" && it.label != "visit" }
+
+    /** What the folder gets to know of the steps of the card [id] that are done, so that it asks for them no more. */
+    fun did(n: LetterNote, id: Long, now: Long): List<FolderEntry> = n.letter.items.filter { it.kind == LetterItem.DO && it.sure && (n.doneOn != null || it.doneOn != null) }
+        .map { i -> FolderEntry(folderId = n.folder, kind = "event", label = FolderEntry.DONE, words = FolderState.did(i.words), quote = i.quote, source = FolderEntry.LETTER, sourceId = -id, at = now) }.distinctBy { it.words to it.quote }
 
     /** What a folder gets from the letter. [id] is the message of its card, below zero since a mail can have the same number. */
     fun entries(l: Letter, folder: Long, id: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<FolderEntry> {

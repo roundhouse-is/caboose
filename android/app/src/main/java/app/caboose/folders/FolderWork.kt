@@ -263,6 +263,15 @@ class FolderWork(
     /** What a paper says, which the person put into the folder. */
     suspend fun add(id: Long, l: List<FolderEntry>) = writing.withLock { dao.insertEntries(l); settled(id) }
 
+    /** [done] is all that the card of the letter [source] says is done now. What it said before and says no more is taken back. */
+    suspend fun letter(id: Long, source: Long, done: List<FolderEntry>) = writing.withLock {
+        val old = dao.entriesOnce(id).filter { it.source == FolderEntry.LETTER && it.sourceId == source && it.label == FolderEntry.DONE }
+        fun twin(a: FolderEntry, b: FolderEntry) = a.words == b.words && a.quote == b.quote
+        val gone = old.filter { o -> done.none { twin(it, o) } }; val new = done.filter { d -> old.none { twin(it, d) } }
+        if (gone.isEmpty() && new.isEmpty() || dao.one(id) == null) return@withLock
+        dao.dropEntries(gone.map { it.id }); dao.insertEntries(new); settled(id)
+    }
+
     /** Puts back mails and entries as they were before the person's last word. */
     suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock { dao.updateMails(mails); dao.updateEntries(entries); settled(id) }
 

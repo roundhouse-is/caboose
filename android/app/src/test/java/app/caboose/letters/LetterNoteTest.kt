@@ -105,6 +105,28 @@ class LetterNoteTest {
         assertEquals("2027-01-09", l[2].due)
     }
 
+    @Test fun `what is done on the card is done in its folder, and open again when it is taken back`() = kotlinx.coroutines.runBlocking {
+        val dao = app.caboose.folders.FakeFolders(); val zone = ZoneOffset.UTC; val now = 1_800_000_000_000
+        val work = app.caboose.folders.FolderWork(dao, { emptyList() }, { error("no model is asked") }, { now }, zone, "English")
+        val folder = dao.insert(app.caboose.folders.Folder(name = "Grant", state = app.caboose.folders.Folder.KEPT, createdAt = 0, checkedAt = 0, seenAt = 0, said = "x"))
+        val card = LetterNote(letter.copy(items = listOf(visit, step, pay)), folder = folder, kept = true); work.add(folder, LetterSteps.entries(card.letter, folder, 7, now - 5, zone))
+        suspend fun next() = app.caboose.folders.FolderState(dao.mailsOnce(folder), dao.entriesOnce(folder), zone).next
+        suspend fun told(n: LetterNote) = work.letter(folder, -7, LetterSteps.did(n, 7, now))
+        val paid = card.did(pay, today); dao.entriesOnce(folder).first { it.label == "pay" }.let { work.confirm(folder, it.id) }
+        assertEquals("Pay", next()!!.words); told(paid); assertEquals(step.words, next()!!.words); assertTrue(next()!!.yours)
+        // The whole letter is done, also what nobody ticked off one by one, and a step that the person worded anew.
+        dao.entriesOnce(folder).first { it.words == step.words }.let { work.correct(folder, it.copy(words = "Send the papers")) }
+        told(paid.copy(doneOn = "$today")); assertFalse(next()!!.yours); assertTrue(next()!!.words.startsWith("You did your part"))
+        told(paid.copy(doneOn = "$today")); assertEquals("not twice", 2, dao.entriesOnce(folder).count { it.label == FolderEntry.DONE })
+        told(paid.undone()); assertEquals("Send the papers", next()!!.words); told(card); assertEquals("Pay", next()!!.words)
+        assertEquals(0, dao.entriesOnce(folder).count { it.label == FolderEntry.DONE })
+        // A later mail asks for the same once more, and another one for something else, which the letter says nothing about.
+        val mail = dao.insertMail(app.caboose.folders.FolderMail(folderId = folder, account = "1", box = "all", uid = 1, sender = "a@amt.example", senderName = "Amt", subject = "", at = now - 3, text = "", place = app.caboose.folders.FolderMail.IN))
+        val again = FolderEntry(folderId = folder, kind = "step", who = "person", words = "Pay the fee", label = "pay", due = "2027-01-08", quote = "", sourceId = mail, at = now - 3); val other = again.copy(words = "Call us", label = "other", due = "")
+        val one = dao.insertEntries(listOf(again)).first(); work.add(folder, emptyList()); work.confirm(folder, one); told(paid); assertFalse(next()!!.yours)
+        dao.dropEntries(listOf(one)); work.add(folder, listOf(other)); assertEquals("Call us", next()!!.words); assertTrue(next()!!.yours)
+    }
+
     @Test fun `an amount says who gets it`() {
         assertEquals("It asks for 58,50 €.", LetterSay.amount(fee).replace(' ', ' ').let { if ("58.50" in it) "It asks for 58,50 €." else it })
         assertTrue(LetterSay.amount(fee.copy(label = "refund")).startsWith("You get "))

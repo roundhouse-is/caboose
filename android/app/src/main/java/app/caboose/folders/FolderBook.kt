@@ -32,7 +32,7 @@ internal class FolderBook(private val name: String, said: String, private val s:
     private fun day(value: String) = FolderCheck.date(value)?.let { d -> d.format(short) + (FolderCheck.time(value)?.let { ", $it" } ?: "") } ?: value
     private fun source(e: FolderEntry): String {
         val n = number[e.sourceId]?.takeIf { e.source == FolderEntry.MAIL }
-        return if (e.said || n == null) "Noted by hand on ${day(e.at)}" else if (e.mine) "$n, corrected by hand" else "$n"
+        return if (e.source == FolderEntry.LETTER) "A letter on paper" + if (e.mine) ", corrected by hand" else "" else if (e.said || n == null) "Noted by hand on ${day(e.at)}" else if (e.mine) "$n, corrected by hand" else "$n"
     }
     private fun what(e: FolderEntry): String = Leg.of(e)?.let { it.title(e.words) + if (it.cancelled) ", cancelled" else "" }
         ?: (e.words + (if (e.kind == "money") ": " + FolderState.shown(e) else if (e.kind == "step") " (${if (e.who == "person") "to do" else "the others do it"}${FolderCheck.date(e.due)?.let { ", by ${it.format(short)}" }.orEmpty()})" else if (FolderCheck.date(e.value) != null) ": " + day(e.value) else ""))
