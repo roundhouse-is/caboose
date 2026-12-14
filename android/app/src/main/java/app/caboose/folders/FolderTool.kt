@@ -30,7 +30,7 @@ object FolderTool {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says, to answer a question. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. start: only when the user asks to keep track of a new matter. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", READ, NOTE, START, UNDO))
+            put("action", p("read: what a folder says. For every question, also about a day, an amount, a number or a booking in it. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. Never for a question. start: only when the user asks to keep track of a new matter, not when they tell what happened: that is note. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", READ, NOTE, START, UNDO))
             put("name", p("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it"))
             put("words", p("For note: the sentence of the user, copied sign by sign"))
@@ -38,7 +38,7 @@ object FolderTool {
         put("required", JsonArray(listOf(JsonPrimitive("action"))))
     }
 
-    val def = ToolDef(NAME, NAME, "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
+    val def = ToolDef(NAME, NAME, "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
         "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.", schema, "read", "auto", MailTools.GROUP) { a, env -> run(a, env) }
 
     /** What the message of a card holds. With the time, since a chat can come back from a backup to a phone where the number is another folder. [noted] are the entries that it can take back. */
