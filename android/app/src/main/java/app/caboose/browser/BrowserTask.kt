@@ -123,7 +123,8 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     fun takeOver() { if (_ui.value.mode == Mode.Running) { driving = false; update { it.touched() } } }
     /** After a sign-in the page may still be on its way through other sites, so the site list holds again only once it has settled. */
     fun handBack() { if (_ui.value.mode == Mode.Yours) { driving = _ui.value.turn == null; update { it.handedBack() } } }
-    fun answer(r: String) { pending?.complete(r) }
+    /** [to] is the question that was on the card, so a tap that comes late never answers the next one. */
+    fun answer(to: Approval, r: String) { if (_ui.value.approval === to) pending?.complete(r) }
 
     /** The person closed the page. If they had only touched it, the agent goes on; what the app asked of them still waits. */
     internal fun closed() { if (_ui.value.turn == null) handBack() }
@@ -157,11 +158,23 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         w.measure(MeasureSpec.makeMeasureSpec(m.widthPixels, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY)); w.layout(0, 0, m.widthPixels, high)
     }
 
-    /**
-     * Takes the page out of the window it was shown in, when it is still in [from]. In a window that is not on the screen Chromium counts a
-     * page as hidden and slows its timers; in none it goes on. Main thread.
-     */
-    internal fun tuck(from: ViewGroup) { val w = web ?: return; if (w.parent === from) { from.removeView(w); size(w) } }
+    /** Where the page is while nobody looks at it, once somebody has. */
+    private var room: BackRoom? = null
+
+    /** The page goes into [into], the window the person sees. Main thread. */
+    internal fun shown(w: WebView, into: ViewGroup) {
+        (w.parent as? ViewGroup)?.removeView(w)
+        room?.close(); room = null
+        into.addView(w, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    /** Takes the page out of the window it was shown in, when it is still in [from], so that it goes on. Main thread. */
+    internal fun tuck(from: ViewGroup) {
+        val w = web ?: return
+        if (w.parent !== from) return
+        from.removeView(w); size(w)
+        room = BackRoom.of(w.context, w, w.width, w.height)
+    }
 
     /** The end of the page, and of what was allowed for it. */
     internal fun release() {
@@ -173,7 +186,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         update { it.emptied() }
     }
 
-    private fun drop(w: WebView) { (w.parent as? ViewGroup)?.removeView(w); w.destroy() }
+    private fun drop(w: WebView) { (w.parent as? ViewGroup)?.removeView(w); room?.close(); room = null; w.destroy() }
 
     private fun allowed(v: WebView, host: String) = host.lowercase() in oneShot || SiteList.allows(BrowserStore.get(v.context).sites.value, host)
 
@@ -215,7 +228,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         Bitmap.createBitmap(STILL_PX, (w.height * k).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565).also { b -> Canvas(b).let { it.drawColor(-1); it.scale(k, k); it.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat()); w.draw(it) } }
     }
 
-    private suspend fun frames() { while (true) { delay(FRAME_MS); if (_ui.value.mode == Mode.Running && withContext(Dispatchers.Main) { web?.isAttachedToWindow == false }) draw() } }
+    private suspend fun frames() { while (true) { delay(FRAME_MS); if (_ui.value.mode == Mode.Running && withContext(Dispatchers.Main) { web?.isAttachedToWindow == false || room != null }) draw() } }
 
     // ---- waiting for the person ----
 

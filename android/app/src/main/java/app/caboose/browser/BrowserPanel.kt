@@ -105,7 +105,7 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
             ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 page?.let { w -> key(w, up) {
-                    AndroidView(factory = { c -> FrameLayout(c).also { f -> (w.parent as? ViewGroup)?.removeView(w); f.addView(w, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); frame[0] = f } }, modifier = Modifier.fillMaxSize(),
+                    AndroidView(factory = { c -> FrameLayout(c).also { f -> t.shown(w, f); frame[0] = f } }, modifier = Modifier.fillMaxSize(),
                         // An empty page is no stop for a screen reader.
                         update = { it.importantForAccessibility = if (ui.drawn) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS },
                         onRelease = { t.tuck(it) })
@@ -116,7 +116,7 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
             // A question is read before the page it is about.
             Column(if (ui.approval == null) Modifier else Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
                 // Where the window is too short for both, the question scrolls and Stop keeps its place.
-                ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false), t::answer) }
+                ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false)) { r -> t.answer(it, r) } }
                 // The page needs the room while the user types into it.
                 if (ui.mode != Mode.Yours && ui.approval == null) Trace(ui.trace)
                 Controls(t, ui)

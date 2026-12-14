@@ -107,9 +107,9 @@ private fun TaskCard(t: BrowserTask, name: String?, onOpen: () -> Unit = {}) {
             }
         }
         ui.approval?.let { a ->
-            ApprovalButtons(always = null, onNo = { t.answer(BrowserTask.NO) }, onAlways = {}, onYes = { t.answer(BrowserTask.ONCE) })
+            ApprovalButtons(always = null, onNo = { t.answer(a, BrowserTask.NO) }, onAlways = {}, onYes = { t.answer(a, BrowserTask.ONCE) })
             FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (a.always) TextAction("Always for this site", C.text) { t.answer(BrowserTask.ALWAYS) }
+                if (a.always) TextAction("Always for this site", C.text) { t.answer(a, BrowserTask.ALWAYS) }
                 if (ui.drawn) TextAction("See the page", C.text) { onOpen(); Browser.show(t) }
                 TextAction("Stop", C.accentText, "Stop Caboose") { t.stop() }
             }

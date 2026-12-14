@@ -30,7 +30,7 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 | Places | Three tasks at once, two on a phone with less than 4 GB of memory. The others wait in the order they came |
 | One task for each site | A task keeps every site it was on until it ends, so a cart or a form is as it left it. A second task for that site waits, also when it comes there through a redirect. Hosts of one registrable domain are one site, since they share cookies. A link that leads to a site in use is refused, and the agent is told to use `browser_open`, which waits |
 | No endless wait | When two tasks wait for a site of each other, the second one gets an error and can go on without that site. Only tasks with a place hold sites, so a wait for a place cannot be part of such a circle |
-| What the user sees | The card in the chat, one line in other chats, and one quiet notification for all tasks out of sight, with Stop |
+| What the user sees | The card in the chat, one line in other chats, and one quiet notification with Stop for the tasks that work out of sight. With the app off the screen, the notice about answers on the way takes its place |
 
 The order is kept in `BrowserDesk`.
 
@@ -44,7 +44,9 @@ Measured on an emulator with Android 15 and WebView 124, with the screen on and 
 | `setInterval` of 100 ms, in 10 s | 93 to 102 times | 92 to 102 times |
 | `requestAnimationFrame`, in 10 s | 20 to 66 times | 430 to 628 times |
 
-A page in a window that is not on the screen is different: there Chromium counts it as hidden. So the page is in a window only while the user looks at it, and `BrowserPanelHost` takes it out when the app leaves the screen. Outside it gets a size by hand, and while a step runs it is drawn small four times a second, because pages load and unfold by animation frames. The last of these drawings is the small picture on the card. It stays in memory, and there is none of a page with a field for a password, a code or a card.
+That holds for a page that was never in a window. Once it was in one, Chromium counts it as hidden whenever it is not in a window that can be seen, and its frames stop for good. So the page is in the app's window only while the user looks at it. When they close it or leave the app, it moves to `BackRoom`, a window on a virtual display of the app's own without a picture. There it was `visible` again and its frames went on, with the screen off too. `BrowserPanelHost` moves it when the app leaves the screen, because Compose draws nothing more from then on.
+
+While a step runs, the page is drawn small four times a second, because pages load and unfold by animation frames. The last of these drawings is the small picture on the card. It stays in memory, and there is none of a page with a field for a password, a code or a card.
 
 With the app out of sight, [the service for answers](../usage/chat.md#leaving-while-an-answer-is-written) keeps the process and the processor going. It lets the phone sleep when every answer waits for the user or for its turn.
 
@@ -93,7 +95,7 @@ The tools are listed after the built-ins, so chats that already carry the earlie
 | When a reply ends, no card of it is left open. | `BrowserTask.finish` |
 | Touching the page while the agent drives pauses the agent. *Hand back* or closing the page resumes it, and the next action needs a fresh read. | touch listener, `takeOver`, `handBack` |
 | The page comes to the screen only when the user opens it. Stop is on the page, on the card in the chat and, while neither is on the screen, in a notification. | `BrowserPanel`, `BrowserCard`, `BrowserNotice` |
-| The approval card is drawn by the app from the real element. The agent supplies no text for it. An answer goes to the task that asked, and no answer is a no. | `BrowserTask.ask`, `Approvals` |
+| The approval card is drawn by the app from the real element. The agent supplies no text for it. An answer goes to the question it was given for, and to no later one, and no answer is a no. | `BrowserTask.ask`, `Approvals` |
 
 ## What a control does
 
@@ -113,7 +115,7 @@ The limit was set on made-up controls. On a separate set of 74 made-up controls 
 
 ## Where a question is put
 
-A question, and the user's turn below, is put on the card in the chat and on the page. When neither is on the screen, a heads-up notification says what would happen and names the chat. A tap leads to that chat with its page open, and *Allow once* and *Not now* answer from where the user is. Each task has its own notification, which goes when the question is answered, when the user comes to the chat, or when the task ends. Ids of questions start at another number in every process, so a notification that outlived its process answers nothing.
+A question, and the user's turn below, is put on the card in the chat and on the page. When neither is on the screen, a heads-up notification says what would happen and names the chat. A tap leads to that chat with its page open, *Allow once* and *Not now* answer from where the user is, and *Stop* ends the task. Each task has its own notification, which goes when the question is answered, when the user comes to the chat, or when the task ends. Ids of questions start at another number in every process, so a notification that outlived its process answers nothing.
 
 A question waits an hour for somebody who is elsewhere, as [approvals in a chat](../usage/chat.md#leaving-while-an-answer-is-written) do, and five minutes in a scheduled run. A temporary chat says only that there is a question.
 
