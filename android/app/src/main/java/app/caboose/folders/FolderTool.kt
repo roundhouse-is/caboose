@@ -31,11 +31,16 @@ object FolderTool {
     private suspend fun run(a: JsonObject, env: ToolEnv): String {
         fun s(k: String) = a[k]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
         val name = MailText.header(s("name")).take(60).ifBlank { throw RhException("Give the folder a name.") }
-        val id = try { withContext(Dispatchers.IO) { FolderDesk.work(env.ctx).find(name, s("search").split(',', ';'), env.progress) } }
-            catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
-        id ?: return "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
-        val dao = FolderDesk.dao(env.ctx)
-        dao.one(id)?.let { env.show(AgentEvent.Offer(card(it))) }
+        val work = FolderDesk.work(env.ctx)
+        // Without a mailbox the name is all there is to find the folder by that the user may mean.
+        val found = try { withContext(Dispatchers.IO) { work.find(name, s("search").split(',', ';'), env.progress) } }
+            catch (e: MailToolException) { work.named(name) ?: throw RhException(e.message.orEmpty()) } catch (e: MailException) { work.named(name) ?: throw RhException(e.message.orEmpty()) }
+        val id = found ?: work.named(name) ?: return "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
+        val dao = FolderDesk.dao(env.ctx); val f = dao.one(id) ?: throw RhException("The folder is no longer there.")
+        env.show(AgentEvent.Offer(card(f)))
+        // The model gives the name it was told, so the user hears which folder this is.
+        if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.name}, so no second one was made. " +
+            (if (f.state == Folder.CLOSED) "It is closed, and Open again on its page makes it look for new mails. " else "It looks for new mails when it is opened. ") + "It is on the screen and opens with a tap. Say no more than that in one short sentence."
         val n = dao.mailsOnce(id).count { it.place == FolderMail.IN }
         return "A card with ${if (n == 1) "1 mail" else "$n mails"} is on the screen. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
     }

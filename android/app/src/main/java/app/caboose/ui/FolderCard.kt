@@ -37,10 +37,9 @@ object FolderWords {
         FolderFit.TWO -> "You have two folders with this sender"
         else -> "It does not say clearly what it is about"
     }
-    fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else when (e.label) {
-        "case" -> "Case number"; "order" -> "Order number"; "serial" -> "Serial number"; "tracking" -> "Parcel number"
-        "phone" -> "Phone"; "account" -> "Account"; "address" -> "Address"; else -> e.words.ifBlank { "Number" }
-    }
+    fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else kinds[e.label] ?: e.words.ifBlank { "Number" }
+    /** What the model may call a number, as the person reads it. */
+    val kinds = mapOf("case" to "Case number", "order" to "Order number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
     private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
     private val long = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -51,6 +50,7 @@ object FolderWords {
 }
 
 private const val SHOWN = 6
+private const val CLOSED = 2
 
 /** The card in a chat: what was found, and the one button that keeps it. After that it leads to the page. */
 @Composable
@@ -63,7 +63,7 @@ fun FolderCard(m: Message) {
     if (read?.createdAt == -1L) return
     val f = read?.takeIf { FolderTool.card(it) == m.content && it.state != Folder.REMOVED }
     if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
-    if (f.state == Folder.KEPT) { FolderRow(f, mails.count { it.place == FolderMail.IN }); return }
+    if (f.state != Folder.OFFER) { FolderRow(f, mails); return }
     val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
     var changed by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     val ticked = mails.filter { (it.place == FolderMail.IN) != (it.id in changed) }.map { it.id }.toSet()
@@ -76,9 +76,9 @@ fun FolderCard(m: Message) {
                 Section("Not sure about")
                 Column { Some(doubt) { x -> MailTick(x, x.id in ticked, FolderWords.why(x)) { turn(x.id) } } }
             }
-            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Delete the folder and the copies go too.", style = T.small, color = C.text2)
+            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies.", style = T.small, color = C.text2)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty()) {
-                FolderDesk.run(ctx, id) { it.keep(id, ticked) }
+                FolderDesk.word(ctx, id) { it.keep(id, ticked) }
                 Links.wanted.value = Place.Folder(id)
             }
         }
@@ -112,17 +112,21 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: Int) = DocumentCard(f.name, "Folder, ${FolderWords.mails(mails)}", icon = Ic.Library) { Links.wanted.value = Place.Folder(f.id) }
+fun FolderRow(f: Folder, mails: List<FolderMail>) = DocumentCard(f.name, "${if (f.state == Folder.CLOSED) "Closed folder" else "Folder"}, ${FolderWords.mails(mails.count { it.place == FolderMail.IN })}", icon = Ic.Library,
+    news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { Links.wanted.value = Place.Folder(f.id) }
 
 /** The folders, on top of Library. Nothing when there are none. */
 @Composable
 fun FolderShelf(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val dao = remember { FolderDesk.dao(ctx) }
-    val all by remember { dao.kept() }.collectAsStateWithLifecycle(emptyList())
+    val all by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
     if (all.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("Folders")
-        all.forEach { f -> key(f.id) { val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); FolderRow(f, mails.count { it.place == FolderMail.IN }) } }
+        // Closed ones come last and may be many.
+        var whole by rememberSaveable { mutableStateOf(false) }; val shown = if (whole) all else all.count { it.state == Folder.KEPT }.let { open -> if (all.size > open + CLOSED + 1) all.take(open + CLOSED) else all }
+        shown.forEach { f -> key(f.id) { val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); FolderRow(f, mails) } }
+        if (shown.size < all.size) TextAction("Show ${all.size - shown.size} more closed", C.text) { whole = true }
     }
 }

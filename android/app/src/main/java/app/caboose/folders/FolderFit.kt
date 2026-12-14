@@ -6,11 +6,13 @@ import app.caboose.folders.FolderMail.Companion.WAITS
 import app.caboose.mail.Mime
 import app.caboose.mail.Providers
 
-/** What a folder knows its mails by. A sender is in [senders] once the person kept a mail of theirs. */
-class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>) {
+/** What a folder knows its mails by. A sender is in [senders] once the person kept a mail of theirs. [out] are the threads they took out whole. */
+class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet()) {
     companion object {
         fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN }.let { l ->
-            FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), l.flatMap { FolderFit.ids(it) }.toSet())
+            val ids = l.flatMap { FolderFit.ids(it) }.toSet()
+            FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
+                mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids)
         }
     }
 }
@@ -45,6 +47,7 @@ object FolderFit {
     fun place(m: FolderMail, here: FolderKey, others: List<FolderKey> = emptyList()): Pair<String, String> {
         val numbered = here.numbers.any { has(m, it) }; val thread = ids(m).any { it in here.ids }; val from = sender(m.sender)
         return when {
+            !thread && ids(m).any { it in here.out } -> OUT to ""
             m.own -> (if (numbered || thread) IN else OUT) to ""
             m.failed -> WAITS to FAILED
             from !in here.senders -> WAITS to SENDER
@@ -74,12 +77,28 @@ object FolderFit {
     fun settle(mails: List<FolderMail>, start: FolderKey, others: List<FolderKey> = emptyList()): List<FolderMail> {
         var now = mails.map { if (it.byPerson) it else it.copy(place = WAITS, why = "") }
         while (true) {
-            val key = FolderKey.of(now).let { k -> FolderKey(start.senders + k.senders, start.numbers + k.numbers, start.ids + k.ids) }
+            val key = FolderKey.of(now).let { k -> FolderKey(start.senders + k.senders, start.numbers + k.numbers, start.ids + k.ids, start.out + k.out - k.ids) }
             val next = now.map { m -> if (m.byPerson) m else place(m, key, others).let { (p, w) -> m.copy(place = p, why = w) } }
             if (next == now) return now
             now = next
         }
     }
+
+    /**
+     * True when the mails that were [found] for a new folder are about the matter that the folder with the mails [old] has already. Their
+     * numbers say it. Where one side has none, most of the mails have to be the same. The names say nothing: a second repair may have the same one.
+     */
+    fun twin(found: List<FolderMail>, old: List<FolderMail>): Boolean {
+        fun core(l: List<FolderMail>) = l.filter { it.place == IN }.ifEmpty { l.filter { it.place == WAITS } }
+        val new = core(found); val kept = core(old)
+        val a = FolderKey.of(found).numbers; val b = FolderKey.of(old).numbers
+        if (a.isNotEmpty() && b.isNotEmpty()) return a.any { x -> b.any { it.equals(x, true) } }
+        val known = kept.map { same(it) }.toSet()
+        return new.isNotEmpty() && new.count { same(it) in known } * 2 > new.size
+    }
+
+    /** What makes two copies one mail. */
+    fun same(m: FolderMail): String = m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" }
 
     /** True for a mail that a search found and that has nothing to do with the folder, so the person is not asked about it. */
     fun stray(m: FolderMail, here: FolderKey?): Boolean = when {

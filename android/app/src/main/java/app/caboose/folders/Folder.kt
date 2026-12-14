@@ -2,30 +2,36 @@ package app.caboose.folders
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 
 /** One page for one matter, such as a repair. The text of its mails is copied, so it can be read without a connection and after a mail is gone. */
-@Entity(tableName = "folders")
+@Serializable @Entity(tableName = "folders")
 data class Folder(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val state: String = OFFER,
     val createdAt: Long,
-    /** When the mailbox was last looked at for it. */
+    /** When every mailbox was last looked at for it. One that could not be reached leaves it as it was. */
     val checkedAt: Long = 0,
-    /** The sentences on top as the model wrote them from the entries. Blank when the app has to write them, see [FolderState.own]. */
+    /** The sentences on top as the model wrote them from the entries. Empty when it has to be asked, [NONE] when it was and nothing it wrote holds. Then the app writes them, see [FolderState.own]. */
     val said: String = "",
+    /** The newest [FolderMail.news] that the person has had on the page. 0 before the first look, when everything is new and nothing has to be pointed out. */
+    @ColumnInfo(defaultValue = "0") val seenAt: Long = 0,
 ) {
     companion object {
         /** On a card in a chat, and nobody has said yes yet. */
         const val OFFER = "offer"
         const val KEPT = "kept"
+        /** Still there to read. Nothing is looked for and nothing is read. */
+        const val CLOSED = "closed"
         /** Deleted on its page, where it can still be undone. */
         const val REMOVED = "removed"
+        const val NONE = " "
     }
 }
 
 /** A copy of one mail. [place] says whether it belongs: [IN], [WAITS] for the person with [why], or [OUT]. */
-@Entity(tableName = "folder_mails", indices = [Index("folderId")],
+@Serializable @Entity(tableName = "folder_mails", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class FolderMail(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -52,7 +58,12 @@ data class FolderMail(
     val byPerson: Boolean = false,
     /** When its entries were made, 0 for not yet. */
     val readAt: Long = 0,
+    /** When it came in with a later look. 0 for those of the first search. */
+    @ColumnInfo(defaultValue = "0") val foundAt: Long = 0,
 ) {
+    /** When the page last got something new from it. */
+    val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
+
     companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out" }
 }
 
@@ -60,7 +71,7 @@ data class FolderMail(
  * One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. [source] says what kind of thing
  * [sourceId] is, and [at] is the time of that source, which alone decides what is newer.
  */
-@Entity(tableName = "folder_entries", indices = [Index("folderId")],
+@Serializable @Entity(tableName = "folder_entries", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class FolderEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -79,24 +90,41 @@ data class FolderEntry(
     val source: String = MAIL,
     val sourceId: Long,
     val at: Long,
-    /** Blank, [COMPARE] when it does not agree with its sentence, or [NEW] when a stranger could have asked for it. */
+    /** Blank, [COMPARE] when it does not agree with its sentence, [NEW] when a stranger could have asked for it, or [ASKS] when it speaks against a decision of the person. */
     val doubt: String = "",
     /** The person looked at a doubtful one and said that it is right. */
     val confirmed: Boolean = false,
     /** The entry that holds in place of this one. */
     val replacedBy: Long? = null,
+    /** What the person said about it: blank, [MINE] when they wrote what it holds now, or [GONE] when they took it out. No reading changes that. */
+    @ColumnInfo(defaultValue = "''") val fix: String = "",
+    /** When the person decided. A mail read after that is one they did not know of. */
+    @ColumnInfo(defaultValue = "0") val fixedAt: Long = 0,
+    /** What the mail said before the person wrote something else: the value, or the words of a kind without one. */
+    @ColumnInfo(defaultValue = "''") val was: String = "",
 ) {
+    val mine get() = fix == MINE
+    val gone get() = fix == GONE
     /** True when the page and the sentences may rest on it. */
-    val sure get() = doubt.isEmpty() || confirmed
+    val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; const val COMPARE = "compare"; const val NEW = "new" }
+    companion object { const val MAIL = "mail"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
 }
+
+/** The folders of a backup. They hold the words of mails, so they are only in one that is locked. */
+@Serializable
+class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>)
 
 @Dao
 interface FolderDao {
-    @Query("SELECT * FROM folders WHERE state = 'kept' ORDER BY createdAt DESC") fun kept(): Flow<List<Folder>>
+    /** Those on the shelf, the open ones first. */
+    @Query("SELECT * FROM folders WHERE state IN ('kept', 'closed') ORDER BY state = 'closed', createdAt DESC") fun shelf(): Flow<List<Folder>>
+    /** The open ones. */
     @Query("SELECT * FROM folders WHERE state = 'kept'") suspend fun keptOnce(): List<Folder>
+    @Query("SELECT * FROM folders") suspend fun allOnce(): List<Folder>
+    @Query("SELECT * FROM folder_mails") suspend fun allMails(): List<FolderMail>
+    @Query("SELECT * FROM folder_entries") suspend fun allEntries(): List<FolderEntry>
     @Query("SELECT * FROM folders WHERE id = :id") fun flow(id: Long): Flow<Folder?>
     @Query("SELECT * FROM folders WHERE id = :id") suspend fun one(id: Long): Folder?
     @Query("SELECT * FROM folder_mails WHERE folderId = :id ORDER BY at DESC, id DESC") fun mails(id: Long): Flow<List<FolderMail>>
@@ -110,7 +138,22 @@ interface FolderDao {
     @Update suspend fun updateEntries(l: List<FolderEntry>)
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)
     @Query("UPDATE folders SET said = :said WHERE id = :id") suspend fun setSaid(id: Long, said: String)
+    @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)
+    @Query("UPDATE folders SET seenAt = MAX(seenAt, :at) WHERE id = :id") suspend fun setSeen(id: Long, at: Long)
+    /** Both or none: entries without the mark would be made a second time. */
+    @Transaction suspend fun keepRead(entries: List<FolderEntry>, mails: List<FolderMail>) { insertEntries(entries); updateMails(mails) }
     @Query("UPDATE folder_entries SET confirmed = 1 WHERE id = :entry") suspend fun confirm(entry: Long)
+    @Query("DELETE FROM folders WHERE id = :id") suspend fun drop(id: Long)
+    @Query("DELETE FROM folders") suspend fun clear()
+    @Transaction suspend fun copy(): FolderCopy {
+        val l = allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }; val ids = l.map { it.id }.toSet()
+        return FolderCopy(l, allMails().filter { it.folderId in ids }, allEntries().filter { it.folderId in ids })
+    }
+    /** The numbers stay, since a card in a chat names its folder by one. */
+    @Transaction suspend fun replace(c: FolderCopy) {
+        clear(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
+        insertMails(c.mails.filter { it.folderId in ids }); insertEntries(c.entries.filter { it.folderId in ids })
+    }
     @Query("DELETE FROM folders WHERE id = :id AND state = 'removed'") suspend fun purge(id: Long)
     /** What was deleted before the app ended, and cards that nobody said yes to since [before]. */
     @Query("DELETE FROM folders WHERE state = 'removed' OR (state = 'offer' AND createdAt < :before)") suspend fun sweep(before: Long)
@@ -122,4 +165,14 @@ internal val MIGRATION_13_14 = listOf(
     "CREATE INDEX IF NOT EXISTS `index_folder_mails_folderId` ON `folder_mails` (`folderId`)",
     "CREATE TABLE IF NOT EXISTS `folder_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `label` TEXT NOT NULL, `words` TEXT NOT NULL, `value` TEXT NOT NULL, `who` TEXT NOT NULL, `due` TEXT NOT NULL, `quote` TEXT NOT NULL, `source` TEXT NOT NULL, `sourceId` INTEGER NOT NULL, `at` INTEGER NOT NULL, `doubt` TEXT NOT NULL, `confirmed` INTEGER NOT NULL, `replacedBy` INTEGER, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     "CREATE INDEX IF NOT EXISTS `index_folder_entries_folderId` ON `folder_entries` (`folderId`)",
+)
+
+/** What was read before this version counts as seen, so that an older folder does not call all of it new. */
+internal val MIGRATION_15_16 = listOf(
+    "ALTER TABLE `folders` ADD COLUMN `seenAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_mails` ADD COLUMN `foundAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_entries` ADD COLUMN `fix` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `folder_entries` ADD COLUMN `fixedAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_entries` ADD COLUMN `was` TEXT NOT NULL DEFAULT ''",
+    "UPDATE `folders` SET `seenAt` = COALESCE((SELECT MAX(`readAt`) FROM `folder_mails` WHERE `folderId` = `folders`.`id`), 0)",
 )

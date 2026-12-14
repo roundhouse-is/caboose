@@ -12,7 +12,8 @@ import java.util.Locale
 data class NextStep(val yours: Boolean, val words: String, /** The last day, or the day that was promised. */ val by: LocalDate?, val since: LocalDate, val entry: FolderEntry?)
 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
-class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
+class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
+    private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); l.filter { it.id !in gone && it.replacedBy !in gone } }
     private val newest = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
     private val now = newest.filter { it.current }
     private val byId = entries.associateBy { it.id }
@@ -21,13 +22,31 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
 
     val promised: FolderEntry? = now.firstOrNull { it.kind == "deadline" }
     /** Newest first. Numbers and people have a part of their own. */
-    val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" }
+    val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" && it.doubt != FolderEntry.ASKS }
+    /** What speaks against a word of the person and waits for their answer. */
+    val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
     val inside = mails.filter { it.place == FolderMail.IN }
     val waiting = mails.filter { it.place == FolderMail.WAITS }
 
     /** What took the place of [e], when it says something else. */
     fun changed(e: FolderEntry): FolderEntry? = byId[e.replacedBy]?.takeIf { it.value != e.value || it.kind == "step" }
+
+    /** What [e] took the place of, when that said something else. */
+    fun before(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.replacedBy == e.id && changed(it) != null }
+
+    /** The entry of the person that [e] speaks against, or null when they took out what it says. */
+    fun against(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
+
+    /** What the person has not seen yet. [mails] gave no entry, and [waiting] is how many more wait for them. */
+    class News(val entries: List<FolderEntry>, val mails: List<FolderMail>, val waiting: Int) { val none get() = entries.isEmpty() && mails.isEmpty() && waiting == 0 }
+
+    /** What came in after [since], the [Folder.seenAt] of the last visit. */
+    fun news(since: Long): News {
+        val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet()
+        val new = newest.filter { it.source == FolderEntry.MAIL && it.sourceId in ids && (it.replacedBy == null || !it.sure) && it !in asks }
+        return News(new, came.filter { m -> (new + asks).none { it.sourceId == m.id } && all.none { it.gone && it.sourceId == m.id } }, l.size - came.size)
+    }
 
     /** The number of this kind that was known before the doubtful [e]. */
     fun known(e: FolderEntry): FolderEntry? = numbers.firstOrNull { it.sure && it.label == "phone" && it.at < e.at && it.value != e.value }
@@ -39,7 +58,8 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
         val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull()
             // Only doubtful ones are left, and what they ask for is not repeated here.
             ?: return@let newest.firstOrNull { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW }?.let { NextStep(true, "Look at what is marked New", null, day(it.at), it) }
-        val answered = inside.filter { it.own && it.at > e.at }.minOfOrNull { it.at }
+        // Who says after their answer that it is still their turn knows better than the order of the mails.
+        val answered = inside.filter { it.own && it.at > maxOf(e.at, if (e.mine) e.fixedAt else 0) }.minOfOrNull { it.at }
         val promise = promised?.let { FolderCheck.date(it.value) }
         when {
             e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise, day(e.at), e)
@@ -102,12 +122,34 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
+        /** The mails of others that gave the page something after [since]. None before the first look. */
+        fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && it.news > since }
+
+        /** The entries whose mail is in the folder. Those of a mail that was taken out stay, in case it comes back. */
+        private fun live(entries: List<FolderEntry>, mails: List<FolderMail>): List<FolderEntry> {
+            val out = mails.filter { it.place != FolderMail.IN }.map { it.id }.toSet()
+            return entries.filter { it.source != FolderEntry.MAIL || it.sourceId !in out }
+        }
+
+        /** Of these a folder has one at a time, and a newer one takes the place of the one before. */
+        private val single = setOf("deadline", "appointment", "step")
+        private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+        private fun held(e: FolderEntry) = e.value.ifEmpty { e.words }
+        private fun equal(kind: String, a: String, b: String) = if (kind != "money") plain(a) == plain(b) else FolderCheck.amount(a)?.let { x -> FolderCheck.amount(b)?.compareTo(x) == 0 } ?: (plain(a) == plain(b))
+        /** True when [e] says what the person changed or took out with [d]. */
+        private fun repeats(e: FolderEntry, d: FolderEntry) = e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
+            d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
+        private fun agrees(e: FolderEntry, d: FolderEntry) = equal(e.kind, held(e), held(d)) && e.due == d.due
+
         /**
          * Marks what a stranger could have asked for and says which entry took the place of which. Only the time of the mail counts, so
          * the order in which the mails were read changes nothing.
+         *
+         * What the person wrote or took out stands above that. A mail that they did not know of when they decided and that says otherwise
+         * only asks, see [FolderEntry.ASKS].
          */
         fun settle(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId = ZoneId.systemDefault()): List<FolderEntry> {
-            val l = entries.sortedWith(compareBy({ it.at }, { it.id }))
+            val l = live(entries, mails).sortedWith(compareBy({ it.at }, { it.id }))
             val byId = mails.associateBy { it.id }
             fun same(a: FolderEntry, b: FolderEntry) = a.value.filter(Char::isLetterOrDigit).equals(b.value.filter(Char::isLetterOrDigit), true)
             fun foreign(m: FolderMail) = m.hosts.split(' ').filter { it.isNotBlank() }.map(::base).toSet() - base(Mime.domain(m.sender))
@@ -129,15 +171,40 @@ class FolderState(val mails: List<FolderMail>, entries: List<FolderEntry>, priva
                     else -> false
                 }
             }
-            val marked = ArrayList<FolderEntry>()
-            for (e in l) marked += if (e.doubt == FolderEntry.COMPARE) e.copy(replacedBy = null) else e.copy(doubt = if (asked(e, marked)) FolderEntry.NEW else "", replacedBy = null)
-            val sure = marked.filter { it.sure }
-            fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }
+            fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+            fun later(e: FolderEntry, d: FolderEntry) = e.at > d.at && e.sourceId != d.sourceId && (byId[e.sourceId]?.readAt ?: Long.MAX_VALUE) > d.fixedAt
+            /** What the person wrote and what still counts when [e] comes. A day that has passed and a step that was answered are history. */
+            fun holder(e: FolderEntry, before: List<FolderEntry>): FolderEntry? = l.lastOrNull { it.mine && it.kind == e.kind && it.at < e.at }?.takeIf { h ->
+                val last = FolderCheck.date(if (h.kind == "step") h.due else h.value)
+                l.none { it.kind == h.kind && it.confirmed && !it.gone && it.at > h.at } && before.none { it.kind == h.kind && it.sure && it.at > h.at && !later(it, h) } &&
+                    (last == null || last >= day(e.at)) && (h.kind != "step" || mails.none { it.own && it.place == FolderMail.IN && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at })
+            }
+            val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
+            for (e in l) {
+                val named = e.kind == "number" || e.kind == "person"; val free = e.fix.isEmpty() && !e.confirmed; var asks = false
+                if (free) {
+                    val h = if (e.kind in single) holder(e, marked)?.takeIf { later(e, it) } else null
+                    // A mail whose word the person took after that has settled it.
+                    val d = l.lastOrNull { d -> d.fix.isNotEmpty() && repeats(e, d) && (d.gone || named || e.kind !in single && later(e, d)) && l.none { it.confirmed && !it.gone && it.at > d.at && it.kind == e.kind && equal(e.kind, held(e), held(it)) } }
+                    when {
+                        h != null && agrees(e, h) -> follows[e.id] = h.id
+                        // It was history before that decision, and stays so.
+                        d != null && e.kind in single && l.any { it.mine && it.kind == e.kind && it.at > e.at && it.at < d.at } -> {}
+                        d != null -> if (named || !later(e, d)) follows[e.id] = d.id else asks = true
+                        // The next thing the others do is no word against what the person wrote.
+                        h != null -> asks = e.kind != "step" || e.who == "person"
+                    }
+                }
+                marked += e.copy(doubt = if (e.doubt == FolderEntry.COMPARE) e.doubt else if (asked(e, marked)) FolderEntry.NEW else if (asks) FolderEntry.ASKS else "", replacedBy = null)
+            }
+            // What the person wrote comes first where two say the same.
+            val sure = marked.filter { it.sure && it.id !in follows }.sortedByDescending { it.mine }
+            fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }.sortedWith(compareBy({ it.at }, { it.id }))
             return marked.map { e ->
-                e.copy(replacedBy = when (e.kind) {
+                if (e.gone) e else e.copy(replacedBy = follows[e.id] ?: when (e.kind) {
                     "deadline", "step" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // One that was over when the newer mail came has taken place.
-                    "appointment" -> after(e).lastOrNull { n -> FolderCheck.date(e.value)?.let { it >= Instant.ofEpochMilli(n.at).atZone(zone).toLocalDate() } ?: true }
+                    "appointment" -> after(e).lastOrNull { n -> FolderCheck.date(e.value)?.let { it >= day(n.at) } ?: true }
                     "number", "person" -> sure.firstOrNull { it.kind == e.kind && same(it, e) }?.takeIf { it.id != e.id }
                     else -> null
                 }?.id)

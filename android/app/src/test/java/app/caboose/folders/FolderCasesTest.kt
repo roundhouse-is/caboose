@@ -17,7 +17,7 @@ class FolderCasesTest {
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.l(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
     private fun ms(s: String) = OffsetDateTime.parse(s).toInstant().toEpochMilli()
-    private val ten = doc.l("mails"); private val later = doc.l("later")
+    private val ten = doc.l("mails"); private val later = doc.l("later"); private val follow = doc.l("follow")
     private val own = doc.s("own")
 
     private fun full(uid: Long, m: JsonObject) = Full(Header(uid, m.s("from"), m.s("name"), m.s("subject"), ms(m.s("date")), m.s("messageId"), references = m.s("references"), listHeader = m["newsletter"]!!.jsonPrimitive.boolean), own,
@@ -147,6 +147,60 @@ class FolderCasesTest {
         assertEquals("Say yes or no to the repair of the hinge", FolderState(mails, got, zone).next!!.words)
     }
 
+    @Test fun whatThePersonSaidHoldsAgainstLaterMails() {
+        val all = ten + later + follow; fun id(s: String) = all.indexOfFirst { it.s("id") == s } + 1L
+        fun held(e: FolderEntry) = e.value.ifEmpty { e.words }
+        for (c in doc["decisions"]!!.jsonObject.l("cases")) {
+            val about = c.s("about"); var clock = 1_000L; var n = 0L
+            var mails = inside.map { row(id(it.s("id")), it).copy(place = FolderMail.IN, readAt = clock) }
+            var l = FolderState.settle(inside.flatMap { entries(id(it.s("id")), it) }.map { it.copy(id = ++n) }, mails, zone)
+            for (x in c.l("steps")) {
+                clock++
+                fun change(to: (FolderEntry) -> FolderEntry) { val e = l.last { it.kind == x.s("kind") && held(it) == x.s("value") && it.replacedBy == null || it.kind == x.s("kind") && held(it) == x.s("value") }; l = l.map { if (it.id == e.id) to(it) else it } }
+                when (x.s("do")) {
+                    "write" -> change { e -> (if (e.value.isEmpty()) e.copy(words = x.s("to")) else e.copy(value = x.s("to"))).copy(fix = FolderEntry.MINE, fixedAt = clock, was = held(e)) }
+                    "out" -> change { it.copy(fix = FolderEntry.GONE, fixedAt = clock) }
+                    "yes" -> change { it.copy(confirmed = true) }
+                    "mail out" -> mails = mails.map { if (it.id == id(x.s("mail"))) it.copy(place = FolderMail.OUT, byPerson = true) else it }
+                    "read" -> for (m in x["mails"]!!.jsonArray.map { i -> all.first { it.s("id") == i.jsonPrimitive.content } }) {
+                        mails = mails + row(id(m.s("id")), m).copy(place = FolderMail.IN, readAt = clock); l = l + entries(id(m.s("id")), m).map { it.copy(id = ++n) }
+                    }
+                    else -> fail(about)
+                }
+                val gone = l.filter { o -> mails.any { it.id == o.sourceId && it.place != FolderMail.IN } }
+                l = FolderState.settle(l, mails, zone) + gone
+            }
+            fun want(k: String) = c[k]!!.jsonArray.map { it.jsonPrimitive.content }
+            val s = FolderState(mails, l, zone); val shown = (s.timeline + s.numbers).filter { it.kind == c.s("kind") }
+            assertEquals(about, want("current"), shown.filter { it.current }.map(::held).sorted()); assertEquals(about, want("asks"), s.asks.map(::held))
+            assertTrue(about, l.filter { it.gone }.none { it in shown })
+            if (c.s("kind") == "step") assertEquals(about, want("current").single(), s.next!!.words)
+        }
+    }
+
+    @Test fun theSameMatterIsKnownByItsNumberAndElseByItsMails() {
+        val all = ten + later + follow
+        fun rows(c: JsonObject, k: String) = c[k]!!.jsonArray.map { i -> all.first { it.s("id") == i.jsonPrimitive.content }.let { row(all.indexOf(it) + 1L, it).copy(place = FolderMail.IN) } }
+        for (c in doc.l("twins")) assertEquals(c.s("about"), c["same"]!!.jsonPrimitive.boolean, FolderFit.twin(rows(c, "found"), rows(c, "folder")))
+    }
+
+    @Test fun aThreadThatWasTakenOutStaysOut() {
+        val mails = listOf(row(1, ten[0]).copy(place = FolderMail.IN), row(2, ten[2]).copy(place = FolderMail.OUT, byPerson = true)); val key = FolderKey.of(mails)
+        val reply = row(3, ten[0]).copy(messageId = "<x@mail.example>", refs = mails[1].messageId)
+        assertEquals("out", FolderFit.place(reply, key).first)
+        assertEquals("in", FolderFit.place(reply.copy(refs = mails[0].messageId + " " + mails[1].messageId), key).first)
+    }
+
+    @Test fun onlyWhatCameAfterTheLastLookIsNew() {
+        val mails = inside.mapIndexed { i, m -> row(i + 1L, m).copy(place = FolderMail.IN, readAt = 10) }; val late = inside.indexOfFirst { it.s("id") == "late" } + 1L
+        val now = mails.map { if (it.id == late) it.copy(readAt = 20) else it } + row(30, ten[2]).copy(place = FolderMail.WAITS, foundAt = 20) + row(31, later[1]).copy(place = FolderMail.IN, readAt = 20)
+        var n = 0L; val l = FolderState.settle(inside.flatMapIndexed { i, m -> entries(i + 1L, m) }.map { it.copy(id = ++n) }, now, zone); val s = FolderState(now, l, zone)
+        val news = s.news(10)
+        assertEquals(setOf(late), news.entries.map { it.sourceId }.toSet()); assertEquals(1, news.waiting); assertEquals("the mail of the person is no news", emptyList<FolderMail>(), news.mails)
+        assertEquals("2027-01-04", s.before(news.entries.single { it.kind == "deadline" })!!.value)
+        assertTrue("seen", s.news(20).none); assertTrue("the first visit", s.news(0).none); assertEquals(2, FolderState.fresh(now, 10).size)
+    }
+
     @Test fun theAnswerOfThePersonTurnsTheStep() {
         val s = page(inside + later[1])
         assertFalse(s.next!!.yours); assertEquals("2027-01-02", s.next!!.since.toString()); assertEquals("2027-01-11", s.next!!.by.toString())
@@ -171,12 +225,14 @@ class FolderCasesTest {
 
     // ---- from the sentence to the page ----
 
+    private val criteriaSeen = ArrayList<String>(); private var down: Exception? = null
     private fun box(l: List<JsonObject>) = object : MailBackend {
-        val items = l.mapIndexed { i, m -> full(i + 1L, m) }
+        val items get() = l.mapIndexed { i, m -> full(i + 1L, m) }
         override val own = this@FolderCasesTest.own
         override fun list(folder: String, criteria: String, limit: Int): List<Full> {
             val w = Regex("\"([^\"]*)\"").find(criteria)!!.groupValues[1]
-            return items.filter { f -> if (criteria.startsWith("FROM")) f.header.from.contains(w, true) else (f.header.subject + f.parsed.text).contains(w, true) }.sortedByDescending { it.header.uid }.take(limit)
+            criteriaSeen += criteria; down?.let { throw it }
+            return items.filter { f -> if (criteria.startsWith("TO")) f.header.from == own else if (criteria.startsWith("FROM")) f.header.from.contains(w, true) else (f.header.subject + f.parsed.text).contains(w, true) }.sortedByDescending { it.header.uid }.take(limit)
         }
         override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
         override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = throw UnsupportedOperationException()
@@ -186,7 +242,7 @@ class FolderCasesTest {
     }
 
     /** Answers like a model would, by the subject lines in the request. */
-    private inner class Model(val all: List<JsonObject>, val says: MutableList<String>) {
+    private inner class Model(var all: List<JsonObject>, val says: MutableList<String>) {
         val asked = ArrayList<String>()
         fun reply(system: String, user: String): String {
             asked += system
@@ -213,14 +269,14 @@ class FolderCasesTest {
         assertEquals("2027-01-11", s.promised!!.value); assertEquals("Say yes or no to the repair of the hinge", s.next!!.words)
         assertEquals("The screen is late. Your laptop should be ready on Monday 11 January.", dao.one(id)!!.said)
         println("Requests for ten mails at 8k: " + model.asked.groupingBy { it.take(30) }.eachCount())
-        val n = model.asked.size; work.read(id); assertEquals("read once, only the sentences again", n + 2, model.asked.size)
+        val n = model.asked.size; work.read(id); assertEquals("read once, and nothing is asked when nothing changed", n, model.asked.size)
     }
 
     @Test fun aWrongSentenceIsAskedForOnceMoreAndThenTheAppWrites() {
         for ((says, want) in listOf(mutableListOf("Ready on 4 January.", "Ready on Monday 11 January.") to "Ready on Monday 11 January.", mutableListOf("Ready on 4 January.", "Pay 17 euros.", "Ready on Monday 11 January.") to "")) run(says = says) { work, dao, model ->
             val id = work.find("Laptop repair", listOf("laptop"))!!
             work.keep(id, dao.mailsOnce(id).filter { it.place == "in" }.map { it.id }.toSet()); work.read(id)
-            assertEquals(want, dao.one(id)!!.said); assertEquals(2, model.asked.count { it.startsWith("You tell") })
+            assertEquals(want, dao.one(id)!!.said.trim()); assertEquals(2, model.asked.count { it.startsWith("You tell") })
         }
     }
 
@@ -236,12 +292,99 @@ class FolderCasesTest {
         assertTrue(dao.mailsOnce(id).single { it.failed }.place == "waits")
     }
 
+    /** A folder of the claim that was kept and read, with a mailbox [box] that more can come into. [time] is the clock. */
+    private fun following(second: MailBackend? = null, test: suspend Follow.() -> Unit) = runBlocking {
+        val f = Follow(second); f.id = f.work.find("Laptop repair", listOf("laptop", "repair"))!!
+        f.work.keep(f.id, f.dao.mailsOnce(f.id).filter { it.place == "in" }.map { it.id }.toSet()); f.work.read(f.id); f.model.asked.clear(); criteriaSeen.clear(); f.test()
+    }
+    private inner class Follow(second: MailBackend?) {
+        var id = 0L; var time = ms("2027-01-01T12:00:00+01:00"); val mail = ten.toMutableList(); val dao = FakeFolders(); val model = Model(ten + later + follow, MutableList(20) { "The repair goes on." }); val b = box(mail)
+        val work = FolderWork(dao, { listOfNotNull(Linked("1", own, MailStore(MapKv()), null) { b }, second?.let { Linked("2", "two@post.example", MailStore(MapKv()), null) { it } }) }, { FolderModel(5_000, model::reply) }, { time }, zone, "English")
+        suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        fun add(vararg ids: String) { mail += ids.map { i -> (later + follow).first { it.s("id") == i } } }
+    }
+
+    @Test fun aLookBringsInWhatFitsAndLetsTheRestWait() = following {
+        assertFalse("a moment ago", work.due(id)); assertTrue("asked for", work.due(id, now = true)); time += FolderWork.LOOK_MS; assertTrue(work.due(id))
+        add("answer", "pictures", "offers", "moved")
+        assertEquals(emptyList<String>(), work.look(id)); work.read(id)
+        assertTrue("only since the last look", criteriaSeen.all { "SINCE 30-Dec-2026" in it }); assertEquals(time, dao.one(id)!!.checkedAt)
+        val s = state(); assertEquals("2027-01-14", s.promised!!.value); assertFalse(s.next!!.yours)
+        val came = s.mails.filter { it.foundAt == time }; assertEquals(mapOf("in" to 2, "waits" to 1), came.groupingBy { it.place }.eachCount()); assertEquals("unsure", came.single { it.place == "waits" }.why)
+        assertEquals("one question about the one in doubt, one to read it, one for the sentences", 4, model.asked.size)
+        model.asked.clear(); time += FolderWork.LOOK_MS; work.look(id); work.read(id)
+        assertEquals("a look that finds nothing new asks the model nothing", 0, model.asked.size); assertEquals(came.size, state().mails.count { it.foundAt > 0 })
+    }
+
+    @Test fun whatTheModelRuledOutIsNotAskedAboutAgain() = following {
+        mail += JsonObject(later.first { it.s("id") == "pictures" } + ("sort" to buildJsonObject { put("fits", "no") })).also { model.all = model.all.filter { m -> m.s("id") != "pictures" } + it }
+        repeat(2) { time += FolderWork.LOOK_MS; work.look(id); work.read(id) }
+        assertEquals(listOf(FolderRead.SORT), model.asked); dao.mailsOnce(id).single { it.foundAt > 0 }.let { assertEquals("out", it.place); assertEquals("none of its words are kept", "", it.text + it.subject + it.sender) }
+    }
+
+    @Test fun aMailboxThatCannotBeReachedChangesNothing() = following {
+        val before = dao.one(id)!! to dao.entriesOnce(id); time += FolderWork.LOOK_MS; down = java.net.UnknownHostException("x")
+        try { work.look(id); fail("it has to be said") } catch (e: MailException) { assertEquals(Fault.Offline, e.fault) }
+        assertEquals(before, dao.one(id)!! to dao.entriesOnce(id)); assertTrue(work.due(id))
+        val other = box(mutableListOf()); down = null
+        following(object : MailBackend by other { override fun list(folder: String, criteria: String, limit: Int): List<Full> = if (broken) throw java.net.UnknownHostException("x") else emptyList() }) {
+            broken = true; time += FolderWork.LOOK_MS; val at = dao.one(id)!!.checkedAt; add("moved")
+            assertEquals(listOf("two@post.example could not be reached."), work.look(id)); assertEquals("not all of the mail was checked", at, dao.one(id)!!.checkedAt)
+            work.read(id); assertEquals("what the other mailbox had is in", "2027-01-14", state().promised!!.value); broken = false
+        }
+    }
+    private var broken = false
+
+    @Test fun aClosedFolderLooksForNothing() = following {
+        dao.setState(id, Folder.CLOSED); add("moved"); time += 10 * FolderWork.LOOK_MS
+        assertFalse(work.due(id, now = true)); assertEquals(emptyList<String>(), work.look(id)); work.read(id); assertTrue(criteriaSeen.isEmpty() && model.asked.isEmpty())
+        dao.setState(id, Folder.KEPT); work.look(id); work.read(id); assertEquals("2027-01-14", state().promised!!.value)
+    }
+
+    @Test fun aMailTakenOutTakesItsEntriesAndComesBackWithUndo() = following {
+        val late = dao.mailsOnce(id).first { it.messageId == "<late@mail.example>" }; val was = dao.entriesOnce(id).toSet()
+        val old = work.decide(id, late.id, false); assertEquals("only this one of the thread", listOf(late), old)
+        assertEquals("2027-01-04", state().promised!!.value); assertEquals("the sentences are written anew", "", dao.one(id)!!.said)
+        time += FolderWork.LOOK_MS; work.look(id); work.read(id); assertEquals("a look does not bring it back", "2027-01-04", state().promised!!.value)
+        work.undo(id, mails = old); assertEquals(was, dao.entriesOnce(id).toSet())
+    }
+
+    @Test fun aCorrectionHoldsAndCanBeUndone() = following {
+        val ready = state().promised!!
+        val old = work.correct(id, ready.copy(value = "2027-01-12")); assertEquals("2027-01-12", state().promised!!.value); assertTrue(state().promised!!.mine)
+        add("moved"); time += FolderWork.LOOK_MS; work.look(id); work.read(id)
+        assertEquals("2027-01-12", state().promised!!.value); val ask = state().asks.single(); assertEquals("2027-01-12", state().against(ask)!!.value)
+        work.takeOut(id, ask.id); assertTrue(state().asks.isEmpty()); assertEquals("2027-01-12", state().promised!!.value)
+        work.undo(id, entries = old); assertEquals(ready.copy(replacedBy = null), dao.entriesOnce(id).single { it.id == ready.id }); assertEquals("2027-01-11", state().promised!!.value)
+    }
+
+    @Test fun whatWasHistoryBeforeAnAnswerStaysHistory() = following {
+        add("moved"); time += FolderWork.LOOK_MS; work.look(id); work.read(id); work.correct(id, state().promised!!.copy(value = "2027-01-12"))
+        add("again"); time++; work.look(id); work.read(id); work.takeOut(id, state().asks.single().id)
+        assertEquals("2027-01-12", state().promised!!.value)
+        assertEquals("2027-01-12", state().timeline.single { it.kind == "deadline" && it.value == "2027-01-11" }.let { state().changed(it)!!.value }); assertTrue(state().news(1).mails.none { it.messageId == "<again@mail.example>" })
+    }
+
+    @Test fun theSameMatterLeadsToTheFolderThatIsThere() = following {
+        assertEquals(id, work.find("My notebook", listOf("laptop"))); assertEquals(1, dao.folders.size)
+        dao.setState(id, Folder.CLOSED); assertEquals("also a closed one", id, work.find("Laptop repair", listOf("repair")))
+        assertEquals(id, work.named("laptop Repair")); assertNull(work.named("Bicycle"))
+        dao.drop(id); val one = work.find("Laptop repair", listOf("laptop"))!!; val two = work.find("Laptop repair", listOf("laptop"))!!
+        assertNotEquals(one, two); assertEquals("a card that nobody answered makes way", listOf(two), dao.folders.keys.toList())
+    }
+
+    @Test fun aBackupBringsBackTheSameFolders() = following {
+        work.takeOut(id, state().promised!!.id); val c = dao.copy(); val offer = dao.insert(Folder(name = "Trip", createdAt = 1)); assertTrue(offer !in dao.copy().folders.map { it.id })
+        val back = Json.decodeFromString(FolderCopy.serializer(), Json.encodeToString(FolderCopy.serializer(), c)); val other = FakeFolders(); other.insert(Folder(name = "Old", createdAt = 1)); FolderWork.replace(other, back)
+        assertEquals(c.folders, other.allOnce()); assertEquals(c.mails.toSet(), other.allMails().toSet()); assertEquals(c.entries.toSet(), other.allEntries().toSet())
+    }
+
     @Test fun nothingFoundMakesNoFolder() = run { work, dao, _ -> assertNull(work.find("Bicycle", listOf("bicycle"))); assertTrue(dao.folders.isEmpty()) }
 }
 
 class FakeFolders : FolderDao {
     val folders = LinkedHashMap<Long, Folder>(); val mails = LinkedHashMap<Long, FolderMail>(); val entries = LinkedHashMap<Long, FolderEntry>(); private var n = 0L
-    override fun kept(): Flow<List<Folder>> = flowOf(folders.values.toList())
+    override fun shelf(): Flow<List<Folder>> = flowOf(folders.values.toList())
     override suspend fun keptOnce() = folders.values.filter { it.state == Folder.KEPT }
     override fun flow(id: Long): Flow<Folder?> = flowOf(folders[id])
     override suspend fun one(id: Long) = folders[id]
@@ -249,14 +392,23 @@ class FakeFolders : FolderDao {
     override suspend fun mailsOnce(id: Long) = mails.values.filter { it.folderId == id }.sortedByDescending { it.at }
     override fun entries(id: Long) = flowOf(entries.values.toList())
     override suspend fun entriesOnce(id: Long) = entries.values.filter { it.folderId == id }.sortedByDescending { it.at }
-    override suspend fun insert(f: Folder) = (++n).also { folders[it] = f.copy(id = it) }
-    override suspend fun insertMails(l: List<FolderMail>) = l.forEach { mails[++n] = it.copy(id = n) }
-    override suspend fun insertEntries(l: List<FolderEntry>) = l.forEach { entries[++n] = it.copy(id = n) }
+    /** Like the real tables, which give a number only to a row that has none. */
+    private fun id(own: Long) = if (own == 0L) ++n else own.also { n = maxOf(n, it) }
+    override suspend fun insert(f: Folder) = id(f.id).also { folders[it] = f.copy(id = it) }
+    override suspend fun insertMails(l: List<FolderMail>) = l.forEach { m -> id(m.id).let { mails[it] = m.copy(id = it) } }
+    override suspend fun insertEntries(l: List<FolderEntry>) = l.forEach { e -> id(e.id).let { entries[it] = e.copy(id = it) } }
     override suspend fun updateMails(l: List<FolderMail>) = l.forEach { mails[it.id] = it }
     override suspend fun updateEntries(l: List<FolderEntry>) = l.forEach { entries[it.id] = it }
     override suspend fun setState(id: Long, state: String) { folders[id] = folders[id]!!.copy(state = state) }
     override suspend fun setSaid(id: Long, said: String) { folders[id] = folders[id]!!.copy(said = said) }
     override suspend fun confirm(entry: Long) { entries[entry] = entries[entry]!!.copy(confirmed = true) }
+    override suspend fun allOnce() = folders.values.toList()
+    override suspend fun allMails() = mails.values.toList()
+    override suspend fun allEntries() = entries.values.toList()
+    override suspend fun setChecked(id: Long, at: Long) { folders[id] = folders[id]!!.copy(checkedAt = at) }
+    override suspend fun setSeen(id: Long, at: Long) { folders[id] = folders[id]!!.copy(seenAt = maxOf(folders[id]!!.seenAt, at)) }
+    override suspend fun drop(id: Long) { folders.remove(id); mails.values.removeAll { it.folderId == id }; entries.values.removeAll { it.folderId == id } }
+    override suspend fun clear() = folders.keys.toList().forEach { drop(it) }
     override suspend fun purge(id: Long) { folders.remove(id) }
     override suspend fun sweep(before: Long) {}
 }
