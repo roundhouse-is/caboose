@@ -9,6 +9,11 @@ class LinksTest {
         for (p in listOf(Place.Mail(), Place.Mail("2"), Place.Temporary, Place.Search, Place.Page("0b6c-1", "auto-12"), Place.Page("0b6c-1"))) assertEquals(p, Links.place(Links.of(p)))
     }
 
+    @Test fun aReminderLeadsToItsPlaceInTheFolder() {
+        for (p in listOf(Place.Folder(7), Place.Folder(7, "quiet"), Place.Folder(7, "e12"))) assertEquals(p, Links.place(Links.of(p)))
+        assertEquals(Place.Folder(7), Links.place(Links.of(Place.Folder(7)) + "/a?b=c")); assertNull(Links.place(Links.of(Place.Folder(7)) + "/a/b"))
+    }
+
     @Test fun otherLinksAreNotOurs() {
         for (u in listOf(null, "", "is.roundhouse.caboose://live", "is.roundhouse.caboose://chat/", "is.roundhouse.caboose://chat/a b", "is.roundhouse.caboose://chat/../x", "https://chat/1")) assertNull(u, Links.place(u))
     }

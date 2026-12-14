@@ -228,8 +228,8 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
         SwitchRow(title, on, line, strong = true, onChange = onChange)
         Rule()
     }
-    row("Read and search", "Codes, rules, digests", p.read) { v -> core.store.update { it.copy(read = v) } }
-    row("Watch for new mail", "About every 15 minutes", p.watch) { v ->
+    row("Read and search", "Codes, rules, digests", p.read) { v -> core.store.update { it.copy(read = v) }; MailHub.sync(ctx) }
+    row("Watch for new mail", "About every 15 minutes" + if (!p.watch && p.read && app.caboose.folders.FolderWatch.wanted(ctx)) ". Your open folders look for their mails even when this is off" else "", p.watch) { v ->
         core.store.update { it.copy(watch = v, watchContinuously = it.watchContinuously && v) }
         MailHub.sync(ctx)
     }

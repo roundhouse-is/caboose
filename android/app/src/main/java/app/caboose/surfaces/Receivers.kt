@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.caboose.folders.FolderWatch
 import app.caboose.remind.Reminders
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,8 @@ class ActionReceiver : BroadcastReceiver() {
             Reminders.ACTION_DUE -> async { Reminders.due(ctx, reminder) }
             Reminders.ACTION_DONE -> async { Reminders.done(ctx, reminder) }
             Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
+            FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
+            FolderWatch.ACTION_DONE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }
     }
@@ -41,7 +44,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             // Both end an answer that was being written, and nobody has seen that yet.
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Reminders.restore(ctx, again = true); Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Reminders.restore(ctx, again = true); FolderWatch.restore(ctx); Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> async { Reminders.restore(ctx, again = false); Scheduler.reschedule(ctx) }
         }
     }

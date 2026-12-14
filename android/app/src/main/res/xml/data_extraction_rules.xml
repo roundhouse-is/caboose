@@ -5,6 +5,7 @@
         <exclude domain="sharedpref" path="messages.xml" />
         <exclude domain="sharedpref" path="mail_auth.xml" />
         <exclude domain="sharedpref" path="mail_state.xml" />
+        <exclude domain="sharedpref" path="folder_watch.xml" />
         <exclude domain="sharedpref" path="drive_auth.xml" />
         <exclude domain="sharedpref" path="model_sign_in.xml" />
         <exclude domain="sharedpref" path="mem_sync.xml" />
@@ -17,6 +18,7 @@
         <exclude domain="sharedpref" path="messages.xml" />
         <exclude domain="sharedpref" path="mail_auth.xml" />
         <exclude domain="sharedpref" path="mail_state.xml" />
+        <exclude domain="sharedpref" path="folder_watch.xml" />
         <exclude domain="sharedpref" path="drive_auth.xml" />
         <exclude domain="sharedpref" path="model_sign_in.xml" />
         <exclude domain="sharedpref" path="mem_sync.xml" />

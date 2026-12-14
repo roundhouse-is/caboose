@@ -54,6 +54,9 @@ object FolderDesk {
         } else ""
     }
 
+    /** Reads what could not be read before, without a look at the mailbox. */
+    fun rest(ctx: Context, id: Long): Job = run(ctx, id) { _, _ -> "" }
+
     /** Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that. */
     suspend fun fresh(ctx: Context, id: Long): String {
         if (!work(ctx).due(id)) return ""

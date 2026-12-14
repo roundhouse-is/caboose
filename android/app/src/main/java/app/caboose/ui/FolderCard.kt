@@ -52,7 +52,7 @@ object FolderWords {
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
 }
 
-private const val SHOWN = 6
+internal const val ROWS_SHOWN = 6
 private const val CLOSED = 2
 
 /** Opens the page of a folder, from anywhere in the app. */
@@ -94,7 +94,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
                 Column { Some(entries.sortedBy { it.at }, 3) { e -> Tick(e.id !in without, { without = if (e.id in without) without - e.id else without + e.id }) { SaidLines(e, it) } } }
             }
             if (mails.isEmpty()) Text("No mail about it was found yet.", style = T.small, color = C.text)
-            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies.", style = T.small, color = C.text2)
+            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies.", style = T.small, color = C.text2)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
                 FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()) }
                 onPage(id)
@@ -126,7 +126,7 @@ private fun SaidLines(e: FolderEntry, modifier: Modifier = Modifier) = Column(mo
 
 /** The first few of [all], and the rest after a tap. */
 @Composable
-internal fun <X> Some(all: List<X>, first: Int = SHOWN, row: @Composable (X) -> Unit) {
+internal fun <X> Some(all: List<X>, first: Int = ROWS_SHOWN, row: @Composable (X) -> Unit) {
     var whole by rememberSaveable { mutableStateOf(false) }
     val cut = !whole && all.size > first + 1
     (if (cut) all.take(first) else all).forEachIndexed { i, x -> if (i > 0) Rule(); row(x) }

@@ -147,7 +147,7 @@ private class IdleLine(private val ctx: Context, private val core: MailCore, pri
             when (act) {
                 IdleMachine.Action.None -> {}
                 IdleMachine.Action.Connect -> connect()
-                IdleMachine.Action.Sync -> scope.launch { runCatching { MailWatch.pass(ctx, core, true) } }
+                IdleMachine.Action.Sync -> scope.launch { runCatching { MailWatch.pass(ctx, core, true); app.caboose.folders.FolderWatch.pass(ctx) } }
                 is IdleMachine.Action.Wait -> { timer?.cancel(); timer = scope.launch { delay(act.ms); events.trySend(gen to IdleMachine.Event.WaitElapsed) } }
                 IdleMachine.Action.AwaitNetwork -> { timer?.cancel(); gen++; live?.abort() }
                 is IdleMachine.Action.Stop -> { end(); onOver() }

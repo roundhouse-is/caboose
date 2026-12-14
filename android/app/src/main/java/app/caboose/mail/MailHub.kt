@@ -66,6 +66,8 @@ class ImapBackend(address: String, private val account: () -> MailAccount) : Mai
         try { s.send("localhost", a.username, a.secret, a.address, to, raw, a.kind == AccountKind.imap_oauth) } catch (e: Exception) { throw Faults.classify(e) } finally { s.close() }
     }
 
+    override fun mark(): String = open().use { c -> c.examine(folderName(c, "all")).let { if (it.uidNext == 0L) "" else "${it.uidValidity}:${it.uidNext}" } }
+
     override fun replies(messageId: String): List<Header> = open().use { c ->
         c.examine("INBOX")
         val uids = c.search(ImapSearch.replies(messageId)).takeLast(20)
@@ -119,8 +121,13 @@ object MailHub {
 
     /** Brings the job and the open connections in line with the accounts and their switches. Call after any change to either. */
     fun sync(ctx: Context) {
-        if (accounts(ctx).ready().any { it.store.value.watch }) MailWatch.schedule(ctx) else MailWatch.cancel(ctx)
-        MailIdle.apply(ctx)
+        job(ctx); MailIdle.apply(ctx)
+    }
+
+    /** One job serves the rules of a mailbox and the open folders. The yes to a folder covers its mails also where nothing else is watched. */
+    fun job(ctx: Context) {
+        val folder = app.caboose.folders.FolderWatch.wanted(ctx)
+        if (accounts(ctx).ready().any { it.store.value.run { watch || folder && read } }) MailWatch.schedule(ctx) else MailWatch.cancel(ctx)
     }
 
     fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailFiles.forget(); MailNotif.forget(ctx, id); sync(ctx) }

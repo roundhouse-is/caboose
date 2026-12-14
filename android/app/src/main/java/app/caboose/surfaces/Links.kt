@@ -14,8 +14,8 @@ sealed interface Place {
     data class Mail(val account: String = "") : Place
     /** A new chat with this skill loaded. [name] finds a skill that was imported again under another id. */
     data class Skill(val id: String, val name: String = "") : Place
-    /** The page of a folder. */
-    data class Folder(val id: Long) : Place
+    /** The page of a folder, at one part of it when [at] is not blank. */
+    data class Folder(val id: Long, val at: String = "") : Place
     /** The page of a browser task over its chat. [chat] is blank for one without a name to go by, such as a temporary one. */
     data class Page(val task: String, val chat: String = "") : Place
     data object Temporary : Place
@@ -37,7 +37,7 @@ object Links {
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
@@ -47,7 +47,7 @@ object Links {
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }
         uri?.startsWith(PAGE) == true -> uri.removePrefix(PAGE).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Page(it[0], it.getOrElse(1) { "" }) }
-        uri?.startsWith(FOLDER) == true -> uri.removePrefix(FOLDER).toLongOrNull()?.let { Place.Folder(it) }
+        uri?.startsWith(FOLDER) == true -> uri.removePrefix(FOLDER).split('/').takeIf { it.size <= 2 }?.let { l -> l[0].toLongOrNull()?.let { n -> Place.Folder(n, l.getOrElse(1) { "" }.takeIf(id::matches).orEmpty()) } }
         else -> null
     }
 

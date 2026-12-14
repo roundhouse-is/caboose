@@ -133,7 +133,7 @@ object MailWatch {
      */
     fun wake(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
         if (!isMailApp(pkg) || now - lastWake < 60_000) return
-        if (MailHub.accounts(ctx).ready().none { it.store.value.watch }) return
+        if (!app.caboose.folders.FolderWatch.wanted(ctx) && MailHub.accounts(ctx).ready().none { it.store.value.watch }) return
         lastWake = now
         WorkManager.getInstance(ctx).enqueueUniqueWork(WAKE, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<MailWatchWorker>().setInputData(workDataOf("wake" to true)).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
@@ -259,7 +259,9 @@ object MailWatch {
 class MailWatchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val wake = inputData.getBoolean("wake", false)
-        return after(runAttemptCount) { runCatching { MailWatch.pass(applicationContext, wake) }.getOrElse { if (it is kotlin.coroutines.cancellation.CancellationException) throw it else true } }
+        suspend fun sure(pass: suspend () -> Boolean) = runCatching { pass() }.getOrElse { if (it is kotlin.coroutines.cancellation.CancellationException) throw it else true }
+        var mail = false
+        return after(runAttemptCount) { mail = mail || sure { MailWatch.pass(applicationContext, wake) }; mail && sure { app.caboose.folders.FolderWatch.pass(applicationContext) } }
     }
 
     companion object {

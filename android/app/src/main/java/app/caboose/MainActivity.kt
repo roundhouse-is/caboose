@@ -72,6 +72,7 @@ class CabooseApp : Application() {
         app.caboose.agent.Meaning.watch(this)
         app.caboose.agent.TempChat.sweep(this)
         app.caboose.folders.FolderDesk.sweep(this)
+        app.caboose.folders.FolderWatch.watch(this)
         app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
         // A forced stop takes the alarms away, and only the next start can bring them back.
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.remind.Reminders.restore(this@CabooseApp, again = false) } }
@@ -207,7 +208,7 @@ class MainActivity : ComponentActivity() {
                         Links.wanted.filterNotNull().collect { p ->
                             when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
-                                is Place.Folder -> { Links.wanted.value = null; nav.navigate("folder/${p.id}") { launchSingleTop = true } }
+                                is Place.Folder -> { Links.wanted.value = null; nav.navigate("folder/${p.id}?at=${p.at}") { launchSingleTop = true } }
                                 is Place.Page -> { Links.wanted.value = null
                                     // Another chat would end an open temporary one, so there only the page comes up.
                                     if (p.chat.isNotBlank() && !chat.temporary.value) { chat.openSaved(p.chat); goChat() }
@@ -248,7 +249,7 @@ class MainActivity : ComponentActivity() {
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }
                         composable("tools") { ToolsScreen(app, win, goSettings, { nav.navigate("skills") }) }
-                        composable("folder/{id}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id) { nav.popBackStack() } } } }
+                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty()) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->

@@ -17,6 +17,8 @@ interface MailBackend {
     fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile)
     fun saveDraft(raw: ByteArray)
     fun send(to: List<String>, raw: ByteArray)
+    /** Stays the same for as long as no mail comes into all mail, sent ones included. Blank when the server cannot say. */
+    fun mark(): String = ""
     /** Messages that name [messageId] in In-Reply-To or References. */
     fun replies(messageId: String): List<Header>
 }

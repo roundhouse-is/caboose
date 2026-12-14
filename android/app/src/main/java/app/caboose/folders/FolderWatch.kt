@@ -1,0 +1,207 @@
+package app.caboose.folders
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.*
+import app.caboose.R
+import app.caboose.agent.Catalog
+import app.caboose.agent.ContextEngine
+import app.caboose.data.Prefs
+import app.caboose.folders.Folder
+import app.caboose.mail.*
+import app.caboose.remind.Reminders
+import app.caboose.surfaces.ActionReceiver
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Place
+import app.caboose.surfaces.Shade
+import app.caboose.work.Notif
+import app.caboose.work.Reach
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** The state of one mailbox, see [MailBackend.mark], and since when it has been so. */
+@Serializable
+data class Mark(val value: String, val since: Long) {
+    companion object {
+        /** [old] after a look that got the marks [got] at the time [now]. One that the server cannot give counts as new each time. */
+        fun next(old: Map<String, Mark>, got: Map<String, String>, now: Long): Map<String, Mark> = old + got.mapValues { (k, v) -> old[k]?.takeIf { v.isNotEmpty() && it.value == v && it.since <= now } ?: Mark(v, now) }
+        /** True when one of the mailboxes [got] has changed since a folder was [checkedAt]. Only then its mails have to be searched. */
+        fun stale(marks: Map<String, Mark>, got: Set<String>, checkedAt: Long, now: Long): Boolean = checkedAt > now || got.any { (marks[it]?.since ?: Long.MAX_VALUE) > checkedAt }
+    }
+}
+
+/**
+ * Open folders while nobody looks at them. The mail job does the work, also for a phone that only has a folder to look after, so there is one
+ * poller. An alarm only starts that work on time. See docs/architecture/folders.md.
+ */
+object FolderWatch {
+    const val ACTION_DUE = "app.caboose.FOLDER_DUE"
+    const val ACTION_DONE = "app.caboose.FOLDER_DONE"
+    const val ACTION_LATER = "app.caboose.FOLDER_LATER"
+    const val ACTION_CLOSE = "app.caboose.FOLDER_CLOSE"
+    const val ACTION_GONE = "app.caboose.FOLDER_GONE"
+    const val EXTRA_ID = "folder"
+    private const val TAG = "folder"
+    private const val WORK = "folder-due"
+    private const val HOUR_MS = 3_600_000L
+
+    private val turn = Mutex()
+    private fun kv(ctx: Context) = ctx.getSharedPreferences("folder_watch", Context.MODE_PRIVATE)
+    private fun care(ctx: Context) = FolderCare(FolderDesk.work(ctx))
+
+    /** True while a folder is open, as far as was last seen. */
+    fun wanted(ctx: Context) = kv(ctx).getBoolean("open", false)
+    /** Whether Android was asked for the notices of folders. It is asked once. */
+    fun asked(ctx: Context) = kv(ctx).getBoolean("asked", false)
+    fun nowAsked(ctx: Context) = kv(ctx).edit().putBoolean("asked", true).apply()
+
+    /** Keeps the job, the alarm and the notices in line with the folders for as long as the app runs. The first time is right after its start. */
+    @OptIn(FlowPreview::class)
+    fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } } }
+
+    suspend fun refresh(ctx: Context) {
+        val open = FolderDesk.dao(ctx).keptOnce()
+        if (wanted(ctx) != open.isNotEmpty()) kv(ctx).edit().putBoolean("open", open.isNotEmpty()).commit()
+        MailHub.job(ctx)
+        val speak = open.filter { !FolderTold.of(it).off }.map { it.id.toInt() }
+        out(ctx).filter { it !in speak }.forEach { hide(ctx, it.toLong()) }
+        arm(ctx, open)
+    }
+
+    /** One alarm for the next thing that any folder has to say. It needs no exact time. */
+    private suspend fun arm(ctx: Context, open: List<Folder>) {
+        val am = ctx.getSystemService(AlarmManager::class.java); val due = act(ctx, ACTION_DUE, 0)
+        val at = if (Reminders.canShow(ctx)) care(ctx).let { c -> open.mapNotNull { c.next(it.id) }.minOrNull() } else null
+        if (at == null) am.cancel(due) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), due)
+    }
+
+    /** After a restart of the phone or an update, which take the alarm and the notices away. */
+    suspend fun restore(ctx: Context) {
+        if (Reminders.canShow(ctx)) FolderDesk.dao(ctx).keptOnce().forEach { f -> if (f.id.toInt() !in out(ctx)) care(ctx).lost(f.id)?.let { show(ctx, it) } }
+        refresh(ctx)
+    }
+
+    /** The marks of the mailboxes that answered, by account, and whether there is another one. Null when the network is not open. */
+    private suspend fun marks(ctx: Context, now: Long): Pair<Map<String, String>, Boolean>? = coroutineScope {
+        val l = MailHub.accounts(ctx).all.filter { it.store.value.read }
+        val (use, rest) = l.partition { it.ready() && Sync.due(it.store.value.nextAt, now) }
+        val got = use.map { c -> async(Dispatchers.IO) { c to runCatching { MailHub.backend(c).mark() } } }.awaitAll()
+        val bad = got.mapNotNull { (c, r) -> r.exceptionOrNull()?.let { if (it is CancellationException) throw it else c to Faults.classify(it as? Exception ?: RuntimeException(it)) } }
+        if (bad.isNotEmpty() && bad.size == got.size && bad.all { it.second.fault == Fault.Offline }) return@coroutineScope null
+        // A refused password is not tried again every few minutes, and the person hears of it once.
+        bad.filter { it.second.fault != Fault.Offline }.forEach { (c, f) -> MailWatch.fail(ctx, c, f, now) }
+        got.mapNotNull { (c, r) -> r.getOrNull()?.let { c.id to it } }.toMap() to (rest.isNotEmpty() || bad.isNotEmpty())
+    }
+
+    /**
+     * Looks after every open folder: asks each mailbox whether anything came, searches only then, reads what fits, and says what is due. False
+     * when no mailbox could be reached and it is worth another try. With [last] there is none, so what needs no mailbox is said now.
+     */
+    suspend fun pass(ctx: Context, last: Boolean = false): Boolean = turn.withLock {
+        val dao = FolderDesk.dao(ctx); val open = dao.keptOnce().ifEmpty { refresh(ctx); return true }; val now = System.currentTimeMillis()
+        val answer = marks(ctx, now); if (answer == null && !last) return false
+        val looked = HashSet<Long>()
+        if (answer != null && answer.first.isNotEmpty()) {
+            Catalog.load(Prefs.get(ctx).value)
+            val (got, missing) = answer; val marks = Mark.next(saved(ctx), got, now); kv(ctx).edit().putString("marks", Json.encodeToString(marks)).apply()
+            for (f in open) {
+                if (Mark.stale(marks, got.keys, f.checkedAt, now)) FolderDesk.look(ctx, f.id, now = true).join()
+                else {
+                    if (!missing) dao.setChecked(f.id, now)
+                    if (open(dao, f.id) && again(ctx, f.id, now)) { FolderDesk.rest(ctx, f.id).join(); tried(ctx, f.id, open(dao, f.id), now) }
+                }
+                if ((dao.one(f.id)?.checkedAt ?: 0) >= now) looked += f.id
+            }
+        }
+        say(ctx, open, looked); refresh(ctx)
+        true
+    }
+
+    /** True while something of the folder has to be read or put into words. */
+    private suspend fun open(dao: FolderDao, id: Long) = dao.one(id)?.said?.isEmpty() == true || dao.mailsOnce(id).any { it.place == FolderMail.IN && it.readAt == 0L }
+    /** A server that was away is asked again with every pass. After an hour it is once an hour, in case it is the mail that cannot be read. */
+    private fun again(ctx: Context, id: Long, now: Long) = kv(ctx).run { val first = getLong("first:$id", 0); first == 0L || now - first in 0 until HOUR_MS || now - getLong("last:$id", 0) !in 0 until HOUR_MS }
+    private fun tried(ctx: Context, id: Long, open: Boolean, now: Long) = kv(ctx).edit().apply { if (!open) { remove("first:$id"); remove("last:$id") } else { if (!kv(ctx).contains("first:$id")) putLong("first:$id", now); putLong("last:$id", now) } }.apply()
+
+    private fun saved(ctx: Context): Map<String, Mark> = runCatching { Json.decodeFromString<Map<String, Mark>>(kv(ctx).getString("marks", null).orEmpty()) }.getOrDefault(emptyMap())
+
+    private suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>) {
+        if (Reminders.canShow(ctx)) for (f in open) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in out(ctx))?.let { show(ctx, it) }
+    }
+
+    /** The alarm rang. The mailbox is asked before anything is said, so the work goes to a job, which Android gives the network. */
+    suspend fun ring(ctx: Context) {
+        // Before Android 12 such a job can wait for hours while the phone sleeps. What needs no mailbox does not wait with it.
+        if (Build.VERSION.SDK_INT < 31) say(ctx, FolderDesk.dao(ctx).keptOnce(), emptySet())
+        WorkManager.getInstance(ctx).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<FolderWorker>()
+            .apply { if (Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }.build())
+    }
+
+    /** A button of a notice, or its end. */
+    suspend fun answer(ctx: Context, action: String, id: Long) {
+        val c = care(ctx)
+        when (action) {
+            ACTION_DONE -> c.done(id)
+            ACTION_LATER -> c.later(id)
+            ACTION_CLOSE -> FolderDesk.dao(ctx).setState(id, Folder.CLOSED)
+        }
+        c.tell(id) { it.copy(out = emptyList()) }
+        if (action != ACTION_GONE) hide(ctx, id)
+        refresh(ctx)
+    }
+
+    /** The page shows what there is to say. */
+    suspend fun seen(ctx: Context, id: Long) { care(ctx).seen(id); hide(ctx, id) }
+
+    // ---- the notice ----
+
+    private fun act(ctx: Context, action: String, id: Long) = PendingIntent.getBroadcast(ctx, id.toInt(), Intent(ctx, ActionReceiver::class.java).setAction(action).putExtra(EXTRA_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun out(ctx: Context): List<Int> = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().filter { it.tag == TAG }.map { it.id }
+    private fun pile(id: Long) = Pile.alone("$TAG:$id")
+    private fun hide(ctx: Context, id: Long) { if (id.toInt() in out(ctx)) Shade.cancel(ctx, pile(id), id.toInt(), TAG) }
+
+    private fun show(ctx: Context, n: FolderCare.Notice) {
+        val id = n.folder.id; val text = n.lines.joinToString("\n")
+        fun at(place: String) = Links.pending(ctx, "$TAG:$id:$place".hashCode(), Links.of(Place.Folder(id, place)))
+        fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
+        val b = b().setContentTitle(MailText.header(n.folder.name)).setContentText(n.lines.first()).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(n.quiet).setAutoCancel(true)
+            // Neither the name of the folder nor what is due is seen on a locked phone.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
+            .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
+        if (n.mail) b.addAction(0, "Read it", at(FolderSpot.READ))
+        if (n.lead.kind == Nudge.Kind.Turn || n.lead.entry?.kind == "step") b.addAction(0, "Done", act(ctx, ACTION_DONE, id))
+        if (n.canMove) b.addAction(0, "Later", act(ctx, ACTION_LATER, id))
+        b.addAction(0, "Close folder", act(ctx, ACTION_CLOSE, id))
+        Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
+    }
+}
+
+/** The place on the page of a folder that a reminder leads to. */
+object FolderSpot {
+    const val NEXT = "next"; const val QUIET = "quiet"; const val NEWS = "news"
+    /** At [QUIET], with the mail open. */
+    const val READ = "read"
+    fun entry(id: Long) = "e$id"
+    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+}
+
+/** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */
+class FolderWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
+    override suspend fun doWork(): Result {
+        if (!Reach.until(TRIES, Reach.EVERY_MS) { FolderWatch.pass(applicationContext) }) FolderWatch.pass(applicationContext, last = true)
+        return Result.success()
+    }
+    private companion object { const val TRIES = 10 }
+}

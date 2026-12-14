@@ -49,7 +49,7 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun FolderPage(id: Long, onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
@@ -65,6 +65,7 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
     BackHandler(open != null) { open = null }
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
+    val spot = rememberSpot(id, at, scroll); val remind = folderReminders(read, state)
     val f = read
     if (f?.createdAt == -1L) return
     if (vm.since == null && f != null) vm.since = f.seenAt
@@ -85,7 +86,7 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
                 if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { vm.was = f.state; scope.launch { dao.setState(id, Folder.REMOVED) } }), C.text, "More for this folder")
         }
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (gone) {
                 Text("This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
@@ -107,10 +108,11 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
             val show = { e: FolderEntry -> open = e.sourceId to e.quote }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
             val does = RowActs(!closed, show, sure) { fixing = it.id }
-            state.next?.let { Next(it, show) }
+            state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
+            if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
-            if (!closed && !news.none) Part("Since you last looked") {
+            if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
                 Some(news.entries) { e -> if (e.kind == "number" || e.kind == "person") NumberRow(state, e, does) else TimelineRow(state, e, does, before = true) }
                 if (news.entries.isNotEmpty() && news.mails.isNotEmpty()) Rule()
                 Some(news.mails) { m -> MailLines(m, "", Modifier.opens { open = m.id to "" }) }
@@ -118,14 +120,14 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
                     if (news.entries.isNotEmpty() || news.mails.isNotEmpty()) Rule()
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
                 }
-            }
+            } }
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
             }
             if (state.numbers.isNotEmpty()) Part("Numbers and people") { state.numbers.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
-            if (state.timeline.isNotEmpty()) Part("Timeline") { Some(state.timeline) { e -> TimelineRow(state, e, does) } }
+            if (state.timeline.isNotEmpty()) Part("Timeline") { Some(state.timeline, spot.room(state.timeline)) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             if (state.inside.isNotEmpty()) Part("Mails") { Some(state.inside) { m ->
                 if (closed) MailLines(m, "", Modifier.opens { open = m.id to "" })
                 else WithMenu(listOf(MsgAction("Not this", note = "Takes out the mail and what it says") { notThis(m) }), "More for this mail: ${m.subject}") { MailLines(m, "", it.opens { open = m.id to "" }) }
@@ -141,6 +143,7 @@ fun FolderPage(id: Long, onBack: () -> Unit) {
                     }
                 }
             }
+            if (!closed) ReminderSwitch(f, remind)
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
