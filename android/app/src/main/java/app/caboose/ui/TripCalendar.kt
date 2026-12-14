@@ -1,0 +1,73 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.ToolEnv
+import app.caboose.calendar.CalendarAdd
+import app.caboose.data.AppDb
+import app.caboose.data.Prefs
+import app.caboose.folders.Stop
+import app.caboose.folders.TripEvents
+import app.caboose.net.told
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
+/** False when the person switched the calendar tool off. */
+@Composable
+internal fun tripCalendarOn(): Boolean { val ctx = LocalContext.current; return Prefs.get(ctx).flow.collectAsStateWithLifecycle().value.toolOn[CalendarAdd.NAME] ?: true }
+
+/** The question of the calendar tool for [stops], with the same checks and the same one OK as in a chat. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var call by remember { mutableStateOf<JsonObject?>(null) }; var shown by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
+    var made by remember { mutableStateOf<AgentEvent.Events?>(null) }; var busy by remember { mutableStateOf(false) }; var out by remember { mutableStateOf("") }
+    // Without a calendar that Caboose may write to, the calendar app takes them one at a time.
+    var handed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        try { val a = CalendarAdd.pin(ctx, CalendarAdd.NAME, TripEvents.call(stops), attended = true); shown = CalendarAdd.summary(ctx, a); call = a }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { fault = e.told("The calendar could not be asked.") }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val done = made
+                when {
+                    out.isNotEmpty() -> Text(out, style = T.body, color = C.text, modifier = Told)
+                    fault.isNotEmpty() -> Text(fault, style = T.body, color = C.text, modifier = Told)
+                    done != null -> EventsChip(done.text) { scope.launch { val n = CalendarAdd.takeOut(ctx, done.made)?.size; out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else if (n == 1) "1 event is out of the calendar again." else "$n events are out of the calendar again." } }
+                    call == null -> TaskLine("Looking at your calendar")
+                    else -> { if (handed > 0) Text("$handed of ${(call!!["events"] as JsonArray).size} opened in your calendar app.", style = T.body, color = C.text, modifier = Told); Text(shown.lines().first(), style = T.bold, color = C.text); EventLines(shown) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            val a = call
+            if (a != null && made == null && fault.isEmpty() && out.isEmpty()) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                OutlineButton("Not now", Modifier.heightIn(min = 52.dp), onClick = onClose)
+                val all = (a["events"] as JsonArray).size
+                PrimaryButton(if (handed == 0) "Add" else "Open the next one", enabled = !busy) { busy = true; scope.launch {
+                    try {
+                        var got: AgentEvent.Events? = null
+                        val one = JsonObject(a + ("events" to JsonArray((a["events"] as JsonArray).drop(handed))))
+                        CalendarAdd.run(one, ToolEnv(ctx, AppDb.get(ctx), Prefs.get(ctx), { if (it is AgentEvent.Events) got = it }))
+                        if (got != null) made = got else if (++handed >= all) onClose()
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = e.told("The calendar did not take it.") } finally { busy = false }
+                } }
+            } else OutlineButton(if (call == null && fault.isEmpty()) "Cancel" else "Done", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), onClick = onClose)
+        }
+    }
+}

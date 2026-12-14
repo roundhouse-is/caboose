@@ -1,0 +1,163 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.folders.*
+import app.caboose.place.MapLinks
+import app.caboose.share.ShareFiles
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/** What the rows of a trip can do. Nothing is changed in a closed folder. */
+class TripActs(val open: Boolean, val show: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val file: (FolderFile) -> Unit, val close: () -> Unit)
+
+/** The time, which goes on while the page is looked at. */
+@Composable
+internal fun rememberNow(): Instant {
+    var now by remember { mutableStateOf(Instant.now()) }; val life = LocalLifecycleOwner.current
+    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = Instant.now(); delay(20_000) } } }
+    return now
+}
+
+/** What is next on the journey, and what a change did to it. */
+@Composable
+internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+    val next = t.next(now); val over = t.over(now)
+    if (over && acts.open) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("This trip is over. If nothing more is to come, such as a refund, you can close the folder. It stays here to read.", style = T.body, color = C.text)
+        OutlineButton("Close folder", onClick = acts.close)
+    } }
+    if (next.isEmpty()) { if (!over) Text(t.said(now), style = T.body, color = C.text) } else Panel(border = C.amber, fill = C.amberBg) {
+        val first = next[0]
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Stencil("Next: ${day(first.day)}", color = C.text)
+            Text(first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
+            if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
+            next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).replaceFirstChar(Char::lowercase)}: ${it.words}", style = T.body, color = C.text) }
+            Text(t.from(first.stop), style = T.small, color = C.text)
+            StopActions(t, first.stop, files, acts)
+        }
+    }
+    t.tight(now).forEach { x -> Panel(border = C.amber) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Less time between two parts", style = T.bold, color = C.amberText)
+        Text(x.words, style = T.body, color = C.text)
+        Text(listOf(x.arrives, x.leaves).map { it.leg.title(it.entry.words) }.joinToString(", then "), style = T.small, color = C.text2)
+    } } }
+}
+
+/** Each day of the journey. Those that are over are out of the way. */
+@Composable
+internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
+    val from = t.current(now).let { if (it >= t.days.size) 0 else it }; var all by rememberSaveable { mutableStateOf(false) }
+    if (from > 0 && !all) OutlineButton(if (from == 1) "Show the day before" else "Show the $from days before") { all = true }
+    t.days.drop(if (all) 0 else from).forEach { d ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() })
+            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null) } }
+        }
+    }
+    if (calendar && !t.over(now)) OutlineButton("Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    adding?.let { l -> TripCalendar(l) { adding = null } }
+}
+
+/** "Today, Friday 19 March", by the calendar of the phone. */
+private fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) { 0L -> "Today, "; 1L -> "Tomorrow, "; else -> "" } + FolderTrip.on(d)
+private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands") || m.words.startsWith("Arrives")) m.stop.leg.to.zone else m.stop.leg.from.zone).replaceFirstChar(Char::uppercase)
+
+@Composable
+private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?) {
+    val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
+    val menu = buildList {
+        if (!s.entry.said) add(MsgAction("Open its mail") { acts.show(s.entry) })
+        if (l.booking.isNotEmpty()) add(MsgAction("Copy booking number", note = l.booking) { copyText(ctx, l.booking) })
+        if (onCalendar != null) add(MsgAction("Add to your calendar", note = "It asks before anything is added") { onCalendar() })
+        if (acts.open) add(MsgAction("Not right", note = "Correct it or take it out") { acts.fix(s.entry) })
+    }
+    WithMenu(menu, "More for $title") { row ->
+        Column(row) {
+            Column(if (s.entry.said) Modifier.line() else Modifier.opens("open its mail") { acts.show(s.entry) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (l.cancelled) Text("Cancelled", style = T.bold, color = C.amberText)
+                val time = if (r.ends) s.endTime?.toString() else s.time?.toString(); val z = Zones.shown(if (r.ends) l.last.zone else l.from.zone)
+                val old = if (r.ends || l.cancelled) "" else s.before
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (time != null) Text((if (r.ends) "By " else if (stay) "From " else "") + time, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = if (l.cancelled) C.text2 else C.text, textDecoration = if (l.cancelled) TextDecoration.LineThrough else null)
+                    if (old.isNotEmpty()) { val o = was(old, s.day); Struck(o, "Before it was $o") }
+                    if (time != null) Text(z, style = T.small, color = C.text2)
+                }
+                Text(if (r.ends) (if (car) "Return: $title" else "Check out: ${l.name.ifEmpty { title }}") else if (car) "Pick up: $title" else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
+                if (l.moves) {
+                    if (l.from.known || l.from.terminal.isNotEmpty() || l.from.gate.isNotEmpty()) Text(listOf(if (l.from.known) "From ${l.from.shown}" else "", more(l.from, l.type)).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase), style = T.body, color = C.text)
+                    if (l.boards.isNotEmpty() && !l.cancelled) Text("Boarding ${l.boards}", style = T.body, color = C.text)
+                    if (l.closes.isNotEmpty() && !l.cancelled) Text("Gate closes ${l.closes}", style = T.body, color = C.text)
+                    if (!l.cancelled) Lands(s)
+                } else if (!r.ends) {
+                    if (l.from.shown.isNotEmpty() && l.from.shown != l.name) Text(l.from.shown, style = T.body, color = C.text)
+                    if (s.endTime != null && !stay && !car) Text("Until ${s.endTime}", style = T.body, color = C.text)
+                }
+                if (l.from.address.isNotEmpty() && !l.moves) Text(if (r.ends) l.last.address.ifEmpty { l.from.address } else l.from.address, style = T.body, color = C.text)
+                val who = l.people.map { p -> listOf(p.name, if (p.seat.isEmpty()) "" else "seat\u00a0${p.seat}").filter { it.isNotEmpty() }.joinToString(", ") }
+                if (!r.ends) listOf(if (l.booking.isEmpty()) "" else "Booking ${l.booking}", who.joinToString("; ")).filter { it.isNotEmpty() }.forEach { Text(it, style = T.small, color = C.text2) }
+                if (s.entry.mine) Text("You wrote this", style = T.small, color = C.text2)
+            }
+            if (!l.cancelled) Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends) emptyList() else files, acts, r.ends) }
+        }
+    }
+}
+
+private fun more(p: Spot, type: String) = listOf(if (p.terminal.isEmpty()) "" else "terminal ${p.terminal}", if (p.gate.isEmpty()) "" else (if (type == Leg.FLIGHT) "gate ${p.gate}" else "platform ${p.gate}")).filter { it.isNotEmpty() }.joinToString(", ")
+/** An old time beside the new one, with its day only when that is another one. */
+private fun was(old: String, day: LocalDate): String { val d = FolderCheck.date(old); val t = FolderCheck.time(old) ?: FolderTrip.clock(old); return listOfNotNull(d?.takeIf { it != day || t == null }?.let(FolderTrip::short), t?.toString()).joinToString(", ") }
+
+@Composable
+private fun Struck(text: String, spoken: String) = Text(text, style = T.body, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = spoken })
+
+@Composable
+private fun Lands(s: Stop) {
+    val l = s.leg; val word = if (l.type == Leg.FLIGHT) "Lands" else "Arrives"; val to = listOf(if (l.to.known) "in ${l.to.shown}" else "", more(l.to, l.type)).filter { it.isNotEmpty() }.joinToString(", ")
+    if (s.endTime == null) {
+        if (s.endBefore.isNotEmpty()) Text("The newer mail does not say when it arrives. Before the change it was ${was(s.endBefore, s.day)}.", style = T.small, color = C.text2)
+        else if (to.isNotEmpty()) Text("To ${to.removePrefix("in ")}", style = T.body, color = C.text)
+        return
+    }
+    val day = s.endDay; val other = if (day != null && day != s.day) "${FolderTrip.on(day)}, " else ""
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text("$word $other${s.endTime} $to".trim(), style = T.body, color = C.text)
+        if (s.endBefore.isNotEmpty()) was(s.endBefore, day ?: s.day).let { Struck(it, "Before it was $it") }
+        Text(Zones.shown(l.to.zone), style = T.small, color = C.text2)
+    }
+    if (day == null) Text("The mail does not say on which day.", style = T.small, color = C.text2)
+}
+
+/** The map, the dialler, the tickets and the booking number. All of it works without a connection, as far as the other app does. */
+@Composable
+private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false) {
+    val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
+    val mails = t.mails(s); val own = files.filter { it.mailId in mails }
+    val place = if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
+    if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty()) return
+    // The words of a text button stand 8 dp inside of it, and here they line up with the rest.
+    FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        own.take(3).forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
+        if (place.isNotEmpty()) TextAction("Map", C.text, "Map of $place") { if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place) }
+        if (at.phone.isNotEmpty()) TextAction("Call", C.text, "Call ${at.phone}") { dial(ctx, at.phone) }
+    }
+}

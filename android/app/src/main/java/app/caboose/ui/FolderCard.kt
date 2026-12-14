@@ -38,9 +38,9 @@ object FolderWords {
     }
     fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else kinds[e.label] ?: e.words.ifBlank { "Number" }
     /** What the model may call a number, as the person reads it. */
-    val kinds = mapOf("case" to "Case number", "order" to "Order number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
+    val kinds = mapOf("case" to "Case number", "order" to "Order number", "booking" to "Booking number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
     /** The day, amount or last day of an entry. */
-    fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else FolderState.shown(e)
+    fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
     /** Where an entry comes from that the person said in a chat. */
     fun said(e: FolderEntry) = "You said this on ${day(e.at)}: \"${e.quote}\""
     private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
@@ -94,7 +94,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
                 Column { Some(entries.sortedBy { it.at }, 3) { e -> Tick(e.id !in without, { without = if (e.id in without) without - e.id else without + e.id }) { SaidLines(e, it) } } }
             }
             if (mails.isEmpty()) Text("No mail about it was found yet.", style = T.small, color = C.text)
-            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies.", style = T.small, color = C.text2)
+            Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. For a trip, tickets and other files in these mails are kept too. Deleting the folder also deletes the copies.", style = T.small, color = C.text2)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
                 FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()) }
                 onPage(id)

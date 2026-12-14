@@ -70,7 +70,10 @@ fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
     if (f?.createdAt == -1L) return
     if (vm.since == null && f != null) vm.since = f.seenAt
     val newest = mails.maxOfOrNull { it.news } ?: 0
-    mails.firstOrNull { it.id == open?.first }?.let { MailPage(it, open?.second.orEmpty()) { open = null }; return }
+    val files by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(emptyList())
+    val viewed = rememberSaveable { mutableStateOf<Long?>(null) }
+    files.firstOrNull { it.id == viewed.value }?.let { FolderFileView(it) { viewed.value = null } }
+    mails.firstOrNull { it.id == open?.first }?.let { m -> MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { it.mailId == m.id }, { viewed.value = it.id }) { open = null }; return }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
     /** Does a decision that takes something away, with a way back. */
     fun away(said: String, word: suspend (FolderWork) -> suspend (FolderWork) -> Unit) = FolderDesk.word(ctx, id) { w ->
@@ -89,7 +92,7 @@ fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
         Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (gone) {
-                Text("This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
+                Text("This folder is deleted, with all copies in it. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
                 Text("You can undo it until you leave this page.", style = T.small, color = C.text2)
                 PrimaryButton("Undo") { scope.launch { dao.setState(id, vm.was) } }
                 return@Column
@@ -99,15 +102,18 @@ fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
                 Text("This folder is closed. It looks for no new mails.", style = T.body, color = C.text, modifier = Told)
                 OutlineButton("Open again") { reopen() }
             } }
-            if (now?.running == true) TaskLine(if (now.looking) "Looking for new mails" else if (now.of == 0) "Writing down where it stands" else "Read ${now.done} of ${FolderWords.mails(now.of)}", told = now.of == 0)
+            if (now?.running == true) TaskLine(if (now.looking) "Looking for new mails" else if (now.files) "Keeping the tickets on this phone" else if (now.of == 0) "Writing down where it stands" else "Read ${now.done} of ${FolderWords.mails(now.of)}", told = now.of == 0)
             else if (now != null) Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(14.dp)) {
                 Text(if (now.mail) now.fault + " New mails may be missing here." else now.fault, style = T.body, color = C.text, modifier = Told)
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
-            if (entries.isNotEmpty()) Text(f.said.ifBlank { state.own() }, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
+            val trip = state.trip
+            if (entries.isNotEmpty() && trip == null) Text(f.said.ifBlank { state.own() }, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
             val show = { e: FolderEntry -> open = e.sourceId to e.quote }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
             val does = RowActs(!closed, show, sure) { fixing = it.id }
+            val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }) { scope.launch { dao.setState(id, Folder.CLOSED) } }; val clock = if (trip != null) rememberNow() else null
+            if (trip != null && clock != null) TripTop(trip, clock, files, acts)
             state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
             if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
@@ -121,13 +127,17 @@ fun FolderPage(id: Long, at: String = "", onBack: () -> Unit) {
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
                 }
             } }
+            if (trip != null && clock != null) TripDays(trip, clock, files, acts)
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
             }
             if (state.numbers.isNotEmpty()) Part("Numbers and people") { state.numbers.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
-            if (state.timeline.isNotEmpty()) Part("Timeline") { Some(state.timeline, spot.room(state.timeline)) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
+            // The bookings of a trip have their days above.
+            val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
+            if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest)) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
+            if (files.isNotEmpty() || trip != null && now?.running != true && FolderFiles.missing(mails).isNotEmpty()) TripFiles(files, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size) { viewed.value = it.id }
             if (state.inside.isNotEmpty()) Part("Mails") { Some(state.inside) { m ->
                 if (closed) MailLines(m, "", Modifier.opens { open = m.id to "" })
                 else WithMenu(listOf(MsgAction("Not this", note = "Takes out the mail and what it says") { notThis(m) }), "More for this mail: ${m.subject}") { MailLines(m, "", it.opens { open = m.id to "" }) }
@@ -158,18 +168,18 @@ private class RowActs(val open: Boolean, val show: (FolderEntry) -> Unit, val su
     fun menu(e: FolderEntry) = (if (e.said) emptyList() else listOf(MsgAction("Open its mail") { show(e) })) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
 }
 
-private fun Modifier.opens(what: String = "open this mail", run: () -> Unit) = fillMaxWidth().clickable(onClickLabel = what, role = Role.Button, onClick = run).line()
-private fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp)
+internal fun Modifier.opens(what: String = "open this mail", run: () -> Unit) = fillMaxWidth().clickable(onClickLabel = what, role = Role.Button, onClick = run).line()
+internal fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp)
 
 /** A row with the rest of what can be done with it behind one button at its end. */
 @Composable
-private fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable (Modifier) -> Unit) = Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
+internal fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable (Modifier) -> Unit) = Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
     Box(Modifier.weight(1f)) { row(Modifier) }
     Box(Modifier.padding(top = 4.dp)) { MoreMenu(actions, C.text2, label) }
 }
 
 @Composable
-private fun Part(title: String, rows: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Section(title); Panel(content = rows) }
+internal fun Part(title: String, rows: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Section(title); Panel(content = rows) }
 
 @Composable
 private fun Next(n: NextStep, onOpen: (FolderEntry) -> Unit) =
@@ -198,7 +208,7 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
     val ctx = LocalContext.current
     val call = e.label == "phone" && e.sure
     WithMenu(does.menu(e), "More for ${FolderWords.label(e)} ${e.value}") { row ->
-        Column(row.opens(if (!e.sure) "open its mail" else if (call) "call" else "copy") { if (!e.sure) does.show(e) else if (call) dial(ctx, e.value) else copy(ctx, e.value) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(row.opens(if (!e.sure) "open its mail" else if (call) "call" else "copy") { if (!e.sure) does.show(e) else if (call) dial(ctx, e.value) else copyText(ctx, e.value) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.label(e), style = T.small, color = C.text2)
             Text(e.value, style = T.bold, color = C.text)
             if (e.sure) Text(if (call) "Tap to call" else "Tap to copy", style = T.small, color = C.text3)
@@ -218,8 +228,8 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
             val value = FolderWords.value(e)
             val over = changed != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
             if (value.isNotEmpty()) Text(value, style = T.body, color = ink, textDecoration = if (over) TextDecoration.LineThrough else null, modifier = if (over) Modifier.semantics { contentDescription = "No longer: $value" } else Modifier)
-            if (changed != null) Text("Now: ${if (over) FolderState.shown(changed) else changed.words}", style = T.small, color = C.text2)
-            if (old != null) (if (e.kind == "step") old.words else FolderState.shown(old)).let { Text(it, style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Before: $it" }) }
+            if (changed != null) Text("Now: ${if (over) FolderWords.value(changed) else changed.words}", style = T.small, color = C.text2)
+            if (old != null) (if (e.kind == "step") old.words else FolderWords.value(old)).let { Text(it, style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Before: $it" }) }
             Doubt(state, e, does)
         }
     }
@@ -247,7 +257,7 @@ private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMin
 @Composable
 private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, onSave: (FolderEntry) -> Unit) {
     val ctx = LocalContext.current
-    val named = e.kind == "number" || e.kind == "person"; val dated = e.kind == "deadline" || e.kind == "appointment"; val step = e.kind == "step"
+    val named = e.kind == "number" || e.kind == "person"; val plan = Leg.of(e); val dated = e.kind == "deadline" || e.kind == "appointment" || plan != null; val step = e.kind == "step"
     var words by rememberSaveable { mutableStateOf(e.words) }; var value by rememberSaveable { mutableStateOf(e.value) }; var label by rememberSaveable { mutableStateOf(e.label) }
     var who by rememberSaveable { mutableStateOf(e.who) }; var due by rememberSaveable { mutableStateOf(e.due) }
     fun day(now: String, set: (LocalDate) -> Unit) = (FolderCheck.date(now) ?: LocalDate.now()).let { d -> DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x)) }, d.year, d.monthValue - 1, d.dayOfMonth).show() }
@@ -257,7 +267,8 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
                 Display("What is right?", 28)
                 if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
                 if (mail != null && FolderCheck.find(mail.text, e.quote) != null) Text("The mail says: \"${e.quote}\"", style = T.small, color = C.text2)
-                if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
+                if (plan != null) Text(plan.title(e.words), style = T.bold, color = C.text)
+                else if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
                 if (named || e.kind == "money") {
                     if (e.kind == "number") KindPick(label) { label = it }
                     val title = when (e.kind) { "person" -> "Name"; "money" -> "Amount"; else -> "Number" }
@@ -282,7 +293,9 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
             val whole = when { e.kind == "money" -> FolderCheck.amount(value) != null; named -> value.isNotBlank(); dated -> FolderCheck.date(value) != null && words.isNotBlank(); else -> words.isNotBlank() }
             ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 OutlineButton("Take it out", Modifier.heightIn(min = 52.dp), onClick = onOut)
-                PrimaryButton("Save", enabled = whole) { onSave(e.copy(words = words.trim(), value = value.trim(), label = label, who = who, due = due)) }
+                // What the gate and the landing were belongs to the old time.
+                val kept = if (plan == null || value == e.value) e.plan else plan.copy(end = if (plan.type == Leg.STAY) plan.end else "", boards = "", closes = "").text
+                PrimaryButton("Save", enabled = whole) { onSave(e.copy(plan = kept, words = words.trim(), value = value.trim(), label = label, who = who, due = due)) }
             }
         }
     }
@@ -301,18 +314,18 @@ private fun KindPick(label: String, onPick: (String) -> Unit) {
     }
 }
 
-private fun copy(ctx: Context, text: String) {
+internal fun copyText(ctx: Context, text: String) {
     ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", text))
     // Newer versions of Android say it themselves.
     if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Copied", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 /** The dialer opens with the number, and the person taps Call there. */
-private fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), false)) copy(ctx, number) }
+internal fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), false)) copyText(ctx, number) }
 
 /** The copy of a mail, at [quote]. Its links are words here and lead nowhere. */
 @Composable
-private fun MailPage(m: FolderMail, quote: String, onBack: () -> Unit) {
+private fun MailPage(m: FolderMail, quote: String, data: Boolean, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onBack: () -> Unit) {
     val scroll = rememberScrollState(); val mark = C.amberBg
     val at = remember(m.id, quote) { FolderCheck.find(m.text, quote) }
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; var top by remember { mutableFloatStateOf(0f) }
@@ -326,6 +339,8 @@ private fun MailPage(m: FolderMail, quote: String, onBack: () -> Unit) {
                 Text(FolderWords.day(m.at), style = T.small, color = C.text2)
                 if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
             }
+            if (data) Text("This mail also holds its booking as data for apps. Where the two differ, the folder goes by that data.", style = T.small, color = C.text2)
+            if (files.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.forEach { x -> FileAction(x, named = true, onFile) } }
             if (quote.isNotEmpty() && at == null) Text("The sentence of this entry is not in the mail: \"$quote\"", style = T.body, color = C.amberText)
             SelectionContainer(Modifier.onGloballyPositioned { top = it.positionInParent().y }) {
                 Text(buildAnnotatedString { append(m.text.ifBlank { "This mail has no text." }); at?.let { addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text, onTextLayout = { laid = it })
