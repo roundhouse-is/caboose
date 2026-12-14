@@ -142,7 +142,7 @@
       <div class="composer" data-s="2"><span>Ask for a change</span></div>
     </div>
   </div>
-  <p class="fig">The screens are illustrations: places and results are made up, steps are shortened and some controls are left out. Two pictures further down are real, and say so.</p>
+  <p class="fig">Most screens are illustrations: places and results are made up, steps are shortened and some controls are left out. What is real further down says so.</p>
 </section>
 
 <!-- 2. An outside service, from its address to a job done with it. -->
@@ -307,7 +307,44 @@
  </div>
 </section>
 
-<!-- 5. Things to keep and find again: one small picture each, no steps. -->
+<!-- 5. Paperwork: three situations, each with a screenshot of the Android app. -->
+<section class="scene" aria-labelledby="h-paper">
+ <div class="wrap demo paperwork">
+  <div class="copy">
+    <h2 id="h-paper">Something in&nbsp;the&nbsp;post?</h2>
+    <p>A letter, a bill, a repair that drags on. Caboose reads it, and you say what happens next.</p>
+    <!-- What is on Android only. When the iPhone app has bills or folders, change this line and nothing else. -->
+    <p class="only">Bills and folders are in the Android app only.</p>
+  </div>
+  <fieldset class="steps three">
+    <legend class="vh">Three kinds of paperwork</legend>
+    <ol>
+      <li><input class="r1" type="radio" name="paper" id="paper1" aria-labelledby="paper1t" aria-describedby="paper1d" checked><label for="paper1"><b id="paper1t">A letter</b><span id="paper1d">Take a photo of it, or ask about the file that came with a mail. Its dates go into your calendar after one OK. Ask, and you get a reminder too.</span></label></li>
+      <li><input class="r2" type="radio" name="paper" id="paper2" aria-labelledby="paper2t" aria-describedby="paper2d"><label for="paper2"><b id="paper2t">A bill</b><span id="paper2d">Scan it, check it, and open it in your own bank app with the payment filled in. Some bank apps need one more step. Only you can send the money. Caboose has no access to your account.</span></label></li>
+      <li><input class="r3" type="radio" name="paper" id="paper3" aria-labelledby="paper3t" aria-describedby="paper3d"><label for="paper3"><b id="paper3t">A long story</b><span id="paper3d">A repair or a claim gets a folder with its mails. Open it to see whose turn it is and what changed. Each entry in its timeline opens the mail it came from.</span></label></li>
+    </ol>
+  </fieldset>
+  <div class="stage">
+    <div class="phone">
+      <picture data-s="1">
+        <source srcset="/assets/img/paper-letter-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/paper-letter-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="A chat with a photo of a letter from a school and the words Put these dates in my calendar. A card asks: Add 2 events to Family? It lists the start of swimming on 12 January and a parents evening on 20 January, with the buttons Not now and Allow once.">
+      </picture>
+      <picture data-s="2">
+        <source srcset="/assets/img/paper-bill-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/paper-bill-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The card of a bill: Pay Painters of Port Ellery, 240 euros, due 4 January, with the account number and the reference from the code on the bill. Under it the button Open in my bank app and the words Only you can send it.">
+      </picture>
+      <picture data-s="3">
+        <source srcset="/assets/img/paper-folder-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/paper-folder-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Laptop repair. It says that the screen is late and the laptop should be ready on 11 January. Your turn: say yes or no to the repair of the hinge by 5 January. A list shows what is new since the last look, with the old date struck through.">
+      </picture>
+    </div>
+  </div>
+  <p class="real"><strong>These screens are real.</strong> The letter, the bill and the mails are made up.</p>
+ </div>
+</section>
+
+<!-- 6. Things to keep and find again: one small picture each, no steps. -->
 <section class="scene again" aria-labelledby="h-keep">
   <div class="wrap">
     <h2 id="h-keep">Worth keeping?</h2>
@@ -351,7 +388,7 @@
   </div>
 </section>
 
-<!-- 6. Things that go on by themselves: one small picture each, no steps. A new one is one more <li>. -->
+<!-- 7. Things that go on by themselves: one small picture each, no steps. A new one is one more <li>. -->
 <section class="scene again" aria-labelledby="h-again">
   <div class="wrap">
     <h2 id="h-again">Worth doing&nbsp;twice?</h2>
@@ -403,18 +440,19 @@
   </div>
 </section>
 
-<!-- 7. Data. -->
+<!-- 8. Data. -->
 <section class="data" id="data" aria-labelledby="h-data">
   <div class="wrap">
     <h2 id="h-data">What stays. What&nbsp;leaves.</h2>
     <ul class="line">
       <li>
         <h3>Stays on your phone</h3>
-        <p>Your chats, documents, files, memories, skills, timetable and settings. The key to your server is sealed with Android's keystore, or kept in the Keychain of the iPhone.</p>
+        <p>Your chats, documents, files, memories, skills, timetable and settings. Also the bills you scan, whom you paid, and your folders with copies of their mails. The key to your server is sealed with Android's keystore, or kept in the Keychain of the iPhone.</p>
       </li>
       <li>
         <h3>Goes to your server</h3>
         <p>Each message and what it takes to answer it: the chat so far, some of your memories, your files, voice recordings, and what the tools found, such as mail or calendar entries. If the server has a model for finding by meaning, it also gets your memories and the start of your saved chats, documents and files once.</p>
+        <p>Mails that may belong in a folder go there to be sorted and read, also new ones until you close it. Of a bill you scan, only the words go, and only if the phone could not read all it needs.</p>
         <p>With OpenRouter or an AI plan, the server belongs to a company. Whoever runs it decides what it keeps. A job you give to another server goes there instead.</p>
       </li>
       <li>
@@ -425,13 +463,14 @@
     <div class="after">
       <p>There is no Caboose account and no Caboose server in between.</p>
       <p>Before Caboose sets an alarm, adds an event or sends a message, it asks you. You can allow a tool for good, or turn on Auto mode, which allows everything until you turn it off.</p>
-      <p>Once you choose a folder or your own Google Drive, Caboose makes a backup there every week, locked with your passphrase unless you turn that off. In your Drive, it can open only the files it made itself.</p>
+      <p>When you tap Open in my bank app, the payee, account, amount and reference go to that app.</p>
+      <p>Once you choose a folder or your own Google Drive, Caboose makes a backup there every week, locked with your passphrase unless you turn that off. Your folders of mails and your payees are only in a locked one. In your Drive, it can open only the files it made itself.</p>
       <p>To keep a chat out of your history and memory, tap the dashed bubble <svg class="inline" aria-hidden="true"><use href="#i-temp"/></svg> at the top of a new one. It is gone when you close it. Your server still receives its messages.</p>
     </div>
   </div>
 </section>
 
-<!-- 8. The family. -->
+<!-- 9. The family. -->
 <section class="family" id="roundhouse" aria-labelledby="h-family">
   <div class="wrap">
     <h2 id="h-family">A&nbsp;Roundhouse project.</h2>
@@ -442,7 +481,7 @@
   </div>
 </section>
 
-<!-- 9. Requirements and the one action. The choices have the words of the first page of the app. -->
+<!-- 10. Requirements and the one action. The choices have the words of the first page of the app. -->
 <section class="need" id="need" aria-labelledby="h-need">
   <div class="wrap">
     <h2 id="h-need">What you need</h2>

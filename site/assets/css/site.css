@@ -291,6 +291,11 @@ i, em { font-style: normal; }
 .pick { flex: none; display: flex; align-items: center; justify-content: space-between; margin: 0 14px 8px; font-size: 14px; }
 .real { font-size: 1.0625rem; max-width: 30em; padding-bottom: 64px; }
 
+/* Paperwork: screenshots instead of a drawn phone, so the phone is as high as they are. */
+.paperwork .phone { height: auto; }
+.paperwork .phone img { border-radius: 0; }
+.paperwork .only { font-size: 1.0625rem; color: var(--text); font-weight: 600; }
+
 /* Documents, files, search, runs, mail and skills: one small picture each. */
 .again { padding-bottom: clamp(64px, 8vw, 104px); }
 .again + .again { border-top: 0; padding-top: 0; }
@@ -422,7 +427,8 @@ footer { border-top: 2px solid var(--text); font-size: 1rem; }
   .demo { grid-template: "copy stage" auto "steps stage" 1fr / minmax(0, 1fr) minmax(0, 460px); column-gap: clamp(36px, 5vw, 64px); row-gap: 36px; }
   .demo.flip { grid-template: "stage copy" auto "stage steps" 1fr / minmax(0, 460px) minmax(0, 1fr); }
   .demo.drawn { grid-template: "stage copy" auto "stage steps" auto "stage real" 1fr / minmax(0, 460px) minmax(0, 1fr); }
-  .drawn .steps { padding-bottom: 0; }
+  .demo.paperwork { grid-template: "copy stage" auto "steps stage" auto "real stage" 1fr / minmax(0, 1fr) minmax(0, 460px); }
+  .drawn .steps, .paperwork .steps { padding-bottom: 0; }
   .real { grid-area: real; }
   .copy { grid-area: copy; }
   .steps { grid-area: steps; }

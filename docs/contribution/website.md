@@ -50,22 +50,35 @@ Every sentence in it is a fact of the code of both apps. A change that makes som
 | Section | Form |
 |---|---|
 | One request and what comes of it, Connect a service, Live with the camera, A picture and its change | A phone with steps |
+| Something in the post: a letter, a bill, a folder | A phone with screenshots, one for each situation |
 | Worth keeping: documents, files, search. Worth doing twice: timetable, mail, skills | One small picture each, no phone. Another one is one more list item |
 | Data | Text |
 | What you need | Four cards that answer "Do you have an AI server?", the download, text |
 
 A demo with steps is a group of radio buttons. CSS `:has()` shows the parts of the phone whose `data-s` lists the checked step, and labels inside the phone check the next one. They therefore work by keyboard and without JavaScript. The phone is hidden from screen readers, because the step texts say the same. A browser without `:has()` shows all parts in turn. With reduced motion, parts appear at once.
 
-The phones are drawn in HTML and CSS, not photographed, so there is no screenshot to take again. When a screen changes, read its words in `android/app/src/main/java/app/caboose/ui/` and change them in `index.html`.
+The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-screenshots), so there is no screenshot to take again. When a screen changes, read its words in `android/app/src/main/java/app/caboose/ui/` and change them in `index.html`.
 
 `caboose-day.webp` and `caboose-night.webp` are pictures that Caboose drew, resized, with no metadata. The second is a change to the first. The page says that they are real, and the words in the phone are the ones that made them. The server used could not edit images, so the page shows the line `Drawn again from the new description`. The Live demo has no sound, and what its camera sees is a drawing.
+
+## The paperwork screenshots
+
+`paper-letter`, `paper-bill` and `paper-folder`, each `-light.webp` and `-dark.webp`, are screens of the Android app, and the page says that they are real and their content is made up. When one of these screens changes, take it again.
+
+| What | How |
+|---|---|
+| Phone | An emulator of its own with the `play` debug build, 800 x 1800 at 320 dpi, the demo mode of the status bar |
+| Content | A stand-in server and mailbox on the computer. Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
+| File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
+
+The line "Bills and folders are in the Android app only" is the one place to change when the iPhone has them.
 
 ## Text size and contrast
 
 | Rule | How |
 |---|---|
 | Text to read follows the text size of the browser | Its size is in `rem` and the widths of the layout are in `em`. At 200% a wide window gets one column, and the steps of a demo stand in two rows or more on a phone |
-| The phones and small pictures keep their size | They are in `px` and hidden from screen readers. The text beside them says the same |
+| The phones and small pictures keep their size | They are in `px`. Drawn ones are hidden from screen readers, because the text beside them says the same. Screenshots and pictures have alt text |
 | Text has 4.5:1 | The colours are those of `design/tokens.css` |
 | The outline of what can be tapped has 3:1 | `--edge`. `--line` only parts things |
 | What can be tapped is 48 px high | Links that stand alone, steps and buttons |
@@ -87,7 +100,7 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 
 - Every claim is true of the code on `main`. Check it against [Usage](../usage/index.md) and the source, and update the page when the behaviour changes.
 - Words inside a phone are the app's own words, apart from chat content. The page says that some controls are left out. When a screen of the app changes, the phone that shows it changes too.
-- Places, services and results in the demos are made up, and the page says so. Nothing is presented as a recording. The two real pictures are labelled as real.
+- Places, services and results in the demos are made up, and the page says so. Nothing is presented as a recording. The two real pictures and the three real screens are labelled as real.
 - It does not say that no other app does something. The demos show what Caboose does.
 - It says that Caboose needs an AI server and has no model, and it names what leaves the phone.
 - The choices of a server have the words of [the first page](../design/hosted-providers.md#the-first-page) of the app. Roundhouse is marked as recommended and stands beside the person's own computer, in a card of the same size.
