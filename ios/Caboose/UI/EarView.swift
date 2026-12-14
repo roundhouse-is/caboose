@@ -54,7 +54,7 @@ struct EarOffer: View {
 struct ListenSection: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let who = switch app.hearers.first { case .server: "Your server"; case .phone: "This iPhone"; case nil: "Nobody yet" }
+        let who = switch app.hearers.first { case .server: app.named(.hear); case .phone: "This iPhone"; case nil: "Nobody yet" }
         Section { NavigationLink { ListenView() } label: { valueRow("Who listens", who) } } header: { head("Listening") }
     }
 }

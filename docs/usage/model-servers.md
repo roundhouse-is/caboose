@@ -129,3 +129,16 @@ Model lists are kept on the phone, so what the app offers does not change when a
 That is about a model you chose. While you chose none, a server with one chat model uses it. With several, chats say `Choose a chat model for your server.`, and **Choose** opens the list. Nothing is sent until you did.
 
 There is no model per chat. [Ask another model](rich-chat.md#ask-another-model), Research, Live and the Timetable may use another model for their own work.
+
+## On iPhone
+
+It works in the same way, with these differences:
+
+| Part | On iPhone |
+|---|---|
+| Add one | Settings, **Add a server**. The page asks for the name and, under **Use it for**, for the jobs. A job that nobody does yet is ticked already |
+| Give a job its own server | Tap the job and pick one under **Server**, above the list of models. **Add a server for this** asks about this job only |
+| A server | Tap it in Settings for its name, address, key, jobs and **Remove this server**. With one server that page is not there, and Settings shows it as before |
+| Decisions, and finding by meaning | Always on the server that chats run on, because both read the words of chats. There is no row for them |
+| Listening and speaking | Who steps in is under [Who speaks](voice.md#who-speaks) and [Who listens](voice.md#who-listens). Live needs the servers with those jobs only where the iPhone does not do it |
+| Unusual paths | Only the standard ones. A server that needs others works from Android |

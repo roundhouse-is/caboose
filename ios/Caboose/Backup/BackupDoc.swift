@@ -12,7 +12,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     }
     struct Fact: Codable { var id: Int, text: String, source: String?, createdAt: Int }
     struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
-    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool?, typed: [Typed]? }
+    /// `paths` are places that are not the usual ones, which only Android knows.
+    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool?, typed: [Typed]?, paths: [String: String]? = nil }
     /// The name of a model that a person typed for a job, because the server does not list it.
     struct Typed: Codable { var model: String, job: String }
     struct Pick: Codable { var server: String?, model: String? }
@@ -86,7 +87,18 @@ nonisolated enum BackupWords {
         for (front, added) in [("by:", false), ("instead:", false), ("think:", true)] where tag.hasPrefix(front) { return (String(tag.dropFirst(front.count)), added) }
         return tag.hasPrefix("also:") ? tag.firstIndex(of: "|").map { (String(tag[tag.index(after: $0)...]), true) } : nil
     }
-    static func tag(asked: String?, another: String?) -> String? { another.map { "also:|\($0)" } ?? asked.map { "by:\($0)" } }
+    /// `place` is the id of the server that gave the added one.
+    static func tag(asked: String?, another: String?, place: String? = nil) -> String? { another.map { "also:\(place ?? "")|\($0)" } ?? asked.map { "by:\($0)" } }
+
+    /// The id of the server that an added answer or a fault names.
+    static func place(_ ref: String?) -> String? {
+        for line in (ref ?? "").split(separator: "\n") {
+            let l = line.replacing(/^(cut|none):/, with: "")
+            if l.hasPrefix("also:"), let end = l.firstIndex(of: "|"), case let id = l[..<end].dropFirst(5), !id.isEmpty { return String(id) }
+            if l.hasPrefix("service:"), case let p = l.split(separator: ":"), p.count > 2 { return String(p[2]) }
+        }
+        return nil
+    }
 
     // MARK: Faults
 
@@ -102,13 +114,13 @@ nonisolated enum BackupWords {
         let why = r.hasPrefix("service:") ? r.split(separator: ":").dropFirst().first.map { $0.prefix(1).lowercased() + $0.dropFirst() } : nil
         return (cut, why, tag)
     }
-    static func ref(cut: Bool, reason: String?, another: String?) -> String? {
+    static func ref(cut: Bool, reason: String?, another: String?, server: String = server, place: String? = nil) -> String? {
         let why = reason.map { "service:\($0.prefix(1).uppercased() + $0.dropFirst()):\(server)" }
-        guard let tag = tag(asked: nil, another: another) else { return why ?? (cut ? "cut" : nil) }
+        guard let tag = tag(asked: nil, another: another, place: place) else { return why ?? (cut ? "cut" : nil) }
         return (cut ? "cut:" : "none:") + (why.map { "\($0)\n" } ?? "") + tag
     }
-    /// The one model server of the iPhone.
-    static let server = "first"
+    /// The server that setup makes.
+    static let server = ModelServer.first
 
     // MARK: Steps
 

@@ -17,7 +17,7 @@ import Testing
             let found: Checked? = models.map { $0.models.isEmpty ? list == .string("none") ? .noList : .empty : .listed($0) }
             let a = try fresh()
             try a.connect(url: url, key: "", list: models, chatModel: nil)
-            a.settings.models["chat"] = AppModel.kept(.chat, chosen, at: url, typed: typed.contains(chosen))
+            a.settings.jobs["chat"] = JobPick(model: AppModel.kept(.chat, chosen, at: url, typed: typed.contains(chosen)) ?? "")
             #expect(a.model(.chat) == said("model"), name)
             let line = switch said("says") { case "choose": "Choose a chat model for \(a.serverName)."; case "gone": "Your server does not list \(chosen)."; default: String?.none }
             #expect(a.chatModelGone == line, name)
@@ -34,7 +34,7 @@ import Testing
         let c = ChatModel(a)
         c.submit("Hello"); await c.wait()
         #expect(s.chats.count == 1 && s.chats[0].body.contains(#""model":"b""#))
-        #expect(a.settings.models.isEmpty, "the only model is no choice")
+        #expect(a.settings.jobs.isEmpty, "the only model is no choice")
         try a.connect(url: s.url, key: "", list: list("b", "a", at: s.url), chatModel: nil)
         #expect(a.model(.chat).isEmpty, "a second one came")
     }
@@ -42,9 +42,9 @@ import Testing
         let a = try fresh()
         try a.connect(url: home, key: "", list: list("auto", "b", at: home), chatModel: nil)
         a.choose(.chat, "auto")
-        #expect(a.settings.models.isEmpty)
+        #expect(a.settings.jobs.isEmpty)
         a.choose(.chat, "b")
-        #expect(a.settings.models == ["chat": "b"])
+        #expect(a.settings.jobs == ["chat": JobPick(model: "b")])
         try a.connect(url: "http://new.example", key: "", list: list("b", "a", at: "http://new.example"), chatModel: nil)
         #expect(a.model(.chat).isEmpty, "it was chosen for the other server")
     }

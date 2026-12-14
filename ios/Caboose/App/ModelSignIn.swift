@@ -11,8 +11,9 @@ import UIKit
     private(set) var state = State.idle
     private(set) var account: OpenRouter.Account?
     private var verifier = ""
-    private let app: AppModel
-    init(_ app: AppModel) { self.app = app }
+    private let keep: (Reached) throws -> Void
+    /// `keep` takes the key. Without one it is the server that chats run on.
+    init(_ app: AppModel, keep: ((Reached) throws -> Void)? = nil) { self.keep = keep ?? { try app.connect($0) } }
 
     /// `browser` shows the page and gives back the address it ended on. With `byHand` the page ends with a code to copy and the person closes it.
     func begin(limit: Int, byHand: Bool = false, browser: (URL) async throws -> URL) async {
@@ -53,7 +54,7 @@ import UIKit
             var list: ModelList?
             // The key is good, so a list that does not come now is fetched later.
             if case .listed(let l) = await Server(url: s.api, key: key).look() { list = l }
-            try app.connect(url: s.api, key: key, list: list, chatModel: nil)
+            try keep(Reached(url: s.api, key: key, list: list, chat: nil))
             state = .done
         } catch { state = .failed(title: "Not signed in", line: error.told("Something went wrong. Try again.")) }
     }

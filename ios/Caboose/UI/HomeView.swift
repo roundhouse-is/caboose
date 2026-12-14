@@ -70,7 +70,8 @@ private enum HomeGuide: String, CaseIterable {
 
 /// A computer at home: let the iPhone in, its address, connect.
 struct HomeView: View {
-    let done: () -> Void
+    let goal: PowerGoal
+    let take: (Reached) throws -> Void
     @Environment(AppModel.self) private var app
     @State private var guide = HomeGuide.lemonade
     @State private var address = ""
@@ -83,7 +84,8 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     private var list: ModelList? { if case .listed(let l) = result?.found, !l.models(for: .chat).isEmpty { l } else { nil } }
-    private var asks: Bool { list != nil && app.asksChat(at: result?.url ?? "", result?.found) }
+    private var asks: Bool { !goal.adds && list != nil && app.asksChat(at: result?.url ?? "", result?.found) }
+    private var twin: ModelServer? { result.flatMap { goal.twin(app, $0.url) } }
     private var wantsKey: Bool { [.needsKey, .refused].contains(result?.found) || !key.isEmpty }
 
     var body: some View {
@@ -102,7 +104,7 @@ struct HomeView: View {
                 if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", short: "Key", go: find) }
             }
             if let r = result {
-                if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
+                if let twin { KnownServer(server: twin) } else if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
                 else { CheckCard(found: r.found, guessed: false) }
                 ForEach(r.others, id: \.self) { o in Button("Use \(Address.bare(o)) instead") { address = o; find() }.buttonStyle(WordButton(color: Ink.text)) }
             }
@@ -110,7 +112,7 @@ struct HomeView: View {
             if let problem { Text(problem).voice(.small, Ink.redText) }
         } foot: {
             Group {
-                if list != nil { Button("Continue", action: keep).disabled(asks && chatModel.isEmpty) }
+                if list != nil { Button("Continue", action: keep).disabled(twin != nil || asks && chatModel.isEmpty) }
                 else { Button(busy ? "Looking" : "Connect", action: find).disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
             .buttonStyle(MainButton())
@@ -139,6 +141,6 @@ struct HomeView: View {
     }
     private func keep() {
         guard let r = result, let list else { return }
-        do { try app.connect(url: r.url, key: key.trimmingCharacters(in: .whitespacesAndNewlines), list: list, chatModel: asks ? chatModel : nil); done() } catch { problem = error.told("Something went wrong. Try again.") }
+        do { try take(Reached(url: r.url, key: key.trimmingCharacters(in: .whitespacesAndNewlines), list: list, chat: asks ? chatModel : nil)) } catch { problem = error.told("Something went wrong. Try again.") }
     }
 }

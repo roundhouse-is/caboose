@@ -45,6 +45,8 @@ import SwiftData
     private(set) var drawNote: String?
     /// The model whose answer is on its way, when it was asked as another one.
     private(set) var asking: String?
+    /// The server it was asked on, when that is not the one of the chats.
+    private(set) var askingAt: ModelServer?
     /// What an answer that has not begun waits for, when it is worth a line.
     private(set) var waitsFor: String?
     /// Read out once by VoiceOver when an answer is whole.
@@ -159,7 +161,7 @@ import SwiftData
     /// Drops everything after the newest question and answers it again.
     func regenerate() {
         // One that was added is asked for again in its place. The answer above it stays.
-        if let another = entries.last?.another { return ask(another: another) }
+        if let e = entries.last, let another = e.another { return ask(another: another, on: e.place) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
         let old = Array(entries[(at + 1)...])
         let written = old.compactMap { DocCard.of($0)?.doc }
@@ -177,13 +179,17 @@ import SwiftData
     }
 
     /// Puts the newest question to `model` too, once. Its answer goes to the end, and the chat stays with its own model.
-    func ask(another model: String) {
+    /// `place` is the id of its server, nil for the one of the chats.
+    func ask(another model: String, on place: String? = nil) {
         guard !busy, let question = entries.last(where: { $0.role == .user }) else { return }
-        let old = Array(entries.reversed().prefix { $0.another == model }), written = old.compactMap { DocCard.of($0)?.doc }
+        let place = place == app.settings.of(.chat).id ? nil : place, at = place.flatMap(app.settings.server(_:))
+        // Nobody else gets the words of a chat in its place.
+        if place != nil, at == nil { hint = "The server that has \(model) was removed."; return }
+        let old = Array(entries.reversed().prefix { $0.another == model && $0.place == place }), written = old.compactMap { DocCard.of($0)?.doc }
         entries.removeLast(old.count)
         store.delete(old)
         try? store.context.save()
-        start(question.search ? .search : .text, another: model, wishes: false, again: written)
+        start(question.search ? .search : .text, another: model, at: at, wishes: false, again: written)
     }
 
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
@@ -205,6 +211,7 @@ import SwiftData
     private func add(_ e: Entry) {
         e.order = (entries.last?.order ?? -1) + 1
         e.another = asking
+        if asking != nil { e.place = askingAt?.id }
         store.context.insert(e)
         e.chat = chat
         chat?.changed = .now
@@ -228,10 +235,10 @@ import SwiftData
     }
 
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
-    private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true, again: [UUID] = []) {
+    private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; cut = nil; planned = nil
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -252,7 +259,7 @@ import SwiftData
             chat?.half = nil; chat?.halfBy = nil
             try? store.context.save()
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; waitsFor = nil
+            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; askingAt = nil; waitsFor = nil
             work = nil; seeing = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -273,7 +280,7 @@ import SwiftData
         guard !temporary, let chat else { return }
         let now = seen
         guard chat.half != now else { return }
-        chat.half = now; chat.halfBy = asking
+        chat.half = now; chat.halfBy = asking; chat.halfAt = askingAt?.id
         try? store.context.save()
     }
     /// The approval that a notice was shown for.
@@ -298,13 +305,13 @@ import SwiftData
         guard let chat else { return }
         let documents = DocTurn(chat, again: again)
         var served: String?, why: String?, service: ServiceFault?, room: (budget: Budget, block: Int)?
-        let another = asking, model = another ?? app.model(.chat), caps = app.caps(of: model)
+        let another = asking, on = askingAt, model = another ?? app.model(.chat), caps = app.caps(of: model, on: on)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
-            try await app.startModel(model) { waitsFor = $0 }
-            let budget = app.budget(of: model)
+            try await app.startModel(model, on: on) { waitsFor = $0 }
+            let budget = app.budget(of: model, on: on)
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.
             if chat.system.isEmpty || entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }) && budget.tier != before { chat.system = system(entries.first { $0.role == .user && $0.kind == .text }?.text ?? "") }
             try Task.checkCancellation()
@@ -317,19 +324,19 @@ import SwiftData
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
-            let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model), sent: another == nil && !app.plain(model) ? live.compactMap(\.kept) : [], tools: tools) { [app] in app.settings.level($0) } : nil
-            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model)
+            let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools) { [app] in app.settings.level($0) } : nil
+            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let tail = Prompt.tail(question, system: sent, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
-                let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
-                let places = places(asked, budget, reads: reads && !app.plain(model))
+                let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
+                let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
                 asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + (searches ? Prompt.searchHint : "")
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
-            let calls = !tools.isEmpty && !app.plain(model) && turns.contains { $0.kept != nil }
+            let calls = !tools.isEmpty && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
                 var turns = turns
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
@@ -337,7 +344,7 @@ import SwiftData
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
-                backend: app.chatBackend(of: model), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
@@ -368,7 +375,7 @@ import SwiftData
                     case .reworded(let t): full = t; streaming = t
                     case .steps(let s): steps = s
                     case .rounds(let r): if another == nil { rounds = r }
-                    case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code) }
+                    case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
                     case .added(let names) where another == nil:
                         let had = chat.carries.split(separator: ",").map(String.init)
@@ -380,7 +387,7 @@ import SwiftData
                 }
             }
             do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
-                app.refusedPhoto(model)
+                app.refusedPhoto(model, on: on)
                 if hadPhoto() || seeing != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
@@ -395,8 +402,9 @@ import SwiftData
             if (error as? ServerError)?.kind == .unreachable {
                 app.connections.tools.offline()
                 // The connection can also have been lost while the server is there. Then it may have seen the question, and only a person asks twice.
-                if app.link != .down { await app.refresh(quiet: true) }
-                if let typed, app.link == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
+                let there = on ?? app.settings.of(.chat)
+                if app.link(of: there) != .down { await app.refresh(there, quiet: true) }
+                if let typed, on == nil, app.link == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
             }
             why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
         }
@@ -555,7 +563,7 @@ import SwiftData
     }
 
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
-    private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String) -> FirstTool? {
+    private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String, _ on: ModelServer?) -> FirstTool? {
         let writes = tools.contains { $0.name == DocWrite.name }, photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture && $0.file != nil }, text = asked?.text ?? ""
         let able = Need.able(tools, photo: hadPhoto()), picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
@@ -569,16 +577,16 @@ import SwiftData
         return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [unowned self] wish in
             switch wish {
             case .picture: .obj(("prompt", .string(text)))
-            case .search: .obj(("query", .string(await query(model))))
-            case .report: .obj(("question", .string(await query(model, SearchCheck.ask))))
+            case .search: .obj(("query", .string(await query(model, on))))
+            case .report: .obj(("question", .string(await query(model, on, SearchCheck.ask))))
             }
         }
     }
     /// What to search for or to research when the model did not say. A first message says it all. A later one may lean on those before it, so the model writes it out.
-    private func query(_ model: String, _ how: String = SearchCheck.write) async -> String {
+    private func query(_ model: String, _ on: ModelServer?, _ how: String = SearchCheck.write) async -> String {
         let texts = entries.filter { $0.role == .user && $0.kind == .text }.map(\.text), last = String((texts.last ?? "").prefix(SearchCheck.most))
         guard texts.count > 1, let chat else { return last }
-        let said = await app.server.ask(model, how, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
+        let said = await app.client(on ?? app.settings.of(.chat)).ask(model, how, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
         let tidy = SearchCheck.tidy(said ?? "")
         return tidy.isEmpty ? last : tidy
     }
@@ -590,9 +598,10 @@ import SwiftData
     }
 
     private static let unknown = "Something went wrong. Try again."
-    private func fault(_ why: String, cut: Bool, _ reason: ServiceFault? = nil, asked: String? = nil) {
+    private func fault(_ why: String, cut: Bool, _ reason: ServiceFault? = nil, asked: String? = nil, at: ModelServer? = nil) {
         let e = Entry(order: 0, role: .system, kind: .fault, text: why)
         e.cut = cut; e.reason = reason?.rawValue; e.asked = asked
+        if let at, at.id != app.settings.of(.chat).id { e.place = at.id }
         add(e)
     }
 
@@ -765,7 +774,7 @@ import SwiftData
             let e = try await draw { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
             e.cost = meter.total
             try? store.context.save()
-        } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
+        } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service, at: app.settings.of(.images)) }
     }
 
     // MARK: Approvals

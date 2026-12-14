@@ -1,0 +1,258 @@
+import Foundation
+
+/// What is known of each server, by its address: so what was learned of one never speaks for another, and one that moved starts anew.
+@Observable final class ServerStates {
+    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "" }
+    private var all: [String: State] = [:]
+    private let defaults: UserDefaults
+    /// One look at a time for each address.
+    @ObservationIgnored fileprivate var looking: [String: Task<Void, Never>] = [:]
+
+    init(_ defaults: UserDefaults, _ urls: [String]) {
+        self.defaults = defaults
+        func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+        let lists: [String: ModelList] = load("lists") ?? [:]
+        // An older version kept the list of its one server.
+        let old: ModelList? = lists.isEmpty ? load("models") : nil
+        for u in urls { all[u] = State(list: lists[u] ?? (old?.url == u ? old : nil), key: Keychain.read(u) ?? "") }
+    }
+    subscript(_ url: String) -> State { all[url] ?? State() }
+
+    func set(_ url: String, list: ModelList) {
+        guard all[url]?.list != list else { return }
+        all[url, default: State()].list = list; save()
+    }
+    func set(_ url: String, link: AppModel.Link) { if self[url].link != link { all[url, default: State()].link = link } }
+    func set(_ url: String, voices: [String]) { all[url, default: State()].voices = voices }
+    func keep(_ key: String, for url: String) throws {
+        try Keychain.save(key, for: url)
+        all[url, default: State()].key = key
+    }
+    func forget(_ url: String) {
+        Keychain.remove(url)
+        all[url] = nil; save()
+    }
+    private func save() {
+        defaults.set(try? JSONEncoder().encode(all.compactMapValues(\.list)), forKey: "lists")
+        defaults.removeObject(forKey: "models")
+    }
+}
+
+/// What a look at an address found, with what a person said about it.
+struct Reached { var url: String, key: String, list: ModelList?, chat: String? }
+
+extension AppModel {
+    func list(of job: Job) -> ModelList? { states[settings.of(job).url].list }
+    func link(of job: Job) -> Link { link(of: settings.of(job)) }
+    func link(of s: ModelServer) -> Link { s.needsKey ? .refused : states[s.url].link }
+    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s)) }
+    func client(_ job: Job) -> Server { client(settings.of(job)) }
+
+    /// At the start of a line.
+    func called(_ s: ModelServer) -> String { let n = settings.label(s); return n.isEmpty ? s.service?.name ?? "Your server" : n }
+    /// The server of a job where it stands for a choice between it and the iPhone.
+    func named(_ job: Job) -> String { let n = settings.label(settings.of(job)); return n.isEmpty ? "Your server" : n }
+    func notAnswering(_ s: ModelServer) -> String {
+        let n = settings.label(s)
+        return !n.isEmpty ? "\(n) is not answering." : states[s.url].list?.program == nil ? ServerError.unreachable.message : HomeWords.away
+    }
+    /// Said over a chat whose server does not take the key.
+    var keyTrouble: String {
+        let s = settings.of(.chat), n = settings.label(s)
+        return s.needsKey ? "\(called(s)) needs its key." : n.isEmpty ? "The server refused this key." : "\(n) refused its key."
+    }
+    /// Why a button for this job can do nothing now. Nil while its server may answer. With one server a message waits instead.
+    func away(_ job: Job) -> String? {
+        let s = settings.of(job)
+        return settings.servers.count > 1 && states[s.url].link == .down ? notAnswering(s) : nil
+    }
+    /// Live hears, answers and speaks, each on the server with that job, or on the iPhone.
+    var liveNeeds: String? {
+        let jobs: [Job] = (ear.ready ? [] : [.hear]) + [.chat] + (phone.ready ? [] : [.speak])
+        return settings.servers.count < 2 ? nil : jobs.first { link(of: $0) == .down }.map { "Live needs \(settings.of($0).name). It is not answering." }
+    }
+
+    // MARK: Who does what
+
+    /// Whether a server has something for this job. A list that has not come hides nothing, and where only names are known a person has to have said one.
+    func does(_ job: Job) -> Bool {
+        let s = settings.of(job)
+        guard let l = states[s.url].list, !l.models.isEmpty || !l.roundhouse else { return s.service?.jobs.contains(job) ?? true }
+        return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty
+    }
+    /// The jobs of a server now.
+    func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || ($0 == .second ? !model(.second).isEmpty : does($0))) } }
+    /// The models that a server has for a job. Where a list gives only names, every name may be one.
+    func options(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> [ServerModel] {
+        guard let l = list ?? states[s.url].list else { return [] }
+        if job == .second { return seconds(l) }
+        return l.kinds || job == .chat || l.service?.jobs.contains(job) == false ? l.models(for: job) : l.models
+    }
+    /// Whether a job can be given to a server.
+    func can(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> Bool {
+        guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains(job == .second ? .chat : job) ?? true }
+        return !options(job, s, l).isEmpty
+    }
+    /// The model that a job gets on a server whose list this is when nobody names one. Nil when a person has to.
+    func usual(_ job: Job, _ url: String, _ list: ModelList?) -> String? {
+        switch job {
+        case .second: return nil
+        case .chat: let m = chat(at: url, list).model; return m.isEmpty ? nil : m
+        default:
+            guard let list else { return job.usual }
+            let there = list.models(for: job).map(\.id)
+            return there.contains(job.usual) ? job.usual : there.first
+        }
+    }
+    /// The same for a job that moves and has a model: that one stays when the new server has it too.
+    func moving(_ job: Job, to s: ModelServer) -> String? {
+        let now = settings.pick(job).model, list = states[s.url].list
+        if !now.isEmpty, list == nil || options(job, s).contains(where: { $0.id == now }) { return now }
+        return usual(job, s.url, list)
+    }
+    /// "Now: auto on Studio", or that nobody does it.
+    func now(_ job: Job) -> String {
+        let m = model(job)
+        return m.isEmpty || job != .chat && !does(job) ? job.nobody : "Now: \(m) on \(settings.of(job).name)"
+    }
+    /// Said of a model that was chosen and is not there any more, while another one of its kind does the job.
+    func gone(_ job: Job) -> String? {
+        let chosen = settings.pick(job).model, m = model(job)
+        return job == .chat || job == .second || chosen.isEmpty || m.isEmpty || m == chosen ? nil : "\(chosen) is not listed. Using \(m) for now."
+    }
+
+    /// The lamp and the line of a server.
+    func status(_ s: ModelServer) -> (light: Link, words: String) {
+        let jobs = jobs(of: s), why = settings.servers.count > 1 && !jobs.isEmpty ? " " + ServerWords.needs(jobs) : "", used = settings.inUse.contains { $0.id == s.id }
+        if s.needsKey { return (.refused, "Needs its key.\(why)") }
+        if !used { return (.unknown, "Not used") }
+        return switch states[s.url].link {
+        case .ok: (.ok, states[s.url].list.map { "Connected, \(ServerWords.count($0))" } ?? "Connected")
+        case .checking: (.checking, "Checking")
+        case .down: (.down, why.isEmpty ? "Not answering" : "Not answering.\(why)")
+        case .refused: (.refused, why.isEmpty ? "Refused its key" : "Refused its key.\(why)")
+        case .unknown: (.unknown, "Not checked")
+        }
+    }
+
+    // MARK: Connecting
+
+    /// Takes what setup found, or a new address or key of the server `id`, which is that of the chats when none is named.
+    func connect(_ r: Reached, to id: String? = nil) throws {
+        var s = settings
+        let chats = s.of(.chat), known = s.server(at: r.url)
+        try states.keep(r.key, for: known?.url ?? r.url)
+        if var here = known {
+            here.needsKey = false
+            s = s.putting(here)
+            if id == nil, here.id != chats.id { s = s.choosing(.chat, "", on: here.id) }
+        } else if let was = id.map({ s.server($0) ?? chats }) ?? (s.ready || s.servers.count == 1 ? chats : nil), !was.id.isEmpty {
+            states.forget(was.url)
+            var new = was
+            new.url = r.url; new.needsKey = false
+            if was.name == Settings.name(of: was.url) || HomeProgram.allCases.contains(where: { $0.label == was.name }) { new.name = s.removing(was.id).freeName(r.url, r.list?.program) }
+            // Another server has other models and other voices.
+            for job in Job.allCases where s.pick(job).server == was.id { s.jobs[job.rawValue]?.model = "" }
+            if s.of(.speak).id == was.id { s.voice = "" }
+            s.jobs = s.jobs.filter { $0.value != JobPick() }
+            s = s.putting(new)
+        } else {
+            // Nobody went on with the server of a backup, so the chats go to the one that came instead.
+            let new = ModelServer(id: s.servers.isEmpty ? ModelServer.first : Settings.newID(), url: r.url, name: s.freeName(r.url, r.list?.program))
+            if s.servers.isEmpty { s.jobs = [:]; s.voice = "" }
+            s = s.putting(new).choosing(.chat, "", on: new.id)
+        }
+        let at = (known?.url ?? r.url)
+        if let chat = r.chat { s = s.choosing(.chat, Self.kept(.chat, chat, at: at, typed: Self.typed(chat, r.list)) ?? "", on: s.of(.chat).id) }
+        s.out = false
+        // The list first: as soon as the server has a job, the screens ask what it can do.
+        settled(at, r.list)
+        settings = s
+        learnVoices(at)
+    }
+    func connect(url: String, key: String, list: ModelList?, chatModel: String?) throws { try connect(Reached(url: url, key: key, list: list, chat: chatModel)) }
+    private func settled(_ url: String, _ list: ModelList?) { if let list { states.set(url, list: list) }; states.set(url, link: .ok) }
+
+    /// Adds a server with the jobs it was given. Giving them is the consent: from now on it gets what they need.
+    func add(_ r: Reached, name: String, jobs: [Job: String]) throws {
+        try states.keep(r.key, for: r.url)
+        let new = ModelServer(id: settings.servers.isEmpty ? ModelServer.first : Settings.newID(), url: r.url, name: name.trimmingCharacters(in: .whitespaces))
+        settled(r.url, r.list)
+        settings = jobs.reduce(settings.putting(new)) { s, j in s.choosing(j.key, Self.kept(j.key, j.value, at: r.url, typed: Self.typed(j.value, r.list)) ?? "", on: new.id) }
+        learnVoices(r.url)
+    }
+    func rename(_ s: ModelServer, _ name: String) {
+        guard settings.nameProblem(name, s.id) == nil, var new = settings.server(s.id) else { return }
+        new.name = name.trimmingCharacters(in: .whitespaces)
+        settings = settings.putting(new)
+    }
+
+    /// Where the jobs of a server go when it is removed: to the first other server that lists a model for it, the main one before the rest.
+    /// Nil where there is none. A blank model of the chats means that a person picks one there.
+    func moves(from s: ModelServer) -> [(job: Job, to: JobPick?)] {
+        let others = settings.servers.filter { $0.id != s.id && !$0.needsKey }
+        return jobs(of: s).map { job in
+            (job, job == .second ? nil : others.lazy.compactMap { o -> JobPick? in
+                guard let l = self.states[o.url].list, l.kinds || job == .chat, !l.models(for: job).isEmpty else { return nil }
+                return JobPick(server: o.id, model: self.usual(job, o.url, l) ?? "")
+            }.first)
+        }
+    }
+    func remove(_ s: ModelServer, _ moves: [Job: JobPick]) {
+        var all = moves
+        // The usual chat model is nobody's choice there either.
+        if let to = all[.chat], let o = settings.server(to.server) { all[.chat]?.model = Self.kept(.chat, to.model, at: o.url, typed: false) ?? "" }
+        settings = settings.removing(s.id, all)
+        states.forget(s.url)
+    }
+    /// Deletes the key of the only server. Chats and memory stay, and setup offers its address again.
+    func signOut() {
+        settings.out = true
+        for i in settings.servers.indices { states.forget(settings.servers[i].url); settings.servers[i].needsKey = true }
+    }
+
+    // MARK: Looking
+
+    /// Asks every server with a job whether it is there and what it has, and waits for the one that chats run on. `quiet` leaves what is said
+    /// about one that is away until it answers.
+    func refresh(quiet: Bool = false) async {
+        guard ready else { return }
+        let chats = settings.of(.chat)
+        for s in settings.inUse where s.id != chats.id { Task { await refresh(s, quiet: quiet) } }
+        await refresh(chats, quiet: quiet)
+    }
+    /// Some server with a job is away.
+    var missing: Bool { settings.inUse.contains { link(of: $0) == .down } }
+    func lookAgain() async {
+        for s in settings.inUse where link(of: s) == .down { Task { await refresh(s, quiet: true) } }
+    }
+    func refresh(_ s: ModelServer, quiet: Bool = false) async {
+        guard ready, !s.needsKey else { return }
+        if let running = states.looking[s.url] { return await running.value }
+        if !quiet || states[s.url].link != .down { states.set(s.url, link: .checking) }
+        let running = Task { await look(s) }
+        states.looking[s.url] = running
+        await running.value
+        states.looking[s.url] = nil
+    }
+    private func look(_ s: ModelServer) async {
+        let at = s.url, key = states[at].key, found = await client(s).look()
+        // The address or the key can be another one by now.
+        guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
+        switch found {
+        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new)
+        // An empty list never replaces one with models: the server may only be starting.
+        case .noList, .empty, .trouble, .notAServer: states.set(at, link: .ok)
+        case .refused, .needsKey: states.set(at, link: .refused)
+        case .noAnswer, .noName, .shut: states.set(at, link: .down)
+        }
+        if states[at].link == .ok { await voices(at) }
+    }
+    private func learnVoices(_ url: String) { Task { await voices(url) } }
+    private func voices(_ url: String) async {
+        let s = settings.of(.speak)
+        guard s.url == url, does(.speak) else { return }
+        let v = await client(s).voices()
+        if !v.isEmpty { states.set(url, voices: v) }
+    }
+}

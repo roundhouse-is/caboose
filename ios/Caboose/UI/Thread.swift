@@ -169,6 +169,7 @@ struct EntryView: View {
     let newest: Bool
     let show: (Entry) -> Void
     @State private var power: PowerSheet?
+    @State private var another: Job?
     @State private var reports = false
     @State private var wrote = false
     @State private var picks = false
@@ -191,14 +192,14 @@ struct EntryView: View {
                 Text(entry.text).voice(.small)
                 if newest, !chat.busy {
                     Wrap(gap: 18) {
-                        if entry.service == .signedOut, let s = chat.app.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = PowerSheet(start: .again(s.api)) }.buttonStyle(WordButton()) }
+                        if entry.service == .signedOut, case let at = entry.place.flatMap(chat.app.settings.server(_:)) ?? chat.app.settings.of(.chat), let s = at.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = .again(at) }.buttonStyle(WordButton()) }
                         if entry.cut, entry.another == nil { Button("Go on") { chat.submit(ChatModel.goOn) }.buttonStyle(WordButton()) }
                         Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
                         if let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
-                        if let why = entry.service, why != .busy, why != .message { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }
+                        if let why = entry.service, why != .busy, why != .message { Button("Use another server") { another = entry.place == nil || entry.another != nil ? .chat : .images }.buttonStyle(WordButton()) }
                     }
                     .padding(.bottom, -12)
-                    .sheet(item: $power) { $0 }
+                    .sheet(item: $power) { $0 }.sheet(item: $another) { AnotherServer(job: $0) }
                 }
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.red, fill: .clear)
@@ -231,10 +232,10 @@ struct EntryView: View {
                 if let label {
                     if let origin { Button(label) { show(origin) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Opens the picture that it was made from") } else if note == nil { Text(label).voice(.small, Ink.soft).frame(minHeight: 44) }
                 }
-                if note != nil { Button("Use another server") { power = PowerSheet(start: .choose) }.buttonStyle(WordButton()) }
+                if note != nil { Button("Use another server") { another = .images }.buttonStyle(WordButton()) }
                 if made?.unsure == true, chat.app.caps.images, !chat.busy { Button("New picture") { chat.newPicture(entry) }.buttonStyle(WordButton()) }
             }
-            .sheet(item: $power) { $0 }
+            .sheet(item: $another) { AnotherServer(job: $0) }
         }
     }
 
@@ -276,7 +277,7 @@ struct EntryView: View {
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
                     CopyButton(text: PastChats.plain(entry.text))
-                    if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) } }
+                    if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) }.disabled(mute) }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
                     if !chat.temporary { PinButton(text: entry.text, app: chat.app) }
                     more
@@ -295,7 +296,7 @@ struct EntryView: View {
             var all: [Choice] = []
             if let o = offer {
                 let to = chat.second(o).ask
-                all.append(Choice(label: "Ask another model", detail: to, icon: "person.2") { ask(o) })
+                all.append(Choice(label: "Ask another model", detail: to.map { chat.who($0.model, chat.app.settings.server($0.server)) }, icon: "person.2") { ask(o) })
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
             if chat.app.caps.images, !chat.busy, entry.kind == .picture, PictureSource(entry) != nil, chat.removal.thing != .picture(entry) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
@@ -310,8 +311,10 @@ struct EntryView: View {
         .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
         .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
     }
+    /// Nobody can read aloud now: the server with the voice is away, and the iPhone has none.
+    private var mute: Bool { let a = chat.app; return !a.phone.ready && aloud.reading != entry.id && a.away(.speak) != nil }
     private var offer: ChatModel.Offer? { newest ? chat.offer.flatMap { chat.offered($0) ? $0 : nil } : nil }
-    private func ask(_ o: ChatModel.Offer) { if let to = chat.second(o).ask { chat.ask(another: to) } else { picks = true } }
+    private func ask(_ o: ChatModel.Offer) { if let to = chat.second(o).ask { chat.ask(another: to.model, on: to.server) } else { picks = true } }
     private func icon(_ label: String, _ name: String, _ act: @escaping () -> Void) -> some View {
         Button(label, systemImage: name, action: act).labelStyle(.iconOnly).foregroundStyle(Ink.soft).target()
     }

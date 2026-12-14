@@ -120,6 +120,8 @@ struct Choice: Identifiable {
     let label: String
     var detail: String?, icon: String?
     var red = false, on = false
+    /// It cannot be used now, and `detail` says why.
+    var dim = false
     var act: () -> Void = {}
     var id: String { label }
 }
@@ -169,7 +171,7 @@ private struct Choosing: ViewModifier {
         Button { next = c.act; shown = false } label: {
             ChoiceLine(choice: c)
         }
-        .buttonStyle(.plain).accessibilityAddTraits(c.on ? .isSelected : [])
+        .buttonStyle(.plain).disabled(c.dim).accessibilityAddTraits(c.on ? .isSelected : [])
     }
 }
 
@@ -181,7 +183,7 @@ struct ChoiceLine: View {
         HStack(spacing: 14) {
             // In large text the words need the line.
             if !type.isAccessibilitySize, let i = choice.icon { Image(systemName: i).foregroundStyle(choice.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
-            VStack(alignment: .leading, spacing: 2) { Text(choice.label).voice(.body, choice.red ? Ink.redText : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
+            VStack(alignment: .leading, spacing: 2) { Text(choice.label).voice(.body, choice.red ? Ink.redText : choice.dim ? Ink.faint : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             if choice.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
         }

@@ -16,10 +16,10 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 
 | Part | Built | Not built |
 |---|---|---|
-| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when the server has several and no `auto` | More than one server, QR code |
+| Setup | A first page that asks whether there is an AI server: OpenRouter for who has none, Roundhouse, a computer at home, an AI plan, an example, an address. A question for the chat model only when the server has several and no `auto` | QR code |
 | Chat | Streaming, Stop, markdown, a stable prompt prefix, Try again, Regenerate, Ask another model, Copy, Read aloud, four photos and four files per message, why a service said no, what an answer cost, a message that waits for the server, an answer that goes on after leaving, [cards and charts](../usage/rich-chat.md#cards), [documents with versions](../usage/documents.md#on-iphone), [attached files](../usage/chat.md#on-iphone), [a long chat that goes on](../usage/long-chats.md) | |
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
-| Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it | A server per job |
+| Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, Nowledge Mem |
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
 | Temporary chat | A button in the bar of a chat that has not started | |
@@ -39,7 +39,8 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
 | Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
 | Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone), one at a time | Built |
-| Ask another model, and a model set for second opinions | The same, on the one server there is. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
+| More than one server, and a server of its own for a job | [The same](../usage/model-servers.md#on-iphone), without paths of one's own | Built |
+| Ask another model, and a model set for second opinions | The same, also on another server. The list does not put the model asked last time first, and nothing offers to always ask it | Built |
 | Documents that an answer writes, with changes, checklists, versions, Share, Save and Print | The same for text, tables, charts and [web pages](../architecture/locked-page.md#on-iphone), with pictures of the chat | Built |
 | Documents, attached files and pictures in Library, with Open chat, Share and Delete | The same under Files, one at a time, without Turn | Built |
 | Mail: search, read, draft and send, with several mailboxes | [The same](../usage/email.md#on-iphone) with an app password, where the mail servers are looked up. No Outlook and Microsoft 365, rules, reminders or codes | Built |
@@ -77,14 +78,13 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 
 ## Still missing
 
-What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 1 and 2 are designed in [Next on iPhone](iphone-next.md).
+What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built.
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 2 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 3 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 4 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 2 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 3 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 

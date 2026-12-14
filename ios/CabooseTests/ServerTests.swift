@@ -87,7 +87,7 @@ struct LookTests {
         c.submit("Then without it."); await c.wait()
         #expect(s.chats.count == 2 && !s.chats[1].body.contains("image_url") && c.entries.last?.text == "Without it.")
         // Another model is asked anew. The photo is an older one now, so the turn goes on without it.
-        a.settings.models[Job.chat.rawValue] = "other"
+        a.settings.jobs["chat"] = JobPick(model: "other")
         #expect(a.caps.vision)
         c.submit("And you?"); await c.wait()
         #expect(s.chats.count == 4 && s.chats[2].body.contains("image_url") && !s.chats[3].body.contains("image_url") && c.entries.last?.text == "Again without." && !a.caps.vision)

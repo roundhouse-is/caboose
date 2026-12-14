@@ -8,8 +8,8 @@ struct VoiceSection: View {
         let both = app.caps.speak && app.phone.ready, phone = !app.caps.speak || both && app.settings.phoneSpeaks
         if app.caps.aloud {
             Section {
-                if both { ChoiceRow("Who speaks", [(false, "Your server"), (true, "This iPhone")], phone) { app.settings.phoneSpeaks = $0 } }
-                else { valueRow("Who speaks", phone ? "This iPhone" : "Your server") }
+                if both { ChoiceRow("Who speaks", [(false, app.named(.speak)), (true, "This iPhone")], phone) { app.settings.phoneSpeaks = $0 } }
+                else { valueRow("Who speaks", phone ? "This iPhone" : app.named(.speak)) }
                 ChoiceRow("Speed", SpeechSpeed.all.map { ($0, SpeechSpeed.name($0)) }, SpeechSpeed.nearest(app.settings.speed)) { app.settings.speed = $0 }
                 if phone { NavigationLink { PhoneVoicesView() } label: { valueRow("Voice", PhoneVoices.pick(app.phone.voices ?? [], nil, own: app.phone.own, chosen: app.settings.phoneVoices)?.name ?? "") } }
                 else if app.allVoices.count > 1 {
@@ -17,7 +17,7 @@ struct VoiceSection: View {
                 } else if app.allVoices.isEmpty, app.wantsVoice {
                     HStack(spacing: 12) { Text("Voice").voice(.body); TextField("Name", text: $app.settings.voice, prompt: Text("Name").foregroundStyle(Ink.faint)).voice(.mono).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Voice") }
                 }
-            } header: { head("Voice") } footer: { if !app.caps.speak { foot("Your server has no voice.") } }
+            } header: { head("Voice") } footer: { if !app.caps.speak { foot("\(app.named(.speak)) has no voice.") } }
         }
     }
 }

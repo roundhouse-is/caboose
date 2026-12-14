@@ -58,7 +58,7 @@ struct WaitingRunner: ViewModifier {
     private static let again = Duration.seconds(15)
     private struct Now: Equatable { var link: AppModel.Link, busy: Bool, active: Bool, edits: Bool, count: Int }
     func body(content: Content) -> some View {
-        let away = app.link == .down && phase == .active
+        let away = app.missing && phase == .active
         content
             .onChange(of: Now(link: app.link, busy: chat.busy, active: phase == .active, edits: chat.editing != nil, count: chat.queue.count), initial: true) { if phase == .active { chat.sendNext() } }
             .onChange(of: chat.queue.count) { was, now in
@@ -67,8 +67,8 @@ struct WaitingRunner: ViewModifier {
                 // It may be back by now.
                 if app.link == .down { Task { await app.refresh(quiet: true) } }
             }
-            .task(id: away) { while away, (try? await Task.sleep(for: Self.again)) != nil { await app.refresh(quiet: true) } }
-            .onAppear { if app.link == .down { Task { await app.refresh(quiet: true) } } }
+            .task(id: away) { while away, (try? await Task.sleep(for: Self.again)) != nil { await app.lookAgain() } }
+            .onAppear { if app.missing { Task { await app.lookAgain() } } }
     }
 }
 

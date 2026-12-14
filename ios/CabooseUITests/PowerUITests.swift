@@ -43,7 +43,7 @@ final class PowerUITests: ScreenTest {
         seen("Caboose reached its limit")
         seen("OpenRouter stops Caboose at $10.")
         tap("Use another server")
-        seen("The one you have stays until the new one works.")
+        seen("Your other jobs stay where they are.")
         app.buttons["Cancel"].tap()
         XCTAssert(app.buttons["Try again"].waitForExistence(timeout: patience))
     }

@@ -75,10 +75,10 @@ It works in the same way, with these differences:
 
 | Part | On iPhone |
 |---|---|
-| Where | **My own computer** on the first page. Later in Settings, **Use another server**. Caboose on iPhone has one server, so the new one takes the place of the old |
+| Where | **My own computer** on the first page. Later in Settings, **Add a server** |
 | Local network | iOS asks once whether Caboose may find devices on your network. Say yes. If you said no, turn it on in the iPhone's Settings, Privacy & Security, Local Network |
 | What its models can do | In Settings, in the list for each job |
-| Little room | **What to do** on the line over the chat opens Settings, where the change is under the server |
+| Little room | **What to do** on the line over the chat opens Settings, where the change is under the servers |
 | Found on your Wi-Fi, and another server that stands in | Not yet. Type the address |
 | Asleep or off | `Your computer is not answering.` stands over the chat. Your message waits and goes out by itself when the computer is back and the chat is open, see [without a server](rich-chat.md#without-a-gateway) |
 | Starting early | Not yet. The model is loaded when you send |

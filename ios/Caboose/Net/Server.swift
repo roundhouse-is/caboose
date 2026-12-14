@@ -65,9 +65,11 @@ nonisolated struct Server: ChatBackend, Sendable {
     var roundhouse: Bool
     /// The known service at this address.
     let service: Service?
+    /// Said in its errors. Blank with one server.
+    let name: String
 
-    init(url: String, key: String, roundhouse: Bool = true) {
-        self.url = url; self.key = key
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "") {
+        self.url = url; self.key = key; self.name = name
         service = Service.at(url)
         self.roundhouse = roundhouse && service == nil
     }
@@ -94,7 +96,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     /// A known service has reasons of its own.
     private func explained(_ e: ServerError) async -> ServerError {
-        guard let service else { return e }
+        guard let service else { return e.by(name) }
         return await ServiceFault.explain(e, service) { await OpenRouter.account(url, key: key) }
     }
 
@@ -102,9 +104,9 @@ nonisolated struct Server: ChatBackend, Sendable {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await Self.session.data(for: r) } catch {
             try Task.checkCancellation()
-            throw ServerError.unreachable
+            throw ServerError.unreachable.by(name)
         }
-        guard let http = resp as? HTTPURLResponse else { throw ServerError.unreachable }
+        guard let http = resp as? HTTPURLResponse else { throw ServerError.unreachable.by(name) }
         guard (200..<300).contains(http.statusCode) else { throw await explained(.refused(http.statusCode, body: data)) }
         return (data, http)
     }
@@ -238,7 +240,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         let bytes: URLSession.AsyncBytes, resp: URLResponse
         do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
             try Task.checkCancellation()
-            throw ServerError.unreachable
+            throw ServerError.unreachable.by(name)
         }
         let http = resp as? HTTPURLResponse
         let code = http?.statusCode ?? 0

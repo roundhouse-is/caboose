@@ -2,7 +2,6 @@
 
 - [Design foundations](foundations.md) - Concept, principles, information architecture, flows, generative UI catalogue and visual system.
 - [Caboose on iPhone](iphone.md) - What the first iPhone version holds, what iOS does not allow, the screens and the look (draft).
-- [Next on iPhone](iphone-next.md) - More than one server: screens, rules, Apple's APIs, tests and what is left out (draft).
 - [Connections](connections.md) - MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision.
 - [Research and sub-agents](research.md) - Research mode as a background job with a cited report, and delegate with read-only sub-agents. Mock at `design/mocks/research.html`.
 - [A job in parts](subtasks.md) - A bigger job as a short list in the chat that ticks itself off, with a stop for each part, and what a part may read. Mock at `design/mocks/subtasks.html`.
@@ -26,5 +25,5 @@
 - [Quick answers](quick-answers.md) - Where the time goes between a message and its answer, measured on everyday messages, and what Caboose does about it.
 - [Plain words](plain-words.md) - Every screen read as someone who knows none of the technical words: what is there, what a person can do with it, what became of it, and what is left for the owner.
 - [Effortless home models](effortless-home-models.md) - What Caboose does by itself for a model on one's own computer: warm up, room, waiting, a computer that is off, and finding one (draft).
-- [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what can come with one server, and why finding Lemonade needs a permission from Apple (draft).
+- [My own computer on iPhone](iphone-home-computer.md) - What the iPhone still needs for a computer at home, what is built, and why finding Lemonade needs a permission from Apple (draft).
 - [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.

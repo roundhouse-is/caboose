@@ -3,52 +3,99 @@ import SwiftUI
 
 /// The pages that lead to a server: one question, the page behind the answer, and what works now.
 enum PowerPage: Hashable {
-    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), ready
+    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), give, server(String), ready
 
     /// Where the key or the sign-in of a server is renewed.
     static func again(_ url: String) -> PowerPage {
         switch Service.at(url) { case nil: .address; case .openRouter: .openRouter; case let s?: .plan(s.id) }
     }
 }
+/// What somebody goes through these pages for.
+enum PowerGoal: Hashable {
+    /// The first server, or the one after a sign-out.
+    case setup
+    /// Another address or key for the server with this id.
+    case again(String)
+    /// One more server, for a job or for what it can do.
+    case add(Job?)
+
+    /// The server whose address and key are being changed.
+    @MainActor func server(_ app: AppModel) -> ModelServer? { switch self { case .setup: app.settings.servers.isEmpty ? nil : app.settings.of(.chat); case .again(let id): app.settings.server(id); case .add: nil } }
+    /// The one that has this address already, so that it cannot be used once more.
+    @MainActor func twin(_ app: AppModel, _ url: String) -> ModelServer? { self == .setup ? nil : app.settings.server(at: url).flatMap { $0.id == server(app)?.id ? nil : $0 } }
+    var adds: Bool { if case .add = self { true } else { false } }
+}
 
 /// The pages as a sheet, from Settings or from a chat whose server said no. What is in use stays until the new one works.
 struct PowerSheet: View, Identifiable {
-    let start: PowerPage
-    var id: PowerPage { start }
+    let start: PowerPage, goal: PowerGoal
+    var id: String { "\(start) \(goal)" }
+    static func again(_ s: ModelServer) -> PowerSheet { PowerSheet(start: .again(s.url), goal: .again(s.id)) }
+    static func add(_ job: Job? = nil) -> PowerSheet { PowerSheet(start: .choose, goal: .add(job)) }
+    static func renews(_ s: ModelServer) -> String { s.service == .openRouter ? "Sign in again" : s.service != nil ? "Change the key" : "Change address or key" }
     @Environment(\.dismiss) private var dismiss
     @State private var path: [PowerPage] = []
+    @State private var found: Reached?
     var body: some View {
         NavigationStack(path: $path) {
-            PowerPages(page: start, path: $path, change: true) { dismiss() }
+            page(start)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(Ink.text) } }
-                .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path, change: true) { dismiss() } }
+                .navigationDestination(for: PowerPage.self) { page($0) }
         }
         .tint(Ink.redText)
+    }
+    private func page(_ p: PowerPage) -> some View {
+        PowerPages(page: p, path: $path, found: $found, goal: goal) { dismiss() }.environment(\.openServer) { path = [.server($0.id)] }
+    }
+}
+/// The way out when a server said no to a job: another one that is there, or else one more.
+struct AnotherServer: View {
+    let job: Job
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        if app.settings.servers.count < 2 { PowerSheet.add(job) } else {
+            NavigationStack { ModelPicker(job: job).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(Ink.text) } } }.tint(Ink.redText)
+        }
     }
 }
 
 struct PowerPages: View {
     let page: PowerPage
     @Binding var path: [PowerPage]
-    var change = false
+    @Binding var found: Reached?
+    var goal = PowerGoal.setup
     let close: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
         switch page {
-        case .choose: ChooseView(change: change) { path.append($0) }
+        case .choose: ChooseView(goal: goal) { path.append($0) }
         case .example: ExampleView { path = [.choose] }
-        case .home: HomeView(done: ready)
-        case .roundhouse, .address: ConnectView(kind: page, change: change, done: ready)
-        case .openRouter: OpenRouterView(done: ready) { path.append(.key(Service.openRouter.id)) }
+        case .home: HomeView(goal: goal, take: take)
+        case .roundhouse, .address: ConnectView(kind: page, goal: goal, take: take)
+        case .openRouter: OpenRouterView(take: take) { path.append(.key(Service.openRouter.id)) }
         case .plans: PlansView { path.append(.plan($0)) }
-        case .plan(let id): if let s = Service.of(id) { PlanKeyView(service: s, done: ready) }
-        case .key(let id): if let s = Service.of(id) { PlanKeyView(service: s, made: true, done: ready) }
-        case .ready: ReadyView(change: change, close: close)
+        case .plan(let id): if let s = Service.of(id) { PlanKeyView(service: s, goal: goal, take: take) }
+        case .key(let id): if let s = Service.of(id) { PlanKeyView(service: s, made: true, goal: goal, take: take) }
+        case .give: if let found, case .add(let job) = goal { GiveView(found: found, only: job, done: close) }
+        case .server(let id): ServerView(id: id)
+        case .ready: ReadyView(change: goal != .setup, close: close)
         }
     }
-    /// The way back from here would lead to a form that is done.
-    private func ready() { path = [.ready] }
+    /// Keeps what was found. The way back from what comes next would lead to a form that is done.
+    private func take(_ r: Reached) throws {
+        switch goal {
+        case .setup: try app.connect(r); path = [.ready]
+        case .again(let id):
+            try app.connect(r, to: id)
+            // That page is about the server of the chats.
+            if app.settings.of(.chat).id == id { path = [.ready] } else { close() }
+        case .add:
+            // A known service has one address, so a second sign-in there is a new key.
+            if let s = app.settings.server(at: r.url) { try app.connect(r, to: s.id); close() } else { found = r; path.append(.give) }
+        }
+    }
 }
 
 /// A scrolling page with its title and what stands under it. The stack around the foot keeps an empty one from taking all the height.
@@ -96,18 +143,23 @@ private struct ChoiceCard: View {
 }
 
 private struct ChooseView: View {
-    let change: Bool
+    let goal: PowerGoal
     let go: (PowerPage) -> Void
     @Environment(AppModel.self) private var app
+    private var change: Bool { goal != .setup }
+    private var why: String {
+        if case .add(let job?) = goal { return "For \(job.noun). Your other jobs stay where they are." }
+        return change ? "What you have stays as it is. You say what the new one does when it works." : "It runs the models that answer you. You can change this later."
+    }
     var body: some View {
         // In Settings a person has a server already, so only the first run asks whether there is one.
-        SetupPage(title: change ? "How do you want to power Caboose?" : "Do you have an AI server?") {
-            Text(change ? "Caboose uses one server at a time. The one you have stays until the new one works." : "It runs the models that answer you. You can change this later.").voice(.body, Ink.soft)
+        SetupPage(title: change ? "Add a server" : "Do you have an AI server?") {
+            Text(why).voice(.body, Ink.soft)
             if change {
                 roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); plans("Use another AI plan")
             } else {
                 // After a sign-out the server is still known and only needs its key.
-                if !app.settings.lastURL.isEmpty { ChoiceCard(title: "Go on with \(Service.at(app.settings.lastURL)?.name ?? Address.host(app.settings.lastURL))", line: "Enter its key again.") { go(.again(app.settings.lastURL)) } }
+                if case let url = app.settings.url, !url.isEmpty { ChoiceCard(title: "Go on with \(Service.at(url)?.name ?? Address.host(url))", line: "Enter its key again.") { go(.again(url)) } }
                 openRouter("No, or I am not sure", "Use OpenRouter on the internet. "); roundhouse("Yes, Roundhouse"); home("Yes, on my computer"); plans("I have an AI plan already")
             }
             Pair {
@@ -178,7 +230,7 @@ struct PasteWords: View {
 
 /// What it costs and who gets the messages, then the browser, then back.
 private struct OpenRouterView: View {
-    let done: () -> Void, hasKey: () -> Void
+    let take: (Reached) throws -> Void, hasKey: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.dynamicTypeSize) private var size
@@ -211,10 +263,9 @@ private struct OpenRouterView: View {
             default: EmptyView()
             }
         }
-        .onChange(of: flow?.state) { if flow?.state == .done { done() } }
     }
     private func begin(byHand: Bool = false) {
-        let f = flow ?? ModelSignIn(app)
+        let f = flow ?? ModelSignIn(app, keep: take)
         flow = f; bad = false; typed = ""
         Task { await f.begin(limit: limit, byHand: byHand, browser: web.signIn) }
     }
@@ -271,7 +322,8 @@ private struct PlanKeyView: View {
     let service: Service
     /// The person has a key already, so there is none to make.
     var made = false
-    let done: () -> Void
+    let goal: PowerGoal
+    let take: (Reached) throws -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var open
     @State private var agreed = false
@@ -284,7 +336,7 @@ private struct PlanKeyView: View {
 
     private var plan: KeyPlan { service.plan! }
     private var list: ModelList? { if case .listed(let l) = found { l } else { nil } }
-    private var asks: Bool { list != nil && app.asksChat(at: service.api, found) }
+    private var asks: Bool { !goal.adds && list != nil && app.asksChat(at: service.api, found) }
 
     var body: some View {
         SetupPage(title: service.name) {
@@ -343,7 +395,7 @@ private struct PlanKeyView: View {
     }
     @State private var checked = ""
     private func keep() {
-        do { try app.connect(url: service.api, key: checked, list: list, chatModel: asks ? chat : nil); done() } catch { note = error.told("Something went wrong. Try again.") }
+        do { try take(Reached(url: service.api, key: checked, list: list, chat: asks ? chat : nil)) } catch { note = error.told("Something went wrong. Try again.") }
     }
 }
 

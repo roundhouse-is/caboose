@@ -1,7 +1,7 @@
 ---
 type: Design
 title: My own computer on iPhone
-description: How the iPhone works with a computer at home, what is still missing while it has one server, and why finding Lemonade needs a permission from Apple.
+description: How the iPhone works with a computer at home, what is still missing, and why finding Lemonade needs a permission from Apple.
 status: draft
 tags: [design, ios, models, home]
 ---
@@ -9,13 +9,13 @@ tags: [design, ios, models, home]
 # My own computer on iPhone
 
 The iPhone's share of [effortless home models](effortless-home-models.md).
-| Part | Now | Needed | With one server |
-|---|---|---|---|
-| The address, with the steps for each program | Built, see [on iPhone](../usage/own-computer.md#on-iphone) | Nothing | Yes |
-| "Your computer is not answering" | Built. Another server than a program at home gets `Cannot reach the server.` | Nothing | Yes |
-| The message waits | Built, for every server, see below | Nothing | Yes |
-| Finding Lemonade | | Apple's permission, see below | Yes |
-| Another server stands in | | More than one server. Then as on Android | No |
+| Part | Now | Needed |
+|---|---|---|
+| The address, with the steps for each program | Built, see [on iPhone](../usage/own-computer.md#on-iphone) | Nothing |
+| "Your computer is not answering" | Built. Another server than a program at home gets `Cannot reach the server.`, and one of several is named | Nothing |
+| The message waits | Built, for every server, see below | Nothing |
+| Finding Lemonade | | Apple's permission, see below |
+| Another server stands in | | The same as on Android. The servers for it can be added |
 
 ## The message that waits
 

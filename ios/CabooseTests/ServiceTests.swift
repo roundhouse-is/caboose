@@ -84,7 +84,7 @@ struct ServiceTests {
                 return try #require(r?.value(forHTTPHeaderField: "Location").flatMap(URL.init))
             }
             #expect(m.state == .done && m.account == .init(limit: 10, left: 8.4, free: true))
-            #expect(a.key == "sk-or-v1-x" && a.service == .openRouter && a.model(.chat) == "openrouter/auto" && a.settings.models.isEmpty && a.caps.images)
+            #expect(a.key == "sk-or-v1-x" && a.service == .openRouter && a.model(.chat) == "openrouter/auto" && a.settings.jobs.isEmpty && a.caps.images)
             let sent = try #require(s.requests.first { $0.path == "/openrouter/v1/auth/keys" })
             #expect(sent.body.hasPrefix(#"{"code":"code1","code_verifier":""#) && sent.headers["authorization"] == nil)
         }
@@ -141,13 +141,13 @@ struct ServiceTests {
     @Test func signingBackInKeepsTheChosenModels() throws {
         let a = try fresh()
         try a.connect(url: router.api, key: "k", list: nil, chatModel: nil)
-        a.settings.models = ["images": "flux"]
+        a.settings.jobs = ["images": JobPick(model: "flux")]
         a.signOut()
-        #expect(!a.ready && a.settings.lastURL == router.api)
+        #expect(!a.ready && a.settings.url == router.api)
         try a.connect(url: router.api, key: "k2", list: nil, chatModel: nil)
-        #expect(a.settings.models == ["images": "flux"] && a.key == "k2")
+        #expect(a.settings.jobs == ["images": JobPick(model: "flux")] && a.key == "k2")
         try a.connect(url: "https://studio.example.net", key: "", list: nil, chatModel: "big")
-        #expect(a.settings.models == ["chat": "big"], "another server has other models")
+        #expect(a.settings.jobs == ["chat": JobPick(model: "big")], "another server has other models")
     }
 
     // MARK: What went wrong, and what it cost
@@ -233,15 +233,15 @@ struct ServiceTests {
         let s = try StandIn(), a = try fresh()
         // A server without a list, as the setup saves it.
         try a.connect(url: s.url, key: "", list: ModelList(models: [], kinds: false, roundhouse: false, url: s.url), chatModel: "auto")
-        #expect(a.unlisted && a.model(.chat) == "auto" && a.settings.models["chat"] == "auto", "it was typed")
+        #expect(a.unlisted && a.model(.chat) == "auto" && a.settings.pick(.chat).model == "auto", "it was typed")
         #expect([.images, .hear, .speak].allSatisfy { a.model($0).isEmpty } && !a.caps.images && !a.caps.live)
-        a.settings.models["images"] = "paint"
+        a.settings.jobs["images"] = JobPick(model: "paint")
         #expect(a.model(.images) == "paint" && a.caps.images && !a.caps.speak)
         await #expect(throws: ToolFault.self) { try await a.server.speech("Hi", model: a.model(.speak), voice: "") }
 
         // One with a list says which models there are. The chat is asked for, another job takes what is listed for it.
         let listed = ModelList(models: [ServerModel(id: "b"), ServerModel(id: "a"), ServerModel(id: "flux", kind: "image_generation")], roundhouse: false, url: s.url)
-        a.settings.models = [:]
+        a.settings.jobs = [:]
         try a.connect(url: s.url, key: "", list: listed, chatModel: nil)
         #expect(a.model(.images) == "flux" && a.model(.chat) == "" && a.chatModelGone?.hasPrefix("Choose a chat model for ") == true)
         let c = ChatModel(a)

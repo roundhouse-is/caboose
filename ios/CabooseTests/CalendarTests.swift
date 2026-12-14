@@ -167,7 +167,7 @@ struct SettingsTests {
     @Test func settingsOfAnOlderVersionAreKept() throws {
         let old = #"{"url":"https://a.example","models":{"chat":"small"},"voice":"anna","instructions":"Be kind.","autoMode":true,"levels":{"alarm_set":"off"},"look":"dark"}"#
         let s = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
-        #expect(s.url == "https://a.example" && s.models == ["chat": "small"] && s.autoMode && s.levels == ["alarm_set": .off] && s.look == .dark && s.instructions == "Be kind." && s.calendarsOff.isEmpty)
+        #expect(s.url == "https://a.example" && s.jobs == ["chat": JobPick(model: "small")] && s.autoMode && s.levels == ["alarm_set": .off] && s.look == .dark && s.instructions == "Be kind." && s.calendarsOff.isEmpty)
         var new = s; new.calendarsOff = ["x"]
         #expect(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(new)) == new)
     }

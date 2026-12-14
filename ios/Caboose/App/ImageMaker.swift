@@ -15,13 +15,16 @@ struct ImageMaker {
     var step: (String) -> Void = { _ in }, note: (String) -> Void = { _ in }
     var seed: () -> Int = { .random(in: 1..<Int(Int32.max)) }
     private var chat: String { app.model(.chat) }
-    private func find(_ id: String) -> ServerModel? { app.list?.models.first { $0.id == id } }
+    /// The server that draws, which can be another one than the one that is asked what is meant.
+    private var place: ModelServer { app.settings.of(.images) }
+    private var list: ModelList? { app.list(of: .images) }
+    private func find(_ id: String) -> ServerModel? { list?.models.first { $0.id == id } }
     /// The model that drew a picture, as long as the server lists it.
-    private func listed(_ drew: String?) -> String { drew.flatMap { app.list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
+    private func listed(_ drew: String?) -> String { drew.flatMap { list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
 
     /// The model that would change a picture that `drew` made, or nil when this server cannot. One that lists image input comes first.
     func editor(_ drew: String? = nil) async -> String? {
-        let own = listed(drew), reads = find(own)?.vision == true ? own : app.list?.models(for: .images).first { $0.vision == true }?.id
+        let own = listed(drew), reads = find(own)?.vision == true ? own : list?.models(for: .images).first { $0.vision == true }?.id
         for m in [reads, own].compactMap(\.self) where !m.isEmpty { if await app.edits(with: m) { return m } }
         return nil
     }
@@ -83,19 +86,25 @@ struct ImageMaker {
 
     /// Draws one picture, from words when an edit is turned down.
     func draw(_ r: Redraw) async throws -> (data: Data, what: Redraw) {
-        do { return try await once(r) } catch is NoEdits {
-            guard let src = r.source else { throw NoEdits() }
-            return try await once(without(r, src))
+        do {
+            do { return try await once(r) } catch is NoEdits {
+                guard let src = r.source else { throw NoEdits() }
+                return try await once(without(r, src))
+            }
+        } catch let e as ServerError where e.kind == .unreachable {
+            // So that its button says so at once.
+            Task { [app, place] in await app.refresh(place, quiet: true) }
+            throw e
         }
     }
     private func once(_ r: Redraw) async throws -> (Data, Redraw) {
         let takes = find(r.model)?.seed
         var r = r
         r.made.seed = r.made.seed != nil && takes != false ? r.made.seed : takes == true ? seed() : nil
-        guard let src = r.source else { step("Drawing"); return (try await app.server.image(r.prompt, model: r.model, seed: r.made.seed), r) }
+        guard let src = r.source else { step("Drawing"); return (try await app.client(place).image(r.prompt, model: r.model, seed: r.made.seed), r) }
         step("Editing")
         guard let data = store.data(src.file) else { throw NoEdits() }
-        do { return (try await app.server.edit(data, r.made.words, model: r.model, seed: r.made.seed), r) } catch let e as ServerError where app.refusedEdit(r.model, e.code) { throw NoEdits() }
+        do { return (try await app.client(place).edit(data, r.made.words, model: r.model, seed: r.made.seed), r) } catch let e as ServerError where app.refusedEdit(r.model, e.code) { throw NoEdits() }
     }
 
     // MARK: Asking

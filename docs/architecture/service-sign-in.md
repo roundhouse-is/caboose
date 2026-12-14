@@ -65,7 +65,7 @@ The service, the limit, the exchange and the kinds of errors are the same. The w
 | It does not come back | **It does not come back** opens the page without a callback, and the code is pasted |
 | iOS ends the app meanwhile | Nothing is stored, so the person starts again |
 | Credit | No button and no advice, see [App Store rules](../reference/app-store-policy.md) |
-| More than one server | Not on iPhone. Signing in replaces the server |
+| More than one server | Signing in adds the service beside the others. At a service that is there already it only takes the new key |
 
 Code: `Net/Services.swift`, `Net/Loopback.swift`, `Net/ServiceFault.swift`, `Net/ServiceRequests.swift`, `App/ModelSignIn.swift`, `UI/PowerView.swift`. A computer at home: `Net/Home.swift`, `UI/HomeView.swift`.
 

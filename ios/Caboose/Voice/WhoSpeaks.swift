@@ -14,7 +14,7 @@ nonisolated enum Who {
 
 extension AppModel {
     /// Who begins now. A server that does not answer is not waited for while the iPhone can speak.
-    var speakers: [Who] { Who.order(server: caps.speak, phone: phone.ready, phoneFirst: settings.phoneSpeaks || link == .down) }
+    var speakers: [Who] { Who.order(server: caps.speak, phone: phone.ready, phoneFirst: settings.phoneSpeaks || link(of: .speak) == .down) }
 
     /// The voice for one answer. `language` says which one a text is in. `steppedIn` hears that the server failed and the iPhone reads the rest.
     func voiceMaker(_ language: @escaping (String) -> String?, steppedIn: @escaping () -> Void) -> SpeechMaker<Sound> {
@@ -28,7 +28,7 @@ extension AppModel {
         guard let first = order.first else { return SpeechMaker(voice: "") { _ in throw ToolFault("Neither your server nor this iPhone has a voice.") } }
         return SpeechMaker(voice: name, spare: order.dropFirst().first.map(ask), fell: { e in
             guard first == .server else { return }
-            if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(quiet: true) } }
+            if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(self.settings.of(.speak), quiet: true) } }
             steppedIn()
         }, ask: ask(first))
     }

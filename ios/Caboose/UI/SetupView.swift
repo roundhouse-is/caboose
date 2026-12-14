@@ -3,6 +3,7 @@ import SwiftUI
 struct SetupView: View {
     @Environment(AppModel.self) private var app
     @State private var path: [PowerPage] = []
+    @State private var found: Reached?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         NavigationStack(path: $path) {
@@ -16,7 +17,7 @@ struct SetupView: View {
             .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .leading) }.scrollBounceBehavior(.basedOnSize) }
             .safeAreaInset(edge: .bottom) { VStack(spacing: 4) { Button("Get started") { path = [.choose] }.buttonStyle(MainButton()); RestoreRow(quiet: true) }.padding(.horizontal, 24).padding(.vertical, 16).background(Ink.ground) }
             .background(Ink.ground)
-            .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path) { app.greeting = false } }
+            .navigationDestination(for: PowerPage.self) { PowerPages(page: $0, path: $path, found: $found) { app.greeting = false } }
         }
         // The server that is found here would otherwise open the chats at once, over the page that says what works.
         .onAppear { app.greeting = true }
@@ -31,8 +32,8 @@ struct GoesToServer: View {
 /// Address and key, checked before anything is kept.
 struct ConnectView: View {
     let kind: PowerPage
-    let change: Bool
-    let done: () -> Void
+    let goal: PowerGoal
+    let take: (Reached) throws -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @State private var address = ""
@@ -51,7 +52,9 @@ struct ConnectView: View {
 
     private var list: ModelList? { if case .listed(let l) = found { l } else { nil } }
     private var answers: Bool { list != nil || found == .noList }
-    private var asksModel: Bool { app.asksChat(at: at, found) }
+    /// A server that is added gets its models on the page that follows. One that does no chats is not asked for a chat model.
+    private var asksModel: Bool { !goal.adds && (goal == .setup || goal.server(app)?.id == app.settings.of(.chat).id) && app.asksChat(at: at, found) }
+    private var twin: ModelServer? { answers || found != nil ? goal.twin(app, at) : nil }
 
     var body: some View {
         SetupPage(title: roundhouse ? "Connect Roundhouse" : "Type an address") {
@@ -66,7 +69,7 @@ struct ConnectView: View {
                 Stencil(roundhouse ? "Your key" : "Key, if it needs one", Ink.soft)
                 SecureField("", text: $key, prompt: Text(roundhouse ? "rh_…" : "No key").foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(check).focused($field, equals: 1).entry(field == 1).accessibilityLabel("Key")
             }
-            if let found { CheckCard(found: found, guessed: guessed) }
+            if let twin { KnownServer(server: twin) } else if let found { CheckCard(found: found, guessed: guessed, adds: goal.adds) }
             if let found, [.noAnswer, .shut].contains(found), guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
             if asksModel { model }
             if let problem { Text(problem).voice(.small, Ink.redText) }
@@ -76,7 +79,7 @@ struct ConnectView: View {
             }
         } foot: {
             Group {
-                if answers { Button(busy ? "Testing" : "Continue", action: keep).disabled(busy || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
+                if answers { Button(busy ? "Testing" : "Continue", action: keep).disabled(busy || twin != nil || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
                 else { Button(busy ? "Checking" : "Connect", action: check).disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
             .buttonStyle(MainButton())
@@ -86,7 +89,7 @@ struct ConnectView: View {
         // See HomeView: the question of iOS about the local network may come too late for the first try.
         .onChange(of: phase) { if phase == .active, found == .noAnswer { check() } }
         .onAppear {
-            let was = app.ready ? app.settings.url : app.settings.lastURL
+            let was = goal.server(app)?.url ?? ""
             if !roundhouse, address.isEmpty, Service.at(was) == nil { address = was }
         }
     }
@@ -120,7 +123,7 @@ struct ConnectView: View {
         at = a.url; guessed = a.guessed; busy = true
         Task {
             // The saved key is never shown, so an empty field means the key stays.
-            let k = key.isEmpty && change && a.url == app.settings.url ? app.key : key.trimmingCharacters(in: .whitespacesAndNewlines)
+            let was = goal.server(app), k = key.isEmpty && a.url == was?.url ? app.states[a.url].key : key.trimmingCharacters(in: .whitespacesAndNewlines)
             let r = await Server(url: a.url, key: k).look()
             found = r; busy = false
             checkedKey = k
@@ -134,8 +137,7 @@ struct ConnectView: View {
         Task {
             defer { busy = false }
             if list == nil, let name, let why = await Server(url: at, key: checkedKey, roundhouse: false).test(name) { problem = why; return }
-            do { try app.connect(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chatModel: name) } catch { problem = error.told("Something went wrong. Try again."); return }
-            done()
+            do { try take(Reached(url: at, key: checkedKey, list: list ?? ModelList(models: [], kinds: false, roundhouse: false, url: at), chat: name)) } catch { problem = error.told("Something went wrong. Try again.") }
         }
     }
 }
@@ -157,14 +159,16 @@ nonisolated enum CheckWords {
 /// What one look at the server found, in words.
 struct CheckCard: View {
     let found: Checked, guessed: Bool
+    /// What its models do is asked on the next page.
+    var adds = false
     var body: some View { let (lamp, title, detail) = words; NoteCard(color: lamp, title: title, line: detail) }
     private var words: (Color, String, String) {
         switch found {
         case .listed(let l):
             let n = "Connected, \(l.models.count == 1 ? "1 model" : "\(l.models.count) models")"
-            guard l.kinds else { return (Ink.amber, n, "This server gives names but not what each model does. Only chat is offered.") }
+            guard l.kinds else { return (Ink.amber, n, "This server gives names but not what each model does." + (adds ? "" : " Only chat is offered.")) }
             return (Ink.green, n, CheckWords.offers(l))
-        case .noList: return (Ink.amber, "It answers, but has no model list", "Type the name of the chat model yourself.")
+        case .noList: return (Ink.amber, "It answers, but has no model list", adds ? "You type the model names on the next page." : "Type the name of the chat model yourself.")
         case .empty: return (Ink.amber, "Connected, no models", "Add a model on the server, then check again.")
         case .refused: return (Ink.red, "The server refused this key", "")
         case .needsKey: return (Ink.red, "This server needs a key", "")

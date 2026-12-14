@@ -50,6 +50,13 @@ nonisolated struct ServerError: Told, Equatable {
 
     static let unreachable = ServerError(kind: .unreachable, message: "Cannot reach the server.")
     static let lost = ServerError(kind: .cutOff, message: "The connection to the server was lost.")
+    /// The same error of a server that has a name among others.
+    func by(_ name: String) -> ServerError {
+        guard !name.isEmpty else { return self }
+        var e = self
+        if kind == .unreachable { e.message = "\(name) is not answering." } else if message.hasPrefix("The server ") { e.message = name + message.dropFirst(10) } else { e.message = message.replacing(/^The connection to the server/, with: "The connection to \(name)") }
+        return e
+    }
     static func refused(_ code: Int, _ message: String) -> ServerError {
         let words = switch code {
         case 401, 403: "The server refused this key. Check it in Settings."

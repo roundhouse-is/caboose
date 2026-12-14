@@ -79,7 +79,7 @@ struct ChatScreen: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
-            if app.link == .refused { notice(Ink.red, "The server refused this key.", settings: true) }
+            if app.link == .refused { notice(Ink.red, app.keyTrouble, settings: true) }
             else if app.link == .down { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
             else if let gone = app.chatModelGone { let none = app.model(.chat).isEmpty; notice(Ink.amber, gone, settings: !none, choose: none) }
             else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
@@ -217,7 +217,7 @@ struct ChatScreen: View {
 
     private var running: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let by = chat.asking, chat.entries.last?.another != by { AnotherAnswer(model: by) }
+            if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true) }
             ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
@@ -334,7 +334,7 @@ private struct Composer: View {
         if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
-        if caps.images, chat.files.isEmpty { mode(.image, "Draws what you describe") }
+        if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }
         if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
         if caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }

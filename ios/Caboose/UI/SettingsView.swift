@@ -13,21 +13,11 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Group {
-                    Section {
-                        HStack(spacing: 12) {
-                            Lamp(color: state.0, pulse: app.link == .checking, size: 10)
-                            VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
-                        }
-                        .accessibilityElement(children: .combine)
-                        Button(app.service == .openRouter ? "Sign in again" : app.service != nil ? "Change the key" : "Change address or key") { power = PowerSheet(start: .again(app.settings.url)) }.voice(.body)
-                        Button("Use another server") { power = PowerSheet(start: .choose) }.voice(.body).sheet(item: $power) { $0 }
-                        Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
-                            .choices($signOut, "Sign out?", note: "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
-                    } header: { head("Server") } footer: { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }
+                    servers
 
                     Section {
                         ForEach(Job.allCases.filter(shown)) { job in
-                            NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? job == .second ? ModelPicker.notSet : "Not chosen" : app.model(job)) }
+                            NavigationLink { ModelPicker(job: job) } label: { row(job) }
                         }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
@@ -75,6 +65,28 @@ struct SettingsView: View {
         .task { await app.refresh() }
     }
 
+    @ViewBuilder private var servers: some View {
+        if app.settings.servers.count > 1 { Section {
+            ForEach(app.settings.servers) { s in NavigationLink { ServerView(id: s.id) } label: { ServerLine(server: s) } }
+            add
+        } header: { head("Servers") } footer: { room } } else { Section {
+            HStack(spacing: 12) {
+                Lamp(color: state.0, pulse: app.link == .checking, size: 10)
+                VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
+            }
+            .accessibilityElement(children: .combine)
+            Button(PowerSheet.renews(app.settings.main)) { power = .again(app.settings.main) }.voice(.body)
+            add
+            Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
+                .choices($signOut, "Sign out?", note: "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
+        } header: { head("Server") } footer: { room } }
+    }
+    private func row(_ job: Job) -> some View {
+        let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : "Not chosen"
+        return valueRow(job.label, m.isEmpty ? none : m, under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+    }
+    private var add: some View { Button("Add a server") { power = .add() }.voice(.body).sheet(item: $power) { $0 } }
+    @ViewBuilder private var room: some View { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }
     private var state: (Color, String) {
         switch app.link {
         case .ok: (Ink.green, app.list.map { $0.models.isEmpty ? "Connected, no model list" : $0.models.count == 1 ? "Connected, 1 model" : "Connected, \($0.models.count) models" } ?? "Connected")
@@ -84,15 +96,23 @@ struct SettingsView: View {
         case .unknown: (Ink.faint, "Not checked")
         }
     }
-    private func shown(_ job: Job) -> Bool { app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.seconds.contains { $0.id != app.model(.chat) }; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }() }
+    private func shown(_ job: Job) -> Bool {
+        // Where there are several, a job that only one of them can do has to be found to be given away.
+        if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }
+        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
+    }
 }
 
 func head(_ t: String) -> some View { Stencil(t, Ink.soft) }
 func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
-func valueRow(_ name: String, _ value: String) -> some View {
-    ViewThatFits(in: .horizontal) {
-        HStack { Text(name).voice(.body).lineLimit(1); Spacer(minLength: 12); Text(value).voice(.small, Ink.faint).lineLimit(1) }
-        VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(value).voice(.small, Ink.faint) }
+/// `under` is a second line below the value, and `note` one below both.
+func valueRow(_ name: String, _ value: String, under: String = "", note: String? = nil) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+        ViewThatFits(in: .horizontal) {
+            HStack { Text(name).voice(.body).lineLimit(1); Spacer(minLength: 12); VStack(alignment: .trailing, spacing: 2) { Text(value).voice(.small, Ink.faint); if !under.isEmpty { Text(under).voice(.small, Ink.faint) } }.lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(value).voice(.small, Ink.faint); if !under.isEmpty { Text(under).voice(.small, Ink.faint) } }
+        }
+        if let note { Text(note).voice(.small, Ink.soft) }
     }
 }
 extension View {
@@ -108,22 +128,50 @@ struct ModelPicker: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
+    /// The server whose models are shown, when a person has to pick one there before the job moves.
+    @State private var looks: String?
+    @State private var power: PowerSheet?
+    private var several: Bool { app.settings.servers.count > 1 }
+    private var now: ModelServer { app.settings.of(job) }
+    private var place: ModelServer { looks.flatMap(app.settings.server(_:)) ?? now }
+
     var body: some View {
+        let place = place, chats = app.settings.of(.chat).id, list = app.states[place.url].list
         // The chat model has already answered when another one is asked.
-        let all = job == .second ? app.seconds.filter { $0.id != app.model(.chat) } : app.list?.models(for: job) ?? []
+        let all = app.options(job, place).filter { job != .second || $0.id != app.model(.chat) || place.id != chats }
         List {
             if job == .second {
                 Section { Text("Asked when you tap Ask another model. Without one you pick from a list each time.").voice(.small, Ink.soft) }
                     .listRowBackground(Color.clear).listRowInsets(.init(top: 8, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
-                if !all.isEmpty, words.isEmpty { ModelChoice(name: Self.notSet, plain: true, on: app.model(.second).isEmpty) { pick("") } }
             }
-            ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: job == .chat || job == .second ? m.can : nil, on: m.id == app.model(job)) { pick(m.id) } }
-            if all.isEmpty { ModelName(word: "Use", name: app.model(job), none: job != .chat, act: pick) }
+            if several, words.isEmpty { servers }
+            Section {
+                if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(Ink.surface) }
+                if job == .second, !all.isEmpty, words.isEmpty { ModelChoice(name: Self.notSet, plain: true, on: app.model(.second).isEmpty) { pick("") } }
+                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: job == .chat || job == .second ? m.can : nil, on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
+                if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
+            } header: { if several { head("Model") } }
         }
         .listSectionSpacing(8).scrollContentBackground(.hidden).grounded()
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
+        // One without a job is not asked by itself, so it is when somebody wants to give it one.
+        .task(id: place.id) { if several, list == nil { await app.refresh(place) } }
+        .sheet(item: $power) { $0 }
     }
-    private func pick(_ id: String) { app.choose(job, id); dismiss() }
+    private var servers: some View {
+        Section {
+            ForEach(app.settings.servers) { s in
+                let can = app.can(job, s) && !s.needsKey, first = s.id == app.settings.main.id
+                ModelChoice(name: first ? "Same server" : s.name, detail: [first ? s.name : "", s.needsKey ? "Needs its key." : can ? "" : ServerWords.none].filter { !$0.isEmpty }.joined(separator: ". "), plain: true, on: s.id == place.id) { give(s) }
+                    .disabled(!can && s.id != now.id)
+            }
+            Button("Add a server for this") { power = .add(job) }.voice(.body, Ink.redText).listRowBackground(Ink.surface)
+        } header: { head("Server") }
+    }
+    private func give(_ s: ModelServer) {
+        if s.id == now.id { looks = nil } else if let m = app.moving(job, to: s) { looks = nil; app.choose(job, m, on: s) } else { looks = s.id }
+    }
+    private func pick(_ id: String) { app.choose(job, id, on: place); dismiss() }
 }
 
 extension ServerModel {
@@ -145,7 +193,7 @@ struct ModelChoice: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).voice(plain ? .body : .mono)
-                    if let detail { Text(detail).voice(.small, Ink.faint) }
+                    if let detail, !detail.isEmpty { Text(detail).voice(.small, Ink.faint) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText) }

@@ -7,4 +7,4 @@ kind: Update
 status: stable
 ---
 
-Four features that Android has are designed for the iPhone and not built. [Next on iPhone](../../design/iphone-next.md) says what stays the same, what iOS changes, what Apple does not promise, which tests come first and what the owner has to do in Google's console.
+Four features that Android has are designed for the iPhone and not built. Each got a page that says what stays the same, what iOS changes, what Apple does not promise, which tests come first and what the owner has to do in Google's console.

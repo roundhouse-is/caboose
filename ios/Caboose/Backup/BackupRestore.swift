@@ -9,7 +9,16 @@ struct BackupRestore {
     let app: AppModel, doc: BackupDoc
     /// The names of the files that came with it, and the folder that they are in.
     let media: Set<String>, folder: URL
+    /// The servers of this iPhone with those of the file.
+    let joined: JoinedServers
     private var store: Store { app.store }
+
+    init(app: AppModel, doc: BackupDoc, media: Set<String>, folder: URL) {
+        self.app = app; self.doc = doc; self.media = media; self.folder = folder
+        joined = JoinedServers(app.settings, doc) { app.states[$0].list }
+    }
+    /// The server that a tag of the file names, when it is not the one that chats run on.
+    private func place(_ ref: String?) -> String? { BackupWords.place(ref).flatMap { joined.ids[$0] }.flatMap { $0 == joined.settings.of(.chat).id ? nil : $0 } }
 
     /// Opens all of the file before anything on the phone is touched. `ready` is called in between.
     static func run(_ app: AppModel, _ url: URL, pass: String, ready: () throws -> Void = {}) async throws -> BackupReport {
@@ -197,6 +206,7 @@ struct BackupRestore {
             let e = Entry(order: 0, role: .system, kind: .fault, text: m.content), f = BackupWords.fault(m.mediaPath)
             e.cut = f.cut; e.reason = f.reason
             if let a = BackupWords.asked(f.tag) { e.asked = a.asked; e.another = a.asked }
+            e.place = place(m.mediaPath)
             return [e]
         case "memory": return [Entry(order: 0, role: .system, kind: .memory, text: m.content)]
         case "ui": return [Entry(order: 0, role: .system, kind: .card, text: m.content)]
@@ -210,7 +220,7 @@ struct BackupRestore {
             guard role == .assistant else { return [] }
             let e = Entry(order: 0, role: role, text: m.content)
             e.model = m.model; e.cost = m.cost; e.steps = BackupWords.steps(m.toolJson)
-            if let a = BackupWords.asked(m.mediaPath) { e.asked = a.asked; e.another = a.added ? a.asked : nil }
+            if let a = BackupWords.asked(m.mediaPath) { e.asked = a.asked; e.another = a.added ? a.asked : nil; e.place = a.added ? place(m.mediaPath) : nil }
             return [e]
         default: return []
         }
@@ -234,18 +244,7 @@ struct BackupRestore {
 
     /// The addresses and keys that are on this iPhone stay. Returns how many services still need a sign-in, and the search that needs its key.
     private func settings() -> (services: Int, search: SearchKind?) {
-        var s = app.settings
-        let main = doc.modelServers?.first, at = main.flatMap { Address.clean($0.url)?.url } ?? ""
-        let jobs = doc.jobs ?? [:]
-        for j in Job.allCases {
-            // The other servers that Android can have are not here, and neither are their models.
-            guard let p = jobs[j.saved], let name = p.model, !name.isEmpty, (p.server ?? "").isEmpty || p.server == main?.id else { continue }
-            // A name means something on the server that it was chosen for.
-            if !app.ready || s.url == at || app.list?.models.contains(where: { $0.id == name }) == true {
-                s.models[j.rawValue] = AppModel.kept(j, name, at: at, typed: main?.typed?.contains { $0.model == name && $0.job == j.saved } == true)
-            }
-        }
-        if !app.ready { s.lastURL = at }
+        var s = joined.settings
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
         for t in Tools.all {
             guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
@@ -256,6 +255,8 @@ struct BackupRestore {
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
         if ready { s.searchBy = wanted.rawValue }
         app.settings = s
+        // One that never had a key can be asked at once.
+        Task { [app] in await app.refresh() }
 
         var open = 0
         for c in doc.servers where Address.whole(c.url) {
@@ -269,10 +270,11 @@ struct BackupRestore {
     }
 
     private func missing(services: Int, search: SearchKind?, pictures: Bool) -> [String] {
-        let servers = max((doc.modelServers?.count ?? 0) - 1, 0)
+        let others = app.settings.servers.filter { $0.needsKey && (app.ready || $0.id != app.settings.of(.chat).id) }.map(\.name)
         return [
             app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
-            servers > 0 ? "\(plural(servers, "more model server")). The iPhone uses one server at a time." : nil,
+            others.isEmpty ? nil : "Keys for model servers: \(ServerWords.join(others)). They are never written to a backup. Enter them in Settings.",
+            joined.odd.isEmpty ? nil : joined.odd.map { "\($0.job.title) on \($0.server)" }.joined(separator: ", ") + ". It has a path of its own there, which only Caboose on Android can use.",
             search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
             pictures ? nil : "Pictures and files. This backup was made without them.",

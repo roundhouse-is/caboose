@@ -53,7 +53,7 @@ import Testing
         c.ask(another: "big-70b"); await c.wait()
         #expect(c.next == "Your next message goes to auto, as always. It reads both answers.")
         c.ask(another: "blind-4b"); await c.wait()
-        #expect(c.next == "Your next message goes to auto, as always. It reads all 3 answers." && c.offer?.by == ["auto", "big-70b", "blind-4b", "stand-in-9b"])
+        #expect(c.next == "Your next message goes to auto, as always. It reads all 3 answers." && c.offer.map { Set($0.by.map(\.model)) } == ["auto", "big-70b", "blind-4b", "stand-in-9b"])
         #expect(c.offer.map { c.choices($0).isEmpty && !c.offered($0) } == true && s.chats.count == 3)
     }
     @Test func itIsOfferedAtTheEndOnlyAndNotOnAPicture() async throws {
@@ -62,9 +62,9 @@ import Testing
         c.submit("Draw a cat", mode: .image); await c.wait()
         #expect(c.entries.last?.kind == .picture && c.offer == nil)
         c.submit("Tea?"); await c.wait()
-        #expect(c.offer == .init(by: ["auto", "stand-in-9b"], photo: false, failed: false))
+        #expect(c.offer == .init(by: [JobPick(server: "first", model: "auto"), JobPick(server: "first", model: "stand-in-9b")], photo: false, failed: false))
         c.submit("Cake?"); await c.wait()
-        #expect(c.entries.last?.kind == .fault && c.offer == .init(by: ["auto"], photo: false, failed: true), "another model can step in")
+        #expect(c.entries.last?.kind == .fault && c.offer == .init(by: [JobPick(server: "first", model: "auto")], photo: false, failed: true), "another model can step in")
         c.ask(another: "big-70b"); await c.wait()
         #expect(c.entries.last?.text == "Fine." && c.next == "Your next message goes to auto, as always.", "there is one answer to read")
         #expect(s.chats.count == 3)
@@ -74,15 +74,15 @@ import Testing
         c.submit("Tea?"); await c.wait()
         let o = try #require(c.offer)
         #expect(a.model(.second) == "" && c.second(o).ask == nil && c.second(o).why == "", "nobody is asked until somebody was chosen")
-        #expect(c.choices(o).map(\.id) == ["big-70b", "blind-4b"], "not who answered, and no name that anybody could be behind")
-        a.settings.models["second"] = "big-70b"
-        #expect(a.model(.second) == "big-70b" && c.second(o).ask == "big-70b" && a.model(.chat) == "auto")
-        #expect(c.second(.init(by: ["big-70b"], photo: false, failed: false)).why == "big-70b was asked this already.")
-        a.settings.models["second"] = "gone-1b"
+        #expect(c.choices(o).map(\.model.id) == ["big-70b", "blind-4b"], "not who answered, and no name that anybody could be behind")
+        a.settings.jobs["second"] = JobPick(model: "big-70b")
+        #expect(a.model(.second) == "big-70b" && c.second(o).ask?.model == "big-70b" && a.model(.chat) == "auto")
+        #expect(c.second(.init(by: [JobPick(server: "first", model: "big-70b")], photo: false, failed: false)).why == "big-70b was asked this already.")
+        a.settings.jobs["second"] = JobPick(model: "gone-1b")
         #expect(c.second(o).ask == nil && c.second(o).why == "Your server does not list gone-1b any more." && a.model(.second) == "gone-1b", "nobody else takes its place")
-        a.settings.models["second"] = "blind-4b"
-        let photo = ChatModel.Offer(by: ["auto"], photo: true, failed: false)
-        #expect(c.second(o).ask == "blind-4b" && c.second(photo).why == "blind-4b cannot read photos." && c.choices(photo).map(\.id) == ["big-70b"] && s.chats.count == 1)
+        a.settings.jobs["second"] = JobPick(model: "blind-4b")
+        let photo = ChatModel.Offer(by: [JobPick(server: "first", model: "auto")], photo: true, failed: false)
+        #expect(c.second(o).ask?.model == "blind-4b" && c.second(photo).why == "blind-4b cannot read photos." && c.choices(photo).map(\.model.id) == ["big-70b"] && s.chats.count == 1)
     }
     @Test func aFailureChangesNothing() async throws {
         let (s, _, c) = try start(.words("First."), down, .words("Third."))

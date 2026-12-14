@@ -108,6 +108,24 @@ A backup holds the id, name and address of each server, whether it had a key, ty
 
 The single model names are still written, so an older version can open a new file.
 
+## On iPhone
+
+The parts and rules are the same. What differs:
+
+| Part | Code | How |
+|---|---|---|
+| Servers and jobs | `Net/ModelServers.swift`, `Settings` in `App/AppModel.swift` | Values without side effects. `out` says that the person signed out or restored and has not connected yet |
+| Lists, voices and links | `ServerStates` in `App/Servers.swift` | By address, so nothing learned of one server speaks for another, and one that moved starts anew |
+| Keys | `Net/Keychain.swift` | By address, so two servers never have the same one. They are in no settings and no backup |
+| Client | `AppModel.client(job)` | `server`, `key`, `list` and `link` are views of the server with the job chat |
+| Decisions, meanings, summaries, research, scheduled runs | `AppModel.server` | The server of the chats, because they read the words of chats |
+| An added answer or a fault of another server | `Entry.place` | Its id. When that server is removed, nobody else is asked in its place |
+| Looking | `AppModel.refresh`, `lookAgain` | The servers with a job, at start, when the app comes back, when the network changes and every 15 seconds while one is away |
+
+**Moving over.** Older settings hold one `url`, `lastURL` and `models`. Reading them makes the first server and its jobs. The old text stays until something is changed and is then replaced by one value, so a crash leaves all of the old or all of the new. The keys do not move.
+
+**Backup.** `JoinedServers` has the rules above, with two differences. A path is not taken over: the job goes to the main server, and the report names it. A file without a server list brings only names that the main server here lists.
+
 ## Tests
 
 | Test | Shows |
@@ -119,3 +137,4 @@ The single model names are still written, so an older version can open a new fil
 | `PhotoRefusalTest` | Every known refusal of a photo, and how it is remembered |
 | `ServerCheckTest` | Every check result, keyless requests, the path of each job, saved lists, and one server's state apart from another's |
 | `JobsTest` | Which model does a job, what happens when a job moves, the session number after a model change, features per job, and the words on the screens |
+| `ModelServersTests`, `ServersUITests` on iPhone | The same move, removal and backup cases, requests of each job to its server with its key and to no other, the same start of an open chat after a server came, and adding and removing one on the screens |

@@ -19,6 +19,8 @@ import SwiftData
     /// start was cut off by the end of the app. See `Store.keepHalves`.
     var half: String?
     var halfBy: String?
+    /// The server that it was asked on, when that is not the one of the chats.
+    var halfAt: String?
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []
@@ -45,6 +47,8 @@ import SwiftData
     var asked: String?
     /// Set on all that **Ask another model** added: the model that was asked for it.
     var another: String?
+    /// The id of the server that was asked or failed, when it is not the one that chats run on.
+    var place: String?
     /// A file in the media folder of the store.
     var file: String?
     /// Its photo or picture was deleted, and a line says so in its place.
@@ -246,11 +250,11 @@ final class Store {
             let words = (c.half ?? "").trimmingCharacters(in: .whitespacesAndNewlines), why = Entry(order: 0, role: .system, kind: .fault, text: "Caboose was closed before the answer was finished.")
             why.cut = !words.isEmpty; why.asked = c.halfBy
             for e in (words.isEmpty ? [] : [Entry(order: 0, role: .assistant, text: words)]) + [why] {
-                e.order = (c.ordered.last?.order ?? -1) + 1; e.another = c.halfBy
+                e.order = (c.ordered.last?.order ?? -1) + 1; e.another = c.halfBy; e.place = c.halfAt
                 context.insert(e)
                 e.chat = c
             }
-            c.half = nil; c.halfBy = nil
+            c.half = nil; c.halfBy = nil; c.halfAt = nil
         }
         try? context.save()
     }

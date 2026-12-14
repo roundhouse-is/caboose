@@ -19,8 +19,8 @@ struct AskAnotherSheet: View {
                     } }
                     .listRowBackground(Color.clear).listRowInsets(.init(top: 8, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
                     Section {
-                        ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: m.can) { ask(m.id) } }
-                        if typed { ModelName(word: "Ask", name: "", none: false, act: ask) }
+                        ForEach(all.filter { $0.model.fits(words) }) { m in ModelChoice(name: m.model.id, detail: detail(m)) { ask(m.model.id, m.server.id) } }
+                        if typed { ModelName(word: "Ask", name: "", none: false) { ask($0) } }
                         else if app.list == nil { Text(app.link == .checking ? "Asking your server what it has" : "The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Color.clear) }
                         else if all.isEmpty { Text("Your server lists no other chat model" + (o.photo ? " that reads photos." : ".")).voice(.small).listRowBackground(Color.clear) }
                     }
@@ -33,7 +33,11 @@ struct AskAnotherSheet: View {
         }
         .task { await app.refresh() }
     }
-    private func ask(_ model: String) { dismiss(); chat.ask(another: model) }
+    private func ask(_ model: String, _ server: String? = nil) { dismiss(); chat.ask(another: model, on: server) }
+    private func detail(_ m: ChatModel.Other) -> String? {
+        let parts = [app.settings.label(m.server), m.model.can ?? ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
 }
 
 /// Stands above an answer that was asked for as another one, so that two answers are never taken for one.

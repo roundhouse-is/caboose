@@ -71,6 +71,7 @@ nonisolated struct Quiet {
         let app = chat.app, hears = app.hearers.first, speaks = app.speakers.first
         deaf = hears == nil && app.ear.can == .load
         guard !deaf else { return }
+        if let why = app.liveNeeds { problem = why; phase = .fault; return }
         problem = nil; started = .now; stepped = false; heardInstead = false
         first = hears == .phone && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
         note = first

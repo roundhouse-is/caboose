@@ -38,7 +38,7 @@ nonisolated extension Who {
 }
 
 extension AppModel {
-    var hearers: [Who] { Who.hears(server: caps.hear, phone: ear.ready, chosen: settings.phoneHears, down: link == .down) }
+    var hearers: [Who] { Who.hears(server: caps.hear, phone: ear.ready, chosen: settings.phoneHears, down: link(of: .hear) == .down) }
 
     /// Lets the iPhone listen by itself, once at the start of the app.
     func hearing() {
@@ -56,11 +56,11 @@ extension AppModel {
     /// The words of a WAV recording. `steppedIn` hears that the server failed and the iPhone did it.
     func hear(_ wav: Data, steppedIn: () -> Void) async throws -> String {
         try await Who.first(hearers, fell: { e in
-            if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(quiet: true) } }
+            if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(self.settings.of(.hear), quiet: true) } }
             steppedIn()
         }) { w in
             switch w {
-            case .server: try await server.transcribe(wav: wav, model: model(.hear))
+            case .server: try await client(.hear).transcribe(wav: wav, model: model(.hear))
             case .phone: try await ear.hear(wav)
             }
         }

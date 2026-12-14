@@ -75,12 +75,12 @@ struct BackupMake {
                     if !shots.isEmpty { m.shots = shots }
                     if !apart, e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.draws ? BackupWords.draws(e.changes.flatMap { sent[$0] }, sure: e.sure) : e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
                 case .text:
-                    m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another); m.toolJson = BackupWords.json(e.steps)
+                    m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another, place: e.place); m.toolJson = BackupWords.json(e.steps)
                 case .photo, .picture:
                     m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted
                     m.made = e.made.map { BackupWords.origin($0, $0.from.flatMap { sent[$0] }) }
                 case .fault:
-                    m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another)
+                    m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another, server: e.place ?? app.settings.of(.chat).id, place: e.place)
                 case .memory: m.kind = "memory"
                 case .research:
                     guard let r = e.research else { continue }
@@ -112,18 +112,24 @@ struct BackupMake {
             BackupDoc.Run(id: i + 1, automationId: r.0, at: r.1.at.milliseconds, status: r.2.status, text: r.2.text, conversationId: r.1.chat.flatMap { there.contains($0) ? $0.uuidString.lowercased() : nil })
         }
         let skills = app.skills.all, texts = skills.flatMap { k in k.ordered.reversed().map { (k, $0, $0.text(k.name)) } }
-        let address = s.url.isEmpty ? s.lastURL : s.url
-        // The usual name is kept only where somebody typed it, and the other phone has to know that it is no guess.
-        let typed = s.models[Job.chat.rawValue].flatMap { $0 == AppModel.usualChat(address) ? [BackupDoc.Typed(model: $0, job: Job.chat.saved)] : nil }
+        // The other phone has to know which names a person said that no list has. The usual chat model is kept only where somebody typed it.
+        func typed(_ m: ModelServer) -> [BackupDoc.Typed]? {
+            let all = Job.allCases.compactMap { j -> BackupDoc.Typed? in
+                let p = s.pick(j), known = app.states[m.url].list
+                guard p.server == m.id, !p.model.isEmpty, j == .chat && p.model == AppModel.usualChat(m.url) || known.map({ l in !l.models.contains { $0.id == p.model } && (l.models.isEmpty || !l.kinds) }) == true else { return nil }
+                return .init(model: p.model, job: j.saved)
+            }
+            return all.isEmpty ? nil : all
+        }
         return BackupDoc(
             createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: plans.map { a in
                 let last = a.last, end = last.map(ended)
                 return .init(id: a.number, name: a.name, prompt: a.prompt, kind: a.kind, hour: a.hour, minute: a.minute, onceAt: a.once?.milliseconds ?? 0, enabled: a.on, lastRun: last?.at.milliseconds ?? 0, lastStatus: end?.status ?? "", lastResult: end?.text ?? "")
             }, servers: services,
-            chatModel: s.models[Job.chat.rawValue] ?? Job.chat.usual, imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
+            chatModel: s.jobs[Job.chat.rawValue].flatMap { $0.model.isEmpty ? nil : $0.model } ?? Job.chat.usual, imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
-            modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty, typed: typed)],
-            jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.models[j.rawValue].map { (j.saved, .init(server: "", model: $0)) } }),
+            modelServers: s.servers.map { .init(id: $0.id, name: $0.name, url: $0.url, keyed: $0.needsKey || !app.states[$0.url].key.isEmpty, typed: typed($0)) },
+            jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.jobs[j.rawValue].map { (j.saved, .init(server: $0.server, model: $0.model)) } }),
             searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions,
             skillsIncluded: true, skills: skills.map { .init(id: $0.key, name: $0.name, head: $0.head, enabled: $0.ready, pinned: $0.pinned, source: $0.sourceName, trust: $0.source == .mine ? "MINE" : $0.reviewed ? "REVIEWED" : "UNREVIEWED", reviewedHash: $0.read, createdAt: $0.created.milliseconds, updatedAt: $0.changed.milliseconds) },
             skillVersions: texts.map { k, v, t in

@@ -94,7 +94,7 @@ import UIKit
     private let file = URL.temporaryDirectory.appending(path: "backup-\(UUID().uuidString)/test.cbk")
     private func phone(_ url: String = "") throws -> AppModel {
         let name = "backup-\(UUID().uuidString)", d = UserDefaults(suiteName: name)!, a = AppModel(store: try .temporary(), defaults: d, secrets: Secrets(saved: false))
-        a.settings.url = url
+        if !url.isEmpty { a.settings.servers = [ModelServer(url: url, name: Address.host(url))] }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         return a
     }
@@ -126,7 +126,7 @@ import UIKit
         c.summary = "They look at a flat."; c.summed = 2; c.pinned = true
         a.memories.save("Likes trains", learned: true); a.memories.save("Lives in Bern", learned: false)
         _ = try a.connections.add(name: "Notes", url: "https://notes.example/mcp", key: "note-key")
-        a.settings.instructions = "Be brief."; a.settings.speed = 1.25; a.settings.look = .dark; a.settings.levels = ["calendar_add": .auto, "web_search": .off]; a.settings.models = ["images": "draw", "speak": "say"]
+        a.settings.instructions = "Be brief."; a.settings.speed = 1.25; a.settings.look = .dark; a.settings.levels = ["calendar_add": .auto, "web_search": .off]; a.settings.jobs = ["images": JobPick(model: "draw"), "speak": JobPick(model: "say")]
         try store.context.save()
         return a
     }
@@ -153,7 +153,7 @@ import UIKit
         #expect(files == want)
         #expect(b.store.data(old.ordered[1].file!) == Data("two".utf8))
         #expect(b.memories.all.map(\.text) == ["Lives in Bern", "Likes trains"] && b.memories.all.map(\.learned) == [false, true])
-        #expect(b.settings.instructions == "Be brief." && b.settings.speed == 1.25 && b.settings.look == .dark && b.settings.levels == a.settings.levels && b.settings.models == a.settings.models && b.settings.lastURL == "https://one.example")
+        #expect(b.settings.instructions == "Be brief." && b.settings.speed == 1.25 && b.settings.look == .dark && b.settings.levels == a.settings.levels && b.settings.jobs == a.settings.jobs && !b.ready && b.settings.main == ModelServer(url: "https://one.example", name: "one.example", needsKey: true))
         #expect(b.connections.all.map(\.name) == ["Notes"] && b.connections.key(b.connections.all[0]) == "note-key")
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appending(path: "media").path))
     }
@@ -186,7 +186,7 @@ import UIKit
     }
     @Test func anOpenFileHasNoKeysAndAFileWithoutPicturesSaysSo() async throws {
         let a = try full(), b = try phone("https://one.example")
-        b.settings.models = ["chat": "mine"]
+        b.settings.jobs = ["chat": JobPick(model: "mine")]
         _ = try await BackupMake.write(a, pass: "", pictures: false, to: file)
         let inside = try Zip(file).part("backup.json")
         #expect(!String(decoding: try #require(inside), as: UTF8.self).contains("note-key"))
@@ -194,7 +194,7 @@ import UIKit
         #expect(report.missing.contains("Pictures and files. This backup was made without them.") && report.missing.contains { $0.hasPrefix("The sign-in to 1 service.") })
         let c = try chats(b)[0]
         #expect(c.ordered[0].gone && c.ordered[4].files[0].gone && c.ordered[4].turn!.tail.contains("Two rooms and a bath."), "the model still gets what it was sent")
-        #expect(b.settings.models == ["chat": "mine", "images": "draw", "speak": "say"] && b.settings.url == "https://one.example")
+        #expect(b.settings.jobs == ["chat": JobPick(model: "mine"), "images": JobPick(model: "draw"), "speak": JobPick(model: "say")] && b.settings.url == "https://one.example")
     }
     @Test func aFaultChangesNothing() async throws {
         let a = try full(), was = shape(try chats(a)[0])
@@ -257,8 +257,8 @@ import UIKit
         #expect(e[5].file == "img_3.png" && e[6].gone && DocCard.of(e[7]).flatMap { c.paper($0.doc)?.newest?.text } == "# Plan\n![](picture:img_3.png)")
         #expect(e[8].picks == [1] && e[9].text == "Picked: Tuesday" && e[10].service == .credit && e[11].text == "Likes trains")
         #expect(all[1].ordered.map(\.kind) == [.text, .research, .text, .document] && all[1].papers.map(\.name) == ["Report"])
-        #expect(b.settings.models == ["chat": "big", "speak": "say"] && b.settings.lastURL == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
-        #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("1 more model server.") } && report.missing.contains { $0.contains("The key for Kagi") })
+        #expect(b.settings.jobs.mapValues(\.model) == ["chat": "big", "speak": "say", "images": "draw"] && b.settings.url == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
+        #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("Keys for model servers: ") } && report.missing.contains { $0.contains("The key for Kagi") })
         let plan = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)
         #expect(plan.name == "Morning" && plan.prompt == "Say good morning" && plan.times == .daily && plan.hour == 7 && plan.on && plan.tools == nil && plan.runs.isEmpty)
         #expect(b.connections.all.map(\.name) == ["My Notes", "Papers"] && b.connections.key(b.connections.all[0]) == "note-key" && b.settings.search == .builtIn)
