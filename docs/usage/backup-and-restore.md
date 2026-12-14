@@ -44,7 +44,7 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
-Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked. So are your [folders](folders.md), with the copies of their mails.
+Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked. So are your [folders](folders.md), with the copies of their mails. The tickets of a trip are not in it. Caboose gets them from your mailbox again when you open the folder.
 
 ## Settings
 

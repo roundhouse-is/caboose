@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: Folders
-description: Keep track of a repair, a claim or another matter from the mails about it.
+description: Keep track of a repair, a claim, a trip or another matter from the mails about it.
 status: stable
 tags: [folders, mail, library]
 ---
 
 # Folders
 
-A folder holds one matter, such as a repair or a claim. Caboose finds the mails about it and shows where things stand and whose turn it is. [On iPhone](#on-iphone) says what is not there yet. You need a [mailbox](email.md) with **Read** switched on.
+A folder holds one matter, such as a repair, a claim or a trip. Caboose finds the mails about it and shows where things stand and whose turn it is. [On iPhone](#on-iphone) says what is not there yet. You need a [mailbox](email.md) with **Read** switched on.
 
 ## Start one
 
@@ -43,6 +43,34 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 | **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
+
+## A trip
+
+This is in the Android app.
+
+Say "Keep track of my Lisbon trip". When the mails hold at least two bookings with a day and a place, the page shows the trip by itself. There is nothing to choose.
+
+| Part | What it is |
+|---|---|
+| **Next** | What comes first from now on, such as "Gate closes 06:50, terminal 1" or "Check in at Casa Azulina from 15:00", and what comes after it |
+| Below it | Which mail says so and of which day. Caboose has no live flight data, so check the board at the airport |
+| The days | Each day with its times, places, booking numbers and seats. Days that are over are folded away |
+| **Less time between two parts** | A change left you less time for the next flight or train. Both times are there, and you judge |
+| **Files on this phone** | The tickets and passes from the mails |
+
+Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled.
+
+Below a booking are its tickets, **Map** and **Call**. The menu beside it has:
+
+- **Open its mail**
+- **Add to your calendar**, which shows what goes in and asks once. The menu at the top does it for the whole trip
+- **Not right**, see [below](#when-something-is-not-right)
+
+The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
+
+The [reminders](#reminders) do not know bookings yet. Put what matters into your calendar.
+
+From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
 
 ## Ask, and tell
 
@@ -108,16 +136,17 @@ Neither counts for the first lines or the next step until you tap **This is righ
 
 ## What is kept, and deleting
 
-The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. Attachments are not copied. Folders are in a [backup](backup-and-restore.md) only when it is locked with a passphrase.
+The words of the mails are copied to your phone, so the folder stays whole when a mail is deleted. Your server reads them. For a trip, the PDF files, pictures and passes in these mails are kept too. They are not sent to your server. Other attachments are not copied. Folders are in a [backup](backup-and-restore.md) only when it is locked with a passphrase, and the tickets are not in it.
 
 **Close folder**, in the menu at the top, is for a matter that is over. You can still read it. It looks for no new mails, nothing more is read, and it moves below the open ones in Library. **Open again** brings it back and looks for what came since.
 
-**Delete folder**, in the menu at the top, removes the folder and its copies. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
+**Delete folder**, in the menu at the top, removes the folder and its copies, tickets too. What you added to your calendar stays. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
 
 ## On iPhone
 
 Your folders stand over the chats on the first page. Starting one, its page, the two marks and deleting work as above. These are not there yet:
 
+- [Trips](#a-trip) and tickets.
 - New mails: a folder has the mails that were there when you started it. To bring in later ones, delete the folder and start it again.
 - **Not right**, **You decide** and **Since you last looked**. **Not this** is only under **Not sure about**.
 - **Close folder**.

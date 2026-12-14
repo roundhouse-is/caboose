@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four and the one for trips on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -122,7 +122,7 @@ A sender is a domain, or the whole address where anybody can have one, such as `
 
 The model is asked for a `todo` and a `promise`, which the app keeps as a step and a deadline. On a real model the word deadline also took what the person had to do, and then nobody had the next turn. The instruction has a short example of another matter for the same reason.
 
-The model reads the mails and returns entries: event, deadline, appointment, step, number, person or money, each with a sentence copied from its mail. `FolderCheck` holds each one against that sentence, without a model:
+The model reads the mails and returns entries: event, deadline, appointment, step, number, person, money or [booking](#trips), each with a sentence copied from its mail. `FolderCheck` holds each one against that sentence, without a model:
 
 - The sentence stands in the mail.
 - A date is named in it, with the right weekday. `FolderDates` knows the names of months and days in 13 languages. A date that can be read two ways, such as 03.04., counts as doubtful.
@@ -148,6 +148,44 @@ Later means that the mail is newer and was read after the decision. A day that h
 
 The sentences at the top are written from the entries. When they hold a day, an amount or a number that no valid entry has, they are asked for once more. After that the page stands without them.
 
+## Trips
+
+A booking is an entry of the kind `plan`. `value` is its start, and `plan` holds the rest as JSON (`Leg`): type, number, name, booking number, from and to, end, gate times and travellers. `FolderTrip.of` makes the trip when at least two bookings that are not doubtful have a day and a place. Nothing is stored about it, so it is the same in any order of reading.
+
+### Two ways to a booking
+
+| Way | What it does |
+|---|---|
+| Data in the mail | `MailData` finds schema.org reservations in the HTML, as JSON-LD or microdata, and keeps them with the copy of the mail. `Bookings` reads them without a model |
+| The words of the mail | The model returns a `plan` with the line that has the start time. `PlanCheck` holds it against the mail |
+
+`Bookings.join` puts both together. The data wins for each field it has, and what it leaves open comes from the words when those passed their check. Both point to their mail, and the page of the mail says when it holds such data.
+
+`PlanCheck` wants the start day and time, the number, the name and the places in the mail, each read like a [date of any entry](#entries-are-the-truth). In a table the day may stand above the line. A booking that fails is marked **Compare** and is not on the trip. A terminal, gate, address, seat or booking number that does not stand there is left out, and the rest stays. An offer is not a booking.
+
+### Times
+
+Times are kept as the place shows them. The zone comes from the data when it has one, else from `Zones`: a table of airports, and of countries with one zone. A hotel takes the zone of the town in its address when the trip lands there. All else is "local time". For the order of such times the zone of the last known place is used, and nowhere else. An offset in the data that does not agree with the airport makes the start doubtful when the words do not settle it. A time that does not exist on the day the clocks change is doubtful too.
+
+### Changes
+
+`Leg.follow` says which booking a later mail speaks about: the same number of a flight or train near the same day, the same booking number and way, or the same hotel. A new start takes the old arrival and gate times with it when the mail does not repeat them, because they are no longer known. Two bookings of one flight for two travellers become one row. A changed phone number, address or a cancellation from a sender that is new is marked **New. Check it**.
+
+`FolderTrip.tight` looks at two ways that meet at one place within a day, for at least one shared traveller. It says so in two cases:
+
+- The second leaves before the first arrives.
+- The time between them is shorter than when it was first booked, and under two hours.
+
+The sentence names both times and what was there before. Two hours is no promise that longer is enough. A short connection that was booked that way is not mentioned.
+
+### Tickets
+
+After a trip was read, `FolderFiles.keep` gets the attachments of its mails: PDF files, pictures that are not part of the mail's looks, and `pkpass` files. The first bytes say what a file is. At most ten files for each mail and 25 MB each are kept, in `files/folders/`. They are not read and not sent to the server. What could not be fetched is tried at the next visit. `tidy` deletes each file whose mail was taken out or whose folder is gone, whatever way that went, and also runs at the start of the app. A backup has no tickets, so they are fetched again after a restore.
+
+A PDF, a picture and a pass open in the app. `Pass` reads the words and the code of a pass, and follows nothing in it.
+
+The calendar goes through the [calendar tool](calendar-events.md) with its one OK. What has no zone becomes an event of the whole day with the time in its title, so that nothing is guessed.
+
 ## Requests
 
 All go out without tools and say that mails are data. Mails of two senders never share a request for entries, so one sender cannot write about the mails of another. They may share the sorting, which is only a proposal to the rules above. A request takes what the window of the model allows, and a long mail is cut in up to six pieces of at most 8,000 characters. Ten mails at a window of 8,192 tokens took four requests in the unit test: two to sort, one to read, one for the sentences.
@@ -156,13 +194,13 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 ## Storage
 
-Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
+Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboose.db`, the last three deleted with their folder. They hold the plain words of mails, their booking data and the names of the [tickets](#tickets). Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`, version 18 `data`, `filesAt`, `plan` and the table of files. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
 ## On iPhone
 
 | Part | What differs |
 |---|---|
-| What is not there | Looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
+| What is not there | [Trips](#trips) and tickets, looking again, `fix` and all that follows from it, closing a folder, finding the folder there is, and folders in a backup |
 | Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone |
 | The card | Its message holds the id of the folder. It is part of a backup and then says that the folder is no longer here |
 | While mails are read | What the person decides counts at once. What it brings in is read when the current reading is done |
@@ -174,6 +212,10 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 
 - With several mailboxes, nothing is said about a silence while one of them cannot be asked.
 - The alarm of a reminder needs no permission, so Android may bring it up to an hour late.
+- A booking sets no reminder yet, and a notice says nothing about one that was changed.
+- A folder that was read before there were trips keeps its entries as they are. Only mails that come later can bring bookings into it.
+- A pass in a link instead of an attachment is not fetched.
+- `Zones` knows the larger airports. For others the time is "local time" unless the data has a zone.
 - A look takes the newest 50 mails for each sender and number in each mailbox. More than that since the last look are not seen.
 - Asking to keep track of a matter that has a folder shows that folder. What the person wrote in the chat before is not added to it.
 - Taking out a step does not say that it is done, so an older step without a last day can come back.
@@ -181,4 +223,4 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions` and `twins`. `reminders` and `followup` are read by `FolderRemindTest`.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, and whole journeys with what is next at a given moment. `FolderCasesTest` and `TripCasesTest` read all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions`, `twins` and `trips`. `reminders` and `followup` are read by `FolderRemindTest`.
