@@ -210,8 +210,8 @@ struct SpeechTests {
     /// The microphone hands its sound over on a thread of its own.
     @Test func theMicrophoneIsConvertedOffTheMainThread() async throws {
         let from = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
-        let (pieces, sink) = AsyncStream<Data>.makeStream()
-        let tap = try #require(Tap(from, sink))
+        let gate = Gate(), pieces = gate.open()
+        let tap = try #require(Tap(from, gate))
         Thread.detachNewThread {
             for n in 0..<10 {
                 let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: 4_800)!
@@ -219,7 +219,7 @@ struct SpeechTests {
                 for c in 0..<2 { for i in 0..<4_800 { b.floatChannelData![c][i] = 0.5 * sin(Float(n * 4_800 + i) * 2 * .pi * 440 / 48_000) } }
                 tap.take(b)
             }
-            sink.finish()
+            gate.close()
         }
         var all = Data()
         for await p in pieces { all.append(p) }

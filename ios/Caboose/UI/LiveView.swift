@@ -45,49 +45,85 @@ struct LiveView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var height
+    @State private var large = false
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
-                if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
-                    let s = max(0, Int(t.date.timeIntervalSince(live.started)))
-                    Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
-                } }
-                Spacer()
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                    HStack(spacing: 8) {
+                        Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
+                        if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
+                            let s = max(0, Int(t.date.timeIntervalSince(live.started)))
+                            Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
+                        } }
+                    }
+                    LookLamp(look: live.look)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                if filming, !inMiddle { LookPreview(look: live.look, height: short ? 96 : 128, large: $large) }
             }
-            .frame(minHeight: 44)
+            .padding(.top, 8)
             if live.deaf { offer } else { GeometryReader { g in
                 // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
                 let dial = min(g.size.width * 0.78, g.size.height * 0.52)
                 ViewThatFits(in: .vertical) {
                     content(dial: dial)
                     content(dial: dial * 0.45)
-                    content(dial: nil)
-                    ScrollView { content(dial: nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
+                    if !inMiddle { content(dial: nil) }
+                    ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } }
-            HStack(spacing: 24) {
-                if !live.deaf { Button { live.muted.toggle() } label: {
-                    Image(systemName: live.muted ? "mic.slash.fill" : "mic").font(.system(size: 22)).foregroundStyle(live.muted ? Ink.ground : Ink.text).frame(width: 64, height: 64)
-                        .background(live.muted ? Ink.text : .clear, in: .circle).overlay { Circle().strokeBorder(Ink.text, lineWidth: 2) }
-                }
-                .accessibilityLabel("Mute microphone").accessibilityAddTraits(live.muted ? [.isToggle, .isSelected] : .isToggle) }
-                Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live")
+            (short ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 12))) {
+                if sees { VStack(spacing: 8) { if !type.isAccessibilitySize { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } } }
+                buttons
             }
-            .buttonStyle(.plain)
-            if !type.isAccessibilitySize, !live.deaf { note }
+            if !type.isAccessibilitySize, !live.deaf, !(short && filming) { note }
         }
         .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
         .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
             ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }.scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } }) { LookSheet(look: live.look) }
         .sensoryFeedback(trigger: live.phase) { _, now in switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil } }
         .onAppear { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
         // Also when a Shortcut opens another chat while this one is on.
         .onDisappear { live.end(); UIApplication.shared.isIdleTimerDisabled = false }
-        .onChange(of: scene) { if scene == .background { live.muted = true } }
+        .onChange(of: scene) { if scene == .background { live.left() } else if scene == .active { live.back() } }
+        .onChange(of: live.over) { if live.over { dismiss() } }
+        .onChange(of: sees) { if !sees { live.look.off() } }
+        .onChange(of: filming) { large = false }
+        .onChange(of: live.look.state.lamp) { _, now in tell(now == .off ? "Camera off" : now == .sending ? "Camera sending" : "Camera on") }
+        .onChange(of: live.look.line) { _, now in if let now { tell(now) } }
+    }
+    private func tell(_ words: String) { AccessibilityNotification.Announcement(words).post() }
+
+    /// The camera is there only when a picture can be sent.
+    private var sees: Bool { !live.deaf && live.chat.app.caps.vision }
+    private var filming: Bool { live.look.state.camera }
+    /// The preview stands where the turntable is.
+    private var inMiddle: Bool { filming && (large || type.isAccessibilitySize && !short) }
+    private var short: Bool { height == .compact }
+
+    private var buttons: some View {
+        HStack(spacing: type.isAccessibilitySize ? 16 : 24) {
+            if sees, !live.look.declined || filming {
+                round(filming ? "camera.fill" : "camera", on: filming) { live.look.toggle() }.accessibilityLabel("Camera")
+            }
+            if !live.deaf { round(live.muted ? "mic.slash.fill" : "mic", on: live.muted) { live.mute(!live.muted) }.accessibilityLabel("Mute microphone") }
+            Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live")
+        }
+        .buttonStyle(.plain)
+    }
+    private func round(_ icon: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Image(systemName: icon).font(.system(size: 22)).foregroundStyle(on ? Ink.ground : Ink.text).frame(width: 64, height: 64)
+                .background(on ? Ink.text : .clear, in: .circle).overlay { Circle().strokeBorder(Ink.text, lineWidth: 2) }.contentShape(.circle)
+        }
+        .accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
     }
 
     private var offer: some View {
@@ -102,15 +138,17 @@ struct LiveView: View {
     }
     private func content(dial: CGFloat?) -> some View {
         VStack(spacing: 18) {
-            if let dial { Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial) }
+            if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial { Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial) }
             if !phase.isEmpty || !type.isAccessibilitySize { Stencil(phase).opacity(phase.isEmpty ? 0 : 1) }
             words.multilineTextAlignment(.center)
             if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
-            if type.isAccessibilitySize, live.muted { note }
+            if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
+            if type.isAccessibilitySize, sees { LookWords(look: live.look) }
+            if type.isAccessibilitySize, live.said.isEmpty || live.muted { note }
         }
     }
-    /// The largest text has room for it only when nobody is talking. Leaving Caboose mutes, so it stands there when somebody comes back.
-    private var note: some View { Text("The microphone is off while Caboose is not on the screen.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
+    /// The largest text has room for it only when nobody is talking.
+    private var note: some View { Text("Goes on with the screen off. Ends after 5 minutes without a word.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
     private func end() { live.end(); dismiss() }
     private var phase: String {
         if live.muted { return "" }

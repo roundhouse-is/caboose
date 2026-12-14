@@ -22,7 +22,7 @@ These steps needed a person with an account, and are done. Nothing in this repos
 | Step | Where |
 |---|---|
 | A membership in the Apple Developer Program, with the latest agreement signed. Without the signature no app can be added [1] | developer.apple.com, App Store Connect under Business |
-| The group `group.is.roundhouse.caboose`, and the App IDs `is.roundhouse.caboose` and `is.roundhouse.caboose.share` with App Groups, both linked to the group | developer.apple.com, Identifiers |
+| The group `group.is.roundhouse.caboose`, and the App IDs `is.roundhouse.caboose` and `is.roundhouse.caboose.share` with App Groups, both linked to the group. `is.roundhouse.caboose.widgets`, for Live on the Lock Screen, needs no capability | developer.apple.com, Identifiers |
 | The app: iOS, a name that nobody else has, the main language, the bundle id and an SKU [1] | App Store Connect, Apps, plus button |
 | An API key for `make`. Its role has to be Admin, because Apple lets no lesser key sign with a certificate that it manages itself | App Store Connect, Users and Access, Integrations |
 

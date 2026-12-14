@@ -59,7 +59,7 @@ extension ChatModel: Hashable {
     /// A place alert has rung.
     static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
-    var answers: Bool { app.research.works || (running + [now].compactMap(\.self)).contains(where: \.busy) }
+    var answers: Bool { app.research.works || (running + [now].compactMap(\.self)).contains { $0.busy || $0.talking != nil } }
     func grant(_ w: Wish) throws {
         if w == .live, !app.caps.live { throw IntentFault.noLive }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
@@ -165,6 +165,7 @@ extension ChatModel: Hashable {
         UNUserNotificationCenter.current().delegate = Bell.shared
         let app = AppModel(store: store)
         app.hearing()
+        LiveSign.clear()
         _app = State(initialValue: app)
         let router = Router(app)
         router.takeWishes()

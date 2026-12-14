@@ -57,12 +57,13 @@ protocol LongerWork: AnyObject {
 /// shows in a Live Activity. iOS takes the request for it only while the app is open.
 final class Stay {
     struct Now { let line: String, share: Double }
-    private let away: Away, kind: LongerKind?, now: () -> Now, over: () -> Void
+    private let away: Away, kind: LongerKind?, now: () -> Now, over: () -> Void, carried: () -> Bool
     private var grace = UIBackgroundTaskIdentifier.invalid, longer: (any LongerWork)?, asked = false, beats: Task<Void, Never>?
 
-    /// Without a `kind` iOS is asked for no more than the half minute. `now` is called at every beat. `over` is called when the time is up and the app is not open.
-    init(_ away: Away, _ kind: LongerKind? = .answer, now: @escaping () -> Now, over: @escaping () -> Void) {
-        self.away = away; self.kind = kind; self.now = now; self.over = over
+    /// Without a `kind` iOS is asked for no more than the half minute. `now` is called at every beat. `over` is called when the time is up and the app is not open. `carried`
+    /// says that the sound of Live keeps the app running, which has a Live Activity of its own.
+    init(_ away: Away, _ kind: LongerKind? = .answer, now: @escaping () -> Now, over: @escaping () -> Void, carried: @escaping () -> Bool = { false }) {
+        self.away = away; self.kind = kind; self.now = now; self.over = over; self.carried = carried
         grace = UIApplication.shared.beginBackgroundTask { [weak self] in self?.graceEnds() }
         // Nobody has to wait to know that these take long.
         if kind == .research || kind == .backup { look(late: true) }
@@ -73,13 +74,13 @@ final class Stay {
     }
     private func look(late: Bool) {
         let n = now()
-        if late, !asked, let kind, away.open() {
+        if late, !asked, let kind, away.open(), !carried() {
             asked = true
             longer = away.longer(kind, n.line) { [weak self] in self?.longerEnds() }
         }
         longer?.show(n.line, share: n.share)
     }
-    private func graceEnds() { if longer?.runs == true { endGrace() } else { over() } }
+    private func graceEnds() { if longer?.runs == true || carried() { endGrace() } else { over() } }
     private func longerEnds() {
         longer?.end(done: false); longer = nil
         // An answer on the screen needs no leave from iOS, and Stop is there for it.

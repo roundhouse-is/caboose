@@ -45,6 +45,7 @@ On iPhone it is the same with these differences:
 
 - Caboose has no microphone button in a chat, because the keyboard has one. So **Listen on this iPhone** opens with Live.
 - **Who listens** is a row of its own in Settings.
+- It listens with the screen off too. The model leaves the memory when Live ends or when iOS says that memory is short, and the next words start it again.
 - It needs an iPhone with 6 GB of memory. On a smaller one **Who listens** says so.
 - Closing Caboose does not end the download. iOS goes on with it, and Caboose checks it when you open it again.
 

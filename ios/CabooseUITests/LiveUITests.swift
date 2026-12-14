@@ -20,5 +20,57 @@ final class LiveUITests: ScreenTest {
         seen("It has a roof.")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Thought'")).firstMatch.exists)
     }
+    func testACameraPictureGoesOnceAndLiveGoesOnAway() throws { try look(shot: "") }
+    func testTheCameraInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try look(shot: "large-")
+    }
+    private func look(shot mark: String) throws {
+        let wav = URL.temporaryDirectory.appending(path: "look.wav"), picture = URL.temporaryDirectory.appending(path: "look.jpg")
+        try Data(count: 100).write(to: wav)
+        try UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor.systemTeal.setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+            UIColor.systemBrown.setFill(); c.fill(CGRect(x: 200, y: 500, width: 200, height: 200))
+            UIColor.systemGreen.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 130, y: 180, width: 340, height: 340))
+        }.write(to: picture)
+        server.add(.words("That is a fern in a clay pot."), .words("Water it twice a week."))
+        // Some of it is heard before the microphone is muted.
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 5).joined(separator: ":")
+        app.launchEnvironment["CABOOSE_CAMERA"] = picture.path()
+        open()
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        app.switches["Mute microphone"].tap()
+        seen("New chat"); shot(mark + "muted")
+        app.switches["Camera"].tap()
+        seen("Show Caboose what you see"); shot(mark + "sheet")
+        tap("Turn on camera")
+        seen("Camera on")
+        app.buttons["Look"].tap()
+        seen("Picture ready."); shot(mark + "ready")
+        // On its side there is little height, and the way out has to stay.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5); shot(mark + "side")
+        XCTAssert(app.buttons["End Live"].isHittable && app.buttons["Replace"].isHittable && app.switches["Camera"].isHittable)
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1)
+        app.switches["Mute microphone"].tap()
+        seen("Looked at 1 picture"); shot(mark + "looked")
+        XCTAssertEqual(server.chats.filter { $0.body.contains("image_url") }.count, 1)
+        // Away: the camera goes off and Live goes on.
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3); shot(mark + "away")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        Thread.sleep(forTimeInterval: 3); shot(mark + "locked")
+        app.activate()
+        seen("On air"); XCTAssertFalse(app.buttons["Camera preview"].exists)
+        app.buttons["End Live"].tap()
+        seen("With a picture from the camera."); shot(mark + "chat")
+    }
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name; a.lifetime = .keepAlways
+        add(a)
+    }
     private var spoken: [String] { server.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) }
 }

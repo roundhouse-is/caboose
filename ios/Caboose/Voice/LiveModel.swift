@@ -1,6 +1,16 @@
 import AVFoundation
 import SwiftUI
 
+/// A forgotten microphone is worse than starting again, so Live ends after five minutes without a word. On the screen it never does,
+/// because there it can be seen.
+nonisolated struct Quiet {
+    static let most = 300.0
+    var word: Date
+    /// Since when Caboose is not on the screen.
+    var left: Date?
+    func over(_ now: Date) -> Bool { left.map { now.timeIntervalSince(max($0, word)) >= Quiet.most } ?? false }
+}
+
 /// The spoken loop: listen, write down, answer, speak. What was said goes into the chat it was opened from.
 @Observable final class LiveModel {
     enum Phase { case idle, listening, thinking, speaking, fault }
@@ -16,9 +26,24 @@ import SwiftUI
     private(set) var deaf = false
     private(set) var started = Date.now
     private(set) var turns = 0
-    var muted = false { didSet { if muted { ear?.cancel() } } }
+    private(set) var muted = false
+    /// It has ended, so its screen goes.
+    private(set) var over = false
 
     let chat: ChatModel
+    let look: LookSession
+    /// The first line: which chat the words go to. It stays as it was when Live began.
+    let into: String
+    nonisolated static let silent = "Live ended after 5 minutes without a word.", called = "Live stopped for a call. Tap the microphone to go on.", inChat = "I put it in the chat."
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private(set) var quiet: Quiet
+    @ObservationIgnored private let sign = LiveSign()
+    /// The microphone was opened and no fault has closed it since.
+    @ObservationIgnored private var opened = false
+    /// What runs beside the loop: the clock, and what iOS says about the sound.
+    @ObservationIgnored private var beside: [Task<Void, Never>] = []
+    /// Ends the voice of this turn. The answer goes on.
+    @ObservationIgnored private var hush: (() -> Void)?
     private let microphone = Microphone(), speaker = Speaker()
     /// That the iPhone took over is said once in a session.
     private var stepped = false
@@ -31,7 +56,15 @@ import SwiftUI
     private var thinksAloud = false
     var level: Double { max(microphone.level, speaker.level) }
 
-    init(_ chat: ChatModel) { self.chat = chat }
+    init(_ chat: ChatModel, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
+        self.chat = chat; self.look = look; self.now = now
+        quiet = Quiet(word: now()); into = Self.into(chat)
+    }
+    static func into(_ c: ChatModel) -> String {
+        if c.temporary { return "In your temporary chat" }
+        guard let t = c.chat?.title else { return "New chat" }
+        return t.isBlank ? "In this chat" : "In the chat: \(t)"
+    }
 
     func start() {
         guard loop == nil else { return }
@@ -41,12 +74,61 @@ import SwiftUI
         problem = nil; started = .now; stepped = false; heardInstead = false
         first = hears == .phone && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
         note = first
-        if hears == .phone { app.ear.hold(true) }
+        app.ear.hold(true, first: hears == .phone)
+        chat.talking = self; quiet.word = now()
+        EndLive.ended = { [weak self] in self?.finish() }
+        if beside.isEmpty { chat.prepare(); watch() }
         loop = Task { await run(); loop = nil }
+    }
+    private func watch() {
+        let all = NotificationCenter.default
+        beside = [
+            Task { [weak self] in while (try? await Task.sleep(for: .seconds(1))) != nil { self?.tick() } },
+            Task { [weak self] in
+                for await kind in all.notifications(named: AVAudioSession.interruptionNotification).map({ $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt }) where kind == AVAudioSession.InterruptionType.began.rawValue { self?.interrupted() }
+            },
+            // All sound is gone then, so the microphone is opened again.
+            Task { [weak self] in for await _ in all.notifications(named: AVAudioSession.mediaServicesWereResetNotification).map({ _ in }) { self?.microphone.close(); self?.ear?.cancel() } },
+        ]
+    }
+
+    func mute(_ on: Bool) {
+        guard on != muted else { return }
+        muted = on
+        if on { ear?.cancel() } else if note == Self.called { note = nil }
+        show()
+    }
+    /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
+    func interrupted() {
+        guard !over, phase != .fault else { return }
+        hush?(); microphone.close(); mute(true)
+        note = Self.called
+    }
+    /// Caboose is not on the screen any more. Live goes on, and the camera does not.
+    func left() { quiet.left = now(); look.off() }
+    func back() { quiet.left = nil }
+
+    /// Once a second.
+    func tick() {
+        look.tick()
+        let t = now()
+        // An answer on its way is no silence. A question that waits for an OK is.
+        if chat.busy && chat.approval == nil || phase == .speaking { quiet.word = t }
+        if quiet.over(t) { finish(Self.silent) } else { show() }
+    }
+    /// The Lock Screen shows it only while the microphone is open.
+    private func show() { if opened { sign.show(since: started, muted: muted) } }
+    /// Ends without the button on the screen. `why` is told in the chat.
+    func finish(_ why: String? = nil) {
+        guard !over else { return }
+        end(); over = true
+        if let why { chat.hint = why }
     }
 
     func end() {
-        loop?.cancel(); ear?.cancel()
+        beside.forEach { $0.cancel() }; beside = []
+        opened = false; look.off(); sign.end(); chat.reached = nil; chat.talking = nil
+        loop?.cancel(); ear?.cancel(); microphone.close()
         chat.heard = nil; chat.unheard = nil
         chat.resolve(.stopped); chat.stop()
         chat.app.ear.hold(false)
@@ -55,14 +137,14 @@ import SwiftUI
 
     private func run() async {
         guard await AVAudioApplication.requestRecordPermission() else { denied = true; phase = .fault; return }
-        do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try s.setActive(true)
-        } catch { problem = "The microphone is not available."; phase = .fault; return }
+        defer { if phase == .fault { opened = false; microphone.close(); sign.end() } }
         while !Task.isCancelled {
+            // After a call the microphone is closed until somebody wants it again.
+            if !muted || note != Self.called {
+                do { try microphone.open(); opened = true } catch { problem = error.told("The microphone is not available."); phase = .fault; return }
+            }
             if muted { phase = .idle; try? await Task.sleep(for: .milliseconds(150)); continue }
-            phase = .listening
+            phase = .listening; show()
             let wav: Data?
             let listening = Task { try await microphone.hear() }
             ear = listening
@@ -73,10 +155,14 @@ import SwiftUI
             // What was heard up to a mute is dropped and not sent.
             guard let wav, !muted, !Task.isCancelled else { continue }
             phase = .thinking
+            // Taken when the words end, so that it shows what they are about.
+            let seen = await look.take()
             do {
                 var instead = false
                 let text = try await chat.app.hear(wav) { instead = true }
-                guard !text.isEmpty else { continue }
+                guard !text.isEmpty else { look.sent(false); continue }
+                guard !Task.isCancelled else { return }
+                quiet.word = now()
                 if first != nil {
                     if chat.app.speakers.first == .phone { chat.app.settings.phoneSpeaksTold = true }
                     if chat.app.hearers.first == .phone { chat.app.settings.phoneHearsTold = true }
@@ -84,8 +170,9 @@ import SwiftUI
                 }
                 said = text; caption = ""; problem = nil; note = nil
                 if instead, !heardInstead { heardInstead = true; note = Who.heardInstead }
-                await turn(text)
+                await turn(text, look: look.state.camera ? seen : nil)
             } catch {
+                look.sent(false)
                 guard !Task.isCancelled else { return }
                 problem = error.told("Something went wrong. Try again.")
                 try? await Task.sleep(for: .seconds(2))
@@ -94,7 +181,7 @@ import SwiftUI
     }
 
     /// Speaks sentence by sentence while the answer is still coming.
-    private func turn(_ text: String) async {
+    func turn(_ text: String, look seen: Data? = nil) async {
         let name = chat.app.voice, own = chat.app.phone.own
         let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
         let voice = LiveVoice(chat.app.voiceMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }, words: {
@@ -109,13 +196,18 @@ import SwiftUI
             thinksAloud = true; voice.patient = true
             voice.unsay(); caption = ""; phase = .thinking
         }
-        chat.submit(text, waits: false)
+        chat.reached = { [look] in look.sent(seen != nil) }
+        hush = { voice.stop() }
+        chat.submit(text, waits: false, look: seen)
         turns += 1
         await withTaskCancellationHandler {
             await chat.wait()
-            chat.heard = nil; chat.unheard = nil
+            chat.heard = nil; chat.unheard = nil; chat.reached = nil
+            look.sent(false)
             if let last = chat.entries.last, last.kind == .fault { problem = last.text }
+            if chat.onlyCard { caption = Self.inChat; voice.add(Self.inChat) }
             await voice.end()
         } onCancel: { Task { @MainActor in voice.stop() } }
+        hush = nil
     }
 }

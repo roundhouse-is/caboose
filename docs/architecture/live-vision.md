@@ -40,3 +40,16 @@ At the end of speech, before transcription, `takeForTurn` picks the frame: a fre
 ## What is not stored
 
 The image exists only as the in-memory array and the request body. No file, `Message` row, thumbnail, backup entry or log line carries it. The stored marker is text, so replays carry a short line instead of an image, the system prompt and tool block are untouched (invariant 1), and the one stored tail of that turn is fixed when the turn is saved. Because no frame is stored, a turn with a frame leaves nothing beyond the marker line in the transcript. Live in a [temporary chat](temporary-chat.md) writes that transcript to the store in memory.
+
+## On iPhone
+
+`Voice/Look.swift` has the rules of `Look.kt`, and `LiveLookTests` its cases. `LookSession` in `Voice/LookCamera.swift` holds the one picture, and `LookCamera` the `AVCaptureSession`, whose work is on a queue of its own so that a stop never overtakes a start.
+
+| Part | What differs |
+|---|---|
+| The request | `ChatModel.submit` takes the picture for one turn. The words with the marker go out beside it, so they are the same bytes in every later request |
+| Size | ImageIO makes the small picture upright from the camera's JPEG, and it is encoded again from its points |
+| Sound | The capture session may not set up the audio session, or it would change the sound of Live. The click of the shutter is off where iOS allows it. The lamp says that a picture is taken |
+| Sending | The lamp goes back to CAMERA ON with the first thing that the server answers |
+| Refused | `PhotoRefusal` is told as for a photo in a chat, and `Caps.vision` is off from then on |
+| Leaving | `LiveModel.left` stops the session. iOS would stop it too, but start it again by itself on return |

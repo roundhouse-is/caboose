@@ -86,6 +86,8 @@ nonisolated final class EarRun: @unchecked Sendable {
     @ObservationIgnored private var busy = 0
     /// Live is on and the next words may come at any time.
     @ObservationIgnored private var held = false
+    /// It goes as soon as the sentence is made out.
+    @ObservationIgnored private var short = false
 
     /// Set from the tap until it is there: whether mobile data may be used.
     private static let wanted = "earMobile"
@@ -102,9 +104,9 @@ nonisolated final class EarRun: @unchecked Sendable {
         if let no = EarFit.why(memory: memory) { note = no; return }
         paths.pathUpdateHandler = { p in Task { @MainActor [weak self] in self?.path(online: p.status == .satisfied, metered: p.isExpensive) } }
         paths.start(queue: .main)
-        for (name, then) in [(UIApplication.didReceiveMemoryWarningNotification, spare), (UIApplication.didEnterBackgroundNotification, spare),
+        for (name, then) in [(UIApplication.didReceiveMemoryWarningNotification, spare), (UIApplication.didEnterBackgroundNotification, { [weak self] in if self?.held == false { self?.spare() } }),
             // Nobody is there later to ask for the rest. iOS takes its time with what is asked for after that.
-            (UIApplication.willResignActiveNotification, { [weak self] in self?.more(all: true) }), (UIApplication.willEnterForegroundNotification, { [weak self] in if self?.held == true { self?.warm() } })] as [(Notification.Name, () -> Void)] {
+            (UIApplication.willResignActiveNotification, { [weak self] in self?.more(all: true) })] as [(Notification.Name, () -> Void)] {
             Task { [weak self] in for await _ in NotificationCenter.default.notifications(named: name).map({ _ in }) { if self == nil { return }; then() } }
         }
         if defaults.bool(forKey: Self.trying) { settle(.broken, Self.ended) }
@@ -189,14 +191,14 @@ nonisolated final class EarRun: @unchecked Sendable {
 
     /// Starts the model while the person still speaks, so that the words come soon after.
     private func warm() { if ready { Task { try? await open() } } }
-    /// From the start of Live to its end. The memory is given back with the end.
-    func hold(_ on: Bool) { held = on; if on { warm() } else { close() } }
+    /// From the start of Live to its end, also with the screen off. The memory is given back with the end. `first` when nobody is asked before the iPhone.
+    func hold(_ on: Bool, first: Bool = true) { held = on; if !on { close() } else if first { warm() } }
 
     /// The words of a WAV recording made by the app. Empty when nothing was said.
     func hear(_ wav: Data) async throws -> String {
         let pcm = wav.dropFirst(44).withUnsafeBytes { raw in (0..<raw.count / 2).map { Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self)) } }
         guard !pcm.isEmpty else { return "" }
-        busy += 1; defer { busy -= 1 }
+        busy += 1; defer { busy -= 1; if busy == 0, short { close() } }
         let r = try await open()
         do { return try await r.hear(pcm, limit(pcm.count)) } catch {
             if !(error is CancellationError) { drop(r) }
@@ -214,7 +216,7 @@ nonisolated final class EarRun: @unchecked Sendable {
     }
     /// The next words get a new one, also when this one never ends.
     private func drop(_ r: EarRun) { if run?.made === r { run = nil }; r.end() }
-    private func close() { if let r = run?.made { drop(r) } }
-    /// Memory is short, or Caboose is left. Not in the middle of a sentence, and the next one starts it again.
-    private func spare() { if busy == 0 { close() } }
+    private func close() { short = false; if let r = run?.made { drop(r) } }
+    /// Memory is short, or Caboose is left without Live. Never in the middle of a sentence, and the next one starts it again.
+    private func spare() { if busy == 0 { close() } else { short = true } }
 }

@@ -1,18 +1,18 @@
 ---
 type: Design
 title: Next on iPhone
-description: "Build-ready designs for the iPhone app: the camera and a dark screen in Live, and more than one server (draft)."
+description: "Build-ready designs for the iPhone app: more than one server (draft)."
 status: draft
-tags: [ios, backup, live, models]
+tags: [ios, models]
 ---
 
 # Next on iPhone
 
-Nothing on this page is built. It covers rows 1 and 2 of [Still missing](iphone.md#still-missing). Android has both, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
+Nothing on this page is built. It covers row 1 of [Still missing](iphone.md#still-missing). Android has both, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
 
 Apple's and Google's pages were read on 14 December 2026.
 
-## For both
+## Rules for the parts
 
 | Rule | Detail |
 |---|---|
@@ -24,84 +24,7 @@ Apple's and Google's pages were read on 14 December 2026.
 | Real iPhone | The simulator has no background work, no camera and no locked screen. Every "not promised" below is tried on a phone before release |
 | Privacy policy | The quoted sentences are those of today. They change in the release that has the feature, not before |
 
-## 1. Live
-
-**Outcome.** A person can put the iPhone in a pocket and go on talking, and can show Caboose what the camera sees. The first line always says which chat the words go to.
-
-Live on iPhone already speaks into the chat it was opened from. For the open chat only the first line, the early shortening and the words for a card are missing. The camera follows [Look in Live](../usage/live-vision.md) and [Live vision](../architecture/live-vision.md).
-
-### Screens
-
-| State | Words |
-|---|---|
-| First line | "New chat", "In this chat", "In your temporary chat", or "In the chat:" and its name, above **ON AIR** |
-| The answer is only a card | "I put it in the chat." is said and shown |
-| Foot, in place of the line of today | "Goes on with the screen off. Ends after 5 minutes without a word." |
-| Camera off | A third round button of 64 pt, "Camera", before Mute and End. Not there when a photo cannot be sent |
-| First time | Sheet **Show Caboose what you see**. "The camera shows a preview on this iPhone. A picture goes to your server only when you tap Look, or each time you speak if you turn that on. The camera goes off when you leave Caboose." **Turn on camera**, **Not now** |
-| Camera on | Under ON AIR a red lamp, **CAMERA ON**. The preview stands at the top right, a tap makes it large or small. A button of 48 pt, "Use front camera" or "Use rear camera". **Look**. The switch **Send a picture each time I speak** |
-| Picture waits | "Picture ready. It goes with your next words." **Replace** |
-| Picture goes | Amber lamp, **CAMERA SENDING**, then the stop "Looked at 1 picture" |
-| Lost, idle | "That picture got lost. It was not sent." "Camera off after 5 minutes without a look." |
-| Refused | "The camera is off for Caboose." **Open Settings**. Talking goes on |
-| Lock Screen and Dynamic Island | "Caboose Live", a lamp with **ON AIR** or **MUTED**, the time, **End**. Never a word that was said |
-| A question for an OK, screen off | The notice of today, "Caboose needs your OK". The sheet waits in Live |
-| After a call | **MUTED**. "Live stopped for a call. Tap the microphone to go on." |
-| Ended alone | The chat is there. A line at its foot: "Live ended after 5 minutes without a word." |
-
-At the accessibility sizes the preview takes the place of the turntable, the three buttons stay in one row, and the switch stands below the words and scrolls with them.
-
-### Rules
-
-| Case | Rule |
-|---|---|
-| Leaving Caboose or locking | Live goes on and does not mute, unless it was muted. The camera goes off at once and a waiting picture is dropped |
-| Silence | Five minutes without a word, muted or waiting for an OK, end Live while Caboose is not on the screen. On the screen nothing ends. Reason: a forgotten microphone is worse than starting again |
-| One microphone for the whole session | Today `Microphone.hear` starts and stops an engine for each sentence. With the screen off there would be neither sound nor recording while the server thinks, and iOS may stop the app. One engine runs from start to end, and what comes while Caboose thinks or speaks is thrown away at once, not kept |
-| Orange dot | iOS shows it all that time. That is true: the microphone is open |
-| Pictures | At most one with each thing said, after a tap or with the switch, which is off at each start. Long edge 1024, at most 300 KB, no place and no camera details, only in memory |
-| In the chat | The words and `[Looked at 1 frame]`, as on Android. It is read as "With a picture from the camera." The picture is not sent again, so the prefix stays as it is |
-| A server that refuses the picture | The rule for a photo in a chat |
-| Network lost | The line of today, two seconds, then it listens again. What was said is not kept |
-| Chat deleted, temporary chat closed | Ends Live |
-
-### APIs
-
-| For | Use | Not promised |
-|---|---|---|
-| Screen off | [playAndRecord](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) with `audio` in `UIBackgroundModes` | The page says that audio continues. It does not say that an app which only listens for long is left alone. Try 30 minutes with a locked iPhone |
-| Calls | [Interruptions](https://developer.apple.com/documentation/avfaudio/handling-audio-interruptions) | That the end is told. iOS 27 has new notices for it. We target 26.1, so use `interruptionNotification`, and the new ones where they exist |
-| Live Activity | [ActivityKit](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities), [started from the open app](https://developer.apple.com/documentation/activitykit/activity/request(attributes:content:pushtype:)) | More than eight hours, or that it is allowed. Live works without it |
-| End from outside | A button with a [LiveActivityIntent](https://developer.apple.com/documentation/appintents/liveactivityintent) | On a locked iPhone [buttons do nothing](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) until it is unlocked. So the five minutes are needed, and Mute is left out there |
-| Camera | `AVCaptureSession` with `AVCapturePhotoOutput`, [asked for](https://developer.apple.com/documentation/avfoundation/requesting-authorization-to-capture-and-save-media) after our sheet, upright by [RotationCoordinator](https://developer.apple.com/documentation/avfoundation/avcapturedevice/rotationcoordinator) | The camera [in the background](https://developer.apple.com/documentation/avfoundation/avcapturesession/interruptionreason/videodevicenotavailableinbackground), for any app. It would also start again by itself on return, so we stop it. Set [automaticallyConfiguresApplicationAudioSession](https://developer.apple.com/documentation/avfoundation/avcapturesession/automaticallyconfiguresapplicationaudiosession) to false, or it may change the sound of Live |
-
-### Files and tests
-
-| | |
-|---|---|
-| Add | `Voice/Look.swift` (pure rules, clock passed in), `Voice/LookCamera.swift`, `UI/LookView.swift`, `App/LiveActivity.swift` (attributes and intent, in both targets), target `Widgets` with `Widgets/LiveCard.swift` |
-| Change | `Sound` (one engine), `LiveModel` (leaving, silence, interruption, picture), `LiveView`, `ChatModel` (shorten as Live opens, picture for one turn), `Debug` (a picture in place of the camera), `project.yml` with `NSCameraUsageDescription`: "Live shows what the camera sees. A picture goes to your server only when you tap Look or turn on sending one each time you speak.", `NSSupportsLiveActivities` and `audio` |
-| Signing | The new target needs its own bundle id and profile. No App Group |
-| Reuse | `servers/*/error-photo.json`, `servers/*/chat-photo.sse`, `kept.json` |
-| Write first | `LookTests` with the names in `LookTest`. `LiveTests`: leaving does not mute and stops the camera, five minutes of silence end it only off the screen, what is heard during an answer is dropped, a call mutes, the first line, the stored marker, a request body with one picture and the same prefix on the next turn |
-
-### Privacy policy
-
-| Today | New |
-|---|---|
-| "Caboose has no microphone open outside Live and the recordings you start." | The same, and after it: "Live goes on with the screen off until you end it. On iPhone it also ends by itself after five minutes without a word." |
-| "On Android, a camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." | "A camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." |
-| "Camera (Android)": "For photos you take in a chat, and for Look in Live." | "Camera": "For Look in Live, and on Android for photos you take in a chat." |
-
-**Left out.** Video, because the server gets single pictures. Mute on the Lock Screen, see above. Live in a small window over the chat: ending it leads back to the chat in one tap. Starting Live from Control Center, which is a row of its own.
-
-**For the owner**
-
-| Question | Recommendation |
-|---|---|
-| May the microphone stay open with the screen off without a switch for it? | Yes. The person started Live, the Lock Screen shows it, and silence ends it. A switch would be one more thing to find |
-
-## 2. More than one server
+## More than one server
 
 **Outcome.** A person can add servers and give a single job, such as pictures or speech, to another one. With one server nothing looks different and no server name appears.
 

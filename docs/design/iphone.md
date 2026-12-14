@@ -26,7 +26,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
 | Timetable | [Scheduled runs](../usage/timetable.md#on-iphone) from a sentence, with the last runs, a notification at the time, a start by iOS and one by Shortcuts | Snooze, Preview |
 | Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat, Run from the timetable | Running a Shortcut from a chat |
-| Live | Record, transcribe, answer, speak, with the turntable and captions. [Listening](../architecture/speech.md#the-iphone-listens) and speaking on the iPhone itself where the server cannot | Camera, background, Live Activity |
+| Live | Record, transcribe, answer, speak, with the turntable and captions. [Listening](../architecture/speech.md#the-iphone-listens) and speaking on the iPhone itself where the server cannot. [The camera](../usage/live-vision.md#on-iphone), and [going on with the screen off](../usage/chat.md#live-on-iphone) | Mute on the Lock Screen |
 
 ## Compared with Android
 
@@ -81,11 +81,10 @@ What Android has and the iPhone could have, with what a person would miss most f
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 2 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 3 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 4 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 5 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 1 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 2 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 3 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 4 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -128,7 +127,7 @@ Setup ── Welcome, Do you have an AI server?
   └─ Ready ── what works with this server                            pushed
 Chats ── search, Pinned / Today / This week / Earlier, Memory        root
   └─ Chat ── thread, approval, composer                              pushed, open at launch
-       ├─ Live ── turntable, captions, Mute, End                     full screen
+       ├─ Live ── turntable, captions, camera, Mute, End                  full screen
        ├─ Picture ── zoom, Delete with Undo, Share                   sheet
        └─ Report this answer ── the whole report, mail, Share        sheet
 Share sheet of iOS ── New draft: what is shared, Add               sheet

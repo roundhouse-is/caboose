@@ -49,7 +49,7 @@ The app and its Share extension pass on what is shared through the App Group in 
 
 Debug builds take the address and the key from the launch environment and skip setup. See [debug launch flags](../reference/debug-flags.md).
 
-On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the permission without asking. Try them on a real iPhone. The same simulator takes a place alert and keeps it over a restart, but never has anybody arrive, also not on a simulated drive. Try the arrival on a real iPhone. The microphone of Live also needs one, or a recording through `CABOOSE_MIC_WAV`.
+On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the permission without asking. Try them on a real iPhone. The same simulator takes a place alert and keeps it over a restart, but never has anybody arrive, also not on a simulated drive. Try the arrival on a real iPhone. The microphone of Live also needs one, or a recording through `CABOOSE_MIC_WAV`. So do its camera, or a picture through `CABOOSE_CAMERA`, a locked screen and a call.
 
 ## Google Drive
 
@@ -86,6 +86,7 @@ The simulator starts nothing in the background. Before a release try on a real i
 | `App` | What lives as long as the app or an open chat, and the actions for Siri and Shortcuts |
 | `UI` | Theme, shared pieces and one file per screen |
 | `Share` | The Share extension. It has only the theme and the inbox in common with the app, and no way to reach the server or the chats |
+| `Widgets` | What iOS shows of Live on the Lock Screen. It has the theme and `App/LiveActivity.swift` in common with the app |
 | `StandIn` | A small model server and an MCP server with a sign-in page. Both test targets start them on the loopback address |
 
 ## Rules that are easy to break

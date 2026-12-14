@@ -312,6 +312,21 @@ The server hears you and answers. It also speaks when it has a voice, and otherw
 
 When nobody can make the speech, the answer stays on the screen with the reason under it.
 
+### Live on iPhone
+
+The round button of a chat opens Live in that chat. The first line reads "New chat", "In this chat", "In your temporary chat", or "In the chat:" and its name.
+
+| What happens | What Live does |
+|---|---|
+| You lock the iPhone or open another app | It goes on and listens, unless you had muted it. iOS shows its orange dot all that time, and while Live is muted too, because the microphone stays open. What it hears while Caboose thinks, speaks or is muted is thrown away at once |
+| You look at the Lock Screen or the Dynamic Island | "Caboose Live" with ON AIR or MUTED, the time and **End**. Never a word that was said. On a locked iPhone **End** works after you unlock it |
+| Five minutes pass without a word while Caboose is not on the screen | Live ends, also when it was muted or waited for your OK. The chat says "Live ended after 5 minutes without a word." On the screen nothing ends |
+| A tool needs your OK | The notification "Caboose needs your OK". The question waits in Live |
+| A call comes in | Live is muted: "Live stopped for a call. Tap the microphone to go on." An alarm or another app that takes the sound does the same |
+| You close a temporary chat or open another chat | Live ends |
+
+Without Live Activities for Caboose in the Settings app, Live does the same and the Lock Screen stays empty. The camera is in [Look in Live](live-vision.md#on-iphone).
+
 ## Accessibility
 
 | Area | Behaviour |

@@ -132,6 +132,7 @@ IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
 ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
 		-archivePath build/Caboose.xcarchive $(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO archive
+	cd ios && codesign --force --sign - $(IOS_ARCHIVED)/PlugIns/Widgets.appex
 	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED); do \
 		codesign --force --sign - --entitlements Groups.entitlements "$$program" || exit 1; done
 

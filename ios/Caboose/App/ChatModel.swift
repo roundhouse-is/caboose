@@ -21,6 +21,12 @@ import SwiftData
     var hint: String?
     /// Set when a Shortcut asked for Live. The screen of the chat takes it once.
     @ObservationIgnored var startsLive = false
+    /// Live that is on in this chat. Its sound keeps Caboose running, so nothing here has to ask iOS for time.
+    @ObservationIgnored weak var talking: LiveModel?
+    /// The picture of the camera that goes with the question of this turn. It is in no file, and no later turn sends it again.
+    @ObservationIgnored private var seeing: Data?
+    /// The server has read the question of this turn.
+    @ObservationIgnored var reached: (() -> Void)?
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
@@ -118,15 +124,16 @@ import SwiftData
     func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; mode = c.mode }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
 
-    /// `waits` is false for what somebody is waiting for aloud.
-    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true) {
+    /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live.
+    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil) {
         guard !busy else { return }
+        seeing = look
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
         if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
         typed = waits && !alone(mode) ? (.now, false) : nil
-        put(text, part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
+        put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
         if mode == .research { return research(text) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits || run != nil)
@@ -233,12 +240,12 @@ import SwiftData
                 // Nobody knows how long an answer gets, so its bar moves with every word and never reaches its end.
                 let size = Double(self.full.count + 500 * self.steps.count { $0.state == .done })
                 return .init(line: self.doing, share: size / (size + 2_000))
-            }, over: { self.end(.time) })
+            }, over: { self.end(.time) }, carried: { self.talking != nil })
             keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
             let done = !Task.isCancelled && !held && entries.last?.kind != .fault
             // A scheduled run has notices of its own.
-            if run == nil, !app.away.open(), let chat {
+            if run == nil, talking == nil, !app.away.open(), let chat {
                 if done { _ = await app.away.tell(.ready, chat.id) } else if cut != nil || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
             }
             stay.end(done: done)
@@ -246,7 +253,7 @@ import SwiftData
             try? store.context.save()
             flush?.cancel(); flush = nil
             streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; waitsFor = nil
-            work = nil
+            work = nil; seeing = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
             typed = nil; held = false
@@ -303,8 +310,7 @@ import SwiftData
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
-            let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-            let all = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { another == nil || !$0.plans } + others, tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
+            let all = try await offered(caps, id, another: another != nil), tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
@@ -325,7 +331,9 @@ import SwiftData
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
             let calls = !tools.isEmpty && !app.plain(model) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
-                [Prompt.message(.system, system)] + Prompt.replay(turns, calls: calls) { [store] file in photos ? store.data(file)?.base64EncodedString() : nil }
+                var turns = turns
+                if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
+                return [Prompt.message(.system, system)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
@@ -351,7 +359,7 @@ import SwiftData
                 } }
                 try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
                     // Everything but this comes after the server has read the prompt.
-                    if case .added = e {} else { app.connections.tools.sent(id) }
+                    if case .added = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {
                     case .text(let t): say(t)
                     case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
@@ -371,9 +379,9 @@ import SwiftData
                     }
                 }
             }
-            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) }) {
+            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
                 app.refusedPhoto(model)
-                if hadPhoto() { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
+                if hadPhoto() || seeing != nil { throw ServerError(kind: .refused, code: e.code, message: another != nil ? "It cannot read photos." : "This model could not read the photo. Pick another chat model in Settings and try again.") }
                 // Only an older message has a photo, or the pictures are pages of a file, so the chat goes on without it.
                 try await run(photos: false)
             }
@@ -489,6 +497,21 @@ import SwiftData
         return still() ? await sumUp(budget, force: force) : true
     }
 
+    /// The tools that this chat could have now.
+    private func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
+        let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
+        return Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { !another || !$0.plans } + others
+    }
+    /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
+    func prepare() {
+        guard !busy, !empty, let chat else { return }
+        Task {
+            let model = app.model(.chat), budget = app.budget(of: model)
+            guard let tools = try? await offered(app.caps(of: model), chat.id.uuidString.lowercased()), !busy else { return }
+            tidy(budget, tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens)
+        }
+    }
+
     @ObservationIgnored private(set) var tidying: Task<Void, Never>?
     /// After an answer, so that nobody waits for it.
     private func tidy(_ budget: Budget, _ block: Int) {
@@ -583,6 +606,12 @@ import SwiftData
             guard !Task.isCancelled else { return }
             streaming = seen; flush = nil
         }
+    }
+
+    /// The newest answer is a card and no word, which a voice cannot say.
+    var onlyCard: Bool {
+        let new = entries.reversed().prefix { $0.role != .user }
+        return new.contains { $0.kind == .card } && !new.contains { $0.kind == .fault || $0.role == .assistant && !$0.text.isBlank }
     }
 
     // MARK: Cards
@@ -764,5 +793,5 @@ import SwiftData
     }
 
     /// A temporary chat is gone with this.
-    func close() { resolve(.stopped); stop(); store.discard() }
+    func close() { talking?.finish(); resolve(.stopped); stop(); store.discard() }
 }

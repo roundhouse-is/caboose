@@ -137,12 +137,28 @@ iOS gives an app no process of its own for the model, and it ends an app that ta
 | `EarLine` | A background `URLSession`. Files come in parts of 8 MB with a task each, three at a time, so that Stop loses little. When Caboose is left it asks for all the rest, and iOS goes on by itself. Without leave for mobile data the tasks refuse it themselves |
 | `EarFiles` | Puts the parts together, checks the sum and only then gives the file its name. The folder is left out of the iCloud backup |
 | `EarRun` | One model on a queue of its own. When a limit is over, whoever waits is let go and told, and the next recording gets a new model. The one that hangs gives its memory back if it ever ends |
-| `PhoneEar` | Starts the model when Live begins. Lets it go when Live ends, when iOS says that memory is short and when Caboose is left |
+| `PhoneEar` | Starts the model when Live begins. Holds it until Live ends, also with the screen off. Without Live it goes when Caboose is left. When iOS says that memory is short it goes after the sentence that is being made out, and the next one starts it again |
 | First start | Noted before and after. When iOS ended Caboose in between, the model is not started again without a tap |
 | `EarFit` | 6 GB of memory, which iPhones report as a little less. iOS was [seen to end an app](https://developer.apple.com/forums/thread/688973) on an iPhone with 4 GB at 2.1 GB, and the model takes 1.3 |
 | Before each start | iOS has to leave the app 1.6 GB more, see `os_proc_available_memory`. Else the person is told |
 
 The runtime is the package `ios/Hearing`: the static XCFrameworks of sherpa-onnx 2.0.4 and ONNX Runtime 1.28.2 from the release pages of their makers, with the sums that the package of sherpa-onnx names.
+
+### Live on iPhone
+
+`LiveModel.swift` is the loop. iOS lets an app run with the screen off while it plays or records, which `audio` in `UIBackgroundModes` declares. This decides how the parts work:
+
+| Part | What it does |
+|---|---|
+| `Microphone` | One `AVAudioEngine` from the start of Live to its end. Between two sentences there would be neither sound nor recording while the server thinks, and iOS could stop the app |
+| `Gate` | Hands the sound to whoever listens. While nobody does, such as during an answer or a mute, it is dropped on the audio thread and kept nowhere |
+| A headset comes or goes | The engine is opened again with the new form of the sound. Who listens goes on |
+| A call | `interruptionNotification` closes the microphone, mutes and ends the voice of that answer. Its end is not promised by iOS, so a tap goes on |
+| `Quiet` | Ends Live after five minutes without a word while Caboose is not on the screen. They count from the last word or from leaving, whichever was later. An answer on its way counts as words, a question that waits for an OK does not |
+| `LiveSign`, `LiveActivity.swift` | The Live Activity, drawn by the target `Widgets`. It holds the start and whether Live is muted. It is told again each minute and says "Open Caboose" after three without news, so that it does not claim ON AIR when iOS has ended the app |
+| `Stay` | Asks iOS for no time while Live is on. See [answers without a screen](background-answers.md#on-iphone) |
+
+The simulator has no locked microphone, no calls and no camera. `LiveTests` covers the rules with a clock of its own. Half an hour with a locked iPhone, a call, a headset and the Lock Screen need a real one.
 
 ### The iPhone speaks
 

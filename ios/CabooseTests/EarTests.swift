@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Testing
+import UIKit
 @testable import Caboose
 
 /// The cases of WhoHearsTest and EarFilesTest on Android, and what differs on an iPhone.
@@ -150,8 +151,13 @@ import Testing
         await #expect(throws: EarFault(text: PhoneEar.slow)) { try await again.hear(wav) }
         again.limit = { _ in 10 }
         #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 3, "a fresh one, while the other still hangs")
-        again.hold(false); try await until { Fake.gone == 3 }
-        #expect(Fake.gone == 3, "all the memory comes back")
+        func post(_ n: Notification.Name) async throws { NotificationCenter.default.post(name: n, object: nil); try await Task.sleep(for: .milliseconds(200)) }
+        again.hold(true); try await post(UIApplication.didEnterBackgroundNotification)
+        #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 3, "Live goes on with the screen off")
+        try await post(UIApplication.didReceiveMemoryWarningNotification)
+        #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 4, "it goes when iOS says that memory is short, and comes back with the next words")
+        again.hold(false); try await until { Fake.gone == 4 }
+        #expect(Fake.gone == 4, "all the memory comes back")
         again.delete(); #expect(again.at == .none && again.done == 0 && !FileManager.default.fileExists(atPath: dir.path()))
     }
     @Test func aModelThatDoesNotStartIsNotOffered() async throws {

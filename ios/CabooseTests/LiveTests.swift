@@ -1,0 +1,95 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import Caboose
+
+@MainActor @Suite(.serialized) struct LiveTests {
+    private final class Eye: LookEye {
+        var on = false, failed: () -> Void = {}
+        func start(front: Bool) { on = true }
+        func stop() { on = false }
+        func take() async -> Data? { Data([7]) }
+    }
+    private final class Clock { var now = Date(timeIntervalSince1970: 1_000) }
+    private func live(_ c: ChatModel) -> (LiveModel, Eye, Clock) {
+        let e = Eye(), t = Clock()
+        return (LiveModel(c, look: LookSession(e, now: { t.now }, may: { .yes }, ask: { true }), now: { t.now }), e, t)
+    }
+
+    @Test func leavingStopsTheCameraAndNotTheMicrophone() throws {
+        let (_, c) = try saved(try StandIn()), (l, e, _) = live(c)
+        l.look.toggle(); l.look.look(); l.left()
+        #expect(!l.muted && !l.over && !e.on && l.look.state.taken == nil)
+        l.mute(true); l.back(); l.left(); #expect(l.muted, "it stays as it was")
+    }
+    @Test func fiveMinutesWithoutAWordEndItOnlyOffTheScreen() throws {
+        let (_, c) = try saved(try StandIn()), (l, _, t) = live(c)
+        t.now += 3_600; l.tick(); #expect(!l.over, "on the screen nothing ends")
+        l.left(); t.now += 299; l.tick(); #expect(!l.over, "it counts from leaving when the last word was before that")
+        l.back(); t.now += 60; l.left(); l.mute(true); t.now += 299; l.tick(); #expect(!l.over)
+        t.now += 1; l.tick()
+        #expect(l.over && c.hint == "Live ended after 5 minutes without a word." && c.talking == nil)
+    }
+    @Test func aWordBeginsTheFiveMinutesAgain() {
+        let at = Date(timeIntervalSince1970: 0)
+        #expect(!Quiet(word: at + 100, left: at).over(at + 399) && Quiet(word: at + 100, left: at).over(at + 400) && !Quiet(word: at, left: nil).over(at + 9_999))
+    }
+    @Test func aCallMutes() throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c)
+        l.interrupted(); #expect(l.muted && l.note == LiveModel.called && !l.over)
+        l.mute(false); #expect(!l.muted && l.note == nil)
+    }
+    @Test func whatIsHeardDuringAnAnswerIsDropped() async {
+        let g = Gate(); g.give(Data([1]))
+        let first = g.open(); g.give(Data([2])); g.close(); g.give(Data([3]))
+        let second = g.open(); g.give(Data([4])); g.close()
+        var all: [Data] = []
+        for await d in first { all.append(d) }
+        for await d in second { all.append(d) }
+        #expect(all == [Data([2]), Data([4])] && !g.listens)
+    }
+    @Test func theFirstLineSaysWhereTheWordsGo() async throws {
+        let s = try StandIn(.words("Yes.")), (a, c) = try saved(s), closed = ChatModel(a, store: try .temporary())
+        #expect(LiveModel.into(c) == "New chat" && LiveModel.into(closed) == "In your temporary chat")
+        c.submit("Trip to Oslo"); await c.wait()
+        #expect(LiveModel.into(c) == "In the chat: \(c.title)" && c.title.contains("Oslo"))
+        c.chat?.title = " "; #expect(LiveModel.into(c) == "In this chat")
+    }
+    @Test func aPictureGoesOnceAndTheNextTurnBeginsTheSame() async throws {
+        let s = try StandIn(.words("A fern."), .words("Twice a week.")), (_, c) = try saved(s), (l, _, _) = live(c)
+        l.look.toggle(); l.look.look()
+        let seen = await l.look.take(); await l.turn("What is this?", look: seen)
+        #expect(l.look.state.sent == 1 && l.look.state.lamp == .on && c.entries.map(\.text) == ["What is this?\n[Looked at 1 frame]", "A fern."] && c.entries[0].file == nil)
+        await l.turn("How often do I water it?")
+        let b = s.chats.map(\.body), picture = "data:image/jpeg;base64,Bw=="
+        #expect(b.count == 2 && b[0].components(separatedBy: picture).count == 2 && !b[1].contains("image_url"))
+        // Up to the question both are the same bytes, so the server does not read them again.
+        func front(_ body: String) throws -> Substring { body[try #require(body.range(of: #""messages""#)).lowerBound..<(try #require(body.range(of: #"{"role":"user""#))).lowerBound] }
+        let one = try front(b[0]), two = try front(b[1])
+        #expect(two.count > 200 && one == two)
+    }
+    @Test func aServerThatRefusesThePictureIsToldOnce() async throws {
+        let s = try StandIn(.json(400, #"{"error":{"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"}}"#)), (a, c) = try saved(s), (l, _, _) = live(c)
+        #expect(a.caps.vision)
+        await l.turn("What is this?", look: Data([7]))
+        #expect(c.entries.last?.kind == .fault && l.problem == c.entries.last?.text && l.problem?.contains("could not read the photo") == true && s.chats.count == 1)
+    }
+    /// The notices of an answer are for somebody who does not hear it, and half a minute does not end it.
+    @Test func anAnswerInLiveNeedsNoLeaveAndRingsNoBell() async throws {
+        let s = try StandIn(.words("It is long.")), (a, c) = try saved(s), (l, _, _) = live(c)
+        var told = 0, asked = 0
+        a.away = Away(after: .zero, beat: .milliseconds(10), open: { false }, longer: { _, _, _ in asked += 1; return nil }, tell: { _, _ in told += 1; return true })
+        c.talking = l; await l.turn("How long?")
+        #expect(told == 0 && asked == 0 && c.entries.last?.text == "It is long.")
+        c.talking = nil; c.submit("And now?"); await c.wait(); #expect(told == 1)
+    }
+    @Test func closingATemporaryChatEndsIt() throws {
+        let (a, _) = try saved(try StandIn()), c = ChatModel(a, store: try .temporary()), (l, _, _) = live(c)
+        c.talking = l; c.close(); #expect(l.over)
+    }
+    @Test func aCardAloneIsSaid() async throws {
+        let s = try StandIn(.call("ui_show", Cards.example), .words("")), (_, c) = try saved(s), (l, _, _) = live(c)
+        await l.turn("Make a list")
+        if c.entries.contains(where: { $0.kind == .card }) { #expect(l.caption == LiveModel.inChat && s.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) == [LiveModel.inChat]) } else { Issue.record("no card: \(c.entries.map(\.text))") }
+    }
+}

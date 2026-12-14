@@ -29,6 +29,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: Share
+      - target: Widgets
       - package: Hearing
     settings:
       base:
@@ -50,7 +51,9 @@ targets:
         # The server is the user's own, often plain http at home or over a VPN, and the page reader opens http pages.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
-        NSMicrophoneUsageDescription: Live listens while it is open. The sound goes to your server to be written down, or stays on this iPhone when the iPhone listens.
+        NSMicrophoneUsageDescription: Live listens while it is open, also with the screen off. The sound goes to your server to be written down, or stays on this iPhone when the iPhone listens.
+        NSCameraUsageDescription: Live shows what the camera sees. A picture goes to your server only when you tap Look or turn on sending one each time you speak.
+        NSSupportsLiveActivities: true
         NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
@@ -58,7 +61,7 @@ targets:
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         # What goes on after Caboose is left, one name for each, the weekly backup, and the two ways in which iOS starts a scheduled run.
         BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*, is.roundhouse.caboose.research.*, is.roundhouse.caboose.backup.*, is.roundhouse.caboose.weekly, is.roundhouse.caboose.timetable, is.roundhouse.caboose.timetable.long]
-        UIBackgroundModes: [fetch, processing]
+        UIBackgroundModes: [fetch, processing, audio]
         ITSAppUsesNonExemptEncryption: false
         # From CABOOSE_GOOGLE_CLIENT, by the Makefile. Without it there is no Google Drive.
         GoogleClient: $(GOOGLE_CLIENT)
@@ -102,6 +105,29 @@ targets:
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
               || ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.wordprocessingml.document").@count >= 1
               && $e.attachments.@count <= 4).@count >= 1
+  # What iOS shows of Live on the Lock Screen and in the Dynamic Island.
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Caboose/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Caboose/App/LiveActivity.swift
+      - path: Caboose/UI/Theme.swift
+      - path: ../android/app/src/main/res/font
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Generated/Widgets.plist
+      properties:
+        CFBundleDisplayName: Caboose
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
   CabooseTests:
     type: bundle.unit-test
     platform: iOS

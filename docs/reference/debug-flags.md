@@ -48,6 +48,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_DRIVE` | Use a stand-in for Google at this address for backups to [Google Drive](../architecture/drive-backup.md#on-iphone): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. The build needs no Google client |
 | `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
 | `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
+| `CABOOSE_CAMERA` | A picture on the Mac that stands in for the camera in Live, which a simulator does not have |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 
 ```sh

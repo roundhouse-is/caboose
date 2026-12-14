@@ -55,13 +55,17 @@ enum Debug {
     /// A stand-in for Google at this address, for backups to Google Drive.
     nonisolated static let drive = env["CABOOSE_DRIVE"]
 
+    /// A picture from a file in place of the camera, and whether the sheet that explains it was answered.
+    static let camera = env["CABOOSE_CAMERA"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }.map { LookStill($0) }
+    static var cameraAsked = false
+
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
     static var speaksForMicrophone: Bool { voices != nil }
     /// A simulator without a microphone hears these WAV files, one for each turn, and then silence.
     static func hear() async throws -> Data? {
         guard let next = voices?.first else { try await Task.sleep(for: .seconds(3600)); return nil }
-        voices?.removeFirst()
         try await Task.sleep(for: .seconds(2))
+        voices?.removeFirst()
         return try Data(contentsOf: next)
     }
 }

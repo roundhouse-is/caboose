@@ -253,12 +253,12 @@ struct EntryView: View {
             if !entry.text.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     if !entry.part.isEmpty { PartQuote(part: entry.part, lines: 3, color: Ink.ground) }
-                    Text(entry.text).voice(.body, Ink.ground)
+                    Text(LiveLook.shown(entry.text)).voice(.body, Ink.ground)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
-                    .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { UIPasteboard.general.string = entry.text }
-                    .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { UIPasteboard.general.string = entry.text }] }
+                    .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { UIPasteboard.general.string = LiveLook.shown(entry.text) }
+                    .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { UIPasteboard.general.string = LiveLook.shown(entry.text) }] }
             }
         }
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)

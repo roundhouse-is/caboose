@@ -57,15 +57,32 @@ nonisolated struct Ear {
     }
 }
 
+/// Where the sound of the microphone goes: to whoever listens now, and nowhere while nobody does.
+nonisolated final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sink: AsyncStream<Data>.Continuation?
+
+    /// What comes from now on. What came before was not kept.
+    func open() -> AsyncStream<Data> {
+        let (pieces, next) = AsyncStream<Data>.makeStream()
+        lock.withLock { let old = sink; sink = next; return old }?.finish()
+        return pieces
+    }
+    func close() { lock.withLock { let old = sink; sink = nil; return old }?.finish() }
+    func give(_ pcm: Data) { lock.withLock { sink }?.yield(pcm) }
+    var listens: Bool { lock.withLock { sink != nil } }
+}
+
 /// Hands the microphone's sound over as 16 kHz mono PCM. The tap runs on the audio thread, so it touches nothing but the converter.
 nonisolated final class Tap: @unchecked Sendable {
     private let converter: AVAudioConverter, out: AVAudioFormat
-    private let sink: AsyncStream<Data>.Continuation
-    init?(_ from: AVAudioFormat, _ sink: AsyncStream<Data>.Continuation) {
+    private let gate: Gate
+    init?(_ from: AVAudioFormat, _ gate: Gate) {
         guard let out = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Wave.rate, channels: 1, interleaved: true), let c = AVAudioConverter(from: from, to: out) else { return nil }
-        converter = c; self.out = out; self.sink = sink
+        converter = c; self.out = out; self.gate = gate
     }
     func take(_ buffer: AVAudioPCMBuffer) {
+        guard gate.listens else { return }
         let room = AVAudioFrameCount(Double(buffer.frameLength) * Wave.rate / buffer.format.sampleRate) + 16
         guard let b = AVAudioPCMBuffer(pcmFormat: out, frameCapacity: room) else { return }
         nonisolated(unsafe) var given = false
@@ -75,28 +92,59 @@ nonisolated final class Tap: @unchecked Sendable {
             defer { given = true }
             return given ? nil : source
         }
-        if b.frameLength > 0, let p = b.int16ChannelData?[0] { sink.yield(Data(bytes: p, count: Int(b.frameLength) * 2)) }
+        if b.frameLength > 0, let p = b.int16ChannelData?[0] { gate.give(Data(bytes: p, count: Int(b.frameLength) * 2)) }
     }
 }
 private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     node.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in tap.take(buffer) }
 }
 
+/// The microphone of one Live session. It stays open from start to end: with the screen off, iOS may stop an app that neither plays nor
+/// records while the server thinks, and would not let it record again.
 @Observable final class Microphone {
     private(set) var level = 0.0
+    @ObservationIgnored let gate = Gate()
+    @ObservationIgnored private var engine: AVAudioEngine?
+    @ObservationIgnored private var changes: Task<Void, Never>?
+    var runs: Bool { engine?.isRunning == true }
+
+    func open() throws {
+        #if DEBUG
+        if Debug.speaksForMicrophone { return }
+        #endif
+        guard !runs else { return }
+        close()
+        do {
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try s.setActive(true)
+        } catch { throw ToolFault("The microphone is not available.") }
+        let engine = AVAudioEngine(), format = engine.inputNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, let tap = Tap(format, gate) else { throw ToolFault("The microphone is not available.") }
+        listen(engine.inputNode, tap)
+        do { try engine.start() } catch { engine.inputNode.removeTap(onBus: 0); throw ToolFault("The microphone is in use by another app.") }
+        self.engine = engine
+        // iOS stops the engine when a headset comes or goes, because the sound has another form then. Who listens goes on.
+        changes = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine).map({ _ in }) {
+                guard let self, self.engine === engine else { return }
+                if (try? self.open()) == nil { self.gate.close() }
+                return
+            }
+        }
+    }
+    func close() {
+        changes?.cancel(); changes = nil
+        engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
+    }
 
     /// One thing somebody said, as WAV. Nil when nothing was said for a while.
     func hear() async throws -> Data? {
         #if DEBUG
         if Debug.speaksForMicrophone { return try await Debug.hear() }
         #endif
-        let engine = AVAudioEngine()
-        let format = engine.inputNode.outputFormat(forBus: 0)
-        let (pieces, sink) = AsyncStream<Data>.makeStream()
-        guard format.sampleRate > 0, let tap = Tap(format, sink) else { throw ToolFault("The microphone is not available.") }
-        listen(engine.inputNode, tap)
-        defer { engine.inputNode.removeTap(onBus: 0); engine.stop(); sink.finish(); level = 0 }
-        do { try engine.start() } catch { throw ToolFault("The microphone is in use by another app.") }
+        let pieces = gate.open()
+        defer { gate.close(); level = 0 }
         var ear = Ear(), pcm = Data(), read = 0
         let step = Int(Wave.rate) / 10
         for await piece in pieces {
