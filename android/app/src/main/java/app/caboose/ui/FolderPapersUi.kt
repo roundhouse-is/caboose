@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -120,7 +121,7 @@ internal fun PickSheet(title: String, onClose: () -> Unit, rows: @Composable Col
     }
 
 @Composable
-internal fun SheetRow(title: String, note: String, onClick: () -> Unit) = Panel { Column(Modifier.opens("choose", onClick), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun SheetRow(title: String, note: String, onClick: () -> Unit) = Panel { Column(Modifier.opens("choose", onClick), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
     Text(title, style = T.bold, color = C.text); if (note.isNotEmpty()) Text(note, style = T.small, color = C.text2)
 } }
 
