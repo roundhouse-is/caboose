@@ -1,4 +1,4 @@
-package app.caboose.bills
+package app.caboose.scan
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -15,12 +15,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
-class BillPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val look: () -> ByteArray?) {
+class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val look: () -> ByteArray?) {
     val text get() = lines.joinToString("\n") { it.text }
 }
 
 /** Opens a bill: a photo or a PDF. All of it happens on the phone. */
-object BillPages {
+object PaperPages {
     private const val DOTS = 300f / 72f
     /** An A4 page at 300 dots per inch, with room for the table around it in a photo. */
     private const val LONG_EDGE = 4800
@@ -30,18 +30,18 @@ object BillPages {
     private const val MAX_READ = 6
 
     /** [step] hears the page and how many there are. */
-    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, step: (Int, Int) -> Unit = { _, _ -> }): List<BillPage> =
+    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
         if (pdf) pdf(ctx, f, words, step) else listOf(photo(ctx, f, words).also { step(1, 1) })
 
     fun isPdf(f: File): Boolean = f.inputStream().use { i -> ByteArray(5).also { i.read(it) }.decodeToString() == "%PDF-" }
 
-    private fun photo(ctx: Context, f: File, words: Boolean): BillPage {
+    private fun photo(ctx: Context, f: File, words: Boolean): PaperPage {
         val b = Photo.decode(ctx, Uri.fromFile(f), LONG_EDGE)
         val g = grey(b); b.recycle()
         val codes = CodeEye.find(g)
-        if (!words) return BillPage(emptyList(), codes, true) { null }
+        if (!words) return PaperPage(emptyList(), codes, true) { null }
         val clean = PageLight.clean(sized(g))
-        return BillPage(PageWords.read(ctx, clean), codes, true) { jpeg(clean) }
+        return PaperPage(PageWords.read(ctx, clean), codes, true) { jpeg(clean) }
     }
 
     /** Words are read best when they are as large as on a scan. */
@@ -51,7 +51,7 @@ object BillPages {
         return grey(big).also { b.recycle(); big.recycle() }
     }
 
-    private fun pdf(ctx: Context, f: File, words: Boolean, step: (Int, Int) -> Unit): List<BillPage> {
+    private fun pdf(ctx: Context, f: File, words: Boolean, step: (Int, Int) -> Unit): List<PaperPage> {
         val texts = if (words && PdfWords.able) runCatching { android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { PdfWords.read(it) { _, _ -> } }.pages }.getOrDefault(emptyList()) else emptyList()
         var read = 0
         return DocScan.opened(f) { r ->
@@ -62,10 +62,10 @@ object BillPages {
                     val g = grey(b); b.recycle()
                     val codes = CodeEye.find(g); val said = texts.getOrNull(i).orEmpty()
                     when {
-                        !words -> BillPage(emptyList(), codes, false) { null }
-                        said.isNotBlank() -> BillPage(said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }
-                        read < MAX_READ -> { read++; BillPage(PageWords.read(ctx, g), codes, true) { jpeg(g) } }
-                        else -> BillPage(emptyList(), codes, true) { null }
+                        !words -> PaperPage(emptyList(), codes, false) { null }
+                        said.isNotBlank() -> PaperPage(said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }
+                        read < MAX_READ -> { read++; PaperPage(PageWords.read(ctx, g), codes, true) { jpeg(g) } }
+                        else -> PaperPage(emptyList(), codes, true) { null }
                     }
                 }
             }
@@ -124,8 +124,8 @@ object PageWords {
                 t.setVariable("user_defined_dpi", "300")
                 val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN)
                 // A wide gap can hide the column of amounts. A page of a bill without any is looked at again, piece by piece.
-                if (page.isEmpty() || page.any { BillCheck.amounts(it.text).isNotEmpty() }) page
-                else lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT).takeIf { l -> l.any { BillCheck.amounts(it.text).isNotEmpty() } } ?: page
+                if (page.isEmpty() || page.any { Amounts.of(it.text).isNotEmpty() }) page
+                else lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT).takeIf { l -> l.any { Amounts.of(it.text).isNotEmpty() } } ?: page
             }
         } finally { t.recycle() }
     } catch (_: UnsatisfiedLinkError) { emptyList() } catch (_: NoClassDefFoundError) { emptyList() }

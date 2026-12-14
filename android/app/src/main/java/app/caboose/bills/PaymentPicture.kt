@@ -9,6 +9,8 @@ import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import app.caboose.scan.CodeEye
+import app.caboose.scan.PaperPages
 import java.io.OutputStream
 
 /** The picture that a bank app reads: the code on top and the same details in clear print below. It is read again before it is handed over. */
@@ -44,7 +46,7 @@ object PaymentPicture {
         code(text, CODE).let { c.drawBitmap(it, (WIDTH - it.width) / 2f, SIDE / 2f, null) }
         var y = SIDE + CODE + 60f
         rows.forEach { (label, value) -> c.drawText(label, SIDE.toFloat(), y + 36, small); y += 56; c.save(); c.translate(SIDE.toFloat(), y); value.draw(c); c.restore(); y += value.height + 34 }
-        return bmp.takeIf { CodeEye.find(BillPages.grey(it)) == listOf(text) }
+        return bmp.takeIf { CodeEye.find(PaperPages.grey(it)) == listOf(text) }
     }
 
     /** Whole points for each module, or the code gets soft edges. */

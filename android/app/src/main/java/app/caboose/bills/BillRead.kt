@@ -1,5 +1,7 @@
 package app.caboose.bills
 
+import app.caboose.scan.Amounts
+import app.caboose.scan.Money
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -103,7 +105,7 @@ object BillRead {
     /** The fields that the words of a bill give, each by its own rule of docs/design/pay-a-bill.md. */
     internal class Words(private val lines: List<String>, private val today: LocalDate) {
         val accounts = BillCheck.accounts(lines.joinToString("\n"))
-        private val sums = lines.map(BillCheck::amounts)
+        private val sums = lines.map(Amounts::of)
         val money = sums.flatten()
 
         val kind: String = run {
@@ -168,7 +170,7 @@ object BillRead {
         private fun asked(): String? = lines.indices.firstNotNullOfOrNull { i ->
             if (!ASK.containsMatchIn(lines[i])) return@firstNotNullOfOrNull null
             val said = lines[i] + " " + lines.getOrNull(i + 1)?.takeIf { !lines[i].endsWith('.') && ':' !in it }.orEmpty()
-            TOKEN.findAll(said).map { it.value.trimEnd('.', ',', '-', '/') }.firstOrNull { t -> t.count(Char::isDigit) >= 3 && BillCheck.dates(t).isEmpty() && BillCheck.amounts(t).isEmpty() }
+            TOKEN.findAll(said).map { it.value.trimEnd('.', ',', '-', '/') }.firstOrNull { t -> t.count(Char::isDigit) >= 3 && BillCheck.dates(t).isEmpty() && Amounts.of(t).isEmpty() }
                 ?: if (CUSTOMER.containsMatchIn(said)) named(CUSTOMER, TOKEN) else null
         }
 

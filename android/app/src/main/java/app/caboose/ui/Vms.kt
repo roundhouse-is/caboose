@@ -198,7 +198,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // One after the other: each may need all the memory that a large file takes.
         readJobs.removeAll { it.isCompleted }
         val before = readJobs.lastOrNull()
-        val temp = temp?.files?.dir; val keepPdf = { id: String, f: File -> app.caboose.bills.BillOriginals.put(ctx, temp, id, f) }
+        val temp = temp?.files?.dir; val keepPdf = { id: String, f: File -> app.caboose.scan.Originals.put(ctx, temp, id, f) }
         val page = pageFiles(); val s = prefs.value; val vision = Caps.of(s).vision
         val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
         desk.add(turn.value, app.caboose.docs.Reading(shared?.name ?: "the file")) { id ->
@@ -432,9 +432,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The photo at its full size, or the PDF that a page is from, for as long as the chat may ask for the bill in it. */
     private fun original(a: Attachment.Image, name: String, s: Here) {
         val temp = s.dir.takeIf { s.temp }
-        app.caboose.bills.BillOriginals.of(ctx, temp, a.of)?.let { app.caboose.bills.BillOriginals.put(ctx, temp, name, it); return }
+        app.caboose.scan.Originals.of(ctx, temp, a.of)?.let { app.caboose.scan.Originals.put(ctx, temp, name, it); return }
         val f = File(ctx.cacheDir, "${TempChat.SHARED}full-${System.nanoTime()}")
-        try { ctx.contentResolver.openInputStream(a.uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }; app.caboose.bills.BillOriginals.put(ctx, temp, name, f) } catch (_: Exception) { } finally { f.delete() }
+        try { ctx.contentResolver.openInputStream(a.uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }; app.caboose.scan.Originals.put(ctx, temp, name, f) } catch (_: Exception) { } finally { f.delete() }
     }
 
     /** A picture from outside is left alone. The copy a share, a PDF or the camera made for the draft has done its work. */

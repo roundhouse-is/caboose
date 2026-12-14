@@ -45,6 +45,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import app.caboose.bills.*
 import app.caboose.data.Message
 import app.caboose.data.Prefs
+import app.caboose.scan.Spot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -81,18 +82,18 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (n.paidOn != null) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
-            b.kind == Bill.SEVERAL -> { Head("This page has two payments. Which one?".takeIf { b.options.size == 2 } ?: "This page has ${b.options.size} payments. Which one?")
-                b.options.forEach { c -> Choice(c.amount?.let { BillSay.amount(it, c.currency) } ?: "No amount", listOfNotNull(c.payee, c.reference).joinToString(", ")) { desk.edit(m) { it.copy(bill = BillRead.pick(it.bill, c)) } } }
+            b.kind == Bill.SEVERAL -> { PaperHead("This page has two payments. Which one?".takeIf { b.options.size == 2 } ?: "This page has ${b.options.size} payments. Which one?")
+                b.options.forEach { c -> PaperChoice(c.amount?.let { BillSay.amount(it, c.currency) } ?: "No amount", listOfNotNull(c.payee, c.reference).joinToString(", ")) { desk.edit(m) { it.copy(bill = BillRead.pick(it.bill, c)) } } }
                 return@Column }
-            !whole -> { Head(b.payee ?: "Bill"); Line(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
+            !whole -> { PaperHead(b.payee ?: "Bill"); PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
                 TextAction("Show the details") { whole = true }
                 return@Column }
         }
-        Head(b.payee?.let { "Pay $it" } ?: "Pay a bill")
-        if (b.kind != Bill.PAY) Line(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
+        PaperHead(b.payee?.let { "Pay $it" } ?: "Pay a bill")
+        if (b.kind != Bill.PAY) PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
         b.amount?.let { Display(BillSay.amount(it, b.currency), if (bigText()) 28 else 36) }
         BillSay.due(b, today)?.let { Text(it, style = T.body, color = C.text) }
-        n.again?.let { Line("You marked this bill as paid on ${BillSay.date(it, today)}.", C.amber) }
+        n.again?.let { PaperLine("You marked this bill as paid on ${BillSay.date(it, today)}.", C.amber) }
 
         val dir = m.mediaPath?.substringBeforeLast('/')
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
@@ -106,16 +107,16 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val accountOff = b.differs.firstOrNull { it.field == "account" }
         if (b.accounts.isNotEmpty() && b.account == null) {
             Text("This bill has ${if (b.accounts.size == 2) "two" else "${b.accounts.size}"} accounts. Which one is for this payment?", style = T.bold, color = C.text)
-            b.accounts.forEach { a -> Choice(BillSay.account(a), "") { desk.edit(m) { it.type("account", a).let { x -> x.copy(typed = x.typed - "account") } } } }
+            b.accounts.forEach { a -> PaperChoice(BillSay.account(a), "") { desk.edit(m) { it.type("account", a).let { x -> x.copy(typed = x.typed - "account") } } } }
         } else if (accountOff == null) {
-            if (b.account == null && b.wrong.isNotEmpty()) Line(BillSay.MISREAD, C.accent)
+            if (b.account == null && b.wrong.isNotEmpty()) PaperLine(BillSay.MISREAD, C.accent)
             field("account", "Account", b.account?.let(BillSay::account), b.marks.account, T.monoB.copy(fontSize = 16.sp, lineHeight = 23.sp), "Type the account number", b.account?.let(BillSay::account) ?: b.wrong.firstOrNull()?.let(BillSay::account).orEmpty())
         }
         field("reference", "Reference", b.reference?.let { if (Checks.reference(it)) BillSay.account(it) else it }, b.marks.reference, T.bold, "None found. Type one", b.reference.orEmpty())
         if (b.due == null && !closed) TextAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }
 
         if (closed) {
-            Line("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
+            PaperLine("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
             Box(Modifier.offset(x = (-8).dp)) { TextAction("Not paid after all", C.text2) { desk.unpaid(m) } }
             return@Column
         }
@@ -126,13 +127,13 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 Text(BillSay.differs(d, b.currency), style = T.bold, color = C.text)
                 Text("Look at the bill, or call the sender on a number you already have. Then pick one.", style = T.small, color = C.text)
                 fun shown(v: String) = if (d.field == "account") BillSay.account(v) else BillSay.amount(v, b.currency)
-                Choice(shown(d.code), "From the code") { desk.edit(m) { it.pick(d, print = false) } }
-                Choice(shown(d.print), "From the print") { desk.edit(m) { it.pick(d, print = true) } }
+                PaperChoice(shown(d.code), "From the code") { desk.edit(m) { it.pick(d, print = false) } }
+                PaperChoice(shown(d.print), "From the print") { desk.edit(m) { it.pick(d, print = true) } }
             }
             return@Column
         }
         // One line at most: the account that changed says more than the country.
-        if (n.before != null) Line(BillSay.changed(n.before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
+        if (n.before != null) PaperLine(BillSay.changed(n.before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
         val asksNow = n.way != null
 
         if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { ask = BillAsk.Copy }, ::go, { ask = BillAsk.Leave })
@@ -155,7 +156,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     }
 
     when (val a = ask) {
-        is BillAsk.Type -> TypeDialog(a, { ask = null }) { v -> desk.edit(m) { it.type(a.field, v) }; ask = null }
+        is BillAsk.Type -> PaperTyped(a.field, a.title, a.start, { ask = null }) { v -> desk.edit(m) { it.type(a.field, v) }; ask = null }
         BillAsk.Bank -> BankSheet(prefs.value.bank.name.takeIf { desk.gone() }, { ask = null }) { desk.choose(it); ask = null; go() }
         BillAsk.Leave -> LeaveSheet(prefs.value.bank.name, { ask = null }) { ask = null; desk.hand(m, Way.saved) }
         BillAsk.Copy -> CopySheet(b) { ask = null }
@@ -198,15 +199,6 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
         }
     }
 
-@Composable private fun Head(text: String) = Text(text, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() })
-
-@Composable private fun Line(text: String, lamp: Color) = Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.padding(top = 6.dp)) { Lamp(lamp) }; Text(text, style = T.small, color = C.text) }
-
-@Composable private fun Choice(title: String, detail: String, onClick: () -> Unit) =
-    Column(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CardShape).border(2.dp, C.edge, CardShape).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, style = T.bold, color = C.text); if (detail.isNotEmpty()) Text(detail, style = T.small, color = C.text2)
-    }
-
 /** One line of the card. A tap lets the person type it. [look] makes it amber, with the place on the bill under it. */
 @Composable
 private fun BillField(title: String, value: String?, mark: String, look: Boolean, style: TextStyle, none: String, strips: Bitmap?, cut: Spot?, onType: () -> Unit) =
@@ -231,46 +223,27 @@ private fun inked(b: Bitmap): Bitmap {
     return Bitmap.createBitmap(b, 0, 0, (last + b.height / 2).coerceIn(1, b.width), b.height)
 }
 
-/** Says what is wrong with what was typed, and never puts it right by itself. */
-@Composable
-private fun TypeDialog(a: BillAsk.Type, onClose: () -> Unit, onSave: (String) -> Unit) {
-    var t by remember { mutableStateOf(a.start) }; var wrong by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(a.title, style = T.bold, color = C.text) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(t, when (a.field) { "amount" -> "84.30"; "due" -> "28.12.2026"; else -> a.title }, singleLine = a.field == "amount" || a.field == "due", mono = a.field == "account", label = a.title) { t = it; wrong = "" }
-            if (wrong.isNotEmpty()) Text(wrong, style = T.small, color = C.accentText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
-        } },
-        confirmButton = { TextAction("Save") { when (val r = BillTyped.check(a.field, t)) { is BillTyped.Ok -> onSave(r.value); is BillTyped.No -> wrong = r.why } } },
-        dismissButton = { TextAction("Cancel", C.text2, onClose) })
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BillSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-}
-
 /** The apps of this phone, likely banks first. The list stays on the phone. [gone] is the name of one that was removed. */
 @Composable
 fun BankSheet(gone: String?, onClose: () -> Unit, onPick: (BankApp) -> Unit) {
     val ctx = LocalContext.current
     val all by produceState<List<BankApp>?>(null) { value = withContext(Dispatchers.IO) { BankApps.all(ctx) } }
-    BillSheet(onClose) {
-        Head(if (gone != null) "Your bank app is gone. Pick another one." else "Which app is your bank?")
+    PaperSheet(onClose) {
+        PaperHead(if (gone != null) "Your bank app is gone. Pick another one." else "Which app is your bank?")
         Text("You can change this in Settings.", style = T.small, color = C.text2)
         val (first, rest) = all.orEmpty().partition(BankApps::bank)
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(first, key = { it.id }) { a -> Choice(a.name, if (a.ways.size > 1) "Takes the payment from Caboose" else "") { onPick(a) } }
+            items(first, key = { it.id }) { a -> PaperChoice(a.name, if (a.ways.size > 1) "Takes the payment from Caboose" else "") { onPick(a) } }
             if (first.isNotEmpty() && rest.isNotEmpty()) item("rest") { Section("Other apps", modifier = Modifier.padding(top = 8.dp)) }
-            items(rest, key = { it.id }) { a -> Choice(a.name, "") { onPick(a) } }
+            items(rest, key = { it.id }) { a -> PaperChoice(a.name, "") { onPick(a) } }
         }
     }
 }
 
 /** For a bank app that takes nothing from other apps. The last thing the person reads before the app changes. */
 @Composable
-private fun LeaveSheet(bank: String, onClose: () -> Unit, onGo: () -> Unit) = BillSheet(onClose) {
-    Head("Save the picture, then open $bank")
+private fun LeaveSheet(bank: String, onClose: () -> Unit, onGo: () -> Unit) = PaperSheet(onClose) {
+    PaperHead("Save the picture, then open $bank")
     Text("In your bank app: Send, scan the code, pick the saved picture.", style = T.bold, color = C.text)
     Text("A camera cannot scan the screen it is on, so Caboose saves the payment picture to your photos. It is deleted there when you say that you paid.", style = T.body, color = C.text)
     Text("Only you can send the transfer. $BANK_NAME", style = T.small, color = C.text2)
@@ -280,8 +253,8 @@ private fun LeaveSheet(bank: String, onClose: () -> Unit, onGo: () -> Unit) = Bi
 @Composable
 private fun CopySheet(b: Bill, onClose: () -> Unit) {
     val ctx = LocalContext.current; var copied by remember { mutableStateOf("") }
-    BillSheet(onClose) {
-        Head("Copy details")
+    PaperSheet(onClose) {
+        PaperHead("Copy details")
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Payee" to b.payee, "Account" to b.account, "Amount" to b.amount, "Reference" to b.reference).forEach { (title, v) -> if (v != null) {
                 val shown = when (title) { "Account" -> BillSay.account(v); "Amount" -> BillSay.amount(v, b.currency); else -> v }
@@ -316,8 +289,8 @@ private fun CodeScreen(b: Bill, onClose: () -> Unit) = FullScreenDialog(Color.Wh
 
 /** Where a bill comes from. */
 @Composable
-fun ScanSheet(onClose: () -> Unit, onCamera: () -> Unit, onPhoto: () -> Unit, onFile: () -> Unit) = BillSheet(onClose) {
-    Head("Scan a bill")
+fun ScanSheet(onClose: () -> Unit, onCamera: () -> Unit, onPhoto: () -> Unit, onFile: () -> Unit) = PaperSheet(onClose) {
+    PaperHead("Scan a bill")
     Text("Hold the bill in the frame. The code is enough.", style = T.body, color = C.text)
     PrimaryButton("Take a photo", Modifier.fillMaxWidth()) { onClose(); onCamera() }
     OutlineButton("Pick photos of it", Modifier.fillMaxWidth()) { onClose(); onPhoto() }

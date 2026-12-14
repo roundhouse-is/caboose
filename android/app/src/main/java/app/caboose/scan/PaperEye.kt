@@ -1,4 +1,4 @@
-package app.caboose.bills
+package app.caboose.scan
 
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap

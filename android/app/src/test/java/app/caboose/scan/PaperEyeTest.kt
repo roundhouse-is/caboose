@@ -1,9 +1,10 @@
-package app.caboose.bills
+package app.caboose.scan
 
+import app.caboose.bills.BillCode
 import org.junit.Assert.*
 import org.junit.Test
 
-class BillEyeTest {
+class PaperEyeTest {
     private val epc = BillCode.make("Musterstrom GmbH", "DE71110220330123456789", "84.30", "EUR", "RF18539007547034")!!
 
     /** A page with the code of [text] at [x], [y], each module [size] points wide. */

@@ -1,5 +1,6 @@
 package app.caboose.bills
 
+import app.caboose.scan.Amounts
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -49,10 +50,10 @@ class BillMessyTest {
     }
 
     @Test fun `days, percents and numbers are no amounts`() {
-        assertEquals(listOf("1949.75"), BillCheck.amounts("CHF 1'949.75").map { it.text })
-        assertEquals(listOf("84.00"), BillCheck.amounts("84,- €").map { it.text })
-        assertEquals(emptyList<String>(), BillCheck.amounts("am 28.12.2026, 19,00 % und am 10.12. um 14 Uhr, Version 2.10.3").map { it.text })
-        assertEquals(listOf("240.00"), BillCheck.amounts("240 Euro").map { it.text })
+        assertEquals(listOf("1949.75"), Amounts.of("CHF 1'949.75").map { it.text })
+        assertEquals(listOf("84.00"), Amounts.of("84,- €").map { it.text })
+        assertEquals(emptyList<String>(), Amounts.of("am 28.12.2026, 19,00 % und am 10.12. um 14 Uhr, Version 2.10.3").map { it.text })
+        assertEquals(listOf("240.00"), Amounts.of("240 Euro").map { it.text })
     }
 
     @Test fun `two totals that differ have to be compared`() = assertEquals(Mark.compare, read("Gesamtbetrag 100,00 €\nGesamtbetrag 110,00 €\nIBAN DE71 1102 2033 0123 4567 89").marks.amount)

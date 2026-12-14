@@ -3,6 +3,8 @@ package app.caboose.bills
 import androidx.room.*
 import app.caboose.data.Message
 import app.caboose.net.Json
+import app.caboose.scan.Amounts
+import app.caboose.scan.Spot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -172,7 +174,7 @@ object BillTyped {
                 a.length != Checks.length(a.take(2)) -> No("It has ${a.length} characters. One from ${a.take(2)} has ${Checks.length(a.take(2))}.")
                 else -> No("One character is wrong. Compare it with the bill.")
             } }
-            "amount" -> BillCheck.amounts(t).singleOrNull()?.takeIf { it.value.signum() > 0 }?.let { Ok(it.text) } ?: t.toIntOrNull()?.takeIf { it > 0 }?.let { Ok("$it.00") } ?: No("Type it with two decimals, such as 84.30.")
+            "amount" -> Amounts.of(t).singleOrNull()?.takeIf { it.value.signum() > 0 }?.let { Ok(it.text) } ?: t.toIntOrNull()?.takeIf { it > 0 }?.let { Ok("$it.00") } ?: No("Type it with two decimals, such as 84.30.")
             "due" -> if (t.isEmpty()) Ok("") else BillCheck.dates(t).singleOrNull()?.let { Ok(it.toString()) } ?: No("Type a date such as 28.12.2026.")
             "payee" -> if (t.length in 1..70) Ok(t) else No("Type a name of at most 70 characters.")
             else -> if (t.length > 140) No("At most 140 characters fit.") else Checks.compact(t).let { c -> Ok(if (Checks.reference(c)) c else t) }

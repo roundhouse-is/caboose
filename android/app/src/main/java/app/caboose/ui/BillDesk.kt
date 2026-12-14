@@ -8,6 +8,7 @@ import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
+import app.caboose.scan.PaperSource
 import app.caboose.remind.PlainReminder
 import app.caboose.remind.Reminders
 import app.caboose.share.Kept
@@ -49,12 +50,12 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             try {
                 files = withContext(Dispatchers.IO) { uris.mapNotNull(::copy) }
                 if (files.size < uris.size) say("A picture could not be opened.")
-                if (files.isNotEmpty()) make(p, BillSource(files))
+                if (files.isNotEmpty()) make(p, PaperSource(files))
             } finally { reading.value = null; withContext(NonCancellable + Dispatchers.IO) { files.forEach { it.delete() }; done() } }
         }
     }
 
-    private suspend fun make(p: Place, from: BillSource) {
+    private suspend fun make(p: Place, from: PaperSource) {
         val made = try { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir) { n, of -> reading.value = Reading(NAME, n, of) } }
             catch (e: CancellationException) { throw e } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
         if (made == null) { say(BillSay.NOTHING); return }

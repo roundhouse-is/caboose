@@ -1,31 +1,10 @@
 package app.caboose.bills
 
-import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Locale
 
-/** One amount of money in a line of words. */
-internal data class Money(val value: BigDecimal, val currency: String?, val at: IntRange) { val text: String get() = value.toPlainString() }
-
-/** Amounts, dates and account numbers as bills print them, in German and English. Pure. What can be read in two ways is not read. */
+/** Dates and account numbers as bills print them, in German and English. Pure. What can be read in two ways is not read. */
 internal object BillCheck {
-    private const val SIGN = "€|EUR|Euro|CHF|Fr\\.|USD|\\$|GBP|£"
-    private val amount = Regex("(?<![\\d.,'])((?:$SIGN)\\s?)?(\\d{1,3}(?:[.,'   ’]\\d{3})+[.,]\\d{2}|\\d{1,9}[.,]\\d{2}|\\d{1,9}(?=,-{1,2}|\\s?(?:€|EUR\\b|Euro\\b|CHF\\b)))(?![\\d'])(?![.,]\\d)(?:,-{1,2})?(\\s?(?:$SIGN))?", RegexOption.IGNORE_CASE)
-
-    private fun currency(s: String): String? = when (s.trim().lowercase()) { "€", "eur", "euro" -> "EUR"; "chf", "fr." -> "CHF"; "usd", "$" -> "USD"; "gbp", "£" -> "GBP"; else -> null }
-
-    fun amounts(line: String): List<Money> = amount.findAll(line).mapNotNull { m ->
-        val after = line.drop(m.range.last + 1)
-        if (after.trimStart().startsWith("%")) return@mapNotNull null
-        val raw = m.groupValues[2]
-        // "10.12." in a sentence is a day.
-        if (Regex("\\d{1,2}\\.\\d{2}").matches(raw) && Regex("\\.(\\s|$)").matchesAt(after, 0) && raw.substringAfter('.').toInt() in 1..12 && m.groupValues[1].isEmpty() && m.groupValues[3].isEmpty()) return@mapNotNull null
-        val cents = raw.length > 2 && raw[raw.length - 3] in ".,"
-        val digits = raw.filter(Char::isDigit)
-        val v = if (cents) BigDecimal(digits).movePointLeft(2) else BigDecimal(digits).setScale(2)
-        Money(v, currency(m.groupValues[1]) ?: currency(m.groupValues[3]), m.range)
-    }.toList()
-
     private val months = mapOf("januar" to 1, "jänner" to 1, "january" to 1, "februar" to 2, "february" to 2, "märz" to 3, "maerz" to 3, "march" to 3, "april" to 4, "mai" to 5, "may" to 5, "juni" to 6, "june" to 6, "juli" to 7, "july" to 7,
         "august" to 8, "september" to 9, "oktober" to 10, "october" to 10, "november" to 11, "dezember" to 12, "december" to 12, "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "jun" to 6, "jul" to 7, "aug" to 8, "sep" to 9, "sept" to 9, "okt" to 10, "oct" to 10, "nov" to 11, "dez" to 12, "dec" to 12)
     private val month = months.keys.sortedByDescending { it.length }.joinToString("|")

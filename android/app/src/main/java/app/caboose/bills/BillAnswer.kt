@@ -1,5 +1,6 @@
 package app.caboose.bills
 
+import app.caboose.scan.Amounts
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -26,7 +27,7 @@ internal object BillAnswer {
 
     fun kept(page: String, said: Map<String, String>): Map<String, String> = buildMap {
         said["payee"]?.let { onPage(page, it) }?.takeIf { it.length in 3..70 }?.let { put("payee", it) }
-        said["amount"]?.let { onPage(page, it) }?.let { BillCheck.amounts(it).singleOrNull() }?.let { put("amount", it.text) }
+        said["amount"]?.let { onPage(page, it) }?.let { Amounts.of(it).singleOrNull() }?.let { put("amount", it.text) }
         said["reference"]?.let { onPage(page, it) }?.takeIf { it.length <= 140 }?.let { put("reference", it) }
         said["due"]?.let { onPage(page, it) }?.let { BillCheck.dates(it).singleOrNull() }?.let { put("due", it.toString()) }
     }
@@ -34,7 +35,7 @@ internal object BillAnswer {
     /** Puts what counts where the rules found nothing. All of it has to be compared by the person. */
     fun fill(b: Bill, page: String, said: Map<String, String>, today: LocalDate): Bill {
         val k = kept(page, said)
-        val sum = if (b.amount == null) said["amount"]?.let { onPage(page, it) }?.let { BillCheck.amounts(it).singleOrNull() } else null
+        val sum = if (b.amount == null) said["amount"]?.let { onPage(page, it) }?.let { Amounts.of(it).singleOrNull() } else null
         val due = k["due"]?.let(LocalDate::parse)?.takeIf { b.due == null && it in today.minusYears(1)..today.plusYears(1) }?.toString()
         return b.copy(
             payee = b.payee ?: k["payee"], amount = b.amount ?: sum?.text, currency = b.currency ?: if (sum != null) sum.currency else null, reference = b.reference ?: k["reference"], due = b.due ?: due,
