@@ -90,4 +90,4 @@ Photograph a letter, attach it or ask about a mail, and say "put the dates into 
 
 ## Limits
 
-One look covers at most 366 days and lists at most 60 events, and the answer says when there are more. Guests and reminders are not read. Caboose does not change events, and deletes only what it added, with **Undo** on iPhone.
+One look covers at most 366 days and lists at most 60 events, and the answer says when there are more. Guests and reminders are not read. Caboose does not change events, and deletes only what it added, with **Undo**.

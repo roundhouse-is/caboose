@@ -84,4 +84,4 @@ It works in the same way, with these differences:
 | Another server that stands in | The same question and the same two answers. It needs a second server in Settings. One that you gave no job is not contacted before your yes, so Caboose cannot know yet whether it answers. The switch to change your answer is in Settings, below the chat model. A message with a photo waits for your computer when the other model cannot see it, and says so. Live, pictures, research and scheduled runs wait as before |
 | Starting early | Not yet. The model is loaded when you send |
 | Room in Ollama | What Ollama gives by itself. Caboose does not ask for more there. Before a long message it asks whether it fits |
-| Long chats | Caboose does not sum them up yet. When a chat no longer fits, it says so and you start a new one |
+| Long chats | The same, see [long chats](long-chats.md) |

@@ -38,7 +38,8 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 |---|---|---|
 | A first page that asks whether there is an AI server, sign-in with OpenRouter, known plans, an example chat | The same, without a link to a page that sells credit | Built |
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
-| Lemonade, Ollama and LM Studio by name, starting a model before the message, a question to Ollama before it cuts a long chat | The same | Built |
+| Lemonade, Ollama and LM Studio by name, a question to Ollama before it cuts a long chat | The same | Built |
+| Starting a model before the message | The same | Not yet, it is loaded when you send |
 | Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
 | Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone) | Built |
 | More than one server, and a server of its own for a job | [The same](../usage/model-servers.md#on-iphone), without paths of one's own | Built |
