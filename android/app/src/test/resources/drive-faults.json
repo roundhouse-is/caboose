@@ -1,0 +1,19 @@
+[
+  {"code": 401, "answer": "{\"error\": {\"code\": 401, \"errors\": [{\"reason\": \"authError\"}]}}", "fault": "signIn", "line": "Google no longer accepts this sign-in. Sign in again. The backups in your Drive are still there.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"accessNotConfigured\"}]}}", "fault": "apiOff", "line": "Google Drive is not switched on for this build of Caboose. Whoever made the build has to do that. Nothing is wrong with your phone or your account.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"status\": \"PERMISSION_DENIED\", \"details\": [{\"@type\": \"x\", \"reason\": \"SERVICE_DISABLED\"}]}}", "fault": "apiOff", "line": "Google Drive is not switched on for this build of Caboose. Whoever made the build has to do that. Nothing is wrong with your phone or your account.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"storageQuotaExceeded\"}]}}", "fault": "full", "line": "Your Google storage is full, so this backup was not saved. Backups already in your Drive are untouched. Free up space in your Google account, or back up without images and files.", "again": false},
+  {"code": 507, "answer": "", "fault": "full", "line": "Your Google storage is full, so this backup was not saved. Backups already in your Drive are untouched. Free up space in your Google account, or back up without images and files.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"insufficientPermissions\"}]}}", "fault": "signIn", "line": "This sign-in does not allow Caboose to save files in Drive. Sign in again and leave the Drive permission ticked.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"details\": [{\"reason\": \"ACCESS_TOKEN_SCOPE_INSUFFICIENT\"}]}}", "fault": "signIn", "line": "This sign-in does not allow Caboose to save files in Drive. Sign in again and leave the Drive permission ticked.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"domainPolicy\"}]}}", "fault": "refused", "line": "Your organisation does not allow Caboose to use Google Drive. Use another account or a folder.", "again": false},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"userRateLimitExceeded\"}]}}", "fault": "busy", "line": "Google Drive is busy. Try again in a few minutes.", "again": true},
+  {"code": 403, "answer": "{\"error\": {\"code\": 403, \"errors\": [{\"reason\": \"rateLimitExceeded\"}]}}", "fault": "busy", "line": "Google Drive is busy. Try again in a few minutes.", "again": true},
+  {"code": 429, "answer": "{\"error\": {\"code\": 429, \"errors\": [{\"reason\": \"x\"}]}}", "fault": "busy", "line": "Google Drive is busy. Try again in a few minutes.", "again": true},
+  {"code": 408, "answer": "", "fault": "busy", "line": "Google Drive is busy. Try again in a few minutes.", "again": true},
+  {"code": 503, "answer": "", "fault": "busy", "line": "Google Drive is busy. Try again in a few minutes.", "again": true},
+  {"code": 404, "answer": "{\"error\": {\"code\": 404, \"errors\": [{\"reason\": \"notFound\"}]}}", "fault": "gone", "line": "That backup is no longer in your Drive.", "again": false},
+  {"code": 410, "answer": "", "fault": "gone", "line": "That backup is no longer in your Drive.", "again": false},
+  {"code": 400, "answer": "<html>", "fault": "refused", "line": "Google Drive refused the request (400).", "again": false},
+  {"code": 403, "answer": "{\"error\":\"forbidden\"}", "fault": "refused", "line": "Google Drive refused the request (403).", "again": false}
+]

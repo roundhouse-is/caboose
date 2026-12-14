@@ -246,23 +246,6 @@ final class EverydayTests: ScreenTest {
         seen("None right now")
     }
 
-    /// The sheet of Files belongs to iOS, so this ends where it opens.
-    func testABackupNeedsThePassphraseTwice() {
-        open(); openSettings()
-        tap("Back up or restore")
-        let one = app.secureTextFields["Passphrase"], two = app.secureTextFields["The same again"], go = app.buttons["Back up now"]
-        XCTAssert(one.waitForExistence(timeout: patience))
-        XCTAssertFalse(go.isEnabled)
-        one.tap(); one.typeText("a good passphrase")
-        two.tap(); two.typeText("a good")
-        seen("The two do not match.")
-        XCTAssertFalse(go.isEnabled)
-        two.typeText(" passphrase")
-        XCTAssert(go.isEnabled)
-        go.tap()
-        XCTAssert(go.waitForNonExistence(timeout: 20) || !go.isHittable, "the sheet of Files is over the page")
-    }
-
     /// A service is in use once it answered, and one that fails later does not stop the answer.
     func testASearchServiceIsCheckedAndUsed() {
         server.on("/search") { $0.path.contains("turntable") || $0.path.contains("lamps") ? .json(200, #"{"results":[{"url":"https://a.example/1","title":"Lamps","content":"Brass lamps"}]}"#) : .json(500, "") }

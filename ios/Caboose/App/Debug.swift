@@ -52,6 +52,8 @@ enum Debug {
         init(text: String) { self.text = text }
         func hear(_ pcm: [Int16]) -> String { text }
     }
+    /// A stand-in for Google at this address, for backups to Google Drive.
+    nonisolated static let drive = env["CABOOSE_DRIVE"]
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
     static var speaksForMicrophone: Bool { voices != nil }

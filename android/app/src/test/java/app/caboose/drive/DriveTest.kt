@@ -4,6 +4,7 @@ import app.caboose.data.Settings
 import app.caboose.mail.MapKv
 import app.caboose.mail.PlainBox
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -233,23 +234,13 @@ class DriveTest {
 
     // ---- failures ----
 
-    private fun of(code: Int, reason: String) = DriveErrors.of(code, """{"error":{"code":$code,"errors":[{"reason":"$reason"}]}}""")
-
-    @Test fun eachFailureHasItsOwnWords() {
-        val off = of(403, "accessNotConfigured")
-        assertEquals(DriveFault.ApiOff, off.fault); assertTrue(off.message!!.contains("not switched on for this build")); assertTrue(off.message!!.contains("Nothing is wrong with your phone"))
-        assertEquals(DriveFault.ApiOff, DriveErrors.of(403, """{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"@type":"x","reason":"SERVICE_DISABLED"}]}}""").fault)
-        val full = of(403, "storageQuotaExceeded")
-        assertEquals(DriveFault.Full, full.fault); assertTrue(full.message!!.contains("untouched"))
-        assertTrue(of(403, "insufficientPermissions").message!!.contains("permission ticked"))
-        assertTrue(of(403, "domainPolicy").message!!.contains("organisation"))
-        assertEquals(DriveFault.SignIn, of(401, "authError").fault); assertEquals(DriveFault.Gone, of(404, "notFound").fault)
-        assertEquals("Google Drive refused the request (400).", DriveErrors.of(400, "<html>").message)
-        assertTrue(DriveErrors.line(DriveFault.Offline).contains("network"))
-    }
-
-    @Test fun onlyFaultsThatPassAreTriedAgain() {
-        listOf(of(403, "userRateLimitExceeded"), of(429, "x"), DriveErrors.of(503, "")).forEach { assertEquals(DriveFault.Busy, it.fault); assertTrue(it.fault.passing) }
+    /** The iPhone app runs the same cases. */
+    @Test fun eachFailureHasItsOwnWordsAndOnlyOneThatPassesIsTriedAgain() {
+        Json.parseToJsonElement(File("src/test/resources/drive-faults.json").readText()).jsonArray.map { it.jsonObject }.forEach { c ->
+            fun of(k: String) = c[k]!!.jsonPrimitive.content
+            val e = DriveErrors.of(of("code").toInt(), of("answer"))
+            assertEquals(of("answer"), listOf(of("fault"), of("line"), of("again")), listOf(e.fault.name.replaceFirstChar { it.lowercase() }, e.message, "${e.fault.passing}"))
+        }
         assertEquals(setOf(DriveFault.Offline, DriveFault.Busy), DriveFault.entries.filter { it.passing }.toSet())
     }
 

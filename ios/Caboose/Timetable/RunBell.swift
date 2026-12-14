@@ -47,6 +47,13 @@ enum RunBell {
     }
 }
 
+/// What iOS starts in the background.
+protocol Woken: AnyObject, Sendable {
+    /// Returns when all of it has ended.
+    func serve() async
+    func timeUp()
+}
+
 /// The two ways in which iOS starts Caboose for a run: soon after the time for half a minute, and for longer while nobody uses the phone. iOS
 /// chooses the moment and may leave it out.
 enum RunWake {
@@ -59,14 +66,16 @@ enum RunWake {
         for r in [quick, slow] { r.earliestBeginDate = at; try? BGTaskScheduler.shared.submit(r) }
     }
     /// Has to be called before the app has started.
-    static func register(_ find: @escaping @MainActor @Sendable () -> Timetable?) {
-        for name in [short, long] {
+    static func register(_ find: @escaping @MainActor @Sendable () -> Timetable?) { take([short, long], find) }
+    /// Each name can be taken only once.
+    static func take<W: Woken>(_ names: [String], _ find: @escaping @MainActor @Sendable () -> W?) {
+        for name in names {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: name, using: .main) { @Sendable t in
                 nonisolated(unsafe) let given = t
                 MainActor.assumeIsolated {
-                    guard let table = find() else { return given.setTaskCompleted(success: false) }
-                    given.expirationHandler = { @Sendable in Task { @MainActor in table.timeUp() } }
-                    Task { await table.serve(); given.setTaskCompleted(success: true) }
+                    guard let it = find() else { return given.setTaskCompleted(success: false) }
+                    given.expirationHandler = { @Sendable in Task { @MainActor in it.timeUp() } }
+                    Task { await it.serve(); given.setTaskCompleted(success: true) }
                 }
             }
         }

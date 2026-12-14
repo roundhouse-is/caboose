@@ -3,7 +3,7 @@ import SwiftData
 
 /// The scheduled runs: which one is due, what starts it, and how it ended. iOS does not promise to start an app at a time, so there are several
 /// ways in, and whichever comes first runs the entry.
-@Observable final class Timetable {
+@Observable final class Timetable: Woken {
     /// `time`: nobody asked for it, so it waits for the server. `shortcut` comes at the time that the person set in Shortcuts.
     enum Way { case time, person, shortcut }
     private let app: AppModel

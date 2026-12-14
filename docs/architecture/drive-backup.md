@@ -88,6 +88,22 @@ A new sign-in uses the app's own client (`DriveAuth.client`), whatever client is
 
 The project of the built-in client is in production with verified branding since 13 December 2026. Its client holds the fingerprint of the release key.
 
+## On iPhone
+
+The rules, the marks in the Drive and the faults are the same. `DriveTest` and `DriveTests` run the cases of `drive-faults.json`. The code is in `ios/Caboose/Drive` and `ios/Caboose/Backup`.
+
+| Part | What differs |
+|---|---|
+| Client | One of its own, of the type iOS, in the same project: [how to make it](../contribution/iphone-app.md#google-drive). Its way back is the client id turned round, because Google takes no other address from such a client |
+| Sign-in | The sheet of iOS for it. One made to look for a backup does not choose the place for new ones |
+| Kept | The account in the Keychain, for this device only. The begun upload is in `backups.json`, beside the place |
+| Sending | `DriveSend`: one `PUT` from a file in a background session, which goes on when iOS has ended the app and starts it again when the file has arrived. The app then asks Drive what it has, as after any break. The rest after a break is sent as a file of its own |
+| Mobile data | Only for a backup by hand |
+| Weekly | A `BGProcessingTask` with power and network. iOS picks the moment, so one that is two days overdue is made in the open app |
+| By hand | A `BGContinuedProcessingTask`, with "Backing up" in a Live Activity |
+| After a fault | One that passes: again after an hour, and only the card says so. Any other: again after a day, with one notice until a backup has worked |
+| Fetching | In pieces of 4 MB, so a break costs one of them |
+
 ## Tests
 
 `DriveTest` runs against `FakeDrive`, an in-memory stand-in for the token endpoint and Drive: an upload that breaks, a closed app, an upload that is over, a renewal, full storage, the switched-off API, what is deleted and when. `GcmStreamTest` and `BackupCodecTest` hold the streamed file against the platform's own AES-GCM in both directions.

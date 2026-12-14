@@ -128,7 +128,12 @@ jobs:
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Archive
-        run: make ios/archive
+        env:
+          # Not a secret either. It is a client of its own, of the type iOS, in the same Google project.
+          CABOOSE_GOOGLE_CLIENT: ${{ vars.GOOGLE_CLIENT_ID_IOS }}
+        run: |
+          [ -n "$CABOOSE_GOOGLE_CLIENT" ] || echo "::warning::The repository variable GOOGLE_CLIENT_ID_IOS is empty. The iPhone app has no backup to Google Drive."
+          make ios/archive
       - name: Collect the files
         env:
           TAG: ${{ inputs.tag }}

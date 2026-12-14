@@ -50,7 +50,7 @@ struct SettingsView: View {
                         ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
                     } header: { head("Look") }
 
-                    Section { NavigationLink { BackupView() } label: { Text("Back up or restore").voice(.body) } } header: { head("Backup") } footer: { foot("Your chats are on this iPhone only. No iCloud backup has them.") }
+                    Section { NavigationLink { BackupView() } label: { let s = app.backups.short; if s.isEmpty { Text("Back up or restore").voice(.body) } else { valueRow("Back up or restore", s) } } } header: { head("Backup") } footer: { foot(app.backups.state.last == nil ? "Your chats are on this iPhone only. No iCloud backup has them." : "No iCloud backup has your chats.") }
 
                     Section {
                         valueRow("Version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

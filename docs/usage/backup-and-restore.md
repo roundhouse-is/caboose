@@ -81,9 +81,21 @@ During setup a restore is also the end of it, even if you close Caboose on "Welc
 
 The iPhone app makes the same file, so a backup can go from an Android phone to an iPhone and back. Open **Back up or restore** in Settings.
 
-1. Type a passphrase twice. It is not kept, so you type it for each backup. Switch off **Lock with a passphrase** only for a file that nobody else gets.
-2. Tap **Back up now** and pick a place in the Files sheet: this iPhone, iCloud Drive or another drive that Files shows.
-3. To put one back, tap **Choose a backup file**, or **Restore a backup** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
+1. Tap **Set a passphrase** and type one twice. It is kept in the Keychain of this iPhone, so that backups can be made by themselves, and it is never in a backup. Switch off **Lock with a passphrase** only for a file that nobody else gets.
+2. Under **Save to**, choose a folder or sign in to Google Drive. The folder can be on this iPhone, in iCloud Drive or in another drive that Files shows. The first backup is made at once when the iPhone is on Wi-Fi, and then one every week.
+3. **Back up now** makes one when you want it, also with mobile data. You can leave Caboose meanwhile. Without a place it asks where to save this one file.
+4. To put one back, tap **Choose a backup file** or **Find it in Google Drive**, or **Restore a backup** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
+
+| | By itself on iPhone |
+|---|---|
+| When | Every week, on Wi-Fi, while the iPhone is charging and not in use. iOS picks the moment and promises none. When it has left a backup out for two days, Caboose makes it the next time you open it on Wi-Fi |
+| What stays | The newest three from this iPhone. Those of other phones are never deleted |
+| It fails | The card says since when and why. A notification says it once. Without a network, or when Google is busy, Caboose only tries again |
+| **Backup is late** | A week has passed since it was due. Tap **Back up now**. If Background App Refresh is off for Caboose, backups are made only while it is open |
+| The folder is gone | Choose it again. Caboose takes no other place instead |
+| Off | Switch off **Every week**, or **Disconnect** Google Drive. The backups that are there stay |
+
+Looking for a backup in Google Drive does not make Drive the place for new ones. You choose that under **Save to**. Caboose sees only files it made itself, and a backup from an Android phone may be hidden from it. Then download the file from the folder "Caboose backups" and choose it. A version of the app that was built without a Google client does not show Google Drive.
 
 Restoring takes the place of the chats, documents, memory and skills on the phone. Before it starts it names how many there are. If anything fails, nothing is changed.
 
@@ -91,7 +103,5 @@ Restoring takes the place of the chats, documents, memory and skills on the phon
 |---|---|
 | Comes over | Chats with their pictures, files and documents, memory, skills, instructions, the look, model choices, connected services, the search service, what a tool may do |
 | Comes over once | The address of your server is filled in. Enter its key |
-| Does not | Keys and sign-ins, as above. Mailboxes. Research that was not finished comes over as stopped and can be run again |
+| Does not | Keys and sign-ins, as above. The place for backups and the passphrase. Mailboxes. Research that was not finished comes over as stopped and can be run again |
 | Asks first again | A tool that only opens a draft on Android but writes on an iPhone, such as adding to the calendar |
-
-There are no backups by itself on iPhone, and none in Google Drive, except through Files.

@@ -77,9 +77,11 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var away = Away()
     @ObservationIgnored var position = Position()
     let near = NearAlerts()
+    @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)
+    @ObservationIgnored private let secrets: Secrets
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
-        self.store = store; self.defaults = defaults; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
+        self.store = store; self.defaults = defaults; self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         settings = load("settings") ?? Settings()
         let saved: ModelList? = load("models")

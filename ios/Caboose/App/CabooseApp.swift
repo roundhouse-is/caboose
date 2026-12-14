@@ -48,10 +48,14 @@ extension ChatModel: Hashable {
     /// From a notice.
     static func show(_ chat: String) {
         guard let r = current else { return }
+        if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
     /// Nil before setup.
     static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
+    static var backups: Backups? { current?.app.backups }
+    /// The page about backups, opened from the notice about them.
+    var tellsBackups = false
     /// A place alert has rung.
     static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
@@ -123,6 +127,7 @@ extension ChatModel: Hashable {
         if answers { throw busy }
         let report = try await BackupRestore.run(app, file, pass: pass) {
             if answers { throw busy }
+            if app.backups.packs { throw ToolFault("A backup is being made. Wait for it or cancel it first.") }
             removal.finish(); now?.removal.finish()
             path = []
         }
@@ -146,6 +151,8 @@ extension ChatModel: Hashable {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        // Before the first unlock the settings read as empty, and nobody may save them like that. iOS starts Caboose again when it is opened.
+        if Store.shut { RunWake.ask(.now + BackupPlan.hour); BackupPhone.ask(.now + BackupPlan.hour); exit(0) }
         Store.sweep(); BackupFolder.clear()
         if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
         #if DEBUG
@@ -163,6 +170,8 @@ extension ChatModel: Hashable {
         router.takeWishes()
         _router = State(initialValue: router)
         RunWake.register { Router.timetable }
+        RunWake.take([BackupPhone.weekly]) { Router.backups }
+        app.backups.plan()
         _meanings = State(initialValue: MeaningWatch(app))
     }
 
@@ -173,6 +182,7 @@ extension ChatModel: Hashable {
                 .onChange(of: phase) { _, now in if now == .background { meanings.leave() } }
                 .preferredColorScheme(app.settings.look == .system ? nil : app.settings.look == .dark ? .dark : .light)
         }
+        .backgroundTask(.urlSession(DriveSend.name)) { await Router.backups?.sent() }
     }
 }
 
@@ -198,11 +208,13 @@ struct RootView: View {
             await app.store.cleanSteps()
         }
         .modifier(NetworkWatch())
-        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake() } } }
+        .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
+        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link == .ok { app.research.wake() }
+            if now == .active { Task { await app.backups.wake() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

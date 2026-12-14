@@ -185,7 +185,14 @@ final class Store {
         self.container = container; self.media = media; self.temporary = temporary
     }
 
-    static func saved(at folder: URL = .applicationSupportDirectory.appending(path: "Caboose")) throws -> Store {
+    static let place = URL.applicationSupportDirectory.appending(path: "Caboose")
+    /// The iPhone was not unlocked since it was turned on: the store is there and iOS does not let anybody read it.
+    static var shut: Bool {
+        let f = Darwin.open(place.appending(path: "caboose.store").path, O_RDONLY)
+        if f >= 0 { close(f); return false }
+        return errno == EPERM
+    }
+    static func saved(at folder: URL = place) throws -> Store {
         var home = folder
         let media = home.appending(path: "media")
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)

@@ -68,7 +68,8 @@ nonisolated enum BackupFile {
         }
     }
     private static func pack(_ doc: Data, _ header: BackupHeader, _ media: [Media], _ pass: String, _ url: URL, _ progress: @Sendable (Double) -> Void) throws {
-        try Data().write(to: url, options: .completeFileProtection)
+        // An automatic one is made and sent while the iPhone is locked. An open one can be read by everybody who gets it, so iOS keeps that shut.
+        try Data().write(to: url, options: pass.isEmpty ? .completeFileProtection : .completeFileProtectionUntilFirstUserAuthentication)
         let file = try FileHandle(forWritingTo: url), head = try JSONEncoder().encode(header)
         defer { try? file.close() }
         var sealing: Sealer?

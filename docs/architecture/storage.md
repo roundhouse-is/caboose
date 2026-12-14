@@ -84,6 +84,11 @@ The iPhone app writes and reads the same file. `BackupAcrossTest` and `BackupTes
 | `Backup/ZipStream.swift` | The zip as a stream. Files over 4 GB are refused in words |
 | `Backup/BackupDoc.swift` | The records of `backup.json` in the fields of Android, and the way between the two ways to keep an entry |
 | `Backup/BackupMake.swift`, `Backup/BackupRestore.swift` | From the phone to the file and back. All is read and checked before anything is replaced |
+| `Backup/BackupPlan.swift` | When one is made by itself and what is said about it |
+| `Backup/BackupPlace.swift` | The chosen folder: its bookmark, writing with the file coordinator, and the newest three |
+| `Backup/BackupRun.swift` | The order of a run, what starts it, and what is kept after a fault. For Drive see [Drive backup](drive-backup.md#on-iphone) |
+
+The passphrase is in the Keychain, for this device only and readable after the first unlock. The place, the times and a begun upload are in `backups.json` in the folder of the app, which no backup of the iPhone has. A locked backup can be read by the app after the first unlock, because it is made and sent while the iPhone is locked. An open one is written only while the iPhone is unlocked, with the complete protection of iOS.
 
 | Part | What differs |
 |---|---|

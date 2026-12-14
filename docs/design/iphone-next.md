@@ -1,18 +1,18 @@
 ---
 type: Design
 title: Next on iPhone
-description: "Build-ready designs for the iPhone app: automatic backups and Google Drive, the camera and a dark screen in Live, and more than one server (draft)."
+description: "Build-ready designs for the iPhone app: the camera and a dark screen in Live, and more than one server (draft)."
 status: draft
 tags: [ios, backup, live, models]
 ---
 
 # Next on iPhone
 
-Nothing on this page is built. It covers rows 2 to 4 of [Still missing](iphone.md#still-missing). Android has all three, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
+Nothing on this page is built. It covers rows 1 and 2 of [Still missing](iphone.md#still-missing). Android has both, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
 
 Apple's and Google's pages were read on 14 December 2026.
 
-## For all three
+## For both
 
 | Rule | Detail |
 |---|---|
@@ -24,104 +24,7 @@ Apple's and Google's pages were read on 14 December 2026.
 | Real iPhone | The simulator has no background work, no camera and no locked screen. Every "not promised" below is tried on a phone before release |
 | Privacy policy | The quoted sentences are those of today. They change in the release that has the feature, not before |
 
-## 1. Automatic backups and Google Drive
-
-**Outcome.** A person picks a folder or Google Drive and sets a passphrase once, and Caboose makes a backup every week by itself. A new iPhone finds the backups in Drive and puts one back.
-
-The file, the passphrase rules, what is deleted when and the faults are those of [Drive backup](../architecture/drive-backup.md) and [Backup to Google Drive](drive-backup.md).
-
-### Screens
-
-`BackupView`, from top to bottom: the card, **Back up now**, **Save to**, **Automatically**, what goes in, **Restore**.
-
-| State | Words |
-|---|---|
-| Never backed up | Card, grey lamp: **Not backed up**. "Your chats are on this iPhone only." |
-| Good | Card, green: **Backed up**. "Last backup 12 Dec 2026, 02:14. 48 MB. Google Drive." |
-| Working | Card, amber: **Backing up 40%**, then **Uploading 40%**, with **Cancel** |
-| Failed | Card, red: **Not working**. "Backups have failed since 12 Dec 2026." and the line of the fault |
-| Late by a week | Card, amber: **Backup is late**. "iOS has not given Caboose the time for it. Tap Back up now." With Background App Refresh off: "Background App Refresh is off for Caboose, so backups are made only while it is open." and **Open Settings** |
-| Save to, no place | Rows **Choose a folder** and **Google Drive**. "Once there is a place, Caboose makes a backup every week by itself." |
-| Save to, folder | The name of the folder, **Change**. "The newest three from this iPhone are kept." |
-| Drive, before sign-in | "Caboose keeps its backups in a folder of your Drive, "Caboose backups". It can open only files it made itself and nothing else in your Drive." **Sign in with Google** |
-| Drive, signed in | The mail address, **Disconnect**. "In the folder "Caboose backups". The newest three from this iPhone are kept." |
-| Disconnect | **Disconnect Google Drive?** "Caboose forgets this sign-in and stops backing up to Drive. The backups already there stay. If you also remove Caboose in your Google account, its sign-ins on your other phones end too." **Disconnect**, **Cancel** |
-| Automatically | One switch, **Every week**. "On Wi-Fi, while the iPhone is charging and not in use." |
-| Passphrase | Row **Passphrase**, "Set" or "Not set". Its page has the two fields of today. "It is kept in the Keychain of this iPhone and never in a backup. If you lose it, nobody can open the backup." |
-| No lock | The footer of today, and with Drive: "Google and anyone who can open your Drive can read your chats and memory." |
-| Restore | **Choose a backup file** as today, and **Find it in Google Drive**, also on the first page after installing |
-| Drive list | "Looking in" and the address, then a row for each: date and time, size, kind of phone. "Fetching 40%". After that the page **Backup found** of today |
-| Drive list, empty | "No Caboose backup found for" and the address. "Caboose sees only files it made itself. A backup from an Android phone may be hidden from it. Look in Drive for the folder "Caboose backups", download the file and choose it here." |
-
-The lines for each fault are those of `DriveErrors`, with "iPhone" for "phone". Settings shows "Not working" or "Sign in again" beside **Back up or restore**.
-
-### Rules
-
-| Case | Rule |
-|---|---|
-| First one by itself | As soon as there is a place and a passphrase. Without a passphrase nothing is written in clear, unless the lock was switched off |
-| When | Due seven days after the last good one. A `BGProcessingTask` with power and network. If it is two days overdue and Caboose is open on Wi-Fi, it is made then. Reason: Apple promises no time at all |
-| Back up now | Goes on after leaving, as a `BGContinuedProcessingTask` named "Backing up". It may use mobile data. With no place it opens the Files sheet as today, so a single backup by hand needs no place |
-| Cut off while packing | The half file is deleted and the next time starts again |
-| Cut off while sending | The packed file is kept for a day, by hand for an hour. The next try asks Drive how much arrived and sends the rest. Five tries without progress end it |
-| Offline, busy | Tried again by itself, told on the card only |
-| Other faults | One notice, "Backup not made", without a reason. Not again until one has worked |
-| Folder gone | "That folder can no longer be reached. Choose it again." No other place is taken instead |
-| Low space, full Drive | Earlier backups stay. The line says what to do |
-| Two kinds of phone, one Drive | Only files with this iPhone's random name are deleted |
-| Approvals | Choosing the place and switching it on is the consent. No model can start, read or delete a backup |
-| A restore | Brings neither the place nor the sign-in nor the passphrase |
-
-### APIs
-
-| For | Use | Not promised |
-|---|---|---|
-| The weekly one | [BGProcessingTask](https://developer.apple.com/documentation/backgroundtasks/bgprocessingtask) | Any time. It runs only while the iPhone is idle and is ended when somebody picks it up. [earliestBeginDate](https://developer.apple.com/documentation/backgroundtasks/bgtaskrequest/earliestbegindate) only says "not before". [Off](https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler/error/code/unavailable) without Background App Refresh |
-| By hand | [BGContinuedProcessingTask](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask) | That it runs to the end |
-| The folder | [Directory access](https://developer.apple.com/documentation/uikit/providing-access-to-directories) with a saved bookmark | That the bookmark stays good, or that a cloud folder can be written while locked. Nothing on the page says either |
-| Sending | One `PUT` from a file in a [background URLSession](https://developer.apple.com/documentation/foundation/urlsessionconfiguration/background(withidentifier:)) | When. A transfer begun in the background is [always at the choice of iOS](https://developer.apple.com/documentation/foundation/urlsessionconfiguration/isdiscretionary). Closing Caboose in the app switcher cancels it |
-| Going on after a break | Drive's own [resumable upload](https://developers.google.com/workspace/drive/api/guides/manage-uploads) | Apple's [resuming](https://developer.apple.com/documentation/foundation/pausing-and-resuming-uploads) works only with servers that speak an internet draft. Google's way is another one, so the app asks with `Content-Range: bytes */size` and sends the rest as a new file. Every `PUT` names its range, in case iOS repeats it |
-| Sign-in | [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) with the scheme of the client, which is the client id turned round, and PKCE | Google [closed the loopback address](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration) for iPhone clients, so `Loopback` cannot be used. It recommends its own SDK. We take none, because the app has no packages |
-
-A locked iPhone [cannot read files](https://developer.apple.com/documentation/uikit/uiapplication/isprotecteddataavailable) with complete protection. `BackupFile` writes such files today, so the packed file of an automatic backup needs [until first unlock](https://developer.apple.com/documentation/foundation/fileprotectiontype/completeuntilfirstuserauthentication). An unlocked backup is open data, so this holds only for a file with a passphrase. One without a passphrase is made only while the iPhone is unlocked.
-
-### Google's console, for the owner
-
-1. In the project of the Android client, under Clients, create a client of the type iOS with the bundle id of `ios/project.yml`. [Team ID and App Store ID are optional](https://support.google.com/cloud/answer/15549257). Leave App Check off, because it needs Firebase in the app. There is no secret.
-2. Check that the Drive API is on and that `drive.file` is under Data Access. Both are there for Android.
-3. Do not change the name, the logo or the home page, so that the branding stays verified.
-4. Give the client id to the release build as `CABOOSE_GOOGLE_CLIENT`, as on Android. It is not in the sources. Without it Drive is hidden.
-5. Create it shortly before the release. Google deletes a client that was not used for six months.
-6. Once, with one account on both kinds of phone: look whether the iPhone lists a backup from Android. [Google's page](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) speaks of files of "an app" and does not say whether two clients of one project are one app. The app works either way, and the empty list says what to do.
-
-### Files and tests
-
-| | |
-|---|---|
-| Add | `Backup/BackupPlan.swift` (when, what is said), `Backup/BackupRun.swift` (the order), `Backup/BackupPlace.swift` (folder and bookmark), `Drive/DriveAuth.swift`, `DriveApi.swift`, `DriveFault.swift`, `DriveKeeper.swift`, `DriveSend.swift` (background session), `UI/DriveView.swift` |
-| Change | `BackupView`, `BackupFile` (protection), `Keychain` (drawers `backup` and `drive`), `CabooseApp` (registration, events of the session), `Away` (`LongerTask` gets its title and name), `SettingsView`, `SetupView`, `project.yml`, the Makefile (client id) |
-| State | Account and passphrase in the Keychain. Bookmark, times and the begun upload in the Caboose folder, which no backup of the iPhone has |
-| Reuse | `backups/android.cbk`, `backups/iphone.cbk` |
-| Write first | `drive-faults.json`: answer of Google, fault, line, tried again or not, taken from `DriveTest` and run by both apps. Then `BackupPlanTests` (the names in `BackupPlanTest`, and late, overdue, refresh off) and `DriveTests` against a `StandIn/DriveStandIn.swift`: a break, a closed app, an upload that had arrived, one that is over, the newest three, a clock that went back, a renewal after a disconnect, an upload address on another host |
-
-### Privacy policy
-
-| Today | New |
-|---|---|
-| "On Android you choose a folder or your own Google Drive. From then on Caboose makes a backup every week by itself." and "On iPhone Caboose makes a backup only when you tap Back up now, and you pick where the file goes. Caboose does not delete it there." | "You choose a folder or your own Google Drive. From then on Caboose makes a backup every week by itself. You can switch that off. Caboose keeps the newest three backups of a phone in that place and deletes older ones. On iPhone you can also save a single backup anywhere, and Caboose does not delete that one." |
-| "Android keeps the passphrase locked on the phone for the next backup. The iPhone app does not keep it." | "The phone keeps the passphrase locked for the next backup." |
-| "Caboose for Android can use your Google account for two things, if you choose to. The iPhone app has no sign-in to Google." | "Caboose can use your Google account for backups, and on Android also for Gmail, if you choose to." |
-
-**Left out.** Daily and monthly, because one good rhythm needs no choice. A generated key, because iOS offers a strong password in the field; one from Android still opens a file. iCloud Drive as a place of its own, because it is a folder in Files.
-
-**For the owner**
-
-| Question | Recommendation |
-|---|---|
-| The iPhone client in the same Google project, or one of its own? | The same. It has the verified page already, and only there is a chance that each phone sees the other's backups |
-| Keep the passphrase on the iPhone? | Yes, in the Keychain of this device. Without it no locked backup can be made alone |
-
-## 2. Live
+## 1. Live
 
 **Outcome.** A person can put the iPhone in a pocket and go on talking, and can show Caboose what the camera sees. The first line always says which chat the words go to.
 
@@ -190,7 +93,7 @@ At the accessibility sizes the preview takes the place of the turntable, the thr
 | "On Android, a camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." | "A camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." |
 | "Camera (Android)": "For photos you take in a chat, and for Look in Live." | "Camera": "For Look in Live, and on Android for photos you take in a chat." |
 
-**Left out.** Video, because the server gets single pictures. Mute on the Lock Screen, see above. Live in a small window over the chat: ending it leads back to the chat in one tap. Starting Live from Control Center, which is row 7.
+**Left out.** Video, because the server gets single pictures. Mute on the Lock Screen, see above. Live in a small window over the chat: ending it leads back to the chat in one tap. Starting Live from Control Center, which is a row of its own.
 
 **For the owner**
 
@@ -198,7 +101,7 @@ At the accessibility sizes the preview takes the place of the turntable, the thr
 |---|---|
 | May the microphone stay open with the screen off without a switch for it? | Yes. The person started Live, the Lock Screen shows it, and silence ends it. A switch would be one more thing to find |
 
-## 3. More than one server
+## 2. More than one server
 
 **Outcome.** A person can add servers and give a single job, such as pictures or speech, to another one. With one server nothing looks different and no server name appears.
 

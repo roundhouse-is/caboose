@@ -39,10 +39,10 @@ enum Notice: Equatable {
     }
 }
 
-/// What the Live Activity is about. An answer asks for it when it takes long, research at the tap that starts it.
+/// What the Live Activity is about. An answer asks for it when it takes long, research and a backup at the tap that starts them.
 enum LongerKind: String {
-    case answer, research
-    var title: String { self == .answer ? "Answering" : "Researching" }
+    case answer, research, backup
+    var title: String { switch self { case .answer: "Answering"; case .research: "Researching"; case .backup: "Backing up" } }
 }
 
 protocol LongerWork: AnyObject {
@@ -53,7 +53,7 @@ protocol LongerWork: AnyObject {
     func end(done: Bool)
 }
 
-/// Keeps one answer or one piece of research going when Caboose is left: with the half minute that every app gets, and for one that takes longer with a task that iOS
+/// Keeps one answer, one piece of research or one backup going when Caboose is left: with the half minute that every app gets, and for one that takes longer with a task that iOS
 /// shows in a Live Activity. iOS takes the request for it only while the app is open.
 final class Stay {
     struct Now { let line: String, share: Double }
@@ -64,8 +64,8 @@ final class Stay {
     init(_ away: Away, _ kind: LongerKind? = .answer, now: @escaping () -> Now, over: @escaping () -> Void) {
         self.away = away; self.kind = kind; self.now = now; self.over = over
         grace = UIApplication.shared.beginBackgroundTask { [weak self] in self?.graceEnds() }
-        // Nobody has to wait to know that research takes long.
-        if kind == .research { look(late: true) }
+        // Nobody has to wait to know that these take long.
+        if kind == .research || kind == .backup { look(late: true) }
         beats = Task { [weak self] in
             let start = ContinuousClock.now
             while (try? await Task.sleep(for: away.beat)) != nil { self?.look(late: ContinuousClock.now - start >= away.after) }

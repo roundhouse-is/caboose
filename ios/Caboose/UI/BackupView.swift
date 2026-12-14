@@ -1,69 +1,100 @@
 import SwiftUI
 
-/// Makes a backup and puts one back. The file goes to and comes from where the person says, with the sheet of iOS for it.
+/// How backups stand, where they go, what is in them, and the way back. Without a place a single one goes to where the person says, with the
+/// sheet of iOS for it.
 struct BackupView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dynamicTypeSize) private var type
-    @State private var pictures = true
     @State private var size = 0
-    @State private var locked = true
-    @State private var pass = ""
-    @State private var again = ""
-    @State private var work: Task<Void, Never>?
-    @State private var done = 0.0
     @State private var made: BackupFolder.Made?
     @State private var saves = false
-    @State private var said: (title: String, line: String, fine: Bool)?
+    @State private var picks = false
+    @State private var key = false
 
-    private var problem: String? { locked ? BackupKey.problem(pass, again) : nil }
+    private var backups: Backups { app.backups }
 
     var body: some View {
+        @Bindable var backups = app.backups
+        let card = backups.card, needsKey = backups.state.locked && !backups.keyed
         Form {
             Group {
-                Section {
-                    Toggle(isOn: $pictures) { VStack(alignment: .leading, spacing: 2) { Text("Pictures and files").voice(.body); if size > 0 { Text(size.formatted(.byteCount(style: .file))).voice(.small, Ink.faint) } } }.tint(Ink.green)
-                    Toggle(isOn: $locked) { Text("Lock with a passphrase").voice(.body) }.tint(Ink.green)
-                    if locked {
-                        SecureField("Passphrase", text: $pass, prompt: prompt("Passphrase", "Passphrase", type)).voice(.body).textContentType(.newPassword).accessibilityLabel("Passphrase")
-                        SecureField("The same again", text: $again, prompt: prompt("The same again", "Again", type)).voice(.body).textContentType(.newPassword).accessibilityLabel("The same again")
+                // As a footer, because a row would cut the corners of the card.
+                Section {} footer: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        NoteCard(color: color(card.light), title: card.title, line: card.line)
+                        if card.opensSettings { OpenSettings().buttonStyle(OutlineButton()) }
+                        if backups.busy { Button("Cancel") { backups.cancel() }.buttonStyle(OutlineButton()) } else {
+                            Button(needsKey ? "Set a passphrase" : "Back up now") { if needsKey { key = true } else { now() } }.buttonStyle(MainButton())
+                        }
                     }
-                    if work != nil { HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true); Text("Backing up \(Int(done * 100))%").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) } else {
-                        Button("Back up now", action: make).voice(.strong, problem == nil ? Ink.redText : Ink.faint).disabled(problem != nil)
-                    }
-                } header: { head("Back up") } footer: {
-                    VStack(alignment: .leading, spacing: 14) {
-                        // Below the button that was tapped, so it is in view at every text size. A row would cut the corners of its frame.
-                        if let said { NoteCard(color: said.fine ? Ink.green : Ink.red, title: said.title, line: said.line).id(said.title).padding(.top, 8) }
-                        foot(locked ? (pass.isEmpty ? nil : problem) ?? "There is no way around a forgotten passphrase. The Android app opens the same file."
-                            : "Without a passphrase everybody who gets the file can read it. The keys of your services are left out of it.")
-                    }
+                    .listRowInsets(.init(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
-                Section { RestoreRow() } header: { head("Restore") } footer: { foot("From a file that Caboose made on this or another phone, also on Android.") }
+
+                PlaceSection { picks = true }.disabled(backups.busy)
+                if backups.state.place != nil {
+                    Section { Toggle(isOn: $backups.weekly) { Text("Every week").voice(.body) }.tint(Ink.green) } header: { head("Automatically") } footer: { foot(BackupPlan.when) }
+                }
+                Section {
+                    Toggle(isOn: $backups.pictures) { VStack(alignment: .leading, spacing: 2) { Text("Pictures and files").voice(.body); if size > 0 { Text(BackupPlan.size(size)).voice(.small, Ink.faint) } } }.tint(Ink.green)
+                    Toggle(isOn: $backups.locked) { Text("Lock with a passphrase").voice(.body) }.tint(Ink.green)
+                    if backups.state.locked { NavigationLink { PassphraseView() } label: { valueRow("Passphrase", backups.keyed ? "Set" : "Not set") } }
+                } header: { head("What goes in") } footer: {
+                    foot(backups.state.locked ? "There is no way around a forgotten passphrase. The Android app opens the same file."
+                        : "Without a passphrase everybody who gets the file can read it. The keys of your services are left out of it." + (backups.state.place == .drive ? " Google and anyone who can open your Drive can read your chats and memory." : ""))
+                }
+                Section { RestoreRow(); if backups.drive.offered { DriveRow() } } header: { head("Restore") } footer: { foot("From a file that Caboose made on this or another phone, also on Android.") }
             }
             .listRowBackground(Ink.surface)
         }
-        .scrollDismissesKeyboard(.interactively)
         .settingsPage("Backup")
+        .navigationDestination(isPresented: $key) { PassphraseView() }
         .onAppear { size = BackupMake.size(app) }
-        .onDisappear { work?.cancel() }
+        // When a backup is made by itself, only a notice can say that it was not.
+        .task(id: backups.rules.runs) { if backups.rules.runs { await Bell.ask() } }
+        // Two sheets of Files on one view would not both open.
+        .background { Color.clear.fileImporter(isPresented: $picks, allowedContentTypes: [.folder]) { r in if case .success(let url) = r { do { try backups.choose(url) } catch { backups.notSaved(error.told("That folder cannot be used. Choose another one.")) } } } }
         .fileMover(isPresented: $saves, file: made?.url) { r in
             switch r {
-            case .success: said = ("Backup saved", made.map { "\($0.size.formatted(.byteCount(style: .file))). \($0.header.counts)" } ?? "", true); pass = ""; again = ""
-            case .failure: said = ("It could not be saved there", "Choose another place.", false)
+            case .success: if let made { backups.savedToFiles(made) }
+            case .failure: backups.notSaved("It could not be saved there. Choose another place.")
             }
             BackupFolder.clear()
         } onCancellation: { BackupFolder.clear() }
     }
 
-    private func make() {
-        said = nil; done = 0
-        work = Task {
-            defer { work = nil }
-            do {
-                made = try await BackupFolder.make(app, pass: locked ? pass : "", pictures: pictures) { p in Task { @MainActor in done = max(done, p) } }
-                saves = true
-            } catch is CancellationError {} catch { said = ("The backup was not made", error.told("Try again."), false) }
+    private func color(_ l: BackupPlan.Card.Light) -> Color { switch l { case .grey: Ink.faint; case .green: Ink.green; case .amber: Ink.amber; case .red: Ink.red } }
+    private func now() {
+        if backups.state.place != nil { return backups.byHand() }
+        Task { made = await backups.forFiles(); saves = made != nil }
+    }
+}
+
+/// The passphrase, typed twice. The one that is kept is never shown.
+private struct PassphraseView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var pass = ""
+    @State private var again = ""
+    @State private var fault = ""
+    private var problem: String? { BackupKey.problem(pass, again) }
+    var body: some View {
+        Form {
+            Section {
+                SecureField("Passphrase", text: $pass, prompt: prompt("Passphrase", "Passphrase", type)).voice(.body).textContentType(.newPassword).accessibilityLabel("Passphrase")
+                SecureField("The same again", text: $again, prompt: prompt("The same again", "Again", type)).voice(.body).textContentType(.newPassword).accessibilityLabel("The same again")
+                Button("Save") { do { try app.backups.set(pass: pass); dismiss() } catch { fault = error.told("This iPhone did not keep the passphrase. Try again.") } }
+                    .voice(.strong, problem == nil ? Ink.redText : Ink.faint).disabled(problem != nil)
+            } footer: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !fault.isEmpty { Text(fault).voice(.small, Ink.redText) }
+                    if !pass.isEmpty, let problem { foot(problem) }
+                    foot("It is kept in the Keychain of this iPhone and never in a backup. If you lose it, nobody can open the backup.")
+                    if app.backups.keyed { foot("New backups use it. Older backups still need the passphrase they were made with.") }
+                }
+            }
+            .listRowBackground(Ink.surface)
         }
+        .scrollDismissesKeyboard(.interactively).settingsPage("Passphrase")
     }
 }
 
@@ -81,11 +112,12 @@ enum BackupFolder {
     }
     /// A copy of what was picked, because the leave to read it ends and a file in a cloud drive may go.
     static func take(_ picked: URL) async throws -> URL {
-        try empty()
-        let to = folder.appending(path: "restore.cbk")
+        let to = try fresh()
         try await copy(picked, to)
         return to
     }
+    /// An empty place for a file to restore.
+    static func fresh() throws -> URL { try empty(); return folder.appending(path: "restore.cbk") }
     @concurrent private static func copy(_ from: URL, _ to: URL) async throws {
         let leave = from.startAccessingSecurityScopedResource()
         defer { if leave { from.stopAccessingSecurityScopedResource() } }
@@ -97,35 +129,47 @@ enum BackupFolder {
     }
 }
 
-/// The way to a backup file, in Settings and before there is a server.
+/// A backup that can be put back. The file waits in `BackupFolder`.
+struct Found: Identifiable {
+    let url: URL, locked: Bool, header: BackupHeader?
+    var id: URL { url }
+    static func at(_ url: URL) async throws -> Found { let seen = try await BackupFile.look(url); return Found(url: url, locked: seen.locked, header: seen.header) }
+}
+extension View {
+    func restores(_ found: Binding<Found?>) -> some View { sheet(item: found, onDismiss: BackupFolder.clear) { RestoreView(found: $0) } }
+}
+
+/// The way to a backup, in Settings and before there is a server.
 struct RestoreRow: View {
     var quiet = false
+    @Environment(AppModel.self) private var app
     @State private var picks = false
+    @State private var looks = false
     @State private var found: Found?
     @State private var fault = ""
     @State private var asks = false
-
-    fileprivate struct Found: Identifiable { let url: URL, locked: Bool, header: BackupHeader?; var id: URL { url } }
+    @State private var sources = false
 
     var body: some View {
-        Group { if quiet { Button("Restore a backup") { picks = true }.buttonStyle(WordButton(color: Ink.text)).multilineTextAlignment(.center) } else { Button("Choose a backup file") { picks = true }.voice(.body, Ink.redText) } }
-            .fileImporter(isPresented: $picks, allowedContentTypes: [.data]) { r in
-                guard case .success(let url) = r else { return }
-                Task {
-                    do {
-                        let file = try await BackupFolder.take(url), seen = try await BackupFile.look(file)
-                        found = Found(url: file, locked: seen.locked, header: seen.header)
-                    } catch { BackupFolder.clear(); fault = error.told("That file could not be read."); asks = true }
-                }
-            }
-            .choices($asks, fault)
-            .sheet(item: $found, onDismiss: BackupFolder.clear) { RestoreView(found: $0) }
+        Group {
+            if quiet {
+                Button("Restore a backup") { if app.backups.drive.offered { sources = true } else { picks = true } }.buttonStyle(WordButton(color: Ink.text)).multilineTextAlignment(.center)
+                    .choices($sources, "Restore a backup") { [Choice(label: "Choose a backup file", icon: "folder") { picks = true }, Choice(label: DriveRow.title, icon: "externaldrive.badge.icloud") { looks = true }] }
+                    .drives($looks)
+            } else { Button("Choose a backup file") { picks = true }.voice(.body, Ink.redText) }
+        }
+        .fileImporter(isPresented: $picks, allowedContentTypes: [.data]) { r in
+            guard case .success(let url) = r else { return }
+            Task { do { found = try await .at(BackupFolder.take(url)) } catch { BackupFolder.clear(); fault = error.told("That file could not be read."); asks = true } }
+        }
+        .choices($asks, fault)
+        .restores($found)
     }
 }
 
 /// What is in the file, the passphrase, and what came of it.
 private struct RestoreView: View {
-    let found: RestoreRow.Found
+    let found: Found
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss

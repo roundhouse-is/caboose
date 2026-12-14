@@ -3,7 +3,7 @@ import Network
 
 /// A small model server for tests. It answers each chat request with the next of its replies and keeps what it was sent.
 nonisolated final class StandIn: @unchecked Sendable {
-    struct Request: Sendable { var method: String, path: String, headers: [String: String], body: String }
+    struct Request: Sendable { var method: String, path: String, headers: [String: String], body: String, bytes = Data() }
     struct Reply: Sendable {
         var code = 200
         var type = "text/event-stream"
@@ -13,6 +13,8 @@ nonisolated final class StandIn: @unchecked Sendable {
         var gap = 0.0
         /// Sends fewer bytes than it announced, as a connection that drops.
         var drops = false
+        /// Ends the connection without an answer.
+        var silent = false
 
         static func words(_ text: String, gap: Double = 0, chunk: Int = 12) -> Reply {
             var rest = Substring(text), cut: [String] = []
@@ -84,7 +86,7 @@ nonisolated final class StandIn: @unchecked Sendable {
             let body = all[head.upperBound...]
             guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if !end { read(c, all) }; return }
             let first = lines[0].split(separator: " ").map(String.init)
-            let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self))
+            let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self), bytes: Data(body))
             let go: @Sendable () -> Void = { [weak self] in guard let self else { return }; send(answer(request), c) }
             if !lock.withLock({ held[request.path]?.append(go) != nil }) { go() }
         }
@@ -94,9 +96,9 @@ nonisolated final class StandIn: @unchecked Sendable {
     static func input(_ r: Request) -> String { (try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any])?["input"] as? String ?? "" }
 
     private func answer(_ r: Request) -> Reply {
-        lock.withLock {
-            kept.append(r)
-            if let f = own[String(r.path.prefix { $0 != "?" })] { return f(r) }
+        // An answer of a test's own may add another one.
+        if let f = lock.withLock({ kept.append(r); return own[String(r.path.prefix { $0 != "?" })] }) { return f(r) }
+        return lock.withLock {
             switch r.path {
             case "/v1/models": return .json(200, list)
             case "/v1/audio/voices": return .json(200, #"{"voices":["anna","ben"]}"#)
@@ -112,6 +114,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     }
 
     private func send(_ r: Reply, _ c: NWConnection) {
+        if r.silent { return c.cancel() }
         let length = r.drops ? r.pieces.reduce(0) { $0 + $1.count } + 5_000 : r.pieces.reduce(0) { $0 + $1.count }
         c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\nContent-Length: \(length)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
         for (i, p) in r.pieces.enumerated() { queue.asyncAfter(deadline: .now() + r.gap * Double(i)) { c.send(content: p, completion: .contentProcessed { _ in }) } }

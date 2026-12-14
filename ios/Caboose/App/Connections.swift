@@ -42,6 +42,14 @@ final class Secrets {
         if saved { try Keychain.save(String(decoding: JSONEncoder().encode(s), as: UTF8.self), for: id.uuidString, in: .connection) }
     }
     func remove(_ id: UUID) { known[id] = nil; if saved { Keychain.remove(id.uuidString, in: .connection) } }
+
+    private var single: [Keychain.Drawer: String] = [:]
+    /// The one secret of a drawer that holds no more.
+    subscript(_ d: Keychain.Drawer) -> String { single[d] ?? (saved ? Keychain.read(d.rawValue, in: d) ?? "" : "") }
+    func put(_ s: String, in d: Keychain.Drawer) throws {
+        if saved { try Keychain.save(s, for: d.rawValue, in: d) }
+        single[d] = s
+    }
 }
 
 /// Sign-in at MCP servers: finding the service, registering, the browser, and renewing what it gave.

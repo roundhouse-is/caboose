@@ -51,6 +51,27 @@ Debug builds take the address and the key from the launch environment and skip s
 
 On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the permission without asking. Try them on a real iPhone. The same simulator takes a place alert and keeps it over a restart, but never has anybody arrive, also not on a simulated drive. Try the arrival on a real iPhone. The microphone of Live also needs one, or a recording through `CABOOSE_MIC_WAV`.
 
+## Google Drive
+
+Without a Google client id a build does not show Google Drive. Backups to a folder work without one.
+
+```sh
+make ios/build CABOOSE_GOOGLE_CLIENT=<id>.apps.googleusercontent.com   # or in the environment
+```
+
+The owner of the project makes the client once:
+
+1. In the [Google Cloud project](../architecture/drive-backup.md#google-cloud-project) of the Android client, under Clients, create a client of the type iOS with the bundle id of `ios/project.yml`. [Team ID and App Store ID are optional](https://support.google.com/cloud/answer/15549257). Leave App Check off, because it needs Firebase in the app. There is no secret.
+2. Check that the Drive API is on and that `drive.file` is under Data Access. Both are there for Android.
+3. Do not change the name, the logo or the home page, so that the branding stays verified.
+4. Put the client id into the repository variable `GOOGLE_CLIENT_ID_IOS`. The release gives it to the build. It is never in the sources.
+5. Create the client shortly before the release. Google deletes one that was not used for six months.
+6. Once, with one account on both kinds of phone: look whether the iPhone lists a backup from Android. [Google's page](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) speaks of files of "an app" and does not say whether two clients of one project are one app. The app works either way, and the empty list says what to do.
+
+To try Drive without Google, start a debug build with `CABOOSE_DRIVE`, see [debug launch flags](../reference/debug-flags.md#iphone).
+
+The simulator starts nothing in the background. Before a release try on a real iPhone: the weekly backup while the phone is locked and charging, one to a folder of iCloud Drive, a large one by hand after leaving the app, and a restart of the phone before it is unlocked.
+
 ## Where things are
 
 | Folder | Holds |
@@ -61,6 +82,7 @@ On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the
 | `Data` | Chats and memory in SwiftData, keys and sign-ins in the Keychain |
 | `Voice` | Microphone, speech detection, read aloud, Live, and [listening on the iPhone](../architecture/speech.md#the-iphone-listens) |
 | `Timetable` | Scheduled runs: the rules, the notices and what iOS starts |
+| `Backup`, `Drive` | The backup file, when one is made and where it goes, and Google Drive |
 | `App` | What lives as long as the app or an open chat, and the actions for Siri and Shortcuts |
 | `UI` | Theme, shared pieces and one file per screen |
 | `Share` | The Share extension. It has only the theme and the inbox in common with the app, and no way to reach the server or the chats |

@@ -82,10 +82,10 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 
 | | On iPhone |
 |---|---|
-| Not there | The camera, Nowledge Mem, sign-in to Google, backups by themselves |
+| Not there | The camera, Nowledge Mem, sign-in to Google for mail |
 | Calendar, reminders, alarms | It reads and adds calendar events, and adds reminders and alarms |
 | Location | Read once for an answer, only while the app is on the screen. Apple looks the address up. For a place alert iOS compares the position by itself, and Caboose does not get it |
-| Backup | A file, only when the person asks for one, to a place they pick in Files |
+| Backup | A file, when the person asks for one, and every week once they chose a folder or signed in to their Google Drive. The passphrase stays in the Keychain of this iPhone |
 | Voice | A voice of the iPhone can read answers. What iOS lists is on the phone. When the iPhone listens, the sound stays on it |
 | Required reasons | Free space before the download for listening (E174.1), and the size of its own files in the speech runtime (C617.1) |
 | After leaving the app | An answer goes on for a while. The notice and the Live Activity hold nothing of the chat. The notice of a place alert names the place |

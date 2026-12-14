@@ -56,6 +56,7 @@ Google asks for the SHA-1 digest of the same certificate. The app compares itsel
 | Repository variable `IOS_SIGNING` set to `true` | Switches the upload to TestFlight on |
 | Repository variable `ANDROID_SIGNING` set to `true` | Switches the signing job on. It fails when the certificate is not the one above |
 | Repository variable `GOOGLE_CLIENT_ID`: the [Google client](../architecture/drive-backup.md#google-cloud-project) of the app | Backups to Google Drive. A release without it stops with an error. It is no secret, but [Google does not allow it in public sources](https://developers.google.com/terms) |
+| Repository variable `GOOGLE_CLIENT_ID_IOS`: the [client of the iPhone app](iphone-app.md#google-drive), another one in the same project | The same on iPhone. Without it the release only warns, and the app does not show Google Drive |
 | A rule for `v*` tags: nobody moves or deletes them | A release keeps the sources it was built from |
 | A rule for `main`: the check `gate` is required | See [Checks on GitHub](ci.md) |
 | Actions may create pull requests | release-please opens one |

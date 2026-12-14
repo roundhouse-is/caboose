@@ -17,9 +17,12 @@ SITE_PRIVACY_DATE ?= 14 December 2026
 SITE_PORT ?= 8792
 PODMAN ?= podman
 IOS_SIMULATOR ?= iPhone 17
+# The client id of type iOS for backups to Google Drive. Without one the app does not show Google Drive.
+CABOOSE_GOOGLE_CLIENT ?=
+IOS_GOOGLE = GOOGLE_CLIENT=$(if $(CABOOSE_GOOGLE_CLIENT),$(if $(filter %.apps.googleusercontent.com,$(CABOOSE_GOOGLE_CLIENT)),$(CABOOSE_GOOGLE_CLIENT),$(error CABOOSE_GOOGLE_CLIENT is not a Google client id)))
 # No signature is needed for a simulator. Without one the program has no Keychain, so its entitlements are linked in.
 XCODEBUILD := cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build \
-	CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO UNSIGNED_LDFLAGS=-Wl,-sectcreate,__TEXT,__entitlements,Simulator.entitlements
+	$(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO UNSIGNED_LDFLAGS=-Wl,-sectcreate,__TEXT,__entitlements,Simulator.entitlements
 # Who signs for the App Store and who uploads: an Apple team and an App Store Connect API key. None of it is ever in the tree. Set
 # DEVELOPMENT_TEAM, ASC_KEY_ID and ASC_KEY_ISSUER in the environment or in ios/signing.mk, which git ignores.
 -include ios/signing.mk
@@ -128,7 +131,7 @@ ios/install: ios/build ## Install the iPhone app on the booted simulator and sta
 IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
 ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
-		-archivePath build/Caboose.xcarchive CODE_SIGNING_ALLOWED=NO archive
+		-archivePath build/Caboose.xcarchive $(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO archive
 	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED); do \
 		codesign --force --sign - --entitlements Groups.entitlements "$$program" || exit 1; done
 
