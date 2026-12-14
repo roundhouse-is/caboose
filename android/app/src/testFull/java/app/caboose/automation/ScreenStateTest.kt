@@ -22,6 +22,15 @@ class ScreenStateTest {
         assertEquals(ScreenMode.Running, run(begin, ScreenEvent.Touched, ScreenEvent.HandBack).mode)
     }
 
+    @Test fun aTouchReportedAfterAChoiceOnACardIsTheSameTap() {
+        val asked = run(begin, ScreenEvent.Ask(card))
+        val after = asked.on(ScreenEvent.Chose(100)).on(ScreenEvent.Answered)
+        assertEquals("the tap on the card", ScreenMode.Running, after.on(ScreenEvent.Outside(90)).mode)
+        assertEquals("the same instant", ScreenMode.Running, after.on(ScreenEvent.Outside(100)).mode)
+        assertEquals("a later touch on the app", ScreenMode.Yours, after.on(ScreenEvent.Outside(101)).mode)
+        assertEquals("no choice yet", ScreenMode.Yours, run(begin, ScreenEvent.Outside(1)).mode)
+    }
+
     @Test fun nothingIsDoneWhilePaused() {
         val u = run(begin, ScreenEvent.Touched, ScreenEvent.Step("Tap", "x"), ScreenEvent.Ask(card))
         assertEquals(0, u.step); assertNull(u.card); assertEquals(ScreenMode.Yours, u.mode)

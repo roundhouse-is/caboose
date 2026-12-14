@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -159,7 +160,7 @@ class ScreenOverlay(private val svc: AccessibilityService, private val engine: S
             addView(asks, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
             addView(stop)
             // Android reports that a touch landed elsewhere, without saying where. The agent acts on nodes, so any touch is the user's.
-            setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) engine.touched(); false }
+            setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) engine.touchedOutside(e.eventTime); false }
         }
     }
 
@@ -244,7 +245,7 @@ class ScreenOverlay(private val svc: AccessibilityService, private val engine: S
         choices.forEach { c ->
             gap(label(c.label, 16f, if (c.main) white else DarkC.text.toArgb(), bold = true).apply {
                 background = if (c.main) round(red, 26) else round(0, 26, line); gravity = Gravity.CENTER; minHeight = dp(52); setPadding(dp(16), dp(8), dp(16), dp(8))
-                isClickable = true; isFocusable = true; setOnClickListener { pick(c.id) }
+                isClickable = true; isFocusable = true; setOnClickListener { engine.chose(SystemClock.uptimeMillis()); pick(c.id) }
             }, 8)
         }
         return ScrollView(svc).apply {

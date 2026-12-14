@@ -18,6 +18,8 @@ data class ScreenUi(
     val card: ScreenCard? = null, val attention: Attention? = null, val sent: List<String> = emptyList(), val startedAt: Long = 0,
     /** The chat waits for an answer from the user, for a tool that has nothing to do with the screen. */
     val question: Boolean = false,
+    /** When the user last chose on a card, in `SystemClock.uptimeMillis()`. */
+    val choseAt: Long = 0,
 ) {
     /** The last line of a task says what did and did not happen. */
     fun endLine(): String {
@@ -48,6 +50,10 @@ sealed interface ScreenEvent {
     data object Answered : ScreenEvent
     /** The user touched the screen while the agent was driving. */
     data object Touched : ScreenEvent
+    /** The user chose on a card, at this uptime. */
+    data class Chose(val at: Long) : ScreenEvent
+    /** Android says a touch landed outside the pill, at this uptime. The tap on a card's button is reported too, and sometimes after the card was answered. */
+    data class Outside(val at: Long) : ScreenEvent
     data class Need(val what: Attention) : ScreenEvent
     /** The user closed the "your turn" card to act. The agent stays paused. */
     data object TakeOver : ScreenEvent
@@ -73,6 +79,8 @@ fun ScreenUi.on(e: ScreenEvent): ScreenUi {
         ScreenEvent.Answered -> if (mode == ScreenMode.Waiting) copy(mode = ScreenMode.Running, card = null) else this
         // While the chat asks, nothing is being driven, and the user has to touch the phone to answer.
         ScreenEvent.Touched -> if (mode == ScreenMode.Running && !question) copy(mode = ScreenMode.Yours) else this
+        is ScreenEvent.Chose -> copy(choseAt = maxOf(choseAt, e.at))
+        is ScreenEvent.Outside -> if (e.at <= choseAt) this else on(ScreenEvent.Touched)
         is ScreenEvent.Need -> if (mode == ScreenMode.Running || mode == ScreenMode.Yours) copy(mode = ScreenMode.Yours, attention = e.what) else this
         ScreenEvent.TakeOver -> copy(attention = null)
         ScreenEvent.HandBack -> if (mode == ScreenMode.Yours) copy(mode = ScreenMode.Running, attention = null) else this

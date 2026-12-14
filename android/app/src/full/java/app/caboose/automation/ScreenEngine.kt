@@ -110,6 +110,8 @@ class ScreenEngine(
     fun answered(chat: String) { if (owner != null && task.chat == chat) answered = true }
 
     fun touched() = on(ScreenEvent.Touched)
+    fun touchedOutside(at: Long) = on(ScreenEvent.Outside(at))
+    fun chose(at: Long) = on(ScreenEvent.Chose(at))
     fun takeOver() = on(ScreenEvent.TakeOver)
     fun handBack() = on(ScreenEvent.HandBack)
     fun answer(id: String) { pending?.complete(id) }
