@@ -81,11 +81,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, id) { back(it) } }
     }
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { dao.setState(id, Folder.KEPT); FolderDesk.look(ctx, id, now = true) } }
         ScreenBar(f?.name ?: "Folder", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             if (!gone) MoreMenu(listOf(
+                MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true },
                 if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { vm.was = f.state; scope.launch { dao.setState(id, Folder.REMOVED) } }), C.text, "More for this folder")
         }
@@ -203,7 +206,7 @@ private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
     if (e.sure) return
     val new = e.doubt == FolderEntry.NEW
     Text(if (new) "New. Check it" else "Compare", style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
-    Text(if (!new) "It does not agree with its sentence in the mail." else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: "Anybody can ask for this in a mail. Ask them in a way you know.", style = T.small, color = C.text2)
+    Text(if (!new) "It does not agree with the sentence that it comes from." else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: "Anybody can ask for this in a mail. Ask them in a way you know.", style = T.small, color = C.text2)
     if (does.open) TextAction("This is right", C.text, "This is right: ${e.words} ${FolderState.shown(e)}") { does.sure(e) }
 }
 
@@ -212,7 +215,7 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
     val ctx = LocalContext.current
     val call = e.label == "phone" && e.sure
     WithMenu(does.menu(e), "More for ${FolderWords.label(e)} ${e.value}") { row ->
-        Column(row.opens(if (!e.sure) "open its mail" else if (call) "call" else "copy") { if (!e.sure) does.show(e) else if (call) dial(ctx, e.value) else copyText(ctx, e.value) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(row.opens(if (!e.sure) (if (does.paper(e)) "open its paper" else "open its mail") else if (call) "call" else "copy") { if (!e.sure) does.show(e) else if (call) dial(ctx, e.value) else copyText(ctx, e.value) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.label(e), style = T.small, color = C.text2)
             Text(e.value, style = T.bold, color = C.text)
             if (e.sure) Text(if (call) "Tap to call" else "Tap to copy", style = T.small, color = C.text3)
@@ -244,7 +247,7 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
 private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMine: () -> Unit, onTheirs: () -> Unit) {
     fun said(x: FolderEntry) = FolderWords.value(x).let { v -> if (v.isEmpty()) x.words else if (x.kind == "step") "${x.words}, ${v.replaceFirstChar(Char::lowercase)}" else listOf(x.words, v).filter { it.isNotBlank() }.joinToString(": ") }
     val mine = state.against(e); val from = state.mail(e)
-    Column(Modifier.opens("open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.opens(if (from?.isPaper == true) "open its paper" else "open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(if (mine != null) (if (mine.said) "You said" else "You wrote") else "You took this out", style = T.small, color = C.text2)
         Text(said(mine ?: e), style = T.bold, color = C.text)
         Text((from?.let { if (it.isPaper) PaperWords.from(it) else "${FolderWords.from(it)}, ${FolderWords.day(it.at)}" } ?: "A mail") + if (mine != null) "" else ", says it again", style = T.small, color = C.text2, modifier = Modifier.padding(top = 8.dp))

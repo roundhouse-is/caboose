@@ -35,6 +35,13 @@ import java.io.File
 import java.io.OutputStream
 import java.util.Locale
 
+/** A part of a document that is put together from text that others wrote. Its signs are only signs, so nothing in it becomes a link or a heading. */
+internal sealed interface Piece {
+    data class Head(val text: String, val level: Int) : Piece
+    data class Words(val text: String, /** Small and grey. */ val quiet: Boolean = false) : Piece
+    data class Table(val cols: List<String>, val rows: List<List<String>>) : Piece
+}
+
 /** A sheet in points. [turns] allows a page that lies on its side. A printer may shrink such a page, so paper for a printer has none. */
 internal data class Paper(val w: Int, val h: Int, val turns: Boolean = true) {
     companion object {
@@ -108,18 +115,36 @@ internal class ChatPdf(private val alive: () -> Unit = {}, private val paper: Pa
         return pages
     }
 
-    private fun file(title: String, out: OutputStream, draw: () -> Unit) {
+    /** A document of [pieces], then the pictures [more] as whole pages. Returns the number of pages. */
+    fun book(name: String, pieces: List<Piece>, more: List<PdfSheet>, out: OutputStream): Int {
+        file(name, out, more) {
+            var last: Piece? = null
+            for (p in pieces) {
+                alive()
+                if (last != null) y += when (p) { is Piece.Head -> if (last is Piece.Head) 4f else 18f; is Piece.Table -> 2f; is Piece.Words -> 6f }
+                when (p) {
+                    is Piece.Head -> heading(p.text, p.level, read = ::plain)
+                    is Piece.Words -> text(layout(p.text, if (p.quiet) quiet else body, room))
+                    is Piece.Table -> table(Block.Table(p.cols, p.rows), ::plain)
+                }
+                last = p
+            }
+        }
+        return pages + more.size
+    }
+
+    private fun file(title: String, out: OutputStream, more: List<PdfSheet> = emptyList(), draw: () -> Unit) {
         try {
             turn(); draw(); end()
             if (pages == 0) { turn(); canvas; end() }
             val b = ByteArrayOutputStream(); doc.writeTo(b)
-            out.write(PdfMore.add(b.toByteArray(), title, heads, links))
+            out.write(PdfMore.add(b.toByteArray(), title, heads, links, more))
         } finally { page?.let { doc.finishPage(it) }; page = null; doc.close() }
     }
 
     /** [need] is what has to follow on the same page. */
-    private fun heading(words: String, level: Int, need: Float = 48f) {
-        val l = layout(spans(words), paint(when (level) { 1 -> 21f; 2 -> 16f; 3 -> 13.5f; else -> 12f }, bold = true), room, spacing = 1.15f)
+    private fun heading(words: String, level: Int, need: Float = 48f, read: (String) -> CharSequence = ::spans) {
+        val l = layout(read(words), paint(when (level) { 1 -> 21f; 2 -> 16f; 3 -> 13.5f; else -> 12f }, bold = true), room, spacing = 1.15f)
         // A heading alone at the foot of a page belongs to the next one.
         keep(minOf(l.height + need, low - edge))
         heads += PdfHead(DocExport.words(words).replace('\n', ' '), level, pages - 1, h - y + 4)

@@ -77,6 +77,10 @@ class PapersTest {
         assertTrue(s.startsWith("%PDF-1.4")); assertTrue("/Count 2" in s); assertTrue("/MediaBox [0 0 631.5 842.0]" in s && "/MediaBox [0 0 842.0 280.7]" in s)
         val table = s.substring(s.lastIndexOf("startxref")).lines()[1].toInt(); assertTrue(s.startsWith("xref\n0 9\n", table))
         Regex("(\\d{10}) 00000 n").findAll(s.substring(table)).forEachIndexed { i, m -> assertTrue(s.startsWith("${i + 1} 0 obj", m.groupValues[1].toInt())) }
+        // The pages of the papers are put behind the pages of the document.
+        val more = String(app.caboose.share.PdfMore.add(out.toByteArray(), "x", emptyList(), emptyList(), listOf(app.caboose.share.PdfSheet(b, 842, 595, "2. Offer"))), Charsets.ISO_8859_1)
+        assertTrue("/Count 3 /Kids [2 0 R " in more && "/MediaBox [0 0 842 595]" in more && "/Title <FEFF" in more && "/Parent 9 0 R" in more.substring(out.size()))
+        Regex("xref\\n([\\s\\S]*)trailer").find(more, out.size())!!.groupValues[1].lines().chunked(2).filter { it.size == 2 }.forEach { (n, at) -> assertTrue(more.startsWith(n.substringBefore(' ') + " 0 obj", at.take(10).toInt())) }
         assertEquals(FolderFile.PDF, FolderFiles.kind(tmp.newFile().apply { writeBytes(out.toByteArray()) }))
     }
 }

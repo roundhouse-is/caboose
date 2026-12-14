@@ -78,7 +78,7 @@ private fun Sheet(large: Boolean, content: @Composable (androidx.compose.ui.unit
 }
 
 @Composable
-private fun Sheets(file: File, large: Boolean) {
+internal fun Sheets(file: File, large: Boolean) {
     val pages by produceState<Int?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { DocScan.opened(file) { it.pageCount } }.getOrDefault(0) } }
     if (pages == 0) { Broken(); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
