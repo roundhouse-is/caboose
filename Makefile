@@ -78,8 +78,9 @@ docs/serve: ## Render and serve the docs locally
 
 site/build: ## Assemble the landing page into site/dist
 	rm -rf site/dist
-	mkdir -p site/dist/privacy
+	mkdir -p site/dist/privacy site/dist/features
 	sed -e 's|@DOWNLOAD_URL@|$(SITE_DOWNLOAD_URL)|g' -e 's|@TESTFLIGHT_URL@|$(SITE_TESTFLIGHT_URL)|g' -e '/^ *<!-- .* -->$$/d' site/index.html > site/dist/index.html
+	sed -e 's|@DOWNLOAD_URL@|$(SITE_DOWNLOAD_URL)|g' -e 's|@TESTFLIGHT_URL@|$(SITE_TESTFLIGHT_URL)|g' -e '/^ *<!-- .* -->$$/d' site/features/index.html > site/dist/features/index.html
 	sed -e 's|@CONTACT@|$(SITE_CONTACT)|g' -e 's|@PRIVACY_DATE@|$(SITE_PRIVACY_DATE)|g' -e '/^ *<!-- .* -->$$/d' site/privacy/index.html > site/dist/privacy/index.html
 	cp site/404.html site/_headers site/robots.txt site/sitemap.xml site/dist/
 	cp site/favicon.svg site/brand/favicon-32.png site/brand/apple-touch-icon.png site/dist/

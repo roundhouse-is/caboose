@@ -302,6 +302,8 @@ i, em { font-style: normal; }
 .again ul { display: grid; gap: 48px; margin-top: 36px; }
 .again li { display: grid; gap: 20px; align-content: start; }
 .again h3 { font-size: 1.375rem; line-height: 1.25; color: var(--text); margin-bottom: 8px; }
+.again .rest { margin-top: 40px; }
+.rest a, .only a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
 .again .how { margin-top: 8px; font-size: 1rem; color: var(--text-3); }
 .bit { display: grid; gap: 14px; align-content: center; padding: 22px; border-radius: 22px; background: var(--surface-2); color: var(--text); font-size: 15px; line-height: 1.4; }
 .bit .note { padding-bottom: 15px; }
@@ -386,6 +388,99 @@ footer { border-top: 2px solid var(--text); font-size: 1rem; }
   .policy tr, .policy td { display: block; }
   .policy tr { padding: 14px 0; border-top: 2px solid var(--line); }
   .policy td, .policy td:first-child { width: auto; padding: 0; border: 0; }
+}
+
+/* The catalogue of features. The list of topics and the choice of a phone stay in reach: beside the
+   groups in a wide window, else the choice on top with a link back to the list. Features carry the
+   classes a (Android) and i (iPhone), and :has() hides those of the other phone. A browser without
+   it has no choice to make and shows everything. */
+html:has(.catalogue) { scroll-padding-top: 5.5rem; }
+.intro { display: grid; gap: 20px; max-width: 46rem; padding: clamp(32px, 5vw, 64px) 0 32px; }
+.intro h1 { font-size: clamp(min(52px, 15vw), 8vw, 92px); }
+.side { display: contents; }
+.pick-phone { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 0 calc(clamp(16px, 4vw, 40px) * -1); padding: 8px clamp(16px, 4vw, 40px); border-block: 2px solid var(--text); background: var(--bg); font-size: 1rem; font-weight: 700; }
+.pick-phone fieldset { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pick-phone input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.pick-phone label { display: inline-flex; align-items: center; min-height: 48px; padding: 0 14px; border: 2px solid var(--edge); border-radius: 999px; color: var(--text); cursor: pointer; }
+.pick-phone label:hover { border-color: var(--text); }
+.pick-phone input:checked + label { border-color: var(--inv); background: var(--inv); color: var(--on-inv); }
+.pick-phone input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
+.to-list { display: inline-flex; align-items: center; min-height: 48px; }
+#topics { padding: 12px 0 8px; }
+#topics ul { columns: 8.6em; column-gap: 16px; }
+#topics li { break-inside: avoid; }
+#topics a { display: flex; align-items: center; min-height: 48px; padding: 6px 0; line-height: 1.25; color: var(--text); font-weight: 600; text-decoration-color: var(--edge); }
+#topics a:hover { text-decoration-color: currentColor; }
+.group { padding: clamp(40px, 5vw, 64px) 0 clamp(16px, 3vw, 32px); }
+.group h2 { font-size: clamp(min(2.5rem, 11.5vw), 4.6vw, 3.5rem); }
+.group > p { max-width: 38rem; margin-top: 16px; }
+.group .moment { font-size: 1.25rem; line-height: 1.35; color: var(--text); }
+.feats { display: grid; gap: 0 clamp(28px, 4vw, 48px); margin-top: 24px; }
+.feat { display: grid; align-content: start; border-top: 2px solid var(--line); padding: 20px 0 8px; }
+.feat h3, .group .two h3 { font-size: 1.25rem; line-height: 1.25; color: var(--text); margin-bottom: 6px; }
+.feat > p { color: var(--text); }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; font-size: .9375rem; line-height: 1.3; color: var(--text); }
+.marks li { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-weight: 600; }
+.marks .needs { padding-inline: 0; border-radius: 0; background: none; color: var(--text-2); font-weight: 400; }
+.feat details { min-width: 0; }
+.feat summary { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 48px; padding-right: 12px; color: var(--accent-text); font-size: 1rem; font-weight: 600; cursor: pointer; list-style: none; }
+.feat summary::-webkit-details-marker { display: none; }
+.feat summary::before { content: ""; width: 8px; height: 8px; margin: 0 2px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.feat details[open] summary::before { transform: rotate(45deg); }
+.feat summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.feat summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.feat details p { margin-bottom: 10px; font-size: 1.0625rem; overflow-wrap: break-word; }
+.feat code { font-family: var(--mono); font-size: .9375em; }
+.group figcaption { padding-top: 12px; font-size: 1rem; color: var(--text-2); }
+.screen-shot { margin: 24px 0; max-width: 300px; }
+.screen-shot img { display: block; width: 100%; height: auto; border: 6px solid #0c0c0a; border-radius: 30px; outline: 1px solid #57574e; outline-offset: -1px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 40rem; margin: 24px 0; }
+.pair img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.pair figcaption { grid-column: 1 / -1; padding-top: 0; }
+.has { margin-top: 24px; }
+.has div { display: grid; gap: 4px 24px; padding: 16px 0; border-top: 2px solid var(--line); }
+.has dt { color: var(--text); font-size: 1.25rem; line-height: 1.25; font-weight: 700; }
+.group .more { margin-top: 0; }
+.group .more a { margin: 0; }
+.two { display: grid; gap: 0 clamp(28px, 4vw, 48px); margin-top: 24px; }
+.two > div { padding: 20px 0; border-top: 2px solid var(--line); }
+.two ul { display: grid; gap: 8px; list-style: disc; padding-left: 22px; }
+.two li::marker { color: var(--brand); }
+.group.last { padding-bottom: 72px; }
+.group .action { margin-top: 24px; }
+.group .also { margin: -6px 0; }
+.cat:has(#on-android:checked) :is(.feat:not(.a), .on-i),
+.cat:has(#on-iphone:checked) :is(.feat:not(.i), .on-a, .a-only) { display: none; }
+@supports not selector(:has(*)) { .pick-phone fieldset { display: none; } }
+@media (max-width: 20em) {
+  .pick-phone { font-size: .875rem; }
+  .pick-phone fieldset { gap: 4px; }
+  .pick-phone label { padding: 0 8px; }
+}
+@media (min-width: 38.75em) {
+  .two { grid-template-columns: 1fr 1fr; }
+  .has div { grid-template-columns: 13rem 1fr; }
+}
+@media (min-width: 50em) {
+  .feats { grid-template-columns: 1fr 1fr; }
+  .shot { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: clamp(28px, 4vw, 48px); align-items: start; }
+  .shot > :not(figure) { grid-column: 1; }
+  .shot .feats { grid-template-columns: 1fr; }
+  .screen-shot { grid-column: 2; grid-row: 3; margin: 44px 0 0; }
+}
+@media (min-width: 64em) {
+  html:has(.catalogue) { scroll-padding-top: 0; }
+  .cat { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 0 clamp(36px, 5vw, 64px); border-top: 2px solid var(--text); }
+  .side { display: block; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 28px 4px 16px; }
+  .pick-phone { position: static; margin: 0; padding: 0; border: 0; background: none; }
+  .pick-phone label { padding: 0 13px; }
+  .to-list { display: none; }
+  #topics ul { columns: auto; }
+  #topics a { font-size: 1rem; }
+  .side + .groups > :first-child { padding-top: 28px; }
+}
+@media (min-width: 64em) and (pointer: fine) {
+  #topics a { min-height: 40px; }
 }
 
 .lost main { display: grid; gap: 24px; padding-top: 80px; padding-bottom: 120px; }
