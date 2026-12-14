@@ -34,7 +34,7 @@ private struct BillPage<Content: View>: View {
 
 /// Each detail with a button of its own. The sheet stays, because a bank app asks for one after the other.
 struct BillCopy: View {
-    let bill: Bill
+    let bill: Bill, took: () -> Void
     @State private var copied: String?
     private var rows: [(name: String, shown: String, copy: String)] {
         let all: [(String, String?, String?)] = [
@@ -51,7 +51,7 @@ struct BillCopy: View {
         }
     }
     private func row(_ name: String, _ shown: String, _ copy: String) -> some View {
-        Button { UIPasteboard.general.string = copy; copied = name; AccessibilityNotification.Announcement("\(name) copied").post() } label: {
+        Button { UIPasteboard.general.string = copy; copied = name; took(); AccessibilityNotification.Announcement("\(name) copied").post() } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) { Text(copied == name ? "\(name), copied" : name).voice(.small, copied == name ? Ink.text : Ink.soft); Text(shown).voice(.body) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: copied == name ? "checkmark" : "doc.on.doc").foregroundStyle(Ink.redText).accessibilityHidden(true)

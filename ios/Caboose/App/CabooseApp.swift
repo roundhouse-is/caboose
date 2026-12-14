@@ -51,6 +51,11 @@ extension ChatModel: Hashable {
     static func show(_ chat: String) {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
+        if chat.hasPrefix(BillBell.front) {
+            guard let id = UUID(uuidString: String(chat.dropFirst(BillBell.front.count))), let c = try? r.app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first?.chat, c != r.deleted else { return }
+            r.open(c, at: id); r.granted += 1
+            return
+        }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
     /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.
@@ -150,6 +155,7 @@ extension ChatModel: Hashable {
             path = []
         }
         timetable.restored()
+        await BillBook(store: app.store).remindAgain()
         if app.ready { new() }
         return report
     }

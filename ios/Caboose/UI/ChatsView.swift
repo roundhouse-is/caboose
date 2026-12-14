@@ -142,6 +142,7 @@ extension View {
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
     @State private var new = ""
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -159,11 +160,34 @@ struct MemoryView: View {
             }
             .plainRow().listRowSeparator(.hidden, edges: .bottom)
             ForEach(memories) { MemoryRow(memory: $0) }
+            let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
+            if !payees.isEmpty {
+                Section { ForEach(payees) { PayeeRow(payee: $0) } } header: { Stencil("Payees").padding(.top, 8) } footer: {
+                    Text("From the bills you paid, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft)
+                }
+            }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
     }
     private func add() { app.memories.save(new, learned: false); new = "" }
+}
+
+private struct PayeeRow: View {
+    let payee: BillBook.Payee
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(payee.name).voice(.body); Text(PaymentPicture.spaced(payee.account)).voice(.small)
+                Text("Last bill on \(payee.last.formatted(.dateTime.day().month(.wide).year()))").voice(.small, Ink.faint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
+            Button("Forget", systemImage: "trash", action: forget).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).frame(width: 48, height: 48).contentShape(.rect).accessibilityLabel("Forget: \(payee.name)")
+        }
+        .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive, action: forget).tint(Ink.button) }
+    }
+    private func forget() { BillBook(store: app.store).forget(payee) }
 }
 
 private struct MemoryRow: View {

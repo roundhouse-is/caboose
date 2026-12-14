@@ -74,4 +74,44 @@ import UIKit
         let kept = try #require(back.original)
         #expect(back == b && other.store.data(kept) == Data("pdf".utf8))
     }
+
+    private func paid(_ c: ChatModel, _ code: String = BillEyeTests.epc) -> Entry { let e = c.put(BillRead.read([], codes: [code], today: "2026-12-14")); c.handed(e); c.paid(e); return e }
+    @Test func aChangedAccountAndAPaidBillAreNoticed() throws {
+        let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
+        let looked = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14"))
+        #expect(book.payees.isEmpty, "looking at a bill teaches nothing")
+        let first = paid(c)
+        var b = try #require(BillRead.read([], codes: [BillEyeTests.epc.replacingOccurrences(of: "DE71110220330123456789", with: "DE89370400440532013000").replacingOccurrences(of: "Musterstrom GmbH", with: "MUSTERSTROM GMBH")], today: "2026-12-14") as Bill?)
+        #expect(book.other(than: b, UUID()) == "DE71110220330123456789" && book.paid(b, UUID()) == nil)
+        #expect(try book.other(than: #require(looked.bill), looked.id) == nil && book.paid(#require(looked.bill), looked.id) != nil && book.paid(#require(first.bill), first.id) == nil)
+        b.payee.value = "Somebody else"
+        #expect(book.other(than: b, UUID()) == nil, "the first bill of a sender says nothing")
+        book.forget(try #require(book.payees.first))
+        #expect(book.payees.isEmpty && first.bill?.paid != nil, "the bill stays in its chat")
+        _ = paid(c)
+        #expect(book.payees.count == 1)
+        a.store.delete(try #require(c.chat))
+        #expect(book.payees.isEmpty)
+    }
+    @Test func aTemporaryChatRemembersNothing() async throws {
+        let s = try StandIn(), (a, _) = try saved(s), c = ChatModel(a, store: try .temporary())
+        let e = paid(c)
+        #expect(e.bill?.paid != nil && BillBook(store: a.store).payees.isEmpty)
+        #expect(await !c.remind(e))
+    }
+    @Test func theReminderSaysNoNameAndNoAmount() throws {
+        var t = Calendar(identifier: .gregorian)
+        t.timeZone = .current
+        func at(_ d: Int, _ h: Int) -> Date { t.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h))! }
+        #expect(BillBell.day("2026-12-28", now: at(14, 12), calendar: t) == at(26, 9) && BillBell.day("2026-12-15", now: at(14, 12), calendar: t) == at(15, 9))
+        #expect(BillBell.day("2026-12-01", now: at(14, 12), calendar: t) == at(15, 9) && BillBell.day(nil, now: at(14, 12), calendar: t) == at(21, 9))
+        #expect(BillBell.words("2026-12-28", at: at(26, 9)).hasPrefix("A bill is due on ") && BillBell.words("2026-12-01", at: at(15, 9)).hasPrefix("A bill was due on ") && !BillBell.words(nil, at: at(15, 9)).contains("due"))
+    }
+    /// What another chat says about a bill never reaches the model, and neither does the list of payees.
+    @Test func noLaterMessageCarriesTheBill() async throws {
+        let s = try StandIn(.words("Hello.")), (_, c) = try saved(s)
+        _ = paid(c)
+        c.draft = "Hello"; c.send(); await c.wait()
+        #expect(s.chats.count == 1 && !s.chats[0].body.contains("Musterstrom") && !s.chats[0].body.contains("DE7111"))
+    }
 }

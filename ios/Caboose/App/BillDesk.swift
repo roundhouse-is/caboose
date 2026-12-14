@@ -131,6 +131,23 @@ extension ChatModel {
             b.differs = []
         }
     }
+    // MARK: After the bank
+
+    /// It went to the bank app, Photos or another phone. What came of it only the person knows, so "Not yet" takes the account back too.
+    func handed(_ e: Entry) { change(e) { $0.left = .now; $0.used = true } }
+    func paid(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.paid = .now; $0.left = nil; $0.reminder = nil; $0.used = true } }
+    func unpaid(_ e: Entry) { change(e) { $0.paid = nil; $0.left = nil; $0.used = false } }
+    /// False when iOS does not let Caboose tell anybody.
+    func remind(_ e: Entry) async -> Bool {
+        guard let b = e.bill, !temporary else { return false }
+        let at = BillBell.day(b.due.value)
+        await Bell.ask()
+        guard await BillBell.set(e.id, b, at) else { return false }
+        change(e) { $0.reminder = at }
+        return true
+    }
+    func forgetReminder(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.reminder = nil } }
+
     func pick(_ e: Entry, account: String) { change(e) { $0.account = .init(account, .sum); $0.accounts = [] } }
     /// One of several codes.
     func pick(_ e: Entry, _ p: Payment) { change(e) { $0.use(p) } }

@@ -234,7 +234,7 @@ final class Store {
     func data(_ file: String) -> Data? { try? Data(contentsOf: media.appending(path: file)) }
 
     func delete(_ entries: [Entry]) {
-        for e in entries { forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? [])); context.delete(e) }
+        for e in entries { if e.bill?.reminder != nil { BillBell.drop(e.id) }; forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? [])); context.delete(e) }
     }
     /// The message stays, so the chat can still be read.
     func deletePicture(_ e: Entry) {

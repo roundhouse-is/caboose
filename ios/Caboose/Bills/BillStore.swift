@@ -1,0 +1,84 @@
+import Foundation
+import SwiftData
+import UserNotifications
+
+/// What the bills in the saved chats say about payees and their accounts. There is no second list: deleting a chat deletes what its bills said.
+/// None of it goes to the server.
+struct BillBook {
+    struct Payee: Identifiable, Equatable { let name: String, account: String, last: Date, paid: Date?; var id: String { "\(BillBook.key(name)) \(account)" } }
+    let store: Store
+
+    private var all: [(entry: Entry, bill: Bill)] {
+        let kind = Entry.Kind.bill.rawValue
+        let found = (try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }, sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? []
+        return found.filter { $0.chat != nil }.compactMap { e in e.bill.map { (e, $0) } }
+    }
+    /// The same sender writes its name in more than one way.
+    nonisolated static func key(_ name: String) -> String { String(name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).unicodeScalars.filter(CharacterSet.alphanumerics.contains)) }
+
+    /// Only a bill that went to the bank app counts, so that looking at a false one teaches nothing.
+    static func payees(_ bills: [(entry: Entry, bill: Bill)]) -> [Payee] {
+        bills.filter { $0.bill.used && !$0.bill.forgotten }.reduce(into: []) { out, b in
+            guard let n = b.bill.payee.value, let a = b.bill.account.value else { return }
+            let p = Payee(name: n, account: a, last: b.entry.created, paid: b.bill.paid)
+            if !out.contains(where: { $0.id == p.id }) { out.append(p) }
+        }
+    }
+    var payees: [Payee] { Self.payees(all) }
+
+    /// The account of the last bill of this sender, when this one was never used for it.
+    func other(than b: Bill, _ id: UUID) -> String? {
+        guard let name = b.payee.value.map(Self.key), let account = b.account.value else { return nil }
+        let known = Self.payees(all.filter { $0.entry.id != id }).filter { Self.key($0.name) == name }
+        return known.contains { $0.account == account } ? nil : known.first?.account
+    }
+    /// When the same bill was marked as paid.
+    func paid(_ b: Bill, _ id: UUID) -> Date? {
+        all.first { e, o in
+            e.id != id && o.paid != nil && o.account.value == b.account.value && o.amount.value == b.amount.value && BillCheck.bare(o.reference.value ?? "") == BillCheck.bare(b.reference.value ?? "")
+                // The rent has the same words each month.
+                && (o.due.value == b.due.value || o.due.value == nil || b.due.value == nil)
+        }?.bill.paid
+    }
+    func forget(_ p: Payee) {
+        for (e, b) in all where b.account.value == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; e.bill = b }
+        try? store.context.save()
+    }
+    /// After a backup was opened: iOS knows nothing of the reminders in it, and still has those of the chats that are gone.
+    func remindAgain() async {
+        await BillBell.clear()
+        for (e, b) in all { if let at = b.reminder, at > .now { _ = await BillBell.set(e.id, b, at) } }
+    }
+}
+
+/// The reminder of a bill. It comes on the iPhone alone, and it can be read on a locked one, so it has no name and no amount.
+enum BillBell {
+    nonisolated static let front = "bill:"
+    private static var center: UNUserNotificationCenter { .current() }
+
+    /// Two days before it is due at nine, else as late as there is still time. Without a date in a week.
+    static func day(_ due: String?, now: Date = .now, calendar: Calendar = .current) -> Date {
+        func nine(_ days: Int, _ from: Date) -> Date { calendar.date(byAdding: .day, value: days, to: calendar.date(bySettingHour: 9, minute: 0, second: 0, of: from)!)! }
+        guard let d = BillCheck.date(due) else { return nine(7, now) }
+        return [nine(-2, d), nine(-1, d), nine(0, d)].first { $0 > now } ?? nine(1, now)
+    }
+    static func words(_ due: String?, at: Date) -> String {
+        guard let due, let d = BillWords.day(due) else { return "A bill is still open." }
+        return due < BillCheck.day(at) ? "A bill was due on \(d)." : "A bill is due on \(d)."
+    }
+    /// False when iOS does not let Caboose tell anybody.
+    static func set(_ id: UUID, _ b: Bill, _ at: Date) async -> Bool {
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
+        let c = UNMutableNotificationContent()
+        c.title = words(b.due.value, at: at); c.body = "Tap to open it."; c.sound = .default
+        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+        return (try? await center.add(UNNotificationRequest(identifier: front + id.uuidString, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))) != nil
+    }
+    static func drop(_ id: UUID) {
+        let name = [front + id.uuidString]
+        center.removePendingNotificationRequests(withIdentifiers: name); center.removeDeliveredNotifications(withIdentifiers: name)
+    }
+    fileprivate static func clear() async {
+        center.removePendingNotificationRequests(withIdentifiers: await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(front) })
+    }
+}
