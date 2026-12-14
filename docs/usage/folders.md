@@ -35,12 +35,14 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 | First lines | Where the matter stands, in one or two sentences |
 | **Your turn** or **Their turn** | The next step, and by when |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
+| **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
 | **Since you last looked** | What new mails brought, with what it replaced struck through |
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
 | **Numbers and people** | Case numbers, phone numbers and names. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
 | **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
+| **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
 
 ## Ask, and tell
 
@@ -52,11 +54,42 @@ When two folders could be meant, Caboose asks which one. A closed folder takes n
 
 ## New mails
 
-Caboose looks for new mails when you open the folder, at most once in five minutes, and when you tap **Look now**. It also does so before it answers a question about the folder. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
+Caboose looks for new mails of your open folders in the background, about every 15 minutes, also when **Watch for new mail** is off for the mailbox. It also looks when you open the folder, at most once in five minutes, and when you tap **Look now**. And it looks before it answers a question about the folder. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
 
 In Library and in the chat, the folder shows how many new mails you have not seen. Opening the page clears that.
 
-When a mailbox cannot be reached, the page says so and stays as it was. **Mail checked** then keeps the time of the last look that worked, and the next one starts from there.
+When a mailbox cannot be reached, the page says so and stays as it was. **Mail checked** then keeps the time of the last look that worked, and the next one starts from there. When your server cannot be reached, new mails are read later. A closed folder is left alone.
+
+## Reminders
+
+| What | When |
+|---|---|
+| It is your turn and there is a last day | On the morning of the day before, and on the last day |
+| An appointment | The evening before |
+| No answer | The day after they promised one, or after seven days without news. Once more a week later, and then no more |
+| A new date, amount or step for you | When Caboose sees it |
+
+There is at most one notice a day for each folder, and none between 22:00 and 7:00. What you have seen on the page is not said again. On a locked phone the notice says only "Reminder". Tap it to come to the place on the page that it is about. Android may bring a notice up to an hour late.
+
+| Button | What it does |
+|---|---|
+| **Done** | You did your part, and the page waits for the others. Also on the page, with **Undo** |
+| **Later** | Asks again tomorrow. Also on the page |
+| **Read it** | Opens the mail that asks for news |
+| **Close folder** | Ends everything for this folder. **Open again** in its menu brings it back |
+
+Before Caboose says that no answer came, it looks in your mailbox. It says nothing when it cannot, or when a mail of theirs waits under **Not sure about**.
+
+Caboose asks once whether it may show notices, when there is the first thing to remind you of. If you say no, the page still shows everything. The switch **Reminders** at the end of the page turns them off for one folder.
+
+## A mail that asks for news
+
+When no answer came, your server writes a short mail from what is in the folder, in the language of the matter. **Read it** shows it. You can change the address, the subject and the text.
+
+- It answers the last mail in the same thread, at the address you wrote to before, or at one whose mail you kept in the folder.
+- It names the case number, and no day, number or amount that the folder does not have. When your server writes another one, that mail is not shown.
+- **Send** shows the whole mail and asks before it goes out. **Save as draft** puts it in the drafts of your mailbox. When **Send** is off for the mailbox, only the draft is offered.
+- Nothing is ever sent by itself. After you sent it, the folder waits for the answer again.
 
 ## When something is not right
 
@@ -81,10 +114,6 @@ The words of the mails are copied to your phone, so the folder stays whole when 
 
 **Delete folder**, in the menu at the top, removes the folder and its copies. Your mailbox and your chats stay as they are. **Undo** is there until you leave the page.
 
-## What it does not do yet
-
-Caboose does not look for new mails in the background yet, and a folder sends no reminders.
-
 ## On iPhone
 
 Your folders stand over the chats on the first page. Starting one, its page, the two marks and deleting work as above. These are not there yet:
@@ -94,3 +123,4 @@ Your folders stand over the chats on the first page. Starting one, its page, the
 - **Close folder**.
 - The folder you have: asking for the same matter again makes a second one.
 - Folders in a backup. After a restore the card in the chat says that the folder is no longer here.
+- Looking for new mails in the background, reminders and the mail that asks for news.

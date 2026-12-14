@@ -70,6 +70,7 @@ State `MailState`: `Added`, `Checking`, `Connected`, `NeedsSignIn`, `Failed(faul
 |---|---|
 | Method | Live IMAP, no mirror. A search runs on the server. A fetch asks for `BODY.PEEK[]` so no flag changes |
 | New mail | A WorkManager periodic job about every 15 minutes (`MailWatchWorker`), plus one run when a known mail app posts a notification. The wake reads only the package name, runs at most once a minute and is a signal, never a source of text. It needs the notification access the Messages feature already asks for |
+| Open folders | The same job looks after them, see [In the background](folders.md#in-the-background). It runs when a mailbox is watched, or when a folder is open and a mailbox can be read |
 | Watermark | Per folder: `UIDVALIDITY` and the highest UID seen. A changed `UIDVALIDITY` resets the watermark to "now" and does not replay old mail |
 | Catch-up | After an outage, the job reads up to 3 days back, newest 50 messages, then moves the watermark |
 | Session | Reads open `EXAMINE` (read-only) and fetch with `BODY.PEEK`, so no flag changes. A connection lives for one job or one tool call. One pass at a time for each account (`MailCore.turn`), so the job and an open connection do not read past the same watermark twice. Gmail ends sessions at about 24 hours, and OAuth sessions at about the token life, so nothing relies on a long session |

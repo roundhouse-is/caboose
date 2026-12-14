@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: the first three on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: the first four on Android, and the first on iPhone. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -56,6 +56,48 @@ Such an entry has the source `said`, the id and time of the message, and `fix` s
 - What the person decides is written at once, also while a look is running. Both read the tables again under one lock, which is never held during a request.
 
 `seenAt` is the time of the newest thing the person had on the page. Mails with a later `news` are counted on the row and listed on the page. The page keeps the value it began with until it is left. Before the first visit nothing counts as new.
+
+## In the background
+
+`FolderWatch.pass` looks after all open folders. There is one poller: the [mail job](email.md#sync), which runs `MailWatch.pass` and then this. So does a push from an IDLE connection. `MailHub.job` plans the job while a mailbox is watched or a folder is open, and cancels it otherwise. The yes to the card covers the mailbox as far as the folder needs it, so the switch **Watch for new mail** does not stop it. **Read** does.
+
+1. Each mailbox gives a mark, the `UIDVALIDITY` and `UIDNEXT` of all mail. `folder_watch` keeps the mark and since when it has been so.
+2. A folder is searched only when a mark changed since its last look. Otherwise only `checkedAt` moves, and no server is asked.
+3. Mails that could not be read before are tried again: for an hour with each pass, then once an hour.
+4. What is due is said, and the next alarm is set.
+
+`FolderDesk` does the work, so the page and the job never read one folder at the same time. `FolderWatch.watch` follows the table of folders while the app runs and keeps the job, the alarm and the notices in line. It also runs after a restart, an update and a restore.
+
+## Reminders
+
+`FolderRemind` is pure: the entries, what was said before and the time give what is due, in which words, and when the next thing comes. `FolderCare` adds the rules around it, and `FolderWatch` shows the notice. The cases are under `reminders` in `folders.json`.
+
+| Kind | From | Until |
+|---|---|---|
+| The person's step with a last day | 09:00 on the day before, and 09:00 on the last day | The day is over |
+| Appointment | 18:00 on the day before | It begins |
+| Silence, while the others have the turn or a promise stands | 09:00 on the day after the promised day. Without one that is still ahead, seven days after the last word. Again seven days after the first notice | Anything new comes |
+| A changed day or amount, a new step of the person | When the mail was read, if the page was not opened since | The day is over |
+
+- Only entries that are sure count. A mail that waits sets off nothing, but one from a known sender holds back the silence, because it may be the answer.
+- There is one notice a day. What falls on the same day is in it. What comes later goes into the notice while it is still out, without a sound, or waits for the next morning.
+- The quiet hours are those of replies to messages, 22:00 to 07:00.
+- A silence is said only after a look at every mailbox in the same pass, and when all mails of the others are read.
+- An alarm starts an expedited job that looks first. Before Android 12 such a job may wait, so what needs no mailbox is said at once.
+- The public version of the notice has neither the name of the folder nor the words.
+
+`folders.told` holds the memory of it as JSON (`FolderTold`): what was said, what was put off, what the open notice says, the switch, and the follow-up mail. So it goes with the folder, also into a backup that is locked.
+
+`Place.Folder` has a part `at`, so a link leads to the next step, the silence, the news or one entry.
+
+## The follow-up mail
+
+`FolderCare.draft` asks for it when a silence is due, and keeps it until the facts change. `FolderFollow.facts` gives the model the current entries with their sentences, which show the language, inside the fence for mails. Steps of the person are left out, since they are done.
+
+- `FolderFollow.taken` drops a text with a day, number or amount that no entry has, with a link or address, or with a gap to fill in. It is asked for twice. After that the notice names no mail, and the page offers to write one.
+- It goes to the newest mail from an address that the person answered, else from one whose mail they kept. Never to one that a rule let in, that waits or that failed the check.
+- `FolderCare.call` makes the call of `email.send` or `email.draft`, with the mail it answers found by its Message-ID. The question is the one of every mail. There is no **Always** on this sheet, and no other way out.
+- The sent mail is put in the folder with its Message-ID, so the next look knows it.
 
 ## What belongs
 
@@ -114,7 +156,7 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 ## Storage
 
-Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
+Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last two deleted with their folder. They hold the plain words of mails, without attachments. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`. They are in a backup only when it is locked, with closed folders and without offers. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
 ## On iPhone
 
@@ -130,7 +172,8 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 
 ## Known limits
 
-- New mails are looked for only while the page is open.
+- With several mailboxes, nothing is said about a silence while one of them cannot be asked.
+- The alarm of a reminder needs no permission, so Android may bring it up to an hour late.
 - A look takes the newest 50 mails for each sender and number in each mailbox. More than that since the last look are not seen.
 - Asking to keep track of a matter that has a folder shows that folder. What the person wrote in the chat before is not added to it.
 - Taking out a step does not say that it is done, so an older step without a last day can come back.
@@ -138,4 +181,4 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions` and `twins`.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads all of it, `FolderTests` on the iPhone all but `said`, `follow`, `decisions` and `twins`. `reminders` and `followup` are read by `FolderRemindTest`.

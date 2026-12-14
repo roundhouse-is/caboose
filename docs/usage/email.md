@@ -89,7 +89,7 @@ A Google project in Testing mode has its sign-ins ended by Google after 7 days. 
 
 ## Watch continuously
 
-Off by default. By default Caboose looks for new mail about every 15 minutes. With "Watch continuously" on, it holds one IMAP IDLE connection open and sees new mail at once. Each mailbox has its own switch and its own connection. It needs the server to offer IDLE and "Watch for new mail" to be on.
+Off by default. By default Caboose looks for new mail about every 15 minutes. It also does so for your open [folders](folders.md#new-mails), even when "Watch for new mail" is off. With "Watch continuously" on, it holds one IMAP IDLE connection open and sees new mail at once. Each mailbox has its own switch and its own connection. It needs the server to offer IDLE and "Watch for new mail" to be on.
 
 | Thing | What to expect |
 |---|---|
