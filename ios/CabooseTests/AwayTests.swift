@@ -65,11 +65,38 @@ import Testing
         c.submit("Remind me"); try await until { c.approval != nil && s.asked == 1 }
         #expect(s.told.isEmpty)
         s.may = false; s.open = false; try await Task.sleep(for: .milliseconds(200))
-        s.may = true; try await until { s.told == [.asks] }
+        let asks = Notice.decide(try #require(c.approval).id, try #require(c.approval).summary)
+        s.may = true; try await until { s.told == [asks] }
         try await Task.sleep(for: .milliseconds(200))
-        #expect(s.told == [.asks] && s.chats == [c.chat?.id])
+        #expect(s.told == [asks] && s.chats == [c.chat?.id])
         g.over(); await c.wait()
-        #expect(s.told == [.asks, .cut] && c.approval == nil && c.entries.last?.kind == .fault && server.chats.count == 1)
+        #expect(s.told == [asks, .cut] && c.approval == nil && c.entries.last?.kind == .fault && server.chats.count == 1)
+    }
+    @Test func anApprovalIsAnsweredFromItsNotice() async throws {
+        let call = StandIn.Reply.call("memory_save", #"{"text":"Likes tea"}"#)
+        let server = try StandIn(call, .words("Saved."), call, .words("Left out.")), (a, c) = try saved(server), r = Router(a)
+        a.settings.levels["memory_save"] = .ask
+        r.takeWishes(); r.open(c)
+        c.submit("Remember tea"); try await until { c.approval != nil }
+        let first = try #require(c.approval).id
+        #expect(!Router.answer(UUID(), true) && c.approval != nil)
+        // It is found when another chat is open too.
+        r.new()
+        #expect(Router.answer(first, true)); await c.wait()
+        #expect(c.answer?.text == "Saved." && a.memories.all.map(\.text) == ["Likes tea"])
+        r.open(c); c.submit("Again"); try await until { c.approval != nil }
+        #expect(!Router.answer(first, true), "an old notice does not answer a new question")
+        #expect(Router.answer(try #require(c.approval).id, false)); await c.wait()
+        #expect(c.answer?.text == "Left out." && a.memories.all.count == 1 && Router.holds(UUID().uuidString) == nil)
+    }
+    /// Only where iOS hides it on a locked phone, and only when all of it can be read.
+    @Test func aNoticeSaysWhatItAsksOnlyWhereItIsHidden() {
+        let id = UUID(), n = Notice.decide(id, "Remind you: Water the plants")
+        let open = Bell.content(n, .whenAuthenticated)
+        #expect(open.body == "Remind you: Water the plants" && open.categoryIdentifier == "approval" && open.userInfo["approval"] as? String == id.uuidString)
+        for c in [Bell.content(n, .always), Bell.content(n, .never), Bell.content(.decide(id, String(repeating: "a", count: 401)), .whenAuthenticated), Bell.content(.asks, .whenAuthenticated)] {
+            #expect(c.title == "Caboose needs your OK" && c.body == "Open the chat to answer." && c.categoryIdentifier.isEmpty && c.userInfo.isEmpty)
+        }
     }
     @Test func aConnectionThatDropsIsTold() async throws {
         let server = try StandIn(.raw("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n", drops: true)), (a, c) = try saved(server), (_, s) = away(a)

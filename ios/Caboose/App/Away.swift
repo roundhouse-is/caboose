@@ -15,13 +15,19 @@ struct Away {
     var tell: (Notice, UUID) async -> Bool = { await Bell.ring($0, $1) }
 }
 
-/// What a notice says, in the words of Android. It holds nothing of the chat, because it can be read on a locked phone.
+/// What a notice says, in the words of Android. It holds nothing of the chat, because it can be read on a locked phone. Only `decide` does,
+/// see `Bell.content`.
 enum Notice: Equatable {
+    /// A question that can be answered from the notice: the approval and what it is about.
+    case decide(UUID, String)
+    /// A button was tapped for a question that nobody waits for any more.
+    case late
     case ready, asks, cut, report(_ sources: Int, _ minutes: Int), noReport, paused
     var title: String {
         switch self {
         case .ready: "Answer ready"
-        case .asks: "Caboose needs your OK"
+        case .asks, .decide: "Caboose needs your OK"
+        case .late: "The question has ended"
         case .cut: "Answer cut off"
         case .report: "Report ready"
         case .noReport: "No report"
@@ -32,6 +38,8 @@ enum Notice: Equatable {
         switch self {
         case .ready, .cut: ""
         case .asks: "Open the chat to answer."
+        case .decide(_, let what): what
+        case .late: "Nothing was done. Tap to go on in the chat."
         case .report(let n, let min): "\(ResearchRun.sources(n)), \(min) min."
         case .noReport: "Open the chat to see why."
         case .paused: "Open Caboose to go on."
@@ -146,11 +154,30 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
+    nonisolated private static let asks = "approval", yes = "allow", no = "not now"
+    /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
+    static func prepare() {
+        let buttons = [UNNotificationAction(identifier: yes, title: "Allow once", options: .authenticationRequired), UNNotificationAction(identifier: no, title: "Not now", options: .authenticationRequired)]
+        center.setNotificationCategories([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title)])
+    }
+    /// What fits into an open notice. Nobody should allow what is cut off.
+    static let most = 400
+    /// What a question is about stands in the notice only where iOS hides it on a locked phone and shows it on an open one. Elsewhere the
+    /// notice says that there is a question, without buttons, because they would answer what nobody can read.
+    static func content(_ n: Notice, _ previews: UNShowPreviewsSetting) -> UNMutableNotificationContent {
+        let c = UNMutableNotificationContent()
+        var n = n
+        if case .decide(let id, let what) = n {
+            if previews == .whenAuthenticated, what.count <= most { c.categoryIdentifier = asks; c.userInfo = [asks: id.uuidString] } else { n = .asks }
+        }
+        c.title = n.title; c.body = n.body; c.sound = .default
+        return c
+    }
     /// A chat has one notice, so a new one takes the place of the last.
     static func ring(_ n: Notice, _ chat: UUID) async -> Bool {
-        guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
-        let c = UNMutableNotificationContent()
-        c.title = n.title; c.body = n.body; c.sound = .default
+        let now = await center.notificationSettings()
+        guard now.authorizationStatus == .authorized else { return false }
+        let c = content(n, now.showPreviewsSetting)
         return (try? await center.add(UNNotificationRequest(identifier: chat.uuidString, content: c, trigger: nil))) != nil
     }
     static func refused() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
@@ -164,8 +191,14 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let r = response.notification.request, chat = r.content.userInfo[NearPhone.chat] as? String ?? r.identifier
-        MainActor.assumeIsolated { Router.show(chat) }
-        done()
+        let r = response.notification.request, chat = r.content.userInfo[NearPhone.chat] as? String ?? r.identifier, act = response.actionIdentifier
+        let about = (r.content.userInfo[Self.asks] as? String).flatMap(UUID.init)
+        nonisolated(unsafe) let done = done
+        MainActor.assumeIsolated {
+            guard let about, [Self.yes, Self.no].contains(act) else { Router.show(chat); return done() }
+            if Router.answer(about, act == Self.yes) { return done() }
+            // A button opens no app on iOS, so a notice leads to the chat.
+            Task { if let id = Router.holds(chat) { _ = await Self.ring(.late, id) }; done() }
+        }
     }
 }

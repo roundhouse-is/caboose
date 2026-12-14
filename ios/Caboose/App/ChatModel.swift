@@ -291,7 +291,7 @@ import SwiftData
     private func askAway() {
         if let run { if let a = approval, run.leaves(a.id) { end(.approval) }; return }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
-        Task { if await app.away.tell(.asks, chat.id) { told = a.id } }
+        Task { if await app.away.tell(temporary ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
     }
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {

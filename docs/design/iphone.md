@@ -21,7 +21,7 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | History | On the phone, grouped by day, search in titles, messages and documents, pin, delete with Undo, [Files](../usage/library.md#on-iphone), [backups](../usage/backup-and-restore.md#on-iphone) by themselves to a folder or Google Drive, in a file that the Android app opens too |  |
 | Models | One model per job from the server's list. A job without a model is not shown. Second opinion is empty until a person sets it. [More than one server](../usage/model-servers.md#on-iphone), and a server of its own for any job | Paths that are not the usual ones |
 | Tools | Web search, page reading, memory, pictures, calendar event, reading the calendar, search in past chats, search services, MCP servers, [mail](../usage/email.md#on-iphone), reminder, alarm, timer, a way or a search in Apple Maps | Code, Nowledge Mem |
-| Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
+| Approvals | Allow once, Always for this tool, Not now, Auto mode, [from a notification](../usage/chat.md#on-iphone) | |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
 | Timetable | [Scheduled runs](../usage/timetable.md#on-iphone) from a sentence, with the last runs, a notification at the time, a start by iOS and one by Shortcuts | Snooze, Preview |
@@ -84,7 +84,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 2 | Small things: an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
+| 2 | Small things: several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code, another server that stands in while one is away | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -121,6 +121,7 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | Widget and buttons | Small: **New chat** over the signs of Live and the last chat. Medium: **Ask Caboose** over **Live** and **Last chat**. The same three are buttons for Control Center, the Lock Screen and the Action button. Each opens the app | The next run, a grey Live and the name of the last chat. The widget would have to read the chats and the server for them, and its words can be read on a locked phone. Without models for Live the app says so after the tap |
 | Several files | **Select** in the bar of Files, then a circle on every file, how many are chosen, **All**, and **Share** and **Delete** at the foot. **Select** is also in the menu of a file. Undo brings all of them back | The same in the search of Chats, whose rows are chats as well. Open chat for a choice of one, which its menu has |
 | Turning a picture | **Turn** beside Delete and Share over an open picture. Each tap is a quarter to the right and stays | Undo, because three more taps are the way back. The left, for the same reason |
+| An approval from its notification | "Caboose needs your OK", and once the iPhone is unlocked what it is about, with **Allow once** and **Not now**. The app stays closed and the answer goes on | Always for this tool, which Android leaves out too. The question itself where a locked iPhone would show it or nobody could read all of it. Opening the chat with the same tap when iOS has ended the app: a button either always opens the app or never, so a second notification does it |
 
 ## Screens
 

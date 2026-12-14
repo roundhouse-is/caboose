@@ -53,6 +53,8 @@ Back follows the system back gesture with its preview animation.
 
 ## On iPhone
 
+A notification about a tool that needs your OK has [Allow once and Not now](chat.md#on-iphone).
+
 Caboose has six actions, and [a widget and buttons for Control Center and the Lock Screen](home-widget.md#on-iphone). The actions are in the Shortcuts app under Caboose, in Spotlight and for Siri, and can be put on the Action button or into an automation.
 
 | Action | Say | Result |

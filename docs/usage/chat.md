@@ -176,9 +176,11 @@ You can leave there too. Every answer gets about half a minute more from iOS. An
 | When | What you see |
 |---|---|
 | The answer ends while you are elsewhere | A notification, "Answer ready", and nothing of the chat. A tap opens the chat. iOS asks whether Caboose may show it the first time you leave during an answer. |
-| A tool needs your OK | A notification, "Caboose needs your OK", without what it is about. Open the chat to answer. The Live Activity says "Waiting for your OK". |
+| A tool needs your OK | A notification, "Caboose needs your OK". Hold it to see what it is about, with **Allow once** and **Not now**. The iPhone has to be unlocked for both, and a locked one shows only that there is a question. The Live Activity says "Waiting for your OK". |
 | iOS ends the answer, the connection is lost, or you end the answer in the Live Activity | "Answer cut off". What came is in the chat, with **Go on** and **Try again**. A question for your OK is gone then. |
 | You close Caboose in the app switcher | The answer ends. What was written up to the last seconds is there when you open Caboose again. |
+
+**Allow once** and **Not now** are there only when iOS shows previews of notifications **When Unlocked**. An iPhone with Face ID does so unless you changed it, under Settings, **Notifications**, **Show Previews**. With **Always** a locked iPhone would show what the question is about, and with **Never** nobody could read it, so then you answer in the chat. The same holds for a long text, such as a whole mail, and for a [temporary chat](temporary-chat.md). When iOS has ended Caboose in the meantime, nothing is done, and a new notification leads to the chat.
 
 Switching to another chat never ends an answer.
 

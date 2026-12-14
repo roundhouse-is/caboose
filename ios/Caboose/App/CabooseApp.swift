@@ -53,6 +53,14 @@ extension ChatModel: Hashable {
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
+    /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.
+    static func answer(_ approval: UUID, _ yes: Bool) -> Bool {
+        guard let r = current, let c = (r.running + [r.now].compactMap(\.self)).first(where: { $0.approval?.id == approval }) else { return false }
+        c.resolve(yes ? .once : .no)
+        return true
+    }
+    /// The chat that a notice is about, while it is there.
+    static func holds(_ chat: String) -> UUID? { current?.app.store.chat(chat)?.id }
     /// Nil before setup.
     static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
     static var backups: Backups? { current?.app.backups }
@@ -172,7 +180,7 @@ extension ChatModel: Hashable {
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
         store.keepHalves(); store.keepRuns()
         Keychain.reopen()
-        UNUserNotificationCenter.current().delegate = Bell.shared
+        UNUserNotificationCenter.current().delegate = Bell.shared; Bell.prepare()
         let app = AppModel(store: store)
         app.hearing()
         LiveSign.clear()
