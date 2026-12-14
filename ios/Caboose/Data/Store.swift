@@ -21,6 +21,8 @@ import SwiftData
     var halfBy: String?
     /// The server that it was asked on, when that is not the one of the chats.
     var halfAt: String?
+    /// A scheduled run wrote it.
+    var scheduled = false
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []

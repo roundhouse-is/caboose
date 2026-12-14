@@ -90,6 +90,7 @@ struct ChatScreen: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
+            if let c = chat.chat, !chat.temporary, app.mem.active, app.mem.sync.offline(c) { notice(Ink.amber, "Mem did not answer when this chat began. It uses the memory of this iPhone.") }
             if app.link == .refused { notice(Ink.red, app.keyTrouble, settings: true) }
             else if app.link == .down { away }
             else if let gone = app.chatModelGone { let none = app.model(.chat).isEmpty; notice(Ink.amber, gone, settings: !none, choose: none) }
@@ -162,6 +163,7 @@ struct ChatScreen: View {
             VStack(alignment: .leading, spacing: 18) {
                 ArchMark(width: 54)
                 Display("What are we working on?", 44)
+                if !typing, !chat.temporary, app.settings.mem.active { MemCardView() }
                 // With the keyboard up there is room for one or the other.
                 if !typing { Wrap { ForEach(ideas, id: \.self) { idea in Chip(text: idea, on: false) { chat.submit(idea, mode: idea.hasPrefix("Draw") ? .image : .text) } } } }
             }

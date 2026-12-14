@@ -124,7 +124,14 @@ struct ChatsView: View {
         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.delete(c) }.tint(Ink.button) }
     }
     private func actions(_ c: Chat) -> [Choice] {
-        [Choice(label: c.pinned ? "Unpin chat" : "Pin chat", icon: c.pinned ? "pin.slash" : "pin") { pin(c) }, Choice(label: "Delete chat", icon: "trash", red: true) { router.delete(c) }]
+        [Choice(label: c.pinned ? "Unpin chat" : "Pin chat", icon: c.pinned ? "pin.slash" : "pin") { pin(c) }] + synced(c) + [Choice(label: "Delete chat", icon: "trash", red: true) { router.delete(c) }]
+    }
+    /// Whether this chat goes to Nowledge Mem, where chats do.
+    private func synced(_ c: Chat) -> [Choice] {
+        guard app.settings.mem.syncs, !c.scheduled else { return [] }
+        let sync = app.mem.sync, at = sync.at(c)
+        if sync.skips(c) { return [Choice(label: "Sync this chat", detail: "Nothing new from it goes to your Mem now. Turning sync on sends the whole chat.", icon: "arrow.triangle.2.circlepath") { sync.skip(c, false) }] }
+        return [Choice(label: "Do not sync this chat", detail: (at > 0 ? "Synced to Mem \(MemSync.time(at, .now, .current)). " : "") + "New messages then stay on this iPhone. What is already in Mem stays there.", icon: "xmark.icloud") { sync.skip(c, true) }]
     }
     private func pin(_ c: Chat) { c.pinned.toggle(); try? app.store.context.save() }
 

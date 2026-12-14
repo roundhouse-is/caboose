@@ -226,16 +226,19 @@ import SwiftData
     private func begin(_ first: String) {
         guard chat == nil else { return }
         let new = Chat(title: run?.title ?? chatTitle(first), system: system(first))
+        new.scheduled = run != nil
         store.context.insert(new)
         chat = new
     }
+    /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
+    @ObservationIgnored private var worked: String??
     /// `first` is the message that starts the chat. It decides which skills the prompt names when there are many.
     private func system(_ first: String) -> String {
         let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
         return Prompt.system(
             tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
-            instructions: app.settings.instructions, memories: Array(known),
-            skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "", now: .now)
+            instructions: app.settings.instructions, memories: Array(known), working: worked ?? nil,
+            skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line) + app.mem.usable.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "", now: .now)
     }
 
     private func add(_ e: Entry) {
@@ -293,6 +296,7 @@ import SwiftData
             work = nil; seeing = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
+            if !temporary { app.mem.sync.plan() }
             typed = nil; held = false
         }
     }
@@ -343,7 +347,15 @@ import SwiftData
             try await app.startModel(model, on: on) { waitsFor = $0 }
             let budget = app.budget(of: model, on: on)
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.
-            if chat.system.isEmpty || entries.allSatisfy({ $0.kind == .photo || $0 === entries.last }) && budget.tier != before { chat.system = system(entries.first { $0.role == .user && $0.kind == .text }?.text ?? "") }
+            let fresh = entries.allSatisfy { $0.kind == .photo || $0 === entries.last }
+            var rewrites = chat.system.isEmpty || fresh && budget.tier != before
+            if !temporary, chat.system.isEmpty || fresh, worked == nil, app.mem.active {
+                let said = await app.mem.bundle()
+                worked = .some(said.text)
+                if said.offline { app.mem.sync.offline(now: chat) }
+                if said.text != nil { rewrites = true }
+            }
+            if rewrites { chat.system = system(entries.first { $0.role == .user && $0.kind == .text }?.text ?? "") }
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
@@ -355,11 +367,13 @@ import SwiftData
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
-            let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools) { [app] in app.settings.level($0) } : nil
+            let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
             let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
-                let tail = Prompt.tail(question, system: sent, memories: temporary ? [] : app.memories.all.map(\.text), now: .now)
+                let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
+                try Task.checkCancellation()
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
@@ -383,7 +397,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { skill?.run($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, folder: { [unowned self] a in try await app.folders.start(a) { offers.append($0) } }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }) },
@@ -564,7 +578,7 @@ import SwiftData
     /// The tools that this chat could have now.
     private func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
         let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-        return Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { !another || !$0.plans } + others
+        return Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
     }
     /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
     func prepare() {

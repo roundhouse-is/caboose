@@ -33,6 +33,8 @@ nonisolated struct Settings: Codable, Equatable {
     var bankTold = false
     /// Who may answer while the own computer is away, by address: the model that was agreed on, or blank after a no. See `Spare`.
     var spares: [String: String] = [:]
+    /// Nowledge Mem, see `Mem.swift`.
+    var mem = MemSettings()
 
     init() {}
     /// A field that an older version did not write has its usual value. Without this one new field would lose the whole setup.
@@ -45,7 +47,7 @@ nonisolated struct Settings: Codable, Equatable {
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
-        speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold)
+        speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -98,6 +100,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var position = Position()
     let near = NearAlerts()
     @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)
+    @ObservationIgnored private(set) lazy var mem = Mem(self, secrets)
     @ObservationIgnored private let secrets: Secrets
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
@@ -109,6 +112,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
+    /// For a part of the app that keeps a value of its own.
+    func keep(_ value: some Encodable, _ name: String) { save(value, name) }
+    func kept<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
 
     var ready: Bool { settings.ready }
     /// The iPhone has some network. Without one nobody else can be reached either.

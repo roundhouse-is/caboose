@@ -11,6 +11,8 @@ nonisolated enum Kept {
 
     /// The tools whose results come from other people, so they are treated like those of a connected server.
     static let blanked = MailTools.names
+    /// What Nowledge Mem holds is the user's own data too.
+    private static func stays(_ tool: String) -> Bool { whole.contains(tool) || MemTools.names.contains(tool) }
     /// The tools whose results are gone after the answer, with what the person reads in their place.
     static let gone = [WhereTool.name: "Position read. Not kept.", NearTool.name: "The details of the trip are not kept."]
 
@@ -21,7 +23,7 @@ nonisolated enum Kept {
         guard let line = gone[tool], !words.isEmpty, state == .done, words != WhereTool.named else { return clean(tool, words) }
         return line
     }
-    private static func clean(_ tool: String, _ words: String) -> String { whole.contains(tool) || tool == MoreTools.name ? keys(words) : blank(words) }
+    private static func clean(_ tool: String, _ words: String) -> String { stays(tool) || tool == MoreTools.name ? keys(words) : blank(words) }
 
     static func saved(_ s: Step) -> Step {
         var s = s
@@ -32,7 +34,7 @@ nonisolated enum Kept {
     /// What a call sent can hold a password too. It stays JSON, because the steps of an old chat are read from it.
     static func arguments(_ tool: String, _ raw: String) -> String {
         guard let all = JSON.parse(raw) else { return clean(tool, raw) }
-        let server = !whole.contains(tool)
+        let server = !stays(tool)
         func tidy(_ j: JSON) -> JSON {
             switch j {
             case .string(let s): .string(clean(tool, s))

@@ -37,6 +37,7 @@ struct ConnectionsView: View {
         Form {
             Group {
                 MailSection()
+                MemSection()
                 if !app.connections.all.isEmpty {
                     Section {
                         ForEach(app.connections.all) { c in

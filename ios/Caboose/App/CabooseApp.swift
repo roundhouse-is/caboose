@@ -72,6 +72,7 @@ extension ChatModel: Hashable {
     /// Nil before setup.
     static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
     static var backups: Backups? { current?.app.backups }
+    static var mem: MemSync? { current?.app.mem.sync }
     /// The page about backups, opened from the notice about them.
     var tellsBackups = false
     /// A place alert has rung.
@@ -202,6 +203,7 @@ extension ChatModel: Hashable {
         _router = State(initialValue: router)
         RunWake.register { Router.timetable }
         RunWake.take([BackupPhone.weekly]) { Router.backups }
+        RunWake.take([MemSync.wake]) { Router.mem }
         app.backups.plan()
         _meanings = State(initialValue: MeaningWatch(app))
     }
@@ -245,7 +247,7 @@ struct RootView: View {
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link == .ok { app.research.wake() }
-            if now == .active { Task { await app.backups.wake() } }
+            if now == .active { Task { await app.backups.wake() }; app.mem.wake() }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

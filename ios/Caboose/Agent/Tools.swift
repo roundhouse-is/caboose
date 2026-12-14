@@ -46,12 +46,13 @@ struct ToolContext {
     /// Whether the message is about a place that it names, so that it needs no position.
     var elsewhere: @MainActor () async -> Bool = { false }
     /// Finds, loads and proposes skills.
-    var skill: @MainActor (Arguments) -> String = { _ in "error: skills are not available here." }
+    var skill: @MainActor (Arguments) async -> String = { _ in "error: skills are not available here." }
     var mail: MailDesk?
     /// Shows the card of a bill that is in the chat, and returns what the model is told: that it is there, and nothing of what is on it.
     var bill: @MainActor (String) async -> String = { _ in "error: bills are not available here." }
     /// Looks for the mails of a matter and shows them on a card, and returns what the model is told.
     var folder: @MainActor (Arguments) async throws -> String = { _ in "error: folders are not available here." }
+    var mem: Mem?
     /// Shows a plan for research in the chat, and returns what the model is told.
     var research: @MainActor (String) -> String = { _ in "error: research is not available here." }
 }
@@ -192,7 +193,7 @@ enum Tools {
             try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere)
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
-        Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in c.skill(a) },
+        Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in await c.skill(a) },
     ] + MailTools.all + [NearTool.tool,
         Tool(name: Research.name, label: "Research a question", icon: "text.magnifyingglass", description: "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.", usual: .ask,
              parameters: [("question", "The question to research", true)], plans: true, ask: { "Research \"\($0.text("question"))\"" }) { a, c in
@@ -209,7 +210,7 @@ enum Tools {
         FolderTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
-    static func named(_ name: String) -> Tool? { byName[name] }
+    static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }
     /// What a temporary chat does not get.
     static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name, Research.name])
 

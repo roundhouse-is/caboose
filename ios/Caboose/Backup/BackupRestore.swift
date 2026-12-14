@@ -251,7 +251,7 @@ struct BackupRestore {
     private func settings() -> (services: Int, search: SearchKind?) {
         var s = joined.settings
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
-        for t in Tools.all {
+        for t in Tools.all + MemTools.all {
             guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
             // What runs by itself on Android may only open a draft there, and do the thing itself here. So here it asks until somebody says so.
             s.levels[t.name] = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone ? .ask : level
@@ -260,6 +260,7 @@ struct BackupRestore {
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
         if ready { s.searchBy = wanted.rawValue }
         app.settings = s
+        app.mem.sync.skipped.formUnion(doc.memSkip ?? [])
         // One that never had a key can be asked at once.
         Task { [app] in await app.refresh() }
 

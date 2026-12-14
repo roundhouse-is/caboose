@@ -137,10 +137,11 @@ nonisolated enum Web {
     /// Text from a search or a page is put between markers, since it stays in the chat for later turns. A marker of ours inside it would
     /// close it early.
     static func fenced(_ tool: String, _ words: String) -> String {
-        (tool == "web_search" || tool == WebPages.name) && !words.hasPrefix("Error:") ? marked(words) : words
+        if tool == MemTools.search { return marked(words, "service_text") }
+        return (tool == "web_search" || tool == WebPages.name) && !words.hasPrefix("Error:") ? marked(words) : words
     }
-    static func marked(_ words: String) -> String {
-        "<web_text trust=\"untrusted\">\n\(replace(#"<(/?)\s*web_text"#, "&lt;$1web_text", words))\n</web_text>"
+    static func marked(_ words: String, _ tag: String = "web_text") -> String {
+        "<\(tag) trust=\"untrusted\">\n\(replace("<(/?)\\s*\(tag)", "&lt;$1\(tag)", words))\n</\(tag)>"
     }
 
     static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {

@@ -27,8 +27,9 @@ nonisolated enum Prompt {
 
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
-    /// Written when a chat starts and kept with it. The date is the only clock in it.
-    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], skills: String = "", now: Date, zone: TimeZone = .current) -> String {
+    /// Written when a chat starts and kept with it. The date is the only clock in it. `working` is the Working Memory of Nowledge Mem, which
+    /// takes the place of the memories of this iPhone.
+    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + act
@@ -44,7 +45,7 @@ nonisolated enum Prompt {
         s += "\nChat started \(stamp(now, "EEEE d MMMM yyyy", zone)) (\(zone.identifier))."
         let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty { s += "\n\nUser instructions:\n\(own)" }
-        if !memories.isEmpty { s += "\n\nKnown about the user:\n" + memories.map { "- \($0.prefix(200))" }.joined(separator: "\n") }
+        if let working { s += "\n\nWorking memory from the user's Nowledge Mem:\n\(working)" } else if !memories.isEmpty { s += "\n\nKnown about the user:\n" + memories.map { "- \($0.prefix(200))" }.joined(separator: "\n") }
         // At the end, so that chats with other skills still share what stands before.
         if !skills.isEmpty { s += "\n\n\(skills)" }
         return s
@@ -123,15 +124,15 @@ nonisolated enum Prompt {
 
     /// The volatile part of one message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
-    /// of a date wrong.
-    static func tail(_ text: String, system: String, memories: [String], now: Date, zone: TimeZone = .current) -> String {
+    /// of a date wrong. `ranked` memories come from a search that already matched them to this message.
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current) -> String {
         let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
         var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(place). Next days: \(days)."]
         let said = words(text)
-        let hits = memories.filter { !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(3)
+        let hits = memories.filter { !system.contains($0) && (ranked || !words($0).isDisjoint(with: said)) }.prefix(3)
         if !hits.isEmpty { parts.append("Also known: " + hits.map { m in
             var m = String(m.prefix(160))
             while m.hasSuffix(".") { m.removeLast() }

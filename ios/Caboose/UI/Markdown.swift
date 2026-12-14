@@ -158,7 +158,8 @@ nonisolated enum Markdown {
     }
 
     /// `[label](address "title")`. A label may hold one pair of brackets, but no link of its own.
-    private static let link = try! NSRegularExpression(pattern: #"\[([^\[\]]*(?:\[[^\[\]]*\](?!\()[^\[\]]*)*)\]\(\s*(<[^<>\n]*>|[^\s()<>]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"#)
+    static let linkWords = #"\[([^\[\]]*(?:\[[^\[\]]*\](?!\()[^\[\]]*)*)\]\(\s*(<[^<>\n]*>|[^\s()<>]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"#
+    private static let link = try! NSRegularExpression(pattern: linkWords)
     private static let bareLink = try! NSRegularExpression(pattern: #"https?://[^\s<>"]+"#)
     private static func anchored(_ r: NSRegularExpression, _ s: Substring) -> [String]? {
         let t = String(s)

@@ -195,6 +195,7 @@ struct EntryView: View {
     @State private var power: PowerSheet?
     @State private var another: Job?
     @State private var reports = false
+    @State private var decides = false
     @State private var wrote = false
     @State private var picks = false
     @State private var asks = false
@@ -363,6 +364,7 @@ struct EntryView: View {
             if chat.app.caps.images, !chat.busy, alone, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }
+            if entry.kind == .text, !entry.text.isBlank, !chat.temporary, chat.app.mem.active { all.append(Choice(label: "Save as decision", detail: "In your Nowledge Mem", icon: "checkmark.seal") { decides = true }) }
             if entry.about != nil { all.append(Choice(label: "Who wrote this", icon: "person.text.rectangle") { wrote = true }) }
             all.append(Choice(label: Report.label, icon: "flag") { reports = true })
             if alone, entry.file != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Delete picture", icon: "trash", red: true) { chat.removal.start(.picture(entry)) }) }
@@ -370,6 +372,7 @@ struct EntryView: View {
         }
         .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }
         .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
+        .background { Color.clear.sheet(isPresented: $decides) { DecisionView(answer: entry.text) } }
         .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
     }
     /// Nobody can read aloud now: the server with the voice is away, and the iPhone has none.

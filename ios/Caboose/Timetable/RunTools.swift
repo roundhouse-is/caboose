@@ -13,7 +13,7 @@ enum RunTools {
     /// What a run can be given now, by the same rules as a chat.
     static func available(_ app: AppModel) async -> [Tool] {
         let others = app.caps.tools ? (try? await app.connections.offered("timetable").filter { app.settings.level($0) != .off }) ?? [] : []
-        return hold(Tools.offered(app.caps, app.settings.level, mail: app.mail.offered, temporary: false) + others, nil)
+        return hold(Tools.offered(app.caps, app.settings.level, mail: app.mail.offered, temporary: false) + app.mem.tools + others, nil)
     }
     /// The tools a draft starts with: those that the model named and the run may have. A search gives titles and snippets only, so it brings
     /// the reading of a page along.

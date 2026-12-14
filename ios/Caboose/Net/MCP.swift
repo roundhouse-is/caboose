@@ -40,7 +40,7 @@ struct Bearer {
     let refused: () -> Void
 }
 
-nonisolated private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+nonisolated final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 

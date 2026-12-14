@@ -29,7 +29,7 @@ struct SettingsView: View {
                         Section {
                             Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
                             if app.settings.levels["web_search"] != .off { NavigationLink { SearchView() } label: { valueRow("Web search", app.settings.search.label) } }
-                            NavigationLink { ConnectionsView() } label: { valueRow("Services", app.connections.all.isEmpty && app.mail.all.isEmpty ? "None" : "\(app.connections.all.count(where: \.on) + app.mail.all.count) on") }
+                            NavigationLink { ConnectionsView() } label: { valueRow("Services", app.connections.all.isEmpty && app.mail.all.isEmpty && app.settings.mem.url.isEmpty ? "None" : "\(app.connections.all.count(where: \.on) + app.mail.all.count + (app.mem.active ? 1 : 0)) on") }
                             if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", { let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }()) } }
                             NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
                         } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }

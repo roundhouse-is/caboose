@@ -44,6 +44,20 @@ struct SkillsView: View {
                         }
                     }
                 }
+                if !app.mem.skills.isEmpty, app.mem.active {
+                    Section {
+                        ForEach(app.mem.skills) { s in
+                            NavigationLink { MemSkillView(skill: s) } label: {
+                                let here = skills.contains { $0.name == s.name }
+                                HStack(spacing: 12) {
+                                    Lamp(color: here ? Ink.faint : Ink.green, size: 10)
+                                    VStack(alignment: .leading, spacing: 2) { Text(s.name).voice(.mono); Text(here ? "A skill with this name is on this iPhone." : s.about).voice(.small, Ink.soft).lineLimit(3) }
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    } header: { head("From Nowledge Mem") } footer: { foot("Read only. They are changed in your Mem.") }
+                }
                 Section {
                     Button("Write a skill") { writes = true }.voice(.strong, Ink.redText)
                     Button("Open a skill file") { picks = true }.voice(.body)
@@ -66,7 +80,7 @@ struct SkillsView: View {
             ]
         }
         .choices($asks, "Not everything could be used", note: fault)
-        .onAppear(perform: load)
+        .onAppear(perform: load).task { await app.mem.refresh() }
     }
     private func load() { skills = app.skills.all }
     private func show() { load(); open = added; added = nil }

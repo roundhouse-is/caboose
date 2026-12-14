@@ -43,6 +43,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var documents: [Paper]?, documentVersions: [Version]?
     /// False when it was made before there were skills, so the ones of the phone stay.
     var skillsIncluded: Bool?, skills: [SkillRow]?, skillVersions: [SkillText]?, skillFiles: [SkillPart]?
+    /// The chats that stay out of Nowledge Mem.
+    var memSkip: [String]?
     /// The tools of each scheduled run. Without the last field it is from a time when `delegate` brought the web along.
     var runs: [Run]?, runTools: [String: [String]]?, runToolsForHelpers: Bool?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.

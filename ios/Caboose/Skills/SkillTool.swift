@@ -36,10 +36,13 @@ final class SkillTurn {
     private(set) var loaded: [String: Int] = [:]
     /// The skills that this turn loaded.
     private(set) var now: [SkillText] = []
+    /// The skills of Nowledge Mem, how to read one, and the steps of those that were read.
+    private let others: [MemSkill], fetch: (MemSkill) async -> SkillText?
+    private var texts: [String: SkillText] = [:]
     private var spent = 0, drafts = 0, drafted = false, failed = false
 
-    init(_ library: SkillLibrary, window: Int, sent: [KeptTurn], tools: [Tool], level: @escaping (Tool) -> Permission) {
-        self.library = library; budget = .of(window: window); self.tools = tools; self.level = level
+    init(_ library: SkillLibrary, window: Int, sent: [KeptTurn], tools: [Tool], others: [MemSkill] = [], fetch: @escaping (MemSkill) async -> SkillText? = { _ in nil }, level: @escaping (Tool) -> Permission) {
+        self.others = others; self.fetch = fetch; self.library = library; budget = .of(window: window); self.tools = tools; self.level = level
         for c in sent.flatMap(\.rounds).flatMap(\.calls) where c.name == SkillTool.name {
             if c.result.hasPrefix(SkillTool.drafted) { drafts += 1 }
             if c.result.hasPrefix("file: ") { spent += budget.file }
@@ -47,8 +50,14 @@ final class SkillTurn {
         }
     }
     /// For the end of the newest message.
-    func hint(_ question: String) -> String { SkillIndex.hint(SkillIndex.hints(library.ready.map(\.line), question, loaded: Set(loaded.keys), budget)) }
+    func hint(_ question: String) -> String { SkillIndex.hint(SkillIndex.hints(pool, question, loaded: Set(loaded.keys), budget)) }
 
+    private var pool: [SkillLine] { library.ready.map(\.line) + others.map(\.line) }
+    /// Reads a skill of Nowledge Mem first, when the call is for one.
+    func answer(_ a: Arguments) async -> String {
+        if a.text("op") == "load", let s = others.first(where: { $0.name == a.text("name") }), loaded[s.name] != s.version { texts[s.name] = await fetch(s) }
+        return run(a)
+    }
     func run(_ a: Arguments) -> String {
         let name = a.text("name")
         return switch a.text("op") {
@@ -60,27 +69,34 @@ final class SkillTurn {
         }
     }
     private func list(_ q: String) -> String {
-        let words = SkillIndex.words(q), hits = SkillIndex.ranked(library.ready.map(\.line), words).filter { words.isEmpty || $0.score > 0 }
+        let words = SkillIndex.words(q), hits = SkillIndex.ranked(pool, words).filter { words.isEmpty || $0.score > 0 }
         return (["skills: \(hits.count)"] + hits.prefix(5).map { "\($0.skill.name): \($0.skill.trigger)" }).joined(separator: "\n")
     }
     private func load(_ name: String) -> String {
+        if let o = others.first(where: { $0.name == name }) {
+            if loaded[name] == o.version { return "already loaded: \(name) v\(o.version)" }
+            return texts[name].map { give($0, o.version, "mem") } ?? "error: skill \(name) could not be read, Nowledge Mem did not answer."
+        }
         guard let s = library.named(name), let t = s.text else {
-            let near = SkillIndex.ranked(library.ready.map(\.line), SkillIndex.words(name)).filter { $0.score > 0 }.prefix(2).map(\.skill.name)
+            let near = SkillIndex.ranked(pool, SkillIndex.words(name)).filter { $0.score > 0 }.prefix(2).map(\.skill.name)
             return "error: no skill named \(name)." + (near.isEmpty ? "" : " Closest: \(near.joined(separator: ", ")).")
         }
         guard s.ready else { return "error: skill \(name) is off." }
-        let was = loaded[name]
-        if was == s.head { return "already loaded: \(name) v\(s.head)" }
+        if loaded[name] == s.head { return "already loaded: \(name) v\(s.head)" }
+        return give(t, s.head, s.source == .mine ? "mine" : "imported")
+    }
+    private func give(_ t: SkillText, _ version: Int, _ source: String) -> String {
+        let was = loaded[t.name]
         let needs = t.tools.compactMap { n in switch Self.has(n, mail: Set(tools.map(\.name)), level) { case .off: "\(n) (off)"; case .missing: "\(n) (not installed)"; case .ready: nil } }.joined(separator: ", ")
-        let (text, tokens) = SkillIndex.envelope(t, version: s.head, was: was, source: s.source == .mine ? "mine" : "imported", needs: needs, budget)
+        let (text, tokens) = SkillIndex.envelope(t, version: version, was: was, source: source, needs: needs, budget)
         guard room(tokens) else { return "error: skill budget used. Work with what is loaded." }
-        loaded[name] = s.head; now.append(t)
+        loaded[t.name] = version; now.append(t)
         let acts = acting(t)
         return acts.isEmpty ? text : text + "\n[note: a step is done only when its own tool returns ok. Tools to call: \(acts.map(\.name).joined(separator: ", ")). Another tool cannot stand in for one.]"
     }
     /// What this phone has of a tool that a skill names. The list of Android tools has names with a dot too. A mail tool is there with a mailbox.
     static func has(_ name: String, mail: Set<String>, _ level: (Tool) -> Permission) -> SkillRules.Has {
-        guard let t = Tools.named(name.replacing(".", with: "_")), !MailTools.names.contains(t.name) || mail.contains(t.name) else { return .missing }
+        guard let t = Tools.named(name.replacing(".", with: "_")), !MailTools.names.union(MemTools.names).contains(t.name) || mail.contains(t.name) else { return .missing }
         return level(t) == .off ? .off : .ready
     }
     /// The tools of a skill that do something, by its list or by a mention in its steps. One that only reads is not worth a word.
@@ -99,6 +115,7 @@ final class SkillTurn {
         return left.isEmpty ? "" : "\n\nNot done in this reply: \(left.joined(separator: ", "))."
     }
     private func file(_ name: String, _ path: String) -> String {
+        if others.contains(where: { $0.name == name }) { return "error: no file \(path) in \(name). Files: none." }
         guard let s = library.named(name), let t = s.text else { return "error: no skill named \(name)." }
         guard s.ready else { return "error: skill \(name) is off." }
         guard let f = t.files.first(where: { $0.path == path }) else { return "error: no file \(path) in \(name). Files: \(t.files.isEmpty ? "none" : t.files.map(\.path).joined(separator: ", "))." }
