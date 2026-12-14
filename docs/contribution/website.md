@@ -71,7 +71,7 @@ The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-
 | Content | A stand-in server and mailbox on the computer. Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
 | File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
 
-The line "Bills and folders are in the Android app only" is the one place to change when the iPhone has them.
+The line "Folders are in the Android app only" is the one place to change when the iPhone has them.
 
 ## Text size and contrast
 
