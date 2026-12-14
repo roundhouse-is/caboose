@@ -48,26 +48,44 @@ struct LiveView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
 
-    // In several parts, because the compiler gives up on one long expression.
+    // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
+        watched
+            .onAppear(perform: begin)
+            // Also when a Shortcut opens another chat while this one is on.
+            .onDisappear(perform: leave)
+            .onChange(of: scene, moved)
+            .onChange(of: live.over, over)
+    }
+    private var watched: some View {
         asking
-        .sensoryFeedback(trigger: live.phase) { _, now in switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil } }
-        .onAppear { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
-        // Also when a Shortcut opens another chat while this one is on.
-        .onDisappear { live.end(); UIApplication.shared.isIdleTimerDisabled = false }
-        .onChange(of: scene) { if scene == .background { live.left() } else if scene == .active { live.back() } }
-        .onChange(of: live.over) { if live.over { dismiss() } }
-        .onChange(of: sees) { if !sees { live.look.off() } }
-        .onChange(of: filming) { large = false }
-        .onChange(of: live.look.state.lamp) { _, now in tell(now == .off ? "Camera off" : now == .sending ? "Camera sending" : "Camera on") }
-        .onChange(of: live.look.line) { _, now in if let now { tell(now) } }
+            .sensoryFeedback(trigger: live.phase, touch)
+            .onChange(of: sees, seeing)
+            .onChange(of: filming, smaller)
+            .onChange(of: live.look.state.lamp, tellLamp)
+            .onChange(of: live.look.line, tellLine)
     }
     private var asking: some View {
         page
-        .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
-            ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }.scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } }) { LookSheet(look: live.look) }
+            .sheet(item: approval, content: card)
+            .sheet(isPresented: introduces) { LookSheet(look: live.look) }
+    }
+    private var approval: Binding<Approval?> { Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } } }
+    private var introduces: Binding<Bool> { Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } } }
+    private func card(_ a: Approval) -> some View {
+        ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }
+            .scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
+    private func begin() { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
+    private func leave() { live.end(); UIApplication.shared.isIdleTimerDisabled = false }
+    private func moved(_ was: ScenePhase, _ now: ScenePhase) { if now == .background { live.left() } else if now == .active { live.back() } }
+    private func over(_ was: Bool, _ now: Bool) { if now { dismiss() } }
+    private func seeing(_ was: Bool, _ now: Bool) { if !now { live.look.off() } }
+    private func smaller(_ was: Bool, _ now: Bool) { large = false }
+    private func tellLamp(_ was: LiveLook.Lamp, _ now: LiveLook.Lamp) { tell(now == .off ? "Camera off" : now == .sending ? "Camera sending" : "Camera on") }
+    private func tellLine(_ was: String?, _ now: String?) { if let now { tell(now) } }
+    private func touch(_ was: LiveModel.Phase, _ now: LiveModel.Phase) -> SensoryFeedback? {
+        switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil }
     }
     private var page: some View {
         VStack(spacing: 12) {
