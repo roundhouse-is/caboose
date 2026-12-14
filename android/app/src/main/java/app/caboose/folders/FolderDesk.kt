@@ -110,6 +110,7 @@ object FolderDesk {
                     FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
                     if (lost != null) throw lost
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
+                    FolderFiling.soon(app)
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }
@@ -119,9 +120,9 @@ object FolderDesk {
     }
 
     /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx) }
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
 
     /** The page was left, so what could be undone on it is over. */
-    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true) } }
+    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
 }

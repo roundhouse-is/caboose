@@ -59,7 +59,7 @@ fun DrivePlace(view: DriveView?, waiting: Boolean) {
     }
     SignInState()
     if (ask) AlertDialog(onDismissRequest = { ask = false }, containerColor = C.surface, title = { Text("Disconnect Google Drive?", style = T.bold, color = C.text) },
-        text = { Text("Caboose forgets this sign-in and stops backing up to Drive. The backups already there stay, and mail is not touched.\n\nGoogle goes on listing Caboose under the apps connected to your account. If you remove it there, Google ends every Caboose sign-in of that account, mail too.", style = T.small, color = C.text2) },
+        text = { Text("Caboose forgets this sign-in and stops backing up to Drive. The backups and papers already there stay, and mail is not touched.\n\nGoogle goes on listing Caboose under the apps connected to your account. If you remove it there, Google ends every Caboose sign-in of that account, mail too.", style = T.small, color = C.text2) },
         confirmButton = { TextAction("Disconnect") { ask = false; DriveSignIn.reset(); DriveBackup.disconnect(ctx) } },
         dismissButton = { TextAction("Cancel", C.text2) { ask = false } })
 }

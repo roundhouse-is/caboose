@@ -19,6 +19,8 @@ data class Folder(
     @ColumnInfo(defaultValue = "0") val seenAt: Long = 0,
     /** What was said in reminders and the mail that is ready, see [FolderTold]. */
     @ColumnInfo(defaultValue = "''") val told: String = "",
+    /** The [FiledPlace.id] that the person wants the papers in as well. Blank before they were asked, [NOT_FILED] for nowhere. */
+    @ColumnInfo(defaultValue = "''") val filed: String = "",
 ) {
     companion object {
         /** On a card in a chat, and nobody has said yes yet. */
@@ -29,6 +31,7 @@ data class Folder(
         /** Deleted on its page, where it can still be undone. */
         const val REMOVED = "removed"
         const val NONE = " "
+        const val NOT_FILED = "no"
     }
 }
 
@@ -139,6 +142,16 @@ data class FolderFile(@PrimaryKey(autoGenerate = true) val id: Long = 0, val fol
     companion object { const val PDF = "application/pdf"; const val PASS = "application/vnd.apple.pkpass" }
 }
 
+/**
+ * A copy that the app made in the person's drive, see [FolderFiler]. [source] is the mail or paper, or [DIR] or [PAGE]. There is no link to
+ * the folder in the database, because a copy that is [gone] for the person still has to be deleted there when the folder is not here any more.
+ */
+@Entity(tableName = "folder_filed", indices = [Index("folderId")])
+data class Filed(@PrimaryKey(autoGenerate = true) val id: Long = 0, val folderId: Long, val source: Long, /** The [FiledPlace.id]. */ val place: String, /** What the place calls it. */ val ref: String, val name: String,
+    /** What is in it, to see when the overview has to be renewed. */ val mark: String = "", /** The person wants it deleted there. */ val gone: Boolean = false) {
+    companion object { const val DIR = 0L; const val PAGE = -1L }
+}
+
 /** The folders of a backup. They hold the words of mails, so they are only in one that is locked. [files] are the papers that the person put in. Those of mails come from the mailbox again. */
 @Serializable
 class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>, val files: List<FolderFile> = emptyList())
@@ -192,12 +205,20 @@ interface FolderDao {
     @Query("UPDATE folder_mails SET text = :text, filesAt = :at, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long)
     /** The numbers stay, since a card in a chat names its folder by one. */
     @Transaction suspend fun replace(c: FolderCopy) {
-        clear(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
+        clear(); clearFiled(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
         val files = c.files.filter { it.folderId in ids }; val here = files.map { it.id }.toSet()
         // A paper of a mail finds its file again when the mail is fetched, and is not read twice.
         insertMails(c.mails.filter { it.folderId in ids }.map { if (!it.isPaper) it.copy(filesAt = 0) else if (it.file in here) it else it.copy(file = 0) })
         insertEntries(c.entries.filter { it.folderId in ids }); files.forEach { insertFile(it) }
     }
+    @Query("SELECT * FROM folder_filed WHERE folderId = :id") fun filed(id: Long): Flow<List<Filed>>
+    @Query("SELECT * FROM folder_filed") suspend fun allFiled(): List<Filed>
+    @Upsert suspend fun putFiled(f: Filed)
+    @Query("DELETE FROM folder_filed WHERE id IN (:ids)") suspend fun dropFiled(ids: List<Long>)
+    @Query("UPDATE folder_filed SET gone = :gone WHERE id IN (:ids)") suspend fun setGone(ids: List<Long>, gone: Boolean)
+    /** What has to be deleted there is still known after a restore. */
+    @Query("DELETE FROM folder_filed WHERE gone = 0") suspend fun clearFiled()
+    @Query("UPDATE folders SET filed = :place WHERE id = :id") suspend fun setPlace(id: Long, place: String)
     @Query("DELETE FROM folders WHERE id = :id AND state = 'removed'") suspend fun purge(id: Long)
     /** What was deleted before the app ended, and cards that nobody said yes to since [before]. */
     @Query("DELETE FROM folders WHERE state = 'removed' OR (state = 'offer' AND createdAt < :before)") suspend fun sweep(before: Long)
@@ -237,4 +258,7 @@ internal val MIGRATION_18_19 = listOf(
     "ALTER TABLE `folder_mails` ADD COLUMN `paper` TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE `folder_mails` ADD COLUMN `part` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `folder_mails` ADD COLUMN `file` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folders` ADD COLUMN `filed` TEXT NOT NULL DEFAULT ''",
+    "CREATE TABLE IF NOT EXISTS `folder_filed` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `source` INTEGER NOT NULL, `place` TEXT NOT NULL, `ref` TEXT NOT NULL, `name` TEXT NOT NULL, `mark` TEXT NOT NULL, `gone` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_folder_filed_folderId` ON `folder_filed` (`folderId`)",
 )

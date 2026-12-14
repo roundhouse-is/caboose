@@ -112,6 +112,8 @@ data class Settings(
     val backupEncrypt: Boolean = true,
     /** Include generated images and other saved files in the backup. */
     val backupMedia: Boolean = true,
+    /** The person was asked once whether the papers of a folder go to their drive too. */
+    val filingAsked: Boolean = false,
     val lastBackupSize: Long = 0,
     /** "N chats, M memories, K automations" of the last backup, written when the file is saved. */
     val lastBackupCounts: String = "",
@@ -254,7 +256,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         backupFailedAt = sp.getLong("backupFailedAt", 0), backupFault = sp.getString("backupFault", "").orEmpty(),
         backupWifiOnly = sp.getBoolean("backupWifiOnly", true),
         backupEncrypt = sp.getBoolean("backupEncrypt", true),
-        backupMedia = sp.getBoolean("backupMedia", true),
+        backupMedia = sp.getBoolean("backupMedia", true), filingAsked = sp.getBoolean("filingAsked", false),
         lastBackupSize = sp.getLong("lastBackupSize", 0),
         lastBackupCounts = sp.getString("lastBackupCounts", "") ?: "",
         lastBackupTo = sp.getString("lastBackupTo", "") ?: "",
@@ -292,7 +294,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("backupPass", box.seal(n.backupPass))
             .putLong("lastBackup", n.lastBackup).putLong("backupFailedAt", n.backupFailedAt).putString("backupFault", n.backupFault)
             .putBoolean("backupWifiOnly", n.backupWifiOnly).putBoolean("backupEncrypt", n.backupEncrypt)
-            .putBoolean("backupMedia", n.backupMedia).putLong("lastBackupSize", n.lastBackupSize)
+            .putBoolean("backupMedia", n.backupMedia).putBoolean("filingAsked", n.filingAsked).putLong("lastBackupSize", n.lastBackupSize)
             .putString("lastBackupCounts", n.lastBackupCounts).putString("lastBackupTo", n.lastBackupTo).putBoolean("backupDrive", n.backupDrive)
             .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
             .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)

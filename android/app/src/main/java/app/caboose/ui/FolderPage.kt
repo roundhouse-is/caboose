@@ -81,6 +81,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, id) { back(it) } }
     }
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
+    val copies by remember(id) { dao.filed(id) }.collectAsStateWithLifecycle(emptyList())
+    /** Deletes the folder, where it can be undone. With [there] its copies in the drive go as well, once the page is left. */
+    fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
@@ -90,14 +95,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             if (!gone) MoreMenu(listOf(
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true },
                 if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
-                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { vm.was = f.state; scope.launch { dao.setState(id, Folder.REMOVED) } }), C.text, "More for this folder")
+                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder")
         }
         Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (gone) {
                 Text("This folder is deleted, with all copies in it. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
                 Text("You can undo it until you leave this page.", style = T.small, color = C.text2)
-                PrimaryButton("Undo") { scope.launch { dao.setState(id, vm.was) } }
+                PrimaryButton("Undo") { scope.launch { dao.setGone(copies.map { it.id }, false); dao.setState(id, vm.was) } }
                 return@Column
             }
             val now = busy[id]?.takeIf { !closed }
@@ -160,6 +165,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 }
             }
             if (!closed) ReminderSwitch(f, remind)
+            FilingPart(f, state, copies, ready = now?.running != true)
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))

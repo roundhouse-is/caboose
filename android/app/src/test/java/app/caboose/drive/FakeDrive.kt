@@ -10,8 +10,8 @@ import okio.Buffer
 
 /** Google's token endpoint and the part of Drive that backups use, in memory. Only its own paths count, because other programs on a machine probe new ports. */
 class FakeDrive : Dispatcher() {
-    class Stored(val id: String, val name: String, val props: JsonObject, var bytes: ByteArray = ByteArray(0), val folder: Boolean = false)
-    class Session(val meta: JsonObject, val size: Long, var got: ByteArray = ByteArray(0), var done: String? = null)
+    class Stored(val id: String, val name: String, val props: JsonObject, var bytes: ByteArray = ByteArray(0), val folder: Boolean = false, val parent: String = "")
+    class Session(val meta: JsonObject, val size: Long, val onto: String? = null, var got: ByteArray = ByteArray(0), var done: String? = null)
 
     val server = MockWebServer().also { it.dispatcher = this; it.start() }
     val base = server.url("").toString().trimEnd('/')
@@ -36,6 +36,7 @@ class FakeDrive : Dispatcher() {
     fun add(name: String, at: Long, phone: String, bytes: ByteArray = ByteArray(3)) = Stored("f${++n}", name, buildJsonObject { put("caboose", "backup"); put("at", "$at"); put("phone", phone) }, bytes).also { files[it.id] = it }
     fun names() = files.values.filter { !it.folder }.map { it.name }
 
+    private fun parent(o: JsonObject) = (o["parents"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content.orEmpty()
     private fun md5(b: ByteArray) = java.security.MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
     private fun show(f: Stored) = buildJsonObject {
         put("id", f.id); put("name", f.name); put("appProperties", f.props); put("createdTime", "2026-12-12T10:00:00.000Z")
@@ -56,10 +57,10 @@ class FakeDrive : Dispatcher() {
         when {
             path == "/drive/v3/about" -> json("""{"user":{"emailAddress":"sam@example.com"}}""")
             path == "/drive/v3/files" && request.method == "GET" -> {
-                val folder = url.queryParameter("q")!!.contains("value='folder'")
-                json(buildJsonObject { putJsonArray("files") { files.values.filter { it.folder == folder }.forEach { add(show(it)) } } }.toString())
+                val want = Regex("key='(\\w+)' and value='(\\w+)'").findAll(url.queryParameter("q")!!).map { it.groupValues[1] to it.groupValues[2] }.toList()
+                json(buildJsonObject { putJsonArray("files") { files.values.filter { f -> want.all { (k, v) -> f.props[k]?.jsonPrimitive?.content == v } }.forEach { add(show(it)) } } }.toString())
             }
-            path == "/drive/v3/files" -> Json.parseToJsonElement(String(body)).jsonObject.let { o -> Stored("f${++n}", o["name"]!!.jsonPrimitive.content, o["appProperties"]!!.jsonObject, folder = true) }.let { files[it.id] = it; json(show(it).toString()) }
+            path == "/drive/v3/files" -> Json.parseToJsonElement(String(body)).jsonObject.let { o -> Stored("f${++n}", o["name"]!!.jsonPrimitive.content, o["appProperties"]!!.jsonObject, folder = true, parent = parent(o)) }.let { files[it.id] = it; json(show(it).toString()) }
             path.startsWith("/drive/v3/files/") -> {
                 val f = files[path.substringAfterLast('/')] ?: return error(404, "notFound")
                 if (request.method == "DELETE") { files.remove(f.id); return MockResponse().setResponseCode(204) }
@@ -67,9 +68,10 @@ class FakeDrive : Dispatcher() {
                 val from = request.getHeader("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
                 MockResponse().setResponseCode(if (from == null) 200 else 206).setBody(Buffer().write(f.bytes.copyOfRange(from ?: 0, f.bytes.size)))
             }
-            path == "/upload/drive/v3/files" -> {
+            path.startsWith("/upload/drive/v3/files") -> {
+                val onto = path.removePrefix("/upload/drive/v3/files").removePrefix("/").ifEmpty { null }; if (onto != null && onto !in files) return error(404, "notFound")
                 val id = "s${++n}"
-                sessions[id] = Session(Json.parseToJsonElement(String(body)).jsonObject, request.getHeader("X-Upload-Content-Length")!!.toLong())
+                sessions[id] = Session(Json.parseToJsonElement(String(body)).jsonObject, request.getHeader("X-Upload-Content-Length")!!.toLong(), onto)
                 cutting = cutAfter != null
                 MockResponse().setHeader("Location", "$base/session/$id")
             }
@@ -79,7 +81,8 @@ class FakeDrive : Dispatcher() {
                 if (range.startsWith("bytes */")) { cutAfter?.let { s.got = it; cutAfter = null; cutting = false } }
                 else { check(range == "bytes ${s.got.size}-${s.size - 1}/${s.size}") { range }; s.got += body }
                 if (s.got.size.toLong() != s.size) return MockResponse().setResponseCode(308).apply { if (s.got.isNotEmpty()) setHeader("Range", "bytes=0-${s.got.size - 1}") }
-                val f = Stored("f${++n}", s.meta["name"]!!.jsonPrimitive.content, s.meta["appProperties"]!!.jsonObject, s.got)
+                s.onto?.let { o -> val f = files.getValue(o); f.bytes = s.got; s.done = o; return json(show(f).toString()) }
+                val f = Stored("f${++n}", s.meta["name"]!!.jsonPrimitive.content, s.meta["appProperties"]!!.jsonObject, s.got, parent = parent(s.meta))
                 files[f.id] = f; s.done = f.id
                 json(show(f).toString())
             }

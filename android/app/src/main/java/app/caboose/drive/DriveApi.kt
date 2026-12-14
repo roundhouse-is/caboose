@@ -21,7 +21,10 @@ import java.util.concurrent.TimeUnit
 /** One backup in the Drive. [phone] is the random name of the phone it came from, see [DriveStore.phone]. */
 data class DriveBackupFile(val id: String, val name: String, val size: Long, val at: Long, val md5: String = "", val device: String = "", val phone: String = "")
 
-/** The Drive REST API, version 3, as far as backups need it. Every failure is a [DriveException] with a line for the user. */
+/** A readable paper in the Drive, or the folder of one matter. [mark] says what is in it and only this app sees it. */
+data class DrivePaper(val id: String, val name: String, val mark: String)
+
+/** The Drive REST API, version 3, as far as backups and the papers of folders need it. Every failure is a [DriveException] with a line for the user. */
 class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val token: suspend (refused: String) -> String, private val pause: suspend (tries: Int) -> Unit = { delay(1000L shl (it - 1)) }) {
     private val quick = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     /** No limit on the whole call: a large file takes as long as it takes. A stalled one still ends. */
@@ -58,6 +61,32 @@ class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val to
             put("name", FOLDER); put("mimeType", "application/vnd.google-apps.folder"); putJsonObject("appProperties") { put(MARK, "folder") }
         }.toString().toRequestBody(jsonType))) { it.json().str("id") }
 
+    // ---- the papers of folders ----
+
+    /** The folder for the matter [of], which is found by its mark: [known] while it is there, else the one that was made for it, else a new one with a name that no other matter has. */
+    suspend fun matter(of: String, name: String, known: String?): String {
+        if (known != null && files(marked(MATTER, "matter" to of)).any { it.str("id") == known }) return known
+        val all = files(marked(MATTER)); all.firstOrNull { (it["appProperties"] as? JsonObject)?.str("matter") == of }?.let { return it.str("id") }
+        val top = files(marked("folders")).firstOrNull()?.str("id") ?: made(PAPERS, null, "folders")
+        val names = all.map { it.str("name") }.toSet()
+        return made(generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { it !in names }, top, MATTER, "matter" to of)
+    }
+    private suspend fun made(name: String, parent: String?, kind: String, vararg more: Pair<String, String>): String = send(quick, Request.Builder().url(url("files", "fields" to "id")).post(buildJsonObject {
+        put("name", name); put("mimeType", "application/vnd.google-apps.folder"); if (parent != null) putJsonArray("parents") { add(parent) }; putJsonObject("appProperties") { put(MARK, kind); more.forEach { (k, v) -> put(k, v) } }
+    }.toString().toRequestBody(jsonType))) { it.json().str("id") }
+
+    /** The papers that were filed for the matter [of]. */
+    suspend fun papers(of: String): List<DrivePaper> = files(marked(PAPER, "matter" to of)).map { DrivePaper(it.str("id"), it.str("name"), (it["appProperties"] as? JsonObject)?.str("mark").orEmpty()) }
+
+    /** Files [from] in [folder], or puts it in place of what [onto] holds. */
+    suspend fun file(folder: String, of: String, name: String, mime: String, mark: String, from: File, onto: String?): DrivePaper {
+        val meta = buildJsonObject { if (onto == null) { put("name", name); put("mimeType", mime); putJsonArray("parents") { add(folder) }; putJsonObject("appProperties") { put(MARK, PAPER); put("matter", of); put("mark", mark) } } }
+        val there = upload(session(meta, mime, from.length(), onto), from, true) {}.let { if (it.md5.isEmpty()) get(it.id) else it }
+        if (there.md5 != md5(from)) { if (onto == null) runCatching { delete(there.id) }; throw DriveException(DriveFault.Damaged) }
+        return DrivePaper(there.id, there.name.ifEmpty { name }, mark)
+    }
+
+    private fun marked(kind: String, also: Pair<String, String>) = "appProperties has { key='${also.first}' and value='${also.second}' } and " + marked(kind)
     private fun marked(kind: String) = "appProperties has { key='$MARK' and value='$kind' } and trashed=false"
 
     /** Every backup this app can see in the Drive, newest first. */
@@ -94,8 +123,14 @@ class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val to
             put("name", name); put("mimeType", TYPE); putJsonArray("parents") { add(folder) }
             putJsonObject("appProperties") { put(MARK, "backup"); put("at", at.toString()); put("device", property("device", device)); put("phone", phone) }
         }
-        val u = "${hosts.upload}/files".toHttpUrl().newBuilder().addQueryParameter("uploadType", "resumable").addQueryParameter("fields", FIELDS).build()
-        val to = send(quick, Request.Builder().url(u).header("X-Upload-Content-Type", TYPE).header("X-Upload-Content-Length", size.toString()).post(meta.toString().toRequestBody(jsonType))) { it.ok().header("Location").orEmpty() }
+        return session(meta, TYPE, size, null)
+    }
+
+    /** With [onto] the file of that number gets new content, and keeps its name and place. */
+    private suspend fun session(meta: JsonObject, type: String, size: Long, onto: String?): String {
+        val u = ("${hosts.upload}/files" + (onto?.let { "/$it" } ?: "")).toHttpUrl().newBuilder().addQueryParameter("uploadType", "resumable").addQueryParameter("fields", FIELDS).build()
+        val body = meta.toString().toRequestBody(jsonType)
+        val to = send(quick, Request.Builder().url(u).header("X-Upload-Content-Type", type).header("X-Upload-Content-Length", size.toString()).run { if (onto == null) post(body) else patch(body) }) { it.ok().header("Location").orEmpty() }
         if (!hosts.ownsUpload(to)) throw DriveException(DriveFault.Refused, "Google Drive gave no address to upload to.")
         return to
     }
@@ -181,6 +216,10 @@ class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val to
 
     companion object {
         const val FOLDER = "Caboose backups"
+        /** Holds one folder for each matter. */
+        const val PAPERS = "Caboose folders"
+        private const val MATTER = "matter"
+        private const val PAPER = "paper"
         /** The private mark on the folder and the files. Only this app sees it. */
         const val MARK = "caboose"
         const val TRIES = 5

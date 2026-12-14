@@ -61,9 +61,9 @@ class MigrationTest {
     }
     @Test fun theFoldersAreTheOnesRoomExpects() {
         val want = created().filter { "`folders`" in it || "`folder_" in it }.toSet()
-        assertEquals(7, want.size)
+        assertEquals(9, want.size)
         // A column that was added stands at the end of the table, also in the class, so both ways lead to the same statement.
-        val made = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll(app.caboose.folders.MIGRATION_17_18.filter { it.startsWith("CREATE") }) }
+        val made = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll((app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("CREATE") }) }
         for (a in (app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("ALTER") }) {
             val (table, column) = Regex("ALTER TABLE (`\\w+`) ADD COLUMN (.+)").matchEntire(a)!!.destructured
             val i = made.indexOfFirst { it.startsWith("CREATE TABLE IF NOT EXISTS $table") }
