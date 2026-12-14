@@ -183,6 +183,20 @@ The same engine serves **a claim with an insurer** (damage number, papers asked 
 | Stays | Mails in the mailbox, chats and what they quoted, calendar entries, documents already made, older backups. The delete question says so |
 | Sharing | **Share as PDF**: the page and timeline with numbered sources, or all mails and papers too. It shows what goes in, and parts can be taken out. The first page says that Caboose put it together and that the mails count |
 
+### Filed in the person's drive
+
+The copies on the phone are what a folder works with. When a drive is connected, the same papers are also put there, sorted, so that they can be opened on a computer.
+
+| Topic | Rule |
+|---|---|
+| What it looks like | `Caboose folders / Laptop repair /` with the papers under the names they came with, the mails as PDFs that start with their date, and an overview page that is renewed |
+| Google Drive | The connection of the [backup](../architecture/drive-backup.md). Its permission, `drive.file`, covers files that Caboose makes, so no new one is asked for |
+| iCloud Drive | On iPhone, a place chosen once in Files. No Apple sign-in in Caboose |
+| Consent | Asked once, with the first folder: "Also file the papers in your Google Drive?" A connection made for an encrypted backup is no yes to readable papers |
+| Direction | From the phone to the drive only. What somebody changes there is not read back, so a shared folder cannot change the page |
+| Deleting | The question names the copies in the drive and offers to delete them too |
+| No connection | Filed later. The page says "2 papers not in Drive yet" |
+
 ## What others do
 
 | Who | What it does | What is missing |
@@ -210,7 +224,7 @@ Built in small steps. Each one works from end to end, lands by itself, and the n
 | 2 | New mails when the folder is opened and with **Look now**. What changed, old dates struck through. Corrections, **Not this**, close, backup |
 | 3 | Ask about it in any chat, and tell it things. **Keep track of this** on a mail and a chat |
 | 4 | Checks in the background, reminders, the follow-up mail |
-| 5 | Papers: attachments, camera pages, bills and the life admin card. Share as PDF |
+| 5 | Papers: attachments, camera pages, bills and the life admin card. Share as PDF. [Filed in the person's drive](#filed-in-the-persons-drive), when one is connected |
 | 6 | Trips: day view, time zones, original files without a connection |
 | 7 | The offer under an answer, Live |
 
@@ -251,6 +265,8 @@ The checks under [Truth](#truth) belong to step 1, not to a later one: a page th
 ## Decided
 
 The owner asked on 14 December 2026 to build this design in quick, small steps. It is built as recommended: a folder keeps copies of its mails and papers on the phone, one OK at the start covers new mails until the folder is closed, and it is called **Folder**.
+
+The owner confirmed the three points on the same day and added that the papers may also be organised in Google Drive, or in iCloud, where one is connected.
 
 ## Sources
 
