@@ -1,0 +1,272 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Caboose
+
+/// The cases of ScheduleTest, RunDraftTest, RunToolsTest, RunsTest and AfterRunTest on Android.
+@MainActor struct TimetableRuleTests {
+    private static let berlin: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Berlin")!; return c }()
+    private func at(_ s: String) -> Date { When.date(s)! }
+    private func next(_ kind: String, _ h: Int, _ m: Int, _ now: String, once: Date? = nil) -> Date? { Repeat(kind)?.next(h, m, once: once, after: at(now), calendar: Self.berlin) }
+
+    @Test func dailyAndWeekdays() {
+        #expect(next("daily", 7, 30, "2026-12-11T06:00:00+01:00") == at("2026-12-11T07:30:00+01:00"))
+        for now in ["2026-12-11T07:30:00+01:00", "2026-12-11T07:31:00+01:00"] { #expect(next("daily", 7, 30, now) == at("2026-12-12T07:30:00+01:00")) }
+        for now in ["2026-12-11T09:00:00+01:00", "2026-12-12T01:00:00+01:00"] { #expect(next("weekdays", 7, 30, now) == at("2026-12-14T07:30:00+01:00")) }
+        #expect(next("weekdays", 7, 30, "2026-12-10T20:00:00+01:00") == at("2026-12-11T07:30:00+01:00"))
+    }
+    @Test func weeklyAndOnce() {
+        #expect(next("weekly:7", 9, 0, "2026-12-11T09:00:00+01:00") == at("2026-12-13T09:00:00+01:00"))
+        #expect(next("weekly:5", 10, 0, "2026-12-11T09:00:00+01:00") == at("2026-12-11T10:00:00+01:00"))
+        #expect(next("weekly:5", 10, 0, "2026-12-11T10:00:00+01:00") == at("2026-12-18T10:00:00+01:00"))
+        #expect(next("weekly:9", 7, 0, "2026-12-11T06:00:00+01:00") == nil && next("weekly:x", 7, 0, "2026-12-11T06:00:00+01:00") == nil)
+        #expect(next("once", 8, 0, "2026-12-11T06:00:00+01:00", once: at("2026-12-11T08:00:00+01:00")) == at("2026-12-11T08:00:00+01:00"))
+        #expect(next("once", 8, 0, "2026-12-11T06:00:00+01:00", once: at("2026-12-11T05:00:00+01:00")) == nil)
+    }
+    @Test func aChangeOfTheClockKeepsTheTimeOnTheWall() {
+        #expect(next("daily", 7, 30, "2026-03-28T08:00:00+01:00") == at("2026-03-29T05:30:00Z"))
+        #expect(next("daily", 2, 30, "2026-03-28T03:00:00+01:00") == at("2026-03-29T01:30:00Z"))
+        #expect(next("daily", 7, 30, "2026-10-24T08:00:00+02:00") == at("2026-10-25T06:30:00Z"))
+        #expect(next("weekly:6", 7, 30, "2026-03-22T12:00:00+01:00") == at("2026-03-28T07:30:00+01:00"))
+        #expect(next("weekly:7", 7, 30, "2026-03-22T12:00:00+01:00") == at("2026-03-29T05:30:00Z"))
+    }
+    @Test func kindsAndStates() {
+        #expect(Repeat("weekly:0") == nil && Repeat("fortnightly") == nil && Repeat("weekly:3")?.kind == "weekly:3" && Repeat("weekly:3")?.label == "Weekly, Wednesday")
+        func state(_ on: Bool, _ last: RunEnd?, _ done: Bool, _ next: Bool, late: Bool = false) -> RunState { .of(on: on, done: done, last: last, late: late, isNext: next) }
+        #expect(state(true, nil, false, true) == .next && state(true, .ok, false, false) == .on && state(true, .fault, false, true) == .failed)
+        #expect(state(false, .ok, false, false) == .paused && state(false, .ok, true, false) == .done)
+        // What the iPhone has besides.
+        #expect(state(true, .open, false, true) == .needsYou && state(true, .fault, false, true, late: true) == .waiting && state(true, .running, false, true) == .running)
+    }
+    @Test func aRunSaysWhenAndHowItEnded() {
+        let at = Date(milliseconds: 1_765_524_600_000), utc = TimeZone(identifier: "UTC")!
+        #expect([RunEnd.ok, .fault, .missed, .open].map { AutomationRun(at: at, $0).line(utc) } == ["Fri 12 Dec 07:30 · done", "Fri 12 Dec 07:30 · failed", "Fri 12 Dec 07:30 · did not run", "Fri 12 Dec 07:30 · needs you"])
+        let many = AutomationRun(at: at, .missed); many.times = 3
+        #expect(many.line(utc) == "3 times until Fri 12 Dec 07:30 · did not run")
+    }
+
+    // MARK: The draft
+
+    private let known: Set = ["web_search", "web_fetch", "calendar_read"], words = "every monday at 8 tell me what is on this week"
+    private let good = #"{"name":"Week ahead","prompt":"List my week.","kind":"weekly","weekday":1,"hour":8,"minute":0,"tools":["calendar_read","made_up"],"needs_place":false}"#
+    private func parse(_ raw: String) -> RunDraft? { .parse(raw, words, known) }
+
+    @Test func aPlanIsReadAlsoFromAmongOtherWords() {
+        #expect(parse("Sure, here it is:\n```json\n\(good)\n```") == RunDraft(name: "Week ahead", prompt: "List my week.", times: .weekly(1), hour: 8, minute: 0, tools: ["calendar_read"]))
+    }
+    @Test func whatAPlanLeavesOutHasAPlainDefault() throws {
+        let d = try #require(parse(#"{"kind":"hourly","hour":"31","minute":null,"weekday":9,"date":"soon","name":" ","tools":"web_search"}"#))
+        #expect(d.times == .daily && d.hour == 23 && d.minute == 0 && d.day == nil && d.prompt == words && !d.name.isEmpty && d.name.count <= 31 && d.tools == [])
+        #expect(parse(#"{"kind":"once","date":"2026-12-24"}"#)?.day == When.date("2026-12-24"))
+    }
+    @Test(arguments: ["", "I can do that!", "{", "}{", "[]", "{not json}", #"{"error":"busy"}"#, #"{"name":{"a":1}}"#]) func anythingElseIsNoPlan(_ raw: String) { #expect(parse(raw) == nil) }
+
+    private func ask(_ replies: String...) async throws -> (RunDraft?, [[JSON]]) {
+        var asked: [[JSON]] = []
+        let d = try await RunDraft.of("system", words, known) { asked.append($0); return replies[asked.count - 1] }
+        return (d, asked)
+    }
+    @Test func aBadAnswerIsSentBackOnce() async throws {
+        let (d, asked) = try await ask("I will tell you every Monday.", good)
+        #expect(d?.name == "Week ahead" && asked.count == 2 && asked[1].map { $0["role"]?.text } == ["system", "user", "assistant", "user"] && asked[1][2]["content"]?.text == "I will tell you every Monday.")
+        #expect(try await ask("", good).1[1].count == 2, "some servers refuse a message without words")
+        #expect(try await ask(good).1.count == 1)
+        let (none, twice) = try await ask("no", #"{"hour""#)
+        #expect(none == nil && twice.count == 2)
+    }
+
+    // MARK: Its tools
+
+    @Test func aRunGetsOnlyTheToolsItsDraftShowed() {
+        #expect(RunTools.hold(Tools.all, ["web_search"]).map(\.name) == ["web_search"] && RunTools.hold(Tools.all, []).isEmpty)
+        let any = RunTools.hold(Tools.all + MailTools.all, nil).map(\.name)
+        #expect(any.contains("alarm_set") && any.contains("email_search") && !any.contains { ["ui_show", "location_read", "maps_open", "email_draft", "email_send"].contains($0) })
+    }
+    @Test func aDraftThatSearchesMayAlsoReadThePagesItFinds() {
+        let all: Set = ["web_search", "web_fetch", "alarm_set"]
+        #expect(RunTools.drafted(["web_search", "made_up"], all) == ["web_search", "web_fetch"] && RunTools.drafted(["alarm_set"], all) == ["alarm_set"] && RunTools.drafted(["web_search"], all.subtracting(["web_fetch"])) == ["web_search"])
+    }
+    @Test func theTextSaysWhatWillHappen() {
+        func access(_ n: [String], auto: Bool = false, _ level: Permission? = nil) -> String { RunTools.access(n.compactMap(Tools.named), { level ?? $0.usual }, auto: auto) }
+        #expect(access([]) == "Read only. No sending." && access(["web_search"], auto: true) == "Read only. No sending." && access(["web_search", "memory_save"]) == "Reads, and saves to this iPhone.")
+        #expect(access(["alarm_set"]).hasSuffix("Each action asks first.") && access(["alarm_set"], auto: true).hasSuffix("Auto mode is on, so nothing asks first.") && access(["alarm_set"], .auto).hasSuffix("Runs without asking: \(Tools.named("alarm_set")!.label)."))
+        #expect(access(["alarm_set", "image_generate"]).hasSuffix("Runs without asking: \(Tools.named("image_generate")!.label). Everything else asks first."))
+        #expect(RunTools.access(nil, { $0.usual }, auto: false).hasPrefix("Any tool"))
+    }
+}
+
+/// What starts a run and how it ends. iOS is a stand-in here, because it starts nothing in the background on a simulator.
+@MainActor struct TimetableTests {
+    private final class Seen {
+        var now = When.date("2026-12-14T06:00")!, open = true
+        var planned: [RunPhone.Timed] = [], keep: Set<String> = [], posted: [(id: String, title: String, text: String)] = [], dropped: [String] = [], wake: Date?
+    }
+    private func table(_ s: StandIn) throws -> (Router, Timetable, Seen) {
+        let (a, _) = try saved(s), r = Router(a), seen = Seen()
+        a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
+        r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text in seen.posted.append((id, title, text)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 })
+        return (r, r.timetable, seen)
+    }
+    private func draft(_ times: Repeat = .daily, _ hour: Int = 7, day: Date? = nil, tools: Set<String>? = []) -> RunDraft { RunDraft(name: "Morning", prompt: "Brief me", times: times, hour: hour, minute: 0, day: day, tools: tools) }
+    private func at(_ s: String) -> Date { When.date(s)! }
+    private func id(_ s: String) -> String { "run:1:\(Int(at(s).timeIntervalSince1970))" }
+
+    @Test func aDueRunIsAnsweredAndTold() async throws {
+        let s = try StandIn(.words("**Sunny**, two meetings.")), (r, t, seen) = try table(s)
+        let a = t.keep(draft())
+        #expect(a.due == at("2026-12-14T07:00") && a.state(seen.now, next: t.next) == .next)
+        await t.serve()
+        #expect(seen.planned.count == 60 && seen.planned[0] == .init(id: id("2026-12-14T07:00"), thread: "run:1", title: "Morning", at: at("2026-12-14T07:00")) && seen.wake == at("2026-12-14T07:00") && s.chats.isEmpty)
+        seen.now = at("2026-12-14T07:20"); seen.open = false
+        await t.serve()
+        #expect(a.runs.map(\.end) == [.ok] && a.last?.text == "Sunny, two meetings." && a.due == at("2026-12-15T07:00"))
+        #expect(seen.posted.map(\.id) == [id("2026-12-14T07:00")] && seen.posted[0].title == "Morning" && seen.posted[0].text == "Sunny, two meetings.", "the result has the name of the notice that said it is time")
+        #expect(seen.planned.first?.at == at("2026-12-15T07:00") && seen.keep.contains(id("2026-12-14T07:00")) && seen.wake == a.due)
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(chat.title == "Morning" && chat.ordered.map(\.text) == ["Brief me", "**Sunny**, two meetings."])
+        #expect(s.chats.count == 1)
+    }
+
+    /// The tap on the notice, a start by iOS, the opened app and Shortcuts, all for the same time.
+    @Test func startsAtTheSameMomentAreOneRun() async throws {
+        let s = try StandIn(.words("Yes.", gap: 0.1), .words("Again.")), (r, t, seen) = try table(s), a = t.keep(draft()), name = id("2026-12-14T07:00")
+        seen.now = at("2026-12-14T07:00"); seen.open = false
+        async let ios: Void = t.serve()
+        async let opened: Void = t.wake()
+        async let shortcut: Void = t.exact(1)
+        #expect(t.tapped(name) && t.tapped(name) && r.now?.chat?.id == a.last?.chat)
+        _ = try await (ios, opened, shortcut)
+        #expect(a.runs.count == 1 && a.last?.end == .ok && s.chats.count == 1)
+        #expect(t.tapped(name) && a.runs.count == 1, "a late tap shows what it wrote")
+        await t.serve(); try await t.exact(a.number)
+        #expect(a.runs.count == 1 && s.chats.count == 1 && seen.dropped.contains(name))
+    }
+    @Test func aStartByHandTakesTheNoticeOfItsTimeBack() async throws {
+        let s = try StandIn(.words("Early."), .words("On time.")), (_, t, seen) = try table(s), a = t.keep(draft()), name = id("2026-12-14T07:00")
+        // Before its time it is one more run, and the time stays.
+        await t.start(a, .person)?.wait(); await t.serve()
+        #expect(a.due == at("2026-12-14T07:00") && a.last?.slot == nil && !seen.dropped.contains(name) && seen.planned.first?.id == name)
+        seen.now = at("2026-12-14T07:00")
+        await t.start(a, .person)?.wait(); await t.serve()
+        #expect(a.due == at("2026-12-15T07:00") && a.runs.count == 2 && seen.dropped.contains(name) && seen.planned.first?.id == id("2026-12-15T07:00") && s.chats.count == 2)
+    }
+    /// Then the notice comes a minute later, and only when Shortcuts did not start the run.
+    @Test func shortcutsStartsAtTheTimeWithoutANotice() async throws {
+        let s = try StandIn(.words("Yes.")), (_, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T06:59")
+        try await t.exact(a.number); await t.serve()
+        #expect(a.last?.slot == at("2026-12-14T07:00") && a.due == at("2026-12-15T07:00"), "a moment early is its time")
+        #expect(seen.planned.first?.at == at("2026-12-15T07:01") && seen.planned.first?.id == id("2026-12-15T07:00"))
+        seen.now = at("2026-12-15T07:00") + 30; t.plan(); await t.serve()
+        #expect(a.runs.count == 2 && s.chats.count == 2)
+    }
+    @Test func missedTimesAreOneLineAndOneRun() async throws {
+        let s = try StandIn(.words("Yes.")), (r, t, seen) = try table(s), a = t.keep(draft())
+        s.sleep(true)
+        seen.now = at("2026-12-17T08:00"); await t.serve()
+        #expect(r.app.link == .down && a.state(seen.now, next: t.next) == .waiting && a.due == at("2026-12-17T07:00") && s.chats.isEmpty)
+        #expect(a.runs.map(\.end) == [.missed] && a.runs[0].times == 3 && a.runs[0].at == at("2026-12-16T07:00"))
+        seen.now = at("2026-12-19T08:00"); await t.serve()
+        #expect(a.runs.count == 1 && a.runs[0].times == 5 && a.due == at("2026-12-19T07:00"))
+        s.sleep(false)
+        await t.serve()
+        #expect(Set(a.runs.map(\.end)) == [.missed, .ok] && a.due == at("2026-12-20T07:00") && s.chats.count == 1)
+    }
+    @Test func aPausedRunMissesNothing() async throws {
+        let s = try StandIn(.words("Yes.")), (_, t, seen) = try table(s), a = t.keep(draft())
+        t.turn(a, on: false); seen.now = at("2026-12-20T08:00"); await t.serve()
+        #expect(a.runs.isEmpty && seen.planned.isEmpty && seen.wake == nil && a.state(seen.now, next: nil) == .paused)
+        t.turn(a, on: true)
+        #expect(a.due == at("2026-12-21T07:00") && s.chats.isEmpty)
+    }
+
+    // MARK: What needs a person
+
+    @Test func whatNeedsAnOKWaitsAndGoesOnWhenOpened() async throws {
+        let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .call("reminder_add", #"{"title":"Water the plants"}"#), .words("It is in your list.")), (r, t, seen) = try table(s)
+        let a = t.keep(draft(tools: ["reminder_add"]))
+        seen.now = at("2026-12-14T07:00"); seen.open = false
+        await t.serve()
+        #expect(a.last?.end == .open && a.state(seen.now, next: nil) == .needsYou && s.chats.count == 1)
+        #expect(seen.posted.map(\.text) == ["It needs your OK. Open it to answer."] && seen.posted[0].id == id("2026-12-14T07:00"))
+        await t.serve()
+        #expect(a.runs.count == 1 && s.chats.count == 1, "nothing goes on before somebody opens it")
+        seen.open = true
+        #expect(t.tapped(id("2026-12-14T07:00")))
+        let c = try #require(r.now)
+        try await until { c.approval != nil }
+        #expect(a.runs.count == 1 && a.last?.end == .running && c.entries.contains { $0.text == ChatModel.goOn })
+        let first = try #require(s.chats.last?.body)
+        #expect(first.contains("[Not run. The answer was stopped before this.]") && first.contains("Brief me"))
+        c.resolve(.no); await c.wait(); await t.serve()
+        #expect(a.last?.end == .ok && seen.posted.count == 1 && s.chats.count == 3, "the chat is on the screen, so no second notice")
+    }
+    @Test func whatIOSEndsGoesOnWhenOpened() async throws {
+        let s = try StandIn(.words(String(repeating: "slow ", count: 100), gap: 0.05), .words("And so on.")), (r, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00"); seen.open = false
+        async let ios: Void = t.serve()
+        try await until { r.app.store.chats == 1 && t.running(a)?.chat.chat?.half?.hasPrefix("slow") == true }
+        t.timeUp(); await ios
+        #expect(a.last?.end == .open && seen.posted.map(\.text) == ["iOS ended it before it was finished. Open it to go on."])
+        seen.open = true
+        #expect(t.tapped(id("2026-12-14T07:00")))
+        await r.now?.wait(); await t.serve()
+        #expect(a.last?.end == .ok && a.last?.text == "And so on." && a.runs.count == 1 && s.chats.count == 2)
+    }
+    @Test func oneThatStillWaitsEndsWithTheNextTime() async throws {
+        let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .words("Yes.")), (_, t, seen) = try table(s), a = t.keep(draft(tools: ["reminder_add"]))
+        seen.open = false
+        for d in ["2026-12-14T07:00", "2026-12-15T07:00"] { seen.now = at(d); await t.serve() }
+        #expect(a.history.map(\.end) == [.ok, .fault] && a.history[1].text == "It was not finished when the next run began." && s.chats.count == 2)
+    }
+    @Test func aRunHasOnlyItsTools() async throws {
+        let s = try StandIn(.words("Yes.")), (_, t, seen) = try table(s)
+        _ = t.keep(draft(tools: ["web_search"]))
+        seen.now = at("2026-12-14T07:00"); await t.serve()
+        let body = try #require(s.chats.first?.body)
+        #expect(body.contains(#""name":"web_search""#) && !body.contains(#""name":"alarm_set""#) && !body.contains(#""name":"web_fetch""#) && s.chats.count == 1)
+    }
+    @Test func aFaultIsSaid() async throws {
+        let s = try StandIn(.json(500, #"{"error":{"message":"busy"}}"#)), (_, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00"); seen.open = false; await t.serve()
+        #expect(a.last?.end == .fault && seen.posted.first?.title == "Morning did not run" && a.state(seen.now, next: a) == .failed && !s.chats.isEmpty)
+    }
+
+    // MARK: What a run may change on its schedule
+
+    @Test func aOneOffEndsWhenItsTimeCame() async throws {
+        let s = try StandIn(.words("Now."), .words("Then.")), (_, t, seen) = try table(s), a = t.keep(draft(.once, 9, day: at("2026-12-15")))
+        await t.start(a, .person)?.wait(); await t.serve()
+        #expect(a.on && a.due == at("2026-12-15T09:00"), "to run it now leaves a coming one on")
+        seen.now = at("2026-12-15T09:05"); await t.serve()
+        #expect(!a.on && a.due == nil && a.state(seen.now, next: nil) == .done && a.runs.count == 2 && s.chats.count == 2)
+    }
+    @Test func anEditMadeWhileItRanStays() async throws {
+        let s = try StandIn(.words("Then.", gap: 0.2)), (_, t, seen) = try table(s), a = t.keep(draft(.once, 9, day: at("2026-12-15")))
+        seen.now = at("2026-12-15T09:05")
+        let c = try #require(t.start(a, .person))
+        _ = t.keep(RunDraft(name: "Later", prompt: "Weather", times: .once, hour: 9, minute: 0, day: at("2026-12-16"), tools: []), in: a)
+        await c.wait(); await t.serve()
+        #expect(a.on && a.name == "Later" && a.due == at("2026-12-16T09:00") && a.last?.end == .ok && s.chats.count == 1)
+    }
+    @Test func aDeletedRunLeavesNothing() async throws {
+        let s = try StandIn(.words("slow slow slow", gap: 0.2)), (r, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00")
+        let c = try #require(t.start(a, .person))
+        t.delete(a); await c.wait(); await t.serve()
+        #expect(t.all.isEmpty && seen.planned.isEmpty && seen.posted.isEmpty && seen.wake == nil && !r.answers && !t.tapped(id("2026-12-14T07:00")))
+        #expect(s.chats.count <= 1)
+    }
+    @Test func onlyTwentyAreKept() async throws {
+        let s = try StandIn(), (r, t, _) = try table(s), a = t.keep(draft())
+        for i in 0..<25 { let old = AutomationRun(at: at("2026-11-01T07:00") + Double(i) * 86_400, .ok, "r\(i)"); r.app.store.context.insert(old); old.automation = a }
+        await t.start(a, .person)?.wait(); await t.serve()
+        #expect(a.history.count == 20 && a.history.last?.text == "r6")
+    }
+    @Test func whatRanWhenTheAppWasClosedIsAFault() async throws {
+        let s = try StandIn(), (r, t, _) = try table(s), a = t.keep(draft()), one = AutomationRun(at: .now, .running)
+        r.app.store.context.insert(one); one.automation = a; try r.app.store.context.save()
+        r.app.store.keepRuns()
+        #expect(one.end == .fault && one.text == "Caboose was closed before the run was finished." && t.next === a)
+    }
+}

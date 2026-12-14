@@ -10,6 +10,8 @@ struct ChatsView: View {
     @Query private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }) private var attached: [Attached]
+    @Query private var runs: [Automation]
+    @Environment(\.dynamicTypeSize) private var type
     @State private var desk = FileDesk()
     @State private var words = ""
     /// What comes closest to the words in meaning.
@@ -39,6 +41,8 @@ struct ChatsView: View {
                 VStack(alignment: .leading, spacing: 10) { Display("Chats", 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
                 NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
+                let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
+                NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", runs.count, "scheduled", waits ? "Needs you" : nil) }.plainRow()
             }
             ForEach(groups(found), id: \.0) { name, rows in
                 Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
@@ -87,10 +91,12 @@ struct ChatsView: View {
     }
 
     /// The way to what is kept beside the chats.
-    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String) -> some View {
+    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true)
+            // In large text the words need the line.
+            if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
             Text(name).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
+            if let news { Lamp(color: Ink.amber); Text(news).voice(.small) }
             Text("\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
         }
         .frame(minHeight: 44)

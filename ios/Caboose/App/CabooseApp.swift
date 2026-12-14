@@ -10,7 +10,7 @@ extension ChatModel: Hashable {
 /// Which chat is open. Chats are the root and an open chat stands on top, so a swipe back leads to the history.
 @Observable final class Router {
     let app: AppModel
-    enum Page: Hashable { case files, chat(ChatModel) }
+    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel) }
     var path: [Page] = [] {
         didSet {
             for case .chat(let c) in oldValue where !path.contains(.chat(c)) { left(c) }
@@ -22,6 +22,9 @@ extension ChatModel: Hashable {
     var now: ChatModel? { if case .chat(let c) = path.last { c } else { nil } }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
+    /// Keeps a chat whose answer began without being opened.
+    func hold(_ c: ChatModel) { running.removeAll { !$0.busy }; if !running.contains(c) { running.append(c) } }
+    @ObservationIgnored private(set) lazy var timetable = Timetable(self)
     /// What was deleted from a list and can still be brought back.
     let removal: Removal<Filed>
     var deleted: Chat? { if case .chat(let c) = removal.thing { c } else { nil } }
@@ -40,7 +43,12 @@ extension ChatModel: Hashable {
         try r.grant(w)
     }
     /// From a notice.
-    static func show(_ chat: String) { if current?.open(ref: chat) == true { current?.granted += 1 } }
+    static func show(_ chat: String) {
+        guard let r = current else { return }
+        if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
+    }
+    /// Nil before setup.
+    static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
     /// An answer is on its way that somebody can be told about.
     var answers: Bool { (running + [now].compactMap(\.self)).contains(where: \.busy) }
     func grant(_ w: Wish) throws {
@@ -69,8 +77,7 @@ extension ChatModel: Hashable {
     /// Also when a document was read without its chat.
     func left(_ c: ChatModel) {
         c.removal.finish()
-        running.removeAll { !$0.busy }
-        if c.temporary { c.close() } else if c.busy, !running.contains(c) { running.append(c) }
+        if c.temporary { c.close() } else if c.busy { hold(c) }
     }
     func new() { path = [.chat(ChatModel(app))] }
     /// After a start the app comes back to the chat that still has something to send.
@@ -81,7 +88,11 @@ extension ChatModel: Hashable {
     func open(_ chat: Chat, at place: UUID? = nil) {
         let c = model(chat)
         c.place = place
-        path = path.filter { $0 == .files } + [.chat(c)]
+        open(c)
+    }
+    func open(_ c: ChatModel) {
+        path = path.filter { if case .chat = $0 { false } else { true } } + [.chat(c)]
+        timetable.opened(c)
     }
     /// The chat that a file came from, at its place.
     func open(_ f: Filed) { if let c = f.chat { open(c, at: f.place) } }
@@ -110,6 +121,7 @@ extension ChatModel: Hashable {
             removal.finish(); now?.removal.finish()
             path = []
         }
+        timetable.restored()
         if app.ready { new() }
         return report
     }
@@ -135,13 +147,15 @@ extension ChatModel: Hashable {
         #endif
         // Without its store the app has nowhere to keep a chat, so it starts with one that is not saved and not at all only when that fails too.
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
-        store.keepHalves()
+        store.keepHalves(); store.keepRuns()
+        Keychain.reopen()
         UNUserNotificationCenter.current().delegate = Bell.shared
         let app = AppModel(store: store)
         _app = State(initialValue: app)
         let router = Router(app)
         router.takeWishes()
         _router = State(initialValue: router)
+        RunWake.register { Router.timetable }
         _meanings = State(initialValue: MeaningWatch(app))
     }
 
@@ -164,7 +178,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .chat(let c): ChatScreen(chat: c).id(c.id) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id) } }
                 }
                 .onAppear { if router.path.isEmpty { router.start() }; router.receive() }
             } else { SetupView() }
@@ -177,8 +191,10 @@ struct RootView: View {
             await app.store.cleanSteps()
         }
         .modifier(NetworkWatch())
+        .onChange(of: app.link) { if app.link == .ok { Task { await router.timetable.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look() } }
+            if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

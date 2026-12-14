@@ -51,8 +51,9 @@ targets:
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
         NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. The approximate place is enough for most questions.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
-        # An answer that goes on after Caboose is left, one name for each.
-        BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*]
+        # An answer that goes on after Caboose is left, one name for each, and the two ways in which iOS starts a scheduled run.
+        BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*, is.roundhouse.caboose.timetable, is.roundhouse.caboose.timetable.long]
+        UIBackgroundModes: [fetch, processing]
         ITSAppUsesNonExemptEncryption: false
   Share:
     type: app-extension

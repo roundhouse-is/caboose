@@ -1,0 +1,213 @@
+import Foundation
+import SwiftData
+
+/// The scheduled runs: which one is due, what starts it, and how it ended. iOS does not promise to start an app at a time, so there are several
+/// ways in, and whichever comes first runs the entry.
+@Observable final class Timetable {
+    /// `time`: nobody asked for it, so it waits for the server. `shortcut` comes at the time that the person set in Shortcuts.
+    enum Way { case time, person, shortcut }
+    private let app: AppModel
+    private weak var router: Router?
+    private var context: ModelContext { app.store.context }
+    @ObservationIgnored var phone = RunPhone()
+    /// The runs that are being answered, by their id.
+    private(set) var live: [UUID: ChatModel] = [:]
+    @ObservationIgnored private var ends: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var planning: Task<Void, Never>?
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    /// The approval that a notice was shown for.
+    @ObservationIgnored private var told: UUID?
+    static let most = 60
+
+    init(_ router: Router) { self.router = router; app = router.app }
+
+    var all: [Automation] { (try? context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [] }
+    subscript(number: Int) -> Automation? { all.first { $0.number == number } }
+    /// The one that comes next.
+    var next: Automation? { all.filter { $0.due != nil }.min { $0.due! < $1.due! } }
+    func running(_ a: Automation) -> (run: AutomationRun, chat: ChatModel)? { a.runs.lazy.compactMap { r in self.live[r.id].map { (r, $0) } }.first }
+    private func run(of chat: UUID) -> AutomationRun? { all.lazy.flatMap(\.runs).first { $0.chat == chat } }
+    private func name(_ a: Automation, _ key: Date) -> String { "\(thread(a)):\(Int(key.timeIntervalSince1970))" }
+    private func thread(_ a: Automation) -> String { "\(RunBell.front)\(a.number)" }
+    private func save() { try? context.save() }
+
+    // MARK: Changes
+
+    /// Keeps a new entry, or what was changed in one.
+    func keep(_ d: RunDraft, in old: Automation? = nil) -> Automation {
+        let a = old ?? Automation(number: (all.last?.number ?? 0) + 1), now = phone.now(), once = d.once(now)
+        let same = a.kind == d.times.kind && a.hour == d.hour && a.minute == d.minute && a.once == once
+        a.name = d.name.isBlank ? RunDraft.short(d.prompt) : d.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        a.prompt = d.prompt.trimmingCharacters(in: .whitespacesAndNewlines); a.tools = d.tools?.sorted()
+        if old == nil { context.insert(a) }
+        if old == nil || !same {
+            (a.kind, a.hour, a.minute, a.once) = (d.times.kind, d.hour, d.minute, once)
+            if a.times == .once { a.on = true }
+            a.due = a.next(after: now)
+        }
+        save(); plan()
+        return a
+    }
+    func turn(_ a: Automation, on: Bool) { a.on = on; a.due = a.next(after: phone.now()); save(); plan() }
+    func delete(_ a: Automation) {
+        running(a)?.chat.stop()
+        context.delete(a); save(); plan()
+    }
+    /// The entries of a backup have no time yet.
+    func restored() { let now = phone.now(); for a in all { a.due = a.next(after: now) }; save(); plan() }
+
+    // MARK: Starts
+
+    /// Runs what is due. Without a connection it stays due and is tried again.
+    func wake() async {
+        guard app.ready else { return }
+        catchUp()
+        if all.contains(where: late) {
+            await app.refresh(quiet: true)
+            if app.link != .down { for a in all where late(a) { start(a, .time) } }
+        }
+        plan()
+    }
+    private func late(_ a: Automation) -> Bool { a.due.map { $0 <= phone.now() } == true && running(a) == nil }
+
+    /// Starts a run and returns its chat, or the chat of the one that is running already. All of it happens before anything is waited for, so
+    /// two starts at the same moment are one run.
+    @discardableResult func start(_ a: Automation, _ way: Way) -> ChatModel? {
+        if let now = running(a) { return now.chat }
+        catchUp(a)
+        let now = phone.now()
+        // Shortcuts may come a moment before the time, or after another way in has finished the run.
+        if way == .shortcut, let l = a.last, l.slot != nil, now.timeIntervalSince(l.at) < 120 { return nil }
+        let slot = a.due.flatMap { $0 <= now.addingTimeInterval(way == .shortcut ? 300 : 0) ? $0 : nil }
+        if way == .time, slot == nil { return nil }
+        for r in a.runs where r.end == .open { r.end = .fault; r.text = "It was not finished when the next run began." }
+        let r = AutomationRun(at: now, .running, slot: slot)
+        context.insert(r); r.automation = a
+        if let slot { a.due = nil; a.exact = way == .shortcut; a.due = a.next(after: max(now, slot)); phone.drop(name(a, slot), false) }
+        prune(a)
+        let c = ChatModel(app)
+        answer(r, of: a, in: c) { c.submit(a.prompt, waits: false) }
+        return c
+    }
+    /// Goes on with a run that had to wait for a person, when its chat is opened.
+    func opened(_ c: ChatModel) {
+        guard !c.busy, let id = c.chat?.id, let r = run(of: id), r.end == .open, let a = r.automation else { return }
+        r.end = .running
+        answer(r, of: a, in: c) { c.goOn() }
+    }
+    private func answer(_ r: AutomationRun, of a: Automation, in c: ChatModel, _ begin: () -> Void) {
+        let id = r.id, once = a.once
+        c.run = .init(title: a.name, tools: a.tools) { [unowned self, unowned c] in leaves(c, r, a, $0) }
+        begin()
+        r.chat = c.chat?.id
+        live[id] = c
+        router?.hold(c)
+        save()
+        ends[id] = Task { await c.wait(); await ended(r, c, once: once); ends[id] = nil }
+        plan()
+    }
+
+    /// Of a notice, by its name. False when its entry is gone.
+    func tapped(_ name: String) -> Bool {
+        let p = name.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2, let a = self[p[0]] else { return false }
+        if let r = a.runs.first(where: { Int($0.key.timeIntervalSince1970) == p[1] && $0.end != .missed }), let id = r.chat, router?.open(ref: id.uuidString) == true { return true }
+        catchUp(a)
+        if late(a) || running(a) != nil, let c = start(a, .person) { router?.open(c) } else { router?.path = [.timetable, .run(a.number)] }
+        return true
+    }
+    /// For Shortcuts, which waits for the end while iOS lets it.
+    func exact(_ number: Int) async throws {
+        guard let a = self[number] else { throw IntentFault.noRun }
+        await app.refresh(quiet: true)
+        if app.link == .down { throw IntentFault.away }
+        let c = start(a, .shortcut)
+        for _ in 0..<250 where c?.busy == true { try await Task.sleep(for: .milliseconds(100)) }
+    }
+    /// For a start by iOS, until all of it has ended.
+    func serve() async { await wake(); for e in ends.values { await e.value }; await planning?.value }
+    func timeUp() { if !app.away.open() { live.values.forEach { $0.end(.time) } } }
+
+    // MARK: Ends
+
+    /// The chat is on the screen, or the page of the run, which says the same.
+    private func seen(_ c: ChatModel, _ a: Automation) -> Bool { app.away.open() && (router?.now === c || router?.path.last == .run(a.number)) }
+    /// An approval waits. In the open app a notice says so, and otherwise the run ends here, because iOS would end it soon anyway.
+    private func leaves(_ c: ChatModel, _ r: AutomationRun, _ a: Automation, _ approval: UUID) -> Bool {
+        guard app.away.open() else { return true }
+        if !seen(c, a), told != approval {
+            told = approval
+            Task { await phone.post(name(a, r.key), thread(a), a.name, Self.needsOK) }
+        }
+        return false
+    }
+    private static let needsOK = "It needs your OK. Open it to answer.", unfinished = "iOS ended it before it was finished. Open it to go on."
+
+    private func ended(_ r: AutomationRun, _ c: ChatModel, once: Date?) async {
+        live[r.id] = nil
+        // The entry may have been deleted in the meantime.
+        guard r.modelContext != nil, let a = r.automation else { return }
+        var title = a.name, text = ""
+        if c.stopped, let cut = c.cut { r.end = .open; text = cut == .approval ? Self.needsOK : Self.unfinished } else {
+            c.run = nil
+            if c.stopped { r.end = .fault; text = "You stopped it." }
+            else if let e = c.entries.last, e.kind == .fault { r.end = .fault; text = e.text; title += " did not run" }
+            else { r.end = .ok; text = c.entries.last { $0.role == .assistant && $0.kind == .text }.map { Markdown.plain($0.text) } ?? "" }
+        }
+        if text.isEmpty { text = "The run ended without an answer." }
+        r.text = String(text.prefix(AutomationRun.most))
+        // One that comes once is over when its own time came, and not when it was moved or only tried.
+        if r.slot != nil, a.times == .once, a.once == once { a.on = false }
+        save()
+        let notice = name(a, r.key)
+        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, String(text.prefix(1_200))) }
+        plan()
+    }
+
+    // MARK: Time
+
+    private func catchUp() { all.forEach(catchUp); save() }
+    /// Of several times that have passed only the newest is still run. The others are one line.
+    private func catchUp(_ a: Automation) {
+        let now = phone.now()
+        guard let first = a.due else { return }
+        // The time zone may be another one now.
+        guard first <= now else { a.due = a.next(after: now); return }
+        var due = first, last: Date?, count = 0
+        while let n = a.times.next(a.hour, a.minute, once: a.once, after: due), n <= now { last = due; due = n; count += 1 }
+        guard let last else { return }
+        a.due = due
+        if let r = a.history.first, r.end == .missed { r.at = last; r.times += count } else {
+            let r = AutomationRun(at: last, .missed)
+            r.times = count
+            context.insert(r); r.automation = a
+            prune(a)
+        }
+    }
+    private func prune(_ a: Automation) { a.history.dropFirst(AutomationRun.kept).filter { live[$0.id] == nil }.forEach(context.delete) }
+
+    /// Tells iOS what comes next: the notices, the wish to be started, and a timer for the open app.
+    func plan() {
+        let now = phone.now(), runs = all
+        var times: [RunPhone.Timed] = [], keep: Set<String> = []
+        for a in runs {
+            keep.formUnion(a.runs.filter { $0.end != .missed }.map { name(a, $0.key) })
+            var at = a.due
+            // Shortcuts starts it at the time, so its notice comes only when that did not happen.
+            let wait: TimeInterval = a.exact ? 60 : 0
+            if let d = at, d + wait <= now { keep.insert(name(a, d)); at = a.next(after: now) }
+            for _ in 0..<Self.most {
+                guard let d = at else { break }
+                times.append(.init(id: name(a, d), thread: thread(a), title: a.name, at: d + wait))
+                at = a.next(after: d)
+            }
+        }
+        times = Array(times.sorted { $0.at < $1.at }.prefix(Self.most))
+        let before = planning
+        planning = Task { [phone, times, keep] in await before?.value; await phone.plan(times, keep) }
+        phone.wake(next?.due)
+        timer?.cancel()
+        guard let soon = runs.compactMap(\.due).filter({ $0 > now }).min() else { return }
+        timer = Task { [weak self] in if (try? await Task.sleep(for: .seconds(soon.timeIntervalSince(now)))) != nil { await self?.wake() } }
+    }
+}

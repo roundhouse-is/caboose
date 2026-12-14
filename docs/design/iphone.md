@@ -24,7 +24,8 @@ One rule settles most questions: **the frame is Apple's, the content is ours.** 
 | Approvals | Allow once, Always for this tool, Not now, Auto mode | Approve from a notification |
 | Temporary chat | A button in the bar of a chat that has not started | |
 | Sharing to Caboose | Text, one link, up to four pictures and files, as a draft | |
-| Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat | Running a Shortcut from a chat |
+| Timetable | [Scheduled runs](../usage/timetable.md#on-iphone) from a sentence, with the last runs, a notification at the time, a start by iOS and one by Shortcuts | Snooze, Preview |
+| Siri and Shortcuts | Ask Caboose, Start Live, New temporary chat, Run from the timetable | Running a Shortcut from a chat |
 | Live | Record, transcribe, answer, speak, with the turntable and captions | Camera, background, Live Activity |
 
 ## Compared with Android
@@ -55,6 +56,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Skills: saved from a chat, written, opened from a file, with versions | The same [files](../architecture/skills.md#on-iphone), without scripts, test runs and suggestions from use | Built |
 | Backup and restore with a passphrase | The same file, by hand, to and from Files. The passphrase is typed each time | Built |
+| Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
 | Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
 | Android has | Why it makes no sense here |
@@ -72,19 +74,18 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 
 ## Still missing
 
-What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 3 to 6 are designed in [Next on iPhone](iphone-next.md).
+What Android has and the iPhone could have, with what a person would miss most first. A row goes when it is built. Rows 2 to 5 are designed in [Next on iPhone](iphone-next.md).
 
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
-| 1 | Scheduled runs with a list and the last runs | Shortcuts starts Caboose at a time, see below | Not at an exact time without the person |
-| 2 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
-| 3 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
-| 4 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
-| 5 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
-| 6 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
-| 7 | Code that the assistant runs | Not there | Code from the web only inside a web view |
-| 8 | A widget and buttons in Control Center | Not there | No text field in a widget |
-| 9 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
+| 1 | Location: tell me when I am near | Where am I, how far is it, and the way in Apple Maps | Yes, after a question |
+| 2 | Backups by themselves, and in Google Drive | A backup by hand to a place in Files | Yes, at a time that iOS picks |
+| 3 | Research as a job in parts | Not there | In part, like [an answer after leaving](#an-answer-after-leaving) |
+| 4 | The camera in Live, going on with the screen off, Live in the open chat | Live opens from a chat and writes into it, without a camera | The screen may be off while sound plays or records |
+| 5 | More than one server, and a server per job | One server. Connecting to another one replaces it | Yes |
+| 6 | Code that the assistant runs | Not there | Code from the web only inside a web view |
+| 7 | A widget and buttons in Control Center | Not there | No text field in a widget |
+| 8 | Small things: **Select** and **Turn** in Files, an approval from a notification, several pictures from one request, pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem, setup with a QR code | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -96,7 +97,7 @@ What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-a
 | Read notifications, draft and send replies in other chat apps | Not possible | Share extension: share a message to Caboose, ask for a reply and copy it |
 | Send an SMS, or reply by itself | Only a message sheet that the user sends | The message sheet with the draft filled in |
 | A card after a missed call, a note while someone rings | No app sees calls or the call log | Nothing. The feature is not offered |
-| Scheduled runs at a set time | Background time is short and the system picks the moment | A Shortcuts automation starts a Caboose action at a set time |
+| Scheduled runs at a set time | Background time is short and the system picks the moment | A notification at the time, whose tap runs it. A Shortcuts automation starts it without a tap |
 | Live with the screen off | Allowed only while sound plays or records | Audio background mode with a Live Activity that shows ON AIR |
 | Home screen widget with text entry | Widgets have buttons but no text field | Widget and Control Center buttons that open a new chat or Live |
 | Alarms and timers in the clock app | The clock app takes no orders | AlarmKit: Caboose sets its own alarm, which rings through Silent mode |

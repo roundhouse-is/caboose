@@ -60,6 +60,7 @@ On the iOS 27.2 simulator, alarms and timers always fail: the system refuses the
 | `Agent` | The prompt, the tools, approvals and the turn loop |
 | `Data` | Chats and memory in SwiftData, keys and sign-ins in the Keychain |
 | `Voice` | Microphone, speech detection, read aloud and Live |
+| `Timetable` | Scheduled runs: the rules, the notices and what iOS starts |
 | `App` | What lives as long as the app or an open chat, and the actions for Siri and Shortcuts |
 | `UI` | Theme, shared pieces and one file per screen |
 | `Share` | The Share extension. It has only the theme and the inbox in common with the app, and no way to reach the server or the chats |

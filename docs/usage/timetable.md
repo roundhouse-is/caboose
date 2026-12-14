@@ -8,6 +8,8 @@ tags: [timetable, automation]
 
 # Timetable
 
+This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
+
 A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it.
 
 ## Draft card
@@ -64,3 +66,28 @@ Android does not give a run your position, so a run cannot use [where you are](l
 ## Exact times
 
 Runs fire at the exact minute when the Alarms and reminders permission is granted. The Timetable says so, or shows one line and a button to the system setting when it is not. Without the permission the runs go through Android's background scheduler and can land a few minutes late.
+
+## On iPhone
+
+**Timetable** is in Chats, above the list. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
+
+| What starts a run | When |
+|---|---|
+| The notification "It is time. Tap to run it now." | At the exact time. A tap runs it and opens its chat |
+| iOS | At some moment after the time, or not at all. iOS decides, from how the iPhone is used, its battery and its network |
+| Opening Caboose | At once, for every run that is due |
+| Shortcuts | At the exact time, without a tap. The steps are on the page of the run, under **Start at the exact time** |
+
+Whichever comes first runs it, once. The result then takes the place of the notification, without a second sound while the first one is still there.
+
+Only the newest time that has passed is run, late. Earlier ones are not made up for: one line in the list of runs says how often it did not run. A paused run misses nothing.
+
+| Status | Meaning |
+|---|---|
+| WAITING | Its time has come and it has not started, for example because your server does not answer |
+| RUNNING | The answer is being written |
+| NEEDS YOU | It stopped for your OK, or iOS ended it. Open it and it goes on from there. What it did is not done again |
+
+The others are those of the board above. When the next time comes first, a run that still needs you ends as failed.
+
+A run on iPhone asks first as a chat does, and there is nothing to answer in the notification itself. It also cannot use Apple Maps or write a mail. Caboose asks for notifications when you add the first run. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.

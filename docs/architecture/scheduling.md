@@ -69,3 +69,40 @@ Android gives an app its position only while it is on the screen or runs a foreg
 ## Live notification
 
 `LiveService` shows "On air" with a chronometer. Mute and End are service intents that go through `LiveBus` to the Live view model, and the view model's mute state comes back to rebuild the notification.
+
+## On iPhone
+
+`ios/Caboose/Timetable` holds all of it. The rules for the next run, the draft, the tools of a run and the history are those above, and `TimetableRuleTests` has the cases of the Android tests.
+
+### What iOS gives
+
+| Way | What Apple says |
+|---|---|
+| `BGAppRefreshTask` | [The system decides the best time](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app), and the app gets up to 30 seconds |
+| `BGProcessingTask` | [Minutes](https://developer.apple.com/documentation/backgroundtasks/bgprocessingtask), only while the device is idle, and ended when the person starts using it |
+| `earliestBeginDate` | [Not before this date, and no promise that it begins then](https://developer.apple.com/documentation/backgroundtasks/bgtaskrequest/earliestbegindate) |
+| `BGContinuedProcessingTask` | [Only from the open app, for something that a person started](https://developer.apple.com/documentation/backgroundtasks/performing-long-running-tasks-on-ios-and-ipados) |
+| A local notification | [Comes at its time](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) whether the app runs or not, and runs no code of the app |
+| Shortcuts | An automation that the person makes starts an App Intent at a time of day. No app can make one |
+
+So the notification keeps the time, and the run follows with the first of five starts: the tap, a background task, opening the app, a timer while the app is open, or the intent `RunFromTimetable`.
+
+### One run for each time
+
+`Automation.due` is the next time that has not been run. `Timetable.start` takes it, moves it on and writes the run as running, all before anything waits, so a tap and a background task at the same moment are one run. The second start gets the chat of the first. A start that nobody asked for looks for the server first and leaves the time where it is when there is none.
+
+When more times have passed, `catchUp` keeps the newest as due and writes the others as one row with a count. The due time is worked out again at each start while it lies ahead, because the time zone may be another one.
+
+### Notices
+
+A notice has the name of its entry and its time, and the result is posted under the same name. [iOS alerts again for a notice that replaces another](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/add(_:withcompletionhandler:)), so a result whose notice is still unread is [passive](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel/passive): it stands in its place without a sound and without lighting the screen. The nearest 60 times of all runs are planned ahead, because iOS keeps no more than 64. One that Shortcuts started the last time gets its notice a minute after the time, so it only comes when Shortcuts did not.
+
+Nothing runs in Caboose at the moment of a notice. When somebody ignores them for days and iOS never starts the app, the notices of those days stand in one group until it does.
+
+### A run that cannot end alone
+
+The chat of a run carries `ChatModel.Run`: its title, its tools, and what to do about an approval. With nobody there the turn ends at once, like one whose time is up, and the run is `open`. What its tools did is kept with the question, as after every stopped answer, so opening the chat sends "Go on from where you stopped." and repeats nothing. A run that was on its way when the app was closed is a fault.
+
+A run may begin while the iPhone is locked. The keys in the Keychain can therefore be read from the first unlock after a restart, on this device only.
+
+`TimetableTests` covers the starts, the notices and the ends with a stand-in for iOS. The simulator starts no background task, so when iOS does it is only seen on a real iPhone.

@@ -33,7 +33,10 @@ struct BackupRestore {
         }
         if doc.skillsIncluded == true { try skills() }
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
-        for t in doc.conversations { chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts) }
+        var chats: [String: UUID] = [:]
+        for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts) }
+        for a in try context.fetch(FetchDescriptor<Automation>()) { context.delete(a) }
+        timetable(chats)
         let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
         // The pictures come first and the old ones go last, so a chat is never without its own.
         var moved: [String] = []
@@ -77,9 +80,30 @@ struct BackupRestore {
         }
     }
 
+    /// `chats` are the ids that the chats of the file have here.
+    private func timetable(_ chats: [String: UUID]) {
+        let runs = Dictionary(grouping: doc.runs ?? [], by: \.automationId)
+        for p in doc.automations {
+            let a = Automation(number: p.id)
+            a.name = p.name; a.prompt = p.prompt; a.kind = (Repeat(p.kind) ?? .daily).kind; a.hour = p.hour; a.minute = p.minute; a.on = p.enabled ?? true
+            a.once = p.onceAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }
+            a.tools = doc.runTools?["\(p.id)"].map { doc.runToolsForHelpers != true && $0.contains("delegate") ? Set($0 + RunTools.web).sorted() : $0 }
+            store.context.insert(a)
+            // A backup from before runs were kept has only the last one of each.
+            let last = (p.lastRun ?? 0) > 0 ? [BackupDoc.Run(id: 0, automationId: p.id, at: p.lastRun!, status: p.lastStatus ?? "", text: p.lastResult ?? "", conversationId: "auto-\(p.id)-\(p.lastRun!)")] : []
+            let all = (doc.runs ?? []).isEmpty ? last : runs[p.id] ?? []
+            for r in all.sorted(by: { ($0.at, $0.id) > ($1.at, $1.id) }).prefix(AutomationRun.kept) {
+                let new = AutomationRun(at: Date(milliseconds: r.at), r.status == RunEnd.ok.rawValue ? .ok : .fault, r.text)
+                new.chat = r.conversationId.flatMap { chats[$0] }
+                store.context.insert(new)
+                new.automation = a
+            }
+        }
+    }
+
     // MARK: Chats
 
-    private func chat(_ t: BackupDoc.Talk, _ rows: [BackupDoc.Message], _ papers: [BackupDoc.Paper], _ texts: [Int: [BackupDoc.Version]]) {
+    private func chat(_ t: BackupDoc.Talk, _ rows: [BackupDoc.Message], _ papers: [BackupDoc.Paper], _ texts: [Int: [BackupDoc.Version]]) -> UUID {
         // The prompt of a chat names the phone and its tools, so it is written again with the next message.
         let c = Chat(title: t.title, system: "")
         c.id = UUID(uuidString: t.id) ?? c.id
@@ -135,6 +159,7 @@ struct BackupRestore {
         c.summary = c.summed >= 0 ? t.summary ?? "" : ""
         if c.summary.isEmpty { c.summed = -1 }
         c.changed = Date(milliseconds: t.updatedAt)
+        return c.id
     }
     private func every(_ m: BackupDoc.Message) -> [BackupDoc.Take] { m.tiles.flatMap { try? JSONDecoder().decode([BackupDoc.Take].self, from: Data($0.utf8)) } ?? [] }
     /// The finished ones of several pictures for one prompt, each with its place among them. Nil for a single picture.
@@ -243,13 +268,12 @@ struct BackupRestore {
     }
 
     private func missing(services: Int, search: SearchKind?, pictures: Bool) -> [String] {
-        let runs = doc.automations.count, servers = max((doc.modelServers?.count ?? 0) - 1, 0)
+        let servers = max((doc.modelServers?.count ?? 0) - 1, 0)
         return [
             app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
             servers > 0 ? "\(plural(servers, "more model server")). The iPhone uses one server at a time." : nil,
             search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
-            runs > 0 ? "\(plural(runs, "scheduled run")). The iPhone does not have these yet." : nil,
             pictures ? nil : "Pictures and files. This backup was made without them.",
         ].compactMap(\.self)
     }

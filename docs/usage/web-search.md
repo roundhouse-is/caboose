@@ -36,6 +36,6 @@ Going back to **Built in** takes effect at once and keeps the key for later. **R
 
 ## On iPhone
 
-The choice, the check and the fallback are the same. Keys are in the Keychain, for this iPhone only. Signing out of your server keeps them, and **Remove** deletes them. There is no backup, no research and no scheduled run on iPhone yet. To be asked before each search, set **Search the web** to Asks first in Settings, **What Caboose may do**.
+The choice, the check and the fallback are the same. Keys are in the Keychain, for this iPhone only. Signing out of your server keeps them, and **Remove** deletes them. There is no research on iPhone yet. To be asked before each search, set **Search the web** to Asks first in Settings, **What Caboose may do**.
 
 On Android, say that you want the web searched, or press **+** and pick [**Search the web**](rich-chat.md#just-write-it). On iPhone, say it too, or press **+** and pick **Search the web**. Then Caboose always searches. When the model leaves the search out, the app makes it. An answer that no search stands behind says so.

@@ -43,7 +43,14 @@ import SwiftData
     private(set) var waitsFor: String?
     /// Read out once by VoiceOver when an answer is whole.
     private(set) var finished = 0
-    @ObservationIgnored private var stopped = false
+    @ObservationIgnored private(set) var stopped = false
+    /// What a scheduled run may use, while one is answered in this chat.
+    struct Run {
+        var title: String, tools: [String]?
+        /// Asked while an approval waits. True when nobody can answer now, so the run has to end and go on later.
+        var leaves: (UUID) -> Bool
+    }
+    @ObservationIgnored var run: Run?
     /// The words of the turn that has just ended, unless somebody stopped it or it failed.
     var answer: Entry? { stopped ? nil : entries.last { !$0.beside }.flatMap { $0.role == .assistant && $0.kind == .text && !$0.text.isEmpty ? $0 : nil } }
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
@@ -116,7 +123,13 @@ import SwiftData
         typed = waits && mode != .image ? (.now, false) : nil
         put(text, part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
-        start(mode, wishes: waits)
+        start(mode, wishes: waits || run != nil)
+    }
+    static let goOn = "Go on from where you stopped."
+    /// Takes up a turn that was ended in the middle. What it did is kept with its question, so nothing is done twice.
+    func goOn() {
+        guard let q = entries.last(where: { $0.role == .user }) else { return }
+        if q.kept == nil, entries.last?.cut != true { regenerate() } else { submit(Self.goOn, waits: false) }
     }
 
     /// Drops everything after the newest question and answers it again.
@@ -149,7 +162,7 @@ import SwiftData
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
     private func begin(_ first: String) {
         guard chat == nil else { return }
-        let new = Chat(title: chatTitle(first), system: system(first))
+        let new = Chat(title: run?.title ?? chatTitle(first), system: system(first))
         store.context.insert(new)
         chat = new
     }
@@ -191,22 +204,23 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; cut = nil
         let meter = CostMeter()
         self.meter = meter
         work = Task {
-            let stay = Stay(app.away, now: { self.keepHalf(); self.askAway(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.cutOff = true; self.stop() })
+            let stay = Stay(app.away, now: { self.keepHalf(); self.askAway(); return .init(line: self.doing, size: self.full.count + 500 * self.steps.count { $0.state == .done }) }, over: { self.end(.time) })
             keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
             let done = !Task.isCancelled && !held && entries.last?.kind != .fault
-            if !app.away.open(), let chat {
-                if done { _ = await app.away.tell(.ready, chat.id) } else if cutOff || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
+            // A scheduled run has notices of its own.
+            if run == nil, !app.away.open(), let chat {
+                if done { _ = await app.away.tell(.ready, chat.id) } else if cut != nil || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
             }
             stay.end(done: done)
             chat?.half = nil; chat?.halfBy = nil
             try? store.context.save()
             flush?.cancel(); flush = nil
-            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; waitsFor = nil; cutOff = false
+            streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; waitsFor = nil
             work = nil
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -214,8 +228,14 @@ import SwiftData
         }
     }
 
-    /// The time that iOS gives was over, or the person ended it outside the app.
-    @ObservationIgnored private var cutOff = false
+    /// Why a turn ended before it was finished: the time that iOS gives was over or the person ended it outside the app, or a scheduled run
+    /// needs somebody who is not there.
+    enum Cut {
+        case time, approval
+        var why: String { self == .time ? "The answer was ended while Caboose was not on the screen." : "This needs your OK, so it waited for you." }
+    }
+    @ObservationIgnored private(set) var cut: Cut?
+    func end(_ why: Cut) { cut = why; stop() }
     /// So that the words are still there when iOS closes the app.
     private func keepHalf() {
         guard !temporary, let chat else { return }
@@ -228,6 +248,7 @@ import SwiftData
     @ObservationIgnored private var told: UUID?
     /// Says that an approval waits, once for each. It tries again at the next beat while iOS still asks whether Caboose may.
     private func askAway() {
+        if let run { if let a = approval, run.leaves(a.id) { end(.approval) }; return }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
         Task { if await app.away.tell(.asks, chat.id) { told = a.id } }
     }
@@ -258,7 +279,7 @@ import SwiftData
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
             let id = chat.id.uuidString.lowercased()
             let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
-            let tools = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary) + others
+            let all = Tools.offered(caps, app.settings.level, mail: app.mail.offered, temporary: temporary) + others, tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
@@ -333,7 +354,7 @@ import SwiftData
             if another == nil { room = (app.budget(of: model), block) }
         } catch is CancellationError {
             for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
-            if cutOff { why = Self.ended }
+            why = cut?.why
         } catch {
             if (error as? ServerError)?.kind == .unreachable {
                 app.connections.tools.offline()
@@ -514,7 +535,6 @@ import SwiftData
         return !SearchCheck.searched(e.steps)
     }
 
-    private static let ended = "The answer was ended while Caboose was not on the screen."
     private static let unknown = "Something went wrong. Try again."
     private func fault(_ why: String, cut: Bool, _ reason: ServiceFault? = nil, asked: String? = nil) {
         let e = Entry(order: 0, role: .system, kind: .fault, text: why)
@@ -685,7 +705,7 @@ import SwiftData
             let e = try await draw { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
             e.cost = meter.total
             try? store.context.save()
-        } catch is CancellationError { if cutOff { fault(Self.ended, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
+        } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service) }
     }
 
     // MARK: Approvals

@@ -123,8 +123,13 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         if n == .asks { c.body = "Open the chat to answer." }
         return (try? await center.add(UNNotificationRequest(identifier: chat.uuidString, content: c, trigger: nil))) != nil
     }
+    static func refused() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
     static func clear() { center.removeAllDeliveredNotifications() }
 
+    /// In the open app the timetable starts a run itself at its time. How one ended is shown, when its chat is not on the screen.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done(n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
+    }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let chat = response.notification.request.identifier

@@ -97,12 +97,26 @@ struct BackupMake {
         }
         let facts = app.memories.all.reversed().enumerated().map { BackupDoc.Fact(id: $0.offset + 1, text: $0.element.text, source: $0.element.learned ? "learned" : "you", createdAt: $0.element.created.milliseconds) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
+        let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))
+        func ended(_ r: AutomationRun) -> (status: String, text: String) {
+            switch r.end {
+            case .ok: (RunEnd.ok.rawValue, r.text)
+            case .missed: (RunEnd.fault.rawValue, "It did not run.")
+            default: (RunEnd.fault.rawValue, r.text)
+            }
+        }
+        let runs = plans.flatMap { a in a.history.reversed().map { r in (a.number, r, ended(r)) } }.enumerated().map { i, r in
+            BackupDoc.Run(id: i + 1, automationId: r.0, at: r.1.at.milliseconds, status: r.2.status, text: r.2.text, conversationId: r.1.chat.flatMap { there.contains($0) ? $0.uuidString.lowercased() : nil })
+        }
         let skills = app.skills.all, texts = skills.flatMap { k in k.ordered.reversed().map { (k, $0, $0.text(k.name)) } }
         let address = s.url.isEmpty ? s.lastURL : s.url
         // The usual name is kept only where somebody typed it, and the other phone has to know that it is no guess.
         let typed = s.models[Job.chat.rawValue].flatMap { $0 == AppModel.usualChat(address) ? [BackupDoc.Typed(model: $0, job: Job.chat.saved)] : nil }
         return BackupDoc(
-            createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: [], servers: services,
+            createdAt: Date.now.milliseconds, conversations: talks, messages: messages, memories: facts, automations: plans.map { a in
+                let last = a.last, end = last.map(ended)
+                return .init(id: a.number, name: a.name, prompt: a.prompt, kind: a.kind, hour: a.hour, minute: a.minute, onceAt: a.once?.milliseconds ?? 0, enabled: a.on, lastRun: last?.at.milliseconds ?? 0, lastStatus: end?.status ?? "", lastResult: end?.text ?? "")
+            }, servers: services,
             chatModel: s.models[Job.chat.rawValue] ?? Job.chat.usual, imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
             modelServers: address.isEmpty ? [] : [.init(id: BackupWords.server, name: Address.host(address), url: address, keyed: !app.key.isEmpty, typed: typed)],
@@ -112,7 +126,8 @@ struct BackupMake {
             skillVersions: texts.map { k, v, t in
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
-            skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } }, app: BackupDoc.iPhone)
+            skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
+            runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, app: BackupDoc.iPhone)
     }
 }
 

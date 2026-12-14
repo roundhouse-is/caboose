@@ -18,8 +18,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Pick: Codable { var server: String?, model: String? }
     struct Paper: Codable { var id: Int, conversationId: String, name: String, about: String?, kind: String, createdAt: Int, updatedAt: Int }
     struct Version: Codable { var id: Int, documentId: Int, number: Int, text: String, whole: Bool?, byUser: Bool?, createdAt: Int }
-    /// What the iPhone does not have, such as a scheduled run. It is counted and no more.
-    struct Other: Codable {}
+    /// A scheduled run. What it did the last time stands here as well, for a version of Android that has no list of them.
+    struct Plan: Codable { var id: Int, name: String, prompt: String, kind: String, hour: Int, minute: Int, onceAt: Int?, enabled: Bool?, lastRun: Int?, lastStatus: String?, lastResult: String? }
+    struct Run: Codable { var id: Int, automationId: Int, at: Int, status: String, text: String, conversationId: String? }
     /// One picture of several for one prompt.
     struct Take: Codable { var state: String?, path: String?, why: String?, seed: Int? }
     /// How a picture came to be: `Made`, with the number of the message that it was made from, and which of its pictures when it has several.
@@ -33,7 +34,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
 
     var version = 1, createdAt: Int
-    var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Other], servers: [Service]
+    var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Plan], servers: [Service]
     var chatModel: String, imageModel: String, sttModel: String, ttsModel: String, ttsVoice: String, ttsSpeed: Double?
     var theme: String, instructions: String
     var toolOn: [String: Bool], toolPerm: [String: String]
@@ -41,6 +42,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var documents: [Paper]?, documentVersions: [Version]?
     /// False when it was made before there were skills, so the ones of the phone stay.
     var skillsIncluded: Bool?, skills: [SkillRow]?, skillVersions: [SkillText]?, skillFiles: [SkillPart]?
+    /// The tools of each scheduled run. Without the last field it is from a time when `delegate` brought the web along.
+    var runs: [Run]?, runTools: [String: [String]]?, runToolsForHelpers: Bool?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

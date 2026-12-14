@@ -49,7 +49,7 @@ The questions and the answers are the same. These parts differ:
 | Access that can only add | Enough for **Add to calendar**. The first question about your events asks for full access |
 | Level and calendars | Settings, **What Caboose may do**. **Calendars** has a switch for each one |
 | Adding an event | Caboose writes it itself after your approval |
-| Runs | There are none on iPhone yet |
+| Runs | A [scheduled run](timetable.md#on-iphone) can read it. Caboose asks for the access when you add the run |
 
 ## Limits
 

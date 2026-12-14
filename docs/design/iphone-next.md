@@ -8,7 +8,7 @@ tags: [ios, backup, research, live, models]
 
 # Next on iPhone
 
-Nothing on this page is built. It covers rows 3 to 6 of [Still missing](iphone.md#still-missing). Android has all four, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
+Nothing on this page is built. It covers rows 2 to 5 of [Still missing](iphone.md#still-missing). Android has all four, so each part says what stays the same, what iOS changes and what is left out. A part goes from this page when it is built, and what is true then moves to the usage and architecture pages.
 
 Apple's and Google's pages were read on 14 December 2026.
 
@@ -254,7 +254,7 @@ At the accessibility sizes the preview takes the place of the turntable, the thr
 | "On Android, a camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." | "A camera picture in Live goes to your server only when you tap Look or turn on sending one with each turn." |
 | "Camera (Android)": "For photos you take in a chat, and for Look in Live." | "Camera": "For Look in Live, and on Android for photos you take in a chat." |
 
-**Left out.** Video, because the server gets single pictures. Mute on the Lock Screen, see above. Live in a small window over the chat: ending it leads back to the chat in one tap. Starting Live from Control Center, which is row 8.
+**Left out.** Video, because the server gets single pictures. Mute on the Lock Screen, see above. Live in a small window over the chat: ending it leads back to the chat in one tap. Starting Live from Control Center, which is row 7.
 
 **For the owner**
 

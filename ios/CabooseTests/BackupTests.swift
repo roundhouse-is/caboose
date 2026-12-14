@@ -213,6 +213,33 @@ import UIKit
         #expect(body.contains("on the user's iPhone") && body.contains("Earlier in this chat:") && body.contains("They look at a flat.") && !body.contains("What is on these?"))
     }
 
+    @Test func scheduledRunsComeBackWithWhatTheyDid() async throws {
+        let a = try phone("https://one.example"), store = a.store, c = Chat(title: "Morning", system: "")
+        let plan = Automation(number: 4), at = Date(milliseconds: 1_765_524_600_000)
+        (plan.name, plan.prompt, plan.kind, plan.hour, plan.minute, plan.on, plan.tools) = ("Morning", "Brief me", "weekly:3", 7, 45, false, ["calendar_read"])
+        store.context.insert(c); store.context.insert(plan)
+        for (i, end) in [RunEnd.missed, .ok, .open].enumerated() {
+            let r = AutomationRun(at: at + Double(i) * 60, end, end == .missed ? "" : "r\(i)")
+            store.context.insert(r); r.automation = plan; r.chat = end == .ok ? c.id : nil
+        }
+        try store.context.save()
+        _ = try await BackupMake.write(a, pass: "", pictures: true, to: file)
+        let json = try #require(JSON.parse(String(decoding: try await BackupFile.open(file, pass: "", to: file.deletingLastPathComponent().appending(path: "m")).doc, as: UTF8.self)))
+        #expect(json["runToolsForHelpers"]?.flag == true && json["runTools"]?["4"]?.items == [.string("calendar_read")] && json["automations"]?.items?.first?["lastStatus"]?.text == "fault" && json["runs"]?.items?.compactMap { $0["status"]?.text } == ["fault", "ok", "fault"])
+        let b = try phone("https://one.example"), report = try await BackupRestore.run(b, file, pass: "")
+        let back = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)
+        #expect(report.counts == "1 chat, 1 scheduled run" && back.number == 4 && back.rhythm == "Weekly, Wednesday at 07:45" && !back.on && back.tools == ["calendar_read"])
+        #expect(back.history.map(\.text) == ["r2", "r1", "It did not run."] && back.history.map(\.end) == [.fault, .ok, .fault] && back.history[1].chat == c.id && back.history[0].at == at + 120)
+    }
+    /// A backup from before Android kept a list of runs has the last one of each, and its helpers could search the web whatever the list said.
+    @Test func theLastRunOfAnOldBackupComesBack() async throws {
+        let b = try phone("https://one.example"), json = #"{"version":1,"createdAt":1,"conversations":[{"id":"auto-1-100","title":"t","createdAt":1,"updatedAt":1}],"messages":[],"memories":[],"automations":[{"id":1,"name":"A","prompt":"p","kind":"hourly","hour":7,"minute":30,"lastRun":100,"lastStatus":"ok","lastResult":"fine"},{"id":2,"name":"B","prompt":"p","kind":"daily","hour":7,"minute":30}],"servers":[],"chatModel":"auto","imageModel":"image","sttModel":"t","ttsModel":"s","ttsVoice":"v","theme":"system","instructions":"","toolOn":{},"toolPerm":{},"runTools":{"1":["delegate"]}}"#
+        try await BackupFile.write(Data(json.utf8), try JSONDecoder().decode(BackupDoc.self, from: Data(json.utf8)).header, [], pass: "", to: file)
+        _ = try await BackupRestore.run(b, file, pass: "")
+        let all = try b.store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)])), chat = try chats(b)[0].id
+        #expect(all.map(\.runs.count) == [1, 0] && all[0].runs[0].text == "fine" && all[0].runs[0].chat == chat && all[0].times == .daily && all[0].tools == ["delegate", "web_fetch", "web_search"])
+    }
+
     /// A file that the Android app made, with one of each. BackupTest there opens the one of the iPhone.
     @Test func aBackupOfAndroidOpens() async throws {
         let from = try #require(Bundle(for: Here.self).url(forResource: "android", withExtension: "cbk")), b = try phone()
@@ -231,7 +258,9 @@ import UIKit
         #expect(e[8].picks == [1] && e[9].text == "Picked: Tuesday" && e[10].service == .credit && e[11].text == "Likes trains")
         #expect(all[1].ordered.map(\.kind) == [.text, .text, .document] && all[1].papers.map(\.name) == ["Report"])
         #expect(b.settings.models == ["chat": "big", "speak": "say"] && b.settings.lastURL == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
-        #expect(report.missing.count == 5 && report.missing.contains { $0.hasPrefix("1 more model server.") } && report.missing.contains { $0.contains("The key for Kagi") } && report.missing.contains { $0.hasPrefix("1 scheduled run.") })
+        #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("1 more model server.") } && report.missing.contains { $0.contains("The key for Kagi") })
+        let plan = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)
+        #expect(plan.name == "Morning" && plan.prompt == "Say good morning" && plan.times == .daily && plan.hour == 7 && plan.on && plan.tools == nil && plan.runs.isEmpty)
         #expect(b.connections.all.map(\.name) == ["My Notes", "Papers"] && b.connections.key(b.connections.all[0]) == "note-key" && b.settings.search == .builtIn)
     }
 }

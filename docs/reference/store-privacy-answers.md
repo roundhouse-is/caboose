@@ -82,12 +82,13 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 
 | | On iPhone |
 |---|---|
-| Not there | Mail, the camera, a timetable, Nowledge Mem, sign-in to Google, backups by themselves |
+| Not there | The camera, Nowledge Mem, sign-in to Google, backups by themselves |
 | Calendar, reminders, alarms | It reads and adds calendar events, and adds reminders and alarms |
 | Location | Read once for an answer, only while the app is on the screen. Apple looks the address up |
 | Backup | A file, only when the person asks for one, to a place they pick in Files |
 | Voice | A voice of the iPhone can read answers. What iOS lists is on the phone |
 | After leaving the app | An answer goes on for a while. The notice and the Live Activity hold nothing of the chat |
+| Scheduled runs | A run that the person added sends its instruction to the server, and what its tools find, also while the app is closed when iOS starts it. Its notice shows the name of the run and its answer |
 | The phone's own backup | Settings can be in it, with the address of the server and the instructions. Chats, memories, skills, pictures, connections and keys are not |
 
 ## Sources
