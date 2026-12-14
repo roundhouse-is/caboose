@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0](https://github.com/roundhouse-is/caboose/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* **ios:** let a decision model pick missing tools ([4c5049a](https://github.com/roundhouse-is/caboose/commit/4c5049a0c25bea34b49e011fe5ff2891ddd9a1f9))
+* **ios:** let another server stand in ([0a5f6f4](https://github.com/roundhouse-is/caboose/commit/0a5f6f4232524019eb44da9fe7b3f64ca0b4bdb6))
+* **ios:** run scripts that calculate ([8435c0e](https://github.com/roundhouse-is/caboose/commit/8435c0eb111c855d76b0aaf596859624356ac472))
+
+
+### Bug Fixes
+
+* **android:** keep going after a card is answered ([9e2830e](https://github.com/roundhouse-is/caboose/commit/9e2830efcbd717a08318a1869f820d857581dc34))
+* **ios:** sign the speech parts for the store ([5b7498b](https://github.com/roundhouse-is/caboose/commit/5b7498b975b428a934cb156ab7622727cc727e58))
+
 ## [0.4.0](https://github.com/roundhouse-is/caboose/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 
