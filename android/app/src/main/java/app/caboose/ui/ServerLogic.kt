@@ -15,7 +15,10 @@ import app.caboose.net.Checked
 import app.caboose.net.HomeProgram
 import app.caboose.net.NeedsPicture
 import app.caboose.net.Service
+import app.caboose.speech.EarModel
+import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.megabytes
 
 /** The words and rules of the server screens, apart from how they are drawn. */
 object ServerLogic {
@@ -170,6 +173,8 @@ object ServerLogic {
 
     /** What setup says about speaking and listening. Blank when the server does both. */
     fun speech(caps: Caps, list: SavedList?): String = when {
+        caps.earToLoad -> "This phone can listen after a download of ${megabytes(EarModel.bytes)}."
+        caps.stt && !caps.serverHears -> if (caps.clips) "This phone listens. Your server speaks." else if (caps.tts) "This phone listens and speaks." else "This phone listens, but nothing speaks."
         caps.stt && caps.clips -> ""
         caps.stt -> if (caps.tts) "Your server listens. This phone speaks." else "It listens, but cannot speak."
         caps.clips -> "It speaks, but cannot listen."
@@ -177,9 +182,9 @@ object ServerLogic {
         else -> none(list, ModelJob.Stt)
     }
 
-    /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. With a voice of the [phone] no server has to speak. */
-    fun liveNeeds(s: Settings, links: Map<String, LinkNote>, phone: Boolean = PhoneVoice.ready): String =
-        listOfNotNull(ModelJob.Stt, ModelJob.Chat, ModelJob.Tts.takeIf { !phone }).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
+    /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. With a voice of the [phone] no server has to speak, and with its [ear] none has to listen. */
+    fun liveNeeds(s: Settings, links: Map<String, LinkNote>, phone: Boolean = PhoneVoice.ready, ear: Boolean = PhoneEar.ready): String =
+        listOfNotNull(ModelJob.Stt.takeIf { !ear }, ModelJob.Chat, ModelJob.Tts.takeIf { !phone }).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
 
     /** Who does [job] now, for the rows that offer it to another server. */
     fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)

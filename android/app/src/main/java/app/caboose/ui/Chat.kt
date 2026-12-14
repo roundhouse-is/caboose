@@ -96,6 +96,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
+import app.caboose.speech.PhoneEar
 import app.caboose.surfaces.Handoff
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -525,6 +526,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (snack.showSnackbar("Dictation needs the microphone.", "Open settings", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) openAppSettings(ctx)
         }
     }
+    var askEar by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.transcript.collect { input = (input + " " + it).trim() } }
     val typeHere = remember { FocusRequester() }; val button = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -749,7 +751,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (busy) vm.cancel()
                     else if (!dictates) submit()
                     else if (recording) vm.stopDictation()
-                    else if (away(ModelJob.Stt)) blocked(ModelJob.Stt)
+                    else if (caps.earToLoad) askEar = true
+                    else if (away(ModelJob.Stt) && !PhoneEar.ready) blocked(ModelJob.Stt)
                     else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                 }.semantics { contentDescription = when { busy -> "Stop"; dictates -> if (recording) "Stop dictation" else "Dictate"; mode == "Research" -> "Plan research"; else -> "Send" } }, contentAlignment = Alignment.Center) {
                     if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
@@ -767,6 +770,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         menu, s.autoMode.takeIf { it || caps.tools }, { v -> app.prefs.update { it.copy(autoMode = v) } },
         s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }) { vm.pickMode(it); ComposerFocus.wanted.value = true }
+    if (askEar) EarSheet({ askEar = false }) {
+        askEar = false
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+    }
     pasted?.let { d -> PasteEditor(d) { vm.repaste(d, it); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } }

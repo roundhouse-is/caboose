@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.speech.EarCan
+import app.caboose.speech.PhoneEar
 import app.caboose.BuildConfig
 import app.caboose.agent.Telemetry
 import app.caboose.agent.TurnStats
@@ -34,6 +36,13 @@ fun AboutSection(caps: CapsReport) {
     Section("Your server", modifier = Modifier.padding(top = 14.dp))
     caps.lines().forEach { Text(it, style = T.small, color = C.text2) }
     val last by Telemetry.last.collectAsStateWithLifecycle()
+    if (PhoneEar.can != EarCan.No) {
+        Section("Listening on this phone", modifier = Modifier.padding(top = 14.dp))
+        Text("Parakeet TDT 0.6B v3 by NVIDIA, CC BY 4.0, in the smaller int8 files of the sherpa-onnx project. It runs on sherpa-onnx, Apache 2.0, with ONNX Runtime, MIT.", style = T.small, color = C.text2)
+        TextAction("Parakeet licence") { browse(ctx, "https://creativecommons.org/licenses/by/4.0/") }
+        TextAction("sherpa-onnx licence") { browse(ctx, "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE") }
+        TextAction("ONNX Runtime licence") { browse(ctx, "https://github.com/microsoft/onnxruntime/blob/main/LICENSE") }
+    }
     Section("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->

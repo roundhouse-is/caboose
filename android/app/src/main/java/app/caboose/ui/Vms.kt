@@ -33,7 +33,10 @@ import app.caboose.skills.SkillOpen
 import app.caboose.skills.SkillStart
 import app.caboose.skills.SkillsBridge
 import app.caboose.speech.LanguageSoFar
+import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.Who
+import app.caboose.speech.WhoHears
 import app.caboose.speech.WhoSpeaks
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.LiveBus
@@ -88,7 +91,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val models: StateFlow<List<RhModel>> = combine(Catalog.lists, Catalog.chat) { l, id -> l[id]?.models.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, Catalog.models)
     val link: StateFlow<Link> = GatewayLink.chat().map { it.link }.stateIn(viewModelScope, SharingStarted.Eagerly, Link.Unknown)
     val linkNote: StateFlow<String> = GatewayLink.chat().map { it.note }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow, PhoneVoice.voices) { lists, st, voices -> Caps.of(st, lists, voices.isNotEmpty()) }
+    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow, PhoneVoice.voices, PhoneEar.state) { lists, st, voices, ear -> Caps.of(st, lists, voices.isNotEmpty(), ear.can) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Caps.of(prefs.value))
     val watch = ServerWatch(viewModelScope, prefs)
     val forms = ServerForms()
@@ -1086,6 +1089,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (recording.value || transcribing.value) return
         val stop = CompletableDeferred<Unit>(); stopRec = stop
         warm()
+        if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.warm()
         viewModelScope.launch {
             recording.value = true
             try {
@@ -1093,7 +1097,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 recording.value = false
                 if (wav == null) { notice.tryEmit("Nothing heard."); return@launch }
                 transcribing.value = true
-                val text = Rh(prefs.value, ModelJob.Stt).transcribe(wav, use(ModelJob.Stt).model)
+                val text = WhoHears.hear(prefs, wav) { notice.tryEmit(WhoHears.STEPPED_IN) }
                 if (text.isBlank()) notice.tryEmit("Nothing heard.") else transcript.emit(text)
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(e.told("Could not use the microphone.")) }
             finally { recording.value = false; transcribing.value = false }
@@ -1191,7 +1195,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); seconds.value = 0; wait.value = ""; waitTold = false; stepped = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(1000); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
         into.value?.turn?.talk = loop
@@ -1214,9 +1218,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     private var waitTold = false
     /** That the phone took over from the voice of the server. Said once in a session. */
     @Volatile private var stepped = false
+    /** The same for what the server did not hear. */
+    @Volatile private var earStepped = false
 
     private suspend fun runLoop() {
-        val rh = Rh(prefs.value, ModelJob.Stt)
+        if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.hold(true)
         try {
             // A long chat is made shorter while the user is still speaking, and not after it, when they wait for the voice.
             val ready = into.value?.let { t -> t.turn.chat?.let { id -> CoroutineScope(currentCoroutineContext()).launch { t.turn.job?.join(); runCatching { t.agent.prepare(id, Action.Live) } } } }
@@ -1228,13 +1234,13 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 phase.value = LivePhase.Thinking
                 // Taken at the end of speech, before transcription, so the frame matches what was said.
                 val frame = look.takeForTurn()
-                val text = try { rh.transcribe(wav, Jobs.use(prefs.value, ModelJob.Stt)?.model.orEmpty()) } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(1500); error.value = ""; continue }
+                val text = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(1500); error.value = ""; continue }
                 if (text.isBlank()) { look.finishSend(false); continue }
                 heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList()
                 ready?.join()
                 turn(text, frame)
             }
-        } finally { if (phase.value != LivePhase.Error) phase.value = LivePhase.Idle }
+        } finally { PhoneEar.hold(false); if (phase.value != LivePhase.Error) phase.value = LivePhase.Idle }
     }
 
     private suspend fun turn(text: String, frame: ByteArray?) = coroutineScope {

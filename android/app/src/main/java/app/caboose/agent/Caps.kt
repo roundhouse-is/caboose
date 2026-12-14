@@ -3,6 +3,8 @@ package app.caboose.agent
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
+import app.caboose.speech.EarCan
+import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
 
 /**
@@ -15,6 +17,10 @@ data class Caps(
     val tts: Boolean = true,
     /** The server has a voice. A clip is made by the server only, while [tts] is also true when the phone can speak. */
     val clips: Boolean = true,
+    /** The server hears. [stt] is also true when the phone does, or can after a download. */
+    val serverHears: Boolean = true,
+    /** Nobody hears yet, and the phone can after a download: the buttons for it offer that first. */
+    val earToLoad: Boolean = false,
     val vision: Boolean = true,
     /** False when no list and no photo has told yet whether the chat model reads images. [vision] is true then, and nothing claims that it can. */
     val visionKnown: Boolean = true,
@@ -46,10 +52,11 @@ data class Caps(
         /** For one list, that of the server chats run on. What has no chat of its own (mail, skills, drafts) asks only this. */
         fun of(models: List<RhModel>, s: Settings): Caps = of(s, if (models.isEmpty()) emptyMap() else mapOf(s.pick(ModelJob.Chat).server to SavedList(models)))
 
-        /** [phone] is true when the phone has a voice of its own. */
-        fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready): Caps {
+        /** [phone] is true when the phone has a voice of its own. [ear] says whether it can write down what is said. */
+        fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can): Caps {
             val voice = Jobs.use(s, ModelJob.Tts, lists) != null
-            val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = Jobs.use(s, ModelJob.Stt, lists) != null,
+            val hears = Jobs.use(s, ModelJob.Stt, lists) != null
+            val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = hears || ear != EarCan.No, serverHears = hears, earToLoad = !hears && ear == EarCan.Load,
                 tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null)
             val list = lists[s.pick(ModelJob.Chat).server]
             val models = list?.models.orEmpty()

@@ -38,6 +38,7 @@ import app.caboose.net.ModelSignIn
 import app.caboose.net.OpenRouter
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
+import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
@@ -294,7 +295,8 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val account by ModelSignIn.account.collectAsStateWithLifecycle()
     val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
-    val caps = remember(s, lists, voices) { Caps.of(s, lists, voices.isNotEmpty()) }
+    val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val caps = remember(s, lists, voices, ear.can) { Caps.of(s, lists, voices.isNotEmpty(), ear.can) }
     val sv = s.main
     SetupPage("Ready", null, foot = {
         Spacer(Modifier.height(8.dp))
@@ -309,7 +311,7 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
             Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else s.chatModel, true)
             Rule(); Works("Photos you send", if (!caps.vision) "This model cannot see photos." else if (caps.visionKnown) "" else "${sv.name} does not say. Try one.", caps.vision, sure = caps.visionKnown)
             Rule(); Works("Making pictures", if (caps.image) "" else ServerLogic.none(lists[sv.id], ModelJob.Images), caps.image)
-            Rule(); Works("Speaking and listening", ServerLogic.speech(caps, lists[sv.id]), caps.live)
+            Rule(); Works("Speaking and listening", ServerLogic.speech(caps, lists[sv.id]), caps.live && !caps.earToLoad)
         }
         acc?.limit?.let { Text("OpenRouter stops Caboose at ${OpenRouter.dollars(it)}. You can change that on its website.", style = T.small, color = C.text2) }
         Text("You can add another server or change models in Settings.", style = T.small, color = C.text2)

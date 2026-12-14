@@ -161,6 +161,8 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_caboose_info" />
         </receiver>
         <service android:name=".place.TripService" android:exported="false" android:foregroundServiceType="location" />
+        <!-- The speech model of the phone. A process of its own, so that a model that hangs can be ended and its memory comes back whole. -->
+        <service android:name=".speech.EarService" android:exported="false" android:process=":ear" />
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="microphone" />
         <!-- Finishes the answers the user sent for and then left. Runs only while the app is off the screen and an answer is being written. -->
         <service android:name=".turns.AnswerService" android:exported="false" android:foregroundServiceType="dataSync" />

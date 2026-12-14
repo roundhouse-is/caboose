@@ -24,8 +24,6 @@ object WhoSpeaks {
     fun now(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready, down: Boolean = GatewayLink.down(s, ModelJob.Tts)): List<Who> =
         order(Jobs.use(s, ModelJob.Tts, lists) != null, phone, s.phoneSpeaks || down)
 
-    /** Said in Live until the first words of the first talk in which the phone speaks. */
-    const val LIVE = "Your server listens and answers. This phone speaks."
     const val STEPPED_IN = "Your server could not speak. This phone does for now."
 
     /** The voice for one answer. [language] says which one a text is in. [fell] hears that the server failed and the phone reads the rest. */

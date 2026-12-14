@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 class CabooseApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        if (app.caboose.speech.EarService.isHere()) return
         // First: Python and Settings also reach the web engine, and whoever comes first fixes the cookie folder.
         app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
@@ -62,6 +63,7 @@ class CabooseApp : Application() {
         app.caboose.turns.Away.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
         app.caboose.speech.PhoneVoice.attach(this)
+        app.caboose.speech.PhoneEar.attach(this)
         app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)

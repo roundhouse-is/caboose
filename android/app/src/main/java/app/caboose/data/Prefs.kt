@@ -82,6 +82,10 @@ data class Settings(
     val phoneVoices: Map<String, String> = emptyMap(),
     /** Live has said once that the phone speaks. */
     val phoneSpeaksTold: Boolean = false,
+    /** The phone writes down what is said although the server could too. Not in a backup: the model for it is on this phone. */
+    val phoneHears: Boolean = false,
+    /** Live has said once that the phone listens. */
+    val phoneHearsTold: Boolean = false,
     val theme: String = "system",           // system | dark | light
     val instructions: String = "",
     val speakReplies: Boolean = false,
@@ -226,7 +230,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         spares = runCatching { Json.decodeFromString<Map<String, String>>(sp.getString("spares", "").orEmpty()) }.getOrDefault(emptyMap()),
         ttsVoice = sp.getString("ttsVoice", "af_heart") ?: "af_heart",
         ttsSpeed = sp.getFloat("ttsSpeed", 1f),
-        phoneSpeaks = sp.getBoolean("phoneSpeaks", false), phoneSpeaksTold = sp.getBoolean("phoneSpeaksTold", false),
+        phoneSpeaks = sp.getBoolean("phoneSpeaks", false), phoneSpeaksTold = sp.getBoolean("phoneSpeaksTold", false), phoneHears = sp.getBoolean("phoneHears", false), phoneHearsTold = sp.getBoolean("phoneHearsTold", false),
         phoneVoices = runCatching { Json.decodeFromString<Map<String, String>>(sp.getString("phoneVoices", "").orEmpty()) }.getOrDefault(emptyMap()),
         theme = sp.getString("theme", "system") ?: "system",
         instructions = sp.getString("instructions", "") ?: "",
@@ -269,7 +273,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
             .putString("spares", Json.encodeToString(n.spares))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
-            .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices))
+            .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices))
             .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })

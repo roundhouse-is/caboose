@@ -49,6 +49,9 @@ import app.caboose.agent.Action
 import app.caboose.agent.Catalog
 import app.caboose.agent.Router
 import app.caboose.agent.SendQueue
+import app.caboose.speech.EarCan
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.WhoHears
 import app.caboose.speech.Who
 import app.caboose.speech.WhoSpeaks
 import androidx.compose.foundation.rememberScrollState
@@ -132,8 +135,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
     val into by vm.into.collectAsStateWithLifecycle()
     // Kept while the screen closes, when the session has already let go of its chat.
     val where = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
-    val firstTime = remember { if (!vm.prefs.value.phoneSpeaksTold && WhoSpeaks.now(vm.prefs.value).firstOrNull() == Who.Phone) WhoSpeaks.LIVE else "" }
-    LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true) } }
+    // Nobody hears yet, and this phone can after a download.
+    var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load) }
+    val firstTime = remember(earless) { val s = vm.prefs.value; val hears = WhoHears.now(s).firstOrNull(); val speaks = WhoSpeaks.now(s).firstOrNull()
+        if (hears == Who.Phone && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks) else "" }
+    LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() == Who.Phone) } }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
@@ -169,7 +175,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { if (denied && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { denied = false; begin() }; onPauseOrDispose { } }
     // Live cannot wait in a queue, so it starts by itself once its servers answer.
     LaunchedEffect(links) { if (needs.isNotEmpty() && links.values.none { it.link == Link.Checking } && ServerLogic.liveNeeds(vm.prefs.value, links).isEmpty()) begin() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(earless) {
+        if (earless) return@LaunchedEffect
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun finish() {
@@ -214,9 +221,15 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            if (!short && dial > 0.dp && !(denied && bigText())) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
+            if (!short && dial > 0.dp && !(denied && bigText()) && !earless) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
             when {
+                earless -> CompositionLocalProvider(LocalC provides DarkC) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Display("Listen on this phone", 30)
+                        EarOffer("Your server cannot listen.", "Start talking") { earless = false }
+                    }
+                }
                 denied -> { Text("MICROPHONE OFF", style = T.display(Adaptive.headingSp(36, big)), color = DarkC.text, textAlign = TextAlign.Center); Text("Caboose needs it to hear you.", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 16.dp))
                     CompositionLocalProvider(LocalC provides DarkC) { OutlineButton("Allow") { asked = true; perm.launch(Manifest.permission.RECORD_AUDIO) } } }
                 needs.isNotEmpty() -> Text(needs, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told)
@@ -228,7 +241,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
                 else -> Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
             }
-            if (firstTime.isNotEmpty() && !denied && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if (firstTime.isNotEmpty() && !denied && !earless && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             // Beside the words, which are then the only answer there is.
             if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
@@ -250,7 +263,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
             }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
-            if (short && !denied) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if (short && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }
@@ -263,17 +276,17 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, onSaved: () -> Unit, onEnd: (he
                 }
             }
         }
-        if (look) lookUi.Bar(short)
+        if (look && !earless) lookUi.Bar(short)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) DarkC.text else Color.Transparent).border(2.dp, DarkC.text, CircleShape).focusRing(CircleShape)
+            if (!earless) Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) DarkC.text else Color.Transparent).border(2.dp, DarkC.text, CircleShape).focusRing(CircleShape)
                 .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {
                 Image(rememberVectorPainter(if (muted) Ic.MicOff else Ic.Mic), null, colorFilter = ColorFilter.tint(if (muted) Coal950 else DarkC.text), modifier = Modifier.size(26.dp))
             }
             Box(Modifier.size(80.dp).clip(CircleShape).background(DarkC.accent).focusRing(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "End live session" }, contentAlignment = Alignment.Center) {
                 Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(DarkC.onAccent), modifier = Modifier.size(32.dp))
             }
-            if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
+            if (earless) Unit else if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
-        if (!short && !denied) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center)
+        if (!short && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center)
     }
 }

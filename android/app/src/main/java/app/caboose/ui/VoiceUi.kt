@@ -77,7 +77,7 @@ private class Trying(private val scope: CoroutineScope) {
     }
 }
 
-/** Who reads aloud and in which voice. A tap picks a voice and plays it, so it is heard before it is needed. */
+/** Who reads aloud, in which voice, and who listens. A tap picks a voice and plays it, so it is heard before it is needed. */
 @Composable
 fun VoiceSettings(app: AppVm) {
     val s by app.settings.collectAsStateWithLifecycle()
@@ -109,6 +109,7 @@ fun VoiceSettings(app: AppVm) {
     Section("Voice", Modifier.padding(top = 12.dp, bottom = 2.dp))
     if (by == Who.Phone) PhoneVoiceList(app, s, phone, languages, Who.Server in can, trying) else ServerVoiceList(app, s, trying)
     Spoken(trying.fault)
+    WhoListens(app, s)
 }
 
 private const val FEW_LANGUAGES = 4
@@ -151,7 +152,7 @@ private fun PhoneVoiceList(app: AppVm, s: Settings, phone: List<LocalVoice>, lan
 
 /** A choice with a line below it, and what it is doing now at the end. */
 @Composable
-private fun PickRow(on: Boolean, name: String, about: String, state: String = "", pick: () -> Unit) =
+internal fun PickRow(on: Boolean, name: String, about: String, state: String = "", pick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).selectable(on, role = Role.RadioButton, onClick = pick)
         .semantics { if (state.isNotEmpty()) stateDescription = state }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
