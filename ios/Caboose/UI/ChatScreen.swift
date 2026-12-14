@@ -272,6 +272,8 @@ private struct Composer: View {
     @State private var adds = false
     @State private var picking = false
     @State private var opening = false
+    @State private var shooting = false
+    @State private var cameraOff = false
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -298,14 +300,13 @@ private struct Composer: View {
             }
             if chat.mode == .image { PictureStart(chat: chat) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
+            if cameraOff { CameraOff().padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
                 if !alone { PartRow(part: $chat.part) }
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
-                        Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
-                            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: Pictures.most - chat.photos.count, matching: .images)
-                            .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true) { if case .success(let all) = $0 { note = nil; chat.attach(all) } } }
+                        plus
                     } else { Color.clear.frame(width: 12, height: 44) }
                     VStack(alignment: .leading, spacing: 8) {
                         if !chat.photos.isEmpty { Wrap { ForEach(Array(chat.photos.enumerated()), id: \.offset) { at, data in
@@ -345,6 +346,16 @@ private struct Composer: View {
         }
     }
 
+    private var plus: some View {
+        Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
+            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: Pictures.most - chat.photos.count, matching: .images)
+            .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
+            .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
+    }
+    private func opened(_ r: Result<[URL], any Error>) { if case .success(let all) = r { note = nil; chat.attach(all) } }
+    private func photographed(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.attach(pages: pages, photo) }
+    private func noCamera() { note = "The camera did not work. Try again." }
+
     private var auto: Bool { caps.tools && app.settings.autoMode }
     private var aloud: Bool { caps.aloud && app.settings.readAnswers }
     private var lit: Bool { auto || aloud || chat.mode != .text }
@@ -353,6 +364,7 @@ private struct Composer: View {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
         if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if !alone, chat.files.all.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
         if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }

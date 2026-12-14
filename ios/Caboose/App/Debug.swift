@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import Network
+import UIKit
 import UserNotifications
 
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
@@ -55,8 +56,11 @@ enum Debug {
     /// A stand-in for Google at this address, for backups to Google Drive.
     nonisolated static let drive = env["CABOOSE_DRIVE"]
 
+    private static let shots = (env["CABOOSE_CAMERA"] ?? "").split(separator: ":").compactMap { try? Data(contentsOf: URL(filePath: String($0))) }
+    /// What the camera of the chat photographs.
+    static let pages = shots.compactMap { UIImage(data: $0) }
     /// A picture from a file in place of the camera, and whether the sheet that explains it was answered.
-    static let camera = env["CABOOSE_CAMERA"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }.map { LookStill($0) }
+    static let camera = shots.first.map { LookStill($0) }
     static var cameraAsked = false
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }

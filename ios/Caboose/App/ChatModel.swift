@@ -113,6 +113,7 @@ import SwiftData
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
         part = Quote.clip(words)
         if alone(mode) { mode = .text }

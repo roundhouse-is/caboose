@@ -280,6 +280,35 @@ struct OpenAndSheetTests {
         #expect(f.status == "All 2 pages read" && f.parts[0].contains("Lease of flat 3"))
         #expect(f.parts[1].contains("The rent is due monthly.") && f.parts[1].contains("| Kitchen | 12 m2 |"), "\(f.parts[1])")
     }
+
+    private func photo(_ words: String, _ turned: UIImage.Orientation = .up) throws -> UIImage {
+        let i = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200)).image { c in
+            UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+            (words as NSString).draw(at: CGPoint(x: 60, y: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 46)])
+        }
+        return UIImage(cgImage: try #require(i.cgImage), scale: 1, orientation: turned)
+    }
+    /// The pages of the camera are one file, and nothing goes out while they are read.
+    @Test func photographedPagesAreOneFile() async throws {
+        let s = try StandIn(.words("On Thursday.")), (_, c) = try saved(s), all = [try photo("Parents' evening on Thursday"), try photo("Bring the blue folder")]
+        c.draft = "When is it?"
+        c.attach(pages: 2) { all[$0] }
+        #expect(c.files.reading != nil && !c.canSend)
+        while c.files.reading != nil { await Task.yield() }
+        let f = try #require(c.files.all.first)
+        #expect(c.files.all.count == 1 && f.name == "Pages.pdf" && f.text.status == "All 2 pages read" && f.text.parts[0].contains("evening on Thursday") && f.text.parts[1].contains("blue folder"))
+        c.send(); await c.wait()
+        #expect(s.chats[0].body.contains("blue folder") && !s.chats[0].body.contains("data:image"), "words are enough")
+        c.attach(pages: 1) { all[$0] }
+        while c.files.reading != nil { await Task.yield() }
+        #expect(c.files.all.map(\.name) == ["Page.pdf"])
+    }
+    @Test func pagesThatCannotBeReadSaySo() async throws {
+        let d = FileDrafts()
+        d.add(pages: 1, sees: false) { _ in UIImage() }
+        while d.reading != nil { await Task.yield() }
+        #expect(d.isEmpty && d.problem == "The photos could not be read. Try again.")
+    }
 }
 
 /// The cases of `PasteTest` of the Android app.

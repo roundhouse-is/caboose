@@ -277,7 +277,9 @@ Tap a file in the chat to read its words, share them or delete them. After **Del
 
 To add up, count or sort a long table, Caboose runs a small script over the whole file, as it does for other sums. A tap on **Run code** above the answer shows the script and what came out. It runs on the iPhone, without any connection, for 5 seconds at most and only while Caboose is open. How it is kept apart is in [Code on iPhone](../architecture/code-on-iphone.md).
 
-The camera is not there yet.
+**Camera** photographs one or several pages. It is the camera for documents of iOS: it finds the edges and straightens each page. The pages become one file that your iPhone reads like a scan, and only their words go with your message. A page without words goes as a picture when the chat model can see. The photos are not kept.
+
+The first time, iOS asks for the camera. After "Don't Allow" a line says that the camera is off, with **Open Settings**.
 
 ## Header
 

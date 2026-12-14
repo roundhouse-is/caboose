@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// The files whose words go with the next message. It moves along with the draft, also while one is being read.
 @Observable final class FileDrafts {
@@ -20,23 +20,43 @@ import Foundation
     func add(_ urls: [URL], mine: Bool = false, sees: Bool, taken: [String] = []) {
         let before = work
         problem = nil
+        work = Task { await before?.value; await read(urls, mine: mine, sees: sees, taken: taken) }
+    }
+    /// Photographed pages as one file. `photo` gives a page when its turn comes, because all of them at once can fill the memory. It counts
+    /// as being read from the first moment, so a message does not go out without it.
+    func add(pages: Int, sees: Bool, taken: [String] = [], _ photo: @escaping (Int) -> UIImage) {
+        let before = work, name = pages == 1 ? "Page.pdf" : "Pages.pdf"
+        problem = nil; reading = "Reading \(name)"
         work = Task {
             await before?.value
-            for url in urls {
-                let open = !mine && url.startAccessingSecurityScopedResource()
-                defer { if open { url.stopAccessingSecurityScopedResource() }; if mine { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
-                let name = FileMessage.name(url.lastPathComponent)
-                guard !Task.isCancelled else { continue }
-                guard all.count < FileMessage.most else { problem = "One message takes \(FileMessage.most) files. \(name) was left out."; continue }
-                reading = "Reading \(name)"
-                do {
-                    let got = try await FileReader.read(url, as: name, sees: sees) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
-                    try Task.checkCancellation()
-                    all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures))
-                } catch is CancellationError {} catch { problem = (error as? ToolFault)?.errorDescription ?? "\(name) could not be read." }
+            reading = "Reading \(name)"
+            var small: [Data] = []
+            for i in 0..<pages where !Task.isCancelled { if let d = await PhotoPages.small(photo(i)) { small.append(d) } }
+            let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/\(name)")
+            guard !Task.isCancelled, small.count == pages, let pdf = await PhotoPages.pdf(small), (try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
+                  (try? pdf.write(to: file, options: .completeFileProtectionUnlessOpen)) != nil else {
+                if !Task.isCancelled { problem = "The photos could not be read. Try again." }
+                reading = nil
+                return
             }
-            reading = nil
+            await read([file], mine: true, sees: sees, taken: taken)
         }
+    }
+    private func read(_ urls: [URL], mine: Bool, sees: Bool, taken: [String]) async {
+        for url in urls {
+            let open = !mine && url.startAccessingSecurityScopedResource()
+            defer { if open { url.stopAccessingSecurityScopedResource() }; if mine { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
+            let name = FileMessage.name(url.lastPathComponent)
+            guard !Task.isCancelled else { continue }
+            guard all.count < FileMessage.most else { problem = "One message takes \(FileMessage.most) files. \(name) was left out."; continue }
+            reading = "Reading \(name)"
+            do {
+                let got = try await FileReader.read(url, as: name, sees: sees) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
+                try Task.checkCancellation()
+                all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures))
+            } catch is CancellationError {} catch { problem = (error as? ToolFault)?.errorDescription ?? "\(name) could not be read." }
+        }
+        reading = nil
     }
     /// A long text as a card. False when there is no place for it.
     func paste(_ text: String, taken: [String] = []) -> Bool {

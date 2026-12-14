@@ -58,7 +58,7 @@ struct LookWords: View {
     let look: LookSession
     var body: some View {
         VStack(spacing: 4) {
-            if look.refused { HStack(spacing: 12) { Text("The camera is off for Caboose.").voice(.small, Ink.soft); OpenSettings().buttonStyle(WordButton()) } }
+            if look.refused { CameraOff() }
             if let l = look.line { Text(l).voice(.small, Ink.soft) }
             if let r = look.state.ready { Text(r).voice(.small) }
             if look.state.camera {
@@ -91,5 +91,14 @@ struct LookSheet: View {
             .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 16)
         }
         .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
+}
+
+/// iOS was told no, and asks only once.
+struct CameraOff: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        l { Text("The camera is off for Caboose.").voice(.small, Ink.soft); OpenSettings().buttonStyle(WordButton()) }
     }
 }

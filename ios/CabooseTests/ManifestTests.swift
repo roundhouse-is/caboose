@@ -16,4 +16,9 @@ struct ManifestTests {
     @Test func whatCabooseMayDoInTheBackground() {
         #expect(Set(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []) == ["audio", "fetch", "processing"])
     }
+    /// One question of iOS stands for the camera in a chat and for the one in Live.
+    @Test func theCameraQuestionNamesBothUses() throws {
+        let asks = try #require(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String)
+        #expect(asks.contains("pages you photograph") && asks.contains("Live") && asks.contains("your server"))
+    }
 }
