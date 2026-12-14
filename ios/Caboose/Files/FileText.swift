@@ -35,7 +35,7 @@ nonisolated struct FileText: Equatable, Sendable {
     init(unit: String, parts: [String], total: Int) { self.unit = unit; self.parts = parts; self.total = total }
     /// Pages as they came. One with next to no letters, or with letters that no font table explains, has no words.
     init(pages raw: [String], total: Int? = nil) {
-        self.init(unit: Self.page, parts: raw.map { let t = LongText.clean(Self.hyphen.replacing($0, with: "")); return Self.readable(t) ? t : "" }, total: total ?? raw.count)
+        self.init(unit: Self.page, parts: raw.map { let t = Self.clean($0); return Self.readable(t) ? t : "" }, total: total ?? raw.count)
     }
     /// The lines of a file without pages. `more` when the file goes on.
     init(lines: String, more: Bool = false) {
@@ -45,6 +45,7 @@ nonisolated struct FileText: Equatable, Sendable {
 
     /// How a PDF marks a word that goes on in the next line.
     private static let hyphen = Pattern("[\\x02\\x{FFFE}]\\s*")
+    static func clean(_ raw: String) -> String { LongText.clean(hyphen.replacing(raw, with: "")) }
     static func readable(_ t: String) -> Bool {
         let letters = t.count { $0.isLetter || $0.isNumber }, broken = t.unicodeScalars.count { $0 == "\u{FFFD}" || (0xE000...0xF8FF).contains($0.value) }
         return letters >= 3 && broken * 4 < letters

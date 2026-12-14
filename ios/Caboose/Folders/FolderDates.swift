@@ -17,6 +17,7 @@ nonisolated struct Day: Hashable, Comparable, Sendable {
     /// From 1 for Monday to 7.
     var weekday: Int { (Self.calendar.component(.weekday, from: noon) + 5) % 7 + 1 }
     func plus(days: Int = 0, months: Int = 0) -> Day { Self.of(Self.calendar.date(byAdding: DateComponents(month: months, day: days), to: noon) ?? noon, Self.calendar) }
+    func days(to d: Day) -> Int { Self.calendar.dateComponents([.day], from: noon, to: d.noon).day ?? 0 }
     var iso: String { String(format: "%04d-%02d-%02d", year, month, day) }
     static func < (a: Day, b: Day) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
 
@@ -26,6 +27,27 @@ nonisolated struct Day: Hashable, Comparable, Sendable {
     var full: String { "\(Self.weekdays[weekday - 1]) \(long)" }
     var long: String { "\(short) \(year)" }
     var short: String { "\(day) \(Self.months[month - 1])" }
+}
+
+/// A minute of a day on the clock of the place where somebody is, as 2027-01-09T09:00.
+nonisolated struct Moment: Hashable, Comparable, Sendable {
+    let day: Day, minute: Int
+    init(_ day: Day, _ minute: Int) { self.day = day; self.minute = minute }
+    init(_ at: Date, _ zone: TimeZone = .current) {
+        var c = Calendar(identifier: .gregorian); c.timeZone = zone
+        day = Day(at, zone); minute = 60 * c.component(.hour, from: at) + c.component(.minute, from: at)
+    }
+    /// Seconds are left out.
+    init?(_ iso: String) {
+        guard let d = Day(String(iso.prefix(10))), let t = FolderCheck.time(String(iso.prefix(16))) else { return nil }
+        day = d; minute = 60 * t.hour + t.minute
+    }
+    var iso: String { day.iso + String(format: "T%02d:%02d", minute / 60, minute % 60) }
+    func date(_ zone: TimeZone = .current) -> Date {
+        var c = Calendar(identifier: .gregorian); c.timeZone = zone
+        return c.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: minute / 60, minute: minute % 60)) ?? .distantPast
+    }
+    static func < (a: Moment, b: Moment) -> Bool { (a.day, a.minute) < (b.day, b.minute) }
 }
 
 /// A day as it stands in a text. `unsure` when the two numbers could also be the other way round.
