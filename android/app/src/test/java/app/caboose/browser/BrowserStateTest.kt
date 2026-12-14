@@ -72,6 +72,8 @@ class BrowserStateTest {
     @Test fun theCookieFolderIsNamedBeforeAnythingElseAndNowhereElse() {
         val app = File("src/main/java/app/caboose/MainActivity.kt").readText().substringAfter("class CabooseApp").substringBefore("class LiveService")
         val calls = app.substringAfter("super.onCreate()").lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("//") }
+            // The process of the speech model leaves before all of it and never opens a page.
+            .filterNot { it == "if (app.caboose.speech.EarService.isHere()) return" }
         assertTrue(calls.first(), calls.first().endsWith("BrowserStore.prepareJar()"))
         val uses = File("src").walk().filter { it.extension == "kt" && "/test" !in it.path }.sumOf { Regex("prepareJar\\(\\)(?! =)").findAll(it.readText()).count() }
         assertEquals(1, uses)
