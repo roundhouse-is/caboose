@@ -48,46 +48,9 @@ struct LiveView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
 
+    // In several parts, because the compiler gives up on one long expression.
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
-                    HStack(spacing: 8) {
-                        Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
-                        if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
-                            let s = max(0, Int(t.date.timeIntervalSince(live.started)))
-                            Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
-                        } }
-                    }
-                    LookLamp(look: live.look)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                if filming, !inMiddle { LookPreview(look: live.look, height: short ? 96 : 128, large: $large) }
-            }
-            .padding(.top, 8)
-            if live.deaf { offer } else { GeometryReader { g in
-                // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
-                let dial = min(g.size.width * 0.78, g.size.height * 0.52)
-                ViewThatFits(in: .vertical) {
-                    content(dial: dial)
-                    content(dial: dial * 0.45)
-                    if !inMiddle { content(dial: nil) }
-                    ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } }
-            (short ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 12))) {
-                if sees { VStack(spacing: 8) { if !type.isAccessibilitySize { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } } }
-                buttons
-            }
-            if !type.isAccessibilitySize, !live.deaf, !(short && filming) { note }
-        }
-        .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
-        .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
-            ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }.scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } }) { LookSheet(look: live.look) }
+        asking
         .sensoryFeedback(trigger: live.phase) { _, now in switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil } }
         .onAppear { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
         // Also when a Shortcut opens another chat while this one is on.
@@ -98,6 +61,59 @@ struct LiveView: View {
         .onChange(of: filming) { large = false }
         .onChange(of: live.look.state.lamp) { _, now in tell(now == .off ? "Camera off" : now == .sending ? "Camera sending" : "Camera on") }
         .onChange(of: live.look.line) { _, now in if let now { tell(now) } }
+    }
+    private var asking: some View {
+        page
+        .sheet(item: Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } }) { a in
+            ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }.scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } }) { LookSheet(look: live.look) }
+    }
+    private var page: some View {
+        VStack(spacing: 12) {
+            header
+            if live.deaf { offer } else { stage }
+            tools
+            if !type.isAccessibilitySize, !live.deaf, !(short && filming) { note }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
+    }
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                HStack(spacing: 8) {
+                    Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
+                    if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
+                        let s = max(0, Int(t.date.timeIntervalSince(live.started)))
+                        Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
+                    } }
+                }
+                LookLamp(look: live.look)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            if filming, !inMiddle { LookPreview(look: live.look, height: short ? 96 : 128, large: $large) }
+        }
+        .padding(.top, 8)
+    }
+    private var stage: some View {
+        GeometryReader { g in
+            // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
+            let dial = min(g.size.width * 0.78, g.size.height * 0.52)
+            ViewThatFits(in: .vertical) {
+                content(dial: dial)
+                content(dial: dial * 0.45)
+                if !inMiddle { content(dial: nil) }
+                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+    private var tools: some View {
+        (short ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 12))) {
+            if sees { VStack(spacing: 8) { if !type.isAccessibilitySize { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } } }
+            buttons
+        }
     }
     private func tell(_ words: String) { AccessibilityNotification.Announcement(words).post() }
 
