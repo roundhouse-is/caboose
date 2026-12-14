@@ -30,7 +30,7 @@ The first time a chat needs Python to calculate, the same kind of card offers th
 |---|---|
 | To know what a page says | The answer. A button under it can open the page |
 | To see the page: "Open youtube.com" | A button. One tap opens it in your own browser, or in the app of that site |
-| Something done there: sign in, fill in, press | Caboose's own browser opens, and asks first when the site is not on your list |
+| Something done there: sign in, fill in, press | Caboose uses its own browser, and asks first when the site is not on your list |
 | A page that shows nothing without a browser or a sign-in | The same question, then the browser |
 | A site you allowed and used in Caboose's browser | That browser opens without a question, since you may be signed in there |
 
@@ -38,9 +38,21 @@ To be asked before any page is read, set **Read a web page** to Ask in Tools.
 
 ## While the browser works
 
-A card above the messages shows the site and what Caboose is doing there. **Open** shows the page. **Stop** ends it at once, and an approval card that is still open closes as not done; your next message can use the browser again.
+You do not have to watch. A card above the messages shows the site, what Caboose is doing there and a small picture of the page. **Open** shows the page, and **Close** lets Caboose go on. **Stop** ends it at once, and an approval card that is still open closes as not done; your next message can use the browser again.
 
-When a page wants a password, a code, card details or a captcha, Caboose stops and shows the page with `YOUR TURN` and the reason. Do it on the page, then tap **Continue**. Caboose does not see what you type.
+When Caboose wants to open a new site, or to buy, send, post or delete, it asks on that card. When a page wants a password, a code, card details or a captcha, the card says `YOUR TURN` and the reason. Tap **Open**, do it on the page, then tap **Continue**. Caboose does not see what you type.
+
+### Several at once
+
+Give a task in one chat, start another chat and give the next one. They run side by side, also while you use another app or the screen is off.
+
+| You see | Meaning |
+|---|---|
+| "2 more browser tasks, 1 needs you" under the card | Other chats use the browser. Tap it for the list, with **Open** and **Stop** for each |
+| A notification with a question | A task needs you. Answer there, or tap it to see the chat and its page. The other tasks go on |
+| `WAITS ITS TURN` | Another task is using the same site, so that your basket or a form is not mixed up. Or three tasks run already, two on a phone with little memory. It goes on by itself |
+
+A question waits for an hour. Without an answer nothing is done, and the answer in the chat says what is left.
 
 ## A job in parts
 

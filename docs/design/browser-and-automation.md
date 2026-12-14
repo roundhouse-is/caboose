@@ -13,7 +13,7 @@ Two lanes, one safety model. Visual language and the gate rule come from [Design
 | Lane | What it drives | Build flavors | Where it lives |
 |---|---|---|---|
 | **Read** | One page fetched as text, no UI | `play`, `full` | Result card in chat |
-| **Browser** | Caboose's own WebView, visible | `play`, `full` | Browser panel over chat |
+| **Browser** | Caboose's own WebView, out of sight until the user opens it | `play`, `full` | Browser panel over chat |
 | **Screen** | Other installed apps, including Chrome and Firefox, through an AccessibilityService | `full` only | Overlay stop control, trace in chat |
 
 ## 1. Rules that do not bend
@@ -61,7 +61,7 @@ A one-shot read. The card sits in the thread under the answer, as a `card` with 
 
 **Not built:** screenshots in the trace, a time per step, the raw call behind a step, the expected number of steps and an address bar to type in. The trace shows the last three steps.
 
-A full-height panel over chat, entered from a track stop or *Open in browser*. Chat stays one tap away.
+A full-height panel over chat, entered from the card in the chat, the list of tasks or a notification. It never opens by itself. Chat stays one tap away.
 
 ```
 +--------------------------------------------+
@@ -90,7 +90,23 @@ A full-height panel over chat, entered from a track stop or *Open in browser*. C
 | Take over | Pauses the agent. The panel becomes a normal browser. A bar offers *Hand back* and *Stop task*. |
 | Stop | Ends the task at once, cancels the pending step, keeps the page open. |
 | Address bar | Read-only while the agent drives. Editable on takeover. |
-| Leaving | Closing the panel while the agent runs asks: *Keep running in the background* or *Stop*. A background run keeps the notification with Stop. |
+| Leaving | Closing the panel lets the agent go on. Stop stays on the card in the chat, and in a notification when that is out of sight. If the user had only touched the page, closing it hands it back. |
+
+### 2.2.1 Several tasks
+
+The person gives a task and goes on with their day. Caboose calls them when it needs them.
+
+| Moment | What the person sees |
+|---|---|
+| A task works | The card in its chat: site, step, a small picture, *Open*, *Stop* |
+| Tasks in other chats | One line: "2 more browser tasks, 1 needs you". It opens the list |
+| The list | Each task with the name of its chat. What needs the person is first, with its question and answers. What waits its turn is last, and says why |
+| A question, or their turn | The card where they can see it, else one notification that names the chat and leads to it and the page |
+| The end | The notice that the answer is ready, as for every answer |
+
+There is no setting for how many tasks run. The rules are in [Tasks](../architecture/browser-lane.md#tasks).
+
+**Next step, not built:** one message that starts several browser tasks at once, such as "compare the price in these three shops". [Jobs in parts](subtasks.md) only read today and never ask, so the parts would need a page, a card and questions of their own. Also open: the same on the iPhone, and tasks side by side with the screen lane.
 
 ### 2.3 Sign-ins and the cookie jar
 

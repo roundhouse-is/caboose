@@ -26,7 +26,7 @@
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
 - [Message replies](messages.md) - How the notification listener drafts replies for allowed senders and sends only after a tap or an undo window.
 - [Missed calls](missed-calls.md) - How the full flavor recognises a missed call from a notification and hands over to the user's own apps.
-- [In-app browser lane](browser-lane.md) - The four browser tools, the site list, approvals, untrusted page text, sign-ins and stop.
+- [In-app browser lane](browser-lane.md) - The four browser tools, tasks side by side, the site list, approvals, untrusted page text, sign-ins and stop.
 - [Screen lane](screen-lane.md) - How the full flavor drives other apps: one tool, the allow-list, approvals, what is never read, pause and stop.
 - [Build flavors](build-flavors.md) - The play and full flavors, where the screen lane lives and the manual check that play has no automation code.
 - [Email](email.md) - Mail accounts, tool contract, the untrusted-mail wrapper, watch rules, consent, storage and test vectors.

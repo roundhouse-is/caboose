@@ -1,14 +1,14 @@
 ---
 type: Architecture
 title: In-app browser lane
-description: "How the agent drives Caboose's own WebView: the four tools, the site list, approvals, untrusted page text, sign-ins and stop."
+description: "How the agent drives Caboose's own WebViews: the four tools, tasks side by side, the site list, approvals, untrusted page text, sign-ins and stop."
 status: draft
 tags: [browser, safety, tools]
 ---
 
 # In-app browser lane
 
-The agent can open, read, click and type in one WebView that Caboose owns. The user watches it in a panel over the app. The lane is in both build flavors. The design is in [Browser and automation](../design/browser-and-automation.md); this page describes what the code does. Other apps, including the user's own Chrome or Firefox, are the [screen lane](screen-lane.md), which reuses this lane's judge for approvals, its cleaning of untrusted text, and the words for the user's turn.
+The agent can open, read, click and type in WebViews that Caboose owns. Each reply that uses the browser has a task with a page of its own, see [Tasks](#tasks). It works out of sight, and the user can open the page over the app at any time. The lane is in both build flavors. The design is in [Browser and automation](../design/browser-and-automation.md); this page describes what the code does. Other apps, including the user's own Chrome or Firefox, are the [screen lane](screen-lane.md), which reuses this lane's judge for approvals, its cleaning of untrusted text, and the words for the user's turn.
 
 ## Tools
 
@@ -19,6 +19,39 @@ The agent can open, read, click and type in one WebView that Caboose owns. The u
 | `browser_click` | `browser.click` | remote | auto | Clicks an element number from the last read, then returns the new page |
 | `browser_type` | `browser.type` | remote | auto | Fills a text field by element number |
 
+## Tasks
+
+`Browser` keeps the list of tasks. A `BrowserTask` has the page, the state, the question that waits and the sites allowed once, so nothing of one task can reach another. They share the sign-ins.
+
+| Rule | Detail |
+|---|---|
+| Begins and ends | With the first browser call of a reply, and with the reply, however it ends. Then the page is destroyed. A page that the user has open stays until they close it, and the next reply of that chat goes on with it |
+| Going on in the next message | The address of the last page is kept in memory. `browser_read`, `browser_click` or `browser_type` opens it again, with the site question where the site was allowed only once. Not kept: the address of a link from a mail, which works once, a task the user stopped, and a temporary chat |
+| Places | Three tasks at once, two on a phone with less than 4 GB of memory. The others wait in the order they came |
+| One task for each site | A task keeps every site it was on until it ends, so a cart or a form is as it left it. A second task for that site waits, also when it comes there through a redirect. Hosts of one registrable domain are one site, since they share cookies. A link that leads to a site in use is refused, and the agent is told to use `browser_open`, which waits |
+| No endless wait | When two tasks wait for a site of each other, the second one gets an error and can go on without that site. Only tasks with a place hold sites, so a wait for a place cannot be part of such a circle |
+| What the user sees | The card in the chat, one line in other chats, and one quiet notification for all tasks out of sight, with Stop |
+
+The order is kept in `BrowserDesk`.
+
+### A page that is not on the screen
+
+Measured on an emulator with Android 15 and WebView 124, with the screen on and off:
+
+| | In no window, with a size | In no window, drawn every 200 ms |
+|---|---|---|
+| `document.visibilityState` | `visible` | `visible` |
+| `setInterval` of 100 ms, in 10 s | 93 to 102 times | 92 to 102 times |
+| `requestAnimationFrame`, in 10 s | 20 to 66 times | 430 to 628 times |
+
+A page in a window that is not on the screen is different: there Chromium counts it as hidden. So the page is in a window only while the user looks at it, and `BrowserPanelHost` takes it out when the app leaves the screen. Outside it gets a size by hand, and while a step runs it is drawn small four times a second, because pages load and unfold by animation frames. The last of these drawings is the small picture on the card. It stays in memory, and there is none of a page with a field for a password, a code or a card.
+
+With the app out of sight, [the service for answers](../usage/chat.md#leaving-while-an-answer-is-written) keeps the process and the processor going. It lets the phone sleep when every answer waits for the user or for its turn.
+
+### When a page dies
+
+Android draws all pages of the app in one process. When that ends, every task loses its page. The step that runs fails, the agent is told that it is not known whether it went through, and the next `browser_open` makes a new page. A page that does not answer a script for 30 seconds holds up the others too, so its process is ended in the same way.
+
 ## Reading comes first
 
 "Open the page about the bridge and tell me when it opened" needs no browser. The descriptions say that [`web_fetch`](research-and-subagents.md) is for reading, but models take `browser_open` or `open_url` for such a request all the same. So `QuietRead` makes each of them right:
@@ -26,7 +59,7 @@ The agent can open, read, click and type in one WebView that Caboose owns. The u
 ```mermaid
 flowchart TD
   O[browser_open] --> Q{Read quietly?}
-  Q -->|text| T[The text, no question, no panel]
+  Q -->|text| T[The text, no question, no browser]
   Q -->|empty, refused or a sign-in page| B[Browser, with its question]
   T --> A{browser_read, click or type?}
   A -->|no| E[Answer, with a button to open the page]
@@ -52,15 +85,15 @@ The tools are listed after the built-ins, so chats that already carry the earlie
 
 | Rule | Where |
 |---|---|
-| Sites: the agent may only drive hosts on the list. A host not on it asks first, with *Allow once* or *Always for this site*. That card is the only question: the chat does not ask for `browser.open` as well. A quiet read is not driving and does not ask. In auto mode nothing asks. An entry covers the host and its subdomains, not look-alikes. | `SiteList`, `Browser.open` |
+| Sites: the agent may only drive hosts on the list. A host not on it asks first, with *Allow once* or *Always for this site*. That card is the only question: the chat does not ask for `browser.open` as well. A quiet read is not driving and does not ask. In auto mode nothing asks. An entry covers the host and its subdomains, not look-alikes. | `SiteList`, `BrowserTask.open` |
 | Submit, buy, post, send and delete ask before they run. The card has *Not now*, *Allow once* and *Always for this site*; a trusted site stops asking, and Settings lists trusted sites with *Ask again*. Auto mode answers these cards too. What a control does is [judged by a model](#what-a-control-does), not by its words alone. | `ControlJudge`, `BrowserStore.trust` |
-| The approval is bound to what the card shows. The element is described again after the tap; if it changed, the step is cancelled and asked once more, then fails. | `Browser.click` |
+| The approval is bound to what the card shows. The element is described again after the tap; if it changed, the step is cancelled and asked once more, then fails. | `BrowserTask.click` |
 | Passwords and card fields are never read or typed by the agent. The user takes over for them. A one-time code from a connected mailbox can be typed: the agent passes a reference and never sees the code. Any other code is the user's. | `Snapshots`, `BrowserPolicy.mayType` |
-| Stop ends the task at once, cancels the pending step and answers an approval card that still waits in that reply. The agent cannot use the browser again in that reply; the next message starts afresh. | `Browser.stop`, `begin`, `Gates.stop` |
-| A reply owns the browser from its first browser call until it ends, however it ends. Then the browser is free, and no card is left open. | `Browser.begin`, `finish` |
-| Touching the page while the agent drives pauses the agent. *Hand back* resumes it, and the next action needs a fresh read. | touch listener, `takeOver`, `handBack` |
-| Closing the panel while the agent works asks *Stop* or *Let it work*. A closed panel stays closed until the user opens it or is needed. Stop is then on the card in the chat and, while the panel is not on screen, in a notification. | `BrowserPanel`, `BrowserCard`, `BrowserNotice` |
-| The approval card is drawn by the app from the real element. The agent supplies no text for it. When the app is not in the foreground the approval goes to a heads-up notification instead, and no answer is a no. | `Browser.ask`, `Approvals` |
+| Stop ends its task at once, cancels the pending step and answers an approval card that still waits in that reply. The agent cannot use the browser again in that reply; the next message starts afresh. Other tasks go on. | `BrowserTask.stop`, `begin`, `Gates.stop` |
+| When a reply ends, no card of it is left open. | `BrowserTask.finish` |
+| Touching the page while the agent drives pauses the agent. *Hand back* or closing the page resumes it, and the next action needs a fresh read. | touch listener, `takeOver`, `handBack` |
+| The page comes to the screen only when the user opens it. Stop is on the page, on the card in the chat and, while neither is on the screen, in a notification. | `BrowserPanel`, `BrowserCard`, `BrowserNotice` |
+| The approval card is drawn by the app from the real element. The agent supplies no text for it. An answer goes to the task that asked, and no answer is a no. | `BrowserTask.ask`, `Approvals` |
 
 ## What a control does
 
@@ -78,13 +111,17 @@ An answer is kept in memory for the same site or app, title, label and neighbour
 
 The limit was set on made-up controls. On a separate set of 74 made-up controls in 16 languages (28 that act, 46 that do not), none of the 28 went without a card with either of the two decision models tried, and 3 to 12 of the 46 plain ones got a card they did not need. That is a small set of invented labels, not a measure of real apps. The small chat model is not a stand-in: asked for a yes or a no on the same 28, `fast` let 11 pass without a card.
 
-## Before the first page
+## Where a question is put
 
-The panel opens with the question whether a site may be opened, and at that moment there is no page. Until the first one is drawn the panel covers the empty view with the app's own background. The view itself stays white, because a page that sets no colour expects that.
+A question, and the user's turn below, is put on the card in the chat and on the page. When neither is on the screen, a heads-up notification says what would happen and names the chat. A tap leads to that chat with its page open, and *Allow once* and *Not now* answer from where the user is. Each task has its own notification, which goes when the question is answered, when the user comes to the chat, or when the task ends. Ids of questions start at another number in every process, so a notification that outlived its process answers nothing.
+
+A question waits an hour for somebody who is elsewhere, as [approvals in a chat](../usage/chat.md#leaving-while-an-answer-is-written) do, and five minutes in a scheduled run. A temporary chat says only that there is a question.
+
+Until the first page is drawn, the panel covers the empty view with the app's own background. The view itself stays white, because a page that sets no colour expects that.
 
 ## Your turn
 
-Each time the agent reads a page, the app looks for something only the user can do. If it finds it, the agent stops, the panel opens with a card that says what and why, and the page is the user's. With the app out of sight a notification says the same. *Continue* hands back: the app waits for the page to settle and reads it again.
+Each time the agent reads a page, the app looks for something only the user can do. If it finds it, the agent stops, the card in the chat says what and why, and the page is the user's. With the chat out of sight a notification says the same. *Continue* hands back: the app waits for the page to settle and reads it again.
 
 | Card | Found by |
 |---|---|
@@ -100,11 +137,11 @@ The rules are in `PageTurns` and read markup only, never the prose of the page, 
 | The page still shows the same thing after *Continue* | The agent is told that it is still there, and is not stopped again for it on that site |
 | A code, with a mail account connected | The agent may look in the mail first with `email_verification_code`. The second time it reads the page the user is asked |
 | The page goes through other sites during a sign-in | The site list does not apply until the page has settled after *Continue* |
-| No answer for 5 minutes and the panel not on screen | The step fails, and the agent is told what is left for the user |
+| No answer for an hour, or 5 minutes in a scheduled run, with neither the chat nor the page on screen | The step fails, and the agent is told what is left for the user |
 
 ## The card in chat
 
-While a reply uses the browser, the chat shows a card with the site, the current step or what the agent waits for, *Open* and *Stop*.
+While a reply uses the browser, its chat shows a card with the site, the current step or what the agent waits for, a small picture of the page, *Open* and *Stop*. A question has its answers there too. Below it one line counts the tasks of other chats, and says when one needs the user. It opens a list of all tasks: first those that need the user, then those at work, then those that wait their turn. The line is not there when no other chat browses.
 
 ## Page text is data
 
@@ -126,4 +163,4 @@ The WebView has its own data directory (`app_webview_browser`), which keeps its 
 
 ## Tests
 
-`QuietReadTest` covers when a page is only read, when the browser comes, and the buttons. `HandOverTest` covers what counts as the user's turn and when it is asked again, `BrowserStateTest` who owns the browser, Stop with a closed panel, the cookie folder and the backup rules. The page script, the panel and the notification need a device.
+`QuietReadTest` covers when a page is only read, when the browser comes, and the buttons. `HandOverTest` covers what counts as the user's turn and when it is asked again, `BrowserStateTest` whose task it is, Stop, the cookie folder and the backup rules, `BrowserDeskTest` the places, the sites and the order. The page script, the panel and the notification need a device.
