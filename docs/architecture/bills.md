@@ -8,7 +8,7 @@ tags: [bills, payments, qr, ocr, share]
 
 # Bills
 
-[Pay a bill](../usage/pay-a-bill.md) says what the person sees, [the design](../design/pay-a-bill.md) why it is so. The code is in `android/`, package `bills`, with the card in `ui/BillCard.kt`.
+[Pay a bill](../usage/pay-a-bill.md) says what the person sees, [the design](../design/pay-a-bill.md) why it is so. The code is in `android/`, package `bills`, with the card in `ui/BillCard.kt`. Reading pages, codes and amounts is in the package `scan`, and the parts of the card are in `ui/PaperParts.kt`. Both are shared with [letters](letters.md).
 
 ```mermaid
 flowchart LR
@@ -32,6 +32,8 @@ flowchart LR
 | Account | Length for its country and modulo 97 |
 | Reference | Modulo 97 for RF, modulo 10 for Swiss ones |
 | Server | Asked for payee, amount, reference and due date. An answer counts only if its words stand on the page, and it never gives the account |
+
+A paper that the rules cannot read completely is first [read as a letter](letters.md#bill-or-letter), because it may want more than money.
 
 The bill is data from a stranger. The request to the server has no tools and no chat in it.
 

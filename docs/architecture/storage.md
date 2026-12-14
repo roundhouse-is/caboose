@@ -26,6 +26,7 @@ Everything lives on the phone. There is no server component.
 | skills, their versions and files, usage log, proposals, Mem name cache | the same database, tables `skill*` | no destructive fallback: a missing migration fails loudly, because these rows hold what the user wrote |
 | generated images and saved files | `files/media/` | listed in Library under Files |
 | photos of a message | `files/media/up_*.jpg` | `vision/Photo.kt` turns the pixels upright, limits the long edge to 1280 and writes a new JPEG, so no EXIF is kept. Before 12 December 2026 the pixels were stored as they came and EXIF was lost, so a photo may lie on its side with nothing to tell. `Photo.turn` turns one on request. The preview in the composer uses the same decoder |
+| [letters](letters.md#what-is-kept) and their words | `files/media/letter_*` | Named by the card in the chat and deleted with it |
 | words of attached [documents](documents.md) | `files/media/doc-*.txt` | named by the message they came with, listed in Library. A scan has its `doc-*.pdf` beside it while pages are unread |
 | settings | app preferences | not copied by Android auto-backup (`allowBackup` is off) |
 | keys of [model servers](model-servers.md), backup passphrase | app preferences, sealed | AES-256-GCM under a non-exportable Android Keystore key |

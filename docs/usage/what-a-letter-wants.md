@@ -1,0 +1,54 @@
+---
+type: Guide
+title: What a letter wants
+description: Take a photo of a letter and see what it wants, by when, and what to do next.
+status: stable
+tags: [letters, deadlines, scan, share]
+---
+
+# What a letter wants
+
+This page is about the Android app. The iPhone app does not read letters yet.
+
+A letter from an office, an insurer, a school or a landlord usually wants one thing by one day. Caboose finds both and puts them on a card. You need a [server](model-servers.md), because understanding a letter needs a model.
+
+## Ways in
+
+| Way | What to do |
+|---|---|
+| Plus menu, **Scan a bill or letter** | Take a photo, or pick photos or a PDF. Caboose tells bills and letters apart |
+| Share a picture or a PDF with Caboose | Tap **Read it as a bill or letter** above the text box |
+| A letter in a chat | Ask "What do they want from me?" |
+| A letter that came with a mail | Ask what it wants. Caboose opens the attachment when you ask about it |
+
+The words are read on the phone. Your server gets the words, never the picture. In a chat the picture goes along with your message, as any photo you send. When a chat opens a photo or a scanned PDF from a mail, your server gets the picture of the page it reads.
+
+## The card
+
+| Part | What it says |
+|---|---|
+| Top | What is due first, by when, and the sentence of the letter that says so. The rest follows in the order of the days |
+| **You can** | What you may do but need not, such as object to a decision. It stands on top when it ends first |
+| **Counted for Germany** | The letter gives a period and no day, so Caboose counted. It names the rule. Tap **Another date** or **Another country** when it started from the wrong one |
+| Amber | Something does not agree with the words on the paper. Compare it, then tap the right one |
+| **New. Check it** | A phone number, link or account that this sender did not have before. Ask on a number you already have |
+| **This letter wants nothing from you** | Nothing to do |
+
+Days are counted for Germany and the UK. Where a rule can be read in two ways, you see the earlier day. For other countries the card shows the sentence and names no day.
+
+Caboose can misread a letter and does not know whether it is genuine. The card is no legal advice.
+
+## What to do next
+
+| Button | What happens |
+|---|---|
+| **Put it into the calendar** | You see the days and say yes once |
+| **Remind me** | Up to two reminders for each day on the card: one while there is time, one on the last day. Never two on one day |
+| **Write an answer** | Caboose writes it in the chat, in the language of the letter. It sends nothing |
+| **Pay it** | Opens the [card of a bill](pay-a-bill.md) |
+| **Keep in "..."** | Puts it into the [folder](folders.md) that has the same case number. The folder does not remind you of a day that the card reminds you of |
+| **Done** | Beside a step it ends that step and its reminders. **All done** ends the letter. **Not done after all** takes it back |
+
+## What is kept
+
+The letter and its card stay in the chat and are deleted with it. The reminders name nobody, because a locked screen can show them. In a [temporary chat](temporary-chat.md) nothing is kept.

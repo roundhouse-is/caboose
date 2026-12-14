@@ -110,6 +110,8 @@ Such an entry has the source `said`, the id and time of the message, and `fix` s
 
 `FolderRemind` is pure: the entries, what was said before and the time give what is due, in which words, and when the next thing comes. `FolderCare` adds the rules around it, and `FolderWatch` shows the notice. The cases are under `reminders` in `folders.json`.
 
+A day that the card of a [letter](letters.md#reminders) reminds of is left out, so a letter that was kept in the folder is announced once.
+
 | Kind | From | Until |
 |---|---|---|
 | The person's step with a last day | 09:00 on the day before, and 09:00 on the last day | The day is over |
@@ -169,7 +171,7 @@ The model reads the mails and returns entries: event, deadline, appointment, ste
 
 What fails is kept with the mark **Compare**. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step. A step whose last day had passed when a newer mail came is over. When only steps marked **New. Check it** are left, the page says to look at them and does not repeat what they ask.
 
-An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail.
+An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail. The card of a [letter](letters.md#next-steps) adds entries with the source `letter`. They have no mail to open, so a tap shows where they can be put right.
 
 ### What the person says
 

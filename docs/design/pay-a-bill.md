@@ -108,8 +108,8 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 
 | Moment | Words |
 |---|---|
-| Plus menu | **Scan a bill** |
-| Camera | "Hold the bill in the frame. The code is enough." |
+| Plus menu | **Scan a bill or letter**. One entry, because a notice of a fine is both and nobody should have to sort it first |
+| Camera | "Caboose tells which one it is. For a bill, the code is enough." |
 | A PDF or picture is shared with Caboose and holds a payment code | The card appears by itself. Nothing is sent |
 | Card | "Pay Musterstrom GmbH", the amount large, account, reference, "Due 28 December". Button **Open in my bank app**. Below: **Copy details**, **Remind me**, **Show the code** |
 | Some fields need a look | "Compare the amber lines with your bill." Button **They match**, then the first one |

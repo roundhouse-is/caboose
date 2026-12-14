@@ -97,6 +97,7 @@ Text from mail, pages and files stays inside its markers, such as `<email_data t
 | Any tool of a connected server | blanked | It may be a mailbox or a password store, and nothing says which. |
 | `web_search`, `web_fetch`, `browser_open`, `browser_read`, `browser_click`, `browser_type` | yes | |
 | `document_read`, `chats_search`, `calendar_read`, `memory_search`, `memory_save`, the two Mem tools | yes | It is the user's own data, in the user's own chat. |
+| `bill_read`, `letter_read` | yes | The result is a fixed line that says that a card is shown. It holds nothing of the paper. |
 | `document_write` | yes | The call is the text of the document. While it stands there, the model need not read it again. |
 | `code_run`, `research`, `skill`, `ui_show`, `image_generate`, `more_tools` | yes | |
 | `calendar_add`, `reminder_add`, `alarm_set`, `timer_set`, `message_draft`, `open_url`, `maps_open` | yes | The result says what was done, so the model does not do it twice. On iPhone **Undo** replaces the result of `calendar_add`, so the model does not count on events that are gone. |

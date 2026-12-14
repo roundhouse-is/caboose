@@ -16,11 +16,11 @@ Scan a bill, check one card, tap once, and your bank app shows the transfer fill
 
 | Way | What happens |
 |---|---|
-| Plus menu, **Scan a bill** | Take a photo, pick photos of one bill, or pick a PDF |
-| Share a picture or a PDF with Caboose | If it holds a payment code, the card appears by itself and nothing is sent. Any other file is attached to a message as usual |
+| Plus menu, **Scan a bill or letter** | Take a photo, pick photos of one bill, or pick a PDF. If it turns out to be [a letter](what-a-letter-wants.md), its card says what it wants |
+| Share a picture or a PDF with Caboose | If it holds a payment code, the card appears by itself and nothing is sent. Any other file is attached to a message, and **Read it as a bill or letter** makes the card |
 | A bill in a chat, as a photo, a PDF or pasted text | Say that you want to pay it. The card appears under the answer |
 
-A bill with a payment code needs no server. A bill with only words is read on the phone too. Your server is asked only when the payee, the amount or the reference was not found, and it gets the words, never the picture.
+A bill with a payment code needs no server. A bill with only words is read on the phone too. Your server is asked only when the payee, the amount or the reference was not found, and it gets the words, never the picture. **What else does it say?** on the card reads the paper as a letter. That needs your server.
 
 ## The card
 
