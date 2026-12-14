@@ -10,25 +10,25 @@ tags: [design, voice, live, on-device, privacy]
 
 Slice 1, the voice of the phone, is built on Android and on iPhone: see [Who speaks](../architecture/speech.md#who-speaks). The rest of this page is not. It says how Live, dictation and read aloud work when the server has no model that hears or none that speaks.
 
-Marks: **[M]** measured on 2026-12-13 on one Android 15 phone with a Snapdragon 8 Gen 2, **[S]** from a source listed at the end, **[I]** inferred, **[T]** still to be measured.
+Marks: **[M]** measured on 2026-12-13 and 14 on one Android 15 phone with a Snapdragon 8 Gen 2, **[S]** from a source listed at the end, **[I]** inferred, **[T]** still to be measured.
 
 ## Recommendation
 
 1. **The server keeps both jobs when it can do them. What it cannot do, the phone does**, with the recogniser that Android or iOS runs on the device and a voice that needs no network. Live then opens on a server that only chats.
 2. **Only speech that stays on the phone is used without asking.** Android's usual recogniser is not that: it sent the sound to Google [M].
 3. **No speech model of our own now.** None found is at once small, quick on a phone and proven in German. The [measuring plan](#measuring-plan) says when that changes.
-4. **Start with the voice.** It works on the test phone today and needs no download. Hearing follows after one check: German is not on that phone yet.
+4. **Start with the voice.** It works on the test phone today and needs no download. Hearing waits: German was measured and [does not pass](#german-measured), and the recogniser hung once.
 
 Mock: `design/mocks/speech-on-the-phone.html`.
 
 ## What was measured
 
-Eleven made-up sentences in two synthetic voices, as 16 kHz files, through a throwaway app that has been removed. This shows what works, not how good it is: synthetic speech is easy, and the voice and one recogniser come from the same maker.
+A first look, before any language was loaded. Eleven made-up sentences in two synthetic voices, as 16 kHz files, through a throwaway app that has been removed. This shows what works, not how good it is: synthetic speech is easy, and the voice and one recogniser come from the same maker.
 
 | Question | Result [M] |
 |---|---|
 | Recognisers on the phone | Three: the system's on-device one, Google's, which is the default, and one from the chip maker that refused us |
-| Languages of the on-device one | 31 offered, German and English among them, **none installed**. Every request ended with "language unavailable" |
+| Languages of the on-device one | 31 offered, German and English among them, **none installed** then. Every request ended with "language unavailable" |
 | Does the default one send sound away? | **Yes.** About 60 s of speech sent 224 KB. The same run with `EXTRA_PREFER_OFFLINE`: 0 bytes, with only the English part understood |
 | Default one, offline | English works. German: "language unavailable" |
 | Quality in English, 61 words | Offline: 1 wrong word in quiet, 4 at 5 dB of noise, with full stops and capitals. Online: no marks, and "half past seven" became 7:00 |
@@ -40,6 +40,40 @@ Eleven made-up sentences in two synthetic voices, as 16 kHz files, through a thr
 | The phone's voice | 5 German and 22 English voices without network. A sentence took 0.1 to 0.7 s |
 
 **Quirks to build for:** the final result can be empty while the last partial one is right, unless `EXTRA_SEGMENTED_SESSION` is set. The support check can report an error and then the answer. Support can be asked before the microphone is allowed.
+
+## German, measured
+
+The [measuring plan](#measuring-plan) was begun on the same phone with German (Germany) and English (US) loaded for the on-device recogniser. It ended early, in the first of its sets, because the recogniser hung. The sound went in as files at the speed of speech.
+
+### Measured [M]
+
+| What | Result | Mark in the plan |
+|---|---|---|
+| German can be had | Yes. Each was installed within half a minute of confirming | Both installed |
+| German, quiet: 93 of 100 read sentences from FLEURS, 20.6 minutes | **225 of 2,042 words wrong, 11.0%**. 10.7% when "km" and "Kilometer" count as the same | 8% to pass, above 15% to fail |
+| The same 93 sentences through Whisper large-v3-turbo on a computer, to see whether they are fair | 4.0% | None. It is no candidate for a phone |
+| Wait from the end of the sound, which has half a second of silence, to the last word | 76 ms in the middle, 105 ms at the 95th percentile | 500 ms |
+| First word, after speech begins | 0.7 s in the middle, 1.4 s at the 95th percentile | None |
+| Bytes sent by the recogniser, its download service and Google's speech app | 0 | 0 |
+| Sentences with times and prices, synthetic | Three in German. Two were right. The third lost its minutes: 7:40 became "7 Uhr" and 11:05 became "11 Uhr". Whisper heard both in the same file | None |
+| English | Four sentences only, which says nothing about its quality | 8% |
+
+German cannot reach the mark any more: 8% of all 2,408 words in its quiet set, with the everyday requests, is 192. It has not failed either, so the owner decides.
+
+**The hang.** In the 94th sentence the recogniser gave a few words and then nothing: no end and no error. After that it answered no request in either language, nor after a pause of some minutes or from a newly started app. Its process was still there, and the phone reported no heat when asked, more than an hour later. This was seen once.
+
+### Guessed [I]
+
+- Other features that use the same recogniser, such as Live Caption, may hang with it. Nobody looked.
+- Ending the recogniser's process or starting the phone again should bring it back. Neither was tried.
+
+### Open [T]
+
+- Why it hung, and whether it does so again. Many sentences in a row, one after the other, is not how a person uses it.
+- English, the noisy sets, the everyday requests, German with English words, names, long turns, change of language, and most of the sentences with times, dates and prices.
+- The screen off, heat and battery.
+
+Whoever builds on this recogniser needs a limit of its own for silence, since no error came: after it, the app says so and goes on without it.
 
 ## 1. Who hears, who speaks
 
@@ -107,7 +141,8 @@ Only the sound and the words stay on the phone. The words then go to the server 
 |---|---|
 | Who loads | Android or iOS, into its own store. Other apps share it. Caboose holds no file, so there is no checksum, licence text or Delete of ours |
 | When | At the first Live or dictation in a language. On Wi-Fi at once, on mobile data after a question |
-| Size | Android does not say it, so no number is shown |
+| Size | Android says it in a window of its own: 58 MB for German and 62 MB for English [M]. The app is not told, so it shows no number |
+| Who asks | Android, in that window, with **Cancel** and **Download** [M]. Our words come before it and do not promise a silent download. It cannot be answered while the phone is locked [M] |
 | Progress | Android 14 and later. On 13 the bar has no end and the app asks for the state |
 | Memory | The recogniser runs in another process, 193 MB in use [M]. Released when Live ends, after dictation and when memory is short |
 | Heat and battery | [T]. When the phone reports severe heat, Live says so and ends |
@@ -196,7 +231,7 @@ The iPhone has no dictation button. The keyboard has one.
 
 ## Measuring plan
 
-Run before slice 2, with a throwaway app. The numbers are fixed now. A word is wrong when it is changed, missing or added, without regard to capitals, marks or 15 for fifteen.
+Begun and not finished, see [German, measured](#german-measured). The numbers were fixed before. A word is wrong when it is changed, missing or added, without regard to capitals, marks or 15 for fifteen.
 
 | What | How | Pass | Fail |
 |---|---|---|---|
@@ -222,7 +257,7 @@ Each slice is useful alone.
 | Slice | What | After it |
 |---|---|---|
 | 1, built | The phone's voice, Android | Read aloud on every server, and Live where the server only hears |
-| 2 | Measuring plan on the test phone | We know whether German works |
+| 2, begun | Measuring plan on the test phone | We know whether German works |
 | 3 | The phone hears, with download, check and language button: dictation first, then Live | Live on a server that only chats |
 | 4 | Both on the iPhone | The same there |
 | 5 | The phone steps in when the server fails, and the choice in Settings | No sentence is lost |
@@ -232,7 +267,7 @@ Each slice is useful alone.
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | May the test phone load German and English for its on-device recogniser? It changes the phone | Yes. Slice 3 depends on it |
+| 1 | German is between pass and fail, with 11% wrong words. Use this recogniser, or measure a model of our own? | Finish the other sets first. The noisy one may settle it, and a recogniser that hangs without an error is a reason against it by itself |
 | 2 | On a phone without its own recogniser, may Caboose offer another app, after asking, which may send the voice to its maker? | Not now. Build it when somebody has such a phone. Screen 8 of the mock shows how it would ask |
 
 ## Sources
