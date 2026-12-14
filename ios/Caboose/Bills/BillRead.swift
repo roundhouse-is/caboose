@@ -1,0 +1,279 @@
+import Foundation
+
+/// A bill as it was read: each field with where it comes from, and what does not fit.
+nonisolated struct Bill: Codable, Equatable, Sendable {
+    enum Kind: String, Codable { case pay, collected, credit, several, nothing }
+    /// `sum` is a number whose check sum is right, `adds` an amount that the bill confirms by itself, `compare` one that a person has to look at.
+    enum Mark: String, Codable { case code, sum, adds, printed, counted, compare, missing, typed }
+    struct Field: Codable, Equatable {
+        var value: String?, mark = Mark.missing
+        /// A picture of the place on the bill where it stands.
+        var cut: String?
+        init(_ value: String? = nil, _ mark: Mark = .missing) { self.value = value; self.mark = value == nil ? .missing : mark }
+    }
+    struct Differ: Codable, Equatable { var field: String, code: String, print: String }
+    struct Abroad: Codable, Equatable { var account: String, sender: String }
+
+    var kind = Kind.pay
+    var payee = Field(), account = Field(), amount = Field(), reference = Field(), due = Field()
+    var currency = "EUR"
+    /// Several accounts with a right sum, of which the person picks one, and those that were misread.
+    var accounts: [String] = [], wrong: [String] = []
+    var differs: [Differ] = [], abroad: Abroad?
+    /// The codes to pick from when there are several.
+    var payments: [Payment] = []
+    /// The code whose contents are handed over as they are. Nil once a field is not from it.
+    var code: Payment?
+
+    // MARK: What became of it
+
+    /// The person said that the marked lines are right.
+    var matched = false
+    /// It was handed to the bank app and nobody said yet what came of it.
+    var left: Date?
+    /// It was handed over at least once, so its account is one that is known.
+    var used = false
+    var paid: Date?, reminder: Date?
+    /// Deleted from the list of payees.
+    var forgotten = false
+    /// The file of the bill itself.
+    var original: String?
+    /// The server was needed for it and did not answer.
+    var unread = false
+}
+
+/// Finds in the codes and the words of a bill what has to be paid. All of it is data from a stranger: a sentence in it can add a number to look
+/// at and nothing else. The shared cases are in `bills.json`.
+nonisolated enum BillRead {
+    /// `pages` are the words of each page, line by line.
+    static func read(_ pages: [[String]], codes: [String], today: String) -> Bill {
+        let lines = pages.flatMap(\.self).map(tidy).filter { !$0.isEmpty }, text = lines.joined(separator: "\n")
+        // Where the same stands in two codes, the European one is the better to hand over.
+        var payments: [Payment] = []
+        for p in codes.compactMap(BillCode.read).sorted(by: { $0.kind == .epc && $1.kind != .epc }) where !payments.contains(where: { $0.same(p) }) { payments.append(p) }
+        if payments.count > 1 { var b = Bill(); b.kind = .several; b.payments = payments; return b }
+
+        var b = words(lines, text, today)
+        guard let p = payments.first else {
+            if b.amount.value == nil, b.account.value == nil, b.accounts.isEmpty, b.wrong.isEmpty { b.kind = .nothing }
+            return b
+        }
+        b.use(p)
+        let found = accounts(text).good
+        if let a = p.account, !found.isEmpty, !found.contains(a) { b.differs.append(.init(field: "account", code: a, print: found[0])) }
+        let printed = total(lines)
+        if let a = p.amount, let t = printed?.cents, t != BillCheck.cents(a), !lines.contains(where: { BillCheck.amounts($0, spaces: true).contains(BillCheck.cents(a)!) }) { b.differs.append(.init(field: "amount", code: a, print: BillCheck.amount(cents: t))) }
+        b.abroad = abroad(b.account.value, text)
+        return b
+    }
+    private static func words(_ lines: [String], _ text: String, _ today: String) -> Bill {
+        var b = Bill()
+        if collected.hit(text) { b.kind = .collected } else if credit.hit(text) { b.kind = .credit }
+        let found = accounts(text)
+        if found.good.count == 1 { b.account = .init(found.good[0], .sum) } else { b.accounts = found.good }
+        if found.good.isEmpty { b.wrong = found.bad }
+        b.payee = .init(payee(lines), .compare)
+        if let r = reference(lines, text) { b.reference = .init(r.value, r.sum ? .sum : .compare) }
+        if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = t.currency }
+        if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
+        b.abroad = abroad(b.account.value, text)
+        return b
+    }
+    /// One line with single gaps. A row of a table has bars.
+    static func tidy(_ s: String) -> String { s.replacingOccurrences(of: "|", with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+
+    // MARK: Account
+
+    private static let starts = Finder(#"(?<![A-Za-z0-9])[A-Z]\s?[A-Z]\s?\d\s?\d"#)
+    /// Every run that has the length of an account, with a right sum and without. Also without the word IBAN, and in the boxes of a slip.
+    static func accounts(_ text: String) -> (good: [String], bad: [String]) {
+        let t = text as NSString
+        var good: [String] = [], bad: [String] = []
+        for p in starts.places(text) {
+            var run = "", broken = false, rest = t.substring(from: p.location)[...]
+            guard let want = BillCheck.length(String(rest.filter { !$0.isWhitespace }.prefix(2))) else { continue }
+            while run.count < want, let c = rest.first, c.isWhitespace || c.isASCII && (c.isNumber || c.isUppercase) {
+                if c.isNewline { broken = true } else if !c.isWhitespace { run.append(c) }
+                rest = rest.dropFirst()
+            }
+            guard run.count == want, rest.first.map({ $0.isLetter || $0.isNumber }) != true else { continue }
+            if let a = BillCheck.account(run) { if !good.contains(a) { good.append(a) } } else if !broken, !bad.contains(run) { bad.append(run) }
+        }
+        return (good, bad)
+    }
+    private static let tax = Finder(#"(?i:ust|umsatzsteuer|mwst|vat|uid|tva)[^\n]{0,30}?\b([A-Z]{2})[A-Z]?[-\s]?[\d.]{8,12}"#)
+    /// The tax number says where the sender is.
+    private static func abroad(_ account: String?, _ text: String) -> Bill.Abroad? {
+        guard let account, let home = tax.groups(text).first?[1], BillCheck.length(home) != nil, !account.hasPrefix(home) else { return nil }
+        return .init(account: String(account.prefix(2)), sender: home)
+    }
+
+    // MARK: Whether there is something to pay
+
+    private static let collected = Finder(#"(?i)\b(buchen|ziehen) wir\b[\s\S]{0,160}?\b(ab|ein)\b|\b(wird|werden)\b[\s\S]{0,120}?\b(abgebucht|eingezogen)\b|\bcollected by direct debit|\bwill be (debited|collected)\b|\bwe will (debit|collect)\b"#)
+    private static let credit = Finder(#"(?im)^(gutschrift|credit note)\b|\b(wird|werden)\b.{0,80}\b(gutgeschrieben|erstattet)\b|\bwill be (credited|refunded)\b"#)
+
+    // MARK: Amount
+
+    private static let totals = [
+        #"zu zahlen\w*|zahlbetrag|offener betrag|noch offen|amount due|total due|balance due|amount payable|to pay\b"#,
+        #"gesamtbetrag|rechnungsbetrag|endbetrag|gesamtsumme|bruttobetrag|rechnungssumme|grand total|invoice total|total amount"#,
+        #"(?<!zwischen)(?<!sub)(?<!sub-)\b(total|summe|betrag|gesamt|amount)\b"#,
+    ].map { Finder("(?i)(\($0))") }
+    /// The labelled total, and whether the bill confirms it: the lines before it add up to it, or it stands on a second place.
+    static func total(_ lines: [String]) -> (cents: Int, adds: Bool, currency: String)? {
+        let francs = lines.contains { $0.contains("CHF") }, each = lines.map { BillCheck.amounts($0, spaces: francs) }
+        for label in totals {
+            for (i, l) in lines.enumerated() {
+                guard let at = label.places(l).first else { continue }
+                let after = (l as NSString).substring(from: at.upperBound), next = i + 1 < lines.count && each[i].isEmpty ? lines[i + 1] : ""
+                guard let c = BillCheck.amounts(after, spaces: francs).last ?? BillCheck.amounts(next, spaces: francs).first, c > 0 else { continue }
+                let all = each.flatMap(\.self), first = all.firstIndex(of: c) ?? 0
+                var sum = 0, adds = all.count { $0 == c } > 1
+                for (n, a) in all[..<first].reversed().enumerated() { sum += a; if n > 0, sum == c { adds = true } }
+                return (c, adds, currency(after + " " + next) ?? currency(l) ?? currency(lines.joined(separator: " ")) ?? "EUR")
+            }
+        }
+        return nil
+    }
+    private static let coins = Finder(#"€|\bEUR\b|\bEuro\b|\bCHF\b|\bUSD\b|\$|\bGBP\b|£|\bCZK\b|\bPLN\b|\bSEK\b|\bDKK\b|\bNOK\b|\bHUF\b"#)
+    private static func currency(_ s: String) -> String? {
+        coins.groups(s).first?[0].map { ["€": "EUR", "Euro": "EUR", "$": "USD", "£": "GBP"][$0] ?? $0 }
+    }
+
+    // MARK: Reference
+
+    private static let purpose = Finder(#"(?i)(?:^|\b)(verwendungszweck|zahlungsreferenz|payment reference|reference for payment|buchungszeichen|kassenzeichen)(?: \([^)]*\))?(:?) ?(.*)$"#)
+    private static let please = Finder(#"(?i)\b(bitte|please|unter angabe)\b.*\b(an|angeben|angabe|nennen|state|quote|mention|include|give)\b"#)
+    private static let number = Finder(#"(?<![\w./-])(?=[\w./-]*\d)[\p{L}\d][\p{L}\d]*(?:[./_-][\p{L}\d]+)*"#)
+    private static let numbered = #"(?:rechnungs|kunden|vertrags|mitglieds|beleg|auftrags|bestell|akten)[- ]?(?:nummer|nr\.?|konto(?:nummer)?)|(?:invoice|customer|bill|contract|account|member(?:ship)?|order) (?:number|no\.?)|aktenzeichen"#
+    private static let labels = Finder("(?i)\\b(\(numbered))")
+    private static let invoice = Finder(#"(?i)\b(?:rechnungs?[- ]?(?:nummer|nr\.?|no\.?)|beleg[- ]?(?:nummer|nr\.?)|invoice (?:number|no\.?|#)|bill (?:number|no\.?))(?!\w):? ?(.*)$"#)
+
+    private static func reference(_ lines: [String], _ text: String) -> (value: String, sum: Bool)? {
+        func next(_ i: Int) -> String { i + 1 < lines.count ? lines[i + 1] : "" }
+        // What is meant for the transfer wins.
+        for (i, l) in lines.enumerated() {
+            guard let g = purpose.groups(l).first, g[2] == ":" || l.lowercased().hasPrefix((g[1] ?? "").lowercased()) else { continue }
+            let v = (g[3] ?? "").isEmpty ? next(i) : g[3]!
+            if please.hit(v) || v.isEmpty || v.hasSuffix(" an.") || v.hasSuffix(" an") { continue }
+            return BillCheck.creditor(v).map { ($0, true) } ?? BillCheck.slip(v).map { ($0, true) } ?? (String(v.prefix(140)), false)
+        }
+        for l in lines { if let r = creditor(in: l) { return (r, true) } }
+        // Then the number that the bill asks to state, also when it only says which one.
+        for (i, _) in lines.enumerated() where lines[i].range(of: #"(?i)\b(bitte|please|unter angabe)\b"#, options: .regularExpression) != nil {
+            let said = please.hit(lines[i]) ? lines[i] : lines[i] + " " + next(i)
+            guard please.hit(said) else { continue }
+            if let n = numbers(said).first { return (n, false) }
+            if let name = labels.groups(said).first?[1], let v = value(of: name, lines) { return (v, false) }
+        }
+        for (i, l) in lines.enumerated() { if let g = invoice.groups(l).first, let n = numbers(g[1] ?? "").first ?? ((g[1] ?? "").isEmpty ? numbers(next(i)).first : nil) { return (n, false) } }
+        for l in lines where l.lowercased().hasPrefix("rechnung ") { if let n = numbers(l).first { return (n, false) } }
+        return nil
+    }
+    private static func value(of name: String, _ lines: [String]) -> String? {
+        for (i, l) in lines.enumerated() where !please.hit(l) {
+            guard let r = l.range(of: name, options: .caseInsensitive) else { continue }
+            let after = String(l[r.upperBound...])
+            if let n = numbers(after).first ?? (after.count < 3 && i + 1 < lines.count ? numbers(lines[i + 1]).first : nil) { return n }
+        }
+        return nil
+    }
+    private static let gaps = Finder(#"(?<![A-Za-z0-9])RF\d\d(?: ?[A-Z0-9]{1,4})+(?![A-Za-z0-9])"#), digits = Finder(#"(?<!\d)(?:\d ?){26}\d(?!\d)"#)
+    private static func creditor(in l: String) -> String? { gaps.groups(l).first?[0].flatMap(BillCheck.creditor) ?? digits.groups(l).first?[0].flatMap(BillCheck.slip) }
+    /// What can be the number of something: no date, no amount and no account.
+    private static func numbers(_ s: String) -> [String] {
+        number.groups(s).compactMap { $0[0] }.filter { n in n.count { $0.isNumber } >= 2 && BillCheck.days(n).isEmpty && BillCheck.amounts(n).isEmpty && BillCheck.account(n) == nil }
+    }
+
+    // MARK: Payee
+
+    private static let gets = Finder(#"(?i)(?:^|\b)(zahlungsempfänger(?:in)?|empfänger(?:in)?|kontoinhaber(?:in)?|begünstigte[r]?|account holder|payee|beneficiary|zahlung an|zahlbar an|überweisung an|payable to)\b(:?) ?(.*)$"#)
+    private static let forms = Finder(#"(?<!\w)(GmbH|mbH|AG|KGaA|KG|OHG|UG|GbR|SE|eG|e\. ?V\.|e\. ?K\.|Ltd|Inc|SA|S\.A\.|SAS|SARL|B\.V\.|PLC|LLC)(?!\w)"#)
+    /// The name beside the account, not the one on top: a company often collects for somebody else.
+    private static func payee(_ lines: [String]) -> String? {
+        for (i, l) in lines.enumerated() {
+            guard let g = gets.groups(l).first else { continue }
+            for v in (g[3] ?? "").isEmpty ? lines[(i + 1)...].prefix(2).map(\.self) : [g[3]!] {
+                if let n = name(v) { return n }
+            }
+        }
+        // Without a label only a company counts that stands in the line of its account.
+        for l in lines where !accounts(l).good.isEmpty || !accounts(l).bad.isEmpty { if let n = name(l), forms.hit(n) { return n } }
+        return nil
+    }
+    private static func name(_ s: String) -> String? {
+        let cut = s.range(of: #"(?i),|;|\biban\b|\bbic\b|\bkonto\b"#, options: .regularExpression).map { String(s[..<$0.lowerBound]) } ?? s, n = cut.trimmingCharacters(in: .whitespaces.union(.init(charactersIn: ":")))
+        guard (2...70).contains(n.count), n.contains(where: \.isLetter), accounts(n).good.isEmpty, accounts(n).bad.isEmpty else { return nil }
+        return n
+    }
+
+    // MARK: Due date
+
+    private static let until = Finder(#"(?i)\b(fällig\w*|zahlbar|zahlungsziel|zahltermin|zahlungstermin|(?:zahlen|zahlung|überweisen|begleichen)\b.{0,80}?\bbis|due(?: date)?|pay(?:able|ment)?(?: is)?(?: due)? (?:by|until|before))\b(.*)$"#)
+    private static let dated = Finder(#"(?i)\b(rechnungsdatum|belegdatum|ausstellungsdatum|invoice date|date of invoice|bill date|datum|date|vom)\b(.*)$"#)
+    private static let counts = ["ein": 1, "eine": 1, "one": 1, "zwei": 2, "two": 2, "drei": 3, "three": 3, "vier": 4, "four": 4, "fünf": 5, "five": 5, "sechs": 6, "six": 6, "sieben": 7, "seven": 7, "acht": 8, "eight": 8, "zehn": 10, "ten": 10, "vierzehn": 14, "fourteen": 14, "dreißig": 30, "thirty": 30]
+    private static let within = Finder("(?i)\\b(\\d{1,2}|\(counts.keys.sorted { $0.count > $1.count }.joined(separator: "|"))) (tag|woche|monat|day|week|month)(?:e|en|n|s)?\\b")
+    private static let pays = Finder(#"(?i)\b(innerhalb|binnen|within|zahlbar|zahlungsziel|fällig|payable|netto|net)\b"#)
+
+    /// The printed day, else the one that "within four weeks" comes to from the date of the bill.
+    private static func due(_ lines: [String], _ today: String) -> (day: String, counted: Bool)? {
+        for (i, l) in lines.enumerated() {
+            guard let rest = until.groups(l).first?[2] else { continue }
+            // A label can stand over its value, and a sentence can go on in the next line.
+            if let d = (BillCheck.days(rest).first ?? (i + 1 < lines.count && (rest.count < 4 || rest.hasSuffix("bis") || rest.hasSuffix("by")) ? BillCheck.days(lines[i + 1]).first : nil)), BillCheck.near(d, today) { return (d, false) }
+        }
+        for (i, l) in lines.enumerated() where pays.hit(l) {
+            let both = l + (i + 1 < lines.count ? " " + lines[i + 1] : "")
+            guard let g = (within.groups(l).first ?? within.groups(both).first), let word = g[1]?.lowercased(), let n = Int(word) ?? counts[word], let unit = g[2]?.lowercased() else { continue }
+            guard let from = lines.compactMap({ dated.groups($0).first?[2].flatMap { BillCheck.days($0).first } }).first, BillCheck.near(from, today) else { return nil }
+            let by: (Int, Calendar.Component) = switch unit { case "tag", "day": (n, .day); case "woche", "week": (7 * n, .day); default: (n, .month) }
+            return BillCheck.add(by.0, by.1, to: from).map { ($0, true) }
+        }
+        return nil
+    }
+
+    // MARK: What a model says
+
+    /// `words` as the page has them, or nil when they are not there as whole words. Gaps and capitals may differ.
+    static func quoted(_ words: String, _ page: String) -> String? {
+        let parts = words.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }
+        guard !parts.isEmpty, words.count <= 200 else { return nil }
+        return Finder("(?i)(?<![\\p{L}\\p{N}])(?<!\\d[.,])" + parts.joined(separator: "\\s+") + "(?![\\p{L}\\p{N}])(?![.,]\\d)").groups(page).first?[0].map(tidy)
+    }
+    /// What of an answer counts.
+    static func kept(_ said: [String: String], _ lines: [String], today: String) -> [String: String] {
+        let page = lines.map(tidy).joined(separator: "\n")
+        var out: [String: String] = [:]
+        for (k, v) in said {
+            guard let q = quoted(v, page) else { continue }
+            switch k {
+            case "amount": out[k] = BillCheck.one(q).map { BillCheck.amount(cents: $0) }
+            case "due": out[k] = BillCheck.days(q).first.flatMap { BillCheck.near($0, today) ? $0 : nil }
+            case "payee": if q.count <= 70, accounts(q).good.isEmpty { out[k] = q }
+            case "reference": if q.count <= 140 { out[k] = BillCheck.creditor(q) ?? q }
+            default: break
+            }
+        }
+        return out
+    }
+}
+
+nonisolated extension Bill {
+    /// Takes the fields of a code. What it leaves open stays as the words say it.
+    mutating func use(_ p: Payment) {
+        kind = .pay; payments = []; code = p; accounts = []; wrong = []
+        if let v = p.payee { payee = .init(v, .code) }
+        if let v = p.reference { reference = .init(v, .code) } else if !p.sound { reference = .init() }
+        if let v = p.due { due = .init(v, .code) }
+        if let v = p.amount { amount = .init(v, .code); currency = p.currency } else { currency = p.currency }
+        // Beside a code that was misread the words do not count either.
+        account = .init(p.account, .code)
+        if let w = p.wrong { wrong = [w] }
+    }
+    /// Adds what a model found for the fields that the rules left empty.
+    mutating func add(_ found: [String: String]) {
+        func put(_ f: inout Field, _ key: String) { if f.value == nil, let v = found[key] { f = .init(v, .compare) } }
+        put(&payee, "payee"); put(&amount, "amount"); put(&reference, "reference"); put(&due, "due")
+    }
+}

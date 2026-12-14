@@ -34,7 +34,7 @@ nonisolated enum PageEye {
     /// For a model that sees. Nil when nothing is on the page.
     static func picture(_ page: PDFPage) -> Data? { draw(page, plain).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) } }
 
-    private static func draw(_ page: PDFPage, _ pixels: CGFloat) -> CGImage? {
+    static func draw(_ page: PDFPage, _ pixels: CGFloat) -> CGImage? {
         let box = page.bounds(for: .cropBox), turned = page.rotation % 180 != 0, size = turned ? CGSize(width: box.height, height: box.width) : box.size
         // A damaged file can give any size.
         guard size.width.isFinite, size.height.isFinite, size.width > 1, size.height > 1 else { return nil }

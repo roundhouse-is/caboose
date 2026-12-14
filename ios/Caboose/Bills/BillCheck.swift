@@ -1,0 +1,105 @@
+import Foundation
+
+/// The rules that a field of a bill has to pass. They find a misread digit and say nothing about whose account it is. Nothing here guesses one.
+nonisolated enum BillCheck {
+    // MARK: Numbers with a check sum
+
+    /// How long the account number of each country is, by the register of ISO 13616.
+    private static let lengths = [
+        "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BR": 29, "CH": 21, "CR": 22, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "DO": 28, "EE": 20, "EG": 29, "ES": 24,
+        "FI": 18, "FO": 18, "FR": 27, "GB": 22, "GE": 22, "GI": 23, "GL": 18, "GR": 27, "GT": 28, "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IS": 26, "IT": 27, "JO": 30, "KW": 30, "KZ": 20, "LB": 28, "LI": 21,
+        "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MD": 24, "ME": 22, "MK": 19, "MT": 31, "NL": 18, "NO": 15, "PL": 28, "PT": 25, "QA": 29, "RO": 24, "RS": 22, "SA": 24, "SE": 24, "SI": 19, "SK": 24, "SM": 27,
+        "TN": 24, "TR": 26, "UA": 29, "VA": 22, "XK": 20,
+    ]
+    static func length(_ country: some StringProtocol) -> Int? { lengths[String(country)] }
+    static func bare(_ s: String) -> String { s.filter { !$0.isWhitespace }.uppercased() }
+
+    /// The account without its gaps, or nil when its length or its sum is wrong.
+    static func account(_ s: String) -> String? {
+        let t = bare(s)
+        return length(t.prefix(2)) == t.count && whole(t) ? t : nil
+    }
+    /// A creditor reference of ISO 11649.
+    static func creditor(_ s: String) -> String? {
+        let t = bare(s)
+        return t.hasPrefix("RF") && (5...25).contains(t.count) && whole(t) ? t : nil
+    }
+    /// The 27 digits of a Swiss bill, whose last one is a check digit modulo 10 that carries over.
+    static func slip(_ s: String) -> String? {
+        let t = bare(s), d = t.compactMap(\.wholeNumberValue)
+        guard t.count == 27, d.count == 27, t.allSatisfy(\.isASCII), d.contains(where: { $0 > 0 }) else { return nil }
+        let carry = d.dropLast().reduce(0) { [0, 9, 4, 6, 8, 2, 7, 1, 3, 5][($0 + $1) % 10] }
+        return (10 - carry) % 10 == d[26] ? t : nil
+    }
+    /// Modulo 97 over the number with its first four characters at the end and letters as 10 to 35.
+    private static func whole(_ t: String) -> Bool {
+        guard t.count > 4, t.prefix(2).allSatisfy(\.isLetter), t.dropFirst(2).prefix(2).allSatisfy(\.isNumber) else { return false }
+        var rest = 0
+        for c in t.dropFirst(4) + t.prefix(4) {
+            guard c.isASCII, let v = c.wholeNumberValue ?? c.asciiValue.flatMap({ (65...90).contains($0) ? Int($0) - 55 : nil }) else { return false }
+            rest = (rest * (v > 9 ? 100 : 10) + v) % 97
+        }
+        return rest == 1
+    }
+
+    // MARK: Money
+
+    /// An amount is kept as "84.30".
+    static func amount(cents: Int) -> String { "\(cents / 100).\(cents % 100 < 10 ? "0" : "")\(cents % 100)" }
+    static func cents(_ amount: String?) -> Int? {
+        let p = (amount ?? "").split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...2).contains(p.count), let whole = Int(p[0]), whole >= 0, p[0].count <= 12, p[0].allSatisfy(\.isNumber) else { return nil }
+        guard p.count == 2 else { return whole * 100 }
+        guard (1...2).contains(p[1].count), p[1].allSatisfy(\.isNumber), let part = Int(p[1]) else { return nil }
+        return whole * 100 + (p[1].count == 1 ? part * 10 : part)
+    }
+    private static let money = Finder(#"(-\s?)?(?<![\d.,])(\d{1,3}(?:([.,'\x{2019}])\d{3})(?:\3\d{3})*|\d+)([.,])(\d{2})(?!\d|[.,]\d|\s?%)"#)
+    private static let spaced = Finder(#"(-\s?)?(?<![\d.,])(\d{1,3}(?:([.,'\x{2019}\x{00A0}\x{202F} ])\d{3})(?:\3\d{3})*|\d+)([.,])(\d{2})(?!\d|[.,]\d|\s?%)"#)
+    /// Every amount with two decimals, in cents. `spaces` also takes "1 949.75" as one, which Swiss bills print.
+    static func amounts(_ s: String, spaces: Bool = false) -> [Int] {
+        (spaces ? spaced : money).groups(s).compactMap { g in
+            guard let whole = g[2], let part = g[5], g[3] == nil || g[3] != g[4], let n = Int(whole.filter(\.isNumber)), n < 1_000_000_000_000, let c = Int(part) else { return nil }
+            return (n * 100 + c) * (g[1] == nil ? 1 : -1)
+        }
+    }
+    private static let round = Finder(#"^\D{0,6}(\d{1,3}(?:[.,' ]\d{3})+|\d{1,9})(?:[.,][-\x{2013}\x{2014}]+)?\D{0,6}$"#)
+    /// One amount in words of its own, also "240 Euro".
+    static func one(_ s: String) -> Int? {
+        let all = amounts(s, spaces: true)
+        if all.count == 1, all[0] > 0 { return all[0] }
+        return all.isEmpty ? round.groups(s).first?[1].flatMap { Int($0.filter(\.isNumber)) }.flatMap { $0 > 0 ? $0 * 100 : nil } : nil
+    }
+
+    // MARK: Days
+
+    private static let months = ["jan", "feb", "mär|mar|mrz", "apr", "mai|may", "jun", "jul", "aug", "sep", "okt|oct", "nov", "dez|dec"].map { $0.split(separator: "|").map(String.init) }
+    private static func month(_ name: String) -> Int? { let n = name.lowercased(); return months.firstIndex { $0.contains { n.hasPrefix($0) } }.map { $0 + 1 } }
+    private static let names = #"(jan(?:uar|uary)?|feb(?:ruar|ruary)?|mär(?:z)?|mar(?:ch)?|mrz|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?|sept?(?:ember)?|o[kc]t(?:ober)?|nov(?:ember)?|de[zc](?:ember)?)\b\.?"#
+    private static let forms: [(Finder, (Int, Int, Int))] = [
+        (Finder(#"(?<![\d.])(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)"#), (3, 2, 1)), (Finder(#"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)"#), (3, 2, 1)), (Finder(#"(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])"#), (1, 2, 3)),
+        (Finder(#"(?i)(?<!\d)(\d{1,2})(?:\.|st|nd|rd|th)?\s*"# + names + #"\s*(\d{4})(?!\d)"#), (3, 2, 1)), (Finder(#"(?i)\b"# + names + #"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)"#), (3, 1, 2)),
+    ]
+    /// Every real date, as "2026-12-28", in the order of the words.
+    static func days(_ s: String) -> [String] {
+        forms.flatMap { f, at in
+            zip(f.places(s), f.groups(s)).compactMap { p, g -> (Int, String)? in
+                guard let y = g[at.0].flatMap({ Int($0) }), let m = g[at.1].flatMap({ Int($0) ?? month($0) }), let d = g[at.2].flatMap({ Int($0) }) else { return nil }
+                return day(y < 100 ? 2000 + y : y, m, d).map { (p.location, $0) }
+            }
+        }.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+    static func day(_ y: Int, _ m: Int, _ d: Int) -> String? {
+        guard (1...12).contains(m), (2000...2099).contains(y), let first = calendar.date(from: DateComponents(year: y, month: m)), calendar.range(of: .day, in: .month, for: first)?.contains(d) == true else { return nil }
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+    /// The days of a bill are those of its calendar, wherever the phone is.
+    private static let calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }()
+    static func date(_ day: String?) -> Date? {
+        let p = (day ?? "").split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+    }
+    static func day(_ d: Date) -> String { let c = calendar.dateComponents([.year, .month, .day], from: d); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }
+    static func add(_ n: Int, _ unit: Calendar.Component, to day: String) -> String? { date(day).flatMap { calendar.date(byAdding: unit, value: n, to: $0) }.map(Self.day) }
+    /// Not more than a year away, which a misread year is.
+    static func near(_ day: String, _ today: String) -> Bool { abs((date(day) ?? .distantPast).timeIntervalSince(date(today) ?? .now)) <= 366 * 86_400 }
+}

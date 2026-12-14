@@ -1,0 +1,113 @@
+import CoreImage
+import PDFKit
+import Vision
+
+/// Looks at the pages of a bill on the phone: the codes, the words of a photo, and the places where a person has to compare. Nothing leaves
+/// the phone for it.
+nonisolated enum BillEye {
+    /// The long side of A4 at 300 dots per inch. At half of that a dense code is missed.
+    static let fine: CGFloat = 3_508
+
+    /// What the payment codes of a page hold. Codes of other kinds are left out.
+    static func codes(_ page: PDFPage) async -> [String] {
+        guard let picture = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return [] }
+        let whole = await codes(in: picture)
+        if !whole.isEmpty { return whole }
+        // A small code on a large page is found in a part of it. The parts overlap, so that none is cut in all of them.
+        var found: [String] = []
+        let w = picture.width * 3 / 5, h = picture.height * 3 / 5
+        for y in [0, picture.height - h] {
+            for x in [0, picture.width - w] {
+                guard let part = picture.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { continue }
+                for c in await codes(in: part) where !found.contains(c) { found.append(c) }
+            }
+        }
+        return found
+    }
+    static func codes(in picture: CGImage) async -> [String] {
+        var ask = DetectBarcodesRequest()
+        ask.symbologies = [.qr]
+        let seen = ((try? await ask.perform(on: picture)) ?? []).compactMap(\.payloadString).filter { BillCode.read($0) != nil }
+        guard seen.isEmpty else { return seen }
+        // The older reader is a second look. On a simulator it is the only one, because Vision has no model for codes there.
+        let older = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        return (older?.features(in: CIImage(cgImage: picture)) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.filter { BillCode.read($0) != nil }
+    }
+
+    /// The words of a photo, row by row. An amount stands at the right edge, far from the word that says what it is, and a reader of paragraphs
+    /// takes the two for columns. A photo is never quite straight, so the rows are found along the slope of its lines.
+    static func rows(_ page: PDFPage) async throws -> [String] {
+        guard let picture = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return [] }
+        let size = CGSize(width: picture.width, height: picture.height)
+        struct Piece { let x: CGFloat, y: CGFloat, high: CGFloat, words: String }
+        var slopes: [(slope: CGFloat, wide: CGFloat)] = []
+        let seen = try await lines(picture).compactMap { l -> (NormalizedPoint, CGFloat, String)? in
+            guard let t = l.topCandidates(1).first?.string else { return nil }
+            let a = l.topLeft.toImageCoordinates(size, origin: .upperLeft), b = l.topRight.toImageCoordinates(size, origin: .upperLeft), c = l.bottomLeft.toImageCoordinates(size, origin: .upperLeft)
+            if b.x - a.x > 100 { slopes.append(((b.y - a.y) / (b.x - a.x), b.x - a.x)) }
+            return (l.topLeft, hypot(c.x - a.x, c.y - a.y), t)
+        }
+        let all = slopes.reduce(0) { $0 + $1.wide }, slope = all > 0 ? slopes.reduce(0) { $0 + $1.slope * $1.wide } / all : 0
+        let pieces = seen.map { p, high, t in let at = p.toImageCoordinates(size, origin: .upperLeft); return Piece(x: at.x, y: at.y - at.x * slope + high / 2, high: high, words: t) }.sorted { $0.y < $1.y }
+        var out: [[Piece]] = []
+        for p in pieces { if let last = out.last?.last, abs(last.y - p.y) < min(last.high, p.high) * 0.6 { out[out.count - 1].append(p) } else { out.append([p]) } }
+        return out.map { $0.sorted { $0.x < $1.x }.map(\.words).joined(separator: " ") }
+    }
+    private static func lines(_ picture: CGImage) async throws -> [RecognizedTextObservation] {
+        var ask = RecognizeTextRequest()
+        ask.automaticallyDetectsLanguage = true
+        // It would turn numbers into words that it knows.
+        ask.usesLanguageCorrection = false
+        return try await ask.perform(on: picture)
+    }
+
+    /// Photos or a shared PDF as the pages to read. Nil when it is neither.
+    @concurrent static func pages(_ photos: [Data]) async -> Data? {
+        var small: [Data] = []
+        for p in photos { guard let d = Pictures.small(p, fine)?.jpegData(compressionQuality: 0.85) else { return nil }; small.append(d) }
+        return await PhotoPages.pdf(small)
+    }
+
+    /// Reads a whole bill. `step` hears which page of how many is read. The pictures are cut out of it for the fields that a person compares.
+    @concurrent static func read(_ pdf: Data, today: String, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> (bill: Bill, lines: [String]) {
+        guard let d = PDFDocument(data: pdf) else { throw ToolFault(Zip.broken) }
+        guard !d.isLocked else { throw ToolFault(FileReader.locked) }
+        guard d.pageCount <= most else { throw ToolFault("This file has \(d.pageCount) pages. Share only the pages of the bill.") }
+        var pages: [[String]] = [], found: [String] = []
+        for i in 0..<d.pageCount {
+            try Task.checkCancellation()
+            await step(i + 1, d.pageCount)
+            guard let page = d.page(at: i) else { continue }
+            found += await codes(page)
+            let t = autoreleasepool { page.string ?? "" }
+            pages.append(FileText.readable(t) ? t.components(separatedBy: .newlines) : try await rows(page))
+        }
+        return (BillRead.read(pages, codes: found, today: today), pages.flatMap(\.self))
+    }
+    static let most = 30
+    /// Only the codes, for a file that may be anything.
+    @concurrent static func codes(of pdf: Data) async -> [String] {
+        guard let d = PDFDocument(data: pdf), !d.isLocked, d.pageCount <= most else { return [] }
+        var all: [String] = []
+        for i in 0..<d.pageCount where !Task.isCancelled { if let p = d.page(at: i) { all += await codes(p) } }
+        return all
+    }
+
+    /// Cuts the place of each value out of its page, as wide as the page and a little higher than its line.
+    @concurrent static func cuts(_ pdf: Data, _ values: [String: String]) async -> [String: Data] {
+        guard let d = PDFDocument(data: pdf), !values.isEmpty else { return [:] }
+        var out: [String: Data] = [:]
+        for i in (0..<d.pageCount).reversed() where out.count < values.count {
+            guard let page = d.page(at: i), let picture = autoreleasepool(invoking: { PageEye.draw(page, 2_000) }) else { continue }
+            guard let lines = try? await lines(picture) else { return out }
+            for (name, value) in values where out[name] == nil {
+                let want = BillCheck.bare(value)
+                guard let l = lines.first(where: { BillCheck.bare($0.topCandidates(1).first?.string ?? "").contains(want) }) else { continue }
+                let box = l.boundingBox.toImageCoordinates(CGSize(width: picture.width, height: picture.height), origin: .upperLeft), room = box.height * 0.6
+                let place = box.insetBy(dx: -box.height * 2, dy: -room).intersection(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+                out[name] = picture.cropping(to: place).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+            }
+        }
+        return out
+    }
+}
