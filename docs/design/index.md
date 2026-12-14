@@ -29,3 +29,4 @@
 - [Lessons from Mammouth](lessons-mammouth.md) - What another phone app does well, what its reviews say, which faults Caboose shares, and a ranked shortlist (draft). Mock at `design/mocks/lessons-mammouth.html`.
 - [Life admin](life-admin.md) - Which paperwork jobs Caboose could take over, such as dates, letters, contracts, returns and refunds, ranked, with the one shared piece behind them (draft).
 - [Pay a bill](pay-a-bill.md) - How a scanned or shared bill becomes a filled-in transfer in the person's own bank app: what each country and bank accepts, reading and checks, handing over, words, fraud, law and the first version (draft).
+- [Folders that keep themselves](dossiers.md) - One page for a repair, a claim or a trip that Caboose keeps current from mail, papers and chats: what belongs, sources and checks, reminders, storage, what others do and the order to build (draft).
