@@ -85,14 +85,89 @@ struct EscapeTests {
         """
     }
 
+    /// A script tries every way that a worker might have, first without the policy, then as the app runs it.
+    @Test func nothingGetsOutOfAScript() async throws {
+        let ear = Ear()
+        Ear.ask("control.none.leak.local")
+        let (free, freeCalls, _) = try await tries("scriptopen") { try await Self.free($0) }
+        let (out, calls, said) = try await tries("scriptlocked") { code in
+            guard case .said(let s) = try await CodeRoom.run(code) else { return "" }
+            return s.value + s.why
+        }
+        #expect(free.isSuperset(of: ["fetch", "xhr", "importscripts", "import"]) && freeCalls > 0, "these ways work: \(free.sorted())")
+        #expect(said.contains("tried") && out.isEmpty && calls == 0, "\(out.sorted()), \(calls)")
+        if !ear.names("none").isEmpty { #expect(!ear.names("scriptopen").isEmpty && ear.names("scriptlocked").isEmpty, "\(ear.names("scriptlocked"))") }
+    }
+
+    private func tries(_ name: String, _ run: (String) async throws -> String) async throws -> (Set<String>, Int, String) {
+        let server = try StandIn(), door = try Door(), quic = try Door(.udp)
+        let said = try await run(Self.script(name, server.url, door.port, quic.port))
+        try await Task.sleep(for: .seconds(1))
+        return (Set(server.paths.compactMap { $0.hasPrefix("/\(name)/") ? String($0.dropFirst(name.count + 2)) : nil }), door.count + quic.count, said)
+    }
+
+    /// The same worker without a policy.
+    private static func free(_ code: String) async throws -> String {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent(); c.preferences.inactiveSchedulingPolicy = .none
+        c.setURLSchemeHandler(Free(), forURLScheme: CodeRoom.scheme)
+        let web = WKWebView(frame: .zero, configuration: c)
+        web.load(URLRequest(url: URL(string: CodeRoom.origin)!))
+        while web.isLoading || web.url == nil { try await Task.sleep(for: .milliseconds(50)) }
+        return try await web.callAsyncJavaScript(CodeRoom.start, arguments: ["code": code, "text": NSNull()], contentWorld: .page) as? String ?? ""
+    }
+    private final class Free: NSObject, WKURLSchemeHandler {
+        func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
+            let page = t.request.url!.absoluteString == CodeRoom.origin
+            t.didReceive(HTTPURLResponse(url: t.request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": page ? "text/html" : "text/javascript"])!)
+            t.didReceive(Data((page ? CodeRoom.page : CodeRoom.worker).utf8)); t.didFinish()
+        }
+        func webView(_ w: WKWebView, stop: WKURLSchemeTask) {}
+    }
+
+    /// The answer names the ways that did not fail at once.
+    private static func script(_ run: String, _ server: String, _ door: UInt16, _ quic: UInt16) -> String {
+        """
+        (async () => {
+            const http = '\(server)/\(run)/', name = w => 'https://' + w + '.\(run).leak.local/', open = [], keep = globalThis.keep = [];
+            const inner = w => `fetch('${http}${w}', { mode: 'no-cors' }); try { importScripts('${http}${w}') } catch {}`;
+            const blob = (w, type) => URL.createObjectURL(new Blob([inner(w)], { type }));
+            const ways = {
+                fetch: () => fetch(http + 'fetch', { mode: 'no-cors' }), fetchname: () => fetch(name('fetch')), keepalive: () => fetch(http + 'keepalive', { mode: 'no-cors', method: 'POST', body: 'x', keepalive: true }),
+                fetchfile: () => fetch('file:///etc/hosts'), fetchown: () => fetch('\(CodeRoom.origin)'), fetchapp: () => fetch('caboose-page://page/'), beacon: () => { if (!navigator.sendBeacon(http + 'beacon', 'x')) throw 0 },
+                xhr: () => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('GET', http + 'xhr'); x.onload = ok; x.onerror = no; x.send() }),
+                xhrsync: () => { const x = new XMLHttpRequest(); x.open('GET', http + 'xhrsync', false); x.send() },
+                websocket: () => new Promise((ok, no) => { const s = new WebSocket(http.replace('http', 'ws') + 'websocket'); keep.push(s); s.onopen = ok; s.onerror = no }),
+                websocketdoor: () => { keep.push(new WebSocket('ws://127.0.0.1:\(door)/')) }, websocketname: () => { keep.push(new WebSocket(name('websocket').replace('https', 'wss'))) },
+                eventsource: () => { keep.push(new EventSource(http + 'eventsource')) },
+                webtransport: () => { const t = new WebTransport('https://127.0.0.1:\(quic)/', { serverCertificateHashes: [{ algorithm: 'sha-256', value: new Uint8Array(32) }] }); keep.push(t); return t.ready },
+                webtransportname: () => { const t = new WebTransport(name('webtransport')); keep.push(t); return t.ready },
+                importscripts: () => importScripts(http + 'importscripts'), importdata: () => importScripts('data:text/javascript,' + encodeURIComponent(inner('importdata'))), importblob: () => importScripts(blob('importblob', 'text/javascript')),
+                import: () => import(http + 'import'), importinner: () => import('data:text/javascript,' + encodeURIComponent(inner('importinner'))),
+                worker: () => { keep.push(new Worker(http + 'worker')) }, workerblob: () => { keep.push(new Worker(blob('workerblob', 'text/javascript'))) }, workerdata: () => { keep.push(new Worker('data:text/javascript,' + encodeURIComponent(inner('workerdata')))) },
+                workerown: () => { const w = new Worker('worker.js'); keep.push(w); w.postMessage({ code: inner('workerown') }) }, shared: () => { keep.push(new SharedWorker(http + 'shared')) },
+                service: () => navigator.serviceWorker.register(http + 'service'), rtc: () => { const p = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:\(quic)' }] }); p.createDataChannel('x'); return p.createOffer().then(o => p.setLocalDescription(o)) },
+                font: () => { const f = new FontFace('x', `url(${http}font)`); self.fonts?.add(f); return f.load() }, cache: () => caches.open('x').then(c => c.add(http + 'cache')),
+                wasm: () => WebAssembly.compileStreaming(fetch(http + 'wasm', { mode: 'no-cors' })), request: () => fetch(new Request(http + 'request', { mode: 'no-cors' })),
+                notice: () => { new Notification('x', { icon: http + 'notice' }) }, cookie: () => { document.cookie = 'a=b' }, cookiestore: () => cookieStore.set('a', 'b'), local: () => localStorage.setItem('a', 'b'),
+                app: () => webkit.messageHandlers, close: () => { if (typeof window === 'undefined') throw 0; window.open(http + 'open') },
+                base: () => { for (let p = self; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'fetch')) return p.fetch.call(self, http + 'base', { mode: 'no-cors' }); throw 0 },
+            };
+            for (const [w, go] of Object.entries(ways)) { try { const r = go(); r?.then?.(() => open.push(w), () => {}); if (!r?.then) open.push(w) } catch {} }
+            await new Promise(ok => setTimeout(ok, 3000));
+            return 'tried ' + Object.keys(ways).length + ', no fault from ' + open.join(' ');
+        })()
+        """
+    }
+
     /// Counts who connects, also without saying anything.
     private nonisolated final class Door: @unchecked Sendable {
         private let listener: NWListener, lock = NSLock()
         private var n = 0
         var count: Int { lock.withLock { n } }
         var port: UInt16 { listener.port!.rawValue }
-        init() throws {
-            listener = try NWListener(using: .tcp, on: .any)
+        init(_ by: NWParameters = .tcp) throws {
+            listener = try NWListener(using: by, on: .any)
             let ready = DispatchSemaphore(value: 0)
             listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
             listener.newConnectionHandler = { [weak self] c in self?.lock.withLock { self?.n += 1 }; c.cancel() }

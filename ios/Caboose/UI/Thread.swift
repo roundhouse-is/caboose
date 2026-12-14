@@ -46,7 +46,7 @@ struct TrackView: View {
                                 Text(s.heading).voice(.smallStrong)
                                 Text(s.word).voice(.small, Ink.faint)
                             }
-                            if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(3) }
+                            if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
                             let ways = PastChats.ways(s)
                             // What such a search found is words for the model. The chats are what a person can use.
                             if ways.isEmpty, !s.result.isEmpty { Text(s.result).voice(.small, Ink.soft).lineLimit(4) }
@@ -155,7 +155,8 @@ private struct PlainReceipt: View {
     }
     private var words: String {
         if step.state == .skipped { return "Skipped. \(step.label)" }
-        if step.state == .failed { return "\(step.label): failed. \(step.result)" }
+        // Why a script failed is for the model. The steps above the answer have it.
+        if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
         let how = switch step.decision { case .always: "always allowed"; case .auto: "auto mode"; default: "once" }
         let receipt = Tools.named(step.tool)?.receipt ?? ""
         let what = step.alarm != nil ? (step.result.hasSuffix(".") ? String(step.result.dropLast()) : step.result) : receipt.isEmpty ? "\(step.label): done" : receipt

@@ -32,6 +32,8 @@ struct ToolContext {
     var chats: @MainActor (String, String, String) async throws -> String = { _, _, _ in "No saved chat." }
     /// Reads a file or document of the chat: its name, pages and words to find.
     var document: @MainActor (String, String, String) -> String = { _, _, _ in "No file is attached to this chat." }
+    /// All words of one file or document of the chat, for a script.
+    var whole: @MainActor (String) throws -> DocRead.Whole = { _ in throw ToolFault("No file is attached to this chat.") }
     /// The calendars that are switched off for Caboose.
     var calendarsOff: Set<String> = []
     var position = Position()
@@ -191,6 +193,9 @@ enum Tools {
             guard !q.isEmpty else { throw ToolFault("No question to research.") }
             return c.research(q)
         },
+        Tool(name: CodeRun.name, label: "Run code", icon: "function", description: CodeRun.description, usual: .auto,
+             parameters: [("code", "Source code", true), ("file", "Name of an attached file or a document of this chat", false)],
+             ask: { a in "Run a script" + (a.text("file").isEmpty ? "" : " with \(a.text("file"))") + "\n\(a.text("code"))" }) { a, c in try await CodeRun.run(a, c) },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] }

@@ -54,6 +54,18 @@ nonisolated struct CardNet {
     /// An answer without numbers costs no question.
     private static func few(_ answer: String) -> Bool { answer.matches(of: /\d[\d.,]*/).count < 3 }
 
+    static let drawn = "\n[The app has drawn this in the chat. Do not write its data again.]", toDraw = "\n[Code cannot draw here. For a chart, call ui_show with the numbers.]"
+    private static let library = Pattern(#"\b(matplotlib|pyplot|plotly|seaborn|altair|bokeh|pygal|turtle|chart\.js|d3)\b"#, .caseInsensitive)
+    /// A finished script: the cards it printed, as they are kept, and a line for the model after its result.
+    mutating func printed(_ tool: String, _ arguments: String, _ result: String, _ trust: Cards.Trust) -> (cards: [String], line: String) {
+        guard on, tool == CodeRun.name else { return ([], "") }
+        let draws = Self.library.matches(arguments)
+        if draws { tried = true }
+        var cards: [String] = []
+        if !result.hasPrefix("Error:"), !wantsJSON { for h in CardText.find(result) { if let k = turn.handle(JSON.object(h.card).encoded, trust).kept { cards.append(k) } } }
+        return (cards, !cards.isEmpty ? Self.drawn : draws ? Self.toDraw : "")
+    }
+
     /// The chart that was asked for may stand in a document of this answer, unless one was refused.
     private func stands(_ inDocument: Bool) -> Bool { inDocument && !turn.failedChart }
 

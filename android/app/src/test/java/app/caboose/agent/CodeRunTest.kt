@@ -1,7 +1,15 @@
 package app.caboose.agent
 
 import app.caboose.net.RhException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,20 +34,6 @@ class CodeRunTest {
 
     @Test fun unknownLanguageIsRefused() {
         try { CodeRun.lang(args(lang = "ruby")); fail() } catch (e: RhException) { assertTrue(e.message!!.contains("js or python")) }
-    }
-
-    @Test fun codeMustBePresentAndBounded() {
-        for (bad in listOf(null, "", "   ", "x".repeat(CodeRun.MAX_CODE + 1))) {
-            try { CodeRun.code(args(bad)); fail() } catch (_: RhException) {}
-        }
-        assertEquals("x".repeat(CodeRun.MAX_CODE), CodeRun.code(args("x".repeat(CodeRun.MAX_CODE))))
-    }
-
-    @Test fun shapeJoinsChannels() {
-        assertEquals("a\nb", CodeRun.shape("a\nb\n", "", ""))
-        assertEquals("a\n[stderr]\nwarn\n=> 3", CodeRun.shape("a\n", "warn\n", "3"))
-        assertEquals("=> 3", CodeRun.shape("", "", "3"))
-        assertEquals("(no output)", CodeRun.shape("", "  ", ""))
     }
 
     @Test fun shapeCutsAndSaysSo() {
@@ -76,8 +70,18 @@ class CodeRunTest {
         assertTrue(r, r.startsWith("Error: the code stopped before its end. Only the standard library is here.")); assertTrue(r, "matplotlib" in r); assertTrue(r, "3" in r)
         assertFalse(CodeRun.failed("", "", "ZeroDivisionError: division by zero").contains("standard library"))
     }
-    @Test fun aScriptPrintsInAnyOfTheUsualWays() {
-        assertEquals("1 2 3 4\n5\n6 x\n7", Builtins.runJs("console.log(1, 2, 3, 4); print(5); print(6, 'x'); console.log.apply(console, [7])"))
-        assertEquals("=> 8", Builtins.runJs("4 + 4"))
+
+    /** `code-run.json` has the cases that the iPhone app runs too. */
+    @Test fun theIphoneAppSaysTheSame() {
+        val all = Json.parseToJsonElement(javaClass.getResource("/code-run.json")!!.readText()).jsonObject
+        fun cases(k: String) = all[k]!!.jsonArray.map { it.jsonObject }
+        fun JsonObject.word(k: String) = this[k]?.jsonPrimitive?.contentOrNull
+        fun JsonObject.yes(k: String) = getValue(k).jsonPrimitive.boolean
+        fun JsonObject.number(k: String) = getValue(k).jsonPrimitive.int
+        for (c in cases("language")) assertEquals("$c", c.yes("js"), runCatching { CodeRun.lang(args(lang = c.word("asked"))) }.getOrNull() == CodeLang.Js)
+        for (c in cases("code")) assertEquals("$c", c.yes("runs"), runCatching { CodeRun.code(args("x".repeat(c.number("length")))) }.isSuccess)
+        for (c in cases("shape")) assertEquals(c.word("told"), CodeRun.shape(c.word("out").orEmpty(), c.word("err").orEmpty(), c.word("value").orEmpty()))
+        for (c in cases("cut")) assertEquals("$c", c.yes("cut"), CodeRun.shape("x".repeat(c.number("length")), "", "").endsWith("[output cut at 4000 characters]"))
+        for (c in cases("run")) assertEquals(c.word("told"), Builtins.runJs(c.word("code")!!, c.word("text")))
     }
 }

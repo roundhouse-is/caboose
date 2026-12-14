@@ -7,7 +7,7 @@ import Foundation
 nonisolated enum Kept {
     static let hidden = "[not kept]"
     /// The tools whose results stay. A new tool has to be thought about.
-    static let whole: Set<String> = [SkillTool.name, "web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name, Research.name]
+    static let whole: Set<String> = [SkillTool.name, "web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "calendar_read", PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name, Research.name, CodeRun.name]
 
     /// The tools whose results come from other people, so they are treated like those of a connected server.
     static let blanked = MailTools.names

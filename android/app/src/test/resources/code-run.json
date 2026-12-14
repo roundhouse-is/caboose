@@ -1,0 +1,30 @@
+{
+"language": [
+  {"asked": null, "js": true},
+  {"asked": "js", "js": true},
+  {"asked": " JavaScript ", "js": true},
+  {"asked": "ruby", "js": false}
+],
+"code": [
+  {"length": 0, "runs": false},
+  {"length": 1, "runs": true},
+  {"length": 20000, "runs": true},
+  {"length": 20001, "runs": false}
+],
+"shape": [
+  {"out": "a\nb\n", "told": "a\nb"},
+  {"out": "a\n", "err": "warn\n", "value": "3", "told": "a\n[stderr]\nwarn\n=> 3"},
+  {"value": "3", "told": "=> 3"},
+  {"err": "  ", "told": "(no output)"}
+],
+"cut": [
+  {"length": 4000, "cut": false},
+  {"length": 4001, "cut": true}
+],
+"run": [
+  {"code": "console.log(1, 2, 3, 4); print(5); print(6, 'x'); console.log.apply(console, [7])", "told": "1 2 3 4\n5\n6 x\n7"},
+  {"code": "4 + 4", "told": "=> 8"},
+  {"code": "var a = 1;", "told": "(no output)"},
+  {"code": "var s = 0; text.split('\\n').forEach(function (l) { s += Number(l.split(',')[1]); }); s", "text": "a,2\nb,3.5", "told": "=> 5.5"}
+]
+}

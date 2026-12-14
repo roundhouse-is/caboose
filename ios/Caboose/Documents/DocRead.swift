@@ -25,13 +25,28 @@ enum DocRead {
     }
     static func sources(_ chat: Chat) -> [Source] { chat.files.compactMap(Source.init) + chat.papers.map(Source.init) }
 
-    static func answer(_ all: [Source], file: String, pages: String, search: String, room: Int) -> String {
-        guard !all.isEmpty else { return "No file is attached to this chat." }
+    private static let none = "No file is attached to this chat."
+    private static func unknown(_ all: [Source]) -> String { "no file with that name. Attached: \(WordSearch.unique(all.map(\.name)).joined(separator: ", "))." }
+    private static func pick(_ all: [Source], _ file: String) -> Source? {
         let f = file.lowercased()
         func front(_ n: String) -> String { n.contains(".") ? String(n[..<n.lastIndex(of: ".")!]) : n }
-        guard let d = all.last(where: { $0.name.lowercased() == f || DocTurn.same($0.name, file) }) ?? all.last(where: { let n = $0.name.lowercased(); return !f.isBlank && (n.contains(f) || f.contains(front(n))) }) ?? (all.count == 1 || f.isBlank ? all.last : nil) else {
-            return "Error: no file with that name. Attached: \(WordSearch.unique(all.map(\.name)).joined(separator: ", "))."
-        }
+        return all.last { $0.name.lowercased() == f || DocTurn.same($0.name, file) } ?? all.last { let n = $0.name.lowercased(); return !f.isBlank && (n.contains(f) || f.contains(front(n))) } ?? (all.count == 1 || f.isBlank ? all.last : nil)
+    }
+
+    /// All words of a file. `missing` says what is not among them.
+    struct Whole: Equatable { var text: String, missing = "" }
+    static func whole(_ all: [Source], _ file: String) throws -> Whole {
+        guard !all.isEmpty else { throw ToolFault(none) }
+        guard let d = pick(all, file) else { throw ToolFault(unknown(all)) }
+        let bare = d.parts.indices.filter { d.parts[$0].isBlank }.map { $0 + 1 }
+        guard bare.count < d.parts.count else { throw ToolFault("\(d.name) has no words that can be read.") }
+        let missing = d.parts.count < d.total ? "text has only the start of this file, which is longer than the iPhone keeps" : bare.isEmpty ? "" : "text is without \(LongText.names(bare, d.unit)) of this file, where no words were found"
+        return Whole(text: d.parts.joined(separator: "\n"), missing: missing)
+    }
+
+    static func answer(_ all: [Source], file: String, pages: String, search: String, room: Int) -> String {
+        guard !all.isEmpty else { return none }
+        guard let d = pick(all, file) else { return "Error: " + unknown(all) }
         let room = room - 350 - d.name.count, label = FileMessage.name(d.name)
         func wrap(_ body: String) -> String { FileMessage.wrap(label, d.unit, d.total, body, pasted: d.pasted) }
         func names(_ n: [Int]) -> String { LongText.names(n, d.unit) }
