@@ -3,6 +3,7 @@ package app.caboose.browser
 import androidx.compose.ui.text.style.TextOverflow
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,13 +22,13 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import app.caboose.ui.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,78 +64,83 @@ import app.caboose.ui.Stencil
 import app.caboose.ui.asksNow
 import app.caboose.ui.T
 
-/** The browser panel over the app. It exists only while the agent has the browser open. */
+/** The page of one task over the app. Only the person opens it. */
 @Composable
 fun BrowserPanelHost() {
-    val ui by Browser.ui.collectAsState()
+    val t by Browser.shown.collectAsState()
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner, ui.visible) {
-        val o = LifecycleEventObserver { _, _ -> Browser.panelResumed = ui.visible && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+    // Counts each time the app comes to the screen, when the page is put back into its window.
+    var up by remember { mutableIntStateOf(0) }
+    val frame = remember { arrayOfNulls<ViewGroup>(1) }
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) { up++; Browser.panelUp.value = true }
+            // Compose draws nothing more from here on, so the page is taken out by hand.
+            if (e == Lifecycle.Event.ON_STOP) { Browser.panelUp.value = false; frame[0]?.let { Browser.shown.value?.tuck(it) } }
+        }
         owner.lifecycle.addObserver(o)
-        Browser.panelResumed = ui.visible && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        onDispose { owner.lifecycle.removeObserver(o); Browser.panelResumed = false }
+        onDispose { owner.lifecycle.removeObserver(o); Browser.panelUp.value = false }
     }
-    if (ui.visible && Browser.view() != null) Panel(ui)
+    t?.let { key(it) { PagePanel(it, up, frame) } }
 }
 
 @Composable
-private fun Panel(ui: BrowserUi) {
-    var confirmClose by remember { mutableStateOf(false) }
-    val running = ui.mode == Mode.Running || ui.mode == Mode.Waiting
-    FullScreenDialog(C.bg, { if (running) confirmClose = true else Browser.hide() }) {
+private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
+    val ui by t.ui.collectAsState(); val page by t.page.collectAsState()
+    val modes by remember { Browser.modes }.collectAsState(emptyList())
+    FullScreenDialog(C.bg, Browser::hide) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
             // A screen reader comes into a new window before the question is measured, and would stand on Close. Not now, Stop and Back do the same here.
             val bar = if (ui.approval == null) Modifier else Modifier.focusProperties { canFocus = false }.clearAndSetSemantics { }
             Row(bar.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { if (running) confirmClose = true else Browser.hide() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close", color = C.text) }
-                // Without words it would be a silent stop for a screen reader.
-                if (ui.url.isNotEmpty()) Text(ui.url.substringAfter("://").take(60), style = T.mono, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                TextButton(onClick = Browser::hide, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close", color = C.text) }
+                Column(Modifier.weight(1f)) {
+                    // With one task there is nothing to mix up.
+                    if (modes.any { it.first !== t }) Text(nameOf(t), style = T.small, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Without words it would be a silent stop for a screen reader.
+                    if (ui.url.isNotEmpty()) Text(ui.url.substringAfter("://").take(60), style = T.mono, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             // One thing asks at a time: the card below says what is needed.
             ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                AndroidView(factory = { _ -> Browser.view()!!.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize(),
-                    // An empty page is no stop for a screen reader.
-                    update = { it.importantForAccessibility = if (ui.drawn) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+                page?.let { w -> key(w, up) {
+                    AndroidView(factory = { c -> FrameLayout(c).also { f -> (w.parent as? ViewGroup)?.removeView(w); f.addView(w, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); frame[0] = f } }, modifier = Modifier.fillMaxSize(),
+                        // An empty page is no stop for a screen reader.
+                        update = { it.importantForAccessibility = if (ui.drawn) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS },
+                        onRelease = { t.tuck(it) })
+                } }
                 // An empty view is white and takes touches. A page without a colour of its own needs that white, so it is covered and not coloured.
                 if (!ui.drawn) Box(Modifier.fillMaxSize().background(C.bg).pointerInput(Unit) {})
             }
             // A question is read before the page it is about.
             Column(if (ui.approval == null) Modifier else Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
                 // Where the window is too short for both, the question scrolls and Stop keeps its place.
-                ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false)) }
+                ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false), t::answer) }
                 // The page needs the room while the user types into it.
                 if (ui.mode != Mode.Yours && ui.approval == null) Trace(ui.trace)
-                Controls(ui)
+                Controls(t, ui)
             }
         }
     }
-    if (confirmClose) AlertDialog(
-        onDismissRequest = { confirmClose = false },
-        title = { Text("The browser is working") },
-        text = { Text("Stop it, or close the page and let it work. The chat shows what it does, with Stop and Open.") },
-        confirmButton = { TextButton(onClick = { confirmClose = false; Browser.stop(); Browser.hide() }) { Text("Stop", color = C.accentText) } },
-        dismissButton = { TextButton(onClick = { confirmClose = false; Browser.hide() }) { Text("Let it work") } },
-    )
 }
 
 @Composable
 private fun StateStrip(ui: BrowserUi) {
-    val color = when (ui.mode) { Mode.Running, Mode.Waiting, Mode.Yours -> C.amber; Mode.Stopped -> C.text3; Mode.Idle -> C.text3 }
+    val color = when (ui.mode) { Mode.Running, Mode.Waiting, Mode.Yours -> C.amber; else -> C.text3 }
     // The panel is on screen only once the browser was used, so idle means finished here.
     val tag = if (ui.mode == Mode.Idle) "Done" else ui.mode.tag
     val copy = when (ui.mode) {
         Mode.Idle -> "The answer is in the chat."
         Mode.Running -> "Working. Step ${ui.step}."
         Mode.Waiting -> "Needs your OK."
-        Mode.Yours -> "You are driving. Hand back when you are done."
-        Mode.Stopped -> "Stopped. Nothing more will be done."
+        else -> ui.doing()
     }
     Row(Modifier.fillMaxWidth().background(if (color == C.amber) C.amberBg else C.surface2).padding(horizontal = 14.dp, vertical = 8.dp)
         .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$tag. $copy" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(color, pulse = ui.mode == Mode.Running)
         Stencil(tag, color = C.text)
-        Text(copy, style = T.small, color = C.text2)
+        Text(copy, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
     }
 }
 
@@ -152,7 +158,7 @@ private fun TurnCard(t: YourTurn, host: String) {
 }
 
 @Composable
-private fun ApprovalCard(a: Approval, modifier: Modifier) {
+private fun ApprovalCard(a: Approval, modifier: Modifier, answer: (String) -> Unit) {
     Column(modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface).asksNow()
         .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = (listOfNotNull(a.title, a.host.takeIf { a.act != null }) + a.lines + a.consequence).joinToString(". ") { it.trimEnd('.', '?') } }) {
         Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -164,7 +170,7 @@ private fun ApprovalCard(a: Approval, modifier: Modifier) {
             a.lines.forEach { Text(it, style = T.bold, color = C.text) }
             Text(a.consequence, style = T.small, color = C.text2)
         }
-        ApprovalButtons(always = "Always for this site".takeIf { a.always }, onNo = { Browser.answer("no") }, onAlways = { Browser.answer("always") }, onYes = { Browser.answer("once") })
+        ApprovalButtons(always = "Always for this site".takeIf { a.always }, onNo = { answer(BrowserTask.NO) }, onAlways = { answer(BrowserTask.ALWAYS) }, onYes = { answer(BrowserTask.ONCE) })
     }
 }
 
@@ -178,17 +184,17 @@ private fun Trace(trace: List<TraceStep>) {
 }
 
 @Composable
-private fun Controls(ui: BrowserUi) {
+private fun Controls(t: BrowserTask, ui: BrowserUi) {
     ButtonPair(Modifier.padding(10.dp), gap = 10.dp) {
         when (ui.mode) {
-            Mode.Yours -> if (ui.turn != null) PrimaryButton("Continue") { Browser.handBack() } else OutlineButton("Hand back") { Browser.handBack() }
-            Mode.Running -> OutlineButton("Take over") { Browser.takeOver() }
+            Mode.Yours -> if (ui.turn != null) PrimaryButton("Continue") { t.handBack() } else OutlineButton("Hand back") { t.handBack() }
+            Mode.Running -> OutlineButton("Take over") { t.takeOver() }
             Mode.Idle, Mode.Stopped -> PrimaryButton("Back to the chat") { Browser.hide() }
-            Mode.Waiting -> Box(Modifier)
+            Mode.Waiting, Mode.Queued -> {}
         }
         // Stop is drawn for as long as there is something to stop, and always red. The agent has no way to hide or press it.
         if (ui.mode.active) Box(Modifier.heightIn(min = 56.dp).clip(PillShape).background(C.accentFill)
-            .clickable(onClickLabel = "Stop", role = Role.Button) { Browser.stop() }, contentAlignment = Alignment.Center) {
+            .clickable(onClickLabel = "Stop", role = Role.Button) { t.stop() }, contentAlignment = Alignment.Center) {
             Text("STOP", style = T.bold, color = Color.White, modifier = Modifier.semantics { contentDescription = "Stop Caboose" })
         }
     }

@@ -99,6 +99,7 @@ class HandOver {
         const val MAIL = "The page asks for a one-time code. If it was sent by e-mail, get it with email_verification_code. Otherwise call browser_read and the user will be asked to enter it.\n"
         fun after(t: YourTurn) = "The page needed the user (${t.title.substringAfter(": ").lowercase()}). They tapped Continue. This is the page now.\n"
         fun still(t: YourTurn) = "The page still shows something only the user can do (${t.title.substringAfter(": ").lowercase()}). Work around it, or tell them what is left to do.\n"
+        const val KEPT = "The user took the page over and has not handed it back. Tell them what is left to do, and stop."
         fun waiting(t: YourTurn) = "The user has not done their part yet (${t.title.substringAfter(": ").lowercase()}). Tell them what is left to do, and stop."
     }
 }

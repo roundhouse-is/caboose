@@ -632,7 +632,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         MailCodeCard()
         SignInAgain { vm.notice.tryEmit(it) }
         ScreenLane.TaskCard()
-        BrowserCard()
+        BrowserCard(convId)
         if (link == Link.Refused) {
             Notice(C.redBg, C.accent, { Text(linkNote.ifBlank { "Your server is not answering." }, style = T.small, color = C.text) }) { TextAction("Settings", onClick = onModels) }
         }

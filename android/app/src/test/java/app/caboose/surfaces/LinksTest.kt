@@ -6,7 +6,7 @@ import org.junit.Test
 class LinksTest {
     @Test fun aNotificationLeadsBackToItsChat() {
         for (id in listOf("auto-12-1797040877000", "0b6c0c9e-8a52-4a42-9f5e-3f0a3c1d2e4f")) assertEquals(Place.Chat(id), Links.place(Links.of(Place.Chat(id))))
-        for (p in listOf(Place.Mail(), Place.Mail("2"), Place.Temporary, Place.Search)) assertEquals(p, Links.place(Links.of(p)))
+        for (p in listOf(Place.Mail(), Place.Mail("2"), Place.Temporary, Place.Search, Place.Page("0b6c-1", "auto-12"), Place.Page("0b6c-1"))) assertEquals(p, Links.place(Links.of(p)))
     }
 
     @Test fun otherLinksAreNotOurs() {

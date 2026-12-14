@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import app.caboose.agent.ContextEngine
+import app.caboose.browser.Browser
+import app.caboose.browser.Mode
 import app.caboose.skills.UserStop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -49,20 +52,23 @@ class AnswerService : Service() {
         // Refused once the six hours a day are used up, or when the app was not on the screen a moment ago.
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(Away.ID_WORK, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(Away.ID_WORK, n) }
         catch (_: IllegalStateException) { stopSelf(); return START_NOT_STICKY }
+        Away.held.value = true
         if (watch == null) watch = scope.launch { follow() }
         return START_STICKY
     }
 
-    private data class Now(val turns: List<Turn>, val asking: Int, val parts: String?, val front: Boolean)
+    private data class Now(val turns: List<Turn>, val asking: Int, val parts: String?, val browser: Map<String, Mode>, val front: Boolean)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun follow() {
         val asking = Turns.running.flatMapLatest { l -> if (l.isEmpty()) flowOf(0 to null) else combine(l.map { it.live }) { a -> a.count { it?.gate != null } to Notes.parts(a.toList()) } }
-        combine(Turns.running, asking, Away.front) { r, (a, p), f -> Now(r, a, p, f) }.distinctUntilChanged().first { now ->
+        val browser = Browser.modes.map { l -> l.associate { (t, m) -> t.chat to m } }
+        combine(Turns.running, asking, browser, Away.front) { r, (a, p), b, f -> Now(r, a, p, b, f) }.distinctUntilChanged().first { now ->
             if (now.turns.isEmpty() || now.front) return@first true
             // While every answer waits for a person there is nothing to compute.
-            stayAwake(now.asking < now.turns.size)
-            getSystemService(NotificationManager::class.java).notify(Away.ID_WORK, Away.working(now.turns))
+            val still = now.turns.count { t -> now.browser[t.chat]?.let { it.needsYou || it == Mode.Queued } == true }
+            stayAwake(now.asking + still < now.turns.size)
+            getSystemService(NotificationManager::class.java).notify(Away.ID_WORK, Away.working(now.turns, now.turns.mapNotNull { now.browser[it.chat] }))
             false
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -77,7 +83,7 @@ class AnswerService : Service() {
     /** Six hours in a day, counted from the last time the app was on the screen. The service has a few seconds to go. */
     override fun onTimeout(startId: Int, fgsType: Int) { Turns.stopAway(::SystemStop); stopSelf() }
 
-    override fun onDestroy() { scope.cancel(); awake?.let { if (it.isHeld) it.release() }; super.onDestroy() }
+    override fun onDestroy() { Away.held.value = false; scope.cancel(); awake?.let { if (it.isHeld) it.release() }; super.onDestroy() }
 
     companion object {
         const val ACTION_STOP = "app.caboose.ANSWER_STOP"

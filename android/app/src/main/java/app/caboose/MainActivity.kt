@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import app.caboose.browser.Browser
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
@@ -207,6 +208,10 @@ class MainActivity : ComponentActivity() {
                             when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
                                 is Place.Folder -> { Links.wanted.value = null; nav.navigate("folder/${p.id}") { launchSingleTop = true } }
+                                is Place.Page -> { Links.wanted.value = null
+                                    // Another chat would end an open temporary one, so there only the page comes up.
+                                    if (p.chat.isNotBlank() && !chat.temporary.value) { chat.openSaved(p.chat); goChat() }
+                                    Browser.find(p.task)?.let(Browser::show) }
                                 Place.Temporary -> { Links.wanted.value = null; goDest(Dest.Chat); chat.newTemporaryChat(); ComposerFocus.wanted.value = true }
                                 // Beside the list of chats Library has none, and the palette finds them.
                                 Place.Search -> if (listed) { Links.wanted.value = null; goChat(); palette.value = true } else goDest(Dest.Library) }

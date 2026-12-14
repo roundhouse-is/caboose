@@ -11,21 +11,31 @@ class BrowserStateTest {
 
     // ---- a reply owns the browser and gives it back ----
 
-    @Test fun theBrowserIsFreeAgainWhenTheReplyEnds() {
-        val reply = Job()
-        Browser.begin(reply); assertEquals(Mode.Running, Browser.ui.value.mode)
+    @Test fun aTaskGoesWithItsReply() {
+        val reply = Job(); val t = Browser.begin(reply)
+        assertEquals(Mode.Running, t.ui.value.mode); assertSame("one for the whole reply", t, Browser.begin(reply))
         reply.complete()
-        assertEquals(Mode.Idle, Browser.ui.value.mode)
+        assertEquals(Mode.Idle, t.ui.value.mode); assertFalse(t in Browser.tasks.value); assertNull(Browser.find(t.id))
     }
     @Test fun aStopHoldsForItsReplyOnly() {
-        val first = Job(); Browser.begin(first); Browser.stop()
-        Browser.begin(first)
-        assertTrue("the same reply may not go on", Browser.stopped())
+        val first = Job(); val t = Browser.begin(first, "c"); val other = Job(); val o = Browser.begin(other, "d"); t.stop()
+        assertTrue("the same reply may not go on", Browser.begin(first, "c").stopped())
+        assertEquals("the task of another chat goes on", Mode.Running, o.ui.value.mode)
         first.complete()
-        assertTrue(Browser.stopped())
-        val next = Job(); Browser.begin(next)
-        assertEquals(Mode.Running, Browser.ui.value.mode)
-        next.complete()
+        val next = Job(); assertEquals(Mode.Running, Browser.begin(next, "c").ui.value.mode)
+        next.complete(); other.complete()
+    }
+    @Test fun aPageTheUserKeptOpenGoesOnWithTheNextReplyOfItsChat() {
+        val first = Job(); val t = Browser.begin(first, "c"); Browser.show(t); first.complete()
+        assertTrue(t in Browser.tasks.value)
+        val other = Job(); assertNotSame(t, Browser.begin(other, "d"))
+        val next = Job(); assertSame(t, Browser.begin(next, "c"))
+        next.complete(); other.complete(); Browser.hide(); assertFalse(t in Browser.tasks.value)
+    }
+    @Test fun closingAPageTheUserOnlyTouchedLetsTheAgentGoOn() {
+        val reply = Job(); val t = Browser.begin(reply, "c"); Browser.show(t); t.takeOver()
+        assertEquals(Mode.Yours, t.ui.value.mode); Browser.hide(); assertEquals(Mode.Running, t.ui.value.mode)
+        reply.complete()
     }
     @Test fun aCancelledReplyLeavesNoCardWithDeadButtons() {
         val ui = running.ask(card)
@@ -34,30 +44,38 @@ class BrowserStateTest {
         assertEquals("stopped", ui.finish().trace.last().state)
     }
 
-    // ---- stop and the closed panel ----
+    // ---- stop, questions and the line ----
 
-    @Test fun stopWorksFromEveryModeWithThePanelClosed() {
-        listOf(running, running.ask(card), running.need(YourTurn.SignIn), running.touched()).forEach {
-            val u = it.closed().stop()
-            assertEquals(Mode.Stopped, u.mode); assertNull(u.approval); assertNull(u.turn); assertFalse(u.visible)
+    @Test fun stopWorksFromEveryMode() {
+        listOf(running, running.ask(card), running.need(YourTurn.SignIn), running.touched(), running.queued(Wait.Room)).forEach {
+            val u = it.stop()
+            assertEquals(Mode.Stopped, u.mode); assertNull(u.approval); assertNull(u.turn); assertNull(u.wait)
         }
     }
     @Test fun afterAStopNothingTheAgentDoesBringsItBack() {
         val s = running.stop()
-        listOf(s.need(YourTurn.Code), s.ask(card), s.answered(), s.handedBack(), s.touched(), s.finish()).forEach { assertEquals(Mode.Stopped, it.mode) }
+        listOf(s.need(YourTurn.Code), s.ask(card), s.answered(), s.handedBack(), s.touched(), s.queued(Wait.Room), s.admitted(), s.finish()).forEach { assertEquals(Mode.Stopped, it.mode) }
     }
     @Test fun nothingIsDrawnUntilAPageIsThere() {
         val asked = BrowserUi().begin().ask(card)
-        assertTrue(asked.visible); assertFalse("behind the first question is no page", asked.drawn)
-        assertFalse("a no leaves nothing to see", asked.answered().finish().drawn)
-        val there = asked.answered().paged().drew()
-        assertTrue(there.drawn); assertTrue("it stays for the next question and the next reply", there.finish().begin().ask(card).drawn)
+        assertFalse("behind the first question is no page", asked.drawn)
+        val there = asked.answered().drew()
+        assertTrue("it stays for the next question", there.ask(card).drawn); assertFalse(there.emptied().drawn)
     }
-    @Test fun aClosedPanelStaysClosedUntilTheUserIsNeeded() {
-        val shut = running.opened().closed()
-        assertTrue(shut.mode.active); assertFalse(shut.paged().visible)
-        assertTrue(shut.need(YourTurn.Captcha).visible); assertTrue(shut.ask(card).visible)
-        assertTrue("the next reply shows it again", shut.finish().begin().paged().visible)
+    @Test fun aTaskInLineSaysWhy() {
+        val w = running.queued(Wait.Site("b.org")); assertEquals("b.org", w.site); assertTrue(w.doing(), "this site" in w.doing())
+        assertTrue("Other browser tasks" in running.queued(Wait.Room).doing())
+        assertEquals(Mode.Running, w.admitted().mode); assertNull(w.admitted().wait)
+    }
+    @Test fun severalTasksAreCounted() {
+        val l = listOf(Mode.Running, Mode.Waiting, Mode.Queued)
+        assertEquals("2 browser tasks", BrowserNotice.title(l - Mode.Waiting)); assertEquals("1 at work, 1 waits", BrowserNotice.text(l - Mode.Waiting))
+        assertEquals("3 more browser tasks, 1 needs you", othersLine(l, true)); assertEquals("1 browser task needs you", othersLine(listOf(Mode.Yours), false)); assertEquals("1 browser task", othersLine(listOf(Mode.Running), false))
+    }
+    @Test fun aPhoneWithLittleMemoryHasFewerPages() { assertEquals(2, Browser.room(3_000_000_000)); assertEquals(3, Browser.room(8_000_000_000)) }
+    @Test fun theNotificationSaysWhatWouldHappenFirst() {
+        val a = Approval("BUY - NEEDS YOUR OK", "a.org", listOf("Button: Place order", "Form: Tea"), "This will place the order.", Act.Buy, true, "Buy on a.org: Place order")
+        assertEquals("Buy on a.org: Place order\nForm: Tea\nThis will place the order.", a.summary())
     }
 
     @Test fun theUsersTurnSaysWhyAndEndsWithContinue() {

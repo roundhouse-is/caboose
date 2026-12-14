@@ -14,7 +14,7 @@ class GatesTest {
     @Test fun theBrowsersStopAnswersTheWaitingApproval() = runTest {
         val gate = gate(); val shown = CompletableDeferred<Unit>()
         val reply = async { Browser.begin(currentCoroutineContext().job); Gates.ask(gate) { shown.complete(Unit) } }
-        shown.await(); Browser.stop()
+        shown.await(); Browser.of(reply)!!.stop()
         assertEquals(false, withTimeoutOrNull(1_000) { reply.await() }); assertEquals(Answer.Stopped, gate.answer)
         reply.cancel()
     }

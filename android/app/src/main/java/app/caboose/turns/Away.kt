@@ -21,6 +21,8 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
 import app.caboose.agent.ContextEngine
 import app.caboose.agent.PartWords
+import app.caboose.browser.BrowserNotice
+import app.caboose.browser.Mode
 import app.caboose.data.AppDb
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
@@ -70,6 +72,8 @@ object Away {
     lateinit var journal: Journal; private set
     /** True while Caboose itself is on the screen. */
     val front = MutableStateFlow(false)
+    /** The notice about answers on the way is up, with its Stop. */
+    val held = MutableStateFlow(false)
     /** The user left during an answer and Caboose may not tell them how it ends. Offered in the chat, once ever. */
     val offer = MutableStateFlow(false)
 
@@ -122,14 +126,15 @@ object Away {
     /** Says which answers ended with the last process. With the app on the screen their chats say it. */
     suspend fun sayLost() { if (!front.value) lost.await().forEach { say(End.Cut, it) } }
 
-    fun working(turns: List<Turn>): Notification {
+    /** [browser]: what the browser does for these answers. */
+    fun working(turns: List<Turn>, browser: List<Mode> = emptyList()): Notification {
         channels()
         val stop = PendingIntent.getService(ctx, ID_WORK, Intent(ctx, AnswerService::class.java).setAction(AnswerService.ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val waits = turns.any { it.live.value?.gate != null }
+        val waits = browser.any { it.needsYou } || turns.any { it.live.value?.gate != null }
         val only = turns.singleOrNull()?.takeIf { !it.temporary }?.chat
         val parts = Notes.parts(turns.map { it.live.value })
         // Android gives the place of the text to the bar while the notice is folded, so it is one or the other.
-        return NotificationCompat.Builder(ctx, CH_WORK).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(Notes.working(turns.size, waits)).setContentText(parts)
+        return NotificationCompat.Builder(ctx, CH_WORK).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(Notes.working(turns.size, waits)).setContentText(parts ?: browser.filter { !it.needsYou }.takeIf { it.isNotEmpty() && turns.size > 1 }?.let(BrowserNotice::line))
             .setContentIntent(if (only != null) Links.chat(ctx, ID_WORK, only) else Links.app(ctx, ID_WORK)).setOngoing(true).setOnlyAlertOnce(true).setGroup(CH_WORK)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setProgress(0, 0, !waits && parts == null).addAction(0, "Stop", stop).build()
     }

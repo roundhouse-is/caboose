@@ -9,7 +9,6 @@ import app.caboose.agent.ToolStep
 import app.caboose.agent.Web
 import app.caboose.agent.WebPages
 import app.caboose.agent.WebText
-import app.caboose.mail.MailLinks
 import app.caboose.mail.MailSecrets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -34,15 +33,18 @@ object QuietRead {
     private const val SHOWN = "the user has a button under your answer that opens this address in their own browser. If they only want to see the page, say in one short sentence that the button opens it. If they asked about it, answer from its text."
     /** A run has no thread with buttons. */
     private const val ALONE = "nobody is there to open it. Put the address in your answer if the user should open it. If you were asked about the page, answer from its text."
-    const val NOT_YET = "Nothing was clicked or typed: until now the page had only been read. It is open in the browser now. Use a number from this list.\n"
+    const val NOT_YET = "Nothing was clicked or typed: the page was not open in the browser. It is open now. Use a number from this list.\n"
 
-    // ---- the pages that were read and not opened, by chat ----
+    // ---- the pages that are not open now, by chat ----
 
     private class Later(val job: Job?, val asked: String, val url: String)
     private val later = object : LinkedHashMap<String, Later>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Later>?) = size > 8 }
     private fun at(chat: String): Later? = synchronized(later) { later[chat] }
     private fun keep(chat: String, l: Later) = synchronized(later) { later.remove(chat); later[chat] = l }
     private fun drop(chat: String): Later? = synchronized(later) { later.remove(chat) }
+
+    /** The browser let go of the page of [chat] with its reply. The next one can go on there. */
+    fun leave(chat: String, url: String) { if (chat.isNotEmpty()) keep(chat, Later(null, url, url)) }
 
     // ---- the tools ----
 
@@ -68,9 +70,9 @@ object QuietRead {
         override val attended get() = env.attended
         override val room get() = minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars)
         override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" }
-        override fun busy(job: Job?) = Browser.ownedBy(job)
+        override fun busy(job: Job?) = Browser.of(job) != null
         override fun knows(url: String) = Browser.knows(env.ctx, url)
-        override suspend fun browse(raw: String) = Browser.open(env.ctx, MailLinks.resolve(env.ctx, raw), mail)
+        override suspend fun browse(raw: String) = Browser.task(env).open(env.ctx, raw, mail)
     }
 
     suspend fun open(raw: String, env: ToolEnv, mail: Boolean) = open(raw, Real(env, mail))
@@ -93,7 +95,7 @@ object QuietRead {
         return l.browse(raw)
     }
 
-    /** Opens the page that this chat has only read so far, with the question of the browser. Null when there is none. */
+    /** Opens the page that this chat has only read so far, or had open in its last reply, with the question of the browser. Null when there is none. */
     internal suspend fun turnTo(l: Lane): String? = drop(l.chat)?.let { l.browse(it.url) }
 
     /** open_url. A page that cannot be read still has its button. */

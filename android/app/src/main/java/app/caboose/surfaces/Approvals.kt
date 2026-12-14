@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Open approvals for background runs, and for chats that are out of sight. A request that nobody answers is not done. */
 class ApprovalBook {
     private val open = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
-    private val next = AtomicInteger(20_000)
+    // A notice can outlive the process. Another start for each one keeps its buttons from answering a later question.
+    private val next = AtomicInteger(20_000 + java.security.SecureRandom().nextInt(500_000_000))
 
     fun open(): Pair<Int, CompletableDeferred<Boolean>> {
         val id = next.incrementAndGet()
@@ -47,7 +48,7 @@ object Approvals {
     fun lines(summary: String): Pair<String, List<String>> = summary.lines().let { it.first() to listOf("Needs your OK") + it.drop(1) }
 
     /** Heads-up notification with Allow once and Not now. With [openChat] there is no yes, because something has to be picked on the card first, and it leads there. Says whether it was answered, timed out or could not be shown. */
-    suspend fun ask(ctx: Context, run: String, summary: String, waitMs: Long = TIMEOUT_MS, yes: String = YES, openChat: PendingIntent? = null): Answer {
+    suspend fun ask(ctx: Context, run: String, summary: String, waitMs: Long = TIMEOUT_MS, yes: String = YES, openChat: PendingIntent? = null, /** Where a tap leads, else to a box with the question. */ tap: PendingIntent? = null, /** Ends the work that asks. */ stop: PendingIntent? = null): Answer {
         val (id, d) = book.open()
         if (!Notif.canPost(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) { book.resolve(id, false); return Answer.Unseen }
         fun act(action: String) = PendingIntent.getBroadcast(ctx, id * 2 + (if (action == ACTION_ALLOW) 0 else 1),
@@ -58,10 +59,10 @@ object Approvals {
             .setContentTitle(head).setContentText(rest.filter { it.isNotBlank() }.joinToString(" · ")).setSubText(run)
             .setStyle(NotificationCompat.BigTextStyle().bigText(rest.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(openChat ?: ApprovalActivity.pending(ctx, id, run, summary, yes))
+            .setContentIntent(openChat ?: tap ?: ApprovalActivity.pending(ctx, id, run, summary, yes))
             // Later than the wait below: Android reports its own timeout through the delete intent, which would count as "Not now".
             .setTimeoutAfter(waitMs + 30_000).setDeleteIntent(act(ACTION_DENY))
-            .addAction(0, if (openChat != null) "Open chat" else yes, if (openChat != null) openChat else act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY))
+            .addAction(0, if (openChat != null) "Open chat" else yes, if (openChat != null) openChat else act(ACTION_ALLOW)).addAction(0, "Not now", act(ACTION_DENY)).apply { if (stop != null) addAction(0, "Stop", stop) }
         val alone = Pile.alone("approval:$id")
         if (!Shade.post(ctx, alone, id, b)) { book.resolve(id, false); return Answer.Unseen }
         // Also when the asker was stopped: a card that answers nothing must not stay.

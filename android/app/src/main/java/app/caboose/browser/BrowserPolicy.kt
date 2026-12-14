@@ -5,13 +5,13 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** What an element does to the world when it is clicked. Anything here asks unless the user trusted the site. */
-enum class Act(val tag: String, val consequence: String) {
-    Delete("DELETE", "This cannot be undone."),
-    Buy("BUY", "This will place the order or take a payment."),
-    Send("SEND", "This will send a message."),
-    Post("POST", "This will publish what you see on the page."),
-    Submit("SUBMIT A FORM", "This sends the form values to the site."),
-    Unsure("UNCLEAR CONTROL", "Caboose cannot tell what this does."),
+enum class Act(val tag: String, val verb: String, val consequence: String) {
+    Delete("DELETE", "Delete", "This cannot be undone."),
+    Buy("BUY", "Buy", "This will place the order or take a payment."),
+    Send("SEND", "Send", "This will send a message."),
+    Post("POST", "Post", "This will publish what you see on the page."),
+    Submit("SUBMIT A FORM", "Submit a form", "This sends the form values to the site."),
+    Unsure("UNCLEAR CONTROL", "Press an unclear button", "Caboose cannot tell what this does."),
 }
 
 /** One element of the page the agent may act on. [secret] marks a password or code field, [kind] says which where that is known. */

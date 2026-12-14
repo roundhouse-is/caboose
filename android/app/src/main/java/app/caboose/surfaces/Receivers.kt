@@ -23,7 +23,7 @@ class ActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             Approvals.ACTION_ALLOW -> Approvals.book.resolve(intent.getIntExtra(Approvals.EXTRA_ID, -1), true)
             Approvals.ACTION_DENY -> Approvals.book.resolve(intent.getIntExtra(Approvals.EXTRA_ID, -1), false)
-            app.caboose.browser.BrowserNotice.ACTION_STOP -> app.caboose.browser.Browser.stop()
+            app.caboose.browser.BrowserNotice.ACTION_STOP -> app.caboose.browser.BrowserNotice.stop(intent)
             Scheduler.ACTION_SNOOZE -> if (auto >= 0) {
                 Scheduler.snooze(ctx, auto)
                 Shade.cancel(ctx, Pile.Timetable, intent.getIntExtra(Scheduler.EXTRA_NOTIF, 0))
