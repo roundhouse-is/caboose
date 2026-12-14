@@ -556,8 +556,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (p.text.isNotEmpty() || p.images.isNotEmpty() || p.files.isNotEmpty() || p.pasted.isNotEmpty()) mode = "Text"
             input = Handoff.after(input, p.text)
             if (p.pasted.isNotEmpty()) vm.paste(p.pasted)
-            if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
-            p.files.forEach { vm.attachFile(it.uri, it) }
+            vm.bills.shared(p) {
+                if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
+                p.files.forEach { vm.attachFile(it.uri, it) }
+            }
             Handoff.consume(p); delay(150); runCatching { typeHere.requestFocus(); kb?.show() }
         }
     }

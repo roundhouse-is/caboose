@@ -52,6 +52,8 @@ sealed interface AgentEvent {
     data class Writing(val doc: app.caboose.documents.DocLive) : AgentEvent
     /** A document this answer wrote or changed. It comes last, also when the answer was stopped. */
     data class Doc(val card: DocCard) : AgentEvent
+    /** The card of a bill, with the [file] it came in. The model is not told what is on it. */
+    data class Bill(val note: app.caboose.bills.BillNote, val file: String?) : AgentEvent
     /** [model] is what the gateway says served the turn, [asked] the name the app asked for, [cut] why the answer is not whole. */
     data class Finished(val model: String?, val asked: String = "", val cut: String? = null) : AgentEvent
 }

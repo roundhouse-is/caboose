@@ -79,6 +79,8 @@ class BillStoreTest {
         assertEquals("system", m.role); assertEquals(listOf("/data/media/bill_1.pdf", "/data/media/bill_1_lines.jpg"), ChatFiles.of(m)); assertEquals(bill, BillNote.of(m)!!.bill)
     }
 
+    @Test fun `the model hears nothing of what is on the card`() = assertFalse((BillTool.SHOWN + BillTool.def.description).any { it.isDigit() })
+
     @Test fun `the old link holds what the card says`() {
         val c = BillCode.read(BankApps.link(bill.copy(reference = "Kunde 4711 & Heft"))!!)!!
         assertEquals(listOf("Musterstrom GmbH", de, "84.30", "Kunde 4711 & Heft"), listOf(c.payee, c.account, c.amount, c.reference)); assertNull(BankApps.link(bill.copy(currency = "CHF")))

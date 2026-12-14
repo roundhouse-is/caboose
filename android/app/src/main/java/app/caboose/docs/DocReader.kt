@@ -71,7 +71,7 @@ object DocReader {
             ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 
     /** [name] and [mime] are given for a shared file, whose copy has neither. [room] is how many more attachments fit, [vision] whether the chat model can see, [later] whether it can ask for a page while it answers, [page] a file with that ending for what goes along. */
-    suspend fun load(ctx: Context, uri: Uri, name: String?, mime: String?, room: Int, vision: Boolean, later: Boolean, page: (String) -> File, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
+    suspend fun load(ctx: Context, uri: Uri, name: String?, mime: String?, room: Int, vision: Boolean, later: Boolean, page: (String) -> File, /** Hears the PDF itself with the id of its text, while the copy is still there. */ keep: (String, File) -> Unit = { _, _ -> }, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
         val shown = DocMessage.name(name?.ifBlank { null } ?: named(ctx, uri))
         val kind = classify(mime ?: ctx.contentResolver.getType(uri), shown)
         if (kind == FileKind.Image) return@withContext if (vision) Loaded.Ok(listOf(Attachment.Image(uri, shown))) else Loaded.No("This model cannot read images.")
@@ -95,9 +95,9 @@ object DocReader {
             val words = text != null && text.pages.any { it.isNotBlank() }
             if (kind != FileKind.Pdf) return@withContext if (words) Loaded.Ok(listOf(Attachment.Doc(shown, text!!))) else Loaded.No("$shown has no words in it.")
             val why = if (words) "" else if (text == null) "This Android version cannot read the words in a PDF." else "$shown is a scan without words."
-            if (!vision) return@withContext if (words) Loaded.Ok(listOf(Attachment.Doc(shown, text!!))) else Loaded.No("$why The chat model cannot read pictures, so it cannot read this file.")
+            if (!vision) return@withContext if (words) Loaded.Ok(listOf(Attachment.Doc(shown, text!!).also { keep(it.id, copy) })) else Loaded.No("$why The chat model cannot read pictures, so it cannot read this file.")
             val doc = text ?: DocText(DocText.PAGE, DocScan.opened(copy) { List(it.pageCount) { "" } })
-            val bare = doc.pages.indices.filter { doc.pages[it].isBlank() }; val id = DocMessage.id(); val most = minOf(PDF_PAGES, room)
+            val bare = doc.pages.indices.filter { doc.pages[it].isBlank() }; val id = DocMessage.id().also { keep(it, copy) }; val most = minOf(PDF_PAGES, room)
             // The file itself takes a place when it goes too: for its words, or for the pages that do not fit.
             val shots = pictures(copy, shown, bare, if (words || later && bare.size > most) minOf(PDF_PAGES, room - 1) else most, id, page)
             val kept = later && shots.left

@@ -187,13 +187,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // One after the other: each may need all the memory that a large file takes.
         readJobs.removeAll { it.isCompleted }
         val before = readJobs.lastOrNull()
+        val temp = temp?.files?.dir; val keepPdf = { id: String, f: File -> app.caboose.bills.BillOriginals.put(ctx, temp, id, f) }
         val page = pageFiles(); val s = prefs.value; val vision = Caps.of(s).vision
         val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
         desk.add(turn.value, app.caboose.docs.Reading(shared?.name ?: "the file")) { id ->
             viewModelScope.launch {
                 val r = try {
                     before?.join()
-                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, MAX_ATTACH - attached.value.size - desk.others(id), vision, later, page) { if (isActive) desk.page(id, it) }
+                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, MAX_ATTACH - attached.value.size - desk.others(id), vision, later, page, keepPdf) { if (isActive) desk.page(id, it) }
                 } finally { if (shared != null) withContext(NonCancellable + Dispatchers.IO) { dropCopy(uri) } }
                 val home = desk.done(id) ?: return@launch
                 val here = FileDesk.same(home, turn.value)
@@ -403,7 +404,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         docs.forEach { runCatching { it.pdf?.copyTo(s.dir.resolve(app.caboose.docs.DocScan.pdf(it.id)), overwrite = true); s.dir.resolve(it.id).writeText(it.text.encode()) } }
         val images = attach.filterIsInstance<Attachment.Image>()
         val (paths, bad) = allOrBad(images, { a ->
-            Photo.jpeg(ctx, a.uri)?.let { b -> runCatching { s.dir.resolve("up_${System.nanoTime()}.jpg").also { it.writeBytes(b) }.absolutePath }.getOrNull() }
+            Photo.jpeg(ctx, a.uri)?.let { b -> runCatching { s.dir.resolve("up_${System.nanoTime()}.jpg").also { it.writeBytes(b); original(a, it.name, s) }.absolutePath }.getOrNull() }
         }) { File(it).delete() }
         if (bad.isEmpty()) { attach.copies.forEach(::dropCopy); return paths }
         // On the main thread, so that it comes after the composer has cleared itself.
@@ -413,6 +414,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
         notice.tryEmit(photoNote(bad.size) + " Nothing was sent.")
         return null
+    }
+
+    /** The photo at its full size, or the PDF that a page is from, for as long as the chat may ask for the bill in it. */
+    private fun original(a: Attachment.Image, name: String, s: Here) {
+        val temp = s.dir.takeIf { s.temp }
+        app.caboose.bills.BillOriginals.of(ctx, temp, a.of)?.let { app.caboose.bills.BillOriginals.put(ctx, temp, name, it); return }
+        val f = File(ctx.cacheDir, "${TempChat.SHARED}full-${System.nanoTime()}")
+        try { ctx.contentResolver.openInputStream(a.uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }; app.caboose.bills.BillOriginals.put(ctx, temp, name, f) } catch (_: Exception) { } finally { f.delete() }
     }
 
     /** A picture from outside is left alone. The copy a share, a PDF or the camera made for the draft has done its work. */
@@ -469,6 +478,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private var plan: String? = null
         val cost = CostMeter()
         private val docs = mutableListOf<DocCard>()
+        private val bills = mutableListOf<AgentEvent.Bill>()
         val nothingYet get() = words.isEmpty && steps.isEmpty() && docs.isEmpty()
         val cut get() = done?.cut
         /** Not even a card came. */
@@ -490,6 +500,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Card -> cards.put(ev)
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
+                is AgentEvent.Bill -> bills += ev
                 is AgentEvent.Finished -> done = ev
             }
         }
@@ -509,6 +520,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
             cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
+            bills.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
             plan?.let { q -> openPlan(id, q.trim().take(500)) }
@@ -1301,7 +1313,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Offer, is AgentEvent.Bill -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card

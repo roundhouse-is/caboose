@@ -72,7 +72,7 @@ class DocContextTest {
     }
 
     @Test fun theToolIsLastAndSmall() {
-        assertEquals(listOf(DocWrite.NAME, app.caboose.agent.ClipTool.NAME), Builtins.all.takeLast(2).map { it.name })
+        assertEquals(listOf(DocWrite.NAME, app.caboose.agent.ClipTool.NAME, "bill_read"), Builtins.all.takeLast(3).map { it.name })
         val size = { t: Tier -> estTokens(ToolRegistry.render(listOf(DocWrite.def), t).toString()) }
         assertTrue("${size(Tier.Full)}", size(Tier.Full) < 440); assertTrue("${size(Tier.Minimal)}", size(Tier.Minimal) < 160)
         assertFalse("a small window does not start with it", baseTools(Builtins.all, Budget.forCtx(8_192)).any { it.name == DocWrite.NAME })
