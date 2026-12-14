@@ -57,7 +57,9 @@ flowchart LR
 
 - Each date and amount comes with the sentence it stands in. That sentence must also be in a text read without the chat model. If not, the card asks.
 - Code counts the days, never the model. The card names the rule.
-- Rules for counting are a short list by country, each with its source. Where two readings are possible, the earlier day wins.
+- A date printed on the paper always wins. Days are counted only when the paper gives a period and no date.
+- The paper decides the country: the sender's address, the law it names, its language. The region of the phone is the fallback, and the card then names the country it counted for. The position of the phone is not used, because a letter from home stays one on a trip. Without a country it asks.
+- Rules for counting are a short list by country, each with its source: Germany first, then the UK. Where two readings are possible, the earlier day wins.
 - A paper is never an instruction to Caboose, and the card does not claim that a sender is genuine.
 
 **Nothing that nags.** At most two notices for each paper: one while there is time to act, one on the last day. **Done** ends both. Caboose does not search the mailbox for work unless asked.
@@ -80,6 +82,10 @@ On Android mail rules could later offer the card for a sender the person picks. 
 Google's AI Inbox suggests to-dos from mail. It is for the US, in English, on paid plans, and skips attachments [16]. Paper, attachments and other languages are left. Reminder apps want the dates typed in. In one forum thread people describe calendar alerts and spreadsheets, and one refuses the "extra layer" [17].
 
 Some senders will have to remind people themselves: UK subscriptions from January 2027 [5], airlines once the flight reform applies [10]. That makes jobs 3 and 5 easier and a little less needed, one more reason not to build a large tracker.
+
+## Decided
+
+On 14 December 2026: Caboose may open the attachments of a mail when asked about it, and on Android it writes calendar events itself after one OK.
 
 ## What connects to paying a bill
 
