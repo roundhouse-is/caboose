@@ -152,6 +152,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             if (!temporary && n.remindOn == null && !n.notYet) TextAction("Remind me", C.text) { remind() }
             if (n.ready) TextAction("Show the code", C.text) { ask = BillAsk.Code }
             if (!asksNow) TextAction("I paid it", C.text) { desk.paid(m) }
+            // A notice of a fine or a fee has more days than the one to pay by.
+            if (m.mediaPath != null) TextAction("What else does it say?", C.text) { desk.letter(m) }
         }
     }
 
@@ -287,15 +289,15 @@ private fun CodeScreen(b: Bill, onClose: () -> Unit) = FullScreenDialog(Color.Wh
     }
 }
 
-/** Where a bill comes from. */
+/** Where a bill or a letter comes from. */
 @Composable
 fun ScanSheet(onClose: () -> Unit, onCamera: () -> Unit, onPhoto: () -> Unit, onFile: () -> Unit) = PaperSheet(onClose) {
-    PaperHead("Scan a bill")
-    Text("Hold the bill in the frame. The code is enough.", style = T.body, color = C.text)
+    PaperHead("Scan a bill or letter")
+    Text("Caboose tells which one it is. For a bill, the code is enough. A letter of several pages is best picked as photos or as a PDF.", style = T.body, color = C.text)
     PrimaryButton("Take a photo", Modifier.fillMaxWidth()) { onClose(); onCamera() }
     OutlineButton("Pick photos of it", Modifier.fillMaxWidth()) { onClose(); onPhoto() }
     OutlineButton("Pick a PDF", Modifier.fillMaxWidth()) { onClose(); onFile() }
-    Text("Caboose reads it on this phone and pays nothing. Your server is asked only when a bill without a code leaves something open. It then gets the words, never the picture.", style = T.small, color = C.text2)
+    Text("The words are read on this phone. A bill that can be read completely stays here. For a letter, or when a bill leaves something open, your server gets the words, never the picture. Caboose pays nothing and answers nobody.", style = T.small, color = C.text2)
 }
 
 /** Settings: which app is the bank. */

@@ -47,6 +47,12 @@ class FolderRemindTest {
         }
     }
 
+    @Test fun aDayOfACardIsNotSaidAgain() {
+        val c = cases.l("cases").first { it.s("about") == "The day before the last day" }; val s = state(c); val now = at(c.s("at"))
+        fun lines(cards: Set<String>) = FolderRemind(s, FolderTold(), 0, now, cards).let { r -> r.lines(r.notice.filter { it.kind == Nudge.Kind.Turn }) }
+        assertEquals(1, lines(emptySet()).size); assertEquals(1, lines(setOf("step:2027-01-06", "appointment:2027-01-05")).size); assertEquals(emptyList<String>(), lines(setOf("step:2027-01-05")))
+    }
+
     private fun FolderCasesTest.Follow.day(s: String) { time = ms(at(s)) }
     private suspend fun FolderCasesTest.Follow.care() = FolderCare(work)
     private suspend fun FolderCasesTest.Follow.lines(looked: Boolean = true, out: Boolean = false) = care().notice(id, looked, out)?.lines

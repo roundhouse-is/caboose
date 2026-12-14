@@ -8,9 +8,12 @@ import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
-import app.caboose.scan.PaperSource
+import app.caboose.letters.LetterNote
+import app.caboose.letters.LetterRun
+import app.caboose.letters.LetterSay
 import app.caboose.remind.PlainReminder
 import app.caboose.remind.Reminders
+import app.caboose.scan.PaperSource
 import app.caboose.share.Kept
 import app.caboose.share.ShareFiles
 import app.caboose.surfaces.Prefill
@@ -27,10 +30,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 
-/** What a person does with bills in a chat: scan one, look at its card, hand it to the bank app and say what came of it. */
-class BillDesk(private val ctx: Context, private val scope: CoroutineScope, private val prefs: Prefs, private val say: (String) -> Unit, private val here: () -> Place) {
+/** What a person does with bills in a chat: scan one or a letter, look at its card, hand it to the bank app and say what came of it. */
+class BillDesk(private val ctx: Context, private val scope: CoroutineScope, private val prefs: Prefs, private val say: (String) -> Unit, /** A new card of this chat and message is in the thread. It opens at its top. */ private val shown: (String, Long) -> Unit, private val here: () -> Place) {
     /** The chat that was open when something was asked for. [chat] makes it if it has no message yet, with that title. */
-    class Place(val db: AppDb, val dir: File, val temp: Boolean, /** Where files for other apps go, null for the usual place. */ val out: File?, val chat: suspend (String) -> String)
+    class Place(val db: AppDb, val dir: File, val temp: Boolean, /** Where files for other apps go, null for the usual place. */ val out: File?, /** An attached file as it came, by its name there. */ val whole: (String) -> File?, val chat: suspend (String) -> String)
 
     /** The bill that is being read, for the line above the text box. */
     val reading = MutableStateFlow<Reading?>(null)
@@ -55,13 +58,42 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         }
     }
 
+    /** One way in for both, because who holds a paper may not know which it is. See [LetterRun.paper]. */
     private suspend fun make(p: Place, from: PaperSource) {
-        val made = try { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir) { n, of -> reading.value = Reading(NAME, n, of) } }
-            catch (e: CancellationException) { throw e } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
-        if (made == null) { say(BillSay.NOTHING); return }
+        fun step(n: Int, of: Int) { reading.value = Reading(NAME, n, of) }
+        when (val made = safely { LetterRun.paper(ctx, from, prefs.value, p.letters(), ::step) }) {
+            is LetterRun.ABill -> show(p, made.made)
+            is LetterRun.Letter -> show(p, made)
+            is LetterRun.No -> say(made.why)
+            null -> say(LetterSay.NOTHING)
+        }
+    }
+
+    private suspend fun <T> safely(f: suspend () -> T): T? = try { f() } catch (e: CancellationException) { throw e } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
+    private fun Place.letters() = LetterRun.Place(db, dir, temp)
+
+    private suspend fun show(p: Place, made: LetterRun.Letter) {
+        val chat = p.chat(LetterSay.chat(made.note.letter, LocalDate.now()))
+        shown(chat, p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.path)))
+    }
+
+    /** The card of one paper as the other kind: a letter wants money, or a bill says more than what to pay. */
+    private fun again(what: String, from: PaperSource, read: suspend (Place) -> Unit) {
+        val p = here(); val before = job; if (from.files.isEmpty() && from.words.isBlank()) return
+        reading.value = Reading(what)
+        job = scope.launch { before?.join(); try { read(p) } finally { reading.value = null } }
+    }
+    fun pay(m: Message, n: LetterNote) = LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
+        val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir) }; if (made == null) say(BillSay.NOTHING) else show(p, made)
+    } }
+    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say("The paper is no longer on this phone.") else PaperSource(listOf(f)).let { from -> again("the letter", from) { p ->
+        when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
+    } } }
+
+    private suspend fun show(p: Place, made: BillRun.Made) {
         // The title goes into the list of chats, which a model may search. So it names nobody.
         val chat = p.chat(made.note.bill.due?.let { "Bill, due ${BillSay.date(it, LocalDate.now())}" } ?: "Bill")
-        p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.file?.path))
+        shown(chat, p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.file?.path)))
         if (made.say.isNotEmpty()) say(made.say)
     }
 
@@ -73,6 +105,21 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         job = scope.launch {
             val bill = try { BillRun.hasCode(ctx, files.mapNotNull { it.path?.let(::File) }) } catch (e: CancellationException) { throw e } catch (_: Throwable) { false } finally { reading.value = null }
             if (bill) scan(files) { files.forEach { u -> u.path?.let { File(it).delete() } } } else otherwise()
+        }
+    }
+
+    /** Reads what waits beside the text box as one paper, so that nobody has to ask for the card in words. */
+    fun attached(l: List<Attachment>) {
+        val p = here(); val before = job
+        reading.value = Reading(NAME)
+        job = scope.launch {
+            before?.join()
+            var copies: List<File> = emptyList()
+            try {
+                val docs = l.filterIsInstance<Attachment.Doc>()
+                copies = withContext(Dispatchers.IO) { l.filterIsInstance<Attachment.Image>().filter { i -> docs.none { it.id == i.of } }.mapNotNull { copy(it.uri) } }
+                make(p, PaperSource(copies + docs.mapNotNull { p.whole(it.id) }, docs.filter { p.whole(it.id) == null }.joinToString("\n") { it.text.pages.joinToString("\n") }))
+            } finally { reading.value = null; withContext(NonCancellable + Dispatchers.IO) { copies.forEach { it.delete() } } }
         }
     }
 
@@ -149,5 +196,5 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         n.copy(remindOn = on.toString(), reminder = id, notYet = false)
     }
 
-    private companion object { const val NAME = "the bill"; const val SAVED = "Saved to your photos." }
+    private companion object { const val NAME = "the paper"; const val SAVED = "Saved to your photos." }
 }

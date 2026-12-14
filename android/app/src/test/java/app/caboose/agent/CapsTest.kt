@@ -37,7 +37,7 @@ class CapsTest {
         assertTrue(Caps.of(emptyList(), s).tools)
         assertFalse(Caps.of(listOf(m("plain", tools = false), m("tts", modality = "speech")), s).tools)
         assertTrue(Caps.of(listOf(m("plain", tools = false), m("good", tools = true)), s).tools)
-        assertEquals(setOf("ui_show", "bill_read"), Caps.cardTools)
+        assertEquals(setOf("ui_show", "bill_read", "letter_read"), Caps.cardTools)
     }
 
 

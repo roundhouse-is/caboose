@@ -16,6 +16,7 @@ object MadeRows {
         is AgentEvent.Offer -> Message(conversationId = conv, role = "system", content = ev.card, createdAt = now, kind = app.caboose.folders.FolderTool.KIND, made = ev.call.ifEmpty { null })
         is AgentEvent.Doc -> ev.card.row(conv, now)
         is AgentEvent.Bill -> ev.note.row(conv, now, ev.file)
+        is AgentEvent.Letter -> ev.note.row(conv, now, ev.file)
         else -> null
     }
 }

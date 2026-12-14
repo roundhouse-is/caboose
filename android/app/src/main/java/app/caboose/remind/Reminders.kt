@@ -120,6 +120,9 @@ object Reminders {
     /** Done, and also what deleting one does. */
     suspend fun done(ctx: Context, id: Long) { ctx.getSystemService(AlarmManager::class.java).cancel(act(ctx, ACTION_DUE, id)); dao(ctx).delete(id); hide(ctx, id) }
 
+    /** The person is done with what it is about. The other notice of the same step of a letter goes too. */
+    suspend fun finish(ctx: Context, id: Long) { app.caboose.letters.LetterKeep.done(ctx, id); done(ctx, id) }
+
     suspend fun later(ctx: Context, id: Long) {
         val at = Plan.snoozeAt(System.currentTimeMillis()); hide(ctx, id)
         dao(ctx).move(id, at); dao(ctx).one(id)?.let { arm(ctx, it) }

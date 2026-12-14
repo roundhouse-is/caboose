@@ -68,7 +68,8 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     LifecycleResumeEffect(Unit) { seen++; onPauseOrDispose { } }
     if (f == null || f.state != Folder.KEPT || f.createdAt < 0) return null
     LaunchedEffect(f.id, state, seen) { if (seen > 0) FolderWatch.seen(ctx, f.id) }
-    return remember(f.told, f.seenAt, state, seen) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now()) }
+    val cards by produceState<Set<String>?>(null, f.id, state, seen) { value = app.caboose.letters.LetterKeep.told(ctx, f.id) }
+    return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c) } }
 }
 
 private fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }

@@ -128,6 +128,8 @@ interface ChatDao {
     @Query("UPDATE turn_log SET rounds = :now WHERE messageId = :id AND rounds = :was") suspend fun setTurnRounds(id: Long, was: String, now: String)
     @Query("SELECT conversationId, kind, toolJson, tiles FROM messages WHERE toolJson IS NOT NULL OR kind = 'image'")
     fun facts(): Flow<List<MsgFacts>>
+    /** Nothing when the chat has another title by now. */
+    @Query("UPDATE conversations SET title = :to WHERE id = :id AND title = :from") suspend fun retitle(id: String, from: String, to: String)
     @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: String)
     @Query("DELETE FROM messages WHERE conversationId = :id") suspend fun deleteMessages(id: String)
 
@@ -139,6 +141,7 @@ interface ChatDao {
     @Update suspend fun update(m: Message)
     @Query("UPDATE messages SET tiles = :tiles WHERE id = :id") suspend fun setTiles(id: Long, tiles: String)
     @Query("SELECT DISTINCT conversationId FROM messages WHERE kind = :kind") suspend fun chatsWith(kind: String): List<String>
+    @Query("SELECT * FROM messages WHERE kind = :kind ORDER BY id") suspend fun ofKind(kind: String): List<Message>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
 
     @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
@@ -158,7 +161,7 @@ interface ChatDao {
     fun withFiles(): Flow<List<Message>>
     @Query("SELECT * FROM messages WHERE id = :id") suspend fun message(id: Long): Message?
     /** Every message that may name a file, see [ChatFiles]. */
-    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio', 'bill') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio', 'bill', 'letter') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
     /** Messages a turn wrote after its chat was deleted. */
     @Query("DELETE FROM messages WHERE conversationId NOT IN (SELECT id FROM conversations)") suspend fun deleteStrayMessages()
 

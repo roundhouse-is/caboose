@@ -25,7 +25,7 @@ class Todo(val mode: String, val icon: ImageVector, val label: String, val needs
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(
-    onClose: () -> Unit, canAttach: Boolean, photos: Boolean, onPhoto: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, /** Null where a bill cannot be read now. */ onBill: (() -> Unit)?,
+    onClose: () -> Unit, canAttach: Boolean, photos: Boolean, onPhoto: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, /** A bill or a letter. Null where none can be read now. */ onBill: (() -> Unit)?,
     todo: List<Todo>, /** Null when there is nothing to switch, for both. */ auto: Boolean?, onAuto: (Boolean) -> Unit, aloud: Boolean?, onAloud: (Boolean) -> Unit, onPick: (String) -> Unit,
 ) = ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -34,7 +34,7 @@ fun AddSheet(
             AddRow(Ic.Attach, "File") { onClose(); onFile() }
         }
         if (canAttach && (todo.isNotEmpty() || onBill != null)) Apart()
-        onBill?.let { AddRow(Ic.Bill, "Scan a bill") { onClose(); it() } }
+        onBill?.let { AddRow(Ic.Bill, "Scan a bill or letter") { onClose(); it() } }
         todo.forEach { t -> AddRow(t.icon, t.label, t.needs) { onClose(); onPick(t.mode) } }
         if ((canAttach || todo.isNotEmpty() || onBill != null) && (auto != null || aloud != null)) Apart()
         auto?.let { AddSwitch("Auto mode", "Runs every tool without asking", it, C.amber, onAuto) }

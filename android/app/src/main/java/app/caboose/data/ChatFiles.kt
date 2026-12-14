@@ -25,7 +25,7 @@ object ChatFiles {
     val lock = Mutex()
 
     /** Media of a message. `mediaPath` also holds tags and states, which are not paths. */
-    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles) + texts(m.content) + app.caboose.bills.BillNote.files(m)
+    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles) + texts(m.content) + app.caboose.bills.BillNote.files(m) + app.caboose.letters.LetterNote.files(m)
     /** The words of attached files, which the message names but does not hold, and the PDF that stays beside them while pages are unread. */
     fun texts(content: String): List<String> = app.caboose.docs.DocMessage.refs(content).flatMap { withScan(it.id) }
     private fun withScan(path: String) = listOf(path, app.caboose.docs.DocScan.pdf(path))
@@ -56,6 +56,7 @@ object ChatFiles {
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
             db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); dao.deleteConversation(id) }
+            app.caboose.letters.LetterKeep.forget(ctx, msgs)
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
             app.caboose.folders.FolderChats.forget(ctx, id); app.caboose.folders.FolderOffers.done(ctx, id)
             release(paths, dirs(ctx), used(db))

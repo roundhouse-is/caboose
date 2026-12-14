@@ -13,7 +13,7 @@ object BillTool {
     const val LABEL = "bill.read"
     internal const val SHOWN = "The app read the bill and shows a card with its payment details under your answer. You do not see the details and cannot change them. " +
         "Tell the user in one sentence to check the card there. Do not repeat or add payment details, and never say that the bill is right, safe or paid: only the user and their bank know that."
-    internal const val NONE = "No payment details were found in the files and messages of this chat, and no card is shown. Ask the user for a photo in good light or the PDF, or to pick Scan a bill in the plus menu."
+    internal const val NONE = "No payment details were found in the files and messages of this chat, and no card is shown. Ask the user for a photo in good light or the PDF, or to pick Scan a bill or letter in the plus menu."
 
     val def = ToolDef(NAME, LABEL, "Show the user a card to pay a bill with their own bank app. Use it when the user wants to pay a bill or an invoice that is in this chat as a photo, a PDF or text. " +
         "The app reads the bill itself and pays nothing. Never type out bank details for a transfer yourself.", obj(required = emptyList()), "read", "auto", "Phone") { _, env -> run(env) }

@@ -53,7 +53,7 @@ data class Nudge(val kind: Kind, val about: String, val key: String, val at: Zon
 }
 
 /** When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. */
-class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime) {
+class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime, /** Days that the card of a letter takes care of, as [day] writes them. */ private val cards: Set<String> = emptySet()) {
     private val today = now.toLocalDate(); private val zone: ZoneId = now.zone
     private fun at(d: LocalDate, t: LocalTime = MORNING) = d.atTime(t).atZone(zone)
 
@@ -92,7 +92,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
 
     private fun turn(): List<Nudge> {
-        val n = s.next?.takeIf { it.yours } ?: return emptyList(); val e = n.entry ?: return emptyList(); val by = n.by ?: return emptyList()
+        val n = s.next?.takeIf { it.yours } ?: return emptyList(); val e = n.entry ?: return emptyList(); val by = n.by ?: return emptyList(); if (day("step", "$by") in cards) return emptyList()
         val about = "turn:${e.id}:$by"
         // A day that has passed is said only when the person moved it there.
         return nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
@@ -114,7 +114,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         return nudges(Nudge.Kind.Silence, about, null, listOfNotNull(Stage("1", at(first), null), said?.let { Stage("2", at(it.plusDays(WEEK)), null) }))
     }
 
-    private fun appointments(): List<Nudge> = s.timeline.filter { it.current && it.kind == "appointment" }.flatMap { e ->
+    private fun appointments(): List<Nudge> = s.timeline.filter { it.current && it.kind == "appointment" && day(it.kind, it.value) !in cards }.flatMap { e ->
         val d = FolderCheck.date(e.value) ?: return@flatMap emptyList(); val t = FolderCheck.time(e.value); val end = t?.let { at(d, it) } ?: at(d.plusDays(1), LocalTime.MIN)
         nudges(Nudge.Kind.Appointment, "appointment:${e.id}:${e.value}", e, listOf(Stage("before", at(d.minusDays(1), EVENING), end))) { x -> Stage("$x", maxOf(at(x, QUIET_END), minOf(at(x), end.minusHours(AHEAD))), end) }
     }
@@ -163,6 +163,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun day(d: LocalDate) = when (d) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on ${FolderState.on(d)}" }
 
     companion object {
+        fun day(kind: String, value: String) = "$kind:$value"
         private const val WEEK = 7L
         /** An alarm may come up to an hour late, and the person needs time after that. */
         private const val AHEAD = 2L

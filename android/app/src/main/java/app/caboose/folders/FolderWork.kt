@@ -25,6 +25,8 @@ class FolderWork(
     internal val clock: () -> Long = System::currentTimeMillis,
     internal val zone: ZoneId = ZoneId.systemDefault(),
     private val language: String = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
+    /** The days of a folder that the card of a letter takes care of, see [FolderRemind.day]. */
+    internal val cards: suspend (Long) -> Set<String> = { emptySet() },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -257,6 +259,9 @@ class FolderWork(
         if (m.place == FolderMail.IN) settled(id)
         moved.map { n -> all.first { it.id == n.id } }
     }
+
+    /** What a paper says, which the person put into the folder. */
+    suspend fun add(id: Long, l: List<FolderEntry>) = writing.withLock { dao.insertEntries(l); settled(id) }
 
     /** Puts back mails and entries as they were before the person's last word. */
     suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock { dao.updateMails(mails); dao.updateEntries(entries); settled(id) }

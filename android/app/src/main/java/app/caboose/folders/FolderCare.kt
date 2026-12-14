@@ -16,7 +16,7 @@ class FolderCare(private val work: FolderWork) {
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
     private suspend fun state(id: Long) = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), work.zone)
-    private suspend fun rules(f: Folder) = FolderRemind(state(f.id), FolderTold.of(f), f.seenAt, now())
+    private suspend fun rules(f: Folder) = FolderRemind(state(f.id), FolderTold.of(f), f.seenAt, now(), work.cards(f.id))
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
 

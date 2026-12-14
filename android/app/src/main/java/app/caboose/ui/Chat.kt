@@ -124,6 +124,7 @@ import app.caboose.data.Message
 import app.caboose.vision.Photo
 import app.caboose.data.ModelJob
 import app.caboose.agent.ResearchJob
+import app.caboose.letters.LetterNote
 import app.caboose.net.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -558,6 +559,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             input = Handoff.after(input, p.text)
             if (p.pasted.isNotEmpty()) vm.paste(p.pasted)
             vm.bills.shared(p) {
+                vm.paper.value = p.files.all { classify(it.mime, it.name) == FileKind.Pdf }
                 if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
                 p.files.forEach { vm.attachFile(it.uri, it) }
             }
@@ -602,6 +604,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val attachFault = attachNote(mode, attach.size)
     val reading by vm.readingFile.collectAsStateWithLifecycle()
     val bill by vm.bills.reading.collectAsStateWithLifecycle()
+    val shared by vm.paper
     val cannotSend = reading != null || bill != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
     fun submit() {
         // Research and Audio never call the chat model; every mode is one-shot.
@@ -682,6 +685,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
+                        m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy, files = vm::sharing) { vm.pickCard(m, it) }
@@ -749,6 +753,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
+            // What another app shared may be a paper. One tap shows its card, without a question in words.
+            OptionSlot(shared && mode == "Text" && attach.isNotEmpty() && input.isBlank() && reading == null && bill == null && !busy) {
+                OutlineButton("Read it as a bill or letter", Modifier.padding(vertical = 4.dp)) { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.bills.attached(l) }
+            }
             OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
                 val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)

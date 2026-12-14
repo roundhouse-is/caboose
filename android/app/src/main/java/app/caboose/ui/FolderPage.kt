@@ -110,7 +110,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             val trip = state.trip
             if (entries.isNotEmpty() && trip == null) Text(f.said.ifBlank { state.own() }, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
             if (trip == null) OutlineButton("Ask about this") { onAsk(f) }
-            val show = { e: FolderEntry -> open = e.sourceId to e.quote }
+            // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
+            val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
             val does = RowActs(!closed, show, sure) { fixing = it.id }
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }) { scope.launch { dao.setState(id, Folder.CLOSED) } }; val clock = if (trip != null) rememberNow() else null
@@ -167,9 +168,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
 
 /** What the rows of entries can do. Nothing is changed in a closed folder. */
 private class RowActs(val open: Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit) {
-    fun menu(e: FolderEntry) = (if (e.said) emptyList() else listOf(MsgAction("Open its mail") { show(e) })) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
+    fun menu(e: FolderEntry) = (if (e.source != FolderEntry.MAIL) emptyList() else listOf(MsgAction("Open its mail") { show(e) })) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
 }
 
+private fun opening(e: FolderEntry) = if (e.source == FolderEntry.LETTER) "put it right" else "open its mail"
 internal fun Modifier.opens(what: String = "open this mail", run: () -> Unit) = fillMaxWidth().clickable(onClickLabel = what, role = Role.Button, onClick = run).line()
 internal fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp)
 
@@ -185,7 +187,7 @@ internal fun Part(title: String, rows: @Composable ColumnScope.() -> Unit) = Col
 
 @Composable
 private fun Next(n: NextStep, onOpen: (FolderEntry) -> Unit) =
-    Panel(Modifier.then(if (n.entry == null || n.entry.said) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = "open its mail", role = Role.Button) { onOpen(n.entry) }), border = if (n.yours) C.amber else C.line, fill = if (n.yours) C.amberBg else C.surface) {
+    Panel(Modifier.then(if (n.entry == null || n.entry.said) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = opening(n.entry), role = Role.Button) { onOpen(n.entry) }), border = if (n.yours) C.amber else C.line, fill = if (n.yours) C.amberBg else C.surface) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil(if (n.yours) "Your turn" else "Their turn", color = if (n.yours) C.text else C.text2)
             Text(n.words, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
@@ -224,7 +226,7 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
 private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, before: Boolean = false) {
     val changed = state.changed(e); val old = if (before) state.before(e) else null
     WithMenu(does.menu(e), "More for ${e.words}") { row ->
-        Column(if (e.said) row.line() else row.opens("open its mail") { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(if (e.said || e.source == FolderEntry.LETTER && !does.open) row.line() else row.opens(opening(e)) { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.day(e.at), style = T.small, color = C.text2)
             Text(e.words, style = T.bold, color = if (changed != null) C.text2 else C.text)
             val value = FolderWords.value(e)
@@ -269,6 +271,7 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
                 Display("What is right?", 28)
                 if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
                 if (mail != null && FolderCheck.find(mail.text, e.quote) != null) Text("The mail says: \"${e.quote}\"", style = T.small, color = C.text2)
+                if (e.source == FolderEntry.LETTER && e.quote.isNotEmpty()) Text("From the letter: \"${e.quote}\"", style = T.small, color = C.text2)
                 if (plan != null) Text(plan.title(e.words), style = T.bold, color = C.text)
                 else if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
                 if (named || e.kind == "money") {

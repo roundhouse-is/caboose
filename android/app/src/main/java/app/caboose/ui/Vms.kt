@@ -55,6 +55,7 @@ import app.caboose.turns.Turns
 import app.caboose.turns.Words
 import app.caboose.work.ResearchWorker
 import app.caboose.net.*
+import app.caboose.scan.Originals
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -158,11 +159,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The document that is open, see [DocDesk]. */
     val papers by lazy { DocDesk(viewModelScope, store, convId, live) }
     /** The bills of the chat that is open, see [BillDesk]. */
-    val bills by lazy { BillDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }) { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, sharing()) { title -> ensureConversation(s, title) } } } }
+    val bills by lazy { BillDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }, { chat, id -> place.value = Place(chat, id) }) { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, sharing(), { Originals.of(ctx, temp?.files?.dir, it) }) { title -> ensureConversation(s, title) } } } }
+    /** The letters of the chat that is open, see [LetterDesk]. */
+    val letters by lazy { LetterDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }, { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, null, { null }) { convId.value.orEmpty() } } }, { chat, step, then -> oneStep(chat, step) { _, ended -> then(ended) } }) { t, a -> send(t, a, "Text") } }
     /** The file of this chat that is being read, for the line above the text box. Nothing can be sent here before it is done. */
     val readingFile: StateFlow<app.caboose.docs.Reading?> by lazy { combine(desk.reads, turn) { _, t -> desk.line(t) }.stateIn(viewModelScope, SharingStarted.Eagerly, null) }
     private val readJobs = mutableListOf<Job>()
     fun stopReading() = desk.stop(turn.value)
+    /** What waits beside the text box came from another app and can be a paper. */
+    val paper = mutableStateOf(false)
 
     /** The text box says [now]. A very long paste becomes a card, so that the words around it stay in sight. */
     fun typed(now: String) {
@@ -198,7 +203,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // One after the other: each may need all the memory that a large file takes.
         readJobs.removeAll { it.isCompleted }
         val before = readJobs.lastOrNull()
-        val temp = temp?.files?.dir; val keepPdf = { id: String, f: File -> app.caboose.scan.Originals.put(ctx, temp, id, f) }
+        val temp = temp?.files?.dir; val keepPdf = { id: String, f: File -> Originals.put(ctx, temp, id, f) }
         val page = pageFiles(); val s = prefs.value; val vision = Caps.of(s).vision
         val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
         desk.add(turn.value, app.caboose.docs.Reading(shared?.name ?: "the file")) { id ->
@@ -491,7 +496,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private var plan: String? = null
         val cost = CostMeter()
         private val docs = mutableListOf<DocCard>()
-        private val bills = mutableListOf<AgentEvent.Bill>()
+        /** Cards of bills and letters. */
+        private val sheets = mutableListOf<AgentEvent>()
         private val folders = LinkedHashSet<AgentEvent.Offer>()
         /** The folders that have a card in this turn already. */
         private val shown = HashSet<Long>()
@@ -517,7 +523,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Card -> cards.put(ev)
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
-                is AgentEvent.Bill -> bills += ev
+                is AgentEvent.Bill, is AgentEvent.Letter -> sheets += ev
                 is AgentEvent.Finished -> done = ev
             }
         }
@@ -538,7 +544,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
             folders.filter { FolderTool.folder(it.card) !in shown }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
-            bills.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
+            sheets.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) }?.let { if (s.turn.onScreen) place.value = Place(id, it) } }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
             plan?.let { q -> openPlan(id, q.trim().take(500)) }
@@ -942,18 +948,26 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Asks again for a call the user skipped, then updates the receipt in place. */
     fun askAgain(m: Message, step: ToolStep) {
-        if (busy) return
+        oneStep(m.conversationId, step) { s, ended ->
+            val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }
+            s.dao.update(m.copy(toolJson = SavedSteps.encode(list)))
+        }
+    }
+
+    /** Runs one call of a tool without a model. It asks as any other. False while something else runs. */
+    private fun oneStep(chat: String, step: ToolStep, then: suspend (Here, ToolStep) -> Unit): Boolean {
+        if (busy) return false
         val s = here()
         Turns.start(s.turn) {
             try {
                 s.live.value = LiveTurn()
-                val ended = s.agent.rerun(step, m.conversationId) { ev ->
-                    if (ev is AgentEvent.Gate) gate(s, ev) else if (ev is AgentEvent.Working) s.live.value = LiveTurn(working = ev.text) else MadeRows.row(ev, m.conversationId, System.currentTimeMillis())?.let { s.dao.insert(it) }
+                val ended = s.agent.rerun(step, chat) { ev ->
+                    if (ev is AgentEvent.Gate) gate(s, ev) else if (ev is AgentEvent.Working) s.live.value = LiveTurn(working = ev.text) else MadeRows.row(ev, chat, System.currentTimeMillis())?.let { s.dao.insert(it) }
                 }
-                val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }
-                s.dao.update(m.copy(toolJson = SavedSteps.encode(list)))
+                then(s, ended)
             } finally { withContext(NonCancellable) { s.live.value = null } }
         }
+        return true
     }
 
     // ----- cards, research and audio (rich chat) -----
@@ -1386,7 +1400,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }

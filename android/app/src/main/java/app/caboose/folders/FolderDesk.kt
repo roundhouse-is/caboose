@@ -43,7 +43,7 @@ object FolderDesk {
         val b = Budget.forCtx(ContextWindow.of(ctx, s.url, pick.model, Catalog.find(pick.model)))
         // The same share of the window that a file of a chat may take whole.
         FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
-    })
+    }, cards = { app.caboose.letters.LetterKeep.told(ctx, it) })
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()
