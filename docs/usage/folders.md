@@ -14,6 +14,16 @@ A folder holds one matter, such as a repair or a claim. Caboose finds the mails 
 
 Say "Keep track of my laptop repair". Caboose searches your mail and shows a card with what it found. Mails that fit are ticked. The ones under **Not sure about** are not, and each says why. Change the ticks if you like, then tap **Keep this folder**. Until then nothing is kept for good: a card you leave alone goes after a day.
 
+You can also tap **Keep track of this**, which leads to the same card:
+
+| Where | How |
+|---|---|
+| A mail you opened from a notification | The button below the sender |
+| A chat in [Library](library.md) or the sidebar | The menu beside it |
+| The last answer of a chat | Its menu, under **Keep in Caboose** |
+
+From a chat, the card also lists **What you said**, such as a day they promised you on the phone. Untick what does not belong. Only your own words are used, not those of the answers.
+
 Ask for the same matter again and Caboose shows the folder you have, also when it is closed, and makes no second one. It tells them apart by their case or order number, and without one by their mails, not by the name.
 
 ## What the page shows
@@ -32,9 +42,17 @@ It opens after **Keep this folder**, from the card in the chat and from the top 
 | **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 
+## Ask, and tell
+
+In any chat, ask "What is the case number of my laptop repair?" or "Whose turn is it?". The answer comes from the folder and names the mail it is from, and the card below it opens the page. When something is marked to check, the answer says so. This also works for a closed folder, and when your mailbox cannot be reached.
+
+Tell it what no mail says: "I called them, they promised Friday". Caboose notes it and shows a card with **Undo**. On the page it stands with "You said this" and the day. It counts like something you corrected, so a later mail that says otherwise asks first. When your words do not name a day for sure, no day is noted.
+
+When two folders could be meant, Caboose asks which one. A closed folder takes nothing in until you open it again. A [temporary chat](temporary-chat.md) knows no folders and notes nothing.
+
 ## New mails
 
-Caboose looks for new mails when you open the folder, at most once in five minutes, and when you tap **Look now**. It does not look while the folder is not open. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
+Caboose looks for new mails when you open the folder, at most once in five minutes, and when you tap **Look now**. It also does so before it answers a question about the folder. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
 
 In Library and in the chat, the folder shows how many new mails you have not seen. Opening the page clears that.
 

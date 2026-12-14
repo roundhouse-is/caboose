@@ -8,16 +8,43 @@ tags: [folders, mail, android]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built, the first two, on Android. [Folders](../usage/folders.md) says how it works for the user. The code is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`.
+The [plan](../design/dossiers.md) has several steps. This page is what is built, the first three, on Android. [Folders](../usage/folders.md) says how it works for the user. The code is in `folders/`, the page in `ui/FolderPage.kt` and the card in `ui/FolderCard.kt`.
 
 ## From a sentence to a page
 
-1. The tool `folder` takes a name and up to four search words. It is in the group `Email` while a mailbox can be read, and only a chat may call it, not a scheduled run. Its text is fixed, so the [prompt prefix](context-engine.md) stays the same.
+1. The tool `folder` with the action `start` takes a name and up to four search words. Only a chat may call it, not a scheduled run.
 2. `FolderWork.find` searches up to 20 mails for each word and looks at the 40 newest. The model sorts them by the first 500 characters each. A second search takes the number and the sender found that way.
-3. The result is a folder in the state `offer` and a card in the chat. The answer of the tool holds the number of mails and none of their text. The message of the card holds only the id and the time of the folder.
+3. The result is a folder in the state `offer` and a card in the chat. The answer to `start` holds the number of mails and none of their text. The message of the card holds only the id and the time of the folder.
 4. **Keep this folder** is the consent. Only then are the mails read in full. An offer that nobody kept is deleted after a day, at the next start of the app.
 
 Before an offer is made, `FolderFit.twin` holds the mails against the folders there are. A number in common makes it the same matter. Where one side has no number, more than half of the mails have to be the same. Then the card is that of the folder there is. The name counts only when no search could be made or nothing was found.
+
+**Keep track of this** leads to the same card without the chat model:
+
+| From | How |
+|---|---|
+| A mail | The mail is the known one. The model names the matter and its number, and a number counts only when it stands in the mail. A second search goes as above, from 180 days before. A mail with a failed sender check only waits, and no model reads it |
+| A chat | The model names the matter and up to four search words from the whole chat, then step 2. Only lines of the person can become entries |
+
+## In any chat
+
+`folder` has one fixed text and three actions, `read`, `note` and `start`. It names no folder, so the [prompt prefix](context-engine.md) stays the same. It is in the group `Email` while a mailbox can be read. Once there is a folder, each new chat carries it from its first turn, also without a mailbox. A chat that began before that gets it once. A temporary chat never does.
+
+`FolderAsk.pick` takes a whole name, an id such as `f3`, or a number that is in the folder. Anything else gives the model the real names, to call again with an id or to ask the person. No part of a name is guessed from.
+
+- `read` looks for new mails first when that is due, for at most eight seconds. It gives the entries with their source and marks, inside the fence for mails. Whether a mailbox could be reached, and how many mails wait, stands outside of it. In a small window the sentences go first, then the oldest entries. With search words it also gives lines of the copied mails, without lines that talk to an assistant. It works on closed folders.
+- `note` takes the words from the message of the person in the chat, never from the call. The card lists what was noted. **Undo** deletes those entries and replaces the result of the call in the kept turn.
+
+### What the person says in a chat
+
+The model returns entries from the message, and `FolderRead.told` keeps only what agrees with it. Nothing is marked as doubtful, since there is nothing to look at but the person's own words:
+
+- A weekday is the next one after the message. The same weekday as today says nothing for sure. "Today", "tomorrow" and "the day after tomorrow" are known in the same 13 languages as months.
+- A day that does not agree is left out. The entry stays in the person's own words without it, and the chat model is told to ask for the date.
+- A number, amount or name that does not agree is dropped.
+- `done` is an event that ends the person's step. The page then waits for the others.
+
+Such an entry has the source `said`, the id and time of the message, and `fix` set to `mine`. So it follows the table under [What the person says](#what-the-person-says).
 
 ## Looking again
 
@@ -93,9 +120,10 @@ Tables `folders`, `folder_mails` and `folder_entries` in `caboose.db`, the last 
 
 - New mails are looked for only while the page is open.
 - A look takes the newest 50 mails for each sender and number in each mailbox. More than that since the last look are not seen.
+- Asking to keep track of a matter that has a folder shows that folder. What the person wrote in the chat before is not added to it.
 - Taking out a step does not say that it is done, so an older step without a last day can come back.
 - Sent mails are found only where the mailbox has a folder for all mail.
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on Android is not the one of the JVM: a set that begins with a colon is an error there, and no unit test shows it.
 
-`folders.json` holds cases that both apps have to pass. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads it.
+`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `FolderCasesTest` reads it.

@@ -8,7 +8,7 @@ tags: [design, dossier, folder, mail, memory, reminders, trips]
 
 # Folders that keep themselves
 
-One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. Steps 1 and 2 of the [build](#build) are in the Android app, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
+One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. Steps 1 to 3 of the [build](#build) are in the Android app, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
 
 It builds on the card in [life admin](life-admin.md#the-shared-piece). The card reads one paper. A folder remembers many, and what changed between them.
 
@@ -156,6 +156,8 @@ iPhone reminders are planned ahead and cannot look first. They say "An answer wa
 | Temporary chat | Neither |
 
 What the person says is noted with a receipt and **Undo**. Folder facts are not copied into memory, so there are not two truths.
+
+Android does it without the second and third row. Once there is a folder, each chat carries the tool, and the model gets the real names when it asks. So no folder text goes out with a message that has nothing to do with it. **Ask about this** is not built.
 
 ## Trips, and others
 

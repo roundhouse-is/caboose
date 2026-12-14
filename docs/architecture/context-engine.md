@@ -93,12 +93,11 @@ Text from mail, pages and files stays inside its markers, such as `<email_data t
 | `location_read`, `trip_follow` | no | Where the user is should not stay, and it is wrong a moment later. The words of the answer stay. |
 | `screen` | no | It shows other apps, and the numbers of its elements are dead after the turn. |
 | `device_info` | no | Battery, network and the like are old a minute later. |
-| `email_search`, `email_read`, `email_draft`, `email_send`, `email_watch`, `delegate` | blanked | Codes, passwords, keys and the address of a sign-in link are taken out (`Codes` finds the codes). The rest stays. A part of a job may have read a mail. |
+| `email_search`, `email_read`, `email_draft`, `email_send`, `email_watch`, `delegate`, `folder` | blanked | Codes, passwords, keys and the address of a sign-in link are taken out (`Codes` finds the codes). The rest stays. A part of a job may have read a mail, and a folder is made from them. **Undo** on the card of a note replaces that result of `folder`. |
 | Any tool of a connected server | blanked | It may be a mailbox or a password store, and nothing says which. |
 | `web_search`, `web_fetch`, `browser_open`, `browser_read`, `browser_click`, `browser_type` | yes | |
 | `document_read`, `chats_search`, `calendar_read`, `memory_search`, `memory_save`, the two Mem tools | yes | It is the user's own data, in the user's own chat. |
 | `document_write` | yes | The call is the text of the document. While it stands there, the model need not read it again. |
-| `folder` | yes | The result is only how many mails the card shows. |
 | `code_run`, `research`, `skill`, `ui_show`, `image_generate`, `more_tools` | yes | |
 | `calendar_add`, `reminder_add`, `alarm_set`, `timer_set`, `message_draft`, `open_url`, `maps_open` | yes | The result says what was done, so the model does not do it twice. On iPhone **Undo** replaces the result of `calendar_add`, so the model does not count on events that are gone. |
 
