@@ -84,6 +84,19 @@ final class ToolKit {
     }
     private static func cost(_ tools: [Tool], _ budget: Budget) -> Int { tools.reduce(0) { $0 + $1.spec(budget.tier).encoded.count * 10 / 36 + 1 } }
 
+    /// The tools the chat does not carry and has room for, so that a full chat is not asked about.
+    var missing: [Tool] {
+        let has = Set(tools.map(\.name)), room = budget.toolTokens - Self.cost(tools, budget)
+        return tools.count - core.count >= budget.serverTools ? [] : rest.filter { !has.contains($0.name) && Self.cost([$0], budget) <= room }
+    }
+    /// Adds tools before the model is asked, and returns those that found room.
+    func add(_ names: [String]) -> [String] {
+        let had = Set(tools.map(\.name))
+        extra += names.filter { !extra.contains($0) }
+        tools = plan()
+        return tools.map(\.name).filter { !had.contains($0) }
+    }
+
     /// Each tool is taken or left by what came before it, so a later one never pushes out one that is already carried. The result keeps the
     /// order of `all`.
     private func plan() -> [Tool] {

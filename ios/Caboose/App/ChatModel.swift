@@ -328,6 +328,7 @@ import SwiftData
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
+            if another == nil, wishes, let asked { await sense(asked, tools, budget) }
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
@@ -384,9 +385,7 @@ import SwiftData
                     case .rounds(let r): if another == nil { rounds = r }
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
-                    case .added(let names) where another == nil:
-                        let had = chat.carries.split(separator: ",").map(String.init)
-                        chat.carries = (had + names.filter { !had.contains($0) }).joined(separator: ",")
+                    case .added(let names) where another == nil: carry(names)
                     case .added: break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                     case .finished(let m, let cut): served = m; why = cut
@@ -486,6 +485,22 @@ import SwiftData
     /// The system message as it goes out.
     private var sent: String { Summary.system(chat?.system ?? "", chat?.summary ?? "") }
     private var carried: [String] { chat?.carries.split(separator: ",").map(String.init) ?? [] }
+    private func carry(_ names: [String]) {
+        let had = carried, new = names.filter { !had.contains($0) }
+        if !new.isEmpty { chat?.carries = (had + new).joined(separator: ",") }
+    }
+    /// The questions that the decision model was asked about. One that is answered again has what it got then.
+    @ObservationIgnored private var sensed: Set<UUID> = []
+    /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
+    private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget) async {
+        guard app.list?.decider != nil, Sensor.worth(asked.text), !sensed.contains(asked.id) else { return }
+        let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing.prefix(Sensor.most)
+        guard !missing.isEmpty else { return }
+        sensed.insert(asked.id)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }), Sensor.state(asked.text), seconds: Sensor.seconds)
+        // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
+        if !Task.isCancelled { carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name)))) }
+    }
     /// About how many tokens a turn reads, without the tools.
     private func size(_ turns: [Turn]) -> Int { turns.reduce(Budget.tokens(sent)) { $0 + $1.tokens } }
 

@@ -174,7 +174,9 @@ A tool that the user switched off, that the server cannot serve or that a run ma
 
 The description of `more_tools` depends on what is on offer and on the window, not on what was added, so its bytes do not change when the set grows. A group whose names do not fit is named with its size, and asking for the group returns the names.
 
-On iPhone the app's own tools are in every chat. With servers they take no more than three quarters of the room for tools. In a window of 8k the last ones of the list, such as research, then stand in `more_tools` under "Caboose".
+On iPhone the app's own tools are in every chat. With servers they take no more than three quarters of the room for tools. In a window of 8k the last ones of the list, such as research, then stand in `more_tools` under "Caboose". The tools of servers are in the chat from the start too when they take no more than half of that room, which the measurements below found about as good as anything else.
+
+Where a tool is missing all the same, `Agent/Sensor.swift` asks the decision model the questions above, with the same limits, once for each message. What it adds is kept with the chat in `Chat.carries`, like a tool that the model asked for, so the tool block changes when a tool comes and never between two turns without one. Nothing is asked when every tool is there, when the chat has no room for a missing one, in Live, and for an answer of another model. There are no words to fall back on: without a decision model only `more_tools` is left.
 
 ### Measurements
 

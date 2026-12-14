@@ -55,6 +55,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Another server that stands in while one's own computer is away | [The same question](../usage/own-computer.md#on-iphone), asked once | Built |
+| Tools that a message needs, found by a decision model | The same [questions](../architecture/context-engine.md#which-tools-a-chat-carries), only where a chat lacks a tool | Built |
 | Cards, charts, a table as a chart, sharing a chart as a picture | The same, from the same [rules](../architecture/generative-ui.md). | Built |
 | Several pictures from one request | [The same](../usage/rich-chat.md#several-images-at-once), without Retry for a single one | Built |
 | A search or a picture that the model left out | The same [rules](no-modes.md#on-iphone) | Built |
@@ -86,7 +87,7 @@ What Android has and the iPhone could have, with what a person would miss most f
 | | Missing | On iPhone today | What Apple allows |
 |---|---|---|---|
 | 1 | [Code that the assistant runs](iphone-code.md) | Not there | The rules name no script that only calculates, see [what they say](iphone-code.md#what-the-rules-say) |
-| 2 | Small things: pages drawn by their scripts, tools chosen by a decision model, Nowledge Mem | Not there | Yes |
+| 2 | Small things: pages drawn by their scripts, Nowledge Mem | Not there | Yes |
 
 What no iPhone app can have is in [What iOS does not allow](#what-ios-does-not-allow).
 
@@ -126,6 +127,7 @@ The simulator has no longer work. This is not proven until a real iPhone has run
 | An approval from its notification | "Caboose needs your OK", and once the iPhone is unlocked what it is about, with **Allow once** and **Not now**. The app stays closed and the answer goes on | Always for this tool, which Android leaves out too. The question itself where a locked iPhone would show it or nobody could read all of it. Opening the chat with the same tap when iOS has ended the app: a button either always opens the app or never, so a second notification does it |
 | Several pictures from one request | Minus, "2 pictures" and plus under **Make a picture**, or a number in the request to the chat model. They stand two to a row under one line of words, each when it comes. A tap opens one with **Change this image**, Turn, Delete and Share | Retry for one that failed: a line says how many came and why, and **Draw again** draws all. Swiping from one to the next. A number on each, which VoiceOver says |
 | Another server while the computer is away | Under the message that waits, once: "Ask Studio while your computer is away?", the model that would answer and that it may cost money, with **Wait for my computer** and **Ask Studio**. Then each answer says who gave it, the line over the chat says "Studio answers while your computer is away.", and Settings has a switch. A message with a photo waits when that model cannot see it, and says so | A first look at a server without a job, as Android has it: nothing goes there before a yes, so it is offered from the list it had when it was added. The model asked last time, which the iPhone does not keep. The model for second opinions takes its place when it is on that server. Live, pictures, research and scheduled runs, which stay with the server of the chats |
+| Tools chosen by a decision model | Nothing new on the screen. A tool of a service that the chat does not carry is there from the first try more often, so "I cannot do that" comes less often. The server of the chats needs a decision model, and some tool has to be missing: more services than fit, or a small window | Asking when every tool is there, which is the usual case. Live, where nobody waits for it, and an answer of another model. The word lists that Android falls back on: without a decision model the chat model asks for the tool itself |
 | Setup with a QR code | Nothing | All of it. Android has none either, and no server draws such a code. [The plan](hosted-providers.md#roundhouse-in-one-tap) is a connect link that the camera app of the phone reads, with a code that a Roundhouse trades for a key once. A Roundhouse has no such page yet, so a scanner could only fail |
 
 ## Screens
