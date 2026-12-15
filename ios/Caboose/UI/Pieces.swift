@@ -287,3 +287,30 @@ struct PictureView: View {
         }
     }
 }
+
+/// The keyboard, let go before a page is replaced. A page that goes while the keyboard slides away can leave that slide unfinished for iOS, and the app is not idle again until it leaves the screen.
+enum Keyboard {
+    private static var up = false
+    private static var leaving = false
+    private static var gone: [CheckedContinuation<Void, Never>] = []
+    private static var watching: [NSObjectProtocol] = []
+    /// Once, at the start.
+    static func watch() {
+        guard watching.isEmpty else { return }
+        let center = NotificationCenter.default
+        watching = [
+            center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { up = true; leaving = false } },
+            center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { leaving = true } },
+            center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { up = false; leaving = false; done() } },
+        ]
+    }
+    /// Hides the keyboard and returns when it is gone.
+    static func away() async {
+        guard up else { return }
+        // iOS says at once that the keyboard will go. When it does not, nothing had it and no end will come.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        guard leaving else { up = false; return }
+        await withCheckedContinuation { gone.append($0) }
+    }
+    private static func done() { let waiting = gone; gone = []; waiting.forEach { $0.resume() } }
+}

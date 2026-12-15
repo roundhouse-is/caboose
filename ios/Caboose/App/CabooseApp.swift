@@ -227,7 +227,7 @@ extension ChatModel: Hashable {
     init() {
         // Before the first unlock the settings read as empty, and nobody may save them like that. iOS starts Caboose again when it is opened.
         if Store.shut { RunWake.ask(.now + BackupPlan.hour); BackupPhone.ask(.now + BackupPlan.hour); exit(0) }
-        Store.sweep(); BackupFolder.clear()
+        Store.sweep(); BackupFolder.clear(); Keyboard.watch()
         if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
         #if DEBUG
         if Debug.fresh { Debug.reset() }

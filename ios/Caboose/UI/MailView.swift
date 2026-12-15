@@ -119,7 +119,7 @@ struct AddMailView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    if let back { Button("Back", systemImage: "chevron.left") { job?.cancel(); stage = back }.tint(Ink.text) } else { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                    if let back { Button("Back", systemImage: "chevron.left") { move(back) }.tint(Ink.text) } else { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
                 }
             }
         }
@@ -157,8 +157,11 @@ struct AddMailView: View {
     private func find() {
         address = address.trimmed
         guard MailBuilder.valid(address), there == nil else { return }
-        field = nil; secret = ""; bad = false; stage = .working("Looking for the mail servers")
+        field = nil; secret = ""; bad = false; job?.cancel()
         job = Task {
+            await Keyboard.away()
+            guard !Task.isCancelled else { return }
+            stage = .working("Looking for the mail servers")
             let r = await Providers.find(address)
             guard !Task.isCancelled else { return }
             switch r {
@@ -217,7 +220,7 @@ struct AddMailView: View {
                 typed
                 VStack(alignment: .leading, spacing: 4) { Stencil("Mail servers", Ink.soft); Text(imap).voice(.mono); if smtp != imap { Text(smtp).voice(.mono) } }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
-                Button("Use other servers") { stage = .servers }.buttonStyle(WordButton())
+                Button("Use other servers") { move(.servers) }.buttonStyle(WordButton())
             }
         } foot: { connectButton }
     }
@@ -227,7 +230,7 @@ struct AddMailView: View {
             line("Server for reading, IMAP", $imap, 1); line("Its port", $imapPort, 2, .numberPad)
             line("Server for sending, SMTP", $smtp, 3); line("Its port", $smtpPort, 4, .numberPad, spoken: "Port for sending")
             line("User name", $user, 5, .emailAddress)
-        } foot: { Button("Continue") { field = nil; stage = .password }.buttonStyle(MainButton()).disabled([imap, smtp, user].contains { $0.isBlank } || port(imapPort) == nil || port(smtpPort) == nil) }
+        } foot: { Button("Continue") { move(.password) }.buttonStyle(MainButton()).disabled([imap, smtp, user].contains { $0.isBlank } || port(imapPort) == nil || port(smtpPort) == nil) }
     }
     private func line(_ name: String, _ text: Binding<String>, _ n: Int, _ keys: UIKeyboardType = .URL, spoken: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -235,6 +238,8 @@ struct AddMailView: View {
             TextField("", text: text).keyboardType(keys).focused($field, equals: n).entry(field == n).accessibilityLabel(spoken ?? name)
         }
     }
+    /// To another page once the keyboard is gone.
+    private func move(_ to: Stage) { field = nil; job?.cancel(); job = Task { await Keyboard.away(); if !Task.isCancelled { stage = to } } }
     private func port(_ s: String) -> Int? { Int(s).flatMap { (1...65_535).contains($0) ? $0 : nil } }
 
     // MARK: Try it
@@ -244,8 +249,11 @@ struct AddMailView: View {
         secret = isGoogle ? AppPassword.of(secret) ?? secret.trimmed : secret
         let servers = Provider(name: provider.name, imap: imap.trimmed, smtp: smtp.trimmed, smtpPort: port(smtpPort) ?? 465)
         let box = Mailbox(address, servers, user: user.trimmed, imapPort: port(imapPort) ?? 993)
-        field = nil; stage = .working("Checking the account")
+        field = nil; job?.cancel()
         job = Task {
+            await Keyboard.away()
+            guard !Task.isCancelled else { return }
+            stage = .working("Checking the account")
             do {
                 let id = try await app.mail.add(box, secret)
                 secret = ""
@@ -259,7 +267,7 @@ struct AddMailView: View {
             if why.refused, isGoogle { NoAppPasswords { go(Self.twoStep) }; Button("Google's help") { go(Self.help) }.buttonStyle(OutlineButton()) }
         } foot: {
             Button("Try again") { if !why.refused { connect() } else { secret = ""; stage = isGoogle ? .google(went: true) : .password } }.buttonStyle(MainButton())
-            if provider.page.isEmpty, !isGoogle { Button("Use other servers") { stage = .servers }.buttonStyle(WordButton(color: Ink.soft)) }
+            if provider.page.isEmpty, !isGoogle { Button("Use other servers") { move(.servers) }.buttonStyle(WordButton(color: Ink.soft)) }
         }
     }
     private func go(_ page: String) { if let u = URL(string: page) { browse(u) } }
