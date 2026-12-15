@@ -11,7 +11,8 @@ final class LiveUITests: ScreenTest {
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
-        for _ in 0..<60 where !spoken.contains("It has a roof.") { Thread.sleep(forTimeInterval: 0.5) }
+        let said = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in spoken.contains("It has a roof.") }, object: nil)
+        _ = XCTWaiter.wait(for: [said], timeout: 30)
         let first = spoken.firstIndex(of: "The platform is long.") ?? 0
         XCTAssertFalse(spoken.isEmpty, "nothing was spoken")
         XCTAssert(spoken.first == "Thought 1 is here." && first < 8, "the voice stopped early: \(spoken)")
@@ -50,10 +51,10 @@ final class LiveUITests: ScreenTest {
         seen("Picture ready."); shot(mark + "ready")
         // On its side there is little height, and the way out has to stay.
         XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 1.5); shot(mark + "side")
+        turned(wide: true); shot(mark + "side")
         XCTAssert(app.buttons["End Live"].isHittable && app.buttons["Replace"].isHittable && app.switches["Camera"].isHittable)
         XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 1)
+        turned(wide: false)
         app.switches["Mute microphone"].tap()
         seen("Looked at 1 picture"); shot(mark + "looked")
         XCTAssertEqual(server.chats.filter { $0.body.contains("image_url") }.count, 1)
@@ -71,6 +72,11 @@ final class LiveUITests: ScreenTest {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = name; a.lifetime = .keepAlways
         add(a)
+    }
+    /// Until the window has turned.
+    private func turned(wide: Bool) {
+        let w = app.windows.firstMatch, done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (w.frame.width > w.frame.height) == wide }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 10), .completed, "the window did not turn")
     }
     private var spoken: [String] { server.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) }
 }
