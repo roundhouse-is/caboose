@@ -1,0 +1,260 @@
+package app.caboose.ui
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.folders.*
+import app.caboose.folders.Conversations.Thread
+import app.caboose.mail.MailBody
+import app.caboose.mail.MailFiles
+import app.caboose.share.DocFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The words for a folder with many mails, see `docs/design/folder-many.md`. */
+internal object ManyWords {
+    /** "Last mail 14 December, from Kestrel Laptops. 31 mails in 4 conversations, 2 papers." */
+    fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis()): String {
+        val last = threads.flatMap { it.people }.maxByOrNull { it.at }
+        val mails = threads.sumOf { it.mails.size }
+        return buildString {
+            if (last != null) append("Last mail ${FolderWords.day(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
+            append(if (threads.size <= 1) FolderWords.mails(mails) else "${FolderWords.mails(mails)} in ${threads.size} conversations")
+            if (papers > 0) append(", ").append(if (papers == 1) "1 paper" else "$papers papers")
+            append('.')
+        }
+    }
+    /** "You and Kestrel Laptops", or "You, Kestrel Laptops and 2 more". */
+    fun who(t: Thread): String {
+        val l = t.people.ifEmpty { t.mails }.map(FolderWords::from).distinct().sortedBy { it != "You" }
+        return when (l.size) { 1 -> l[0]; 2 -> "${l[0]} and ${l[1]}"; else -> "${l[0]}, ${l[1]} and ${l.size - 2} more" }
+    }
+    fun count(t: Thread): String = listOfNotNull(FolderWords.mails(t.people.size).takeIf { t.people.isNotEmpty() }, t.auto.takeIf { it > 0 }?.let { if (it == 1) "1 automatic reply" else "$it automatic replies" }).joinToString(", ")
+    /** The start of what [m] says itself, without the history it carries, in one line as a mail program shows it in a list. */
+    fun opening(m: FolderMail, earlier: List<FolderMail>): String = MailBody.split(m.text, earlier.map { it.text }).own.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(">") }.take(4).joinToString(" ").take(200)
+    /** What leads a paper: its name when it says something, else its kind and where it is from. */
+    fun title(g: FolderPapers.Group): String {
+        val p = g.first; val k = g.file?.let(::kind) ?: "Paper"
+        return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) p.subject.ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
+    }
+    /** The name, kind and size, when the title is not the name. */
+    fun detail(g: FolderPapers.Group): String {
+        val f = g.file; val name = g.first.subject
+        val shown = name.isNotBlank() && title(g) != name
+        return listOfNotNull(name.takeIf { shown }, f?.let { if (shown) MailFiles.size(it.size) else "${kind(it)}, ${MailFiles.size(it.size)}" }).joinToString(", ")
+    }
+    /** Up to two sure numbers to quote, the case first. They stand in the summary and nowhere else on the page. */
+    fun key(numbers: List<FolderEntry>): List<FolderEntry> = numbers.filter { it.sure && it.kind == "number" }.sortedBy { if (it.label in setOf("case", "order", "booking")) 0 else 1 }.take(2)
+    fun from(g: FolderPapers.Group): String = if (g.mails <= 1) PaperWords.from(g.latest) else "In ${g.mails} mails, ${FolderWords.day(g.first.at)} to ${FolderWords.day(g.latest.at)}"
+}
+
+/** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
+@Composable
+internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean) = Part("Where it stands") {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!said.isNullOrBlank()) Text(said, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
+        val key = ManyWords.key(numbers)
+        if (key.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            key.forEach { e ->
+                val label = FolderWords.label(e)
+                // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
+                var lines by remember(e.id) { mutableIntStateOf(1) }
+                val shape = if (lines > 1) RoundedCornerShape(10.dp) else PillShape
+                Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape).clickable(onClickLabel = "copy", role = Role.Button) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text, onTextLayout = { lines = it.lineCount })
+                }
+            }
+        }
+        Text(ManyWords.facts(threads, papers), style = T.body, color = C.text2)
+        if (reading) Text("Caboose is still reading these mails.", style = T.body, color = C.text2)
+    }
+}
+
+/** The mails as conversations, one row each. */
+@Composable
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, onOut: (Thread) -> Unit) {
+    if (threads.isEmpty()) return
+    Part("Mails") { Some(threads, 3, whole = true) { t ->
+        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }) }
+        if (!open) row(Modifier)
+        else WithMenu(listOf(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail and what it says" else "Takes out ${t.mails.size} mails and what they say") { onOut(t) }), "More for the conversation ${t.subject}", row)
+    } }
+}
+
+@Composable
+private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, FolderWords.day(t.latest.at)).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
+    val first = remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
+    if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+/** Every paper once, with how many mails it came with. */
+@Composable
+internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs) {
+    if (groups.isEmpty() && missing == 0) return
+    Part("Papers") {
+        Some(groups, 3, whole = true) { g ->
+            val f = g.file; val gone = PaperWords.missing(g.latest)
+            val menu = buildList {
+                g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
+            }
+            WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
+                val able = f != null || g.words != null
+                Row((if (able) row.opens("open this paper") { if (f != null) acts.view(f) else g.words?.let(acts.words) } else row.line()).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PaperMark(f)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(ManyWords.title(g), style = T.bold, color = C.text)
+                        ManyWords.detail(g).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+                        Text(ManyWords.from(g), style = T.small, color = C.text2)
+                        gone?.let { Text(it, style = T.small, color = C.amberText) }
+                    }
+                }
+            }
+        }
+        if (missing > 0) { if (groups.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
+    }
+}
+
+/** A small picture of a picture, or the mark of its kind. It grows with the text. */
+@Composable
+internal fun PaperMark(f: FolderFile?) {
+    val ctx = LocalContext.current; val side = iconSize(48)
+    val pic by produceState<Bitmap?>(null, f?.id) { value = if (f == null || !f.mime.startsWith("image/")) null else withContext(Dispatchers.IO) { runCatching { DocFiles.read(FolderFiles.file(ctx, f).path, 160) }.getOrNull() } }
+    Box(Modifier.size(side).clip(RoundedCornerShape(8.dp)).background(C.bg).border(1.dp, C.line, RoundedCornerShape(8.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        pic?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Icon(if (f?.mime?.startsWith("image/") == true) Ic.Image else Ic.Doc, null, tint = C.text2, modifier = Modifier.size(iconSize(24)))
+    }
+}
+
+/**
+ * One conversation: older mails closed to a line, the newest open, each with its own words and the history it carries folded. [at] is the
+ * mail to open and the sentence to mark in it.
+ */
+@Composable
+internal fun ConversationPage(t: Thread, at: Long, quote: String, papers: List<FolderMail>, files: List<FolderFile>, dataOf: (FolderMail) -> Boolean, onFile: (FolderFile) -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val scroll = rememberScrollState()
+    val target = t.mails.firstOrNull { it.id == at } ?: t.latest
+    var opened by rememberSaveable(t.id) { mutableStateOf(setOf(target.id)) }
+    var top by remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(top) { if (top >= 0) scroll.scrollTo(top.toInt()) }
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar(t.subject.ifBlank { "Mail" }, calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (t.mails.size > 1) Text(listOf(ManyWords.who(t), ManyWords.count(t)).joinToString(", "), style = T.small, color = C.text2)
+            // The day each file was first shown in this conversation, so that a reply that carries it again only says so.
+            val shown = HashMap<String, Long>()
+            t.mails.forEachIndexed { i, m ->
+                val mine = papers.filter { it.part == m.id && it.place == FolderMail.IN }.mapNotNull { p -> files.firstOrNull { it.id == p.file }?.let { p to it } }
+                val repeat = mine.associate { (_, f) -> f.id to shown[same(f)] }.filterValues { it != null }.mapValues { it.value!! }; mine.forEach { (_, f) -> shown.putIfAbsent(same(f), m.at) }
+                Panel(Modifier.then(if (m.id == target.id && top < 0) Modifier.onGloballyPositioned { top = it.positionInParent().y } else Modifier)) {
+                    if (m.id in opened) MailOpen(m, t.mails.take(i), if (m.id == target.id) quote else "", mine, repeat, dataOf(m), onFile) { opened = opened - m.id }
+                    else MailClosed(m, t.mails.take(i)) { opened = opened + m.id }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailClosed(m: FolderMail, earlier: List<FolderMail>, onOpen: () -> Unit) =
+    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button, onClick = onOpen).padding(14.dp)
+        .semantics(mergeDescendants = true) { stateDescription = "closed" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(FolderWords.from(m) + ", " + FolderWords.day(m.at), style = T.bold, color = C.text)
+        val first = remember(m.id) { if (m.auto) "Automatic reply" else ManyWords.opening(m, earlier) }
+        if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+
+@Composable
+private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, papers: List<Pair<FolderMail, FolderFile>>, repeat: Map<Long, Long>, data: Boolean, onFile: (FolderFile) -> Unit, onClose: () -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(onClickLabel = "close", role = Role.Button, onClick = onClose).padding(14.dp)
+            .semantics(mergeDescendants = true) { stateDescription = "open" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(FolderWords.from(m), style = T.bold, color = C.text)
+            if (!m.own) Text(m.sender, style = T.small, color = C.text2)
+            Text(FolderWords.day(m.at) + if (m.auto) ", automatic reply" else "", style = T.small, color = C.text2)
+            if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
+        }
+        Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (data) Text("This mail also holds its booking as data for apps. Where the two differ, the folder goes by that data.", style = T.small, color = C.text2)
+            papers.forEach { (p, f) -> PaperButton(p, f, repeat[f.id], onFile) }
+            MailWords(m.text, earlier.map { it.text }, quote)
+        }
+    }
+
+/** The same file, also when an older folder kept it twice. */
+private fun same(f: FolderFile) = "${f.size} ${f.mime} ${f.name.lowercase()}"
+
+/** A paper of a mail as a button: a small picture or its kind, then its name, kind and size. One that an earlier mail of the conversation showed, [again] on that day, says so instead. */
+@Composable
+private fun PaperButton(p: FolderMail, f: FolderFile, again: Long?, onFile: (FolderFile) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).border(2.dp, C.edge, CardShape).focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button) { onFile(f) }.padding(6.dp)
+        .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else PaperMark(f)
+        Column(Modifier.weight(1f)) {
+            Text(p.subject.ifBlank { kind(f) }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (again != null) "${kind(f)}, also in the mail of ${FolderWords.day(again)}" else "${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
+        }
+    }
+
+/** The words of a mail: reflowed, quotes between its own lines with a bar, and the history behind **Show quoted text**. [quote] is marked. */
+@Composable
+internal fun MailWords(text: String, earlier: List<String>, quote: String) {
+    val split = remember(text, earlier.size) { MailBody.split(text, earlier).let { MailBody.Split(MailBody.reflow(it.own), MailBody.reflow(it.quoted)) } }
+    val hit = quote.isNotEmpty() && FolderCheck.find(split.own, quote) == null && FolderCheck.find(split.quoted, quote) != null
+    var more by rememberSaveable(text.hashCode()) { mutableStateOf(hit) }
+    if (quote.isNotEmpty() && FolderCheck.find(text, quote) == null && !hit && FolderCheck.find(split.own, quote) == null) Text("The sentence of this entry is not in the mail: \"$quote\"", style = T.body, color = C.amberText)
+    Blocks(split.own.ifBlank { "This mail has no text." }, quote)
+    if (split.quoted.isNotEmpty()) {
+        TextAction(if (more) "Hide quoted text" else "Show quoted text", C.text) { more = !more }
+        if (more) Blocks(split.quoted, quote)
+    }
+}
+
+/** Plain lines, and runs of `>` lines as a quote with a bar at the side. */
+@Composable
+private fun Blocks(text: String, quote: String) {
+    val parts = remember(text) {
+        val out = ArrayList<Pair<Boolean, String>>()
+        text.split('\n').forEach { l -> val q = l.trimStart().startsWith(">"); val body = if (q) l.trimStart().trimStart('>', ' ').let { s -> if (s.startsWith(">")) s.trimStart('>', ' ') else s } else l
+            if (out.isNotEmpty() && out.last().first == q) out[out.lastIndex] = q to out.last().second + "\n" + body else out += q to body }
+        out.map { it.first to it.second.trim('\n') }.filter { it.second.isNotBlank() }
+    }
+    SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        parts.forEach { (q, s) ->
+            val at = if (quote.isEmpty()) null else FolderCheck.find(s, quote)
+            val words = buildAnnotatedString { append(s); at?.let { addStyle(SpanStyle(background = C.amberBg, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }
+            if (!q) Text(words, style = T.body, color = C.text)
+            else Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(3.dp).fillMaxHeight().background(C.edge)); Spacer(Modifier.width(12.dp)); Text(words, style = T.body, color = C.text2) }
+        }
+    } }
+}

@@ -33,7 +33,7 @@ class FolderWork(
         return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
             sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
-            own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check))
+            own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check), auto = Conversations.auto(f.parsed::header))
     }
 
     private fun hosts(f: Full) = f.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" ")
@@ -242,11 +242,14 @@ class FolderWork(
      * The person's word on a mail. The rest of its thread, and for a yes the mails of its sender, follow by the rules. A mail that was in the
      * folder goes by itself when other mails of the thread stay. Gives the mails as they were, for [undo].
      */
-    suspend fun decide(id: Long, mail: Long, belongs: Boolean): List<FolderMail> = writing.withLock {
-        val all = dao.mailsOnce(id); val m = all.firstOrNull { it.id == mail } ?: return emptyList()
-        val thread = FolderFit.ids(m).toSet() - FolderKey.of(all.filter { it.id != mail }).ids
+    suspend fun decide(id: Long, mail: Long, belongs: Boolean): List<FolderMail> = decide(id, setOf(mail), belongs)
+
+    /** The same for several [mails] at once, such as a whole conversation, with one look at the page after it. */
+    suspend fun decide(id: Long, mails: Set<Long>, belongs: Boolean): List<FolderMail> = writing.withLock {
+        val all = dao.mailsOnce(id); val picked = all.filter { it.id in mails }; if (picked.isEmpty()) return emptyList()
+        val thread = picked.flatMap { FolderFit.ids(it) }.toSet() - FolderKey.of(all.filter { it.id !in mails }).ids
         val now = all.map { when {
-            it.id == mail -> it.copy(place = if (belongs) FolderMail.IN else FolderMail.OUT, why = "", byPerson = true)
+            it.id in mails -> it.copy(place = if (belongs) FolderMail.IN else FolderMail.OUT, why = "", byPerson = true)
             !belongs && it.place == FolderMail.WAITS && FolderFit.ids(it).any(thread::contains) -> it.copy(place = FolderMail.OUT, byPerson = true)
             else -> it
         } }
@@ -256,7 +259,7 @@ class FolderWork(
         val moved = (rest + placed).filter { n -> all.first { it.id == n.id } != n }
         dao.updateMails(moved)
         // A mail that only waited gave the page nothing that would have to go.
-        if (m.place == FolderMail.IN) settled(id)
+        if (picked.any { it.place == FolderMail.IN }) settled(id)
         moved.map { n -> all.first { it.id == n.id } }
     }
 

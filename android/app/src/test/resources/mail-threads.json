@@ -1,0 +1,508 @@
+{
+ "about": "Invented mails, papers and lines for conversations, quoted text, reflow, flowed text, the same paper once, names that say something and how far back a new folder looks. Nobody in it exists. Both apps read it.",
+ "subjects": [
+  {
+   "in": "Re: AW: Fwd: Your repair",
+   "out": "Your repair"
+  },
+  {
+   "in": "RE[2]: Deposit",
+   "out": "Deposit"
+  },
+  {
+   "in": "SV: Bokning 4411",
+   "out": "Bokning 4411"
+  },
+  {
+   "in": "Receipt: order 5521",
+   "out": "Receipt: order 5521"
+  },
+  {
+   "in": "Re:",
+   "out": "Re:"
+  },
+  {
+   "in": "Fwd:   Lisbon   trip",
+   "out": "Lisbon trip"
+  }
+ ],
+ "threads": {
+  "mails": [
+   {
+    "id": 1,
+    "messageId": "<r1@k.example>",
+    "refs": "",
+    "subject": "Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-11-25T09:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "We opened repair case KL-4471902 for your laptop."
+   },
+   {
+    "id": 2,
+    "messageId": "<r2@x.example>",
+    "refs": "<r1@k.example>",
+    "subject": "Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-02T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 2 about the repair."
+   },
+   {
+    "id": 3,
+    "messageId": "<r3@x.example>",
+    "refs": "<r1@k.example> <r2@x.example>",
+    "subject": "Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-03T10:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Reply number 3 about the repair."
+   },
+   {
+    "id": 4,
+    "messageId": "<r4@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-04T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 4 about the repair."
+   },
+   {
+    "id": 5,
+    "messageId": "<r5@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-05T10:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Reply number 5 about the repair."
+   },
+   {
+    "id": 6,
+    "messageId": "<r6@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-06T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 6 about the repair."
+   },
+   {
+    "id": 7,
+    "messageId": "<r7@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-07T10:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Reply number 7 about the repair."
+   },
+   {
+    "id": 8,
+    "messageId": "<r8@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example> <r7@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-08T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 8 about the repair."
+   },
+   {
+    "id": 9,
+    "messageId": "<r9@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example> <r7@x.example> <r8@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-09T10:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Reply number 9 about the repair."
+   },
+   {
+    "id": 10,
+    "messageId": "<r10@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example> <r7@x.example> <r8@x.example> <r9@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-10T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 10 about the repair."
+   },
+   {
+    "id": 11,
+    "messageId": "<r11@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example> <r7@x.example> <r8@x.example> <r9@x.example> <r10@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-11T10:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Reply number 11 about the repair."
+   },
+   {
+    "id": 12,
+    "messageId": "<r12@x.example>",
+    "refs": "<r1@k.example> <r2@x.example> <r3@x.example> <r4@x.example> <r5@x.example> <r6@x.example> <r7@x.example> <r8@x.example> <r9@x.example> <r10@x.example> <r11@x.example>",
+    "subject": "Re: Re: Re: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-12T10:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Reply number 12 about the repair."
+   },
+   {
+    "id": 13,
+    "messageId": "<auto@k.example>",
+    "refs": "<r12@x.example>",
+    "subject": "Automatic reply: Repair KL-4471902 - screen flickers again, ticket 88213",
+    "from": "support@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "date": "2026-12-12T10:05:00Z",
+    "auto": true,
+    "own": false,
+    "text": "I am away until Monday."
+   },
+   {
+    "id": 20,
+    "messageId": "<s1@shop.example>",
+    "refs": "<gone@shop.example>",
+    "subject": "Re: Your order 5521",
+    "from": "orders@shop.example",
+    "name": "Shop",
+    "date": "2026-12-01T08:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Thanks."
+   },
+   {
+    "id": 21,
+    "messageId": "<s2@shop.example>",
+    "refs": "<gone@shop.example>",
+    "subject": "Re: Your order 5521",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-12-02T08:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Thanks."
+   },
+   {
+    "id": 30,
+    "messageId": "<o1@flat.example>",
+    "refs": "",
+    "subject": "Deposit for Elm Street 4",
+    "from": "agent@flat.example",
+    "name": "Flat agent",
+    "date": "2026-10-01T08:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Thanks."
+   },
+   {
+    "id": 31,
+    "messageId": "<o2@flat.example>",
+    "refs": "",
+    "subject": "AW: Deposit for Elm Street 4",
+    "from": "mara@post.example",
+    "name": "",
+    "date": "2026-10-03T08:00:00Z",
+    "auto": false,
+    "own": true,
+    "text": "Thanks."
+   },
+   {
+    "id": 40,
+    "messageId": "<n1@news.example>",
+    "refs": "",
+    "subject": "Your invoice",
+    "from": "billing@a.example",
+    "name": "A",
+    "date": "2026-09-01T08:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Thanks."
+   },
+   {
+    "id": 41,
+    "messageId": "<n2@news.example>",
+    "refs": "",
+    "subject": "Your invoice",
+    "from": "billing@b.example",
+    "name": "B",
+    "date": "2026-09-05T08:00:00Z",
+    "auto": false,
+    "own": false,
+    "text": "Thanks."
+   }
+  ],
+  "expect": [
+   {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "subject": "Repair KL-4471902 - screen flickers again, ticket 88213",
+    "people": 12,
+    "auto": 1,
+    "latest": 12
+   },
+   {
+    "ids": [
+     20,
+     21
+    ],
+    "subject": "Your order 5521",
+    "people": 2,
+    "auto": 0,
+    "latest": 21
+   },
+   {
+    "ids": [
+     30,
+     31
+    ],
+    "subject": "Deposit for Elm Street 4",
+    "people": 2,
+    "auto": 0,
+    "latest": 31
+   },
+   {
+    "ids": [
+     41
+    ],
+    "subject": "Your invoice",
+    "people": 1,
+    "auto": 0,
+    "latest": 41
+   },
+   {
+    "ids": [
+     40
+    ],
+    "subject": "Your invoice",
+    "people": 1,
+    "auto": 0,
+    "latest": 40
+   }
+  ]
+ },
+ "quotes": [
+  {
+   "about": "A reply with > lines and a two-line attribution",
+   "text": "Hi Sam,\n\nPlease go ahead with the collection.\n\n- Mara\n\nOn Mon, 14 Dec 2026 at 14:19, Sam Ortiz <\nsam@kestrel-laptops.example> wrote:\n\n> Dear Mara,\n> could we collect the laptop on Thursday?\n> Kind regards",
+   "earlier": [],
+   "own": "Hi Sam,\n\nPlease go ahead with the collection.\n\n- Mara",
+   "quoted": true
+  },
+  {
+   "about": "An Outlook reply without marks",
+   "text": "Thursday works for me.\n\n________________________________\nFrom: Sam Ortiz <sam@kestrel-laptops.example>\nSent: Monday, 14 December 2026 14:19\nTo: Mara\nSubject: Repair KL-4471902\n\nDear Mara,\ncould we collect the laptop on Thursday morning between 8 and 12?\nKind regards",
+   "earlier": [
+    "Dear Mara,\ncould we collect the laptop on Thursday morning between 8 and 12?\nKind regards"
+   ],
+   "own": "Thursday works for me.",
+   "quoted": true
+  },
+  {
+   "about": "Answers between quotes",
+   "text": "> Is the hinge covered?\nYes, it is.\n\n> When is it ready?\nOn Monday.",
+   "earlier": [],
+   "own": "> Is the hinge covered?\nYes, it is.\n\n> When is it ready?\nOn Monday.",
+   "quoted": false
+  },
+  {
+   "about": "Only a quote, as a forward",
+   "text": "> Your parcel 7731 is on its way.\n> Kind regards",
+   "earlier": [],
+   "own": "> Your parcel 7731 is on its way.\n> Kind regards",
+   "quoted": false
+  },
+  {
+   "about": "A paragraph that ends in a colon but no quote follows",
+   "text": "These are the steps:\n1. Back up\n2. Send it",
+   "earlier": [],
+   "own": "These are the steps:\n1. Back up\n2. Send it",
+   "quoted": false
+  }
+ ],
+ "reflow": [
+  {
+   "about": "Wrapped at 74, with a list and a signature",
+   "in": "Please go ahead with organising a collection. If the replacement and the\nrepair of the hinge happen as planned, will the new fault with the screen\nalso be looked at? I would like to know before the laptop is collected so\nthat I can plan the week.\n\nWhat I need:\n- the case number\n- a day for the collection\n\n- Mara\nElm Street 4",
+   "out": "Please go ahead with organising a collection. If the replacement and the repair of the hinge happen as planned, will the new fault with the screen also be looked at? I would like to know before the laptop is collected so that I can plan the week.\n\nWhat I need:\n- the case number\n- a day for the collection\n\n- Mara\nElm Street 4"
+  },
+  {
+   "about": "Short lines only",
+   "in": "Hello,\nThanks.\nMara",
+   "out": "Hello,\nThanks.\nMara"
+  }
+ ],
+ "flowed": [
+  {
+   "about": "Soft breaks with DelSp",
+   "in": "We will collect the lap \ntop on Thursday.  \nKind regards\n>> Older quote that  \n>> goes on.",
+   "delsp": true,
+   "out": "We will collect the laptop on Thursday. Kind regards\n>> Older quote that goes on."
+  },
+  {
+   "about": "Soft breaks without DelSp, space stuffing",
+   "in": "We will collect the \nlaptop on Thursday.\n From here.\n-- \nSam",
+   "delsp": false,
+   "out": "We will collect the laptop on Thursday.\nFrom here.\n-- \nSam"
+  }
+ ],
+ "papers": {
+  "files": [
+   {
+    "id": 5,
+    "name": "40417.jpg",
+    "mime": "image/jpeg",
+    "size": 1363148
+   },
+   {
+    "id": 6,
+    "name": "40417.jpg",
+    "mime": "image/jpeg",
+    "size": 1363148
+   },
+   {
+    "id": 7,
+    "name": "Repair quote KL-4471902.pdf",
+    "mime": "application/pdf",
+    "size": 88211
+   }
+  ],
+  "papers": [
+   {
+    "id": 101,
+    "part": 2,
+    "file": 5,
+    "date": "2026-12-02T10:00:00Z",
+    "name": "40417.jpg"
+   },
+   {
+    "id": 102,
+    "part": 4,
+    "file": 5,
+    "date": "2026-12-04T10:00:00Z",
+    "name": "40417.jpg"
+   },
+   {
+    "id": 103,
+    "part": 6,
+    "file": 6,
+    "date": "2026-12-06T10:00:00Z",
+    "name": "40417.jpg"
+   },
+   {
+    "id": 104,
+    "part": 8,
+    "file": 7,
+    "date": "2026-12-08T10:00:00Z",
+    "name": "Repair quote KL-4471902.pdf"
+   }
+  ],
+  "expect": [
+   {
+    "rows": [
+     104
+    ],
+    "mails": 1
+   },
+   {
+    "rows": [
+     103,
+     102,
+     101
+    ],
+    "mails": 3
+   }
+  ]
+ },
+ "names": [
+  {
+   "name": "40417.jpg",
+   "named": false
+  },
+  {
+   "name": "IMG_2207.jpg",
+   "named": false
+  },
+  {
+   "name": "Repair quote KL-4471902.pdf",
+   "named": true
+  },
+  {
+   "name": "3f2a9c1e-77b0-4d21-9c6e.png",
+   "named": false
+  },
+  {
+   "name": "Face.jpg",
+   "named": true
+  },
+  {
+   "name": "scan.pdf",
+   "named": true
+  }
+ ],
+ "spans": [
+  {
+   "line": "my repair from the last 3 months",
+   "today": "2026-12-15",
+   "since": "2026-09-15"
+  },
+  {
+   "line": "Lisbon trip since March",
+   "today": "2026-12-15",
+   "since": "2026-03-01"
+  },
+  {
+   "line": "laptop repair",
+   "today": "2026-12-15",
+   "since": "2025-12-15"
+  },
+  {
+   "line": "flat deposit of the past 2 weeks",
+   "today": "2026-12-15",
+   "since": "2026-12-01"
+  },
+  {
+   "line": "anything from last year",
+   "today": "2026-12-15",
+   "since": "2025-12-15"
+  }
+ ]
+}

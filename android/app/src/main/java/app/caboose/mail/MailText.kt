@@ -131,14 +131,20 @@ object MailText {
 
     private fun cp(n: Int) = if (n in 1..0x10ffff) String(Character.toChars(n)) else ""
 
-    /** Visible text only: no script, style or head, nothing hidden by attribute or style, no remote content fetched. */
+    /** Visible text only: no script, style or head, nothing hidden by attribute or style, no remote content fetched. A `blockquote` becomes lines that start with `> `, as in plain text. */
     fun htmlToText(html: String): String {
         val out = StringBuilder()
         val stack = ArrayList<Pair<String, Boolean>>()   // element name, hides its content
         fun hidden() = stack.any { it.second }
         for (m in tag.findAll(comment.replace(html, ""))) {
             val text = m.groups[4]?.value
-            if (text != null) { if (!hidden()) out.append(decodeEntities(text)); continue }
+            if (text != null) {
+                if (hidden()) continue
+                val quote = stack.count { it.first == "blockquote" }
+                val t = decodeEntities(text)
+                if (quote == 0) out.append(t) else t.split('\n').forEachIndexed { i, l -> if (i > 0) out.append('\n'); if ((out.isEmpty() || out.last() == '\n') && l.isNotBlank()) out.append("> ".repeat(quote)); out.append(l) }
+                continue
+            }
             val name = m.groups[2]?.value?.lowercase() ?: continue
             val closing = m.groupValues[1] == "/"
             val attrs = m.groupValues[3]
@@ -152,8 +158,11 @@ object MailText {
             if (name in void || attrs.trimEnd().endsWith("/")) continue
             stack += name to (name in dropped || hiddenStyle.containsMatchIn(attrs) || hiddenAttr.containsMatchIn(attrs))
         }
-        return clean(out.toString().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00a0]+"), " ").trim() })
+        return clean(out.toString().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00a0]+"), " ").trim() }.let { quoteGaps.replace(it, "") })
     }
+
+    /** A quote mark on a line of its own, left where the quoted words began after it. */
+    private val quoteGaps = Regex("(?m)^(> ?)+$")
 
     private val address = Regex("[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 

@@ -75,6 +75,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val part: Long = 0,
     /** The [FolderFile] of the paper, 0 when there is none on the phone. */
     @ColumnInfo(defaultValue = "0") val file: Long = 0,
+    /** A program sent it by itself, as an answer that someone is away (RFC 3834). */
+    @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -262,3 +264,6 @@ internal val MIGRATION_18_19 = listOf(
     "CREATE TABLE IF NOT EXISTS `folder_filed` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `source` INTEGER NOT NULL, `place` TEXT NOT NULL, `ref` TEXT NOT NULL, `name` TEXT NOT NULL, `mark` TEXT NOT NULL, `gone` INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS `index_folder_filed_folderId` ON `folder_filed` (`folderId`)",
 )
+
+/** Answers that a program sent by itself. */
+internal val MIGRATION_19_20 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `auto` INTEGER NOT NULL DEFAULT 0")

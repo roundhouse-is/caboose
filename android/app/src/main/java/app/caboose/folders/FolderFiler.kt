@@ -105,7 +105,7 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
     companion object {
         private const val PAGE = "page"
         /** What belongs in the drive: every mail, and every paper that is on the phone. */
-        fun wanted(s: FolderState): List<FolderMail> = s.inside + s.papers.filter { it.file != 0L || it.added && it.text.isNotBlank() }
+        fun wanted(s: FolderState): List<FolderMail> = s.inside + s.papers.filter { it.file != 0L || it.added && it.text.isNotBlank() }.distinctBy { if (it.file != 0L) "file ${it.file}" else "row ${it.id}" }
 
         private val bad = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
         /** A mail begins with its day, so that they stand in order. A paper keeps the name that it came with. */

@@ -103,6 +103,8 @@ object FolderFit {
     /** True for a mail that a search found and that has nothing to do with the folder, so the person is not asked about it. */
     fun stray(m: FolderMail, here: FolderKey?): Boolean = when {
         m.place == OUT -> true
+        // A reply of the person's own is inside by its conversation or its number, so it belongs.
+        m.own && m.place == IN -> false
         here == null -> m.fits != "yes" && m.fits != "unsure"
         sender(m.sender) in here.senders || here.numbers.any { has(m, it) } -> false
         else -> m.failed || m.newsletter || (m.fits != "yes" && m.fits != "unsure")

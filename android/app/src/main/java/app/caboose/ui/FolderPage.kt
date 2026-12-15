@@ -74,7 +74,13 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     val newest = mails.maxOfOrNull { it.news } ?: 0
     val viewed = rememberSaveable { mutableStateOf<Long?>(null) }
     files.firstOrNull { it.id == viewed.value }?.let { FolderFileView(it) { viewed.value = null } }
-    mails.firstOrNull { it.id == open?.first }?.let { m -> MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }) { open = null }; return }
+    val threads = remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
+    mails.firstOrNull { it.id == open?.first }?.let { m ->
+        val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
+        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.any { it.sourceId == x.id && Leg.of(it)?.data == true } }, { viewed.value = it.id }) { open = null }
+        else MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }) { open = null }
+        return
+    }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
     /** Does a decision that takes something away, with a way back. */
     fun away(said: String, word: suspend (FolderWork) -> suspend (FolderWork) -> Unit) = FolderDesk.word(ctx, id) { w ->
@@ -82,6 +88,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, id) { back(it) } }
     }
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
+    fun notThese(l: List<FolderMail>) = away("Taken out of this folder") { w -> val old = w.decide(id, l.map { it.id }.toSet(), false); { it.undo(id, mails = old) } }
     val copies by remember(id) { dao.filed(id) }.collectAsStateWithLifecycle(emptyList())
     /** Deletes the folder, where it can be undone. With [there] its copies in the drive go as well, once the page is left. */
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
@@ -117,7 +124,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
             val trip = state.trip
-            if (entries.isNotEmpty() && trip == null) Text(f.said.ifBlank { state.own() }, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
+            val inside = remember(state) { Conversations.of(state.inside) }
+            val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
+            if (trip == null) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true)
             if (trip == null) OutlineButton("Ask about this") { onAsk(f) }
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
@@ -145,15 +154,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
             }
-            if (state.numbers.isNotEmpty()) Part("Numbers and people") { state.numbers.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
+            // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
+            val more = if (trip == null) state.numbers - ManyWords.key(state.numbers).toSet() else state.numbers
+            if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
             val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
-            if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest)) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
-            PapersPart(id, state.papers, files, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis)) { snack.showSnackbar(it) }
-            if (state.inside.isNotEmpty()) Part("Mails") { Some(state.inside) { m ->
-                if (closed) MailLines(m, "", Modifier.opens { open = m.id to "" })
-                else WithMenu(listOf(MsgAction("Not this", note = "Takes out the mail and what it says") { notThis(m) }), "More for this mail: ${m.subject}") { MailLines(m, "", it.opens { open = m.id to "" }) }
-            } }
+            if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
+            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis)) { snack.showSnackbar(it) }
+            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
                     Column(Modifier.fillMaxWidth()) {

@@ -50,7 +50,7 @@ class PageSpot(val at: String, private val scroll: ScrollState) {
     val top = Modifier.onGloballyPositioned { head = it.positionInRoot().y }
     fun mark(name: String): Modifier = if (name != at && !(at == FolderSpot.READ && name == FolderSpot.QUIET)) Modifier else Modifier.onGloballyPositioned { y = it.positionInRoot().y + scroll.value }
     /** How many rows of [l] are shown, so that the one it is about is among them. */
-    fun room(l: List<FolderEntry>) = maxOf(ROWS_SHOWN, l.indexOfFirst { FolderSpot.entry(it.id) == at } + 1)
+    fun room(l: List<FolderEntry>, first: Int = ROWS_SHOWN) = maxOf(first, l.indexOfFirst { FolderSpot.entry(it.id) == at } + 1)
 }
 
 @Composable

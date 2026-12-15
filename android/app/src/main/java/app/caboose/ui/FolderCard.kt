@@ -50,6 +50,12 @@ object FolderWords {
     fun day(ms: Long, now: Long = System.currentTimeMillis()): String = at(ms).let { it.format(if (it.year == at(now).year) short else long) }
     fun checked(ms: Long, now: Long = System.currentTimeMillis()): String = "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
+    /** Where a folder stands, in one line for Library: whose turn and by when, else the day of the last mail. */
+    fun stands(f: Folder, s: FolderState): String = when {
+        f.state == Folder.CLOSED -> "Closed folder"
+        s.next != null -> s.next.let { n -> (if (n.yours) "Your turn" else "Their turn") + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") }
+        else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "Folder"
+    }
 }
 
 internal const val ROWS_SHOWN = 6
@@ -74,8 +80,8 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     if (read?.createdAt == -1L || entries == null) return
     val f = read?.takeIf { FolderTool.of(card, it) && it.state != Folder.REMOVED }
     if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
-    if (noted.isNotEmpty()) { Noted(f, mails, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, onUndo, onPage); return }
-    if (f.state != Folder.OFFER) { FolderRow(f, mails, onPage); return }
+    if (noted.isNotEmpty()) { Noted(f, mails, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, entries, onUndo, onPage); return }
+    if (f.state != Folder.OFFER) { FolderRow(f, mails, entries, onPage); return }
     val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
     var changed by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     val ticked = mails.filter { (it.place == FolderMail.IN) != (it.id in changed) }.map { it.id }.toSet()
@@ -105,7 +111,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
 
 /** What the person said and the folder now holds. Undo takes it out again, as if it had not been said. */
 @Composable
-private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NotedPanel(f, entries, onUndo); FolderRow(f, mails, onPage) }
+private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, all: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NotedPanel(f, entries, onUndo); FolderRow(f, mails, all, onPage) }
 
 @Composable
 internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Unit, quotes: Boolean = true) =
@@ -127,11 +133,12 @@ private fun SaidLines(e: FolderEntry, modifier: Modifier = Modifier, quote: Bool
 
 /** The first few of [all], and the rest after a tap. */
 @Composable
-internal fun <X> Some(all: List<X>, first: Int = ROWS_SHOWN, row: @Composable (X) -> Unit) {
-    var whole by rememberSaveable { mutableStateOf(false) }
-    val cut = !whole && all.size > first + 1
+internal fun <X> Some(all: List<X>, first: Int = ROWS_SHOWN, whole: Boolean = false, row: @Composable (X) -> Unit) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val cut = !shown && all.size > first + 1
     (if (cut) all.take(first) else all).forEachIndexed { i, x -> if (i > 0) Rule(); row(x) }
-    if (cut) TextAction("Show ${all.size - first} more", C.text) { whole = true }
+    // [whole] names the count of all, so that a long part says what the tap opens.
+    if (cut) TextAction(if (whole) "Show all ${all.size}" else "Show ${all.size - first} more", C.text) { shown = true }
 }
 
 @Composable
@@ -146,13 +153,13 @@ private fun Tick(on: Boolean, onTurn: () -> Unit, what: @Composable (Modifier) -
 /** Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name. */
 @Composable
 internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    Text(m.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
+    Text(Conversations.subject(m.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
     Text("${FolderWords.from(m)}, ${FolderWords.day(m.at)}", style = T.small, color = C.text2)
     if (why.isNotEmpty()) { Text(m.sender, style = T.small, color = C.text2); Text(why, style = T.small, color = C.amberText) }
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: List<FolderMail>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, (if (f.state == Folder.CLOSED) "Closed folder" else "Folder") + mails.count { it.place == FolderMail.IN && !it.isPaper }.let { if (it == 0) "" else ", ${FolderWords.mails(it)}" }, icon = Ic.Library,
+fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }, icon = Ic.Library,
     news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { onPage(f.id) }
 
 /** The folders, on top of Library. Nothing when there are none. */
@@ -166,7 +173,10 @@ fun FolderShelf(modifier: Modifier = Modifier) {
         Section("Folders")
         // Closed ones come last and may be many.
         var whole by rememberSaveable { mutableStateOf(false) }; val shown = if (whole) all else all.count { it.state == Folder.KEPT }.let { open -> if (all.size > open + CLOSED + 1) all.take(open + CLOSED) else all }
-        shown.forEach { f -> key(f.id) { val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); FolderRow(f, mails) } }
+        shown.forEach { f -> key(f.id) {
+            val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); val entries by remember { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
+            FolderRow(f, mails, entries)
+        } }
         if (shown.size < all.size) TextAction("Show ${all.size - shown.size} more closed", C.text) { whole = true }
     }
 }

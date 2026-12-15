@@ -119,7 +119,10 @@ object Mime {
         val body = decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty())
         if (attachment) { atts += Attachment(name.ifBlank { "attachment" }, body.size); return }
         val str = String(body, charset(param(ct, "charset")))
-        when (type) { "text/plain" -> plain.append(str).append('\n'); "text/html" -> html.append(str).append('\n') }
+        when (type) {
+            "text/plain" -> plain.append(if (param(ct, "format").equals("flowed", true)) MailBody.flowed(str, param(ct, "delsp").equals("yes", true)) else str).append('\n')
+            "text/html" -> html.append(str).append('\n')
+        }
     }
 
     /** `Name <a@b.c>` into its parts. The address is lower case. */

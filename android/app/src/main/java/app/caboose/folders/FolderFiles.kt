@@ -43,11 +43,16 @@ object FolderFiles {
     fun end(f: FolderFile) = ends[f.mime].orEmpty()
     fun file(ctx: Context, f: FolderFile) = File(dir(ctx), "${f.id}.${end(f)}")
 
-    /** True for what may be a paper by its name. A picture that stands in the mail itself is a part of its looks. */
+    /**
+     * True for what may be a paper by its kind. A picture that stands in the mail itself, with a Content-ID and not as an attachment, is a
+     * part of its looks such as a logo, unless it is as large as a photo.
+     */
     fun paper(f: MailFile): Boolean {
         val end = f.name.substringAfterLast('.', "").lowercase()
-        return f.bytes > 0 && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || !f.inline && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
+        return f.bytes > 0 && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || (!f.inline || f.bytes >= PHOTO) && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
     }
+    /** A picture inside a mail from this size on is a photo that someone pasted, not a logo. */
+    private const val PHOTO = 100L * 1024
     fun wanted(f: MailFile): Boolean = f.bytes <= MAX && paper(f)
 
     /** What [f] is, or null for what is not kept. */
@@ -115,6 +120,9 @@ object FolderFiles {
                     one.withLock {
                         // Taken out or deleted meanwhile.
                         if (dao.mailsOnce(m.folderId).none { it.id == m.id && it.place == FolderMail.IN }) return@withLock
+                        // A reply that carries the same file again points to the one there is, which is not read twice.
+                        val same = dao.allFiles().firstOrNull { it.folderId == m.folderId && it.size == plain.length() && file(ctx, it).let { x -> x.isFile && x.readBytes().contentEquals(plain.readBytes()) } }
+                        if (same != null) { if (row == null) dao.insertMail(FolderPapers.twin(m, name, same.id, System.currentTimeMillis())) else dao.setPaper(row.id, same.id); return@withLock }
                         val file = put(ctx, dao, FolderFile(folderId = m.folderId, mailId = m.id, name = name, mime = mime, size = plain.length()), plain)
                         if (row == null) dao.insertMail(FolderPapers.of(m, name, file, "", 0)) else dao.setPaper(row.id, file)
                     }
@@ -189,12 +197,14 @@ object FolderFiles {
             val out = papers.filter { it.place != FolderMail.IN && (it.file != 0L || it.added) }
             if (out.isNotEmpty()) {
                 val ids = out.map { it.id }.toSet(); dao.dropEntries(dao.allEntries().filter { it.source == FolderEntry.MAIL && it.sourceId in ids }.map { it.id })
-                dao.dropFiles(out.map { it.file }); dao.dropMails(out.filter { it.added }.map { it.id })
+                val held = papers.filter { it.place == FolderMail.IN && it.id !in ids }.map { it.file }.toSet()
+                dao.dropFiles(out.map { it.file }.filter { it !in held }); dao.dropMails(out.filter { it.added }.map { it.id })
                 // One of a mail stays known, so that it is not fetched again.
                 out.filter { !it.added }.forEach { dao.setPaper(it.id, 0); dao.setWords(it.id, "", System.currentTimeMillis()) }
             }
         }
-        val (stay, go) = dao.allFiles().partition { f -> mails[f.mailId]?.let { it.place == FolderMail.IN || it.added } == true && file(ctx, f).isFile }
+        val now = dao.allMails().filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()
+        val (stay, go) = dao.allFiles().partition { f -> (f.id in now || mails[f.mailId]?.let { it.place == FolderMail.IN || it.added } == true) && file(ctx, f).isFile }
         if (go.isNotEmpty()) {
             dao.dropFiles(go.map { it.id }); val ids = go.map { it.id }.toSet(); papers.filter { it.file in ids }.forEach { dao.setPaper(it.id, 0) }
             go.mapNotNull { mails[it.mailId] }.filter { !it.isPaper }.distinctBy { it.id }.forEach { dao.setFiles(it.id, 0) }

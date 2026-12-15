@@ -27,6 +27,36 @@ object FolderPapers {
     fun of(m: FolderMail, name: String, file: Long, why: String, now: Long) = FolderMail(folderId = m.folderId, account = "", box = BOX, uid = 0, sender = m.sender, senderName = m.senderName, subject = name, at = m.at, text = "",
         own = m.own, failed = m.failed, newsletter = m.newsletter, place = FolderMail.IN, why = why, readAt = if (why.isEmpty()) 0 else now, filesAt = if (why.isEmpty()) 0 else now, foundAt = m.foundAt, paper = FolderMail.ATTACHED, part = m.id, file = file)
 
+    /** The row for the file [name] of the mail [m] whose bytes the folder holds already as [file]. Its words were read with the first, so it is done. */
+    fun twin(m: FolderMail, name: String, file: Long, now: Long) = of(m, name, file, "", now).copy(readAt = now, filesAt = now)
+
+    /** The same paper, from one or more mails: [rows] newest first. [file] is null when it is not on the phone. */
+    class Group(val rows: List<FolderMail>, val file: FolderFile?) {
+        val first get() = rows.last()
+        val latest get() = rows.first()
+        /** How many mails it came with. Papers that the person put in count as one each. */
+        val mails get() = rows.map { if (it.part != 0L) it.part else -it.id }.distinct().size
+        /** The row whose words were read, for **What it says**. */
+        val words get() = rows.firstOrNull { it.text.isNotBlank() }
+    }
+
+    /**
+     * [papers] with the same file once: the same row of [files], or for files kept before they were shared, the same name, kind and size.
+     * The order of the newest row stays.
+     */
+    fun groups(papers: List<FolderMail>, files: List<FolderFile>): List<Group> {
+        val byId = files.associateBy { it.id }
+        return papers.sortedWith(compareByDescending<FolderMail> { it.at }.thenByDescending { it.id })
+            .groupBy { p -> byId[p.file]?.let { "${it.size} ${it.mime} ${it.name.lowercase()}" } ?: "row ${p.id}" }
+            .values.map { Group(it, byId[it.first().file]) }
+    }
+
+    /** True when [name] says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes, as an id is. */
+    fun named(name: String): Boolean {
+        val stem = name.substringBeforeLast('.').trim()
+        return stem.count { it.isLetter() } >= 4 && !(stem.length >= 12 && stem.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' || it == '-' || it == '_' })
+    }
+
     /** The row for a paper that the person puts in. It is their word that it belongs. */
     fun added(folder: Long, how: String, name: String, now: Long, text: String = "") = FolderMail(folderId = folder, account = "", box = BOX, uid = 0, sender = "", subject = name, at = now, text = text,
         place = FolderMail.IN, byPerson = true, paper = how, filesAt = if (text.isEmpty()) 0 else now)

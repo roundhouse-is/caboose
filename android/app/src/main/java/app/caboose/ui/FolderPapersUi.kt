@@ -51,28 +51,10 @@ internal object PaperWords {
 /** What can be done on the part with the papers. */
 internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit)
 
-/** Every paper that the folder keeps, with where it is from. [missing] is how many mails were not asked for theirs yet. */
+/** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
-internal fun PapersPart(id: Long, papers: List<FolderMail>, files: List<FolderFile>, missing: Int, acts: PaperActs, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (papers.isNotEmpty() || missing > 0) Part("Papers") {
-        Some(papers) { p ->
-            val f = files.firstOrNull { it.id == p.file }; val gone = PaperWords.missing(p)
-            val menu = buildList {
-                if (p.text.isNotBlank()) add(MsgAction("What it says", note = "The words that were read in it") { acts.words(p) })
-                if (acts.open) add(MsgAction("Not this", note = "Takes out the paper and what it says") { acts.out(p) })
-            }
-            WithMenu(menu, "More for this paper: ${p.subject}") { row ->
-                val able = f != null || p.text.isNotBlank()
-                Column(if (able) row.opens("open this paper") { if (f != null) acts.view(f) else acts.words(p) } else row.line(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(p.subject.ifBlank { f?.let(::kind) ?: "Paper" }, style = T.bold, color = C.text)
-                    if (f != null) Text("${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
-                    Text(PaperWords.from(p), style = T.small, color = C.text2)
-                    gone?.let { Text(it, style = T.small, color = C.amberText) }
-                }
-            }
-        }
-        if (missing > 0) { if (papers.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
-    }
+internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PaperGroupsPart(groups, missing, acts)
     if (acts.open) AddPaper(id, say)
 }
 
@@ -92,6 +74,7 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
     fun shoot() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera() else allow.launch(Manifest.permission.CAMERA) }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l -> add(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "") }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
+    // The guided start asked for photos and files.
     if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
