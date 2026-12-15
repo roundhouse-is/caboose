@@ -1,0 +1,222 @@
+import SwiftUI
+
+/// What the parts of a trip can do. Nothing is changed in a closed folder, and the calendar is offered only while its tool is not off.
+struct TripActs {
+    let open: Bool, calendar: Bool
+    let read: (FolderEntry) -> Void, more: (Stop) -> Void, add: ([Stop]) -> Void, close: () -> Void
+}
+
+/// "Today, Friday 19 March", by the calendar of the phone.
+private func named(_ d: Day, _ now: Date) -> String {
+    switch Day(now, .current).days(to: d) { case 0: "Today, " + FolderTrip.on(d); case 1: "Tomorrow, " + FolderTrip.on(d); default: FolderTrip.on(d) }
+}
+/// "terminal 1, gate B12".
+private func more(_ p: TripSpot, _ type: String) -> String {
+    [p.terminal.isEmpty ? "" : "terminal \(p.terminal)", p.gate.isEmpty ? "" : type == Leg.flight ? "gate \(p.gate)" : "platform \(p.gate)"].filter { !$0.isEmpty }.joined(separator: ", ")
+}
+/// An old time beside the new one, with its day only when that is another one.
+private func was(_ old: String, _ day: Day) -> String {
+    let d = FolderCheck.date(old), t = FolderCheck.time(old).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(old)
+    return [d.flatMap { $0 != day || t == nil ? $0.short : nil }, t.map(FolderTrip.shown)].compactMap(\.self).joined(separator: ", ")
+}
+private func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+/// What is next on the journey, and what a change did to it.
+struct TripTop: View {
+    let trip: FolderTrip, now: Date, acts: TripActs
+    var body: some View {
+        let next = trip.next(now), over = trip.over(now)
+        VStack(alignment: .leading, spacing: 14) {
+            if over, acts.open {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("This trip is over. If nothing more is to come, such as a refund, you can close the folder. It stays here to read.").voice(.body)
+                    Button("Close folder", action: acts.close).buttonStyle(OutlineButton())
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+            }
+            if let first = next.first { ahead(first, next.dropFirst().first) } else if !over { Text(trip.said(now)).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(trip.tight(now).enumerated()), id: \.offset) { _, t in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Less time between two parts").voice(.strong, Ink.amberText)
+                    Text(t.words).voice(.body)
+                    Text([t.arrives, t.leaves].map { $0.leg.title($0.entry.words) }.joined(separator: ", then ")).voice(.small, Ink.soft)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber).accessibilityElement(children: .combine)
+            }
+        }
+    }
+    private func ahead(_ first: TripMoment, _ then: TripMoment?) -> some View {
+        let s = first.stop, title = s.leg.title(s.entry.words)
+        let zone = Zones.shown(first.words.hasPrefix("Lands") || first.words.hasPrefix("Arrives") ? s.leg.to.zone : s.leg.from.zone)
+        return VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Next: " + named(first.day, now), Ink.text)
+                Text(first.words).voice(.lead).fontWeight(.bold)
+                if first.words.contains(where: \.isNumber), s.time != nil { Text(capital(zone)).voice(.small) }
+                if s.leg.moves, !first.words.contains(title) { Text(title).voice(.body) }
+                if let then {
+                    let day = then.day == first.day ? "" : ", " + named(then.day, now).replacing("Today", with: "today").replacing("Tomorrow", with: "tomorrow")
+                    Text("After that\(day): \(then.words)").voice(.body)
+                }
+                Text(trip.from(s)).voice(.small)
+            }
+            .accessibilityElement(children: .combine)
+            TripActions(stop: s)
+        }
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+/// One day of the journey, with its bookings.
+struct TripDayPart: View {
+    let trip: FolderTrip, day: TripDay, acts: TripActs
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(FolderTrip.on(day.day)).voice(.strong).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
+                    if i > 0 { Rule() }
+                    TripStopRow(trip: trip, row: r, acts: acts)
+                }
+            }
+            .padding(.leading, 14).padding(.vertical, 6).card()
+        }
+        .padding(.trailing, 8)
+    }
+}
+
+private struct TripStopRow: View {
+    let trip: FolderTrip, row: TripRow, acts: TripActs
+    private var s: Stop { row.stop }
+    private var l: Leg { s.leg }
+    var body: some View {
+        let title = l.title(s.entry.words)
+        VStack(alignment: .leading, spacing: 0) {
+            FolderLine(menu: "More for \(title)", more: { acts.more(s) }) {
+                Button { acts.read(s.entry) } label: { words.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.plain).disabled(s.entry.said).accessibilityElement(children: .combine).accessibilityHint(s.entry.said ? "" : "Opens its mail")
+            }
+            if !l.cancelled { TripActions(stop: s, ends: row.ends) }
+        }
+    }
+    private var words: some View {
+        let title = l.title(s.entry.words), stay = l.type == Leg.stay, car = l.type == Leg.car
+        let time = (row.ends ? s.endTime : s.time).map(FolderTrip.shown), zone = Zones.shown(row.ends ? l.last.zone : l.from.zone), old = row.ends || l.cancelled ? "" : s.before
+        let ink = l.cancelled ? Ink.soft : Ink.text
+        return VStack(alignment: .leading, spacing: 3) {
+            if l.cancelled { Text("Cancelled").voice(.strong, Ink.amberText) }
+            if let time {
+                Wrap(gap: 8) {
+                    Text((row.ends ? "By " : stay ? "From " : "") + time).voice(.lead, ink).fontWeight(.bold).strikethrough(l.cancelled)
+                    if !old.isEmpty { let o = was(old, s.day); Text(o).voice(.body, Ink.soft).strikethrough().accessibilityLabel("Before it was \(o)") }
+                    Text(zone).voice(.small, Ink.soft)
+                }
+            }
+            Text(row.ends ? car ? "Return: \(title)" : "Check out: \(l.name.isEmpty ? title : l.name)" : car ? "Pick up: \(title)" : stay ? "Check in: \(l.name.isEmpty ? title : l.name)" : title).voice(.strong, ink)
+            if l.moves {
+                let where_ = [l.from.known ? "From \(l.from.shown)" : "", more(l.from, l.type)].filter { !$0.isEmpty }.joined(separator: ", ")
+                if !where_.isEmpty { Text(capital(where_)).voice(.body) }
+                if !l.boards.isEmpty, !l.cancelled { Text("Boarding \(l.boards)").voice(.body) }
+                if !l.closes.isEmpty, !l.cancelled { Text("Gate closes \(l.closes)").voice(.body) }
+                if !l.cancelled { lands }
+            } else if !row.ends {
+                if !l.from.shown.isEmpty, l.from.shown != l.name { Text(l.from.shown).voice(.body) }
+                if let t = s.endTime, !stay, !car { Text("Until \(FolderTrip.shown(t))").voice(.body) }
+            }
+            if !l.moves { let a = row.ends && !l.last.address.isEmpty ? l.last.address : l.from.address; if !a.isEmpty { Text(a).voice(.body) } }
+            if !row.ends {
+                if !l.booking.isEmpty { Text("Booking \(l.booking)").voice(.small, Ink.soft) }
+                let who = l.people.map { p in [p.name, p.seat.isEmpty ? "" : "seat\u{00a0}\(p.seat)"].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: "; ")
+                if !who.isEmpty { Text(who).voice(.small, Ink.soft) }
+            }
+            if s.entry.mine { Text("You wrote this").voice(.small, Ink.soft) }
+        }
+        .padding(.vertical, 6)
+    }
+    @ViewBuilder private var lands: some View {
+        let word = l.type == Leg.flight ? "Lands" : "Arrives", to = [l.to.known ? "in \(l.to.shown)" : "", more(l.to, l.type)].filter { !$0.isEmpty }.joined(separator: ", ")
+        if let t = s.endTime {
+            let other = s.endDay.flatMap { $0 != s.day ? "\(FolderTrip.on($0)), " : nil } ?? ""
+            Wrap(gap: 8) {
+                Text("\(word) \(other)\(FolderTrip.shown(t)) \(to)".trimmingCharacters(in: .whitespaces)).voice(.body)
+                if !s.endBefore.isEmpty { let o = was(s.endBefore, s.endDay ?? s.day); Text(o).voice(.body, Ink.soft).strikethrough().accessibilityLabel("Before it was \(o)") }
+                Text(Zones.shown(l.to.zone)).voice(.small, Ink.soft)
+            }
+            if s.endDay == nil { Text("The mail does not say on which day.").voice(.small, Ink.soft) }
+        } else if !s.endBefore.isEmpty {
+            Text("The newer mail does not say when it arrives. Before the change it was \(was(s.endBefore, s.day)).").voice(.small, Ink.soft)
+        } else if !to.isEmpty {
+            Text("To " + (to.hasPrefix("in ") ? String(to.dropFirst(3)) : to)).voice(.body)
+        }
+    }
+}
+
+/// The map and the phone of a place. Both are in other apps, which may need a connection.
+private struct TripActions: View {
+    let stop: Stop
+    var ends = false
+    @Environment(\.openURL) private var open
+    var body: some View {
+        let l = stop.leg, at = ends ? l.last : l.from
+        let place = l.moves ? (l.from.known ? (at.address.isEmpty ? (l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name) : at.address) : "")
+            : (at.address.isEmpty && at.name.isEmpty ? "" : [l.name, at.address.isEmpty ? at.name : at.address].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", "))
+        if !place.isEmpty || !at.phone.isEmpty {
+            Wrap(gap: 4) {
+                if !place.isEmpty, let u = MapLink.search(place) { Button("Map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Map of \(place)") }
+                if !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
+                    Button("Call") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Call \(at.phone)")
+                }
+            }
+        }
+    }
+}
+
+/// The bookings for the calendar: what goes in, with the same checks as the calendar tool of a chat, and one yes before anything is added.
+struct TripCalendar: View {
+    let stops: [Stop]
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var focus: Bool
+    @State private var plan: EventPlan?
+    @State private var call: Arguments?
+    @State private var fault = ""
+    @State private var done = ""
+    @State private var out = ""
+    @State private var made: [String] = []
+    @State private var busy = false
+
+    var body: some View {
+        SheetPage(title: "Add to your calendar") {
+            if !out.isEmpty { Text(out).voice(.body) } else if !done.isEmpty {
+                Text(done).voice(.body)
+                if !made.isEmpty { Button("Take them out again") { Task { await takeBack() } }.buttonStyle(OutlineButton()) }
+                Button("Done") { dismiss() }.buttonStyle(MainButton())
+            } else if !fault.isEmpty {
+                Text(fault).voice(.body)
+                Button("Close") { dismiss() }.buttonStyle(OutlineButton())
+            } else if let plan {
+                EventPlanView(plan: plan, focus: $focus).card()
+                Pair {
+                    Button("Not now") { dismiss() }.buttonStyle(OutlineButton())
+                    Button("Add") { Task { await add(plan) } }.buttonStyle(MainButton()).disabled(busy || plan.open > 0)
+                }
+            }
+        }
+        .onAppear(perform: look)
+    }
+    private func look() {
+        guard plan == nil, let a = TripEvents.arguments(stops) else { return }
+        do { plan = try EventPlan(a, there: CalendarRead.there(off: app.settings.calendarsOff)); call = a } catch { fault = error.localizedDescription }
+    }
+    private func add(_ p: EventPlan) async {
+        guard let call else { return }
+        busy = true
+        defer { busy = false }
+        do { done = try await Phone.addEvents(p.settled(call)) { made = $0 } } catch { fault = error.localizedDescription }
+    }
+    private func takeBack() async {
+        let n = made.count
+        out = await Phone.takeBack(made) ? n == 1 ? "The event is out of your calendar again." : "The \(n) events are out of your calendar again." : "Caboose may not change the calendar any more. Take them out there."
+        made = []
+    }
+}

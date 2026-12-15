@@ -34,6 +34,12 @@ struct FolderPage: View {
     @State private var leave: UNAuthorizationStatus?
     @State private var told = true
     private static let toldKey = "folder notices asked"
+    /// The booking whose menu is open, the days of a trip that are over are shown too, and what goes to the calendar.
+    @State private var stop: Stop?
+    @State private var stopAsks = false
+    @State private var allDays = false
+    @State private var adding: TripAdd?
+    private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -67,6 +73,8 @@ struct FolderPage: View {
         .navigationTitle(folder?.name ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
         .background { Color.clear.choices($more, folder?.name ?? "") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
+        .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
+        .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -122,7 +130,21 @@ struct FolderPage: View {
     private func choices(_ f: Folder) -> [Choice] {
         let turn = f.state == .closed ? Choice(label: "Open again", detail: "It looks for new mails again", icon: "tray.full") { desk.open(f) }
             : Choice(label: "Close folder", detail: "It stays here to read and looks for no new mails", icon: "archivebox") { desk.close(f) }
-        return [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
+        let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
+        return all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+    }
+    private func choices(_ s: Stop) -> [Choice] {
+        let acts = tripActs(folder?.state == .kept)
+        var l: [Choice] = s.entry.said ? [] : [Choice(label: "Open its mail", icon: "envelope") { read(s.entry) }]
+        if !s.leg.booking.isEmpty { l.append(Choice(label: "Copy booking number", detail: s.leg.booking, icon: "doc.on.doc") { UIPasteboard.general.string = s.leg.booking }) }
+        if acts.calendar, !s.leg.cancelled { l.append(Choice(label: "Add to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: [s]) }) }
+        if acts.open { l.append(Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
+        return l
+    }
+    private func tripActs(_ open: Bool) -> TripActs {
+        let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
+        return TripActs(open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }) { if let folder { desk.close(folder) } }
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
@@ -178,9 +200,12 @@ struct FolderPage: View {
             }
             asked(acts); news(acts)
         }
+        if let trip = state.trip { days(trip, tripActs(open)) }
         checked(f).plainRow().listRowSeparator(.hidden)
         if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        if !state.timeline.isEmpty { part("Timeline") { FirstFew(all: state.timeline) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        // The bookings of a trip have their days above.
+        let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
+        if !rest.isEmpty { part("Timeline") { FirstFew(all: rest) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in mail(m, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
@@ -193,7 +218,9 @@ struct FolderPage: View {
     private func top(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
-            if !state.empty { Text(f.said.isBlank ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !state.empty {
+                Text(f.said.isBlank ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true)
+            }
             if let n = state.next {
                 next(n).id(FolderSpot.Part.next)
                 if f.state == .kept, n.yours, n.entry?.sure == true {
@@ -244,6 +271,18 @@ struct FolderPage: View {
         return Wrap(gap: 14) {
             Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).frame(minHeight: 44)
             if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Look for new mails now") }
+        }
+    }
+
+    /// Each day of the journey. Those that are over are out of the way.
+    @ViewBuilder private func days(_ trip: FolderTrip, _ acts: TripActs) -> some View {
+        let from = { let n = trip.current(.now); return n >= trip.days.count ? 0 : n }()
+        if from > 0, !allDays { Button(from == 1 ? "Show the day before" : "Show the \(from) days before") { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        ForEach(Array(trip.days.enumerated()).dropFirst(allDays ? 0 : from), id: \.offset) { _, d in
+            TripDayPart(trip: trip, day: d, acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+        }
+        if acts.calendar, !trip.over(.now) {
+            Button("Add the trip to your calendar") { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
     }
 
