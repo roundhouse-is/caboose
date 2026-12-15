@@ -26,6 +26,11 @@ struct TrackView: View {
     @State var open = false
     /// Makes a folder for the matter of a mail that a step read.
     var track: ((Step) -> Void)?
+    /// The open folders, and what puts the mail of a step into one of them. Without an open folder the button is not there.
+    var folders: [Folder] = []
+    var add: ((Step, Folder) -> Void)?
+    @State private var adding: Step?
+    @State private var picks = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // In large text a word beside the name would break the name in the middle of its words.
@@ -58,8 +63,9 @@ struct TrackView: View {
                             }
                             ChatLinks(ways: ways)
                             if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
+                            if add != nil, !folders.isEmpty, MailTools.mail(of: s) != nil { Button("Add to a folder") { adding = s; picks = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Puts this mail into a folder you have") }
                         }
-                        .accessibilityElement(children: PastChats.ways(s).isEmpty && (track == nil || MailTools.mail(of: s) == nil) ? .combine : .contain)
+                        .accessibilityElement(children: PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
                         .overlay(alignment: .topLeading) { Lamp(color: s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
@@ -67,6 +73,11 @@ struct TrackView: View {
                 .background(alignment: .leading) { HStack(spacing: 3) { ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Ink.line).frame(width: 2) } }.padding(.leading, 4).padding(.vertical, 4) }
             }
         }
+        .choices($picks, "Add to a folder") { picking }
+    }
+    private var picking: [Choice] {
+        guard let s = adding, let add else { return [] }
+        return folders.map { f in Choice(label: f.name, icon: "tray.full") { add(s, f) } }
     }
     private var lamp: Color {
         if steps.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
@@ -338,7 +349,7 @@ struct EntryView: View {
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil) }
+            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
             receipts(gone: true)

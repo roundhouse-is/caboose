@@ -573,6 +573,12 @@ import SwiftData
         guard let id = MailTools.mail(of: s) else { return }
         keepTrack(mail: id)
     }
+    /// Puts the mail that the step `s` read into the open folder `f`, by the person's word.
+    func add(_ s: Step, to f: Folder) {
+        guard let id = MailTools.mail(of: s) else { return }
+        hint = nil
+        Task { hint = await app.folders.put(f, mail: id) }
+    }
     /// The same from the line under an answer, see `FolderOffers`. It begins with the mail that the line is about, so it finds the same matter.
     func keepTrack(_ l: FolderOffers.Line) {
         guard let chat else { return }

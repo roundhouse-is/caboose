@@ -1,6 +1,11 @@
 import Foundation
 import SwiftData
 
+/// The guided start of a folder while it is under way, see "Three steps" in docs/design/folder-many.md. It outlives the page, so that the
+/// person can connect a mailbox and come back to the same step. `off` are the mailboxes switched off, `months` is 0 for any time and nil until
+/// the person picks one, and `line` is what gathering says now.
+struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], photos = false, months: Int?, line = "", fault = "" }
+
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
     /// What is done for a folder right now. `fault` is why it stopped before the end, and `mail` says that a mailbox is the reason.
@@ -52,6 +57,45 @@ import SwiftData
 
     /// What to tell the person when a search for a folder failed.
     func told(_ e: any Error) -> String { (e as? MailFault).map(Self.why) ?? app.told(e, "The folder could not be made.") }
+
+    // MARK: Started on purpose
+
+    /// The guided start that is open, or nil.
+    var start: FolderStart?
+    /// The folder whose page opens **Add a paper** once, because the person asked for photos and files while starting it.
+    var addPaper: UUID?
+    /// The mailboxes that a new folder can look in.
+    var mailboxes: [Mailbox] { app.mail.all.filter(\.read) }
+    func usable(_ b: Mailbox) -> Bool { app.mail.works(b) }
+
+    /// Gathers the folder that `s` describes, from `since` on as 2026-09-15, empty for any time, and gives it to `made`. Without a line, a
+    /// mailbox or a model it is an empty folder. Kept at once, since the person asked for it.
+    func gather(_ s: FolderStart, since: String, made: @escaping (Folder) -> Void) {
+        var s = s
+        s.line = "Starting"; s.fault = ""
+        start = s
+        let boxes = Set(mailboxes.filter { usable($0) && !s.off.contains($0.id) }.map(\.id)), about = s.about.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                let w = work
+                let f = about.isEmpty || boxes.isEmpty || !starts ? w.empty(FolderWork.capital(about)) : try await w.begin(about, .init(boxes: boxes, since: since)) { [weak self] l in self?.start?.line = l }
+                if s.photos { addPaper = f.id }
+                start = nil
+                made(f)
+            } catch {
+                start?.line = ""; start?.fault = told(error)
+            }
+        }
+    }
+    /// Puts the mail `id`, as a tool names it, into the folder `f`. Gives what to tell the person.
+    func put(_ f: Folder, mail id: String) async -> String {
+        do {
+            guard let (box, m) = try await app.mail.desk.mail(id) else { return "This mail is no longer in your mailbox." }
+            guard work.put(f, box, m) else { return "It is in \(f.name) already." }
+            read(f.id)
+            return "Kept in \(f.name)."
+        } catch { return told(error) }
+    }
 
     // MARK: From the card and the page
 

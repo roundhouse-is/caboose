@@ -156,10 +156,11 @@ struct MailDesk {
 
     // MARK: For a folder
 
-    /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read. `missed` has a sentence for each of
-    /// those that could not be asked.
-    func look(_ criteria: [String], _ limit: Int) async throws -> (found: [(Mailbox, Mail)], missed: [String]) {
-        let all = try some(), use = all.filter { works($0) && $0.read }
+    /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read, or of those of `only`. `missed` has a
+    /// sentence for each of those that could not be asked.
+    func look(_ criteria: [String], _ limit: Int, only: Set<Int>? = nil) async throws -> (found: [(Mailbox, Mail)], missed: [String]) {
+        let all = try some().filter { only?.contains($0.id) ?? true }, use = all.filter { works($0) && $0.read }
+        guard !all.isEmpty else { return ([], []) }
         if use.isEmpty { try usable(all[0], .read) }
         let (got, missed) = try await ask(use) { s in
             var out: [Mail] = []
