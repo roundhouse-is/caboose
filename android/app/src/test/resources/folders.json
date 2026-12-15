@@ -1664,7 +1664,7 @@
         {"at": "2027-01-04T09:00", "lines": ["Say yes or no to the repair of the hinge, by tomorrow"]},
         {"at": "2027-01-05T09:00", "lines": ["Today is the last day: Say yes or no to the repair of the hinge"]}]},
       {"about": "Two times of silence after a promised day, and then no more", "came": ["answer"], "at": "2027-01-02T12:00", "notices": [
-        {"at": "2027-01-12T09:00", "lines": ["No news since 30 December."], "unlooked": ["An answer was promised by today. Open to see if it came."]},
+        {"at": "2027-01-12T09:00", "lines": ["No news since 30 December."], "unlooked": ["An answer was due yesterday. Open to see if it came."]},
         {"at": "2027-01-19T09:00", "lines": ["No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
       {"about": "An appointment, and a week without a word where nothing was promised", "came": ["answer", "visit"], "at": "2027-01-11T12:30", "seen": "2027-01-11T12:00", "notices": [
         {"at": "2027-01-12T18:00", "lines": ["A technician comes tomorrow at 10:00"]},
@@ -1672,7 +1672,7 @@
         {"at": "2027-01-25T09:00", "lines": ["No news since 11 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
       {"about": "What came at night is said in the morning", "came": ["night"], "at": "2027-01-06T23:30", "notices": [
         {"at": "2027-01-07T07:00", "lines": ["New amount: 120.00 EUR, Cost of the screen"]},
-        {"at": "2027-01-12T09:00", "lines": ["No news since 6 January."], "unlooked": ["An answer was promised by today. Open to see if it came."]},
+        {"at": "2027-01-12T09:00", "lines": ["No news since 6 January."], "unlooked": ["An answer was due yesterday. Open to see if it came."]},
         {"at": "2027-01-19T09:00", "lines": ["No news since 6 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]}
     ]
   },

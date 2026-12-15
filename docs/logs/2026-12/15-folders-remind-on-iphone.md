@@ -7,7 +7,7 @@ kind: Update
 status: stable
 ---
 
-A folder on the iPhone now reminds you of your last day, an appointment and an answer that is late. iOS shows the notices at their time, so Caboose plans them ahead: "An answer was promised by today. Open to see if it came." A tap looks in your mailbox first and then opens the page. Under your step are **Done** and **Later**, and the switch **Reminders** is at the end of the page.
+A folder on the iPhone now reminds you of your last day, an appointment and an answer that is late. iOS shows the notices at their time, so Caboose plans them ahead: "An answer was due yesterday. Open to see if it came." A tap looks in your mailbox first and then opens the page. Under your step are **Done** and **Later**, and the switch **Reminders** is at the end of the page.
 
 When no answer came, **Write a mail** lets your server write a short mail that asks for news. You can change it, and it goes out only after you said yes to the whole mail. **Save as draft** puts it in your mailbox instead.
 

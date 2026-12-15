@@ -198,7 +198,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 |---|---|
 | Where they stand | Over the chats on the first page, not in Library |
 | Look for new mails | Pull the page down, or tap **Look now**. In the background only when iOS gives Caboose time, which iOS decides by itself. That can be hours apart, or not at all on a day when you never open Caboose |
-| Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time. So a notice about no answer cannot look first. It says "An answer was promised by today. Open to see if it came", and the tap looks in your mailbox before the page offers the mail that asks for news |
+| Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time. So a notice about no answer cannot look first. It says "An answer was due yesterday. Open to see if it came", and the tap looks in your mailbox before the page offers the mail that asks for news |
 | A notice on a locked iPhone | It names the folder when iOS hides the words until you unlock, as it does unless you changed **Show Previews**. Otherwise it says only "Something in a folder has its last day tomorrow" and the like. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning |
 | **Write a mail** | Your server writes the mail that asks for news when you tap it, not before |

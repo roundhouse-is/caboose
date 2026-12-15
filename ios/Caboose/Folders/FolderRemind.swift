@@ -223,7 +223,7 @@ nonisolated struct FolderRemind: Sendable {
         }.grouped { $0 }.map(\.key)
     }
     /// A notice that was planned ahead cannot say that no answer came, because nobody has looked.
-    private func blind(_ n: Nudge) -> String { n.key.hasSuffix(":1") && !n.about.hasSuffix(":") ? "An answer was promised by today. Open to see if it came." : "No news when Caboose last looked. Open to see if something came." }
+    private func blind(_ n: Nudge) -> String { n.key.hasSuffix(":1") && !n.about.hasSuffix(":") ? "An answer was due yesterday. Open to see if it came." : "No news when Caboose last looked. Open to see if something came." }
     private func last(_ e: FolderEntry?) -> Day? { e.flatMap { FolderCheck.date($0.due) } }
     private func when(_ e: FolderEntry?) -> String {
         guard let e, let d = FolderCheck.date(e.value) else { return "" }

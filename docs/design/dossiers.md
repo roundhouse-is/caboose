@@ -140,7 +140,7 @@ flowchart LR
 
 At most one notice a day for each folder, everything else is only on the page. **Done** ends the step, **Later** moves it to tomorrow, closing the folder ends all. On a locked screen the folder's name is left out. The follow-up is a [draft](email.md) that the person sends.
 
-iPhone reminders are planned ahead and cannot look first. They say "An answer was promised by today. Open to see if it came", and the tap checks the mail before it shows the draft.
+iPhone reminders are planned ahead and cannot look first. They say "An answer was due yesterday. Open to see if it came", and the tap checks the mail before it shows the draft.
 
 ## In a chat
 
