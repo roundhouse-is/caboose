@@ -39,8 +39,8 @@ class FolderWork(
     private fun hosts(f: Full) = f.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" ")
 
     /** What the mailboxes have for [criteria], and why some of them could not say. An exception of a mailbox is always one of the mail package. */
-    private suspend fun search(criteria: List<String>, most: Int): Pair<List<FolderMail>, List<String>> {
-        val pick = MailRoute.readable(accounts(), "", "Read and search") { it.read }
+    private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach()): Pair<List<FolderMail>, List<String>> {
+        val pick = MailRoute.readable(accounts().filter { reach.boxes == null || it.id in reach.boxes }, "", "Read and search") { it.read }
         val fan = try { Fan.out(pick.use) { l -> l.open().let { b -> criteria.flatMap { c -> b.list(BOX, c, most).map { row(l, BOX, it) } } } } }
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
         return fan.got.flatMap { it.second } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." })
@@ -75,25 +75,25 @@ class FolderWork(
     private suspend fun others(but: Long = 0) = dao.keptOnce().filter { it.id != but }.map { FolderKey.of(dao.mailsOnce(it.id)) }
 
     /** Searches the mailbox and keeps what it found as an offer, with what the person said about it in [chat]. Null when there is nothing. */
-    suspend fun find(name: String, words: List<String>, chat: List<ChatLine> = emptyList(), progress: suspend (String) -> Unit = {}): Long? {
+    suspend fun find(name: String, words: List<String>, chat: List<ChatLine> = emptyList(), progress: suspend (String) -> Unit = {}, reach: Reach = Reach()): Long? {
         progress("Searching your mail")
         val terms = words.map { it.trim() }.filter { it.length > 1 }.distinctBy { it.lowercase() }.take(TERMS).ifEmpty { listOf(name) }
-        val first = same(search(terms.map { ImapSearch.build(text = it) }, PER_TERM).first).sortedByDescending { it.at }.take(MOST)
-        if (first.isEmpty()) return offer(name, emptyList(), chat)
+        val first = same(search(terms.map { ImapSearch.build(text = it, after = reach.since) }, PER_TERM, reach).first).sortedByDescending { it.at }.take(MOST)
+        if (first.isEmpty()) return offer(name, emptyList(), chat, reach.kept)
         progress(if (first.size == 1) "Looking at 1 mail" else "Looking at ${first.size} mails")
         var all = sort(name, first)
         val start = FolderFit.start(all); val others = others()
         if (start != null) {
-            val since = Instant.ofEpochMilli(all.filter { it.fits == "yes" }.minOf { it.at }).atZone(zone).toLocalDate().minusDays(7).toString()
+            val since = maxOf(Instant.ofEpochMilli(all.filter { it.fits == "yes" }.minOf { it.at }).atZone(zone).toLocalDate().minusDays(7).toString(), reach.since)
             val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
-            all = wider(name, all, start, others, wide)
+            all = wider(name, all, start, others, wide, reach)
         }
-        return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat)
+        return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat, reach.kept)
     }
 
     /** [all] with what the search [wide] finds besides. */
-    private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, wide: List<String>): List<FolderMail> {
-        val more = same(all + search(wide, PER_TERM).first).drop(all.size)
+    private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, wide: List<String>, reach: Reach = Reach()): List<FolderMail> {
+        val more = same(all + search(wide, PER_TERM, reach).first).drop(all.size)
         return all + asked(name, more) { FolderFit.settle(all + it, start, others) }
     }
 
@@ -128,8 +128,40 @@ class FolderWork(
         return if (name.isBlank()) null else find(name, words, chat, progress)
     }
 
+    /**
+     * Where the guided start looks: the mailboxes [boxes], all when null, mails from [since] on, as 2026-09-15. [kept] keeps the folder at
+     * once, since the person asked for it, also when nothing was found.
+     */
+    class Reach(val boxes: Set<String>? = null, val since: String = "", val kept: Boolean = false)
+
+    /** A folder for what the person wrote in one [line], such as "my laptop repair", found with [reach]. The model names it and its search words. */
+    suspend fun begin(line: String, reach: Reach, progress: suspend (String) -> Unit = {}): Long {
+        progress("Reading what you wrote")
+        val words = line.trim().take(CHAT_LINE)
+        val input = MailText.wrap(MailView("line", "The person", "", "", "Person: Keep track of $words"))
+        val m = model()
+        val (name, terms) = FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: (words to emptyList())
+        val named = name.ifBlank { words }.replaceFirstChar { it.uppercase() }
+        if (reach.boxes?.isEmpty() == true) return empty(named)
+        return find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
+    }
+
+    /** A kept folder named [name] with nothing in it yet. */
+    suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = clock()))
+
+    /** Puts the [mail] of [account] into the folder [id] by the person's word. False when it was in it already. */
+    suspend fun put(id: Long, account: String, mail: Full): Boolean = writing.withLock {
+        val l = accounts().firstOrNull { it.id == account } ?: throw MailToolException("The account of this mail is no longer on this phone.")
+        val r = row(l, if (mail.header.messageId.isBlank()) "inbox" else BOX, mail)
+        val had = dao.mailsOnce(id).firstOrNull { !it.isPaper && it.messageId.isNotEmpty() && it.messageId == r.messageId }
+        if (had?.place == FolderMail.IN) return false
+        if (had != null) dao.updateMails(listOf(had.copy(place = FolderMail.IN, why = "", byPerson = true)))
+        else dao.insertMail(r.copy(folderId = id, place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = clock()))
+        true
+    }
+
     /** Keeps what was found as an offer, or gives the folder that the person has for it. */
-    private suspend fun offer(name: String, mails: List<FolderMail>, chat: List<ChatLine>): Long? {
+    private suspend fun offer(name: String, mails: List<FolderMail>, chat: List<ChatLine>, kept: Boolean = false): Long? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
         val twins = dao.allOnce().filter { it.state != Folder.REMOVED && FolderFit.twin(mails, dao.mailsOnce(it.id)) }
         twins.filter { it.state != Folder.OFFER }.maxWithOrNull(compareBy({ it.state == Folder.KEPT }, { it.createdAt }))?.let { return it.id }
@@ -137,8 +169,8 @@ class FolderWork(
         if (mails.isEmpty()) named(name)?.let { return it }
         // The mails are worth a card also when this part fails.
         val told = try { heard(name, chat).entries } catch (e: RhException) { if (mails.isEmpty()) throw e else emptyList() }
-        if (mails.isEmpty() && told.isEmpty()) return null
-        val id = dao.insert(Folder(name = name, createdAt = clock(), checkedAt = clock()))
+        if (mails.isEmpty() && told.isEmpty()) return if (kept) empty(name) else null
+        val id = dao.insert(Folder(name = name, state = if (kept) Folder.KEPT else Folder.OFFER, createdAt = clock(), checkedAt = clock()))
         dao.insertMails(mails.sortedBy { it.at }.map { it.copy(folderId = id) }); dao.insertEntries(told.map { it.copy(folderId = id) })
         return id
     }

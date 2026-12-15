@@ -67,6 +67,7 @@ class MailThreadsTest {
 
     @Test fun namesThatSaySomething() = doc.l("names").forEach { assertEquals(it.s("name"), it.b("named"), FolderPapers.named(it.s("name"))) }
 
+    @Test fun howFarBack() = doc.l("spans").forEach { assertEquals(it.s("line"), LocalDate.parse(it.s("since")), FolderSpan.of(it.s("line"), LocalDate.parse(it.s("today")))) }
     /** An own reply that its conversation put inside stays, though it names no case number; one outside the conversation does not. */
     @Test fun ownRepliesInAConversationStay() {
         fun mail(id: String, refs: String) = FolderMail(folderId = 1, account = "a", box = "INBOX", uid = 1, sender = "mara@post.example", senderName = "", subject = "Re: Screen", at = 0, text = "Thank you.", own = true, messageId = id, refs = refs)

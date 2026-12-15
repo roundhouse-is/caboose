@@ -75,6 +75,7 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l -> add(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "") }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
     // The guided start asked for photos and files.
+    LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; choosing = true } }
     if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)

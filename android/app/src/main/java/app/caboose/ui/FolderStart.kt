@@ -1,0 +1,119 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderSpan
+import app.caboose.folders.FolderStart
+import app.caboose.mail.MailHub
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
+import java.time.LocalDate
+
+/** The examples under the first step. */
+private val examples = listOf("My laptop repair", "Lisbon trip in May", "Flat deposit")
+
+/** Opens the guided start of a folder. */
+fun newFolder() { if (FolderDesk.start.value == null) FolderDesk.start.value = FolderStart() }
+
+/** The three steps of a new folder, over the screen while [FolderDesk.start] holds one. */
+@Composable
+fun NewFolderHost() {
+    val s by FolderDesk.start.collectAsStateWithLifecycle()
+    s?.let { NewFolder(it) }
+}
+
+@Composable
+private fun NewFolder(s: FolderStart) {
+    val ctx = LocalContext.current
+    fun set(f: (FolderStart) -> FolderStart) { FolderDesk.start.value = FolderDesk.start.value?.let(f) }
+    fun close() { if (s.line.isEmpty()) FolderDesk.start.value = null }
+    // Read again each time, so that a mailbox connected meanwhile is there on the way back.
+    val boxes = remember(s.step) { MailHub.linkedAll(ctx) }
+    val today = remember { LocalDate.now() }
+    val months = s.months ?: FolderSpan.closest(FolderSpan.of(s.about, today), today)
+    val busy = s.line.isNotEmpty()
+    fun gather(empty: Boolean = false) {
+        val since = if (empty || months == 0) "" else (if (s.months == null) FolderSpan.of(s.about, today) else today.minusMonths(months.toLong())).toString()
+        FolderDesk.gather(ctx, if (empty) s.copy(about = "") else s, since)
+    }
+    FullScreenDialog(C.bg, ::close) {
+        Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().imePadding()) {
+            ScreenBar("New folder", calm = true, leading = { IconBtn(Ic.Close, "Close", onClick = ::close) })
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Stencil("Step ${s.step} of 3", color = C.text2)
+                when (s.step) {
+                    1 -> {
+                        Display("What is it about?", 28)
+                        Text("One line is enough. Caboose names the folder and looks for what belongs to it.", style = T.body, color = C.text2)
+                        Field(s.about, "Like: my laptop repair", label = "What it is about") { v -> set { it.copy(about = v.replace("\n", " "), months = null) } }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
+                        }
+                    }
+                    2 -> {
+                        Display("Where to look?", 28)
+                        if (boxes.isEmpty()) {
+                            Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
+                            OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+                        } else {
+                            Panel { boxes.forEachIndexed { i, b ->
+                                if (i > 0) Rule()
+                                SwitchRow(b.address, b.trouble?.let { "Needs you to sign in again" } ?: "Your mail", b.id !in s.off && b.trouble == null, enabled = b.trouble == null) { on -> set { it.copy(off = if (on) it.off - b.id else it.off + b.id) } }
+                            } }
+                            if (boxes.any { it.trouble != null }) OutlineButton("Sign in again") { Links.wanted.value = Place.Mail(boxes.first { it.trouble != null }.id) }
+                        }
+                        Panel { SwitchRow("Photos and files", "Add some yourself after it gathered", s.photos) { on -> set { it.copy(photos = on) } } }
+                    }
+                    else -> {
+                        Display("How far back?", 28)
+                        Text(if (s.months == null && FolderSpan.of(s.about, today) != today.minusMonths(FolderSpan.USUAL.toLong())) "Chosen from what you wrote. Change it if you like." else "A year finds most repairs, claims and trips. Change it if you like.", style = T.body, color = C.text2)
+                        Panel { FolderSpan.choices.forEachIndexed { i, m -> if (i > 0) Rule(); PickRow(FolderSpan.words(m), m == months) { set { it.copy(months = m) } } } }
+                    }
+                }
+                if (busy) TaskLine(s.line)
+                if (s.fault.isNotEmpty()) Text(s.fault, style = T.body, color = C.amberText, modifier = Told)
+                Spacer(Modifier.height(4.dp))
+            }
+            val any = boxes.any { it.id !in s.off && it.trouble == null }
+            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                when (s.step) {
+                    1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
+                    2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton("Start empty", enabled = !busy) { gather() } }
+                    else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
+                }
+            }
+        }
+    }
+}
+
+/** A row with a switch, the whole row the target. */
+@Composable
+private fun SwitchRow(title: String, note: String, on: Boolean, enabled: Boolean = true, onTurn: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onTurn).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) { Text(title, style = T.bold, color = C.text); Text(note, style = T.small, color = if (enabled) C.text2 else C.amberText) }
+        SwitchMark(on)
+    }
+
+/** One of several, with a round mark. */
+@Composable
+private fun PickRow(title: String, on: Boolean, onPick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(on, role = Role.RadioButton, onClick = onPick).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (on) C.text else C.edge, CircleShape), contentAlignment = Alignment.Center) { if (on) Box(Modifier.size(12.dp).clip(CircleShape).background(C.text)) }
+        Text(title, style = T.body, color = C.text)
+    }

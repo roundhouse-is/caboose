@@ -189,6 +189,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val choosing = chosen?.toSet()
     Box(Modifier.fillMaxSize().background(C.bg).then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
     Column(Modifier.fillMaxSize()) {
+        NewFolderHost()
         if (!squeezed && choosing == null) ScreenBar("Library") { IconBtn(Ic.Gear, "Settings") { onSettings("") } }
         if (choosing != null) Box(Modifier.statusBarsPadding()) { ChoosingBar(entries, choosing, act, { chosen = entries.map { it.key } }) { chosen = null } }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

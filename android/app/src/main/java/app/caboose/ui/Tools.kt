@@ -76,7 +76,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
     var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
     val mails = remember { MailHub.accounts(ctx) }
-    fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) == null) 0 else 2 }
+    // With no mailbox yet, a way here to connect one goes straight to adding it.
+    fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) != null) 2 else if (id.isBlank() && mails.all.isEmpty()) 1 else 0 }
     // A mail notification leads to the page of its account. One that is about several leads to the list.
     LaunchedEffect(Unit) { Links.wanted.collect { if (it is Place.Mail) { detail = null; add = false; openMail(it.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() }); Links.wanted.value = null } } }
     val caps by app.caps.collectAsStateWithLifecycle()

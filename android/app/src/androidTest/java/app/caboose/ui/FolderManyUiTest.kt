@@ -1,0 +1,147 @@
+package app.caboose.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.folders.*
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * A folder of 31 invented mails: twelve replies of one repair, an automatic reply, the same picture in six of them and a quote of its own,
+ * at the largest text size, light and dark. With `shots` as an instrumentation argument, each screen is also kept as a picture.
+ */
+class FolderManyUiTest {
+    @get:Rule val page = createComposeRule()
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dao = FolderDesk.dao(ctx)
+    private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
+    private var id = 0L
+
+    private fun day(d: Int, h: Int = 10) = LocalDate.of(2026, if (d > 30) 11 else 12, if (d > 30) d - 30 else d).atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Before fun seed(): Unit = runBlocking<Unit> {
+        dao.clear(); FolderDesk.start.value = null
+        val now = System.currentTimeMillis()
+        id = dao.insert(Folder(name = "Laptop repair", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = Long.MAX_VALUE / 2,
+            said = "The workshop has your laptop and waits for a new screen. It should be back on Monday 21 December."))
+        val k = "support@kestrel-laptops.example"; val subject = "Repair KL-4471902 - screen flickers again, ticket 88213"
+        val mails = ArrayList<FolderMail>(); var refs = ""
+        fun add(m: FolderMail) { mails += m.copy(folderId = id, account = "1", box = "INBOX", place = FolderMail.IN, readAt = now, filesAt = now) }
+        add(FolderMail(account = "", box = "", uid = 1, messageId = "<r1@k.example>", sender = k, senderName = "Kestrel Laptops", subject = subject, at = day(31 + 25), text = "Hello Mara,\n\nWe opened repair case KL-4471902 for your laptop, serial number 8HX20417.\nThe screen flickers and will be replaced.\n\nKestrel Laptops"))
+        refs = "<r1@k.example>"
+        for (i in 2..12) {
+            val mine = i % 2 == 0; val mid = "<r$i@x.example>"
+            val own = if (mine) "Thank you. Please go ahead with organising a collection. If the\nreplacement and the repair of the hinge happen as planned, will the new\nfault with the screen also be looked at? I would like to know before the\nlaptop is collected so that I can plan the week.\n\n- Mara" else "Dear Mara,\n\nwe can collect the laptop on Thursday between 8 and 12. Step $i of the repair is done.\n\nKind regards\nSam Ortiz, Kestrel Laptops"
+            val quote = mails.last().let { "\n\nOn ${it.at.let { t -> java.time.Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate() }}, ${FolderWords.from(it)} <${it.sender}> wrote:\n\n" + it.text.lines().joinToString("\n") { l -> "> $l" } }
+            add(FolderMail(account = "", box = "", uid = i.toLong(), messageId = mid, refs = refs, sender = if (mine) "mara@post.example" else k, senderName = if (mine) "" else "Sam Ortiz",
+                subject = "Re: ".repeat(minOf(i - 1, 2)) + subject, at = day(i), text = own + quote, own = mine))
+            refs += " $mid"
+        }
+        add(FolderMail(account = "", box = "", uid = 13, messageId = "<auto@k.example>", refs = "<r12@x.example>", sender = k, senderName = "Sam Ortiz", subject = "Automatic reply: $subject", at = day(12, 11), text = "I am out of the office until Monday 21 December.", auto = true))
+        for (i in 0 until 18) add(FolderMail(account = "", box = "", uid = 20L + i, messageId = "<p$i@parcel.example>", sender = "track@parcel.example", senderName = "Parcel Post",
+            subject = "Your parcel ${7731 + i % 3} is on its way", at = day(31 + 1 + i % 20), text = "Your parcel ${7731 + i % 3} is on its way.\nIt comes on ${3 + i % 20} December."))
+        dao.insertMails(mails)
+        val inside = dao.mailsOnce(id)
+        val dir = FolderFiles.dir(ctx).apply { mkdirs() }
+        // The same picture with six of the replies.
+        val pic = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.rgb(70, 90, 120)); drawCircle(320f, 240f, 150f, android.graphics.Paint().apply { color = Color.rgb(230, 200, 120) }) } }
+        val bytes = java.io.ByteArrayOutputStream().also { pic.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val f = dao.insertFile(FolderFile(folderId = id, mailId = inside.first { it.uid == 2L }.id, name = "40417.jpg", mime = "image/jpeg", size = bytes.size.toLong()))
+        File(dir, "$f.jpg").writeBytes(bytes)
+        listOf(2L, 4L, 6L, 8L, 10L, 12L).forEach { u -> val m = inside.first { it.uid == u }; dao.insertMail(FolderPapers.twin(m, "40417.jpg", f, now)) }
+        val pdf = dao.insertFile(FolderFile(folderId = id, mailId = inside.first { it.uid == 3L }.id, name = "Repair quote KL-4471902.pdf", mime = FolderFile.PDF, size = 88_211))
+        File(dir, "$pdf.pdf").writeBytes("%PDF-1.4\n".toByteArray())
+        dao.insertMail(FolderPapers.twin(inside.first { it.uid == 3L }, "Repair quote KL-4471902.pdf", pdf, now))
+        val first = inside.first { it.uid == 1L }
+        dao.insertEntries(listOf(
+            FolderEntry(folderId = id, kind = "number", label = "case", value = "KL-4471902", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at),
+            FolderEntry(folderId = id, kind = "number", label = "serial", value = "8HX20417", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at),
+            FolderEntry(folderId = id, kind = "step", who = "them", words = "Kestrel Laptops collects the laptop", quote = "we can collect the laptop on Thursday between 8 and 12.", sourceId = inside.first { it.uid == 11L }.id, at = day(11)),
+            FolderEntry(folderId = id, kind = "event", words = "The repair case was opened", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at)))
+    }
+
+    @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null; MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
+
+    private fun show(theme: String, scale: Float, what: @androidx.compose.runtime.Composable () -> Unit) = page.setContent {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { CabooseTheme(theme) { what() } }
+    }
+
+    /** Keeps what is on the screen as [name].png in the app's files, for `adb pull`. */
+    private fun shot(name: String) {
+        if (!shots) return
+        page.waitForIdle()
+        val b = page.onRoot().captureToImage().asAndroidBitmap()
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tour(theme: String, scale: Float, tag: String) {
+        show(theme, scale) { FolderPage(id) {} }
+        page.onNodeWithText("WHERE IT STANDS").assertExists()
+        page.onNodeWithText("Case number KL-4471902", substring = true).assertExists()
+        shot("after-$tag-1-top")
+        page.onNodeWithText("Add a paper").performScrollTo(); shot("after-$tag-2-papers")
+        page.onNodeWithText("Picture you sent").assertExists()
+        page.onNodeWithText("In 6 mails", substring = true).assertExists()
+        page.onNodeWithText("Show all 19").performScrollTo(); shot("after-$tag-3-mails")
+        page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").assertExists()
+        page.onNodeWithText("You, Kestrel Laptops and 1 more", substring = true).assertExists()
+        page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").performClick()
+        page.onNodeWithText("Show quoted text").assertExists()
+        shot("after-$tag-5-conversation")
+        page.onAllNodesWithText("Show quoted text")[0].performScrollTo().performClick(); shot("after-$tag-6-quoted")
+    }
+
+    @Test fun lightNormal() = tour("light", 1f, "light")
+    @Test fun darkNormal() = tour("dark", 1f, "dark")
+    @Test fun lightLargest() = tour("light", 2f, "light-large")
+    @Test fun darkLargest() = tour("dark", 2f, "dark-large")
+
+    @Test fun theConversationOpensAtItsNewestMail() {
+        show("light", 1f) { FolderPage(id) {} }
+        page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").performScrollTo().performClick()
+        // Twelve mails and the automatic reply: only the newest is open.
+        page.onAllNodesWithText("Show quoted text").assertCountEquals(1)
+        page.onNodeWithText("You, Kestrel Laptops and 1 more, 12 mails, 1 automatic reply").assertExists()
+    }
+
+    private fun steps(theme: String, scale: Float, tag: String, mailbox: Boolean) {
+        if (mailbox) MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "invented"), "", System.currentTimeMillis())
+        show(theme, scale) { FolderShelf(); NewFolderHost() }
+        page.onNodeWithText("New folder").performClick()
+        page.onNodeWithText("STEP 1 OF 3").assertExists(); page.onNodeWithText("Lisbon trip in May").performClick(); shot("new-$tag-1-about")
+        page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 2 OF 3").assertExists()
+        if (!mailbox) { page.onNodeWithText("Connect mail").assertExists(); page.onNodeWithText("Start empty").assertExists(); shot("new-$tag-2-connect-mail"); return }
+        page.onNodeWithText("mara@post.example").assertExists(); shot("new-$tag-2-where")
+        page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 3 OF 3").assertExists()
+        page.onNodeWithText("Last year").assertIsSelected(); shot("new-$tag-3-how-far")
+        page.onNodeWithText("Back").performClick(); page.onNodeWithText("STEP 2 OF 3").assertExists()
+    }
+
+    @Test fun startingWithoutMailOffersToConnectIt() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = false) }
+    @Test fun startingWithMailHasThreeSteps() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = true) }
+    @Test fun theStepsAtTheLargestTextInDark() { runBlocking { dao.clear() }; steps("dark", 2f, "dark-large", mailbox = true) }
+    @Test fun noFolderYetSaysWhatOneIs() {
+        runBlocking { dao.clear() }
+        show("light", 1f) { FolderShelf() }
+        page.onNodeWithText("A folder keeps one matter", substring = true).assertExists(); shot("library-empty")
+        assertEquals(null, FolderDesk.start.value)
+    }
+}

@@ -12,6 +12,8 @@ import app.caboose.mail.MailToolException
 import app.caboose.net.Rh
 import app.caboose.net.RhException
 import app.caboose.net.told
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +29,14 @@ data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = ""
 
 /** The search that began at an open mail: what it does now, then the [card] or why there is none. */
 data class FolderFound(val line: String = "", val card: String = "", val fault: String = "")
+
+/**
+ * The guided start of a folder while it is under way, see "Three steps" in `docs/design/folder-many.md`. It outlives the screen, so that the
+ * person can connect a mailbox and come back to the same step. [off] are the mailboxes switched off, [months] is 0 for any time and null
+ * until the person picks one, [line] is what gathering says now, and [made] the folder once it is there.
+ */
+data class FolderStart(val step: Int = 1, val about: String = "", val off: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
+    val line: String = "", val fault: String = "", val made: Long = 0)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -70,6 +80,34 @@ object FolderDesk {
 
     /** True when a folder can be started: a mailbox can be read and the server has a model for it. */
     fun offered(ctx: Context) = MailHub.tools(ctx).any { it.name == FolderTool.NAME }
+
+    /** The guided start that is open, or null. */
+    val start = MutableStateFlow<FolderStart?>(null)
+    /** Where the person wanted to add a paper after gathering, by folder. */
+    val addPaper = MutableStateFlow<Long?>(null)
+
+    /** Gathers the folder that [s] describes, from [since] on, and leaves it in [start] as made. With no line it is an empty folder. */
+    fun gather(ctx: Context, s: FolderStart, since: String) {
+        val app = ctx.applicationContext
+        start.value = s.copy(line = "Starting", fault = "")
+        ContextEngine.scope.launch(jobs) {
+            try {
+                val w = work(app)
+                val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id !in s.off }.map { it.id }.toSet()
+                val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() })
+                    else w.begin(s.about, FolderWork.Reach(boxes, since)) { l -> start.update { it?.copy(line = l) } }
+                if (s.photos) addPaper.value = id
+                start.value = null; Links.wanted.value = Place.Folder(id)
+            }
+            catch (e: CancellationException) { start.update { it?.copy(line = "") }; throw e }
+            catch (e: Exception) { start.update { it?.copy(line = "", fault = why(e)) } }
+        }
+    }
+
+    /** Puts a [mail] into the folder [id]. Gives what to tell the person. */
+    suspend fun put(ctx: Context, id: Long, account: String, mail: Full): String = try {
+        val f = dao(ctx).one(id); if (work(ctx).put(id, account, mail)) { rest(ctx, id); "Kept in ${f?.name}" } else "It is in ${f?.name} already"
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { why(e) }
 
     /** The mails that **Keep track of this** was tapped on, by their Message-ID or number. */
     val found = MutableStateFlow<Map<String, FolderFound>>(emptyMap())

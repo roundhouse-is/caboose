@@ -167,16 +167,23 @@ fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, on
 fun FolderShelf(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val dao = remember { FolderDesk.dao(ctx) }
-    val all by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
-    if (all.isEmpty()) return
+    val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
+    val l = all ?: return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section("Folders")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Section("Folders", Modifier.weight(1f))
+            if (l.isNotEmpty()) TextAction("New folder", C.text, "New folder") { newFolder() }
+        }
+        if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.", style = T.body, color = C.text)
+            OutlineButton("New folder") { newFolder() }
+        } }
         // Closed ones come last and may be many.
-        var whole by rememberSaveable { mutableStateOf(false) }; val shown = if (whole) all else all.count { it.state == Folder.KEPT }.let { open -> if (all.size > open + CLOSED + 1) all.take(open + CLOSED) else all }
+        var whole by rememberSaveable { mutableStateOf(false) }; val shown = if (whole) l else l.count { it.state == Folder.KEPT }.let { open -> if (l.size > open + CLOSED + 1) l.take(open + CLOSED) else l }
         shown.forEach { f -> key(f.id) {
             val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); val entries by remember { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
             FolderRow(f, mails, entries)
         } }
-        if (shown.size < all.size) TextAction("Show ${all.size - shown.size} more closed", C.text) { whole = true }
+        if (shown.size < l.size) TextAction("Show ${l.size - shown.size} more closed", C.text) { whole = true }
     }
 }

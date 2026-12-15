@@ -24,6 +24,7 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -73,8 +74,20 @@ private fun KeepTrack(ref: MailRef, mail: Full) {
         else -> {
             if (s.fault.isNotEmpty()) Text(s.fault, style = T.body, color = C.text, modifier = Told)
             OutlineButton("Keep track of this") { FolderDesk.keepTrack(ctx, key, ref.account, mail) }
+            AddToFolder(ref, mail)
         }
     }
+}
+
+/** Puts this mail into a folder that is open. Not there when none is. */
+@Composable
+private fun AddToFolder(ref: MailRef, mail: Full) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope()
+    val open = openFolders().orEmpty(); var picking by remember { mutableStateOf(false) }; var said by remember { mutableStateOf("") }
+    if (open.isEmpty()) return
+    if (said.isNotEmpty()) Text(said, style = T.body, color = C.text, modifier = Told)
+    OutlineButton("Add to a folder") { picking = true }
+    if (picking) FolderSheet(open, { picking = false }) { f -> scope.launch { said = FolderDesk.put(ctx, f.id, ref.account, mail) } }
 }
 
 @Composable
