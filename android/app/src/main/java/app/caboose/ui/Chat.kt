@@ -209,6 +209,15 @@ fun WorkingLine(line: String) {
     if (line.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(line, style = T.small, color = C.text3) }
 }
 
+/** Under the line of a turn whose server has gone silent. Stop stays where it is, and this asks once more. */
+@Composable
+fun QuietLine(onAgain: () -> Unit) {
+    FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(app.caboose.net.Silence.LINE, style = T.small, color = C.text2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        TextAction("Try again", onClick = onAgain)
+    }
+}
+
 @Composable
 fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false) {
     if (steps.any { it.parts.isNotEmpty() }) {
@@ -721,6 +730,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 PageButtons(lt.steps, lt.text)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)
+                                if (lt.quiet) QuietLine { vm.tryAgain() }
                                 if (lt.note.isNotBlank()) Text(lt.note, style = T.small, color = C.text2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 lt.gate?.let { g -> GateCard(g, { decide(true) }, { decide(false) }, { decide(true, always = true) }) }
                             }

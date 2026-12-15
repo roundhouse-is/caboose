@@ -264,7 +264,15 @@ struct ChatScreen: View {
                 working(drawing)
                 if let note = chat.drawNote { Text(note).voice(.small, Ink.soft) }
             } else if chat.streaming.isEmpty && chat.steps.isEmpty { working(chat.waitsFor ?? "Working") }
+            // Stop stays where it is, and this asks once more.
+            if chat.quiet {
+                ViewThatFits { HStack(spacing: 12) { quietLine }; VStack(alignment: .leading, spacing: 4) { quietLine } }
+            }
         }
+    }
+    @ViewBuilder private var quietLine: some View {
+        Text(Silence.line).voice(.small, Ink.soft)
+        Button("Try again") { chat.tryAgain() }.buttonStyle(WordButton())
     }
     private func working(_ word: String) -> some View { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
 }

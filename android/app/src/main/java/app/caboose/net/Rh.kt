@@ -521,6 +521,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      */
     private suspend fun <T> watched(call: Call, block: suspend (heard: () -> Unit, lost: () -> Boolean) -> T): T = coroutineScope {
         val last = AtomicLong(System.nanoTime()); val gone = AtomicBoolean(false); val done = AtomicBoolean(false)
+        val heardAt = kotlinx.coroutines.flow.MutableStateFlow(System.nanoTime() / 1_000_000)
+        val silence = currentCoroutineContext()[Silence]?.let { s -> launch { s.watch(heardAt) } }
         val watch = launch(Dispatchers.Default) {
             try {
                 var failed = 0
@@ -536,10 +538,10 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 if (!done.get()) call.cancel()
             }
         }
-        try { block({ last.set(System.nanoTime()) }, gone::get) }
+        try { block({ last.set(System.nanoTime()); heardAt.value = System.nanoTime() / 1_000_000 }, gone::get) }
         // A read cut short by Stop is a stop, not a fault to show.
         catch (e: IOException) { currentCoroutineContext().ensureActive(); throw e }
-        finally { done.set(true); watch.cancel() }
+        finally { done.set(true); watch.cancel(); silence?.cancel() }
     }
 
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */

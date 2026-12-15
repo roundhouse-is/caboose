@@ -348,6 +348,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         var stream = ChatStream(served: http?.value(forHTTPHeaderField: "x-roundhouse-served-model"))
         do {
             for try await line in bytes.lines {
+                Silence.current?.heard()
                 for e in try stream.read(line) { if case .usage(let u) = e { CostMeter.current?.add(u.cost) }; emit(e) }
                 if stream.ended { break }
             }

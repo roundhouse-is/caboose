@@ -55,6 +55,8 @@ import SwiftData
     private(set) var askingAt: ModelServer?
     /// What an answer that has not begun waits for, when it is worth a line.
     private(set) var waitsFor: String?
+    /// The server has sent nothing for a while, see `Silence`.
+    private(set) var quiet = false
     /// The photos that another app shared, when nothing but photos and PDFs came. They may be a paper, and then one tap shows its card.
     var shared: [Data]?
     /// What is being done with a bill or a letter, see `BillDesk`.
@@ -388,6 +390,8 @@ import SwiftData
         return waitsFor ?? (full.isEmpty ? "Working" : "Writing")
     }
     func stop() { work?.cancel(); tidying?.cancel() }
+    /// The server went silent and the person asks again: the turn stops, and its question is answered once more.
+    func tryAgain() { Task { stop(); await wait(); regenerate() } }
     func wait() async { await work?.value }
 
     private func answer(search: Bool, wishes: Bool, again: [UUID]) async {
@@ -469,7 +473,10 @@ import SwiftData
                     turns = live.compactMap(\.turn); system = sent
                     return front(photos, false)
                 } }
-                try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
+                let silence = Silence { q in Task { @MainActor [weak self] in self?.quiet = q } }
+                let watcher = Task { await silence.watch() }
+                defer { watcher.cancel(); quiet = false }
+                try await Silence.$current.withValue(silence) { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
                     // Everything but this comes after the server has read the prompt.
                     if case .added = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {
@@ -487,7 +494,7 @@ import SwiftData
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                     case .finished(let m, let cut): served = m; why = cut
                     }
-                }
+                } }
             }
             do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
                 app.refusedPhoto(model, on: on)

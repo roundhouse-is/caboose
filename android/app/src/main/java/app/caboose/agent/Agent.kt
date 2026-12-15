@@ -41,6 +41,8 @@ sealed interface AgentEvent {
     data class Plan(val question: String) : AgentEvent
     /** What the turn waits for, before there is anything else to show. */
     data class Working(val text: String) : AgentEvent
+    /** The server has sent nothing for [app.caboose.net.Silence.AFTER], or, with false, it sends again. */
+    data class Quiet(val silent: Boolean) : AgentEvent
     data class Remembered(val text: String) : AgentEvent
     /** Events that were added to the calendar, one on each line of [text] after the first. [made] is what undoing them needs, see [app.caboose.calendar.Written]. */
     data class Events(val text: String, val made: String) : AgentEvent
@@ -350,7 +352,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var calls: List<ToolCall> = emptyList()
             said.round(); docs.round()
             try {
-                HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
+                Quiet.watched(emit) { HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
                     heard(); clock(ev)
                     // Only now: until the server answers, this turn may go back to the queue and start again.
                     starting?.let { s -> starting = null; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
@@ -363,7 +365,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
-                } } }
+                } } } }
                 registry.sent(conversationId)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
                 // Known only now: the 400 was about the tools, since the same turn without them went through.

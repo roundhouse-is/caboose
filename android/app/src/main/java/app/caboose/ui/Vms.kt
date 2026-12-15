@@ -68,7 +68,7 @@ import java.io.File
 import java.util.UUID
 
 data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val picks: app.caboose.calendar.DayPicks? = null)
-data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING) {
+data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING, /** The server has sent nothing for a while, see [app.caboose.net.Silence]. */ val quiet: Boolean = false) {
     /** One entry for each document, whatever the number of calls. One without a name came to nothing. */
     fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "", waits = THINKING) }
     /** A card that was answered elsewhere, by a Stop for example, goes when the step moves on. */
@@ -395,6 +395,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The user pressed Stop. */
     fun cancel() { turn.value.job?.cancel(app.caboose.skills.UserStop()) }
 
+    /** The server went silent and the user asks again: the turn stops, and its message is sent once more. */
+    fun tryAgain() {
+        val job = turn.value.job
+        viewModelScope.launch {
+            job?.cancel(app.caboose.skills.UserStop()); job?.join()
+            messages.value.lastOrNull { it.role == "user" }?.let { regenerateFrom(it) }
+        }
+    }
+
     private suspend fun ensureConversation(s: Here, first: String): String {
         s.turn.chat?.let { return it }
         val id = UUID.randomUUID().toString(); val now = System.currentTimeMillis()
@@ -522,6 +531,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Events, is AgentEvent.Offer -> if (ev is AgentEvent.Offer && ev.late) folders += ev else { if (ev is AgentEvent.Offer) shown += FolderTool.folder(ev.card); MadeRows.row(ev, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
+                is AgentEvent.Quiet -> s.live.update { (it ?: LiveTurn()).copy(quiet = ev.silent) }
                 is AgentEvent.Remembered -> remembered += ev.text
                 is AgentEvent.Kept -> s.live.update { (it ?: LiveTurn()).copy(kept = ev.log) }
                 is AgentEvent.Card -> cards.put(ev)
@@ -1459,7 +1469,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card
-                    is AgentEvent.Working, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan -> {}
+                    is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan -> {}
                     is AgentEvent.Finished -> { cut = ev.cut; finished = true }
                 }
             }
