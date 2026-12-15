@@ -51,6 +51,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
 | `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
+| `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 
 ```sh
 SIMCTL_CHILD_CABOOSE_SERVER_URL="$SERVER_URL" SIMCTL_CHILD_CABOOSE_SERVER_KEY="$SERVER_KEY" xcrun simctl launch booted is.roundhouse.caboose
