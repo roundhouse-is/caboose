@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A sound kept in the chat: what `read_out`, `clip_make` and **Keep as audio** made. It plays while it is still being made, as far as it is
 /// made, and goes on in the background. See docs/design/read-to-me.md.
@@ -62,8 +63,9 @@ struct AudioCard: View {
                 .buttonStyle(AudioButton(strong: true)).disabled(seconds == 0)
             Button(SpeechSpeed.name(player.speed)) { desk.faster(next) }
                 .buttonStyle(AudioButton()).accessibilityLabel("Speed").accessibilityValue(SpeechSpeed.name(player.speed)).accessibilityHint("Changes to \(SpeechSpeed.name(next))")
-            if let url = AudioDesk.url(note, chat.store), seconds > 0 {
-                ShareLink(item: url, preview: SharePreview(note.title)) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(AudioButton())
+            // Shared once it is whole, so it sends the m4a and not the WAV that still grows.
+            if making == nil, let url = AudioDesk.url(note, chat.store), seconds > 0 {
+                ShareLink(item: SharedAudio(file: url, name: AudioDesk.shareName(note, url), temporary: chat.store.temporary ? chat.store.media : nil), preview: SharePreview(note.title)) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(AudioButton())
             }
         }
     }
@@ -82,5 +84,24 @@ private struct AudioButton: ButtonStyle {
             .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 44)
             .background(strong ? Ink.text : Ink.raised, in: .capsule)
             .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.45).contentShape(.capsule)
+    }
+}
+
+/// A kept sound on its way to another app, under its title and not the name it is kept under. The copy is a link made only when it is
+/// shared: in the folder of a temporary chat, which goes with it, else in the app's temporary folder.
+struct SharedAudio: Transferable {
+    let file: URL, name: String, temporary: URL?
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .mpeg4Audio) { SentTransferredFile(try $0.named()) }.exportingCondition { $0.file.pathExtension == "m4a" }
+        FileRepresentation(exportedContentType: .wav) { SentTransferredFile(try $0.named()) }.exportingCondition { $0.file.pathExtension != "m4a" }
+    }
+
+    func named() throws -> URL {
+        let dir = (temporary ?? URL.temporaryDirectory).appending(path: "audio-share"), to = dir.appending(path: name), fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: to)
+        do { try fm.linkItem(at: file, to: to) } catch { try fm.copyItem(at: file, to: to) }
+        return to
     }
 }

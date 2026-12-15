@@ -94,10 +94,10 @@ nonisolated enum DocExport {
         return comma ? t.replacingOccurrences(of: ".", with: ",") : t
     }
 
-    /// A name that every system takes for a file.
-    static func fileName(_ name: String) -> String {
+    /// A name that every system takes for a file, else `or`.
+    static func fileName(_ name: String, or: String = "Document") -> String {
         let n = name.unicodeScalars.map { $0.properties.generalCategory == .control || "/\\:*?\"<>|".unicodeScalars.contains($0) ? " " : String($0) }.joined()
         let edge = CharacterSet(charactersIn: " .…"), short = String(n.split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: edge).prefix(60)).trimmingCharacters(in: edge)
-        return short.isEmpty ? "Document" : short
+        return short.isEmpty ? or : short
     }
 }

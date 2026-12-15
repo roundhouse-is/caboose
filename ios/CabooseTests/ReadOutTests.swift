@@ -99,4 +99,12 @@ import Testing
         let e = Entry(order: 0, role: .system, kind: .audio, text: n.text)
         #expect(e.audio == n && e.beside && e.turn == nil && e.words == "Night trains")
     }
+
+    @Test func aSharedSoundIsNamedAfterItsTitle() {
+        let m4a = URL(filePath: "/a/read_774321518659.m4a")
+        #expect(AudioDesk.shareName(AudioNote(title: "The Old Bridge"), m4a) == "The Old Bridge.m4a")
+        #expect(AudioDesk.shareName(AudioNote(title: "Rain: wind & sun?"), m4a) == "Rain wind & sun.m4a")
+        #expect(AudioDesk.shareName(AudioNote(title: "a/b\\c."), URL(filePath: "/a/clip.wav")) == "a b c.wav")
+        #expect(AudioDesk.shareName(AudioNote(title: " ... "), m4a) == "Caboose audio.m4a")
+    }
 }

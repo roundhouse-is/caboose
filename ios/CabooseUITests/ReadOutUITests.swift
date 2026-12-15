@@ -29,7 +29,8 @@ final class ReadOutUITests: ScreenTest {
         seen("It plays now.")
         seen("Making audio")
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: patience), "it plays at once")
-        XCTAssert(app.buttons["Share"].exists && app.staticTexts["Night trains"].exists)
+        // A file that still grows is not shared: Share comes once it is whole, as the m4a.
+        XCTAssert(!app.buttons["Share"].exists && app.staticTexts["Night trains"].exists)
         shot(name)
         let told = server.chats.last?.body ?? ""
         XCTAssert(told.contains(#"Playing to the user now: \"Night trains\""#), told)
@@ -37,6 +38,7 @@ final class ReadOutUITests: ScreenTest {
         server.release(speech)
         let done = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Making audio'")).firstMatch
         XCTAssert(done.waitForNonExistence(timeout: patience), "it is made to the end")
+        XCTAssert(app.buttons["Share"].waitForExistence(timeout: patience), "it is shared once it is whole")
         let said = server.requests.filter { $0.path == speech }.map(StandIn.input).joined(separator: " ")
         XCTAssert(said.contains("Tickets can be changed until the day before.") && said.contains("platform four"), said)
         XCTAssertFalse(said.contains("Timetable menu") || said.contains("Copyright"), "only the main part of the page: \(said)")

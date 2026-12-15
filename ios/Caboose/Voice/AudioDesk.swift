@@ -11,6 +11,8 @@ import Foundation
     /// Where the files of a chat in `store` are.
     static func folder(_ store: Store) -> URL { store.temporary ? store.media.appending(path: "audio") : AudioFiles.saved }
     static func url(_ n: AudioNote, _ store: Store) -> URL? { n.file.isEmpty ? nil : folder(store).appending(path: n.file) }
+    /// The name a copy goes out under: its title, made safe for any file system, else "Caboose audio", as on Android.
+    static func shareName(_ n: AudioNote, _ file: URL) -> String { DocExport.fileName(n.title, or: "Caboose audio") + "." + file.pathExtension }
     /// The file is there to play.
     static func stored(_ n: AudioNote, _ store: Store) -> Bool { url(n, store).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
 
