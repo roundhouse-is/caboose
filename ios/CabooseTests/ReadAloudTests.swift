@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import Caboose
 
@@ -159,21 +160,27 @@ import Testing
         #expect(speak("\u{4ECA}\u{5929}\u{3002}\u{597D}") == ["\u{4ECA}\u{5929}\u{3002}", "\u{597D}"] && speak(" ").isEmpty)
     }
 
+    @Observable fileprivate final class Log { var lines: [String] = []; var making = false; var played = false; var cancelled = false }
     @Test func partsPlayInOrderAndTheNextIsMadeMeanwhile() async throws {
-        var log: [String] = []
-        try await Speech.run(["a", "b", "c"], make: { log.append("make \($0)"); return $0 }) { log.append("play \($0)"); try await Task.sleep(for: .milliseconds(20)); log.append("end \($0)") }
-        #expect(log.filter { $0.hasPrefix("play") } == ["play a", "play b", "play c"])
-        #expect(log.firstIndex(of: "make b")! < log.firstIndex(of: "end a")! && log.firstIndex(of: "make c")! < log.firstIndex(of: "end b")!)
-    }
-    @Test func aStopWhileTheSpeechIsBeingMadePlaysNothing() async {
-        var making = false, played = false, cancelled = false
-        let w = Task {
-            try await Speech.run(["a", "b"], make: { making = true; do { try await Task.sleep(for: .seconds(30)) } catch { cancelled = true; throw error }; return $0 }) { _ in played = true }
+        let log = Log(), after = ["a": "b", "b": "c"]
+        try await Speech.run(["a", "b", "c"], make: { log.lines.append("make \($0)"); return $0 }) { p in
+            log.lines.append("play \(p)")
+            // A part plays until the next one is made, which never comes when it is made only after this one.
+            if let n = after[p] { try await until { log.lines.contains("make \(n)") } }
+            log.lines.append("end \(p)")
         }
-        while !making { await Task.yield() }
+        #expect(log.lines.filter { $0.hasPrefix("play") } == ["play a", "play b", "play c"])
+        #expect(log.lines.firstIndex(of: "make b")! < log.lines.firstIndex(of: "end a")! && log.lines.firstIndex(of: "make c")! < log.lines.firstIndex(of: "end b")!)
+    }
+    @Test func aStopWhileTheSpeechIsBeingMadePlaysNothing() async throws {
+        let log = Log()
+        let w = Task {
+            try await Speech.run(["a", "b"], make: { log.making = true; do { try await hang() } catch { log.cancelled = true; throw error }; return $0 }) { _ in log.played = true }
+        }
+        try await until { log.making }
         w.cancel()
         _ = await w.result
-        while !cancelled { await Task.yield() }
-        #expect(!played)
+        try await until { log.cancelled }
+        #expect(!log.played)
     }
 }

@@ -44,6 +44,7 @@ struct BackupPhone {
     private(set) var wrong: String?
     private(set) var keyed: Bool
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var waking: Task<Void, Never>?
     /// The person ended it, so nothing of it is kept.
     @ObservationIgnored private var dropped = false
     static let files = "Files", google = "Google Drive"
@@ -93,7 +94,7 @@ struct BackupPhone {
         if state.failed != nil || rules.late { state.anew(phone.now()) }
         go()
     }
-    private func go() { plan(); Task { await wake() } }
+    private func go() { plan(); waking = Task { await wake() } }
 
     // MARK: Starts
 
@@ -151,8 +152,8 @@ struct BackupPhone {
         dropped = true; work.cancel(); drive.carrier.drop()
         state.again = phone.now() + BackupPlan.day
     }
-    /// The end of what is being made, for a test.
-    func wait() async { await work?.value }
+    /// The end of what is being made, also of one that the last change may start, for a test.
+    func wait() async { await waking?.value; await work?.value }
 
     // MARK: Making one
 

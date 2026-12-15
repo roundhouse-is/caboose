@@ -111,7 +111,7 @@ struct HomeProgramTests {
         let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
         h.server.hold("/v1/load")
         c.submit("Hello")
-        for _ in 0..<300 where c.waitsFor == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { c.waitsFor != nil }
         #expect(c.waitsFor == HomeWords.starting)
         h.server.release("/v1/load"); await c.wait()
         let m = try #require(a.list?.models.first { $0.id == "Qwen3.5-4B-GGUF" })
@@ -125,7 +125,6 @@ struct HomeProgramTests {
     // MARK: While typing
 
     private func loads(_ h: Home) -> Int { h.asked.count { $0 == "POST /v1/load" } }
-    private func settle(_ h: Home, loads n: Int) async throws { for _ in 0..<300 where loads(h) < n { try await Task.sleep(for: .milliseconds(10)) }; try await Task.sleep(for: .milliseconds(50)) }
     @Test func typingStartsTheModelOnceAndTheMessageTakesItOver() async throws {
         let h = try Home(lemonade()) { h, _ in h.put("/v1/health", #"{"all_models_loaded":[{"model_name":"Qwen3.5-4B-GGUF","recipe_options":{"ctx_size":4096}}]}"#); return .json(200, "{}") }
         let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
@@ -134,11 +133,11 @@ struct HomeProgramTests {
         #expect(loads(h) == 0, "nothing is typed yet")
         h.server.hold("/v1/load")
         c.draft = "H"; c.typed("")
-        for _ in 0..<300 where !a.warm.starting { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(a.warm.starting)
+        try await until { h.server.waiting("/v1/load") == 1 }
         c.draft = "Hel"; c.typed("H"); c.draft = "Hello"; c.typed("Hel")
         c.submit("Hello")
-        for _ in 0..<300 where c.waitsFor == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { c.waitsFor != nil }
         #expect(c.waitsFor == HomeWords.starting, "the message waits for the start that is on its way")
         h.server.release("/v1/load"); await c.wait()
         #expect(loads(h) == 1 && c.entries.last?.text == "Nothing more to say.")
@@ -148,12 +147,12 @@ struct HomeProgramTests {
         let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
         var clock = Date.now
         a.warm.metered = { false }; a.warm.now = { clock }
-        c.draft = "H"; c.warm(); try await settle(h, loads: 1)
-        c.draft = "Hi"; c.warm(); try await settle(h, loads: 2)
+        c.draft = "H"; c.warm(); await a.warm.settled()
+        c.draft = "Hi"; c.warm(); await a.warm.settled()
         #expect(loads(h) == 1, "typing on gains nothing")
-        clock += 3 * 60; c.warm(); try await settle(h, loads: 2)
+        clock += 3 * 60; c.warm(); await a.warm.settled()
         #expect(loads(h) == 1)
-        clock += 2 * 60; c.warm(); try await settle(h, loads: 2)
+        clock += 2 * 60; c.warm(); await a.warm.settled()
         #expect(loads(h) == 2, "the program may have put the model away by now")
     }
     @Test func nothingIsStartedOnMobileDataInLiveInAnImageOrWhileAnAnswerComes() async throws {
@@ -165,7 +164,7 @@ struct HomeProgramTests {
         a.warm.metered = { false }; a.warm.answering = { true }; c.warm()
         a.warm.answering = { false }; c.mode = .image; c.warm(); c.mode = .research; c.warm(); c.mode = .text
         a.network = false; c.warm(); a.network = true
-        try await Task.sleep(for: .milliseconds(200))
+        await a.warm.settled()
         #expect(h.asked.count { $0.hasPrefix("POST") } == 0, "\(h.asked) \(before)")
     }
     @Test func aServerThatIsNoProgramOrOnlyPassesOnGetsNothing() async throws {
@@ -180,14 +179,14 @@ struct HomeProgramTests {
         try o.connect(url: h.server.url, key: "", list: passed, chatModel: passed.models[0].id)
         o.warm.metered = { false }
         let d = ChatModel(o); d.draft = "H"; d.warm()
-        try await Task.sleep(for: .milliseconds(200))
+        await a.warm.settled(); await o.warm.settled()
         #expect(s.requests.filter { $0.method == "POST" }.isEmpty && !h.asked.contains { $0.hasPrefix("POST") }, "\(s.requests.map(\.path)) \(h.asked)")
         #expect(a.program(of: "auto") == nil && o.program(of: passed.models[0].id) == nil && o.program(of: passed.models[1].id) == .ollama)
     }
     @Test func aStartEndsWhenTheChatIsLeftOrAnotherChatAnswers() async throws {
         let w = Warm(); w.metered = { false }
         var began = 0, ended = 0
-        func load() { w.start("a", by: ids.0) { began += 1; do { try await Task.sleep(for: .seconds(60)) } catch { ended += 1; throw error } } }
+        func load() { w.start("a", by: ids.0) { began += 1; do { try await hang() } catch { ended += 1; throw error } } }
         load(); await Task.yield(); await Task.yield()
         w.answer(in: ids.0); await Task.yield(); #expect(ended == 0, "an answer of the same chat takes it over")
         w.answer(in: ids.1); for _ in 0..<20 { await Task.yield() }
@@ -333,7 +332,7 @@ struct HomeServerTests {
         let start = ContinuousClock.now
         let f = await HomeServer.find("192.168.1.20", key: "", look: { [listed] s in
             if s.url.hasSuffix(":11434") { return listed }
-            try? await Task.sleep(for: .seconds(60))
+            try? await hang()
             return .noAnswer
         }, program: { _ in nil })
         #expect(f?.found == listed && ContinuousClock.now - start < .seconds(5))

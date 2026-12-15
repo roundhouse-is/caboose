@@ -86,7 +86,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
     private var there: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
-    private func settled() async throws { try await Task.sleep(for: .milliseconds(50)); await b.wait() }
+    private func settled() async throws { await b.wait() }
     private func signIn() async { #expect(await b.drive.signIn(DriveTests.browser)) }
 
     @Test func theFirstOneIsMadeWhenThereIsAPlaceAndAPassphrase() async throws {
@@ -159,7 +159,7 @@ import Testing
     @Test func cancelLeavesNothingBehind() async throws {
         await signIn(); try b.set(pass: "a good passphrase"); web.hold("/upload/s3"); web.hold("/upload/s4"); web.hold("/upload/s5")
         b.chooseDrive()
-        for _ in 0..<200 { if b.state.upload != nil { break }; try await Task.sleep(for: .milliseconds(10)) }
+        try await until { b.state.upload != nil }
         try #require(b.state.upload != nil)
         b.cancel(); await b.wait()
         #expect(b.state.upload == nil && !b.busy && b.state.failed == nil && !FileManager.default.fileExists(atPath: app.store.home.appending(path: "backup").path))

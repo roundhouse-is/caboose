@@ -188,8 +188,7 @@ import Testing
     @Test func aRenewalDoesNotUndoADisconnect() async throws {
         clock.now += 3_600; web.hold("/token")
         let t = Task { await fault { _ = try await self.drive.api.email() } }
-        while !web.paths.contains("/token") { try await Task.sleep(for: .milliseconds(10)); if web.paths.isEmpty { break } }
-        try await Task.sleep(for: .milliseconds(200))
+        try await until { self.web.waiting("/token") == 1 }
         drive.disconnect(); web.release("/token")
         _ = await t.value
         #expect(drive.account == nil && secrets[.drive].isEmpty)

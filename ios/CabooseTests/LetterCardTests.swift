@@ -67,7 +67,7 @@ import UserNotifications
     @Test func aChatCanAskForTheCard() async throws {
         let s = try StandIn(.call("letter_read", "{}"), .words(Self.said), .words("It is about your income.")), (_, c) = try saved(s)
         c.attach([try file("Letter.pdf", pdf(Self.office))], mine: true)
-        while c.files.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { !c.files.all.isEmpty }
         c.draft = "What do they want?"; c.send(); await c.wait()
         let (_, n) = try shown(c)
         #expect(n.here && n.files.isEmpty && !n.words.isEmpty && c.scanning == nil && c.entries.contains { $0.text == "It is about your income." })

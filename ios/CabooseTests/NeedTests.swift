@@ -110,7 +110,7 @@ struct NeedTests {
         let server = Server(url: s.url, key: "")
         func ask(_ seconds: Double) async -> Scored { await server.decide([Need.search.question], Need.state("a", photos: false, drawn: false), model: "decision", seconds: seconds) }
         async let first = ask(5)
-        try await Task.sleep(for: .milliseconds(50))
+        try await until { asked(s) == 1 }
         #expect(await ask(0.1) == .silent && asked(s) == 1, "its time was over before its turn came")
         #expect(await first.chance("search") == 0.9)
     }

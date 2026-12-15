@@ -167,7 +167,6 @@ import Testing
         pc.sleep(true)
         return (pc, studio, a, ChatModel(a))
     }
-    private func until(_ done: () -> Bool) async throws { for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(50)) } }
 
     @Test func nothingGoesThereWithoutAYesAndThenItAnswersUntilTheComputerIsBack() async throws {
         let (pc, studio, a, c) = try await asleep()

@@ -58,7 +58,7 @@ struct ResearchEngineTests {
         func engine(_ queries: [String] = ["a", "b", "c", "d"], _ notes: ResearchNotes? = nil, budget: ResearchBudget = ResearchBudget()) -> Research {
             Research("Q", notes ?? ResearchNotes(queries), .init(
                 ask: { w, _, text, _ in if w { self.written.append(text) }; return (try await self.ask(w, text), 10) },
-                find: { self.queries.append($0); return try await self.find($0) }, page: { self.pages.append($0); return try await self.page($0) }, told: { self.told }, away: { self.away }), budget: budget) { self.kept.append($0) }
+                find: { self.queries.append($0); return try await self.find($0) }, page: { self.pages.append($0); changed(); return try await self.page($0) }, told: { self.told }, away: { self.away }), budget: budget) { self.kept.append($0) }
         }
     }
 
@@ -105,7 +105,7 @@ struct ResearchEngineTests {
     /// What was searched and read before a pause is asked for no more, and the pause takes no time.
     @Test func afterAPauseOnlyTheRestIsRead() async throws {
         let w = World(), one = ResearchBudget(atOnce: 1), first = w.engine(budget: one)
-        w.page = { if w.pages.count > 3 { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        w.page = { if w.pages.count > 3 { try await hang() }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
         let t = Task { try await first.run() }
         try await until { w.pages.count == 4 }
         t.cancel()
@@ -129,7 +129,7 @@ struct ResearchEngineTests {
     }
     @Test func whenTheTimeIsUpItWritesFromWhatItHas() async throws {
         let w = World()
-        w.page = { if !$0.contains("a1") { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
+        w.page = { if !$0.contains("a1") { try await hang() }; return Web.Page(url: $0, title: "", text: $0, links: [], cut: false) }
         let e = w.engine(budget: ResearchBudget(seconds: 0.6, writing: 0.1))
         try await e.run()
         #expect(e.notes.used == 1 && e.notes.remarks == ["Stopped when the time was up. The sources read by then are used."])
@@ -215,7 +215,7 @@ struct ResearchDeskTests {
         final class Given: LongerWork { var runs = true; func show(_ line: String, share: Double) {}; func end(done: Bool) {} }
         a.away.open = { open }; a.away.tell = { n, _ in told.append(n); return true }; a.away.longer = { over = $2; return Given() }
         a.research.budget.atOnce = 1
-        a.page = { read.append($0); if read.count > 2 { try await Task.sleep(for: .seconds(60)) }; return Web.Page(url: $0, title: "", text: "Words", links: [], cut: false) }
+        a.page = { read.append($0); changed(); if read.count > 2 { try await hang() }; return Web.Page(url: $0, title: "", text: "Words", links: [], cut: false) }
         c.submit("Night trains", mode: .research); await a.research.wait()
         let e = try card(c)
         a.research.start(e)
@@ -255,7 +255,7 @@ struct ResearchDeskTests {
     @Test func cancelEndsItAndTheNextOneBegins() async throws {
         let (s, a, c) = try desk(), other = ChatModel(a)
         let page = a.page
-        a.page = { if $0.contains("nig") { try await Task.sleep(for: .seconds(60)) }; return try await page($0) }
+        a.page = { if $0.contains("nig") { try await hang() }; return try await page($0) }
         c.submit("Night trains", mode: .research); await a.research.wait()
         other.submit("Other trains", mode: .research); await a.research.wait()
         let e = try card(c), o = try card(other)
@@ -274,7 +274,7 @@ struct ResearchDeskTests {
     }
     @Test func aBackupHoldsNoNotesAndNoRunThatGoesOn() async throws {
         let (s, a, c) = try desk()
-        a.page = { _ in try await Task.sleep(for: .seconds(60)); throw ToolFault("no") }
+        a.page = { _ in try await hang(); throw ToolFault("no") }
         c.submit("Night trains", mode: .research); await a.research.wait()
         let e = try card(c)
         a.research.start(e)

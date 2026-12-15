@@ -143,6 +143,8 @@ nonisolated final class EarRun: @unchecked Sendable {
         then { if let mobile = self.mobile { await line.ask(mobile: mobile, fresh: fresh, all: all) } }
     }
     private func then(_ next: @escaping () async -> Void) { last = Task { [last] in await last?.value; await next() } }
+    /// Until all that was asked of the download is done, a stop too.
+    func settled() async { await last?.value }
     /// Ends the download and keeps what is here for another time.
     func stop() {
         work?.cancel(); settle(.none)

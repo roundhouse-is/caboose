@@ -126,7 +126,7 @@ struct WaitingTests {
         s.sleep(true); await a.refresh(); s.sleep(false)
         s.hold("/v1/models")
         let look = Task { await a.refresh(quiet: true) }
-        try await Task.sleep(for: .milliseconds(100))
+        try await until { s.waiting("/v1/models") == 1 }
         #expect(a.link == .down)
         s.release("/v1/models"); await look.value
         #expect(a.link == .ok)

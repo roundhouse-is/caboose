@@ -38,6 +38,9 @@ nonisolated final class StandIn: @unchecked Sendable {
         private static func quoted(_ s: String) -> String { String(decoding: try! JSONEncoder().encode(s), as: UTF8.self) }
     }
 
+    /// Posted after each request that it answered or holds, so that a test can wait for it instead of for a time.
+    static let changed = Notification.Name("StandIn.changed")
+
     static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"image","owned_by":"roundhouse-alias","modality":"image_generation"},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
 
     private let listener: NWListener
@@ -73,6 +76,8 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     /// Keeps requests to a path waiting, so that a test can look at what the app shows in the meantime.
     func hold(_ path: String) { lock.withLock { held[path] = [] } }
+    /// How many requests to a held path wait.
+    func waiting(_ path: String) -> Int { lock.withLock { held[path]?.count ?? 0 } }
     func release(_ path: String) { lock.withLock { held.removeValue(forKey: path) ?? [] }.forEach { queue.async(execute: $0) } }
 
     private func read(_ c: NWConnection, _ had: Data) {
@@ -88,14 +93,16 @@ nonisolated final class StandIn: @unchecked Sendable {
             let first = lines[0].split(separator: " ").map(String.init)
             let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self), bytes: Data(body))
             let go: @Sendable () -> Void = { [weak self] in guard let self else { return }; send(answer(request), c) }
-            if !lock.withLock({ held[request.path]?.append(go) != nil }) { go() }
+            if lock.withLock({ held[request.path]?.append(go) != nil }) { Self.tell() } else { go() }
         }
     }
 
     /// The words of a request for speech.
     static func input(_ r: Request) -> String { (try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any])?["input"] as? String ?? "" }
 
+    private static func tell() { NotificationCenter.default.post(name: changed, object: nil) }
     private func answer(_ r: Request) -> Reply {
+        defer { Self.tell() }
         // An answer of a test's own may add another one.
         if let f = lock.withLock({ kept.append(r); return own[String(r.path.prefix { $0 != "?" })] }) { return f(r) }
         return lock.withLock {
@@ -117,7 +124,11 @@ nonisolated final class StandIn: @unchecked Sendable {
         if r.silent { return c.cancel() }
         let length = r.drops ? r.pieces.reduce(0) { $0 + $1.count } + 5_000 : r.pieces.reduce(0) { $0 + $1.count }
         c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\nContent-Length: \(length)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
-        for (i, p) in r.pieces.enumerated() { queue.asyncAfter(deadline: .now() + r.gap * Double(i)) { c.send(content: p, completion: .contentProcessed { _ in }) } }
-        queue.asyncAfter(deadline: .now() + r.gap * Double(r.pieces.count) + 0.05) { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }) }
+        let end = { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }) }
+        if r.pieces.isEmpty { return end() }
+        // A gap is the pace of a slow server, which is what such a test is about. The end goes with the last piece.
+        for (i, p) in r.pieces.enumerated() {
+            queue.asyncAfter(deadline: .now() + r.gap * Double(i)) { c.send(content: p, completion: .contentProcessed { _ in }); if i == r.pieces.count - 1 { end() } }
+        }
     }
 }

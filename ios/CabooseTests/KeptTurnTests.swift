@@ -114,7 +114,7 @@ struct KeptTurnTests {
         let s = try StandIn(.call("memory_search", #"{"query":"tea"}"#), .words(String(repeating: "slow ", count: 200), gap: 0.05), .words("Fine."))
         let (_, c) = try saved(s)
         c.submit("Tea?")
-        for _ in 0..<500 where c.streaming.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { !c.streaming.isEmpty }
         c.stop(); await c.wait(); c.submit("Go on"); await c.wait()
         #expect(s.chats.count == 3 && grows(s) && messages(s.chats[2])[4].contains("slow"))
     }

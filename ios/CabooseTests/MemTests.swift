@@ -107,7 +107,7 @@ import Testing
         #expect(c.entries.last?.steps.first?.label == "Search Nowledge Mem" && c.entries.last?.steps.first?.result == "- Harbour crane: The rope of the harbour crane is 40 m long and from the default space.")
         #expect(model.chats.last?.body.contains(#"<service_text trust=\"untrusted\">"#) == true)
         c.submit("Remember that")
-        while c.approval == nil, c.busy { try await Task.sleep(for: .milliseconds(20)) }
+        try await until { c.approval != nil || !c.busy }
         #expect(c.approval?.summary.contains("The rope came on Monday.") == true && mem.asked("/memories").isEmpty)
         c.resolve(.once); await c.wait()
         let sent = JSON.parse(mem.asked("/memories").last?.body ?? "")

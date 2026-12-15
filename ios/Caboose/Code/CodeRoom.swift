@@ -17,6 +17,10 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
     nonisolated static let page = "<!doctype html><title>Code</title>"
     /// The page may start the worker and load nothing. The worker may run the words it is handed and load nothing, also not another worker.
     nonisolated static let pagePolicy = "default-src 'none'; worker-src \(scheme):", workerPolicy = "default-src 'none'; script-src 'unsafe-eval'"
+    #if DEBUG
+    /// Posted when a worker is fetched, so that a test can stop a script that runs without waiting for a time.
+    nonisolated static let working = Notification.Name("CodeRoom.working")
+    #endif
     /// More than is ever shown, and little enough to take from a script that prints without end.
     nonisolated static let most = 100_000
 
@@ -125,6 +129,9 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
             case CodeRoom.origin + "worker.js": ("text/javascript", CodeRoom.worker, CodeRoom.workerPolicy)
             default: nil
             }
+            #if DEBUG
+            if file?.1 == CodeRoom.worker { NotificationCenter.default.post(name: CodeRoom.working, object: nil) }
+            #endif
             guard let file, let head = HTTPURLResponse(url: t.request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": file.0 + "; charset=utf-8", "Content-Security-Policy": file.2]) else { return t.didFailWithError(URLError(.fileDoesNotExist)) }
             t.didReceive(head); t.didReceive(Data(file.1.utf8)); t.didFinish()
         }

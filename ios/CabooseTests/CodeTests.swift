@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import UIKit
 @testable import Caboose
@@ -62,17 +63,25 @@ import UIKit
         async let b = told("new Promise(ok => { const c = new BroadcastChannel('x'); const i = setInterval(() => c.postMessage(1), 50); setTimeout(() => ok('done'), 1500) })")
         #expect(try await [a, b] == ["=> alone", "=> done"])
     }
-    @Test func stopEndsItAtOnce() async throws {
+    /// Starts a script that never ends and returns once its worker is there.
+    @Observable fileprivate final class Seen { var workers = 0 }
+    private func endless() async throws -> Task<CodeEnd, Error> {
+        let seen = Seen()
+        nonisolated(unsafe) let heard = NotificationCenter.default.addObserver(forName: CodeRoom.working, object: nil, queue: nil) { _ in MainActor.assumeIsolated { seen.workers += 1 } }
+        defer { NotificationCenter.default.removeObserver(heard) }
         let t = Task { try await CodeRoom.run("for (;;) {}", seconds: 30) }
-        try await Task.sleep(for: .seconds(1))
+        try await until(within: .seconds(10)) { seen.workers > 0 }
+        return t
+    }
+    @Test func stopEndsItAtOnce() async throws {
+        let t = try await endless()
         let began = ContinuousClock.now
         t.cancel()
         await #expect(throws: CancellationError.self) { try await t.value }
         #expect(ContinuousClock.now - began < .seconds(2))
     }
     @Test func leavingCabooseEndsIt() async throws {
-        let t = Task { try await CodeRoom.run("for (;;) {}", seconds: 30) }
-        try await Task.sleep(for: .seconds(1))
+        let t = try await endless()
         NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         #expect(CodeRun.told(try await t.value, text: false) == "Error: stopped, a script runs only while Caboose is open.")
     }

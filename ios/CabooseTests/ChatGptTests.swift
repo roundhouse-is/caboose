@@ -260,7 +260,7 @@ struct ChatGptTests {
                 return StandIn.Reply(code: 200, type: "application/json", pieces: [d.prefix(5), d.dropFirst(5)], gap: 0.4)
             }
             let asking = Task { try await a.token(server) }
-            while plan.renewals == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            try await until { plan.renewals > 0 }
             asking.cancel()
             plan.token = { _ in nil }
             #expect(try await a.token(server) == plan.access && plan.renewals == 1 && open().of(server)?.refresh == plan.refresh)

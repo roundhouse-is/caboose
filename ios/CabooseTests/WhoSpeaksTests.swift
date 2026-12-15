@@ -38,7 +38,7 @@ import Testing
     }
     @Test func aStopIsNoFailureOfTheServer() async {
         let h = Heard()
-        let w = Task { try await read("Hi.", h, server: { _ in try await Task.sleep(for: .seconds(30)); return "" }, phone: { $0 }) }
+        let w = Task { try await read("Hi.", h, server: { _ in try await hang(); return "" }, phone: { $0 }) }
         await Task.yield(); w.cancel(); _ = await w.result
         #expect(h.all.isEmpty && h.told.isEmpty)
     }

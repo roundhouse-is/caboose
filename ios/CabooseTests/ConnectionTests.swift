@@ -34,7 +34,7 @@ import Testing
     @Test func aStopEndsTheWaitAndIsNoFault() async throws {
         a.delay = 0.5
         let w = Task { try await names("chat") }
-        while listed(a) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { listed(a) > 0 }
         let t0 = Date.now
         w.cancel()
         await #expect(throws: CancellationError.self) { try await w.value }

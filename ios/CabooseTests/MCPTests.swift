@@ -72,8 +72,8 @@ struct JSONReadTests {
     @Test func stopEndsACallWhoseAnswerIsStillComing() async throws {
         s.own = { m, r in m == "tools/call" ? StandIn.Reply(type: "application/json", pieces: Array(repeating: Data(" ".utf8), count: 20), gap: 1) : nil }
         let t = Task { try await call() }
-        while count("tools/call") == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        try await Task.sleep(for: .milliseconds(300))
+        // Its answer has begun: the stand-in sends the head with the reply that counted it.
+        try await until { count("tools/call") > 0 }
         let t0 = Date.now
         t.cancel()
         await #expect(throws: CancellationError.self) { try await t.value }

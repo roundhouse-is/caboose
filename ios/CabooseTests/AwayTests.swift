@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 import Testing
 @testable import Caboose
@@ -6,15 +7,16 @@ import Testing
 /// An answer goes on after Caboose is left. iOS itself is a stand-in here, because the simulator has no longer work.
 @MainActor @Suite struct AwayTests {
     /// What iOS would give, and when it would end it.
-    private final class Given: LongerWork {
-        var runs = true, lines: [String] = [], sizes: [Double] = [], done: Bool?, over: () -> Void = {}
+    @Observable fileprivate final class Given: LongerWork {
+        var runs = true; var lines: [String] = []; var sizes: [Double] = []; var done: Bool?; var over: () -> Void = {}
         func show(_ line: String, share: Double) { lines.append(line); sizes.append(share) }
         func end(done: Bool) { self.done = self.done ?? done }
     }
-    private final class Seen { var open = true, asked = 0, may = true, told: [Notice] = [], chats: Set<UUID> = [] }
+    /// `tried` counts every notice that was to be shown, also those that iOS did not allow.
+    @Observable fileprivate final class Seen { var open = true; var asked = 0; var may = true; var tried = 0; var told: [Notice] = []; var chats: Set<UUID> = [] }
     private func away(_ a: AppModel, after: Double = 0.1, none: Bool = false) -> (Given, Seen) {
         let g = Given(), s = Seen()
-        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { n, chat in if s.may { s.told.append(n); s.chats.insert(chat) }; return s.may })
+        a.away = Away(after: .seconds(after), beat: .milliseconds(50), open: { s.open }, longer: { _, _, over in s.asked += 1; g.over = over; return none ? nil : g }, tell: { n, chat in s.tried += 1; if s.may { s.told.append(n); s.chats.insert(chat) }; return s.may })
         return (g, s)
     }
     private nonisolated static let slow = String(repeating: "slow ", count: 30)
@@ -64,10 +66,12 @@ import Testing
         let server = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#)), (a, c) = try saved(server), (g, s) = away(a)
         c.submit("Remind me"); try await until { c.approval != nil && s.asked == 1 }
         #expect(s.told.isEmpty)
-        s.may = false; s.open = false; try await Task.sleep(for: .milliseconds(200))
+        s.may = false; s.open = false; try await until { s.tried > 0 }
         let asks = Notice.decide(try #require(c.approval).id, try #require(c.approval).summary)
         s.may = true; try await until { s.told == [asks] }
-        try await Task.sleep(for: .milliseconds(200))
+        // Two more beats, and none of them tells it again.
+        let beats = g.lines.count
+        try await until { g.lines.count >= beats + 2 }
         #expect(s.told == [asks] && s.chats == [c.chat?.id])
         g.over(); await c.wait()
         #expect(s.told == [asks, .cut] && c.approval == nil && c.entries.last?.kind == .fault && server.chats.count == 1)

@@ -105,10 +105,12 @@ import UIKit
 
     private nonisolated final class Fake: EarEngine, @unchecked Sendable {
         nonisolated(unsafe) static var made = 0, gone = 0
+        /// The second one hangs until this is signalled, as C code that is stuck.
+        static let free = DispatchSemaphore(value: 0)
         let hangs: Bool
         init() { Self.made += 1; hangs = Self.made == 2 }
-        deinit { Self.gone += 1 }
-        func hear(_ pcm: [Int16]) -> String { if hangs { Thread.sleep(forTimeInterval: 2) }; return "\(pcm.count) samples" }
+        deinit { Self.gone += 1; changed() }
+        func hear(_ pcm: [Int16]) -> String { if hangs { Self.free.wait() }; return "\(pcm.count) samples" }
     }
     private func ear(_ s: StandIn, _ dir: URL = .temporaryDirectory.appending(path: UUID().uuidString), _ defaults: UserDefaults, start: @escaping @Sendable (URL) throws -> any EarEngine = { _ in Fake() }) -> PhoneEar {
         let e = PhoneEar()
@@ -125,7 +127,6 @@ import UIKit
             }
         }
     }
-    private func until(_ what: () -> Bool) async throws { for _ in 0..<200 where !what() { try await Task.sleep(for: .milliseconds(50)) } }
 
     @Test func theDownloadGoesOnWhereItStoppedAndAHangDoesNotStay() async throws {
         Fake.made = 0; Fake.gone = 0
@@ -135,14 +136,14 @@ import UIKit
         let e = ear(s, dir, d)
         #expect(e.at == .none && e.can == .load && s.requests.isEmpty, "nothing without a tap")
         e.load(mobile: true)
-        try await until { e.done == 200_000 }
+        try await until(within: .seconds(10)) { e.done == 200_000 }
         e.stop(); #expect(e.at == .none && e.done == 200_000)
         // The app starts again, when the last try of the first one is over.
-        try await Task.sleep(for: .milliseconds(300))
+        await e.settled()
         serve(s)
         let again = ear(s, dir, d), asked = s.requests.count
         #expect(again.done == 200_000)
-        again.load(mobile: true); try await until { again.at == .ready }
+        again.load(mobile: true); try await until(within: .seconds(10)) { again.at == .ready }
         #expect(again.ready && s.requests.count == asked + 1 && Fake.made == 1, "only what was missing")
         #expect(ear(s, dir, d).ready, "also after a start")
 
@@ -151,12 +152,14 @@ import UIKit
         await #expect(throws: EarFault(text: PhoneEar.slow)) { try await again.hear(wav) }
         again.limit = { _ in 10 }
         #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 3, "a fresh one, while the other still hangs")
-        func post(_ n: Notification.Name) async throws { NotificationCenter.default.post(name: n, object: nil); try await Task.sleep(for: .milliseconds(200)) }
-        again.hold(true); try await post(UIApplication.didEnterBackgroundNotification)
+        // The ear takes a notice of iOS at once, where it is posted.
+        func post(_ n: Notification.Name) { NotificationCenter.default.post(name: n, object: nil) }
+        again.hold(true); post(UIApplication.didEnterBackgroundNotification)
         #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 3, "Live goes on with the screen off")
-        try await post(UIApplication.didReceiveMemoryWarningNotification)
+        post(UIApplication.didReceiveMemoryWarningNotification)
         #expect(try await again.hear(wav) == "1600 samples" && Fake.made == 4, "it goes when iOS says that memory is short, and comes back with the next words")
-        again.hold(false); try await until { Fake.gone == 4 }
+        Fake.free.signal()
+        again.hold(false); try await until(within: .seconds(10)) { Fake.gone == 4 }
         #expect(Fake.gone == 4, "all the memory comes back")
         again.delete(); #expect(again.at == .none && again.done == 0 && !FileManager.default.fileExists(atPath: dir.path()))
     }
@@ -164,7 +167,7 @@ import UIKit
         let s = try StandIn(), d = UserDefaults(suiteName: UUID().uuidString)!, dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
         serve(s)
         let e = ear(s, dir, d) { _ in throw EarFault(text: "No.") }
-        e.load(mobile: true); try await until { e.at == .broken }
+        e.load(mobile: true); try await until(within: .seconds(10)) { e.at == .broken }
         #expect(e.at == .broken && e.note == "No." && !ear(s, dir, d).ready)
         d.set(true, forKey: "earTrying")
         let next = ear(s, dir, d)
@@ -182,7 +185,7 @@ import UIKit
         let s = try StandIn(), (a, _) = try saved(s)
         serve(s)
         a.ear.attach(.temporaryDirectory.appending(path: UUID().uuidString), model: EarModel(base: s.url + "/m/", files: [pin("two", two)]) { _ in Still() }, defaults: UserDefaults(suiteName: UUID().uuidString)!, memory: 8_000_000_000) { .ephemeral }
-        a.ear.load(mobile: true); try await until { a.ear.ready }
+        a.ear.load(mobile: true); try await until(within: .seconds(10)) { a.ear.ready }
         let wav = Wave.wav(Data(count: 3_200), rate: Wave.rate)
         s.on("/v1/audio/transcriptions") { _ in .json(503, "{}") }
         var told = 0

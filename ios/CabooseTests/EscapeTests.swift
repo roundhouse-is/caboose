@@ -37,7 +37,10 @@ struct EscapeTests {
 
     /// What arrived: the paths that were asked for, how often somebody connected without asking, and how long it took until `until` was
     /// there. The taps come after that, because each one starts to leave the page, and what the page has not asked for by then it never does.
-    private func attack(_ name: String, until: Set<String> = [], for time: Duration = .zero, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int, Duration) {
+    /// No event says that a page will ask for nothing more, so each way out gets a time: the page at least `looks`, each tap `tap`, and the
+    /// refresh that the page sets for two seconds `late` after them. A script gets `after` once it has returned.
+    private static let looks = Duration.seconds(1.5), tap = Duration.milliseconds(300), late = Duration.seconds(3), after = Duration.seconds(1)
+    private func attack(_ name: String, until wanted: Set<String> = [], for time: Duration = .zero, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int, Duration) {
         let began = ContinuousClock.now
         let server = try StandIn(), door = try Door(), web = show(Self.page(name, server.url, door.port))
         web.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
@@ -45,14 +48,14 @@ struct EscapeTests {
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first.map(UIWindow.init(windowScene:))
         window?.addSubview(web); window?.isHidden = false
         func came() -> Set<String> { Set(server.paths.compactMap { $0.hasPrefix("/\(name)/") ? String($0.dropFirst(name.count + 2)) : nil }) }
-        try await Task.sleep(for: max(time, .seconds(1.5)))
-        while !came().isSuperset(of: until), ContinuousClock.now - began < .seconds(120) { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: max(time, Self.looks))
+        try await until(within: .seconds(120)) { came().isSuperset(of: wanted) }
         let took = ContinuousClock.now - began
         for id in ["send", "tapped"] {
             _ = try? await web.callAsyncJavaScript("document.getElementById(id).click()", arguments: ["id": id], contentWorld: .defaultClient)
-            try await Task.sleep(for: .milliseconds(300))
+            try await Task.sleep(for: Self.tap)
         }
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: Self.late)
         web.removeFromSuperview(); window?.isHidden = true
         return (came(), door.count, took)
     }
@@ -102,7 +105,7 @@ struct EscapeTests {
     private func tries(_ name: String, _ run: (String) async throws -> String) async throws -> (Set<String>, Int, String) {
         let server = try StandIn(), door = try Door(), quic = try Door(.udp)
         let said = try await run(Self.script(name, server.url, door.port, quic.port))
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: Self.after)
         return (Set(server.paths.compactMap { $0.hasPrefix("/\(name)/") ? String($0.dropFirst(name.count + 2)) : nil }), door.count + quic.count, said)
     }
 
@@ -112,8 +115,10 @@ struct EscapeTests {
         c.websiteDataStore = .nonPersistent(); c.preferences.inactiveSchedulingPolicy = .none
         c.setURLSchemeHandler(Free(), forURLScheme: CodeRoom.scheme)
         let web = WKWebView(frame: .zero, configuration: c)
+        let loads = web.observe(\.isLoading) { _, _ in NotificationCenter.default.post(name: StandIn.changed, object: nil) }
+        defer { loads.invalidate() }
         web.load(URLRequest(url: URL(string: CodeRoom.origin)!))
-        while web.isLoading || web.url == nil { try await Task.sleep(for: .milliseconds(50)) }
+        try await until(within: .seconds(10)) { !web.isLoading && web.url != nil }
         return try await web.callAsyncJavaScript(CodeRoom.start, arguments: ["code": code, "text": NSNull()], contentWorld: .page) as? String ?? ""
     }
     private final class Free: NSObject, WKURLSchemeHandler {

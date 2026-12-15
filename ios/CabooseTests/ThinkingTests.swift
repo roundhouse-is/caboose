@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import Caboose
 
@@ -98,7 +99,7 @@ struct ThinkingTests {
 
 /// The cases of LiveVoiceTest on Android.
 @MainActor struct LiveVoiceTests {
-    private final class Heard { var words: [String] = [], faults = 0 }
+    @Observable fileprivate final class Heard { var words: [String] = []; var faults = 0 }
     private func voice(_ h: Heard, play: ((String) async throws -> Void)? = nil) -> LiveVoice<String> {
         LiveVoice(SpeechMaker(voice: "v") { $0 }, play: { w, _ in h.words.append(w); try await play?(w) }, failed: { _ in h.faults += 1 })
     }
@@ -111,15 +112,17 @@ struct ThinkingTests {
     }
     /// The voice is still at the first sentence when the tag comes: it stops there and goes on with the answer.
     @Test func thinkingIsCutShortAndTheAnswerIsSaid() async throws {
-        let h = Heard(), v = voice(h) { if $0.hasPrefix("Thought") { try await Task.sleep(for: .seconds(60)) } }
+        let h = Heard(), v = voice(h) { if $0.hasPrefix("Thought") { try await hang() } }
         for i in 0..<50 { v.add("Thought \(i) is long. ") }
         try await until { !h.words.isEmpty }
         v.unsay(); v.add("Hello there. "); await v.end()
         #expect(h.words == ["Thought 0 is long.", "Hello there."] && h.faults == 0)
     }
     @Test func aPatientVoiceWaitsForTheWholeAnswer() async throws {
-        let h = Heard(), v = voice(h)
-        v.patient = true; v.add("One is here. Two."); try await Task.sleep(for: .milliseconds(100))
+        let h = Heard(), v = voice(h), seen = Heard(), hasty = voice(seen)
+        v.patient = true; v.add("One is here. Two."); hasty.add("One is here. Two.")
+        // The one that started first would have said its first sentence by the time the other one has.
+        try await until { !seen.words.isEmpty }
         #expect(h.words.isEmpty)
         await v.end()
         #expect(h.words == ["One is here.", "Two."])

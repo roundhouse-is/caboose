@@ -134,7 +134,7 @@ import UIKit
     @Test func aBillInAMessageGetsItsCard() async throws {
         let s = try StandIn(.call("bill_read", "{}"), .words("Here is the bill.")), (_, c) = try saved(s)
         c.attach([try file("Bill.pdf", pdf(["Musterstrom GmbH", "Rechnungsbetrag 84,30 EUR", "Zahlbar bis 28.12.2099"], code: BillEyeTests.epc))], mine: true)
-        while c.files.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await until { !c.files.all.isEmpty }
         #expect(c.files.all[0].codes == [BillEyeTests.epc])
         c.draft = "Pay this"; c.send(); await c.wait()
         let b = try #require(c.entries.last?.bill)

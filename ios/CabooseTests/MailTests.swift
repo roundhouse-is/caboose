@@ -6,7 +6,7 @@ import UIKit
 nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
     var items: [Mail], criteria = "", sent: [(to: [String], raw: String)] = [], drafts: [String] = [], files: [String: Data] = [:], loads: [String] = [], down = false, hangs = false, cut = false
     init(_ items: [Mail] = []) { self.items = items }
-    private func reach() async throws { if hangs { try await Task.sleep(for: .seconds(60)) }; if down { throw MailFault.offline } }
+    private func reach() async throws { if hangs { try await hang() }; if down { throw MailFault.offline } }
     func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] { try await reach(); criteria = c; return Array(items.prefix(limit)) }
     func get(all: Bool, _ uid: Int) async throws -> Mail? { try await reach(); return items.first { $0.uid == uid } }
     func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { try await reach(); loads.append(a.name); return files[a.name] }
