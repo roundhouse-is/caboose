@@ -121,8 +121,9 @@ import SwiftData
         guard let a = self[number] else { throw IntentFault.noRun }
         await app.refresh(quiet: true)
         if app.link == .down { throw IntentFault.away }
-        let c = start(a, .shortcut)
-        for _ in 0..<250 where c?.busy == true { try await Task.sleep(for: .milliseconds(100)) }
+        guard let work = start(a, .shortcut)?.work else { return }
+        // Shortcuts ends an action after about half a minute, and the run goes on without it.
+        do { try await patiently(25, work) } catch is MCPFault {}
     }
     /// For a start by iOS, until all of it has ended.
     func serve() async {

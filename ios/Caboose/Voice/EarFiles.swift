@@ -32,26 +32,47 @@ nonisolated struct EarModel: Sendable {
 nonisolated func megabytes(_ n: Int64) -> String { "\((n + 500_000) / 1_000_000) MB" }
 
 private nonisolated final class Parakeet: EarEngine {
-    private let model: Recogniser
+    private var model: Recogniser?
     /// What it takes, and some to hear with.
     private static let needs = 1_600_000_000
+    /// How long a new one waits for the one before it to give its memory back.
+    private static let room: TimeInterval = 5
+    /// The ones that are in memory, also one that a hang keeps until its thread comes back.
+    private static let alive = NSCondition()
+    nonisolated(unsafe) private static var count = 0
 
     init(_ dir: URL) throws {
-        #if !targetEnvironment(simulator)
         // iOS ends an app at its limit without asking. The model before this one may still be on its way out.
-        for _ in 0..<20 where os_proc_available_memory() < Self.needs { Thread.sleep(forTimeInterval: 0.25) }
-        guard os_proc_available_memory() >= Self.needs else { throw EarFault(text: "This iPhone has too little free memory to listen now. Close Caboose, open it again and say it again.") }
-        #endif
+        Self.alive.lock()
+        let end = Date.now + Self.room
+        while !Self.fits, Self.count > 0, Self.alive.wait(until: end) {}
+        let fits = Self.fits
+        Self.alive.unlock()
+        guard fits else { throw EarFault(text: "This iPhone has too little free memory to listen now. Close Caboose, open it again and say it again.") }
         func at(_ name: String) -> String { dir.appending(path: name).path(percentEncoded: false) }
         guard let m = Recogniser(encoder: at("encoder.int8.onnx"), decoder: at("decoder.int8.onnx"), joiner: at("joiner.int8.onnx"), tokens: at("tokens.txt"), threads: min(4, ProcessInfo.processInfo.activeProcessorCount)) else { throw EarFault(text: PhoneEar.failed) }
         model = m
+        Self.alive.withLock { Self.count += 1 }
+    }
+    deinit {
+        // The memory goes first, and then the one that waits for it hears of it.
+        guard model != nil else { return }
+        model = nil
+        Self.alive.withLock { Self.count -= 1; Self.alive.broadcast() }
+    }
+    private static var fits: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        os_proc_available_memory() >= needs
+        #endif
     }
 
     func hear(_ pcm: [Int16]) throws -> String {
         let all = try EarCut.parts(pcm).map { p in
             // Half a second of silence behind it, so that the last word is not left open.
             let sound = pcm[p].map { Float($0) / 32_768 } + [Float](repeating: 0, count: EarCut.rate / 2)
-            guard let said = model.words(sound, rate: EarCut.rate) else { throw EarFault(text: PhoneEar.failed) }
+            guard let said = model?.words(sound, rate: EarCut.rate) else { throw EarFault(text: PhoneEar.failed) }
             return said.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return EarWords.said(all.filter { !$0.isEmpty }.joined(separator: " "))

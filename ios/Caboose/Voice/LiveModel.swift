@@ -42,6 +42,10 @@ nonisolated struct Quiet {
     @ObservationIgnored private var opened = false
     /// What runs beside the loop: the clock, and what iOS says about the sound.
     @ObservationIgnored private var beside: [Task<Void, Never>] = []
+    /// The loop while the microphone is off, until it is on again.
+    @ObservationIgnored private var unmuted: CheckedContinuation<Void, Never>?
+    /// After a failure, so that a server that fails at once is not asked again and again, and the problem can be read.
+    private static let afterProblem = Duration.seconds(2)
     /// Ends the voice of this turn. The answer goes on.
     @ObservationIgnored private var hush: (() -> Void)?
     private let microphone = Microphone(), speaker = Speaker()
@@ -96,9 +100,15 @@ nonisolated struct Quiet {
     func mute(_ on: Bool) {
         guard on != muted else { return }
         muted = on
-        if on { ear?.cancel() } else if note == Self.called { note = nil }
+        if on { ear?.cancel() } else { if note == Self.called { note = nil }; wake() }
         show()
     }
+    private func turnedOn() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { c in if muted, !Task.isCancelled { unmuted = c } else { c.resume() } }
+        } onCancel: { Task { @MainActor in self.wake() } }
+    }
+    private func wake() { unmuted?.resume(); unmuted = nil }
     /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
     func interrupted() {
         guard !over, phase != .fault else { return }
@@ -144,7 +154,7 @@ nonisolated struct Quiet {
             if !muted || note != Self.called {
                 do { try microphone.open(); opened = true } catch { problem = error.told("The microphone is not available."); phase = .fault; return }
             }
-            if muted { phase = .idle; try? await Task.sleep(for: .milliseconds(150)); continue }
+            if muted { phase = .idle; await turnedOn(); continue }
             phase = .listening; show()
             let wav: Data?
             let listening = Task { try await microphone.hear() }
@@ -176,7 +186,7 @@ nonisolated struct Quiet {
                 look.sent(false)
                 guard !Task.isCancelled else { return }
                 problem = error.told("Something went wrong. Try again.")
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: Self.afterProblem)
             }
         }
     }

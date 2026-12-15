@@ -25,9 +25,18 @@ nonisolated final class Loopback: Sendable {
     /// iOS takes the port from an app that was in the background, for example while a code was read from a mail. It is opened again under the
     /// same number, because the page already knows it.
     func reopen() async {
-        close()
-        // The old one needs a moment to let go.
-        for _ in 0..<5 { if await listen() { return }; try? await Task.sleep(for: .milliseconds(200)) }
+        // The old one lets go of the port once it is cancelled.
+        if let old = state.withLock({ let l = $0.listener; $0.listener = nil; return l }) {
+            await withCheckedContinuation { (gone: CheckedContinuation<Void, Never>) in
+                let once = Mutex(false)
+                old.stateUpdateHandler = { s in
+                    guard case .cancelled = s, once.withLock({ let was = $0; $0 = true; return !was }) else { return }
+                    gone.resume()
+                }
+                old.cancel()
+            }
+        }
+        _ = await listen()
     }
 
     private func listen() async -> Bool {

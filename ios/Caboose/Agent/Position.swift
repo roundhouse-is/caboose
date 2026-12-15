@@ -52,10 +52,12 @@ enum WhereTool {
 }
 
 /// Looks for one position, sharp enough for a street where iOS gives the precise one.
-private final class Looking {
+private final class Looking: NSObject, CLLocationManagerDelegate {
     static let limit = 20.0
-    private var best: CLLocation?, since: Date?
+    private var best: CLLocation?, since: Date?, asked: CheckedContinuation<Void, Never>?
     private let manager = CLLocationManager()
+
+    override init() { super.init(); manager.delegate = self }
 
     func run() async throws -> Position.Got {
         guard UIApplication.shared.applicationState != .background else { throw WhereTool.notShown }
@@ -65,10 +67,10 @@ private final class Looking {
         let work = Task { try await listen() }
         // Nothing comes while nothing changes, so the end is set from here. The person may take their time with the question of iOS.
         let end = Task {
-            while since.map({ Date.now.timeIntervalSince($0) < Self.limit }) ?? true {
-                try await Task.sleep(for: .milliseconds(250))
-                if since == nil, manager.authorizationStatus != .notDetermined { since = .now }
-            }
+            await answered()
+            let from = since ?? .now
+            since = from
+            try await Task.sleep(for: .seconds(Self.limit - Date.now.timeIntervalSince(from)))
             work.cancel()
         }
         defer { end.cancel() }
@@ -78,6 +80,16 @@ private final class Looking {
         if let best { return .init(at: Self.fix(best), precise: precise) }
         guard let last = manager.location else { throw WhereTool.none }
         return .init(at: Self.fix(last), precise: precise, late: true)
+    }
+    /// Until the person has answered the question of iOS, or at once when there is none.
+    private func answered() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { c in if manager.authorizationStatus == .notDetermined, !Task.isCancelled { asked = c } else { c.resume() } }
+        } onCancel: { Task { @MainActor in self.decided() } }
+    }
+    private func decided() { asked?.resume(); asked = nil }
+    nonisolated func locationManagerDidChangeAuthorization(_: CLLocationManager) {
+        MainActor.assumeIsolated { if manager.authorizationStatus != .notDetermined { decided() } }
     }
     private func listen() async throws {
         for try await u in CLLocationUpdate.liveUpdates() {

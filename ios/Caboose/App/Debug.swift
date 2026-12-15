@@ -66,10 +66,17 @@ enum Debug {
 
     private static var voices = env["CABOOSE_MIC_WAV"]?.split(separator: ":").map { URL(filePath: String($0)) }
     static var speaksForMicrophone: Bool { voices != nil }
+    /// How long the person takes to say each of them, as a person would: the screen tests see Live listen in that time.
+    private static let speaking = Duration.seconds(2)
     /// A simulator without a microphone hears these WAV files, one for each turn, and then silence.
     static func hear() async throws -> Data? {
-        guard let next = voices?.first else { try await Task.sleep(for: .seconds(3600)); return nil }
-        try await Task.sleep(for: .seconds(2))
+        guard let next = voices?.first else {
+            let (never, kept) = AsyncStream<Never>.makeStream()
+            for await _ in never {}
+            withExtendedLifetime(kept) {}
+            throw CancellationError()
+        }
+        try await Task.sleep(for: speaking)
         voices?.removeFirst()
         return try Data(contentsOf: next)
     }

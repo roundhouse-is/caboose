@@ -96,12 +96,13 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
     }
     private func end(_ e: CodeEnd) { clock?.cancel(); done?.resume(returning: e); done = nil }
 
-    /// Ends the worker, also one that hangs. The page has a moment to do so, and then it goes too.
+    /// Ends the worker, also one that hangs, and then the page. A page that does not answer is stopped after `closes`.
     private func close() {
         web.navigationDelegate = nil
-        web.evaluateJavaScript("globalThis.worker?.terminate()", in: nil, in: .page)
-        Task { [web] in try? await Task.sleep(for: .seconds(1)); web.stopLoading() }
+        web.evaluateJavaScript("globalThis.worker?.terminate()", in: nil, in: .page) { [web] _ in web.stopLoading() }
+        Task { [weak web] in try? await Task.sleep(for: Self.closes); web?.stopLoading() }
     }
+    private static let closes = Duration.seconds(1)
 
     func webView(_ w: WKWebView, didFinish: WKNavigation!) {
         wait(seconds, .late)

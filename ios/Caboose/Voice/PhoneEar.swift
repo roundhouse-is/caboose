@@ -78,6 +78,7 @@ nonisolated final class EarRun: @unchecked Sendable {
     /// What is asked of `line` comes one after the other, so that a Stop does not end what a later tap began.
     @ObservationIgnored private var last: Task<Void, Never>?
     @ObservationIgnored private let paths = NWPathMonitor()
+    @ObservationIgnored nonisolated(unsafe) private var heard: [any NSObjectProtocol] = []
     /// For a test that does not want to wait.
     @ObservationIgnored var pause = 10.0
     @ObservationIgnored var limit: (Int) -> Double = EarLimits.hear
@@ -104,16 +105,17 @@ nonisolated final class EarRun: @unchecked Sendable {
         if let no = EarFit.why(memory: memory) { note = no; return }
         paths.pathUpdateHandler = { p in Task { @MainActor [weak self] in self?.path(online: p.status == .satisfied, metered: p.isExpensive) } }
         paths.start(queue: .main)
-        for (name, then) in [(UIApplication.didReceiveMemoryWarningNotification, spare), (UIApplication.didEnterBackgroundNotification, { [weak self] in if self?.held == false { self?.spare() } }),
+        for (name, then) in [(UIApplication.didReceiveMemoryWarningNotification, { [weak self] in self?.spare() }), (UIApplication.didEnterBackgroundNotification, { [weak self] in if self?.held == false { self?.spare() } }),
             // Nobody is there later to ask for the rest. iOS takes its time with what is asked for after that.
             (UIApplication.willResignActiveNotification, { [weak self] in self?.more(all: true) })] as [(Notification.Name, () -> Void)] {
-            Task { [weak self] in for await _ in NotificationCenter.default.notifications(named: name).map({ _ in }) { if self == nil { return }; then() } }
+            // At once where iOS posts it, on the main thread: the memory goes before iOS looks again.
+            heard.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in MainActor.assumeIsolated(then) })
         }
         if defaults.bool(forKey: Self.trying) { settle(.broken, Self.ended) }
         else if mobile != nil { go(fresh: false) }
         else { settle(files.here && defaults.bool(forKey: Self.proved) ? .ready : .none) }
     }
-    deinit { paths.cancel() }
+    deinit { paths.cancel(); heard.forEach(NotificationCenter.default.removeObserver) }
 
     // MARK: The download
 
@@ -159,7 +161,8 @@ nonisolated final class EarRun: @unchecked Sendable {
         guard let mobile, at == .waiting || at == .loading else { return }
         switch n {
         case .come(let n): done = min(max(done, n), bytes); if !blocked { at = .loading }
-        case .part: if files.missing().isEmpty { finish() } else { more() }
+        // A part that is kept counts at once, also when the bytes on their way were last told long before.
+        case .part: done = max(done, files.have()); if files.missing().isEmpty { finish() } else { more() }
         case .again(let p):
             at = .waiting
             tries[p.mark, default: 0] += 1
