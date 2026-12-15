@@ -42,6 +42,11 @@ object Shade {
     /** When the last of them goes by itself, as a time from now. 0 when one stays. [ends]: for each notice the milliseconds it has left, or 0. */
     fun stays(ends: List<Long>): Long = if (ends.any { it <= 0 }) 0 else ends.max()
 
+    /** The lines of a folded row, from (title, line) of each notice, newest first. Android shows no more than [ROW_LINES]. */
+    fun summary(said: List<Pair<String, String>>): List<String> =
+        said.take(ROW_LINES).map { (t, l) -> listOf(t, l).filter { it.isNotBlank() }.joinToString(": ") }.filter { it.isNotBlank() }
+    private const val ROW_LINES = 5
+
     private data class Child(val tag: String?, val id: Int, val n: Notification, val left: Long)
 
     private fun children(ctx: Context, pile: Pile): List<Child> = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty()
@@ -76,6 +81,10 @@ object Shade {
             // With the row all of them go. A list does not open any of them, so there they stay, and so does one with buttons.
             .setAutoCancel(lead is Lead.One && all.all { it.n.flags and Notification.FLAG_AUTO_CANCEL != 0 })
         stays(all.map { it.left }).let { if (it > 0) b.setTimeoutAfter(it) }
+        // What the row says where Android shows it folded: a line for each notice, newest first. A locked phone hides it as it hides the most private of them.
+        val said = all.reversed().map { it.n.extras.let { e -> e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() to e.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty() } }
+        summary(said).let { b.setContentText(it.firstOrNull()).setStyle(NotificationCompat.InboxStyle().also { st -> it.forEach(st::addLine) }) }
+        b.setNumber(all.size).setVisibility(all.minOf { it.n.visibility })
         try { nm.notify(row(pile), 0, b.build()) } catch (_: SecurityException) { }
     }
 }
