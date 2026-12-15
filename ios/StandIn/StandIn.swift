@@ -11,7 +11,8 @@ nonisolated final class StandIn: @unchecked Sendable {
         var pieces: [Data]
         /// Seconds between two pieces.
         var gap = 0.0
-        /// Sends fewer bytes than it announced, as a connection that drops.
+        /// Ends the connection in the middle of the answer, as a connection that drops. The answer is sent in chunks and the last one is missing, so that
+        /// the pieces come to the app before the end does, which a length that is not reached does not promise.
         var drops = false
         /// Ends the connection without an answer.
         var silent = false
@@ -122,13 +123,16 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     private func send(_ r: Reply, _ c: NWConnection) {
         if r.silent { return c.cancel() }
-        let length = r.drops ? r.pieces.reduce(0) { $0 + $1.count } + 5_000 : r.pieces.reduce(0) { $0 + $1.count }
-        c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\nContent-Length: \(length)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        let size = r.drops ? "Transfer-Encoding: chunked" : "Content-Length: \(r.pieces.reduce(0) { $0 + $1.count })"
+        c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
         let end = { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }) }
         if r.pieces.isEmpty { return end() }
         // A gap is the pace of a slow server, which is what such a test is about. The end goes with the last piece.
         for (i, p) in r.pieces.enumerated() {
-            queue.asyncAfter(deadline: .now() + r.gap * Double(i)) { c.send(content: p, completion: .contentProcessed { _ in }); if i == r.pieces.count - 1 { end() } }
+            queue.asyncAfter(deadline: .now() + r.gap * Double(i)) {
+                let body = r.drops ? Data("\(String(p.count, radix: 16))\r\n".utf8) + p + Data("\r\n".utf8) : p
+                c.send(content: body, completion: .contentProcessed { _ in }); if i == r.pieces.count - 1 { end() }
+            }
         }
     }
 }
