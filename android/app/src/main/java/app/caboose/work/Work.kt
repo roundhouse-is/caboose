@@ -47,20 +47,31 @@ object Notif {
     fun canPost(ctx: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    /** What a notice says and which buttons it has, before Android draws it. [body] is shown when it is pulled open. */
+    internal data class Shown(val line: String, val body: NoticeText.Shaped, val actions: List<String>)
+
+    /** A scheduled run has Snooze 1h, and Reply when [reply] can be answered. A tap opens the rest, so there is no Open. */
+    internal fun shown(text: String, scheduled: Boolean, reply: Boolean): Shown =
+        Shown(NoticeText.line(text), NoticeText.shape(text), listOfNotNull(RunReply.LABEL.takeIf { scheduled && reply }, SNOOZE.takeIf { scheduled }))
+    const val SNOOZE = "Snooze 1h"
+
     /**
-     * A result notification. Its text may be markdown of the model, and comes formatted. A tap opens [chat] when there is one. With [autoId] it is a scheduled run: without a chat it opens
-     * the Timetable, which says why, and it carries Snooze 1h (run again in an hour).
+     * A result notification. Its text may be markdown of the model, and comes formatted. A tap opens [chat] when there is one. With [autoId]
+     * it is a scheduled run: without a chat it opens the Timetable, which says why, and it carries Snooze 1h (run again in an hour). With
+     * [reply] it carries Reply too.
      */
-    fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null, chat: String? = null) {
+    fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null, chat: String? = null, reply: RunReply.About? = null) {
         if (!canPost(ctx)) return
         val open = when { chat != null -> Links.chat(ctx, id, chat); autoId != null -> Links.timetable(ctx, id); else -> Links.app(ctx, id) }
+        val s = shown(text, autoId != null, reply != null)
         val b = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title)
-            .setContentText(NoticeText.line(text)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
+            .setContentText(s.line).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.spans(s.body)))
             .setContentIntent(open).setAutoCancel(true)
         if (autoId != null) {
+            if (reply != null) b.addAction(RunReply.action(ctx, id, reply))
             val snooze = PendingIntent.getBroadcast(ctx, id + 2, Intent(ctx, ActionReceiver::class.java).setAction(Scheduler.ACTION_SNOOZE)
                 .putExtra(Scheduler.EXTRA_AUTO, autoId).putExtra(Scheduler.EXTRA_NOTIF, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(0, "Snooze 1h", snooze)
+            b.addAction(0, SNOOZE, snooze)
         }
         if (autoId != null) Shade.post(ctx, Pile.Timetable, id, b, Shade.Spot(chat ?: "timetable")) else Shade.post(ctx, alone(id), id, b)
     }
@@ -211,7 +222,10 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
         }
         val title = if (done) a.name else "${a.name} did not run"
-        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, out.toString().trim().ifBlank { "The run ended without an answer." }, autoId = a.id, chat = convId.takeIf { done })
+        val said = out.toString().trim().ifBlank { "The run ended without an answer." }
+        // Reply only where there is a server to answer it.
+        val reply = RunReply.About(a.id, now, a.name, said).takeIf { Prefs.get(ctx).value.of(ModelJob.Chat).ready }
+        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, said, autoId = a.id, chat = convId.takeIf { done }, reply = reply)
         val scheduled = !inputData.getBoolean("now", false)
         val updated = AppDb.get(ctx).withTransaction {
             dao.automation(a.id)?.let { afterRun(it, a, scheduled, now, status, out.toString().trim().take(RunHistory.MAX_TEXT)) }?.also {
