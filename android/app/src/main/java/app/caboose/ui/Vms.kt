@@ -1259,15 +1259,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (again) return
         speakingId.value = m.id
         reading = viewModelScope.launch {
+            var aloud: File? = null
             try {
                 val question = withContext(Dispatchers.IO) { dao.messagesOnce(m.conversationId) }.takeWhile { it.id != m.id }.lastOrNull { it.role == "user" }?.content.orEmpty()
                 val language = IcuNumbers.language(ctx, Speakable.of(m.content), question)
                 val maker = WhoSpeaks.maker(prefs, { language }) { e -> if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(WhoSpeaks.STEPPED_IN) }
-                ReadAloud.read(m.content, maker, { language?.let { IcuNumbers.of(it) } }) { (pcm, rate) -> speaker.play(pcm, rate, prefs.value.ttsSpeed) }
+                val numbers = if (m.content.any { it.isDigit() }) language?.let { IcuNumbers.of(it) } else null
+                // It plays like a kept sound, so it goes on with the screen off and has controls on the lock screen. Its WAV is not kept.
+                val f = AudioStore.making(AudioStore.file(ctx, "aloud").path).also { aloud = it }
+                Listen.start(f, Speakable.of(m.content, numbers), maker, { ReadAloud.why(it, prefs.value.ttsVoice) })
+                Listen.play(ctx, f.path, ReadOut.title(m.content), m.conversationId.takeIf { temp == null }, speed = prefs.value.ttsSpeed)
+                Listen.firstSound(f.path, FIRST_SOUND_MS)?.let { notice.tryEmit(it) }
+                Listen.now.first { it?.path != f.path }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(ReadAloud.why(e, prefs.value.ttsVoice)) }
             // Not when the same message was started again meanwhile.
-            finally { if (reading == null || reading === coroutineContext[Job]) speakingId.value = null }
+            finally {
+                aloud?.let { f -> Listen.cancel(f.path); if (Listen.now.value?.path == f.path) Listen.stop(ctx); f.delete() }
+                if (reading == null || reading === coroutineContext[Job]) speakingId.value = null
+            }
         }
     }
 
@@ -1283,6 +1293,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 }
 
+/** How long the first words of Read aloud may take before it says that they failed. Only a bound: they end the wait. */
+private const val FIRST_SOUND_MS = 90_000L
 /** How long another model may be silent before the app says that it may be starting. */
 private const val SLOW_MS = 8_000L
 /** The talk shows how long it has gone on, in seconds. */
