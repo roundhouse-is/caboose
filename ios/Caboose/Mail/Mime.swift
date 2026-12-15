@@ -125,7 +125,10 @@ nonisolated enum Mime {
             }
             let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
             if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count)); return }
-            if type == "text/plain" { plain += text(body, parameter(kind, "charset")) + "\n" } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
+            if type == "text/plain" {
+                let t = text(body, parameter(kind, "charset"))
+                plain += (parameter(kind, "format").lowercased() == "flowed" ? MailBody.flowed(t, delSp: parameter(kind, "delsp").lowercased() == "yes") : t) + "\n"
+            } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
         }
         walk(root, 0)
         let seen = plain.isBlank ? MailText.seen(html) : plain

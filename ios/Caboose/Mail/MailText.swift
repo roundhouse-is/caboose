@@ -81,12 +81,23 @@ nonisolated enum MailText {
         }
     }
 
-    /// What a person would see: no script, no style, nothing that is hidden, and nothing is fetched.
+    /// What a person would see: no script, no style, nothing that is hidden, and nothing is fetched. A `blockquote` becomes lines that start with
+    /// `> `, as in plain text, so that the quoted history of a mail is found the same way.
     static func seen(_ html: String) -> String {
         var out = "", open: [(name: String, hides: Bool)] = []
         for m in tag.groups(comment.replacing(html) { _ in "" }) {
             let hidden = open.contains(where: \.hides)
-            if let t = m[4] { if !hidden { out += entities(t) }; continue }
+            if let t = m[4] {
+                guard !hidden else { continue }
+                let quote = open.count { $0.name == "blockquote" }, t = entities(t)
+                guard quote > 0 else { out += t; continue }
+                for (i, l) in t.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    if i > 0 { out += "\n" }
+                    if out.isEmpty || out.hasSuffix("\n"), !l.allSatisfy(\.isWhitespace) { out += String(repeating: "> ", count: quote) }
+                    out += l
+                }
+                continue
+            }
             guard let name = m[2]?.lowercased() else { continue }
             let about = m[3] ?? ""
             if m[1] == "/" {
@@ -98,8 +109,10 @@ nonisolated enum MailText {
             if empty.contains(name) || about.trimmingCharacters(in: .whitespaces).hasSuffix("/") { continue }
             open.append((name, dropped.contains(name) || hiddenStyle.hit(about) || hiddenMark.hit(about)))
         }
-        return clean(clean(out).split(separator: "\n", omittingEmptySubsequences: false).map { spaces.replacing(String($0)) { _ in " " }.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n"))
+        return clean(quoteGaps.replacing(clean(out).split(separator: "\n", omittingEmptySubsequences: false).map { spaces.replacing(String($0)) { _ in " " }.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")) { _ in "" })
     }
+    /// A quote mark on a line of its own, left where the quoted words began after it.
+    private static let quoteGaps = Finder(#"(?m)^(> ?)+$"#)
 
     private static let address = Finder(#"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#)
     static func addresses(_ s: String) -> [String] { address.groups(s).compactMap { $0[0]?.lowercased() } }

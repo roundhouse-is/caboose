@@ -12,6 +12,8 @@ nonisolated struct FolderCopy: Codable {
         var paper: String?, part: Int?, file: Int?, filesAt: Int?
         /// The reservations in it as data for programs.
         var data: String?
+        /// A program sent it by itself.
+        var auto: Bool?
     }
     /// A paper that the person put in. Those of mails come from the mailbox again. Its bytes are `folder-<id>.<end>` beside the file.
     struct File: Codable { var id: Int, folderId: Int, mailId: Int, name: String, mime: String, size: Int }
@@ -60,7 +62,7 @@ nonisolated struct FolderCopy: Codable {
                 }
                 c.mails.append(.init(id: n, folderId: f.code, account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, refs: m.refs.joined(separator: " "), sender: m.sender, senderName: m.name, subject: m.subject, at: max(0, m.at.milliseconds), text: m.text, hosts: m.hosts.joined(separator: " "),
                     own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0,
-                    paper: m.paper?.rawValue ?? "", part: m.part.flatMap { mails[$0] } ?? 0, file: file ?? 0, filesAt: m.isPaper ? m.filed?.milliseconds ?? 0 : 0, data: m.data ?? ""))
+                    paper: m.paper?.rawValue ?? "", part: m.part.flatMap { mails[$0] } ?? 0, file: file ?? 0, filesAt: m.isPaper ? m.filed?.milliseconds ?? 0 : 0, data: m.data ?? "", auto: m.auto ? true : nil))
             }
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
@@ -110,7 +112,7 @@ nonisolated struct FolderCopy: Codable {
         m.id = r.id; m.box = Int(r.account) ?? 0; m.uid = r.uid; m.messageId = r.messageId ?? ""; m.refs = split(r.refs)
         m.sender = r.sender; m.name = r.senderName ?? ""; m.subject = r.subject; m.at = Date(milliseconds: r.at); m.text = r.text; m.hosts = split(r.hosts)
         m.own = r.own ?? false; m.newsletter = r.newsletter ?? false; m.failed = r.failed ?? false; m.fits = r.fits.flatMap(FolderMail.Fits.init); m.number = r.number ?? ""
-        m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
+        m.auto = r.auto ?? false; m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
         m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt); m.data = r.data.flatMap { $0.isEmpty ? nil : $0 }
         if let p = r.paper, !p.isEmpty {
             // One of a kind that this app does not know came in some other way.

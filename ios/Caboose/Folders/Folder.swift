@@ -117,6 +117,10 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var file: PaperFile?
     /// Of a mail, when its papers were kept. Of a paper, when its words were read.
     var filed: Date?
+    /// Kept as optional, so that mails stored before it read as written by a person.
+    private var automatic: Bool?
+    /// A program sent it by itself, as an answer that someone is away (RFC 3834).
+    var auto: Bool { get { automatic ?? false } set { automatic = newValue ? true : nil } }
 
     /// When the page last got something new from it.
     var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }

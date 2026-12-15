@@ -38,6 +38,7 @@ struct FolderWork {
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank
         out.newsletter = !m.parsed.header("list-id").isBlank || !m.parsed.header("list-unsubscribe").isBlank
         out.failed = FolderFit.failed(check)
+        out.auto = Conversations.auto(m.parsed.header)
         return out
     }
     nonisolated private static func hosts(_ m: Mail) -> [String] { Array(m.parsed.links.compactMap { URLComponents(string: $0)?.host }.grouped { $0 }.map(\.key).prefix(40)) }
@@ -268,13 +269,15 @@ struct FolderWork {
     }
     /// The word on a mail. The rest of its thread, and for a yes the mails of its sender, follow by the rules. A mail that was in the folder goes
     /// by itself when other mails of the thread stay. Gives the mails as they were, for `undo`.
-    @discardableResult func decide(_ f: Folder, _ id: Int, belongs: Bool) -> [FolderMail] {
-        let old = f.mails
-        guard let m = old.first(where: { $0.id == id }) else { return [] }
-        let thread = Set(FolderFit.ids(m)).subtracting(FolderKey(old.filter { $0.id != id }).ids)
+    @discardableResult func decide(_ f: Folder, _ id: Int, belongs: Bool) -> [FolderMail] { decide(f, Set([id]), belongs: belongs) }
+    /// The same for several mails at once, such as a whole conversation, with one look at the page after it.
+    @discardableResult func decide(_ f: Folder, _ ids: Set<Int>, belongs: Bool) -> [FolderMail] {
+        let old = f.mails, picked = old.filter { ids.contains($0.id) }
+        guard !picked.isEmpty else { return [] }
+        let thread = Set(picked.flatMap(FolderFit.ids)).subtracting(FolderKey(old.filter { !ids.contains($0.id) }).ids)
         var all = old.map { o in
             var o = o
-            if o.id == id { o.place = belongs ? .inside : .out; o.why = nil; o.byPerson = true }
+            if ids.contains(o.id) { o.place = belongs ? .inside : .out; o.why = nil; o.byPerson = true }
             else if !belongs, o.place == .waits, FolderFit.ids(o).contains(where: thread.contains) { o.place = .out; o.byPerson = true }
             return o
         }
@@ -284,7 +287,7 @@ struct FolderWork {
         }
         f.mails = all
         // A mail that only waited gave the page nothing that would have to go.
-        if m.place == .inside { settle(f) } else { save() }
+        if picked.contains(where: { $0.place == .inside }) { settle(f) } else { save() }
         let now = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         return old.filter { now[$0.id] != $0 }
     }
