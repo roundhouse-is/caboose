@@ -49,7 +49,7 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 
 ## A trip
 
-This is in both apps. The iPhone shows no passes, see [On iPhone](#on-iphone).
+This is in both apps.
 
 Say "Keep track of my Lisbon trip". When the mails hold at least two bookings with a day and a place, the page shows the trip by itself. There is nothing to choose.
 
