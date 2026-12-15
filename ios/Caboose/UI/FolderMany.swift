@@ -49,6 +49,8 @@ enum ManyWords {
 
 /// The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it.
 struct FolderSummary: View {
+    /// The size of body text at this text size, so that a number in a chip can be set in the bold face of the same font. `.bold()` does not change the app's own face.
+    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
     let said: String?, numbers: [FolderEntry], threads: [Conversation], papers: Int, reading: Bool
     @State private var copied: Int?
     var body: some View {
@@ -72,7 +74,7 @@ struct FolderSummary: View {
             copied = e.id
             AccessibilityNotification.Announcement("Copied").post()
         } label: {
-            let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).bold()).voice(.body).multilineTextAlignment(.leading)
+            let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
             // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
             ViewThatFits(in: .horizontal) {
                 chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
