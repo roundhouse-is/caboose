@@ -167,13 +167,26 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 
 @Observable final class Speaker {
     private(set) var level = 0.0
+    /// Paused from the Lock Screen, a headset or a call.
+    private(set) var held = false
+    @ObservationIgnored private var now: AVAudioPlayer?
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    /// Plays as iOS plays a podcast, also while the iPhone is set to silent.
+    /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off.
     func play(aloud s: Sound, speed: Double) async throws {
-        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try AVAudioSession.sharedInstance().setActive(true)
+        Remote.listen()
+        await going()
+        try Task.checkCancellation()
         try await play(s, speed: speed)
     }
+    func hold(_ on: Bool) {
+        held = on
+        if on { now?.pause() } else { if let now { Remote.listen(); _ = now.play() }; release() }
+    }
+    /// Ends a pause without playing on, as when the reading is stopped.
+    func reset() { held = false; release() }
+    private func release() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
+    private func going() async { while held, !Task.isCancelled { await withCheckedContinuation { waiting.append($0) } } }
     private static let meter = Duration.milliseconds(50)
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
     /// The player has the speed and keeps the pitch, because a server may refuse every speed but its own.
@@ -181,9 +194,10 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         let player = try AVAudioPlayer(data: Wave.wav(s.pcm, rate: s.rate))
         player.isMeteringEnabled = true; player.enableRate = true; player.rate = Float(speed)
         guard player.play() else { throw ToolFault("The sound could not be played.") }
-        defer { player.stop(); level = 0 }
+        now = player
+        defer { player.stop(); level = 0; now = nil }
         // The level moves the ring around the voice. The player has no event for it, so it is read at that pace.
-        while player.isPlaying {
+        while player.isPlaying || held {
             try await Task.sleep(for: Self.meter)
             player.updateMeters()
             level = min(1, pow(10, Double(player.averagePower(forChannel: 0)) / 20) * 6)
@@ -214,6 +228,8 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
     private(set) var steppedIn: UUID?
     private let speaker = Speaker()
     private var work: Task<Void, Never>?
+    /// What the Lock Screen and a headset reach while it reads, see `Remote`.
+    private var token = 0
 
     func toggle(_ e: Entry, _ chat: ChatModel) {
         let same = reading == e.id
@@ -224,12 +240,22 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         let text = e.text, app = chat.app, voice = app.voice, speaker = speaker
         let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
         let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
+        let title = ReadOut.title(ofAnswer: text)
+        token = Remote.shared.take(.init(play: { [weak self] in self?.speaker.hold(false); self?.shown(title) }, pause: { [weak self] in self?.speaker.hold(true); self?.shown(title) },
+                                         stop: { [weak self] in self?.stop() }, playing: { [weak self] in self?.speaker.held == false }))
+        shown(title)
         work = Task {
             do {
                 try await Speech.read(text, numbers: LocalNumbers.of(language, own: app.phone.own), by: app.voiceMaker({ _ in language }) { self.steppedIn = e.id }) { try await speaker.play(aloud: $0, speed: app.settings.speed) }
             } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
             reading = nil
+            Remote.shared.leave(token)
         }
     }
-    func stop() { work?.cancel(); work = nil; reading = nil }
+    private func shown(_ title: String) { Remote.shared.show(token, title: title, rate: speaker.held ? 0 : 1) }
+    func stop() {
+        work?.cancel(); work = nil; reading = nil
+        speaker.reset()
+        Remote.shared.leave(token)
+    }
 }

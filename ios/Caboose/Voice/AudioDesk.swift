@@ -17,14 +17,14 @@ import Foundation
     /// Makes the sound of `parts` into a new file for `e`. With `plays` it plays from the first part and returns once that is made, else it
     /// returns when all is made. It returns the seconds there are then, and whether all parts were said. It throws when nothing could be.
     func make(_ e: Entry, _ store: Store, parts: [String], maker: SpeechMaker<Sound>, plays: Bool, speed: Double) async throws -> (seconds: Double, whole: Bool) {
-        guard var note = e.audio else { throw ReadOut.nothing }
-        guard !parts.isEmpty else { throw ReadOut.nothing }
+        guard var note = e.audio else { throw Speech.nothing }
+        guard !parts.isEmpty else { throw Speech.nothing }
         stop(e.id)
         if let old = Self.url(note, store) { try? FileManager.default.removeItem(at: old) }
         note.file = "read_\(UUID().uuidString.lowercased()).wav"; note.seconds = 0; note.failed = false
         e.audio = note
         let wave = try GrowingWave(Self.url(note, store)!)
-        let id = e.id, file = note.file
+        let id = e.id, file = note.file, small = Self.folder(store).appending(path: (file as NSString).deletingPathExtension + ".m4a")
         making[id] = 0
         let (news, tell) = AsyncStream<Result<(Double, Bool), Error>>.makeStream()
         func save(_ seconds: Double, failed: Bool = false) {
@@ -36,7 +36,7 @@ import Foundation
             var told = false, whole = false
             defer {
                 self?.making[id] = nil; self?.work[id] = nil
-                if !store.temporary { AudioFiles.trim(keep: [file]) }
+                if !store.temporary { AudioFiles.trim(keep: [file, small.lastPathComponent]) }
                 self?.player.grew(id)
             }
             do {
@@ -59,8 +59,18 @@ import Foundation
                 if !Task.isCancelled, wave.bytes == 0 { save(0, failed: true) }
                 if !told, wave.bytes == 0 { told = true; tell.yield(.failure(error)) }
             }
-            if !told { tell.yield(wave.bytes > 0 ? .success((wave.seconds, whole)) : .failure(ReadOut.nothing)) }
+            if !told { tell.yield(wave.bytes > 0 ? .success((wave.seconds, whole)) : .failure(Speech.nothing)) }
             tell.finish()
+            // What is kept is AAC, a tenth of the size. A player goes on in the WAV that it has open, and opens the m4a for the rest.
+            guard wave.bytes > 0, !Task.isCancelled else { return }
+            do {
+                try await AudioFiles.compress(wave.url, to: small)
+                guard !Task.isCancelled, var n = e.audio, n.file == file else { throw CancellationError() }
+                n.file = small.lastPathComponent; e.audio = n
+                try? store.context.save()
+                self?.player.moved(id, to: small)
+                try? FileManager.default.removeItem(at: wave.url)
+            } catch { try? FileManager.default.removeItem(at: small) }
         }
         let first: Result<(Double, Bool), Error>? = await withTaskCancellationHandler {
             for await r in news { return r }
@@ -80,7 +90,7 @@ import Foundation
         if !sped { player.faster(speed) }
         player.play(id, url, title: n.title, from: from) { [weak self] in
             if let s = self?.making[id] { return (s, true) }
-            return (GrowingWave.seconds(url) ?? 0, false)
+            return (e.audio?.seconds ?? 0, false)
         }
     }
     func pause() { if player.playing { player.pause() } }

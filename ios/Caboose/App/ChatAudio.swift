@@ -11,11 +11,13 @@ extension ChatModel {
             let e = put(audio: AudioNote(title: ReadOut.title(text, or: "Clip"), words: text))
             return Clip.made(whole: try await make(e, text, server: true, plays: false).whole)
         case .read(let source):
-            guard let s = ReadSource.of(source) else { throw ToolFault("say what to read: a full web address, the name of a file, or answer.") }
+            guard let s = ReadSource.of(source) else { throw ReadOut.unnamed }
             guard !app.speakers.isEmpty else { throw ReadOut.noVoice }
             let w = try await words(of: s)
+            guard !Speakable.of(w.text).isBlank else { throw ReadOut.nothing(in: w.title) }
             let e = put(audio: AudioNote(title: w.title, source: source, answer: w.answer))
-            return ReadOut.playing(w.title, seconds: try await make(e, w.text, server: false, plays: true).seconds)
+            _ = try await make(e, w.text, server: false, plays: true)
+            return ReadOut.playing(w.title, chars: w.text.utf16.count)
         }
     }
 
@@ -65,7 +67,7 @@ extension ChatModel {
         let own = app.phone.own, language = PhoneVoices.language(of: String(Speakable.of(text).prefix(4_000)), question: "", own: own)
         let words = Speakable.of(text, LocalNumbers.of(language, own: own))
         let parts = server ? Speech.parts(words, max: Speech.part, first: Speech.part) : Speech.parts(words)
-        guard !parts.isEmpty else { throw ReadOut.nothing }
+        guard !parts.isEmpty else { throw Speech.nothing }
         let voice = app.voice
         let maker = server ? SpeechMaker(voice: voice) { [app] in try await app.speak($0, voice: voice) } : app.voiceMaker({ _ in language }) {}
         do { return try await app.audio.make(e, store, parts: parts, maker: maker, plays: plays, speed: app.settings.speed) }

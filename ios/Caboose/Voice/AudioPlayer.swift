@@ -1,5 +1,4 @@
 import AVFoundation
-import MediaPlayer
 
 /// The one player for the sound that is kept in chats. It goes on in the background and with the screen off, shows on the Lock Screen and
 /// obeys the buttons of a headset. A file that is still being made is played as far as it is made, and opened again when more is there.
@@ -16,9 +15,8 @@ import MediaPlayer
     /// How long the file is now, and whether more is coming.
     @ObservationIgnored private var made: () -> (seconds: Double, more: Bool) = { (0, false) }
     @ObservationIgnored private var ends = Ends()
-    @ObservationIgnored private var watching = false
-
-    static let skip = 15.0
+    /// What the Lock Screen and a headset reach while this plays, see `Remote`.
+    @ObservationIgnored private var token = 0
 
     /// Where it is now, in seconds.
     var time: Double { player?.currentTime ?? 0 }
@@ -37,10 +35,9 @@ import MediaPlayer
             // At the end: a file that grew goes on, one that is whole starts again.
             if made().seconds > p.duration + 0.05 { guard open(at: p.duration) else { return } } else if made().more { waits = true; playing = true; told(); return } else { player?.currentTime = 0 }
         }
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .spokenAudio)
-        try? s.setActive(true)
-        watch()
+        Remote.listen()
+        token = Remote.shared.take(.init(play: { [weak self] in self?.resume() }, pause: { [weak self] in self?.pause() }, stop: { [weak self] in self?.stop() },
+                                         playing: { [weak self] in self?.playing == true }, seek: { [weak self] in self?.seek($0) }, time: { [weak self] in self?.time ?? 0 }))
         player?.rate = Float(speed)
         playing = player?.play() == true
         waits = false
@@ -63,7 +60,6 @@ import MediaPlayer
         } else { p.currentTime = t }
         told()
     }
-    func skip(_ by: Double) { seek(time + by) }
     func faster(_ s: Double) {
         speed = s
         player?.rate = Float(s)
@@ -72,8 +68,10 @@ import MediaPlayer
     func stop() {
         player?.stop(); player = nil
         entry = nil; playing = false; waits = false
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        Remote.shared.leave(token)
     }
+    /// The file of `entry` is another one now, with the same sound. What is open plays on, and what follows is read from `url`.
+    func moved(_ entry: UUID, to url: URL) { if entry == self.entry { self.url = url } }
     /// A part was added to the file of `entry`. A player that waited for it goes on.
     func grew(_ entry: UUID) {
         guard entry == self.entry, let p = player else { return }
@@ -108,48 +106,7 @@ import MediaPlayer
     /// The Lock Screen and Control Center.
     private func told() {
         guard entry != nil else { return }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: "Caboose",
-            MPMediaItemPropertyPlaybackDuration: made().seconds, MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
-            MPNowPlayingInfoPropertyPlaybackRate: playing && !waits ? speed : 0.0, MPNowPlayingInfoPropertyDefaultPlaybackRate: speed,
-        ]
-    }
-
-    /// The buttons outside the app, and what iOS says about other sound. Set up once, when something first plays.
-    private func watch() {
-        guard !watching else { return }
-        watching = true
-        let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in self?.resume(); return .success }
-        c.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.toggle(); return .success }
-        c.changePlaybackPositionCommand.addTarget { [weak self] e in
-            guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            self?.seek(e.positionTime); return .success
-        }
-        c.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skip)]
-        c.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skip)]
-        c.skipForwardCommand.addTarget { [weak self] _ in self?.skip(Self.skip); return .success }
-        c.skipBackwardCommand.addTarget { [weak self] _ in self?.skip(-Self.skip); return .success }
-        let all = NotificationCenter.default
-        all.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            let kind = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-            let options = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-            MainActor.assumeIsolated { self?.interrupted(kind, resumes: options.contains(.shouldResume)) }
-        }
-        all.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
-            let why = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
-            // A headset that was pulled out: the sound would go on out loud.
-            if why == .oldDeviceUnavailable { MainActor.assumeIsolated { self?.pause() } }
-        }
-    }
-    @ObservationIgnored private var cut = false
-    private func interrupted(_ kind: AVAudioSession.InterruptionType?, resumes: Bool) {
-        switch kind {
-        case .began: if playing { cut = true; pause() }
-        case .ended: if cut, resumes { resume() }; cut = false
-        default: break
-        }
+        Remote.shared.show(token, title: title, length: made().seconds, at: time, rate: playing && !waits ? speed : 0)
     }
 }
 

@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 import Testing
 @testable import Caboose
 
@@ -18,8 +18,9 @@ import Testing
     }
 
     @Test func theModelIsToldThatItPlaysAndNotWhatItSays() {
-        #expect(ReadOut.playing("Night trains", seconds: 9) == #"Playing to the user now: "Night trains", less than a minute so far. A player is in the chat. Do not write out or summarise its text; one short line is enough."#)
-        #expect(ReadOut.minutes(29) == "less than a minute" && ReadOut.minutes(31) == "1 minute" && ReadOut.minutes(150) == "3 minutes")
+        #expect(ReadOut.playing("Night trains", chars: 400) == #"Playing to the user now: "Night trains", about 1 minute. A player is in the chat. Do not write out or summarise its text; one short line is enough."#)
+        #expect(ReadOut.playing("The \"Night\" trains", chars: 2_700).hasPrefix(#"Playing to the user now: "The 'Night' trains", about 3 minutes."#))
+        #expect([ReadOut.unnamed, ReadOut.noVoice, ReadOut.nothing(in: "Night trains"), ReadOut.noAnswer].map { "Error: " + $0.told("") } == ["Error: say what to read: a web address, the name of a file, or answer.", "Error: neither the server nor this phone has a voice.", "Error: there is nothing to read aloud in Night trains.", "Error: There is no answer in this chat to read."])
         #expect(ReadOut.length(0) == "0:00" && ReadOut.length(130.9) == "2:10" && ReadOut.length(3723) == "1:02:03")
         #expect(ReadOut.line(130, making: true) == "Making audio · 2:10 so far" && ReadOut.line(130, making: false) == "2:10")
         #expect(ReadOut.title(ofAnswer: "## Before you **leave**\nTake the bag.") == "Before you leave." && ReadOut.title(" ", or: "example.org") == "example.org")
@@ -48,6 +49,8 @@ import Testing
         let without = names(speak: false, phone: false), with = names(speak: true, phone: true)
         #expect(with.filter { $0 != Clip.name && $0 != ReadOut.name } == without)
         #expect(Tools.named(ReadOut.name)?.label == "Read out a page or file" && Tools.named(ReadOut.name)?.description == ReadOut.description)
+        #expect(ReadOut.description == "Read a web page, a file or document in this chat, or your last answer out loud to the user, and keep it as audio in the chat. Use it when the user wants to hear something, such as read this out, read it to me, or I want to listen to it. It starts playing at once and shows a player, so write none of its words yourself.")
+        #expect(ReadOut.source == "What to read: a full web address, the name of a file or document in this chat, or answer for your last answer")
     }
 
     @Test func soundTakesTheRateOfTheFirstPart() {
@@ -67,6 +70,16 @@ import Testing
         #expect(try Data(contentsOf: url) == Wave.wav(pcm([1, 2, 3, 4, 0, 50, 100, 100]), rate: 24_000))
         #expect(w.rate == 24_000 && w.bytes == 16 && GrowingWave.seconds(url) == 8 / 24_000)
         #expect(GrowingWave.seconds(url.deletingLastPathComponent().appending(path: "none.wav")) == nil)
+    }
+
+    @Test func whatIsKeptIsAac() async throws {
+        let url = place(), w = try GrowingWave(url), small = url.deletingLastPathComponent().appending(path: "a.m4a")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        for second in 0..<20 { try w.add((pcm((0..<24_000).map { Int16(8_000 * sin(Double($0 + second * 24_000) * 2 * .pi * 220 / 24_000)) }), 24_000)) }
+        try await AudioFiles.compress(url, to: small)
+        let back = try AVAudioFile(forReading: small), sizes = try [url, small].map { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
+        #expect(back.fileFormat.sampleRate == 24_000 && back.fileFormat.channelCount == 1 && abs(Int(back.length) - 480_000) < 4_096, "\(back.length)")
+        #expect(sizes[1] * 8 < sizes[0], "\(sizes)")
     }
 
     @Test func theOldestFilesGoFirst() {

@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 
 /// Where the words of `read_out` come from: a web address, a file or document of the chat, or the newest answer.
 nonisolated enum ReadSource: Equatable {
@@ -19,15 +19,15 @@ nonisolated enum ReadSource: Equatable {
 /// The words of `read_out` and of the card that it shows.
 nonisolated enum ReadOut {
     static let name = "read_out"
-    static let description = "Read a web page, a file or document in this chat, or your last answer out loud to the user, and keep it as audio in the chat. Use it when the user wants to hear something: read this out, read it to me, I want to listen. It starts playing at once and shows a player, so write none of its words yourself."
-    static let source = "A full web address, the name of a file or document in this chat, or answer for your newest answer with words"
+    static let description = "Read a web page, a file or document in this chat, or your last answer out loud to the user, and keep it as audio in the chat. Use it when the user wants to hear something, such as read this out, read it to me, or I want to listen to it. It starts playing at once and shows a player, so write none of its words yourself."
+    static let source = "What to read: a full web address, the name of a file or document in this chat, or answer for your last answer"
 
-    static func playing(_ title: String, seconds: Double) -> String {
-        "Playing to the user now: \"\(title)\", \(minutes(seconds)) so far. A player is in the chat. Do not write out or summarise its text; one short line is enough."
-    }
-    static func minutes(_ s: Double) -> String {
-        let m = Int((s / 60).rounded())
-        return m < 1 ? "less than a minute" : m == 1 ? "1 minute" : "\(m) minutes"
+    /// Words a minute of speech, to tell the model about how long it is.
+    private static let pace = 150
+    /// What the model is told, so that it does not write the text out as well. `chars` are those of the words, as Android counts them.
+    static func playing(_ title: String, chars: Int) -> String {
+        let n = max(1, chars / 6 / pace)
+        return "Playing to the user now: \"\(title.replacingOccurrences(of: "\"", with: "'"))\", about \(n) minute\(n == 1 ? "" : "s"). A player is in the chat. Do not write out or summarise its text; one short line is enough."
     }
     /// A length as a player shows it, such as 2:10 or 1:02:03.
     static func length(_ s: Double) -> String {
@@ -40,9 +40,11 @@ nonisolated enum ReadOut {
     static let failed = "Could not make audio."
     static let missing = "Audio no longer stored."
     static let again = "Make it again"
-    static let nothing = ToolFault("There is nothing to read out there.")
-    static let noAnswer = ToolFault("There is no answer with words in this chat yet.")
-    static let noVoice = ToolFault("Neither the server nor this iPhone has a voice.")
+    // The words of Android, after "Error: ".
+    static let unnamed = ToolFault("say what to read: a web address, the name of a file, or answer.")
+    static let noVoice = ToolFault("neither the server nor this phone has a voice.")
+    static func nothing(in title: String) -> ToolFault { ToolFault("there is nothing to read aloud in \(title).") }
+    static let noAnswer = ToolFault("There is no answer in this chat to read.")
     /// The title of an answer is its first line, as it is said.
     static func title(ofAnswer text: String) -> String { title(Speakable.of(text).split(separator: "\n").first.map(String.init) ?? "", or: "Answer") }
     static func title(_ t: String, or other: String) -> String {
@@ -177,6 +179,26 @@ nonisolated enum AudioFiles {
         }
         return (old + over).map(\.name)
     }
+    /// Enough for a voice: about 240 KB a minute, a twelfth of the WAV of 24 kHz.
+    static let bits = 32_000
+    /// `wav` as AAC in an m4a file, in its own rate. The whole file is read in pieces, so a long one does not fill the memory.
+    @concurrent static func compress(_ wav: URL, to out: URL) async throws {
+        try? FileManager.default.removeItem(at: out)
+        let input = try AVAudioFile(forReading: wav), format = input.processingFormat
+        guard let piece = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1 << 15) else { throw CocoaError(.fileWriteUnknown) }
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: input.fileFormat.sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bits, AVEncoderBitRateStrategyKey: AVAudioBitRateStrategy_Constant]
+        // The file is whole once the writer is gone, so it lives only in here.
+        do {
+            let output = try AVAudioFile(forWriting: out, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+            while input.framePosition < input.length {
+                try input.read(into: piece)
+                if piece.frameLength == 0 { break }
+                try output.write(from: piece)
+                try Task.checkCancellation()
+            }
+        }
+    }
+
     static func trim(_ folder: URL = saved, now: Date = .now, keep: Set<String> = []) {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
         let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
