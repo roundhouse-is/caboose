@@ -12,11 +12,18 @@ enum FolderFiles {
     static func folder(_ store: Store) -> URL { store.home.appending(path: "folders") }
     static func url(_ store: Store, _ f: PaperFile) -> URL { folder(store).appending(path: f.name) }
 
-    /// Whether a file of a mail may be a paper, by what the mail says of it.
+    /// A picture inside a mail from this size on is a photo that someone pasted, not a logo.
+    nonisolated static let photo = 100 << 10
+    /// Whether a file of a mail may be a paper, by what the mail says of it. A picture that stands in the mail itself, with a Content-ID and not
+    /// as an attachment, is a part of its looks such as a logo, unless it is as large as a photo.
     nonisolated static func paper(_ a: Parsed.Attachment) -> Bool {
         let end = (a.name as NSString).pathExtension.lowercased(), type = a.type.lowercased()
-        return a.size > 0 && (["pdf", "pkpass", "png", "jpg", "jpeg", "webp"].contains(end) || type == PaperFile.pdf || type == PaperFile.pass || ["image/png", "image/jpeg", "image/webp"].contains(type))
+        let document = ["pdf", "pkpass"].contains(end) || type == PaperFile.pdf || type == PaperFile.pass
+        let picture = ["png", "jpg", "jpeg", "webp"].contains(end) || ["image/png", "image/jpeg", "image/webp"].contains(type)
+        return a.size > 0 && (document || picture && (!a.inline || a.size >= photo))
     }
+    /// How much the files of `mails` take. A file that several papers share counts once.
+    nonisolated static func used(_ mails: [FolderMail]) -> Int { Dictionary(mails.compactMap(\.file).map { ($0.name, $0.size) }) { a, _ in a }.values.reduce(0, +) }
     /// What `d` is, or nil for what is not kept.
     nonisolated static func kind(_ d: Data) -> String? {
         let head = d.prefix(1_024)
@@ -108,7 +115,7 @@ extension FolderWork {
             old.removeAll { $0.id == row?.id }
             if let row, row.place != .inside || row.why != nil || row.file.map({ FileManager.default.fileExists(atPath: FolderFiles.url(store, $0).path) }) == true { continue }
             guard let f = kept(id) else { return }
-            let used = f.mails.compactMap(\.file?.size).reduce(0, +)
+            let used = FolderFiles.used(f.mails)
             let why: FolderMail.Why? = a.size > FolderPapers.most ? .big : i >= FolderPapers.perMail ? .many : used + a.size > FolderPapers.room ? .full : nil
             if let why {
                 if row == nil { add(f, FolderPapers.of(m, name, nil, why, now: now())) }
@@ -117,6 +124,12 @@ extension FolderWork {
             guard let d = try await mail.file(m.box, m.uid, a), let kind = FolderFiles.kind(d), !FolderFiles.logo(d, kind) else { continue }
             // Taken out or deleted meanwhile.
             guard let f = kept(id), f.mails.contains(where: { $0.id == m.id && $0.place == .inside }) else { return }
+            // A reply that carries the same file again points to the one there is, which is not kept or read twice.
+            if let same = f.mails.compactMap(\.file).first(where: { $0.size == d.count && (try? Data(contentsOf: FolderFiles.url(store, $0))) == d }) {
+                if let row { f.mails = f.mails.map { o in var o = o; if o.id == row.id { o.file = same; o.filed = now(); o.read = true; o.readAt = now() }; return o } } else { add(f, FolderPapers.twin(m, name, same, now: now())) }
+                save()
+                continue
+            }
             let file = try FolderFiles.put(store, d, kind)
             if let row { f.mails = f.mails.map { o in var o = o; if o.id == row.id { o.file = file }; return o } } else { add(f, FolderPapers.of(m, name, file, nil, now: now())) }
             save()
@@ -170,7 +183,7 @@ extension FolderWork {
         guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
         let inside = f.mails.filter { $0.isPaper && $0.place == .inside }.compactMap(\.file)
         if inside.contains(where: { $0.size == d.count && (try? Data(contentsOf: FolderFiles.url(store, $0))) == d }) { throw ToolFault("This paper is in the folder already.") }
-        if f.mails.compactMap(\.file?.size).reduce(0, +) + d.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
+        if FolderFiles.used(f.mails) + d.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
         let title = String(MailText.header(name).prefix(120)), at = now()
         let file: PaperFile
         do { file = try FolderFiles.put(store, d, kind) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }

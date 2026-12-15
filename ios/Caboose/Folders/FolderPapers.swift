@@ -11,6 +11,19 @@ nonisolated struct PaperFile: Codable, Equatable, Sendable {
     static let ends = [pdf: "pdf", pass: "pkpass", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"]
 }
 
+/// The same paper, from one or more mails: `rows` newest first.
+nonisolated struct PaperGroup: Identifiable, Equatable, Sendable {
+    let rows: [FolderMail]
+    var first: FolderMail { rows[rows.count - 1] }
+    var latest: FolderMail { rows[0] }
+    var file: PaperFile? { latest.file }
+    /// How many mails it came with. Papers that the person put in count as one each.
+    var mails: Int { Set(rows.map { $0.part ?? -$0.id }).count }
+    /// The row whose words were read, for **What it says**.
+    var words: FolderMail? { rows.first { !$0.text.isBlank } }
+    var id: Int { latest.id }
+}
+
 nonisolated extension FolderMail {
     var isPaper: Bool { paper != nil }
     /// The person put this paper in. Nobody else has it, so it is never fetched again.
@@ -45,6 +58,30 @@ nonisolated enum FolderPapers {
         if why != nil { p.filed = now; p.read = true; p.readAt = now }
         return p
     }
+    /// The row for the file `name` of the mail `m` whose bytes the folder holds already as `file`. Its words were read with the first, so it is
+    /// done.
+    static func twin(_ m: FolderMail, _ name: String, _ file: PaperFile, now: Date) -> FolderMail {
+        var p = of(m, name, file, nil, now: now)
+        p.filed = now; p.read = true; p.readAt = now
+        return p
+    }
+
+    /// `papers` with the same file once: the same file on the phone, or for files kept before they were shared, the same name, kind and size.
+    /// The order of the newest row stays.
+    static func groups(_ papers: [FolderMail]) -> [PaperGroup] {
+        let l = papers.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        var named: [String: String] = [:]
+        for p in l { if let f = p.file, named[f.name] == nil { named[f.name] = "\(f.size) \(f.kind) \(p.subject.lowercased())" } }
+        return l.grouped { p in p.file.flatMap { named[$0.name] } ?? "row \(p.id)" }.map { PaperGroup(rows: $0.all) }
+    }
+
+    /// True when `name` says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes,
+    /// as an id is.
+    static func named(_ name: String) -> Bool {
+        let stem = (name.contains(".") ? String(name[..<name.lastIndex(of: ".")!]) : name).trimmingCharacters(in: .whitespaces)
+        return stem.count(where: \.isLetter) >= 4 && !(stem.count >= 12 && stem.allSatisfy { $0.isHexDigit || $0 == "-" || $0 == "_" })
+    }
+
     /// The row of a paper that the person puts in. It is their word that it belongs.
     static func added(_ how: FolderPaper, _ name: String, _ file: PaperFile?, now: Date, text: String = "") -> FolderMail {
         var p = FolderMail()

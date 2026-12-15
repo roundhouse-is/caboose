@@ -74,11 +74,51 @@ private final class Here {}
         #expect(MailBody.split(t).own == "Thursday works.")
     }
 
+    @Test func theSamePaperShowsOnce() throws {
+        let p = try #require(doc["papers"] as? [String: Any])
+        let files = Dictionary(uniqueKeysWithValues: l(p, "files").map { (n($0, "id"), PaperFile(name: "f\(n($0, "id"))", kind: s($0, "mime"), size: n($0, "size"))) })
+        let rows = l(p, "papers").map { c in
+            var m = FolderMail()
+            m.id = n(c, "id"); m.subject = s(c, "name"); m.at = date(s(c, "date")); m.place = .inside; m.paper = .mail; m.part = n(c, "part"); m.file = files[n(c, "file")]
+            return m
+        }
+        let got = FolderPapers.groups(rows)
+        #expect(got.map { $0.rows.map(\.id) } == l(p, "expect").map { $0["rows"] as? [Int] ?? [] })
+        #expect(got.map(\.mails) == l(p, "expect").map { n($0, "mails") })
+    }
+
+    @Test func namesThatSaySomething() {
+        for c in l(doc, "names") { #expect(FolderPapers.named(s(c, "name")) == b(c, "named"), "\(s(c, "name"))") }
+    }
+
     @Test func howFarBack() throws {
         for c in l(doc, "spans") {
             let today = try #require(Day(s(c, "today")))
             #expect(FolderSpan.of(s(c, "line"), today: today).iso == s(c, "since"), "\(s(c, "line"))")
         }
+    }
+
+    /// A logo stands in the mail with a Content-ID, a photo pasted there is large, and an attachment is a paper whatever its size.
+    @Test func aLogoIsNoPaper() {
+        let logo = Parsed.Attachment(name: "logo.png", size: 4_000, type: "image/png", inline: true), pasted = Parsed.Attachment(name: "image001.jpg", size: 900_000, type: "image/jpeg", inline: true)
+        #expect(!FolderFiles.paper(logo)); #expect(FolderFiles.paper(pasted)); #expect(FolderFiles.paper(Parsed.Attachment(name: "logo.png", size: 4_000, type: "image/png")))
+        let structure = #"* 1 FETCH (UID 1 BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 20 1 NIL NIL NIL NIL)("IMAGE" "PNG" ("NAME" "logo.png") "<logo@x>" NIL "BASE64" 5000 NIL ("INLINE" ("FILENAME" "logo.png")) NIL NIL)("IMAGE" "JPEG" ("NAME" "40417.jpg") NIL NIL "BASE64" 5000 NIL ("ATTACHMENT" ("FILENAME" "40417.jpg")) NIL NIL) "MIXED" ("BOUNDARY" "B1") NIL NIL NIL))"#
+        #expect(MailParts.attachments(structure, [])?.map(\.inline) == [true, false])
+    }
+
+    /// A paper that two mails share stays while one of them is in the folder.
+    @Test func aSharedFileStays() throws {
+        let store = try Store.temporary(), f = Folder(name: "Repair", at: .now)
+        store.context.insert(f)
+        let file = try FolderFiles.put(store, Data([0xFF, 0xD8, 0xFF, 1, 2, 3]), "image/jpeg")
+        var a = FolderMail(), b = FolderMail()
+        a.id = 1; a.paper = .mail; a.part = 10; a.file = file; a.place = .out
+        b.id = 2; b.paper = .mail; b.part = 11; b.file = file; b.place = .inside
+        f.mails = [a, b]
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in true }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") }), model: { throw CancellationError() })
+        w.leftPapers(f)
+        #expect(FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path))
+        #expect(f.mails.first { $0.id == 1 }?.file == nil)
     }
 }
 

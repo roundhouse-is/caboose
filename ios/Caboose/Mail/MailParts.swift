@@ -27,7 +27,7 @@ nonisolated enum MailParts {
             let name = Mime.name(pairs(place.dropFirst().first), "filename") ?? Mime.name(pairs(f[2]), "name") ?? ""
             guard Mime.attached(place.first?.text ?? "", name, type) else { return }
             // Four signs of base64 are three bytes, and each line of 76 ends with two signs more.
-            out.append(.init(name: name.isBlank ? "attachment" : name, size: packed == "base64" ? size * 57 / 78 : size, type: type, part: number.isEmpty ? "1" : number, packed: packed))
+            out.append(.init(name: name.isBlank ? "attachment" : name, size: packed == "base64" ? size * 57 / 78 : size, type: type, part: number.isEmpty ? "1" : number, packed: packed, inline: !(place.first?.text ?? "").lowercased().hasPrefix("attachment") && !f[3].text.isEmpty))
         }
         walk(root, "")
         return out

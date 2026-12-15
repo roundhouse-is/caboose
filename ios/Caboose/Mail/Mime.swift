@@ -6,6 +6,8 @@ nonisolated struct Parsed: Sendable {
         let name: String, size: Int
         /// What the mail says it is, its number among the parts and how it is packed. Known when the server listed the parts.
         var type = "", part = "", packed = ""
+        /// It stands in the mail itself, with a Content-ID and not as an attachment, as a logo does.
+        var inline = false
     }
     var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
     /// The reservations in its HTML, see `MailData`.
@@ -124,7 +126,7 @@ nonisolated enum Mime {
                 }
             }
             let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
-            if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count)); return }
+            if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count, inline: !place.lowercased().hasPrefix("attachment") && !(e.headers["content-id"] ?? "").isBlank)); return }
             if type == "text/plain" {
                 let t = text(body, parameter(kind, "charset"))
                 plain += (parameter(kind, "format").lowercased() == "flowed" ? MailBody.flowed(t, delSp: parameter(kind, "delsp").lowercased() == "yes") : t) + "\n"
