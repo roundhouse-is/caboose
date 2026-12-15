@@ -85,7 +85,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             t.tag = String(tag); t.left = n + 2; t.data = ""
             return say(t.c, "+ go")
         }
-        if rest.hasPrefix("UID SEARCH") { say(t.c, "* SEARCH " + mails.indices.map { "\($0 + 1)" }.joined(separator: " "), "\(tag) OK done") }
+        // A search by number finds those, and any other finds all.
+        if rest.hasPrefix("UID SEARCH") {
+            let asked = rest.firstMatch(of: /^UID SEARCH UID ([\d,]+)$/).map { $0.1.split(separator: ",").compactMap { Int($0) }.filter { mails.indices.contains($0 - 1) } }
+            say(t.c, "* SEARCH " + (asked ?? mails.indices.map { $0 + 1 }).map(String.init).joined(separator: " "), "\(tag) OK done")
+        }
         else if rest.contains("BODYSTRUCTURE") { say(t.c, "* 1 FETCH (UID 1 BODYSTRUCTURE \(structure))", "\(tag) OK done") }
         else if let m = rest.firstMatch(of: /BODY\.PEEK\[(\d+)\]/), let n = Int(m.1), files.indices.contains(n - 2) {
             let d = Self.packed(files[n - 2])

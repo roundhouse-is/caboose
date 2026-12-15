@@ -170,6 +170,17 @@ struct MailDesk {
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
         return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(Self.signIn)." } + away.map { "\($0.box.address) could not be reached." })
     }
+    /// The mails that tools named by `ids`, as a search lists them, with the id of each. What is gone or may not be read is left out.
+    func listed(_ ids: [String]) async throws -> [(id: String, box: Mailbox, mail: Mail)] {
+        var out: [(String, Mailbox, Mail)] = []
+        let want = ids.compactMap { raw in (try? of(raw)).map { (raw, $0.0, $0.1) } }.filter { works($0.2) && $0.2.read }
+        for group in want.grouped(by: { "\($0.2.id) \($0.1.all)" }) {
+            let b = group.all[0].2, all = group.all[0].1.all, uids = group.all.map(\.1.uid)
+            let got = try await ask(b) { try await $0.list(all: all, "UID " + uids.map(String.init).joined(separator: ","), uids.count) }
+            for (raw, id, _) in group.all { if let m = got.first(where: { $0.uid == id.uid }) { out.append((raw, b, m)) } }
+        }
+        return out
+    }
     /// The mail that a tool named by `id`, with its mailbox. Nil when it is gone.
     func mail(_ id: String) async throws -> (Mailbox, Mail)? {
         let (m, b) = try of(id)

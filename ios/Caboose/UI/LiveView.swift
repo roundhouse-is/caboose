@@ -43,6 +43,7 @@ private struct Turntable: View {
 struct LiveView: View {
     @State var live: LiveModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var height
@@ -178,6 +179,7 @@ struct LiveView: View {
             if !phase.isEmpty || !type.isAccessibilitySize { Stencil(phase).opacity(phase.isEmpty ? 0 : 1) }
             words.multilineTextAlignment(.center)
             if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
+            if !live.chat.busy { LiveFolder(chat: live.chat) { id in end(); if let id { router.path.append(.folder(id)) } } }
             if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
             if type.isAccessibilitySize, live.said.isEmpty || live.muted { note }

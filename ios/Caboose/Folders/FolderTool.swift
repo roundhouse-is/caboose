@@ -10,7 +10,7 @@ enum FolderTool {
     private static let schema = JSON.obj(
         ("type", .string("object")),
         ("properties", .obj(
-            ("action", field("read: what a folder says. For every question, also about a day, an amount, a number or a booking in it. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. Never for a question. start: only when the user asks to keep track of a new matter, not when they tell what happened: that is note. It finds the mails itself and shows a card on which the user decides", of: ["read", "note", "start"])),
+            ("action", field("read: what a folder says. For every question, also about a day, an amount, a number or a booking in it. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. Never for a question. start: only when the user asks to keep track of a new matter, not when they tell what happened: that is note. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", of: ["read", "note", "start", "undo"])),
             ("name", field("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it")),
             ("words", field("For note: the sentence of the user, copied sign by sign")))),
@@ -20,10 +20,15 @@ enum FolderTool {
         description: "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
-    /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer.
+    /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole
+    /// chat, the newest last. `voice`: the chat is in Live, where the cards are in the chat and not on the screen.
     struct Chat {
         let lines: [ChatLine], keeps: Bool, room: Int, call: String
         let shown: () -> [FolderSlip], show: (FolderSlip) -> Void
+        var cards: () -> [FolderSlip] = { [] }
+        var voice = false
+        /// Where a card is. Live shows what was noted, and a way to the rest.
+        var at: String { voice ? "in the chat" : "on the screen" }
     }
     private static let recent = 10
 
@@ -39,6 +44,7 @@ enum FolderTool {
         case "start": return try await start(s("name"), s("search"), c, desk)
         case "note": return try await note(s("name"), s("words"), c, desk)
         case "read": return try await read(s("name"), s("search"), c, desk)
+        case "undo": return undo(c, desk)
         default: return s("words").isEmpty ? try await read(s("name"), s("search"), c, desk) : try await note(s("name"), s("words"), c, desk)
         }
     }
@@ -64,7 +70,7 @@ enum FolderTool {
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
         let foot = "\nAnswer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
-            + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is on the screen and opens with a tap."
+            + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap."
         let left = c.room - head.count - foot.count
         let found = search.isEmpty ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)
         let page = FolderAsk.page(w, room: left - found.count - 1)
@@ -82,7 +88,7 @@ enum FolderTool {
         let id = f.id, title = MailText.header(f.name)
         if f.state == .closed {
             c.show(FolderSlip(id))
-            return "Nothing was noted: the folder \(title) is closed. It is on the screen, and Open again on its page lets it take things in. Tell the user that."
+            return "Nothing was noted: the folder \(title) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
         }
         guard let told = try await desk.work.tell(id, said) else { throw gone }
         return noted(id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(title). If they said it in an earlier message, call this again and copy that sentence into words."
@@ -94,11 +100,25 @@ enum FolderTool {
         c.show(FolderSlip(id, told.entries.map(\.id), call: c.call))
         // The sentences on top of the page follow on their own.
         desk.word(f) { _ in }
-        let all = told.entries.map { e -> String in
+        return "Noted in the folder \(MailText.header(f.name)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear)"
+    }
+    private static func words(_ l: [FolderEntry]) -> String {
+        l.map { e in
             let value = e.kind == .step ? FolderCheck.date(e.due).map { "by \($0.full)" } ?? "" : FolderState.shown(e)
             return [MailText.header(e.words), value].filter { !$0.isBlank }.joined(separator: ": ")
+        }.joined(separator: "; ")
+    }
+
+    /// Takes back what the newest card of the chat noted, as Undo on it does.
+    private static func undo(_ c: Chat, _ desk: FolderDesk) -> String {
+        for s in c.cards().reversed() where !s.noted.isEmpty {
+            guard let f = desk.folder(s.folder) else { continue }
+            let said = f.entries.filter { $0.said && s.noted.contains($0.id) }
+            if said.isEmpty { continue }
+            desk.word(f) { $0.untell(f, s.noted) }
+            return "Taken back from the folder \(MailText.header(f.name)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
         }
-        return "Noted in the folder \(MailText.header(f.name)): \(all.joined(separator: "; ")). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear)"
+        return "Nothing was taken back: nothing that this chat noted is in a folder now."
     }
 
     /// It only searches and shows a card, and the button on the card is the consent to keep and read the mails. No mail text goes back to the
@@ -117,17 +137,17 @@ enum FolderTool {
         if desk.folder(id)?.state == .kept, let last = chat.last(where: \.mine), let told = try await work.tell(id, last), let said = noted(id, told, c, desk) { return said }
         guard let f = desk.folder(id) else { throw gone }
         c.show(FolderSlip(id))
-        return f.state == .offer ? offered(f.inside, said: !f.entries.isEmpty) : there(f)
+        return f.state == .offer ? offered(f.inside, said: !f.entries.isEmpty, voice: c.voice) : there(f, c.at)
     }
 
     static let none = "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
-    static func offered(_ n: Int, said: Bool) -> String {
-        "A card with \(n == 0 && said ? "what the user said, and no mail," : n == 1 ? "1 mail" : "\(n) mails") is on the screen. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
+    static func offered(_ n: Int, said: Bool, voice: Bool = false) -> String {
+        "A card with \(n == 0 && said ? "what the user said, and no mail," : n == 1 ? "1 mail" : "\(n) mails") is \(voice ? "in the chat, where the user picks the mails. That cannot be done by voice" : "on the screen"). Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
     }
     /// The model gives the name it was told, so the person hears which folder this is.
-    static func there(_ f: Folder) -> String {
+    static func there(_ f: Folder, _ at: String = "on the screen") -> String {
         "The user already has a folder for this matter, called \(f.name), so no second one was made. "
-            + (f.state == .closed ? "It is closed, and Open again on its page makes it look for new mails. " : "It looks for new mails when it is opened. ") + "It is on the screen and opens with a tap. Say no more than that in one short sentence."
+            + (f.state == .closed ? "It is closed, and Open again on its page makes it look for new mails. " : "It looks for new mails when it is opened. ") + "It is \(at) and opens with a tap. Say no more than that in one short sentence."
     }
     /// What a later turn reads in place of what was noted.
     static let undone = "The user took this back with Undo. It is not in the folder."

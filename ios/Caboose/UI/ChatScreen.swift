@@ -320,6 +320,7 @@ private struct Composer: View {
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             if cameraOff { CameraOff().padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {
+                FolderStrip(chat: chat)
                 if !alone { PartRow(part: $chat.part) }
                 if isPaper { Button("Read it as a bill or letter") { typing.wrappedValue = false; note = nil; chat.readDraft() }.buttonStyle(OutlineButton()).padding(6) }
                 FileDraftsRow(files: chat.files)

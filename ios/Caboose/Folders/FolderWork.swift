@@ -91,6 +91,11 @@ struct FolderWork {
         all = try await wider(name, all, start, others, Self.around(start, since: since))
         return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }, chat)
     }
+    /// The mails that tools of a chat named by `ids`, numbered from 1, by those ids. For the line that offers a folder, see `FolderOffer`.
+    func rows(_ ids: [String]) async throws -> [(id: String, mail: FolderMail)] {
+        let got = try await mail.listed(ids)
+        return await Self.beside { got.enumerated().map { i, x in var m = Self.row(x.box, x.mail); m.id = i + 1; return (x.id, m) } }
+    }
     /// The same for a mail that the person has before them. It is sure to belong, unless the provider says that it is forged.
     func from(_ box: Mailbox, _ m: Mail, _ progress: (String) -> Void = { _ in }) async throws -> Folder? {
         progress("Reading the mail")

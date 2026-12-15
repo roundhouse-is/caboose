@@ -199,6 +199,7 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open)
         title(f)
         top(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         if open {
             if let remind {
                 FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
@@ -238,6 +239,12 @@ struct FolderPage: View {
                 }
             }
         }
+    }
+    /// A new chat about the folder. Nothing is sent.
+    private func ask(_ f: Folder) {
+        let c = ChatModel(app)
+        c.about = f.id
+        router.path.append(.chat(c))
     }
     private func closed(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 10) {

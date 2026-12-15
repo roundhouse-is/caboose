@@ -29,7 +29,7 @@ enum FolderAsk {
     }
 
     private static func on(_ d: Date, _ w: FolderWhole) -> String { w.state.day(d).long }
-    private static func fence(_ id: String, from: String, _ subject: String, _ body: String, date: String = "") -> String { MailText.wrap(id: id, from: from, subject: subject, date: date, body: body) }
+    static func fence(_ id: String, from: String, _ subject: String, _ body: String, date: String = "") -> String { MailText.wrap(id: id, from: from, subject: subject, date: date, body: body) }
 
     /// The names of `l`, for the model to choose from or to ask the person about.
     static func names(_ l: [FolderWhole]) -> String {
@@ -43,7 +43,7 @@ enum FolderAsk {
         return fence("folders", from: "The user's folders", "Their names", rows.joined(separator: "\n") + (l.count > listed ? "\nand \(l.count - listed) more" : ""))
     }
 
-    private static func source(_ w: FolderWhole, _ e: FolderEntry) -> String {
+    static func source(_ w: FolderWhole, _ e: FolderEntry) -> String {
         if e.said { return "the user said it on \(on(e.at, w))" }
         if e.posted { return "letter on paper, \(on(e.at, w))" }
         let m = w.state.mail(e), from = m.map { $0.name.isBlank ? $0.sender : $0.name } ?? "an unknown sender"
@@ -60,7 +60,7 @@ enum FolderAsk {
         default: e.kind.rawValue
         }
     }
-    private static func line(_ w: FolderWhole, _ e: FolderEntry, quotes: Bool) -> String {
+    static func line(_ w: FolderWhole, _ e: FolderEntry, quotes: Bool) -> String {
         let value = FolderState.shown(e)
         var out = "- \(kind(e)): \(MailText.header(e.words))"
         if !value.isEmpty { out += (e.words.isEmpty ? "" : ": ") + MailText.header(value) }
@@ -98,9 +98,8 @@ enum FolderAsk {
         return out.joined(separator: "\n")
     }
 
-    private static let cut = "\n[Older entries are left out]"
-    /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
-    static func page(_ w: FolderWhole, room: Int) -> String {
+    /// Where it stands, and the next step.
+    static func top(_ w: FolderWhole) -> [String] {
         let s = w.state
         var top: [String] = []
         if s.timeline.contains(where: \.current) { top.append("Where it stands: " + MailText.header(w.folder.said.isBlank ? s.own() : w.folder.said)) }
@@ -108,6 +107,12 @@ enum FolderAsk {
             let by = n.by.map { ", by \($0.full)" } ?? "", from = n.entry.map { " [\(source(w, $0))]" } ?? ""
             top.append("Whose turn: the \(n.yours ? "user's" : "others'"). \(MailText.header(n.words))\(by), since \(n.since.full)\(from)")
         }
+        return top
+    }
+    private static let cut = "\n[Older entries are left out]"
+    /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
+    static func page(_ w: FolderWhole, room: Int) -> String {
+        let s = w.state, top = Self.top(w)
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }
         func body(_ l: some Sequence<String>, _ o: [String] = []) -> String {

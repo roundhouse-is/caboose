@@ -53,7 +53,7 @@ final class FolderUITests: ScreenTest {
                                   "entries": [["kind": "deadline", "quote": ready, "words": "Repair ready", "value": f.string(from: .now - 2 * 86_400), "who": "them"]]]
         return [one, two].map(Case.init)
     }
-    private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false, files: [MailStandIn.File] = [], more: [Case] = []) throws {
+    private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false, files: [MailStandIn.File] = [], more: [Case] = [], reply: @escaping @Sendable (StandIn.Request, [Case]) -> StandIn.Reply = FolderUITests.reply) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
         let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init), held = own ?? all
@@ -63,7 +63,7 @@ final class FolderUITests: ScreenTest {
         let raws = held.map(\.raw).enumerated().map { $0.offset == held.count - 1 && !files.isEmpty ? $0.element.replacing("Content-Type: text/plain; charset=utf-8\n", with: "") : $0.element }
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: raws, files: files)
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
-        server.on("/v1/chat/completions") { Self.reply($0, every) }
+        server.on("/v1/chat/completions") { reply($0, every) }
         open(); openSettings(); tap("Services"); tap("Add mail")
         app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
@@ -392,5 +392,48 @@ final class FolderUITests: ScreenTest {
         tap("Look at it")
         seen("It is still only on this iPhone.")
         shot("share-look\(end)")
+    }
+
+    /// The person asks about two mails of the claim in two messages, and the answers read them. A question in a chat about a folder is answered.
+    nonisolated private static func asks(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
+        let messages = (try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any])?["messages"] as? [[String: Any]] ?? []
+        let role = messages.last?["role"] as? String ?? "", text = messages.last?["content"] as? String ?? ""
+        if role == "user", text.hasPrefix("What does the first mail say?") { return .call("email_read", #"{"id":"1-i1"}"#) }
+        if role == "user", text.hasPrefix("And the one from 21 December?") { return .call("email_read", #"{"id":"1-i4"}"#) }
+        if role == "tool" { return .words("It says the repair goes on.") }
+        if role == "user", text.hasPrefix("When is it ready?") { return .words("By Tuesday 5 January 2027, says the folder.") }
+        return reply(r, all)
+    }
+
+    /// Two mails of one matter in two answers bring the line under the second. Its Yes leads to the card, and the page to a chat about the
+    /// folder, which stands above the text box and goes with the question.
+    func testTheLineOffersAFolderThatAChatAsks() throws { try offerAndAsk("") }
+    func testTheLineAndTheChatInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try offerAndAsk("-largest")
+    }
+    private func offerAndAsk(_ size: String) throws {
+        try start(false, reply: Self.asks)
+        say("What does the first mail say?")
+        seen("It says the repair goes on.")
+        XCTAssertFalse(app.staticTexts["Keep track of this?"].exists, "one mail is no matter")
+        say("And the one from 21 December?")
+        seen("Keep track of this?")
+        shot("offer" + size)
+        find("Yes, keep track of this").tap()
+        seen("Not kept yet")
+        XCTAssertFalse(app.staticTexts["Keep track of this?"].exists)
+        find("Keep this folder").tap()
+        seen("The screen is late.")
+        shot("page" + size)
+        find("Ask about this").tap()
+        seen("About this folder: Laptop repair")
+        shot("strip" + size)
+        say("When is it ready?")
+        seen("By Tuesday 5 January 2027, says the folder.")
+        XCTAssert(server.chats.contains { $0.body.contains("When is it ready?") && $0.body.contains("The user is asking about this folder of theirs.") }, "the card goes with the question")
+        shot("asked" + size)
+        tap("Remove the folder from this chat")
+        XCTAssert(button("About this folder").waitForNonExistence(timeout: patience))
     }
 }

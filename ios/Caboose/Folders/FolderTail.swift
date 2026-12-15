@@ -1,0 +1,96 @@
+import Foundation
+
+extension FolderAsk {
+    /// The start of the fence around the card or the page of `w`.
+    static func opens(_ w: FolderWhole) -> String { "<email_data id=\"\(w.id)\"" }
+
+    /// The short form for the tail of a message: where it stands, the next step, the numbers and the last change, in at most `room` characters
+    /// with the fence. Nothing in it changes by itself, so that the same entries give the same card.
+    static func card(_ w: FolderWhole, room: Int) -> String {
+        let s = w.state
+        let last = s.timeline.first { $0.current && $0.kind != .step }
+        let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }
+        let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) }.joined(separator: "; ")
+        let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
+        let lines = top(w) + [
+            numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
+            change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },
+            last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },
+            unsure == 0 ? nil : unsure == 1 ? "1 entry is not confirmed and not in here" : "\(unsure) entries are not confirmed and not in here",
+        ].compactMap(\.self)
+        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.name, b) }
+        var left = room - fenced("").count, fit: Set<String> = []
+        // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
+        for l in lines.filter({ $0.hasPrefix("Whose turn") }) + lines.filter({ !$0.hasPrefix("Whose turn") }) where l.count + 1 <= left { fit.insert(l); left -= l.count + 1 }
+        return fenced(lines.filter(fit.contains).joined(separator: "\n"))
+    }
+
+    /// The folders that `text` is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
+    /// sender counts when only one open folder has it. No part of a name is guessed from.
+    static func meant(_ text: String, _ all: [FolderWhole]) -> [UUID: Bool] {
+        func words(_ s: String) -> String { " " + word.groups(s.lowercased()).compactMap { $0[0] }.joined(separator: " ") + " " }
+        let t = words(text)
+        func says(_ s: String) -> Bool { s.count { $0.isLetter || $0.isNumber } >= 4 && t.contains(words(s)) }
+        func numbered(_ w: FolderWhole) -> Bool {
+            let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
+            return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
+        }
+        let sure: [UUID] = all.filter { says($0.folder.name) || numbered($0) }.map(\.folder.id)
+        func senders(_ w: FolderWhole) -> [String] {
+            w.state.inside.filter { !$0.own }.flatMap { m -> [String] in
+                let d = FolderFit.sender(m.sender)
+                let parts: [String] = d.split(separator: ".").dropLast().map(String.init)
+                let longest: String? = parts.max { $0.count < $1.count }
+                return [m.name] + (d.contains("@") ? [] : longest.map { [$0] } ?? [])
+            }
+        }
+        let by = all.filter { $0.folder.state == .kept && senders($0).contains(where: says) }.map(\.folder.id)
+        var out = Dictionary(uniqueKeysWithValues: sure.map { ($0, true) })
+        if by.count == 1, !sure.contains(by[0]) { out[by[0]] = false }
+        return out
+    }
+    private static let word = Finder(#"[\p{L}\p{N}]+"#)
+}
+
+/// The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
+/// first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
+struct FolderTail {
+    /// Why a folder is meant. `shown`: only an earlier message of the chat had its card.
+    enum Why: Int { case chat, named, sender, shown }
+    /// `body` is all that decides whether the folder changed. `head` has the time of the last look, which moves by itself.
+    struct Card { let w: FolderWhole, why: Why, head: String, body: String }
+    let cards: [Card]
+    static let none = FolderTail(cards: [])
+    private static let most = 2
+
+    /// What goes out with the newest message. `tails` are those of the messages before it, as the model still sees them, and a card that stands
+    /// there unchanged is not sent again.
+    func of(_ tails: [String]) -> String {
+        cards.compactMap { c -> String? in
+            let last = tails.last { $0.contains(FolderAsk.opens(c.w)) }
+            if last == nil && c.why == .shown || last?.contains(c.body) == true { return nil }
+            let say = last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
+            return "\n\n[\(say) \(c.head)]\n\(c.body)"
+        }.joined()
+    }
+
+    /// Characters of one card in a window of `window` tokens.
+    static func room(_ window: Int) -> Int { window > 8_192 ? 1_200 : 600 }
+
+    /// `tool`: the chat can ask the folder for more.
+    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool) -> Card {
+        Card(w: w, why: why,
+             head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + " If the answer is in here, give it from this alone and name where it comes from. "
+                + (tool ? "For anything else about it call \(MailTools.folder) with the name \(w.id)." : "If it is not, say so."),
+             // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
+             body: Kept.result(MailTools.folder, FolderAsk.card(w, room: room(window))))
+    }
+
+    /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only
+    /// when an earlier message had their card.
+    static func meant(_ text: String, _ all: [FolderWhole], own: UUID?) -> [(w: FolderWhole, why: Why)] {
+        let named = FolderAsk.meant(text, all)
+        let why = all.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? .shown) }
+        return Array(why.filter { $0.why != .shown }.sorted { $0.why.rawValue < $1.why.rawValue }.prefix(most)) + why.filter { $0.why == .shown }
+    }
+}

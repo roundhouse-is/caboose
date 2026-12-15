@@ -13,6 +13,8 @@ import SwiftData
     var draft = ""
     /// The part of an answer that the next message is about. A picture is drawn from the words alone.
     var part = ""
+    /// The folder that this chat is about, from **Ask about this** on its page. See `FolderChats`.
+    var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.defaults) } } }
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
@@ -91,6 +93,7 @@ import SwiftData
         self.app = app; self.store = store; self.chat = chat
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
+        about = FolderChats.of(chat?.id, app.defaults)
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
         app.research.opened(self)
     }
@@ -273,6 +276,7 @@ import SwiftData
         new.scheduled = run != nil
         store.context.insert(new)
         chat = new
+        if let about, !temporary { FolderChats.mark(new.id, about, app.defaults) }
     }
     /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
     @ObservationIgnored private var worked: String??
@@ -424,7 +428,10 @@ import SwiftData
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + (searches ? Prompt.searchHint : "")
+                let (folders, named) = await folderTail(question, model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
+                slips += named
+                try Task.checkCancellation()
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "")
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -444,7 +451,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, voice: self.talking != nil), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }) },
@@ -530,6 +537,7 @@ import SwiftData
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
+        else if another == nil, self.run == nil, !Task.isCancelled { offerFolder() }
         if let room { tidy(room.budget, room.block) }
     }
     private func put(_ s: FolderSlip) {
@@ -546,9 +554,19 @@ import SwiftData
     /// The same for the mail that the step `s` read.
     func keepTrack(of s: Step) {
         guard let id = MailTools.mail(of: s) else { return }
+        keepTrack(mail: id)
+    }
+    /// The same from the line under an answer, see `FolderOffers`. It begins with the mail that the line is about, so it finds the same matter.
+    func keepTrack(_ l: FolderOffers.Line) {
+        guard let chat else { return }
+        keepTrack(mail: l.mail) { [app] in app.folders.offers.done(chat.id) }
+    }
+    private func keepTrack(mail id: String, then: @escaping () -> Void = {}) {
         search("Reading the mail", none: "No folder could be made from this mail.") { [self] w, show in
             guard let (box, mail) = try await app.mail.desk.mail(id) else { throw ToolFault("This mail is no longer in your mailbox.") }
-            return try await w.from(box, mail, show)
+            let f = try await w.from(box, mail, show)
+            if f != nil { then() }
+            return f
         }
     }
     private func search(_ line: String, none: String, _ find: @escaping (FolderWork, (String) -> Void) async throws -> Folder?) {

@@ -16,6 +16,8 @@ import SwiftData
     @ObservationIgnored private var was: [UUID: Folder.State] = [:]
     @ObservationIgnored private unowned let app: AppModel
     init(_ app: AppModel) { self.app = app }
+    /// The line under an answer that offers a folder.
+    @ObservationIgnored private(set) lazy var offers = FolderOffers(app.defaults)
 
     var work: FolderWork { FolderWork(store: app.store, mail: app.mail.desk, model: model) }
     /// The model for short jobs, as for the steps of research.

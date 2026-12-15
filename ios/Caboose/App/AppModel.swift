@@ -75,7 +75,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 @Observable final class AppModel {
     enum Link { case unknown, checking, ok, down, refused }
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     let store: Store
     let connections: Connections
     let mail: Mailboxes

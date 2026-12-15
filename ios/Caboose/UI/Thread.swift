@@ -353,6 +353,7 @@ struct EntryView: View {
                 if aloud.steppedIn == entry.id { Text(Who.steppedIn).voice(.small, Ink.soft) }
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
+                if newest { FolderOfferLine(chat: chat, answer: entry) }
             }
         }
     }
