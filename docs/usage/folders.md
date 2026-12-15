@@ -49,7 +49,7 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 
 ## A trip
 
-This is in the Android app.
+This is in both apps. The iPhone shows no passes, see [On iPhone](#on-iphone).
 
 Say "Keep track of my Lisbon trip". When the mails hold at least two bookings with a day and a place, the page shows the trip by itself. There is nothing to choose.
 
@@ -207,7 +207,9 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | **Keep track of this** for the last answer | **More** below the answer |
 | Your iPhone's own backup | Folders are not in it. Use a [locked backup](backup-and-restore.md#on-iphone), which an Android phone opens too |
 
+A [trip](#a-trip) shows itself on iPhone too. **Add to your calendar** shows the events on the same card as in a chat and asks once. A time is put in with the clocks of its place, and the calendar shows it in those of your iPhone.
+
 These are not there yet:
 
-- [Trips](#a-trip), [papers](#papers), **Share as PDF** and [papers in your Drive](#papers-in-your-drive). A backup from an Android phone brings the folders without them.
+- [Papers](#papers), so also the tickets and passes of a trip, **Share as PDF** and [papers in your Drive](#papers-in-your-drive). A backup from an Android phone brings the folders and bookings without them.
 - The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.
