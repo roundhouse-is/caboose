@@ -42,6 +42,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** The store, the drafts and the grant tell nobody when they change, so the open page reads them again this often. */
+private const val MESSAGES_LOOK_MS = 1_500L
+
 fun listenerGranted(ctx: Context) = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
 
 /** False in a build that does not declare the notification listener, where reply help could only fail. */
@@ -131,7 +134,7 @@ fun MessagesScreen(onBack: () -> Unit) {
     var granted by remember { mutableStateOf(listenerGranted(ctx)) }
     var waiting by remember { mutableStateOf(emptyList<Pending>()) }
     fun edit(f: (MsgState) -> MsgState) { store.update(f); st = store.state() }
-    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); waiting = Drafts.waiting(); delay(1500) } }
+    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); waiting = Drafts.waiting(); delay(MESSAGES_LOOK_MS) } }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     val person = if (page.startsWith(Page.PERSON)) Apps.readable(st.contacts).firstOrNull { it.id == page.removePrefix(Page.PERSON) } else null

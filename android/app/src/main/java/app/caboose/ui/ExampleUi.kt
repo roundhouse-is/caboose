@@ -13,6 +13,9 @@ import app.caboose.agent.ToolStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 
+/** The example acts out a short read before it asks, so that its order can be followed. */
+private const val EXAMPLE_READS_MS = 1_200L
+
 /**
  * A short chat to look at before there is a server. Every word is fixed here. It is drawn with the parts of the real chat and has nothing
  * behind it: no model, no tool and no storage, so it does nothing on the phone and leaves nothing.
@@ -41,7 +44,7 @@ object Example {
 @Composable
 fun ColumnScope.ExampleChat() {
     var at by rememberSaveable { mutableStateOf(Example.At.Reading) }
-    LaunchedEffect(at) { if (at == Example.At.Reading) { delay(1_200); at = Example.At.Asking } }
+    LaunchedEffect(at) { if (at == Example.At.Reading) { delay(EXAMPLE_READS_MS); at = Example.At.Asking } }
     val steps = Example.steps(at)
     Panel(border = C.amber) { Text(Example.NOTE, style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
     Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) { UserBubble(Example.ASK) }

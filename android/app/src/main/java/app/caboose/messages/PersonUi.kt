@@ -23,6 +23,8 @@ import java.util.UUID
 internal object JustAdded { var id = ""; var key = "" }
 
 private const val ASK_MS = 3_600_000L
+/** The shade tells the app of a message but not of one that went away, so the open page reads who wrote this often. */
+private const val WRITERS_LOOK_MS = 2_000L
 
 /** Who to add: people whose message is in the shade now, the next person who writes, or a name typed by hand. */
 @Composable
@@ -30,7 +32,7 @@ internal fun AddPage(st: MsgState, granted: Boolean, edit: Edit, open: (String) 
     var found by remember { mutableStateOf<List<Writer>?>(null) }
     var looked by remember { mutableStateOf(false) }
     // Read while this page is open and at no other time.
-    LaunchedEffect(granted) { while (granted) { found = MessageListener.writers(); looked = true; delay(2_000) } }
+    LaunchedEffect(granted) { while (granted) { found = MessageListener.writers(); looked = true; delay(WRITERS_LOOK_MS) } }
     val now = System.currentTimeMillis()
     var note by remember { mutableStateOf("") }
     fun add(c: Contact, key: String = "") {

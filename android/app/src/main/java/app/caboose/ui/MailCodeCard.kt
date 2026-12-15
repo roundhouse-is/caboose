@@ -22,6 +22,9 @@ import app.caboose.mail.CodeCards
 import app.caboose.mail.MailHub
 import kotlinx.coroutines.delay
 
+/** How often the card looks whether its code has run out. */
+private const val CODE_LOOK_MS = 5_000L
+
 /**
  * The code the agent found, for the user to read. It lives in memory only: not in the message log, a log line or the
  * history sent to the model, in a temporary chat or any other. It goes when it leaves the screen or after 10 minutes.
@@ -38,7 +41,7 @@ fun MailCodeCard() {
     var now by remember(c.ref) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(c.ref) {
         while (true) {
-            delay(5_000); now = System.currentTimeMillis()
+            delay(CODE_LOOK_MS); now = System.currentTimeMillis()
             if (CodeCardLife.expired(c.shownAt, now)) { cards.clear(c.ref); break }
         }
     }

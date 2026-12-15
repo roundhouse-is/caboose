@@ -22,6 +22,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 
+/** How often the follow looks whether its time is over or the position has been missing for a while. */
+private const val QUIET_LOOK_MS = 30_000L
+
 /** One followed trip. [until] is in the clock that counts while the phone sleeps. */
 data class Trip(val to: Target, val near: Double, val until: Long) {
     /** A notification has room for the station, not for its whole address. */
@@ -82,7 +85,7 @@ class TripService : Service() {
         var left: Double? = null
         val quiet = scope.launch {
             while (true) {
-                delay(30_000)
+                delay(QUIET_LOOK_MS)
                 // Also the way out when no position comes at all.
                 if (SystemClock.elapsedRealtime() >= t.until) break
                 if (SystemClock.elapsedRealtime() - seen > 60_000) show(t, "No position right now." + left?.let { " Last: ${PlaceText.length(it)} to go." }.orEmpty())

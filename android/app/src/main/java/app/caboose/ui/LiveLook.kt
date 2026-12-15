@@ -55,6 +55,9 @@ import app.caboose.vision.LookState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** How long a note about the camera stays: long enough to be read once. */
+private const val LOOK_NOTE_MS = 4_000L
+
 private val Paper = DarkC.text
 private val Dim = DarkC.text2
 private val CameraRed = DarkC.accent
@@ -110,7 +113,7 @@ fun rememberLookUi(session: LookSession): LookUi {
             LookNotice.Unavailable -> ui.note = "Camera unavailable"
             null -> {}
         }
-        if (notice != null) { session.notice.value = null; if (notice != LookNotice.AutoOff) { delay(4000); ui.note = "" } }
+        if (notice != null) { session.notice.value = null; if (notice != LookNotice.AutoOff) { delay(LOOK_NOTE_MS); ui.note = "" } }
     }
     return ui
 }

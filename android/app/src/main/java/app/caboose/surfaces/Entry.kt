@@ -13,6 +13,9 @@ import app.caboose.widget.WidgetSync
 import java.io.File
 import kotlin.concurrent.thread
 
+/** A file that comes at once needs no note, so it shows only when the fetch takes longer. */
+private const val FETCH_NOTE_MS = 700L
+
 /**
  * Trampoline for the share sheet and for text selection ("Summarise", "Ask Caboose", "Save to memory").
  * It hands the content to the chat as a draft and finishes. The user reads it and presses send.
@@ -31,7 +34,7 @@ class ShareActivity : Activity() {
         val streams = if (i == null) emptyList() else streams(i)
         if (streams.isEmpty()) { finishWith(Handoff.start(mode, text)); return }
         // A file from a cloud app is fetched now, and until then there is nothing on the screen.
-        window.decorView.postDelayed({ if (!isFinishing) say("Getting what you shared…") }, 700)
+        window.decorView.postDelayed({ if (!isFinishing) say("Getting what you shared…") }, FETCH_NOTE_MS)
         // The grant on a shared picture or file ends with this activity, so keep a private copy for the chat.
         thread {
             // Only what an app hands over, never a path, which could name a file of Caboose itself.

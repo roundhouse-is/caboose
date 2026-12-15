@@ -39,6 +39,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
+/** Chats near in meaning are looked for once the typing pauses, not for every letter. */
+private const val TYPING_PAUSE_MS = 600L
+
 internal fun whenLabel(t: Long): String {
     val now = Calendar.getInstance(); val c = Calendar.getInstance().apply { timeInMillis = t }
     return when {
@@ -129,7 +132,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     LaunchedEffect(q, allPapers) { paperHits = if (searching) documents.find(q.trim(), allPapers.orEmpty()) else emptyList() }
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
     // One request when the typing stops, not one for each letter.
-    LaunchedEffect(q) { near = null; if (searching) { delay(600); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
+    LaunchedEffect(q) { near = null; if (searching) { delay(TYPING_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
     val foundPapers = remember(q, papers, paperHits) { searchDocuments(q, papers, paperHits) }
     val found = remember(q, convs, hits, mems, media) { search(q, convs, hits, mems, media) }
 

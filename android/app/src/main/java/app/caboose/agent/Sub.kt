@@ -108,7 +108,9 @@ object SubAgent {
             else throw e
         }
     }
+    /** One more try after a fault that may pass, once the server has had a moment. */
     private const val AGAIN_MS = 1_000L
+    /** The pauses while the server is out of reach, longer each time, for a phone that is changing its network. */
     internal val AWAY_MS = longArrayOf(2_000, 4_000, 8_000, 16_000, 30_000)
 
     /** Runs one part to a short answer. [call] runs one of [tools], and [doing] hears what it is about to do. Never throws except on cancellation. */

@@ -222,6 +222,7 @@ class PyRuntime(private val appCtx: Context) {
         const val NOT_INSTALLED = "Error: Python is not installed on this phone. Use language js instead, or tell the user they can add Python in Settings under Python."
         const val RUN_MS = 5000L
         const val START_MS = 30_000L
+        /** The runtime takes memory, so it is let go when no script has run for this long. */
         const val IDLE_MS = 90_000L
         const val MAX_JSON = 40_000
         private const val HOST_NAME = "pyodide.invalid"

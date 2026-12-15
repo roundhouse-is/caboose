@@ -43,6 +43,9 @@ import app.caboose.ui.Track
 import app.caboose.ui.TrackStop
 import kotlinx.coroutines.delay
 
+/** The time on the lane is shown in whole minutes, so a look every few seconds keeps it right. */
+private const val LANE_TICK_MS = 5_000L
+
 /** What the shared code may ask of the screen lane. The play flavor answers the same calls with nothing. */
 object ScreenLane {
     const val available = true
@@ -91,7 +94,7 @@ object ScreenLane {
         val ui by engine.ui.collectAsState()
         if (!ui.mode.active) return
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
+        LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(LANE_TICK_MS) } }
         var open by remember { mutableStateOf(false) }
         // The text gives way and scrolls, so that Stop and the box below stay whole on a small screen with large text.
         val high = LocalConfiguration.current.screenHeightDp.dp / if (rememberWin().bigFont) 3 else 2

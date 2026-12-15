@@ -64,6 +64,7 @@ object HomeStart {
             try { ask { if (slow.isActive) slow.cancelAndJoin(); if (said) { said = false; say(known ?: "Thinking") } } } finally { told.cancel(); slow.cancel() }
         }
     }
+    /** A quiet this long is worth telling of: the computer at home is still reading the chat. */
     private const val READS_MS = 4_000L
     private const val LONG = 4_000
     private val ANSWER = JsonPrimitive("assistant")

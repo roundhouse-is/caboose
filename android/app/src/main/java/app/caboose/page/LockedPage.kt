@@ -81,6 +81,7 @@ suspend fun pagePdf(ctx: Context, source: PageSource, out: File, paper: PrintAtt
     } finally { withContext(NonCancellable) { w.destroy() } }
 }
 
+/** The bound of the wait for a page to be shown. */
 private const val LOAD_MS = 10_000L
 
 internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, zoom: Int = 100, onEnd: (PageEnd) -> Unit, onLink: (String) -> Unit): WebView {

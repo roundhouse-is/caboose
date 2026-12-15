@@ -35,6 +35,9 @@ import kotlinx.serialization.encodeToString
 import java.time.Instant
 import java.time.ZoneId
 
+/** The undo notice counts down in seconds. */
+private const val UNDO_TICK_MS = 1_000L
+
 /** The system apps whose notifications are looked at. Every other package is dropped on arrival. */
 object Apps {
     private val whatsapp = setOf("com.whatsapp", "com.whatsapp.w4b")
@@ -388,7 +391,7 @@ class MessageListener : NotificationListenerService() {
             while (true) {
                 val w = p.window ?: break
                 if (w.tick(System.currentTimeMillis()) != UndoWindow.Tick.Wait) break
-                MsgNotif.undo(this@MessageListener, p, w.remainingSecs(System.currentTimeMillis())); delay(1000)
+                MsgNotif.undo(this@MessageListener, p, w.remainingSecs(System.currentTimeMillis())); delay(UNDO_TICK_MS)
             }
         }
         return true

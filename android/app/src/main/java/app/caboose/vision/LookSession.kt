@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The camera's limits are counted in seconds. */
+private const val TICK_MS = 1_000L
+
 /** Takes one still from the open camera and returns the encoded frame, or null when the camera failed. */
 typealias FrameGrabber = suspend () -> ByteArray?
 
@@ -28,7 +31,7 @@ class LookSession(private val scope: CoroutineScope, private val now: () -> Long
     fun cameraOn() {
         state.value = Look.cameraOn(now()); notice.value = null
         ticker?.cancel()
-        ticker = scope.launch { while (true) { delay(1000); tick() } }
+        ticker = scope.launch { while (true) { delay(TICK_MS); tick() } }
     }
 
     fun cameraOff() {

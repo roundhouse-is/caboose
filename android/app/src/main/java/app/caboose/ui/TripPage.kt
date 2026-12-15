@@ -25,6 +25,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+/** Times on the page are in minutes, so a look this often keeps them right. */
+private const val TRIP_TICK_MS = 20_000L
+
 /** What the rows of a trip can do. Nothing is changed in a closed folder. */
 class TripActs(val open: Boolean, val show: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val file: (FolderFile) -> Unit, val close: () -> Unit)
 
@@ -32,7 +35,7 @@ class TripActs(val open: Boolean, val show: (FolderEntry) -> Unit, val fix: (Fol
 @Composable
 internal fun rememberNow(): Instant {
     var now by remember { mutableStateOf(Instant.now()) }; val life = LocalLifecycleOwner.current
-    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = Instant.now(); delay(20_000) } } }
+    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = Instant.now(); delay(TRIP_TICK_MS) } } }
     return now
 }
 

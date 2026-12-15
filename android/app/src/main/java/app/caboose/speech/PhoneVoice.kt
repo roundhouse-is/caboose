@@ -105,6 +105,7 @@ object PhoneVoice {
     private var disk: SharedPreferences? = null
     private var engine: TextToSpeech? = null
     private var closing: Job? = null
+    /** The engine takes memory, so it is let go when nothing was said for this long. */
     private const val IDLE_MS = 60_000L
     private const val START_MS = 10_000L
     private const val MAKE_MS = 60_000L

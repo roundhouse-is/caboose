@@ -116,5 +116,6 @@ object Browser {
         try { combine(unseen, held) { l, h -> l.filter { it.first.chat !in h } }.distinctUntilChanged().collectLatest { if (it.isEmpty()) BrowserNotice.clear(ctx) else BrowserNotice.ongoing(ctx, it) } } finally { BrowserNotice.clear(ctx) }
     }
 
+    /** Turning the phone hides the page for less than this, which is not being away. */
     private const val GRACE_MS = 1_000L
 }

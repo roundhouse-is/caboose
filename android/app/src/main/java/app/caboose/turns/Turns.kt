@@ -107,6 +107,7 @@ class TurnBook(private val scope: CoroutineScope, private val ended: suspend (Tu
     /** Ends every answer nobody is looking at. */
     fun stopAway(why: () -> CancellationException) = running.value.filter { it !== seen.value }.forEach { it.job?.cancel(why()) }
 
+    /** Turning or folding the phone hides a chat for less than this, which is not being away. */
     companion object { const val GRACE_MS = 1_000L }
 }
 

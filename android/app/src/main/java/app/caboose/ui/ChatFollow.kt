@@ -30,6 +30,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/** A scroll that lasts longer than this is a person's, since the app's own is one jump. */
+private const val LONG_SCROLL_MS = 50L
+
 /** What the thread looked like after a layout: how many items, the end of the last one that shows, its key, and the height it shows in. */
 data class ThreadShape(val count: Int, val last: Any?, val end: Int, val height: Int)
 
@@ -98,7 +101,7 @@ fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean,
     LaunchedEffect(list) {
         var long = false
         snapshotFlow { list.isScrollInProgress }.collectLatest { moving ->
-            if (moving) { delay(50); long = true } else if (long) { long = false; f.rested(list.atEnd(slop)); if (f.on) list.toEnd() }
+            if (moving) { delay(LONG_SCROLL_MS); long = true } else if (long) { long = false; f.rested(list.atEnd(slop)); if (f.on) list.toEnd() }
         }
     }
     return f

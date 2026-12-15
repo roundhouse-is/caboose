@@ -24,8 +24,11 @@ data class DriveBackupFile(val id: String, val name: String, val size: Long, val
 /** A readable paper in the Drive, or the folder of one matter. [mark] says what is in it and only this app sees it. */
 data class DrivePaper(val id: String, val name: String, val mark: String)
 
+/** The first pause before a request that the Drive turned away is tried again. It doubles with each try, as Google asks. */
+private const val RETRY_MS = 1_000L
+
 /** The Drive REST API, version 3, as far as backups and the papers of folders need it. Every failure is a [DriveException] with a line for the user. */
-class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val token: suspend (refused: String) -> String, private val pause: suspend (tries: Int) -> Unit = { delay(1000L shl (it - 1)) }) {
+class DriveApi(http: OkHttpClient, private val hosts: DriveHosts, private val token: suspend (refused: String) -> String, private val pause: suspend (tries: Int) -> Unit = { delay(RETRY_MS shl (it - 1)) }) {
     private val quick = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     /** No limit on the whole call: a large file takes as long as it takes. A stalled one still ends. */
     private val long = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()

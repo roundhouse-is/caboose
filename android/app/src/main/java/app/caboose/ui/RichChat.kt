@@ -51,6 +51,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** The time a research job has run, in seconds. */
+private const val RESEARCH_TICK_MS = 1_000L
+/** The player tells no position as it goes, so the bar reads it this often. */
+private const val CLIP_TICK_MS = 200L
+
 // Drawing for the cards of docs/architecture/generative-ui.md. Everything here is inert: no fetch, no markup, no run.
 
 private const val CODE_LINES = 12
@@ -230,7 +235,7 @@ private fun NoteView(c: UiShow.Note, picked: List<Int>?, enabled: Boolean, onPic
 fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) -> Unit, onStart: () -> Unit, onCancel: () -> Unit) {
     val raw = remember(m.content) { ResearchJob.decode(m.content) } ?: return
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(raw.status) { while (raw.active || raw.preparing) { delay(1000); now = System.currentTimeMillis() } }
+    LaunchedEffect(raw.status) { while (raw.active || raw.preparing) { delay(RESEARCH_TICK_MS); now = System.currentTimeMillis() } }
     val j = ResearchJob.effective(raw, now)
     val lamp = when { j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -348,7 +353,7 @@ internal fun AudioPlayer(path: String) {
         }?.let { p -> p.setOnCompletionListener { playing = false; pos = 0 }; dur = p.duration; player = p }
     }
     DisposableEffect(path) { onDispose { player?.let { runCatching { it.release() } }; if (Clip.stop != null && playing) Clip.stop = null } }
-    LaunchedEffect(playing) { while (playing) { pos = player?.currentPosition ?: 0; delay(200) } }
+    LaunchedEffect(playing) { while (playing) { pos = player?.currentPosition ?: 0; delay(CLIP_TICK_MS) } }
     fun toggle() {
         val p = player ?: return
         if (playing) { p.pause(); playing = false; return }

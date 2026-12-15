@@ -1256,6 +1256,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
 /** How long another model may be silent before the app says that it may be starting. */
 private const val SLOW_MS = 8_000L
+/** The talk shows how long it has gone on, in seconds. */
+private const val SECOND_MS = 1_000L
+/** The talk listens again after the line that it did not understand has been read. */
+private const val SAY_AGAIN_MS = 1_500L
+/** How long a fault of the talk stays on the screen. */
+private const val FAULT_SHOWN_MS = 2_000L
 
 private const val CARD_SAID = "I put it in the chat."
 
@@ -1324,7 +1330,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         if (on) return
         look.reset(); clock?.cancel()
         error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
-        clock = viewModelScope.launch { while (true) { delay(1000); seconds.value += 1 } }
+        clock = viewModelScope.launch { while (true) { delay(SECOND_MS); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
         into.value?.turn?.talk = loop
     }
@@ -1362,7 +1368,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 phase.value = LivePhase.Thinking
                 // Taken at the end of speech, before transcription, so the frame matches what was said.
                 val frame = look.takeForTurn()
-                val text = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(1500); error.value = ""; continue }
+                val text = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
                 if (text.isBlank()) { look.finishSend(false); continue }
                 heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
                 ready?.join()
@@ -1437,7 +1443,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             answering.value = false
             if (!voice.end()) saying.value = ""
         }
-        if (fault != null) { delay(2000); error.value = "" }
+        if (fault != null) { delay(FAULT_SHOWN_MS); error.value = "" }
     }
 
     /** Undo on the screen, while the talk goes on. */

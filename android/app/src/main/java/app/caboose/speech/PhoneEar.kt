@@ -43,6 +43,7 @@ object PhoneEar {
     private var closing: Job? = null
     /** Live is on and the next words may come at any time. */
     @Volatile private var held = false
+    /** The model for listening takes memory, so it is let go when nothing was heard for this long. */
     private const val IDLE_MS = 60_000L
     private const val WORK = "phone_ear"
     /** Set from the tap until it is there: whether mobile data may be used. */

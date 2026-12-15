@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/** A server that is away tells nobody when it is back, so it is looked for again this often. */
 private const val RECHECK_MS = 15_000L
 
 /** Looks again for each server in use that is away, now and until it answers. */

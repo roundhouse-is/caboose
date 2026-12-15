@@ -32,6 +32,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+/** The store and the grants tell nobody when they change, so the open page reads them again this often. */
+private const val CALLS_LOOK_MS = 1_500L
+
 class CallsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +65,7 @@ private fun CallsScreen(openId: String?, onBack: () -> Unit) {
     fun edit(f: (CallsState) -> CallsState) { store.update(f); st = store.state() }
     LaunchedEffect(Unit) {
         store.prune(System.currentTimeMillis())
-        while (true) { granted = listenerGranted(ctx); dialer = dialerOf(ctx); st = store.state(); log = store.log(); kotlinx.coroutines.delay(1500) }
+        while (true) { granted = listenerGranted(ctx); dialer = dialerOf(ctx); st = store.state(); log = store.log(); kotlinx.coroutines.delay(CALLS_LOOK_MS) }
     }
     var page by rememberSaveable { mutableStateOf(if (openId != null) CallPage.PERSON + openId else CallPage.HOME) }
     val person = if (page.startsWith(CallPage.PERSON)) st.people.firstOrNull { it.id == page.removePrefix(CallPage.PERSON) } else null
