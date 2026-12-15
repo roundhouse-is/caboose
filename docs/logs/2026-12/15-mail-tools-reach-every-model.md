@@ -15,8 +15,8 @@ When a model writes a tool call as text, the text is not the answer. A call that
 
 The mail search says that it returns the newest ten first, and how to ask for a span of time and for older mail.
 
-When the server sends nothing for 90 seconds, "Nothing from the server for 1 min 30 s" stands under the working line, with Try again beside Stop. The request goes on, since a long prompt can take that long, and the line goes when the next byte comes. When the list of the server says that the chat model takes no tools, or on Android a request was refused for them, a line above the text box says that mail, folders and the phone are off.
+When the server sends nothing for 90 seconds, "Nothing from the server for 1 min 30 s" stands under the working line, with Try again beside Stop. The request goes on, since a long prompt can take that long, and the line goes when the next byte comes. When the list of the server says that the chat model takes no tools, or a request was refused for them, a line above the text box says that mail, folders and the phone are off.
 
-The steps under an answer no longer show the notice, meant for the model, that a mail asks the assistant to act. All of this is on both phones. Only Android keeps reasoning that a server streams as `reasoning_content` with its turn and sends it back, since DeepSeek refuses a request with tools without it; the iPhone does not yet.
+The steps under an answer no longer show the notice, meant for the model, that a mail asks the assistant to act. In its place stands a line with an amber dot: "A mail here tells the assistant what to do. Caboose treated it as text only." Both phones keep reasoning that a server streams as `reasoning_content` with its turn and send it back as it came, since DeepSeek refuses a request with tools without it. All of this is on both phones.
 
 [Model routing](../../architecture/model-routing.md#tool-support) and [the context engine](../../architecture/context-engine.md#which-tools-a-chat-carries) say how it works.
