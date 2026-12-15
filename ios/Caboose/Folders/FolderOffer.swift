@@ -109,42 +109,83 @@ nonisolated enum FolderOffer {
     }
 }
 
+/// What the offers and the folders of chats know, in one small file in the folder of the store. That folder is kept out of the iPhone's backup, as
+/// the chats are, and a link to a chat or a folder is of no use without them. It is read once, and written whole and at once at each change.
+final class FolderLinks {
+    private struct Held: Codable {
+        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:]
+    }
+    static let file = "folder-links.json"
+    private static let asked = "folder.offered", line = "folder.line.", chat = "folder.chat."
+    private let url: URL
+    private var held = Held()
+
+    /// Takes in what earlier versions kept in `defaults`, once, and removes it from there when the file is written.
+    init(_ home: URL, moving defaults: UserDefaults) {
+        url = home.appending(path: Self.file)
+        if let d = try? Data(contentsOf: url), let h = try? JSONDecoder().decode(Held.self, from: d) { held = h }
+        var moved = false
+        let all = defaults.dictionaryRepresentation()
+        if let old = all[Self.asked] as? [String] { held.offered = Array(Set(held.offered).union(old)); moved = true }
+        for (k, v) in all {
+            if k.hasPrefix(Self.line), let v = v as? String { held.lines[String(k.dropFirst(Self.line.count))] = held.lines[String(k.dropFirst(Self.line.count))] ?? v; moved = true }
+            if k.hasPrefix(Self.chat), let v = v as? String { held.chats[String(k.dropFirst(Self.chat.count))] = held.chats[String(k.dropFirst(Self.chat.count))] ?? v; moved = true }
+        }
+        guard moved, write() else { return }
+        for k in all.keys where k == Self.asked || k.hasPrefix(Self.line) || k.hasPrefix(Self.chat) { defaults.removeObject(forKey: k) }
+    }
+
+    var offered: Set<String> { Set(held.offered) }
+    var lines: [String: String] { held.lines }
+    func chat(_ id: UUID) -> UUID? { held.chats[id.uuidString].flatMap(UUID.init(uuidString:)) }
+    func offer(_ marks: Set<String>, line: String, of id: UUID) { held.offered = Array(offered.union(marks)); held.lines[id.uuidString] = line; write() }
+    func drop(line id: UUID) { held.lines[id.uuidString] = nil; write() }
+    func set(chat id: UUID, folder: UUID?) { held.chats[id.uuidString] = folder?.uuidString; write() }
+
+    @discardableResult private func write() -> Bool {
+        do {
+            try JSONEncoder().encode(held).write(to: url, options: .atomic)
+            // An atomic write makes a new file, so the mark is put on it again.
+            var out = URLResourceValues()
+            out.isExcludedFromBackup = true
+            var at = url
+            try at.setResourceValues(out)
+            return true
+        } catch { return false }
+    }
+}
+
 /// The line itself: it stands under one answer until the next message, and is never made twice for one matter. What it knows stays on this
-/// iPhone: the hashes of `FolderOffer.marks` and the line of each chat.
+/// iPhone, out of its backup: the hashes of `FolderOffer.marks` and the line of each chat, see `FolderLinks`.
 @Observable final class FolderOffers {
     /// `answer` is the message it stands under, and `mail` is the mail that the folder begins with.
     struct Line: Equatable { let answer: UUID, mail: String }
     private(set) var lines: [UUID: Line] = [:]
     /// Groups that the decision model did not take, so that the same one is not asked about after every answer.
     @ObservationIgnored private var refused: Set<Set<String>> = []
-    @ObservationIgnored private let keep: UserDefaults
+    @ObservationIgnored private let keep: FolderLinks
     /// Brings back the lines that stood before the app was closed.
-    init(_ keep: UserDefaults) {
+    init(_ keep: FolderLinks) {
         self.keep = keep
-        for (k, v) in keep.dictionaryRepresentation() where k.hasPrefix(Self.line) {
-            guard let chat = UUID(uuidString: String(k.dropFirst(Self.line.count))), let p = (v as? String)?.split(separator: " "), p.count == 2, let a = UUID(uuidString: String(p[0])) else { continue }
+        for (k, v) in keep.lines {
+            guard let chat = UUID(uuidString: k), case let p = v.split(separator: " "), p.count == 2, let a = UUID(uuidString: String(p[0])) else { continue }
             lines[chat] = Line(answer: a, mail: String(p[1]))
         }
     }
 
-    private static let asked = "folder.offered", line = "folder.line."
     static let most = 12, wait = 6.0
-    func offered(_ marks: Set<String>) -> Bool { refused.contains(marks) || !marks.isDisjoint(with: keep.stringArray(forKey: Self.asked) ?? []) }
+    func offered(_ marks: Set<String>) -> Bool { refused.contains(marks) || !marks.isDisjoint(with: keep.offered) }
     func refuse(_ marks: Set<String>) { refused.insert(marks) }
     func put(_ chat: UUID, _ l: Line, _ marks: Set<String>) {
-        keep.set(Array(Set(keep.stringArray(forKey: Self.asked) ?? []).union(marks)), forKey: Self.asked)
-        keep.set("\(l.answer.uuidString) \(l.mail)", forKey: Self.line + chat.uuidString)
+        keep.offer(marks, line: "\(l.answer.uuidString) \(l.mail)", of: chat)
         lines[chat] = l
     }
     /// The person tapped one of its buttons, or the chat is gone. That it was offered stays known.
-    func done(_ chat: UUID) { keep.removeObject(forKey: Self.line + chat.uuidString); lines[chat] = nil }
+    func done(_ chat: UUID) { keep.drop(line: chat); lines[chat] = nil }
 }
 
 /// The folder that a chat was begun about, from **Ask about this** on its page. It goes with the chat on this iPhone and is no part of the prompt.
 enum FolderChats {
-    private static let key = "folder.chat."
-    static func of(_ chat: UUID?, _ keep: UserDefaults) -> UUID? { chat.flatMap { keep.string(forKey: key + $0.uuidString) }.flatMap(UUID.init(uuidString:)) }
-    static func mark(_ chat: UUID, _ folder: UUID?, _ keep: UserDefaults) {
-        if let folder { keep.set(folder.uuidString, forKey: key + chat.uuidString) } else { keep.removeObject(forKey: key + chat.uuidString) }
-    }
+    static func of(_ chat: UUID?, _ keep: FolderLinks) -> UUID? { chat.flatMap(keep.chat) }
+    static func mark(_ chat: UUID, _ folder: UUID?, _ keep: FolderLinks) { keep.set(chat: chat, folder: folder) }
 }

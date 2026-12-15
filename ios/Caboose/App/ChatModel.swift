@@ -14,7 +14,7 @@ import SwiftData
     /// The part of an answer that the next message is about. A picture is drawn from the words alone.
     var part = ""
     /// The folder that this chat is about, from **Ask about this** on its page. See `FolderChats`.
-    var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.defaults) } } }
+    var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.links) } } }
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
@@ -93,7 +93,7 @@ import SwiftData
         self.app = app; self.store = store; self.chat = chat
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
-        about = FolderChats.of(chat?.id, app.defaults)
+        about = FolderChats.of(chat?.id, app.links)
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
         app.research.opened(self)
     }
@@ -276,7 +276,7 @@ import SwiftData
         new.scheduled = run != nil
         store.context.insert(new)
         chat = new
-        if let about, !temporary { FolderChats.mark(new.id, about, app.defaults) }
+        if let about, !temporary { FolderChats.mark(new.id, about, app.links) }
     }
     /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
     @ObservationIgnored private var worked: String??

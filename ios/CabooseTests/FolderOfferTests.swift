@@ -82,15 +82,37 @@ extension FolderTests {
         #expect(FolderOffer.near(s, four) && !FolderOffer.near(s, eight) && !FolderOffer.near(s.map { FolderOffer.Seen(id: $0.id, opened: false, turns: $0.turns) }, four))
     }
 
-    @Test func anOfferIsKeptOnThePhoneAndMadeOnce() {
-        let keep = UserDefaults(suiteName: UUID().uuidString)!, chat = UUID(), line = FolderOffers.Line(answer: UUID(), mail: "1-a6")
-        let offers = FolderOffers(keep)
+    @Test func anOfferIsKeptOnThePhoneAndMadeOnce() throws {
+        let home = URL.temporaryDirectory.appending(path: UUID().uuidString), chat = UUID(), line = FolderOffers.Line(answer: UUID(), mail: "1-a6")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!, keep = FolderLinks(home, moving: defaults), offers = FolderOffers(keep)
         offers.put(chat, line, ["ab"])
-        #expect(FolderOffers(keep).lines[chat] == line && FolderOffers(keep).offered(["ab", "cd"]) && !FolderOffers(keep).offered(["cd"]))
+        func again() -> FolderOffers { FolderOffers(FolderLinks(home, moving: defaults)) }
+        #expect(again().lines[chat] == line && again().offered(["ab", "cd"]) && !again().offered(["cd"]))
         offers.done(chat)
-        #expect(FolderOffers(keep).lines[chat] == nil && FolderOffers(keep).offered(["ab"]))
+        #expect(again().lines[chat] == nil && again().offered(["ab"]))
         offers.refuse(["ef"])
         #expect(offers.offered(["ef"]) && !offers.offered(["ef", "gh"]))
+        let file = home.appending(path: FolderLinks.file)
+        #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
+    /// What earlier versions kept in the settings goes into the file once, and is gone from the settings, which the iPhone backs up.
+    @Test func whatTheSettingsKeptMovesToTheFileOnce() throws {
+        let home = URL.temporaryDirectory.appending(path: UUID().uuidString), chat = UUID(), answer = UUID(), folder = UUID()
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        defaults.set(["ab", "cd"], forKey: "folder.offered")
+        defaults.set("\(answer.uuidString) 1-a6", forKey: "folder.line.\(chat.uuidString)")
+        defaults.set(folder.uuidString, forKey: "folder.chat.\(chat.uuidString)")
+        defaults.set("kept", forKey: "other")
+        let keep = FolderLinks(home, moving: defaults)
+        #expect(FolderOffers(keep).lines[chat] == FolderOffers.Line(answer: answer, mail: "1-a6") && FolderOffers(keep).offered(["cd"]) && FolderChats.of(chat, keep) == folder)
+        #expect(!defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix("folder.") } && defaults.string(forKey: "other") == "kept")
+        let later = FolderLinks(home, moving: defaults)
+        #expect(FolderChats.of(chat, later) == folder && FolderOffers(later).offered(["ab"]))
+        FolderChats.mark(chat, nil, later)
+        #expect(FolderChats.of(chat, FolderLinks(home, moving: defaults)) == nil)
     }
 
     // MARK: The card at the tail

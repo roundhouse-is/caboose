@@ -77,6 +77,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
     let defaults: UserDefaults
     let store: Store
+    /// The links of offers and chats to folders, kept out of the iPhone's backup with the store.
+    let links: FolderLinks
     let connections: Connections
     let mail: Mailboxes
     let phone = PhoneVoice()
@@ -107,7 +109,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
-        self.store = store; self.defaults = defaults; self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
+        self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let kept = load("settings") ?? Settings()
         settings = kept
