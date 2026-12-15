@@ -50,10 +50,10 @@ enum PlannedNotices {
         last = task
         await task.value
     }
-    /// The same a moment later, for several changes at a time. It also tells iOS when Caboose wants to be started.
+    /// The same once the work at hand is done, so several changes in a row plan once. It also tells iOS when Caboose wants to be started.
     static func soon() {
-        wait?.cancel()
-        wait = Task { if (try? await Task.sleep(for: .milliseconds(300))) != nil { Router.timetable?.plan() } }
+        guard wait == nil else { return }
+        wait = Task { wait = nil; Router.timetable?.plan() }
     }
     private static func once() async {
         let now = await center.notificationSettings()
