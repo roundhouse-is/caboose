@@ -67,7 +67,7 @@ struct Agent {
         var spec = kit.next()
         var first = first
         var served: String?, finish: String?
-        var said = Said(), answered = false, counted = false
+        var said = Said(), answered = false, counted = false, nudged = false
         var round = 0, rounds = budget.rounds
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
         while round < rounds {
@@ -120,6 +120,24 @@ struct Agent {
                     calls = [ToolCall(id: "\(wish.rawValue)_\(round)", name: wish.tool, arguments: await first.arguments(wish).encoded)]
                     try Task.checkCancellation()
                 } else if !held.isEmpty { say(held, &said, emit) }
+            }
+            let written = calls.isEmpty && !text.isEmpty ? TextCalls.parse(text) : []
+            if !written.isEmpty, !written.contains(where: { $0.name == Cards.name }) {
+                // A call written as text is never the answer: it runs where it names a tool of the turn, else the model is told once.
+                emit(.unsay(said.unsay()))
+                let pool = spec.isEmpty ? [] : tools
+                var meant: [Tool] = []
+                for w in written { if let t = await TextCalls.resolve(w, pool, decide) { meant.append(t) } }
+                try Task.checkCancellation()
+                if !pool.isEmpty, meant.count == written.count {
+                    calls = written.indices.map { ToolCall(id: "call_text_\(round)_\($0)", name: meant[$0].name, arguments: written[$0].arguments.encoded) }
+                    text = ""
+                } else if !nudged {
+                    nudged = true
+                    messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, TextCalls.nudge(!spec.isEmpty)))
+                    rounds = max(rounds, round + 1)
+                    continue
+                } else { text = TextCalls.shown; say(TextCalls.shown, &said, emit) }
             }
             if calls.isEmpty {
                 if !spec.isEmpty, let more = await net.again(text, inDocument: wrote(steps), decide) {

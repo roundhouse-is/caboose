@@ -13,10 +13,20 @@ nonisolated enum Scored: Sendable, Equatable {
         guard case .of(let answers) = self, let p = answers[question]?["noul"]?.double, (0...1).contains(p) else { return nil }
         return p
     }
+    /// The chance of each option of a question with options. Nil when it got no readable answer.
+    func odds(_ question: String) -> [String: Double]? {
+        guard case .of(let answers) = self, let f = answers[question]?["probabilities"]?.fields, !f.isEmpty else { return nil }
+        var out: [String: Double] = [:]
+        for x in f { guard let p = x.value.double, (0...1).contains(p) else { return nil }; out[x.key] = p }
+        return out
+    }
 }
 
-/// A yes-or-no question for a decision model, under the name that its answer has.
-nonisolated struct Question: Sendable { let name: String, words: String }
+/// A question for a decision model, under the name that its answer has: yes or no, or one of `options`, each with what it means.
+nonisolated struct Question: Sendable {
+    let name: String, words: String
+    var options: [(String, String)] = []
+}
 
 nonisolated extension Server {
     static let decisions = "/v1/systemone"
@@ -32,12 +42,13 @@ nonisolated extension Server {
         }
     }
     private func decide(_ questions: [Question], _ state: JSON, _ model: String) async -> Scored {
-        let asked = questions.map { JSON.Field($0.name, .obj(("type", .string("noul")), ("instructions", .string($0.words)))) }
+        let asked = questions.map { q in JSON.Field(q.name, q.options.isEmpty ? .obj(("type", .string("noul")), ("instructions", .string(q.words)))
+            : .obj(("type", .string("choice")), ("instructions", .string(q.words)), ("criteria", .object(q.options.map { JSON.Field($0.0, .string($0.1)) })))) }
         do {
             let (data, _) = try await post(Self.decisions, .obj(("model", .string(model)), ("state", state), ("questions", .object(asked))), timeout: 60)
             guard let answers = JSON.parse(String(decoding: data, as: UTF8.self))?["answers"], answers.fields != nil else { return .missing }
             let said = Scored.of(answers)
-            return questions.contains { said.chance($0.name) != nil } ? said : .missing
+            return questions.contains { said.chance($0.name) != nil || said.odds($0.name) != nil } ? said : .missing
         } catch { return [404, 405, 501].contains((error as? ServerError)?.code) ? .missing : .silent }
     }
 
