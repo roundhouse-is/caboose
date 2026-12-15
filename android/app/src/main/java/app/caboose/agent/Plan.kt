@@ -97,8 +97,11 @@ fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySe
 
 private fun toolTokens(t: ToolDef, tier: Tier) = estTokens(ToolRegistry.render(listOf(t), tier).toString())
 
-/** Tools that are of no use alone: a page that was opened has to be read and clicked, a mail that was found has to be read. */
-private val partners = mapOf("email_search" to listOf("email_read")) + app.caboose.browser.BrowserTools.names.associateWith { app.caboose.browser.BrowserTools.names.toList() }
+/**
+ * Tools that are of no use alone: a page that was opened has to be read and clicked, a mail that was found has to be read. The folders come
+ * with a mail search, since their tool is to be asked before one.
+ */
+private val partners = mapOf("email_search" to listOf("email_read", app.caboose.folders.FolderTool.NAME)) + app.caboose.browser.BrowserTools.names.associateWith { app.caboose.browser.BrowserTools.names.toList() }
 fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(LinkedHashSet()) { n -> listOf(n) + partners[n].orEmpty() }
 
 /** Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words right behind the message keep a model from that, see docs/architecture/context-engine.md. */

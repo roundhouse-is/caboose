@@ -35,6 +35,21 @@ class SensorTest {
         assertEquals(Sensor.MAX_CANDIDATES, Sensor.candidates(many, emptyList()).size)
         assertEquals(listOf("t3"), Sensor.candidates(many.take(3), many.take(2)).map { it.name })
     }
+    @Test fun aMailboxLateInTheRegistryIsStillAskedAbout() = runTest {
+        // A small window, or a model whose list entry says nothing about tools, starts with a few tools: the rest are more than one
+        // request asks about, and the mail tools come last in the registry.
+        val withMail = Builtins.all + app.caboose.mail.MailTools.all + app.caboose.folders.FolderTool.def
+        val b = Budget.forCtx(131_072, toolsUnknown = true)
+        assertTrue(withMail.size - planTools(withMail, b).size > Sensor.MAX_CANDIDATES)
+        var asked = emptyList<String>()
+        val p = Sensor.plan(MemMemo(), Settings(), Fixtures.models(), "c", withMail, listOf("Go over my emails about the laptop repair and get a folder together"), false, b) { _, _, c ->
+            asked = c.map { it.name }; Verdict(0.9, c.map { it.name }.filter { it == "email_search" })
+        }
+        assertTrue("$asked", "email_search" in asked); assertTrue(asked.size <= Sensor.MAX_CANDIDATES)
+        // What a mail search is of no use without comes along, and the folders, which go before any search in the mails.
+        val carried = planTools(withMail, b, p.extra).map { it.name }
+        assertTrue("$carried", carried.containsAll(listOf("email_search", "email_read", app.caboose.folders.FolderTool.NAME)))
+    }
     @Test fun aToolIsAddedAtTheThreshold() {
         val c = listOf(tool("a"), tool("b"))
         assertEquals(listOf("a"), Sensor.verdict(answers("needs_tools" to 0.9, "tool:a" to Sensor.ADD_AT, "tool:b" to Sensor.ADD_AT - 0.01), c).add)

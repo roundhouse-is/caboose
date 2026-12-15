@@ -42,9 +42,18 @@ object Sensor {
         return Jobs.fallback(d.map { it.id }.sorted(), preferred.firstOrNull { p -> d.any { it.id == p } })
     }
 
-    /** Tools worth a question: not already planned, in the registry's fixed order, capped. */
-    fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> =
-        all.filter { t -> planned.none { it.name == t.name } }.take(MAX_CANDIDATES)
+    /**
+     * Tools worth a question: not already planned, capped, in the registry's fixed order. Past the cap each group takes its turn, one tool
+     * at a time, so that a group late in the registry, such as a mailbox, is asked about too.
+     */
+    fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> {
+        val rest = all.filter { t -> planned.none { it.name == t.name } }
+        if (rest.size <= MAX_CANDIDATES) return rest
+        val queues = rest.groupBy { it.group }.values.map { ArrayDeque(it) }
+        val picked = HashSet<String>()
+        while (picked.size < MAX_CANDIDATES) for (q in queues) if (picked.size < MAX_CANDIDATES) q.removeFirstOrNull()?.let { picked += it.name }
+        return rest.filter { it.name in picked }
+    }
 
     fun questions(candidates: List<ToolDef>): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))

@@ -166,13 +166,13 @@ A temporary chat compacts in its own in-memory database (see [temporary chat](te
 | Step | What happens |
 |---|---|
 | Base set | With a window above 32k and a model known to call tools, every built-in tool, the browser tools included (`baseTools`). Elsewhere a fixed core of four or seven. |
-| Decision model | Before the first round of a message, `Sensor` asks it which of the missing tools the message needs, in one batch of at most 24 questions and at most 3 seconds. Nothing is asked when nothing is missing, so a chat on a large window without connected servers or mail never waits. |
+| Decision model | Before the first round of a message, `Sensor` asks it which of the missing tools the message needs, in one batch of at most 24 questions and at most 3 seconds. Where more tools are missing, each group takes its turn, one tool at a time, so that mail, which comes last in the registry, is asked about too. Nothing is asked when nothing is missing, so a chat on a large window without connected servers or mail never waits. |
 | Words | Only when there is no decision model, or it does not answer, `ruleHits` adds tools by intent words and word overlap for that one message. The words are mostly English. |
 | `more_tools` | The chat model gets a tool it lacks by itself. The description names every tool outside the base set, and tells the model to call it before it says that something cannot be done. The turn loop answers it: the tools are in the block of the next round of the same turn. One such round per turn does not count against the round limit. The tool is left out when nothing is missing. |
 
 What was added is kept per chat in the order it arrived (`Sensor.Memo`: preferences, or memory for a temporary chat). A chat from before these notes were kept starts with the tools the words of its earlier messages give it, so it loses none.
 
-Each tool is taken or left by what came before it, so a later one never pushes out an earlier one. Two limits hold, however a tool was added: the number in the table below and an eighth of the window in estimated tokens, at most 16k. When a chat is full, `more_tools` says so and the model tells the user that a new chat has room. Browser tools are added together, and so are mail search and mail read.
+Each tool is taken or left by what came before it, so a later one never pushes out an earlier one. Two limits hold, however a tool was added: the number in the table below and an eighth of the window in estimated tokens, at most 16k. When a chat is full, `more_tools` says so and the model tells the user that a new chat has room. Browser tools are added together, and so are mail search, mail read and the folders.
 
 A tool that the user switched off, that the server cannot serve or that a run may not use is removed before all this. It is neither named nor added.
 
