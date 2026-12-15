@@ -4,7 +4,9 @@ import WebKit
 /// Reads a page whose words are put there by its scripts. A web view that nobody sees loads it without cookies or sign-ins, the words are
 /// read when they stop changing, and the page is thrown away. Nothing in it is ever clicked. See docs/architecture/browser-lane.md.
 final class DrawnPage: NSObject {
-    private static let limit = Duration.seconds(20), step = Duration.milliseconds(250)
+    /// No event says that scripts are done with a page, so its words are looked at each `step`, and it is read once they have stood still
+    /// for `settled`, or for `unsure` while it is short or loading.
+    private static let limit = Duration.seconds(20), step = Duration.milliseconds(250), settled = Duration.seconds(1.5), unsure = Duration.seconds(5)
     /// With this many letters a page is more than its frame or a word that it is loading.
     private static let enough = 200
     private static let schemes: Set = ["http", "https"]
@@ -51,7 +53,7 @@ final class DrawnPage: NSObject {
             try await Task.sleep(for: Self.step)
             let now = await look()
             if now.count != last { last = now.count; since = clock.now }
-            if clock.now - since > (now.ready && now.count >= Self.enough ? .seconds(1.5) : .seconds(5)) { break }
+            if clock.now - since > (now.ready && now.count >= Self.enough ? Self.settled : Self.unsure) { break }
         }
         guard !gone, last > 0, let at = web.url, Self.schemes.contains(at.scheme?.lowercased() ?? ""),
               let html = try? await web.callAsyncJavaScript("return document.documentElement.outerHTML.slice(0, most)", arguments: ["most": most + 1], contentWorld: .defaultClient) as? String else { return nil }

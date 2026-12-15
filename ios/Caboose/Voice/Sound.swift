@@ -174,6 +174,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         try AVAudioSession.sharedInstance().setActive(true)
         try await play(s, speed: speed)
     }
+    private static let meter = Duration.milliseconds(50)
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
     /// The player has the speed and keeps the pitch, because a server may refuse every speed but its own.
     func play(_ s: Sound, speed: Double) async throws {
@@ -181,8 +182,9 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         player.isMeteringEnabled = true; player.enableRate = true; player.rate = Float(speed)
         guard player.play() else { throw ToolFault("The sound could not be played.") }
         defer { player.stop(); level = 0 }
+        // The level moves the ring around the voice. The player has no event for it, so it is read at that pace.
         while player.isPlaying {
-            try await Task.sleep(for: .milliseconds(50))
+            try await Task.sleep(for: Self.meter)
             player.updateMeters()
             level = min(1, pow(10, Double(player.averagePower(forChannel: 0)) / 20) * 6)
         }

@@ -31,6 +31,8 @@ protocol LookEye: AnyObject {
     @ObservationIgnored private let ask: () async -> Bool
     @ObservationIgnored private var held: Task<Data?, Never>?
     @ObservationIgnored private var fades: Task<Void, Never>?
+    /// How long a line about the camera stays, long enough to read in Live.
+    private static let shown = Duration.seconds(6)
 
     init(_ eye: any LookEye = LookSession.eye, now: @escaping () -> Date = { .now }, may: @escaping () -> May = { LookSession.allowed() }, ask: @escaping () async -> Bool = { await LookSession.request() }) {
         self.eye = eye; self.now = now; self.may = may; self.ask = ask
@@ -107,7 +109,7 @@ protocol LookEye: AnyObject {
     private func broke() { if state.camera { off(); say("Camera unavailable") } }
     private func say(_ text: String) {
         line = text; fades?.cancel()
-        fades = Task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { line = nil } }
+        fades = Task { try? await Task.sleep(for: Self.shown); if !Task.isCancelled { line = nil } }
     }
 }
 

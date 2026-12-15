@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The history. It is the root of the app, under the open chat.
 struct ChatsView: View {
+    /// One request when the typing stops, not one for each letter.
+    private static let typing = Duration.milliseconds(600)
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Query(sort: \Chat.changed, order: .reverse) private var chats: [Chat]
@@ -75,10 +77,9 @@ struct ChatsView: View {
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
         .background { Color.clear.choices($asks, more?.title ?? "") { more.map(actions) ?? [] } }
-        // One request when the typing stops, not one for each letter.
         .task(id: typed) {
             near = nil
-            if typed.count >= 2, (try? await Task.sleep(for: .milliseconds(600))) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
+            if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
         }
         .onChange(of: router.granted) { settings = false }
         .safeAreaInset(edge: .bottom, spacing: 0) {

@@ -140,6 +140,7 @@ extension AppModel {
 final class MeaningWatch {
     private let app: AppModel
     private var wait: Task<Void, Never>?, due = true, saved: NSObjectProtocol?
+    /// Learning waits until the chats have been left alone for `quiet`, and what is left goes on after `next`, not at every save.
     private static let quiet = Duration.seconds(120), next = Duration.seconds(900)
 
     init(_ app: AppModel) {

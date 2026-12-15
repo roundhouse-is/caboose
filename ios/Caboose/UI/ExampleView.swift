@@ -51,7 +51,9 @@ struct ExampleView: View {
         } foot: {
             Button("Connect Caboose", action: connect).buttonStyle(MainButton())
         }
-        .task { guard at == .reading else { return }; try? await Task.sleep(for: .seconds(1.2)); if !Task.isCancelled { at = .asking } }
+        .task { guard at == .reading else { return }; try? await Task.sleep(for: Self.reads); if !Task.isCancelled { at = .asking } }
     }
+    /// The example is read for this long before it asks, as the app would.
+    private static let reads = Duration.seconds(1.2)
     private static let gate = Approval(step: Example.timer, summary: "Start a 20 minute timer")
 }

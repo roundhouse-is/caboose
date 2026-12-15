@@ -393,13 +393,15 @@ struct EntryView: View {
 }
 
 private struct CopyButton: View {
+    /// How long the button says that it was copied.
+    private static let told = Duration.seconds(1.5)
     let text: String
     @State private var done = false
     var body: some View {
         Button(done ? "Copied" : "Copy", systemImage: done ? "checkmark" : "doc.on.doc") {
             UIPasteboard.general.string = text
             done = true
-            Task { try? await Task.sleep(for: .seconds(1.5)); done = false }
+            Task { try? await Task.sleep(for: Self.told); done = false }
         }
         .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target().sensoryFeedback(.success, trigger: done) { $1 }
     }

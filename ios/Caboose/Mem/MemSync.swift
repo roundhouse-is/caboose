@@ -142,6 +142,8 @@ struct MemPass {
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
     nonisolated static let wake = "\(Bundle.main.bundleIdentifier ?? "").mem"
+    /// A Mem that is away is asked again after this many seconds, not at every change.
+    private static let away: TimeInterval = 900
 
     init(_ app: AppModel, _ mem: Mem) { self.app = app; self.mem = mem; state = app.kept("memSync") ?? MemSyncState() }
     private func change(_ f: (inout MemSyncState) -> Void) {
@@ -178,8 +180,7 @@ struct MemPass {
         r.requiresNetworkConnectivity = true; r.earliestBeginDate = when
         try? BGTaskScheduler.shared.submit(r)
         timer = Task { [weak self] in
-            // A Mem that is away is asked again after a while.
-            let wait = max(when.timeIntervalSinceNow, self?.state.error.isEmpty == false ? 900 : 0)
+            let wait = max(when.timeIntervalSinceNow, self?.state.error.isEmpty == false ? Self.away : 0)
             if wait > 0 { guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return } }
             await self?.run()
         }

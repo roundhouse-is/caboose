@@ -33,6 +33,8 @@ struct FolderNumberRow: View {
     let state: FolderState, entry: FolderEntry, acts: FolderActs
     @Environment(\.openURL) private var browse
     @State private var copied = false
+    /// How long the row says that it was copied.
+    private static let told = Duration.seconds(2)
     private var calls: Bool { entry.sure && entry.label == "phone" }
     var body: some View {
         FolderLine(menu: acts.open || !entry.said ? "More for \(FolderWords.label(entry)) \(entry.value)" : nil, more: { acts.more(.entry(entry)) }) {
@@ -49,7 +51,7 @@ struct FolderNumberRow: View {
                 FolderDoubt(state: state, entry: entry, acts: acts)
             }
         }
-        .task(id: copied) { if copied, (try? await Task.sleep(for: .seconds(2))) != nil { copied = false } }
+        .task(id: copied) { if copied, (try? await Task.sleep(for: Self.told)) != nil { copied = false } }
     }
     private func tap() { if !entry.sure { acts.read(entry) } else if calls { call() } else { copy() } }
     private func copy() {

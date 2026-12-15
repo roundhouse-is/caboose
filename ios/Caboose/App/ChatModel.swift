@@ -754,12 +754,13 @@ import SwiftData
     }
 
     /// The text on screen follows at most twenty times a second, so a fast model does not lay the thread out for every token.
+    private static let frame = Duration.milliseconds(50)
     private func say(_ t: String) {
         full += t
         heard?(t)
         guard flush == nil else { return }
         flush = Task {
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: Self.frame)
             guard !Task.isCancelled else { return }
             streaming = seen; flush = nil
         }

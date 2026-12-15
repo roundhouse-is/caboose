@@ -81,6 +81,7 @@ struct WaitingRunner: ViewModifier {
     let chat: ChatModel
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    /// While the server is away it is looked for again at this pace: nothing tells the app that it is back.
     private static let again = Duration.seconds(15)
     private struct Now: Equatable { var link: AppModel.Link, busy: Bool, active: Bool, edits: Bool, count: Int, by: Spare.Who? }
     func body(content: Content) -> some View {
