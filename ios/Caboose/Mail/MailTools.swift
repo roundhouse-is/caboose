@@ -18,7 +18,7 @@ enum MailTools {
     }
 
     static let all = [
-        Tool(name: search, label: "Search mail", icon: "envelope", description: "Search the user's mailbox. Returns up to 10 messages: id, sender, subject, date and a short snippet." + untrusted, usual: .auto, parameters: [],
+        Tool(name: search, label: "Search mail", icon: "envelope", description: "Search the user's mailbox. Returns up to 10 messages, newest first: id, sender, subject, date and a short snippet. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + untrusted, usual: .auto, parameters: [],
              ask: { a in ["Search your mail", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") },
              schema: schema([], ("from", "string", "Sender contains"), ("to", "string", "Recipient contains"), ("subject", "string", "Subject words"), ("text", "string", "Words anywhere in the message"),
                             ("after", "string", "From this date, like 2026-12-01"), ("before", "string", "Before this date"), ("unread", "boolean", "Only unread"), ("has_attachment", "boolean", "Only with an attachment"),
