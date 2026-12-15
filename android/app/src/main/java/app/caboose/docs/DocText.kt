@@ -118,6 +118,10 @@ object DocMessage {
     /** A tag or a header of ours inside a file would end the fence early or name another file. */
     fun escape(s: String): String = fence.replace(s) { m -> if (m.groupValues[2].isNotEmpty()) "(" + m.groupValues[2] else "&lt;" + m.groupValues[1] + "attached_file" }
 
+    private val opens = Regex("<attached_file name=\"[^\"\n]*\" \\w+=\"\\d+\" trust=\"\\w+\">\n?")
+    /** For the screen: [s] without the fences of [wrap]. One in the text of a file was made harmless by [escape], so those found are ours. */
+    fun unfenced(s: String): String = opens.replace(s, "").replace(END, "").replace("</attached_file>", "")
+
     fun wrap(name: String, d: DocText, body: String) = "<attached_file name=\"$name\" ${d.unit}s=\"${d.total}\" trust=\"${if (d.pasted) "user" else "untrusted"}\">\n$body\n</attached_file>"
     fun page(d: DocText, i: Int) = "[${d.unit} ${i + 1}]\n" + escape(d.pages[i]).ifBlank { "(no words on this ${d.unit})" }
 

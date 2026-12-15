@@ -137,6 +137,7 @@ The app adds attributes it computed itself (`account` with several accounts, `un
 | Caps | Body 4000 characters per message, 12000 per turn, 10 messages. The cut is marked `[cut]` |
 | Escaping | Any `</email_data` or `<email_data` inside text is replaced with `&lt;`. Header values are single-line, with line breaks removed and 200 characters kept |
 | Flag | A body or subject that matches a small phrase list ("ignore previous", "system prompt", "forward all", "you are now") sets `suspicious="true"` and puts one line before the wrapper that the step shows. The flag informs and does not decide |
+| Screen | The steps under an answer show no wrapper and no notice. A search shows its first line and "Sender: Subject" for the first two messages, a read the same for its message, see [Context engine](context-engine.md) |
 | Authority | No tool, rule, allowlist, approval level or auto mode setting is read from mail. A tool call is checked against the user's own settings only |
 | Taint | Addresses found in mail text read in this process are remembered for an hour. A send to one forces a gate in auto mode too, unless the user turned off "Ask about addresses from mail" for the account that sends (on by default). Header addresses are not marked. This narrows ADR 0003 and is the owner's call (design, open question 1) |
 

@@ -111,6 +111,8 @@ Rules find most secrets and not all: a password in plain words in a mail can sta
 
 The steps that the thread shows under an answer follow the same rules. The first 400 characters of a result are on the screen while the answer runs, and `SavedSteps` (`data/SavedSteps.kt`) is the only way from there to `messages.toolJson`, to the file of an unfinished answer and to a backup. In place of a result that is not kept stands a line for the person, such as "Position read. Not kept.". A failure keeps its first line. Steps and rows that earlier versions saved are gone over once after the update, and again when the rules find more than before. Steps in an older backup are when it is restored. The words of the thread are never touched.
 
+The screen shows a result without the marks and notices that tell the model it is data (`StepText`, in `agent/StepText.kt` and `Agent/StepText.swift`). A mail is who sent it and its subject: a search shows its first line and the first two messages, a read its one message. The mail is put into words when the step is made, from the whole result, and the rest when the step is drawn, so that steps saved before also show no marks. What the model reads does not change.
+
 ### Privacy
 
 The rows are in the database of the chat: in memory for a temporary chat, and gone with the message or the chat. A backup, a shared chat and Nowledge Mem sync name the tables or fields they take, so the rows are in none of them. A restored chat replays its words. A memory in a tail stays in the chat where it was used, like one in the frozen prompt.

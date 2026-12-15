@@ -1,0 +1,41 @@
+import Foundation
+
+/// What a step under an answer shows of a result. The model reads the result whole, between the marks that tell it the text is data and with
+/// their notices. A person sees neither: a mail is who sent it and its subject, and other text is shown without its marks. The rules and their
+/// tests are those of the Android app.
+nonisolated enum StepText {
+    /// Mails a search lists: with its first line, as many lines as a folded step shows on Android.
+    static let mails = 2
+    private static let name = 40, subject = 60
+    /// The tools whose fences hold mails. In the others, such as a folder, a fence holds what the app made from mail.
+    private static let messages: Set = [MailTools.search, MailTools.read]
+
+    /// `result` of `tool` as the screen shows it. Doing it twice gives the same.
+    static func shown(_ tool: String, _ result: String) -> String { PastChats.unfenced(FileMessage.unfenced(mail(tool, result))) }
+
+    /// Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later.
+    static func mail(_ tool: String, _ result: String) -> String {
+        let parts = MailText.fences(result), lines = messages.contains(tool)
+        if parts.count == 1 && !lines { return result }
+        var out = "", n = 0
+        for (before, f) in parts {
+            guard let f else { out += before; continue }
+            if !lines { out += before + f.body.trimmingCharacters(in: .whitespacesAndNewlines); continue }
+            // Cut off before its headers: a step saved before this way kept only the start of a result.
+            if f.from.isBlank && f.subject.isBlank { continue }
+            if n < mails { out += before + line(f) }
+            n += 1
+        }
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "Ann Lee: Lunch on Friday". The name of the sender, or the address when there is none.
+    static func line(_ f: MailText.Fenced) -> String {
+        let before = f.from.split(separator: "<", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        var who = before.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"")).trimmingCharacters(in: .whitespaces)
+        if who.isEmpty, let at = f.from.firstIndex(of: "<") { who = String(f.from[f.from.index(after: at)...].prefix { $0 != ">" }).trimmingCharacters(in: .whitespaces) }
+        return short(who.isEmpty ? "Unknown sender" : who, name) + ": " + short(f.subject.isBlank ? "No subject" : f.subject, subject)
+    }
+
+    private static func short(_ s: String, _ most: Int) -> String { s.count <= most ? s : String(s.prefix(most - 1)).trimmingCharacters(in: .whitespaces) + "…" }
+}

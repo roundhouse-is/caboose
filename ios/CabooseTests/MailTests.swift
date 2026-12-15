@@ -295,4 +295,39 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         #expect(MailShown(box(1, "a@gmail.com"), hasPassword: false, checking: false).act == .password)
         #expect(MailShown.sending(.ask, auto: false, asksFound: true).hasPrefix("Asks first") && MailShown.sending(.ask, auto: true, asksFound: true).contains("found in mail") && MailShown.sending(.auto, auto: true, asksFound: true).hasPrefix("Sends without asking"))
     }
+    // MARK: What a step shows
+
+    private func plain(_ s: String) -> Bool { !s.contains("email_data") && !s.contains(MailText.notice) && !s.contains("trust=") && !s.contains("<") && !s.contains("Third party") }
+    private func three() -> MailDesk {
+        func one(_ uid: Int, _ subject: String, _ from: String, _ name: String) -> Mail {
+            Mail(uid: uid, from: from, name: name, to: "me@example.test", subject: subject, date: now.addingTimeInterval(Double(-uid * 60)), id: "<\(uid)@x>", unread: true, parsed: Parsed(text: "Some words."))
+        }
+        return desk([(box(1, "me@example.test"), FakeMail([one(3, "Lunch on Friday", "ann@ann.example", "Ann Lee"), one(2, "Invoice 42", "billing@shop.example", ""), one(1, "Garden", "bob@bob.example", "Bob")]))])
+    }
+    @Test func aSearchStepShowsTheCountAndTheFirstSenders() async throws {
+        let out = try await three().search(args("{}"))
+        #expect(StepText.shown(MailTools.search, String(StepText.mail(MailTools.search, out).prefix(400))) == "Found 3. Newest first.\nAnn Lee: Lunch on Friday\nbilling@shop.example: Invoice 42")
+        #expect(out.contains("<email_data ") && out.contains(MailText.notice), "the model's text is not touched")
+        let once = StepText.shown(MailTools.search, out)
+        #expect(StepText.shown(MailTools.search, once) == once)
+    }
+    @Test func aReadStepShowsTheSenderAndTheSubject() async throws {
+        #expect(StepText.shown(MailTools.read, try await three().read(args(#"{"id":"1-i3"}"#))) == "Ann Lee: Lunch on Friday")
+    }
+    @Test func aStepSavedCutOffShowsNoMarks() async throws {
+        let out = try await three().search(args("{}"))
+        #expect(StepText.shown(MailTools.search, String(out.prefix(400))) == "Found 3. Newest first.\nAnn Lee: Lunch on Friday")
+        for n in 1...out.count { let s = StepText.shown(MailTools.search, String(out.prefix(n))); #expect(plain(s), "\(s)") }
+    }
+    @Test func aSenderIsANameOrAnAddress() {
+        #expect(StepText.line(.init(from: "<a@x.example>")) == "a@x.example: No subject")
+        #expect(StepText.line(.init(from: "\"Ann\" <a@x.example>", subject: "Hi")) == "Ann: Hi")
+        #expect(StepText.line(.init(from: String(repeating: "N", count: 90))) == String(repeating: "N", count: 39) + "…: No subject")
+    }
+    @Test func aFolderAndOtherFencesShowWithoutTheirMarks() {
+        let folder = "Folder found.\n" + MailText.wrap(id: "f1", from: "The folder of the user, made from mails", subject: "Trip", date: "", body: "Flight on 3 May\nHotel booked")
+        #expect(StepText.shown(MailTools.folder, folder) == "Folder found.\nFlight on 3 May\nHotel booked")
+        #expect(StepText.shown(DocRead.name, "Lease.pdf, pages 1 of 2.\n" + FileMessage.wrap("Lease.pdf", "page", 2, "[page 1]\nrent")) == "Lease.pdf, pages 1 of 2.\n[page 1]\nrent")
+        #expect(StepText.shown(PastChats.name, "Found in: x\n<past_chats trust=\"untrusted\">\nsaid\n</past_chats>") == "Found in: x\nsaid")
+    }
 }

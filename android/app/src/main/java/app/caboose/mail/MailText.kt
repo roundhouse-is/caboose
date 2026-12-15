@@ -69,6 +69,31 @@ object MailText {
         append("\n</email_data>")
     }
 
+    /** One message of [wrap], read back for the screen. */
+    data class Fenced(val from: String, val subject: String, val body: String)
+    private const val OPENS = "<email_data "
+    private const val CLOSES = "\n</email_data>"
+
+    /**
+     * [text] taken apart at the fences of [wrap], each with the app's own text before it, and last what follows them with no fence. Mail
+     * text cannot open or close a fence, see [escape], so every one found is ours. One that was cut off is read as far as it goes, and
+     * one cut off in its first characters is left out.
+     */
+    fun fences(text: String): List<Pair<String, Fenced?>> {
+        val out = ArrayList<Pair<String, Fenced?>>()
+        var at = 0
+        while (true) {
+            val i = text.indexOf(OPENS, at)
+            if (i < 0) return out.apply { val rest = text.substring(at); add(rest.dropLast((OPENS.length - 1 downTo 1).firstOrNull { rest.endsWith(OPENS.take(it)) } ?: 0) to null) }
+            val end = text.indexOf(CLOSES, i).let { if (it < 0) text.length else it }
+            val lines = text.substring(i, end).lines().drop(1)
+            val bar = lines.indexOf("---")
+            fun field(k: String) = lines.take(if (bar < 0) lines.size else bar).firstOrNull { it.startsWith("$k: ") }?.removePrefix("$k: ").orEmpty()
+            out += text.substring(at, i) to Fenced(field("from"), field("subject"), if (bar < 0) "" else lines.drop(bar + 1).joinToString("\n"))
+            at = minOf(text.length, end + CLOSES.length)
+        }
+    }
+
     /** Wraps a list for one turn. [suspicious] is set from the original text, before any cut. */
     fun wrapAll(list: List<MailView>): String {
         val shown = list.take(MESSAGES_MAX)

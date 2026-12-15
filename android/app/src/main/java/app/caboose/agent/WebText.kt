@@ -26,6 +26,9 @@ object WebText {
 
     /** For the screen: [s] without a mark at its start, which is for the model. */
     fun plain(s: String): String = open.replaceFirst(s, "").let { if (it.length == s.length) s else it.replace(close, "") }
+    /** For the screen: [s] without any of the marks. A mark inside the text was made harmless by [safe], so those found are ours. */
+    fun unfenced(s: String): String = s.replace(anyOpen, "").replace(close, "")
     private val open = Regex("^<(?:$WEB|$SERVICE) trust=\"untrusted\">\n")
+    private val anyOpen = Regex("<(?:$WEB|$SERVICE) trust=\"untrusted\">\n?")
     private val close = Regex("\n</(?:$WEB|$SERVICE)>")
 }

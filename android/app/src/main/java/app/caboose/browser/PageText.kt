@@ -18,6 +18,10 @@ object PageText {
     private val fence = Regex("(?i)</?\\s*untrusted_page")
     private val controls = Regex("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]")
 
+    private val opens = Regex("$OPEN url=\"[^\"\n]*\">\n?")
+    /** For the screen: [wrap] without its fence and notice. A fence in the page text was taken out by [clean], so those found are ours. */
+    fun unfenced(s: String): String = if (OPEN !in s) s else opens.replace(s.replace("$NOTICE\n", ""), "").replace("\n$CLOSE", "").replace(CLOSE, "")
+
     /** Removes anything that could close the fence early or hide text from the user. */
     fun clean(s: String): String = controls.replace(fence.replace(s, "[tag removed]"), "")
 

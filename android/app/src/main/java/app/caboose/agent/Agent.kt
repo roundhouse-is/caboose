@@ -294,7 +294,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live) { emit(it) })
-                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = WebText.plain(r).take(400), keep = WebText.plain(KeepRules.result(def.name, r)).take(400))
+                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400))
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -519,7 +519,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         return try {
             if (download) Builtins.python(ctx).install()
             val r = def.run(args, registry.env(chat = chat, tools = all) { emit(it) })
-            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = r.take(400), keep = KeepRules.result(def.name, r).take(400), decision = decision, ms = System.currentTimeMillis() - t0)
+            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { step.copy(status = "failed", result = e.told("It did not work."), decision = decision) }
     }

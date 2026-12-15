@@ -30,6 +30,12 @@ nonisolated enum FileMessage {
         }
         return at == 0 ? s : out + t.substring(from: at)
     }
+    /// For the screen: `s` without the fences of `wrap`. One in the text of a file was made harmless by `escape`, so those found are ours.
+    static func unfenced(_ s: String) -> String {
+        guard s.contains("attached_file") else { return s }
+        return s.replacingOccurrences(of: #"<attached_file name="[^"\n]*" \w+="\d+" trust="\w+">\n?"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\n</attached_file>", with: "").replacingOccurrences(of: "</attached_file>", with: "")
+    }
     static func wrap(_ name: String, _ unit: String, _ total: Int, _ body: String, pasted: Bool = false) -> String { "<attached_file name=\"\(name)\" \(unit)s=\"\(total)\" trust=\"\(pasted ? "user" : "untrusted")\">\n\(body)\n</attached_file>" }
     static func piece(_ unit: String, _ number: Int, _ words: String) -> String { "[\(unit) \(number)]\n" + (words.isBlank ? "(no words on this \(unit))" : escape(words)) }
 

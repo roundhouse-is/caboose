@@ -37,6 +37,28 @@ nonisolated enum MailText {
             + "\(notice)\nfrom: \(header(from))\nsubject: \(header(subject))\ndate: \(header(date))\n---\n\(escape(body))" + (extra.isBlank ? "" : "\n\(escape(clean(extra)))") + "\n</email_data>"
     }
 
+    /// One mail of `wrap`, read back for the screen.
+    struct Fenced: Equatable { var from = "", subject = "", body = "" }
+    private static let opens = "<email_data ", closes = "\n</email_data>"
+
+    /// `text` taken apart at the fences of `wrap`, each with the app's own text before it, and last what follows them with no fence. Mail text
+    /// cannot open or close a fence, see `escape`, so every one found is ours. One that was cut off is read as far as it goes, and one cut off
+    /// in its first characters is left out.
+    static func fences(_ text: String) -> [(before: String, fence: Fenced?)] {
+        var out: [(before: String, fence: Fenced?)] = [], rest = text[...]
+        while let i = rest.range(of: opens) {
+            let end = rest[i.lowerBound...].range(of: closes)
+            let lines = rest[i.lowerBound..<(end?.lowerBound ?? rest.endIndex)].split(separator: "\n", omittingEmptySubsequences: false).dropFirst().map(String.init)
+            let bar = lines.firstIndex(of: "---")
+            func field(_ k: String) -> String { lines[..<(bar ?? lines.endIndex)].first { $0.hasPrefix("\(k): ") }.map { String($0.dropFirst(k.count + 2)) } ?? "" }
+            out.append((String(rest[..<i.lowerBound]), Fenced(from: field("from"), subject: field("subject"), body: bar.map { lines[($0 + 1)...].joined(separator: "\n") } ?? "")))
+            rest = end.map { rest[$0.upperBound...] } ?? rest[rest.endIndex...]
+        }
+        let cut = (1..<opens.count).reversed().first { rest.hasSuffix(opens.prefix($0)) } ?? 0
+        out.append((String(rest.dropLast(cut)), nil))
+        return out
+    }
+
     // MARK: HTML
 
     private static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)|<"), comment = Finder("(?s)<!--.*?-->"), entity = Finder("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);"), spaces = Finder(#"[ \t ]+"#)

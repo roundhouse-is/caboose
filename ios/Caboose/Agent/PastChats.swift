@@ -17,6 +17,11 @@ nonisolated enum PastChats {
     static let name = "chats_search"
     /// A link to a chat, with the start of its id: a model copies eight signs without a mistake.
     static let scheme = "chat:"
+    private static let opens = "<past_chats trust=\"untrusted\">", closes = "</past_chats>"
+    /// For the screen: `s` without the fence. One in the text of a chat was made harmless, so those found are ours.
+    static func unfenced(_ s: String) -> String {
+        s.replacingOccurrences(of: opens + "\n", with: "").replacingOccurrences(of: "\n" + closes, with: "").replacingOccurrences(of: opens, with: "").replacingOccurrences(of: closes, with: "")
+    }
     private static let short = 8, most = 5, listed = 12
     /// Start the line with the links. The app reads it from the saved step: what `fits` the question, what `then` is all of a time.
     private static let fits = "Found in: ", then = "Chats of that time: "

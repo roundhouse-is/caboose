@@ -223,7 +223,7 @@ struct Agent {
         let at = steps.count
         steps.append(step)
         func show(_ s: Step) { steps[at] = s; emit(.steps(steps)) }
-        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(Kept.step(step.tool, words, state).prefix(400)); show(step) }
+        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(StepText.mail(step.tool, Kept.step(step.tool, words, state)).prefix(400)); show(step) }
 
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }

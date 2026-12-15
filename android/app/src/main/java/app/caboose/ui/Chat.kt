@@ -18,6 +18,7 @@ import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
 import app.caboose.agent.PartWords
 import app.caboose.agent.PastChats
+import app.caboose.agent.StepText
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.DayPicks
@@ -248,7 +249,8 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                             val args = remember(s.args) { ToolNames.args(s.args) }
                             if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             // While a step runs this is its progress, which is one line to be read whole.
-                            if (s.result.isNotBlank() && read == null) Text(s.result.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                            val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
+                            if (shown.isNotBlank() && read == null) Text(shown.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

@@ -1,0 +1,46 @@
+package app.caboose.agent
+
+import app.caboose.browser.PageText
+import app.caboose.docs.DocMessage
+import app.caboose.mail.MailText
+
+/**
+ * What a step under an answer shows of a result. The model reads the result whole, between the marks that tell it the text is data and
+ * with their notices. A person sees neither: a mail is who sent it and its subject, and other text is shown without its marks.
+ */
+object StepText {
+    /** Messages a search lists: with its first line, as many lines as a folded step shows. */
+    const val MESSAGES = 2
+    private const val NAME = 40
+    private const val SUBJECT = 60
+    /** The tools whose fences hold messages. In the others, such as a folder, a fence holds what the app made from mail. */
+    private val messages = setOf("email_search", "email_read", "email_watch")
+
+    /** [result] of the step [label], as the screen shows it. Doing it twice gives the same. */
+    fun shown(label: String, result: String): String = DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, result)))))
+
+    /** Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later. */
+    fun mail(label: String, result: String): String {
+        val parts = MailText.fences(result)
+        val lines = KeepRules.tool(label) in messages
+        if (parts.size == 1 && !lines) return result
+        var n = 0
+        return buildString {
+            for ((before, f) in parts) when {
+                f == null -> append(before)
+                !lines -> append(before).append(f.body.trim())
+                // Cut off before its headers: a step saved before this way kept only the start of a result.
+                f.from.isBlank() && f.subject.isBlank() -> {}
+                n++ < MESSAGES -> append(before).append(line(f))
+            }
+        }.trim()
+    }
+
+    /** "Ann Lee: Lunch on Friday". The name of the sender, or the address when there is none. */
+    fun line(f: MailText.Fenced): String {
+        val name = f.from.substringBefore('<').trim().trim('"').trim().ifEmpty { f.from.substringAfter('<').substringBefore('>').trim() }
+        return short(name.ifEmpty { "Unknown sender" }, NAME) + ": " + short(f.subject.ifBlank { "No subject" }, SUBJECT)
+    }
+
+    private fun short(s: String, most: Int) = if (s.length <= most) s else s.take(most - 1).trimEnd() + "…"
+}
