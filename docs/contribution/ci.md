@@ -21,6 +21,16 @@ The hooks, the docs and the Android checks are those of `make check`, so a chang
 
 All interface tests take an hour or more on the machines of GitHub, so a push gets only the unit tests and `FirstRunTests`. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that runs for more than three minutes is stopped as stuck: the slowest one takes under two. A failed test gets no second try.
 
+## When a download fails
+
+The checks fetch libraries from Maven Central, Google and GitHub, and those can refuse for a while, Maven Central with `429 Too Many Requests`. Three things make a run outlast a refusal:
+
+- The Gradle home is kept between runs by `setup-gradle`. Only runs on `main` write it, and it is not pruned, so a library that one run fetched is there for the next.
+- Gradle tries a repository that answers 429 or 5xx six times, waiting from 2 s and doubling, before it gives up. The settings are in `android/gradle.properties` and apply to every build, the release too.
+- The speech runtime of the iPhone app, two archives on GitHub, is kept between runs of the `ios` job.
+
+A failure that is still a download in the log is worth one rerun of the failed jobs. Anything else is a fault to look into.
+
 ## Tools
 
 Every action is pinned to a commit, with its version beside it. Dependabot opens one pull request a month for the actions and one for the Android libraries. A new major version comes in a pull request of its own.
