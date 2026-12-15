@@ -11,7 +11,7 @@ import kotlinx.serialization.json.*
 class Front(private val system: String, private val live: List<Message>, private val photos: Boolean, private val log: KeptLog, private val calls: Boolean, private val photo: (String) -> String? = ::photo64) {
     /** The system prompt and the chat so far. For a warm-up that is all, because the next message is not written yet. */
     fun messages(): List<JsonObject> = listOf(buildJsonObject { put("role", "system"); put("content", system) }) +
-        // Reasoning is never replayed and a photo keeps its image part, so replays match what was sent.
+        // Reasoning comes back from the row of its turn and a photo keeps its image part, so replays match what was sent.
         replayMessages(live, photos, log.byId, calls, photo)
 
     /** The same with the newest message as it goes out: [lastUser] has its photo, and [tail] what changes from turn to turn. That rides there only, so nothing before it ever changes. */

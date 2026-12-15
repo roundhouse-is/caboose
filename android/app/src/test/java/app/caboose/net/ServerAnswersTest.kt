@@ -41,6 +41,10 @@ class ServerAnswersTest {
             assertEquals("Thinking Process:", got.filterIsInstance<ChatEvent.Reasoning>().joinToString("") { it.text }); assertEquals("four", got.filterIsInstance<ChatEvent.Delta>().joinToString("") { it.text })
         }
     }
+    @Test fun onlyReasoningContentIsToBeSentBack() {
+        fun echo(field: String) = ask(200, "data: {\"choices\":[{\"delta\":{\"$field\":\"Hm\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", "text/event-stream").first.filterIsInstance<ChatEvent.Reasoning>().single().echo
+        assertTrue(echo("reasoning_content")); assertFalse(echo("reasoning"))
+    }
     @Test fun aDetailThatIsAText() = assertEquals("Not this field", ask(400, """{"detail":"Not this field"}""").second?.message)
     @Test fun aPageOrAnObjectIsNotShown() = listOf("<html><h1>502 Bad Gateway</h1></html>", """{"error":{"type":"internal","trace":[1,2]}}""", """[{"loc":1}]""").forEach {
         val e = ask(502, it).second as RhException; assertEquals("Server error 502", e.message); assertTrue(e.said.isNotBlank())

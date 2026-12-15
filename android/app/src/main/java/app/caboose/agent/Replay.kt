@@ -27,8 +27,8 @@ fun userImageMessage(text: String, base64: String): JsonObject = buildJsonObject
 /**
  * Stored messages as the wire sees them on every later turn.
  *
- * Reasoning text is never stored and never replayed: an assistant turn is `role` and `content` only, from
- * the first turn onward, so the prefix cannot change because a model happened to think.
+ * An assistant turn is `role` and `content`, and the reasoning_content that the model streamed when its turn kept it, see
+ * [callMessage]. It is there from the first turn onward, so the prefix cannot change because a model happened to think.
  *
  * A photo is replayed with its image part, rebuilt from the saved file, whenever the chat's model can read
  * images ([keepImages]). A model that cannot gets [IMAGE_PLACEHOLDER] or the caption on every turn alike.
@@ -65,7 +65,7 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, log: Map<Long, Turn
         }
         // The call that drew it is among the rounds.
         if (m.kind == "image" && turn?.drew == true) return@forEachIndexed
-        if (open && m.kind == "text") { open = false; out += buildJsonObject { put("role", "assistant"); put("content", turn!!.rest(m.content).ifBlank { KeptTurn.CUT }) }; return@forEachIndexed }
+        if (open && m.kind == "text") { open = false; out += buildJsonObject { put("role", "assistant"); put("content", turn!!.rest(m.content).ifBlank { KeptTurn.CUT }); if (turn!!.thought.isNotEmpty()) put("reasoning_content", turn!!.thought) }; return@forEachIndexed }
         val by = if (m.kind == "text") AnswerTag.added(m.mediaPath) else null
         // An added answer joins the one before it: some chat templates refuse two assistant messages in a row.
         val first = out.lastOrNull()?.takeIf { by != null && m.content.isNotBlank() && it["role"] == JsonPrimitive("assistant") && "tool_calls" !in it }

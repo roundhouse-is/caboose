@@ -75,6 +75,20 @@ class KeptLogTest {
         val out = replayMessages(listOf(u, u.copy(id = 2, content = "go on")), true, next.byId, true) { null }.toString()
         assertTrue(out, "q [t]" in out && "\"content\":\"A\"" in out && KeptTurn.CUT in out)
     }
+    @Test fun reasoningComesBackWithEveryAnswerAndRound() = runTest {
+        // DeepSeek refuses a request with tools when an earlier answer or call of the chat lacks its reasoning_content.
+        fun refused(msgs: List<kotlinx.serialization.json.JsonObject>) = msgs.any { it["role"]?.toString() == "\"assistant\"" && it["reasoning_content"] == null }
+        val s = Store(); log(s, 1).apply { tail(" [t]"); round("", listOf(call("a")), listOf("A"), thought = "Look it up."); answered("It says A."); save() }
+        log(s, 2).apply { tail(" [t]"); answered("Plain."); save() }
+        val u = Message(id = 1, conversationId = "c", role = "user", content = "q", createdAt = 0)
+        val thread = listOf(u, u.copy(id = 10, role = "assistant", content = "A it is."), u.copy(id = 2, content = "and?"), u.copy(id = 11, role = "assistant", content = "Nothing more."), u.copy(id = 3, content = "ok"))
+        val l = log(s, 3).also { it.load(0) }
+        val out = replayMessages(thread, true, l.byId, true) { null }
+        assertFalse(out.toString(), refused(out))
+        assertEquals(listOf("Look it up.", "It says A.", "Plain."), out.mapNotNull { it["reasoning_content"]?.let { r -> (r as kotlinx.serialization.json.JsonPrimitive).content } })
+        // The same bytes on every later turn.
+        assertEquals(out, replayMessages(thread, true, log(s, 4).also { it.load(0) }.byId, true) { null })
+    }
     @Test fun onlyAServerThatRefusedGetsTheWordsOnly() {
         assertFalse(PlainHistory.of("http://a", "m")); PlainHistory.mark("http://a", "m", 400)
         assertTrue(PlainHistory.of("http://a", "m")); assertFalse(PlainHistory.of("http://b", "m")); assertFalse(PlainHistory.of("http://a", "n"))

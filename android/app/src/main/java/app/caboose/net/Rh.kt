@@ -76,7 +76,8 @@ sealed interface Checked {
 
 sealed interface ChatEvent {
     data class Delta(val text: String) : ChatEvent
-    data class Reasoning(val text: String) : ChatEvent
+    /** [echo]: it came as reasoning_content, which a server may want back, see [app.caboose.agent.callMessage]. */
+    data class Reasoning(val text: String, val echo: Boolean = false) : ChatEvent
     /** All text of this answer so far was thinking. See [Thinking]. */
     data object Unsaid : ChatEvent
     data class Calls(val calls: List<ToolCall>) : ChatEvent
@@ -437,7 +438,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 val ch = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
                 ch["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finish = it }
                 val d = ch["delta"]?.jsonObject ?: continue
-                sequenceOf("reasoning_content", "reasoning").mapNotNull { (d[it] as? JsonPrimitive)?.contentOrNull }.firstOrNull { it.isNotEmpty() }?.let { onEvent(ChatEvent.Reasoning(it)) }
+                sequenceOf("reasoning_content", "reasoning").firstNotNullOfOrNull { k -> (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { k to it } }?.let { (k, t) -> onEvent(ChatEvent.Reasoning(t, echo = k == "reasoning_content")) }
                 d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
                 d["tool_calls"]?.jsonArray?.forEach { tc ->
                     val t = tc.jsonObject

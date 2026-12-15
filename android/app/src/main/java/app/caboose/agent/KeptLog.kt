@@ -14,8 +14,9 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     var rows: List<TurnLog> = emptyList(); private set
     private var tail = ""
     private var rounds = emptyList<KeptRound>()
+    private var thought = ""
     private var saved = false
-    private val own: TurnLog? get() = if (!keeps || saved || asked <= 0 || (tail.isEmpty() && rounds.isEmpty())) null else TurnLog(asked, chat, tail, KeptTurn(rounds = rounds, apart = true).encode())
+    private val own: TurnLog? get() = if (!keeps || saved || asked <= 0 || (tail.isEmpty() && rounds.isEmpty() && thought.isEmpty())) null else TurnLog(asked, chat, tail, KeptTurn(rounds = rounds, apart = true, thought = thought).encode())
 
     val byId: Map<Long, TurnLog> get() = rows.associateBy { it.messageId }
     val size: Int get() = (rows + listOfNotNull(own)).sumOf(KeptTurn::size)
@@ -42,11 +43,13 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
 
     fun tail(sent: String) { tail = sent }
     /** The newest round of this turn, with the [results] so far. Called after each, so that an answer that is cut off keeps what it had. */
-    fun round(text: String, calls: List<ToolCall>, results: List<String>): TurnLog? {
-        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) })
+    fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = ""): TurnLog? {
+        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) }, thought)
         rounds = (if (results.size > 1) rounds.dropLast(1) else rounds) + r
         return own
     }
+    /** The reasoning the model streamed before its answer, sent back with the answer in later turns, see [callMessage]. */
+    fun answered(thought: String) { this.thought = thought }
     /** Writes the row of this turn. Its message may be gone by now, with its chat, and then there is nothing to keep. */
     suspend fun save() { own?.let { if (runCatching { dao.put(it) }.isSuccess) rows = rows + it }; saved = true }
 

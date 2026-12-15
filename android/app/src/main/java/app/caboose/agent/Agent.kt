@@ -346,6 +346,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         while (round++ < maxRounds) {
             var text = StringBuilder()
+            val thought = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             said.round(); docs.round()
             try {
@@ -359,7 +360,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Writing -> docs.take(ev, emit)
                         is ChatEvent.Done -> { served = ev.model ?: served; finish = ev.finish }
                         ChatEvent.Unsaid -> { if (!first.owed) emit(AgentEvent.Unsay(said.unsay())); text.setLength(0) }
-                        is ChatEvent.Reasoning -> {}
+                        is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
                 } } }
@@ -403,12 +404,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!said.any && steps.isEmpty()) throw RhException(Fault.empty(finish))
                 // A card or a picture answers on its own. Other steps with no words after them still need some.
                 answered = text.isNotBlank() || steps.none { it.name !in Builtins.shown }
+                log.answered(thought.toString())
                 break
             }
             if (sendTools != null) Learned.record(ctx, s.url, useModel, true)
 
             val raw = calls; calls = calls.map(DocWrite::sent)
-            msgs += callMessage(text.toString(), calls)
+            msgs += callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
@@ -457,7 +459,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }
                 msgs += resultMessage(c.id, shown)
-                results += shown; log.round(text.toString(), calls, results)?.let { emit(AgentEvent.Kept(it)) }
+                results += shown; log.round(text.toString(), calls, results, thought.toString())?.let { emit(AgentEvent.Kept(it)) }
             }
             if (sendTools != null) sendTools = kit.next()
         }

@@ -17,10 +17,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** The one place the two messages of a tool round are built, for the turn that sends them and for every replay, so both are the same bytes. */
-fun callMessage(text: String, calls: List<ToolCall>): JsonObject = buildJsonObject {
+/**
+ * The one place the two messages of a tool round are built, for the turn that sends them and for every replay, so both are the same bytes.
+ * [thought] is the reasoning_content the model streamed: DeepSeek refuses a request with tools whose earlier answers lack it.
+ */
+fun callMessage(text: String, calls: List<ToolCall>, thought: String = ""): JsonObject = buildJsonObject {
     put("role", "assistant")
     if (text.isNotEmpty()) put("content", text) else put("content", JsonNull)
+    if (thought.isNotEmpty()) put("reasoning_content", thought)
     put("tool_calls", JsonArray(calls.map { c ->
         buildJsonObject {
             put("id", c.id); put("type", "function")
@@ -32,13 +36,13 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
 
 @Serializable data class KeptCall(val id: String, val name: String, val args: String, val result: String)
 /** One round: what the model wrote before its calls, the calls, and what it was shown for each. */
-@Serializable data class KeptRound(val text: String = "", val calls: List<KeptCall>) {
-    fun wire(): List<JsonObject> = listOf(callMessage(text, calls.map { ToolCall(it.id, it.name, it.args) })) + calls.map { resultMessage(it.id, it.result) }
+@Serializable data class KeptRound(val text: String = "", val calls: List<KeptCall>, val thought: String = "") {
+    fun wire(): List<JsonObject> = listOf(callMessage(text, calls.map { ToolCall(it.id, it.name, it.args) }, thought)) + calls.map { resultMessage(it.id, it.result) }
 }
 
 /** The rounds of one turn. [lead] is what the model wrote in rounds that are no longer kept. The thread has those words, so the last part of the answer is found by it. [apart]: the thread has breaks between the rounds, see [Said]. A row from before has none. */
-@Serializable data class KeptTurn(val lead: String = "", val rounds: List<KeptRound> = emptyList(), val apart: Boolean = false) {
-    fun encode(): String = if (rounds.isEmpty()) "" else Json.encodeToString(this)
+@Serializable data class KeptTurn(val lead: String = "", val rounds: List<KeptRound> = emptyList(), val apart: Boolean = false, val thought: String = "") {
+    fun encode(): String = if (rounds.isEmpty() && thought.isEmpty()) "" else Json.encodeToString(this)
     val drew: Boolean get() = rounds.any { r -> r.calls.any { it.name == "image_generate" } }
 
     /** [content] as the thread has it, all words of the turn in one, without those that the rounds carry. */
@@ -68,14 +72,14 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
     fun last(tokens: Int): KeptTurn {
         var room = tokens
         val keep = rounds.takeLastWhile { r -> (room - size(r)).let { left -> (left >= 0).also { if (it) room = left } } }
-        return KeptTurn(lead + rounds.dropLast(keep.size).joinToString("") { it.text }, keep, apart)
+        return KeptTurn(lead + rounds.dropLast(keep.size).joinToString("") { it.text }, keep, apart, thought)
     }
 
     companion object {
         /** Stands for an answer that never came. Some chat templates need words between a tool result and the next user message. */
         const val CUT = "[This answer was cut off.]"
-        private fun size(r: KeptRound) = estTokens(r.text) + r.calls.sumOf { estTokens(it.args) + estTokens(it.result) + 20 }
-        fun decode(raw: String): KeptTurn? = if (raw.isEmpty()) null else runCatching { Json.decodeFromString<KeptTurn>(raw) }.getOrNull()?.takeIf { it.rounds.isNotEmpty() }
+        private fun size(r: KeptRound) = estTokens(r.text) + estTokens(r.thought) + r.calls.sumOf { estTokens(it.args) + estTokens(it.result) + 20 }
+        fun decode(raw: String): KeptTurn? = if (raw.isEmpty()) null else runCatching { Json.decodeFromString<KeptTurn>(raw) }.getOrNull()?.takeIf { it.rounds.isNotEmpty() || it.thought.isNotEmpty() }
         /** A row of an earlier version by the rules of now. Null when nothing is to change, or when it cannot be read. */
         fun tidy(raw: String): String? {
             val was = decode(raw) ?: return null
@@ -95,7 +99,7 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
             return if (now == was && tail == l.tail) null else l.copy(tail = tail, rounds = now?.encode() ?: l.rounds)
         }
         /** What one row adds to a request. */
-        fun size(l: TurnLog): Int = (if (l.tail.isEmpty()) 0 else estTokens(l.tail)) + decode(l.rounds)?.let { t -> t.rounds.sumOf { size(it) } }.let { it ?: 0 }
+        fun size(l: TurnLog): Int = (if (l.tail.isEmpty()) 0 else estTokens(l.tail)) + decode(l.rounds)?.let { t -> estTokens(t.thought) + t.rounds.sumOf { size(it) } }.let { it ?: 0 }
     }
 }
 
