@@ -234,7 +234,8 @@ final class FolderUITests: ScreenTest {
         tap("Laptop repair")
         _ = find("Your turn")
         shot("turn-largest")
-        _ = find("Case number")
+        // The case number is one to copy in the summary on top, not again under the numbers.
+        top(); _ = find("Case number")
         shot("numbers-largest")
         _ = find("This is right")
         shot("doubt-largest")

@@ -212,7 +212,10 @@ struct FolderPage: View {
         }
         if let trip = state.trip { days(trip, tripActs(open)) }
         checked(f).plainRow().listRowSeparator(.hidden)
-        if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        // The numbers that the summary offers to copy are not said twice. A trip has no summary.
+        let shown = state.trip == nil ? Set(ManyWords.key(state.numbers).map(\.id)) : []
+        let more = state.numbers.filter { !shown.contains($0.id) }
+        if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
