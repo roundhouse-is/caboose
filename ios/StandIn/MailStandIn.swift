@@ -46,11 +46,14 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     }
     deinit { imap.cancel(); smtp.cancel() }
 
-    private final class Talk { let c: NWConnection, imap: Bool; var had = "", data: String?, tag = "", left = 0; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
+    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = "", data: String?, tag = "", left = 0; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }
     private func listen(_ t: Talk) {
         t.c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, end, e in
             guard let self, let d, e == nil else { return t.c.cancel() }
+            // A TLS hello is not a command, however its random bytes fall. It is hung up on, and nothing of it is kept.
+            if t.fresh, d.starts(with: [0x16, 0x03]) { return t.c.cancel() }
+            t.fresh = false
             t.had += String(decoding: d, as: UTF8.self)
             while let r = t.had.range(of: "\r\n") {
                 let line = String(t.had[..<r.lowerBound])
