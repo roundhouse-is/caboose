@@ -106,6 +106,8 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var readAt: Date?
     /// When it came in with a later look. Nil for those of the first search.
     var found: Date?
+    /// The reservations in it as data for programs, see `MailData`.
+    var data: String?
 
     /// When the page last got something new from it.
     var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
@@ -114,7 +116,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person.
     enum Doubt: String, Codable { case compare, new, asks }
@@ -147,6 +149,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var fixed: Date?
     /// What the mail said before the person wrote something else: the value, or the words of a kind without one.
     var was: String?
+    /// Of a booking: its `Leg` as text.
+    var plan: String?
 
     var mine: Bool { fix == .mine }
     var gone: Bool { fix == .gone }

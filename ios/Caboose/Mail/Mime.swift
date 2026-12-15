@@ -8,6 +8,8 @@ nonisolated struct Parsed: Sendable {
         var type = "", part = "", packed = ""
     }
     var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
+    /// The reservations in its HTML, see `MailData`.
+    var data = ""
     func header(_ n: String) -> String { headers[n] ?? "" }
 }
 
@@ -129,7 +131,7 @@ nonisolated enum Mime {
         let seen = plain.isBlank ? MailText.seen(html) : plain
         let all = href.groups(html).compactMap { $0[1].map(MailText.entities) }.filter { $0.hasPrefix("http") } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen)
+        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(html)
         return out
     }
 

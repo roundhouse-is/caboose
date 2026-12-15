@@ -24,9 +24,13 @@ nonisolated enum FolderRead {
             "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one. When a mail asks the owner to answer, choose, send, bring or pay, that is always a todo with who owner, also when it names a day.\n",
             "promise: the day by which the others say that something will be ready, sent or there. value: YYYY-MM-DD.\n",
             "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n",
-            "number: value: the number, copied sign by sign. label: case, order, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n",
+            "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n",
             "person: value: the name of the company or person to deal with. words: who that is.\n",
             "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n",
+            "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: ",
+            "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. ",
+            "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. ",
+            "terminal, gate, arrival_terminal. boards and closes: HH:MM, when boarding begins and when the gate closes. people: [{\"name\":\"\",\"seat\":\"\"}], who travels. state: booked, changed, cancelled or offered. The quote is the line with the start time. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n",
             "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n",
             "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n",
             "A mail marked by=\"person\" was written by the owner of the folder.",
@@ -217,6 +221,7 @@ nonisolated enum FolderRead {
     private static func entry(_ o: JSON, _ pieces: [Piece], _ zone: TimeZone) -> FolderEntry? {
         guard let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return nil }
         let m = pieces[n - 1].mail, message = pieces[n - 1].message, asked = word(o, "kind").lowercased(), done = message != nil && asked == FolderEntry.done, k = done ? "event" : asked
+        if k == "plan" { return message == nil ? plan(o, m, zone) : nil }
         let value = String(word(o, "value").prefix(120)), words = MailText.header(word(o, "words")), quote = String(word(o, "quote").prefix(600))
         guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !quote.isEmpty else { return nil }
         let valued = kind != .event && kind != .step
@@ -230,5 +235,26 @@ nonisolated enum FolderRead {
             e.due = FolderCheck.date(due) == nil ? "" : due
         }
         return FolderCheck.of(e, in: m.text, zone: zone)
+    }
+
+    private static let idle: Set = ["offered", "offer", "pending", "unconfirmed"]
+    /// A booking as the model gave it, not yet checked. Nil for what is not booked.
+    private static func plan(_ o: JSON, _ m: FolderMail, _ zone: TimeZone) -> FolderEntry? {
+        func c(_ k: String, _ most: Int = 120) -> String { Leg.clean(word(o, k), most) }
+        let asked = word(o, "type").lowercased(), type = Leg.types.contains(asked) ? asked : Leg.other, state = word(o, "state").lowercased()
+        let start = String((word(o, "start").isEmpty ? word(o, "value") : word(o, "start")).replacing(" ", with: "T").prefix(16)), quote = String(word(o, "quote").prefix(600))
+        guard !idle.contains(state), !quote.isEmpty, FolderCheck.date(start) != nil else { return nil }
+        let moves = Leg.ways.contains(type)
+        var from = Zones.spot(c("from").isEmpty ? moves ? c("at") : "" : c("from")), to = Zones.spot(c("to"))
+        from.terminal = c("terminal", 12); from.gate = c("gate", 12); from.address = c("address", 200); from.phone = c("phone", 30); to.terminal = c("arrival_terminal", 12)
+        let people = (o["people"]?.items ?? []).compactMap { p -> Rider? in
+            if p.fields != nil { return Rider(name: Leg.clean(word(p, "name"), 60), seat: Leg.clean(word(p, "seat"), 8)) }
+            return p.text.map { Rider(name: Leg.clean($0, 60)) }
+        }.filter { !$0.name.isEmpty || !$0.seat.isEmpty }.prefix(9)
+        let leg = Leg(type: type, number: c("number", 20), name: moves ? "" : c("at"), booking: c("booking", 30), from: from, to: to, end: String(word(o, "until").replacing(" ", with: "T").prefix(16)),
+                      boards: String(word(o, "boards").prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"))
+        var e = FolderEntry(kind: .plan, words: c("words"), value: start, quote: quote, mail: m.id, at: m.at)
+        e.plan = leg.text
+        return FolderCheck.of(e, in: m.text, zone: zone).map { x in var x = x; x.words = (Leg.of(x) ?? leg).title(x.words); return x }
     }
 }

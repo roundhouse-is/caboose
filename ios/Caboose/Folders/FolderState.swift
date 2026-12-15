@@ -14,6 +14,8 @@ nonisolated struct FolderState: Sendable {
     let inside: [FolderMail], waiting: [FolderMail]
     /// The mails that gave an entry which the person took out.
     private let emptied: Set<Int>
+    /// The journey, when the bookings make one.
+    private(set) var trip: FolderTrip?
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
@@ -26,6 +28,7 @@ nonisolated struct FolderState: Sendable {
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
         inside = mails.filter { $0.place == .inside }; waiting = mails.filter { $0.place == .waits }
+        trip = FolderTrip.of(self, zone)
     }
 
     func day(_ d: Date) -> Day { Day(d, zone) }
@@ -33,13 +36,21 @@ nonisolated struct FolderState: Sendable {
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
 
+    /// The bookings that hold now, one entry for each.
+    var plans: [FolderEntry] { now.filter { $0.kind == .plan } }
+    /// The entries about the booking of `e`, oldest first, and `e` itself last. Doubtful ones are not in it.
+    func chain(_ e: FolderEntry) -> [FolderEntry] { newest.filter { $0.replaced == e.id && $0.sure && $0.id != e.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [e] }
+    /// A day alone says nothing new about a booking that had a time on that day.
+    static func held(_ old: String, _ new: String) -> String { new.count == 10 && old.hasPrefix(new) ? old : new }
+
     /// What took the place of `e`, when it says something else.
     func changed(_ e: FolderEntry) -> FolderEntry? { e.replaced.flatMap { byId[$0] }.flatMap { $0.value != e.value || $0.kind == .step ? $0 : nil } }
     /// What `e` took the place of, when that said something else.
     func before(_ e: FolderEntry) -> FolderEntry? { newest.first { $0.replaced == e.id && changed($0) != nil } }
     /// The entry of the person that `e` speaks against, or nil when they took out what it says.
     func against(_ e: FolderEntry) -> FolderEntry? {
-        newest.first { $0.mine && $0.kind == e.kind && $0.at < e.at && $0.current && (Self.single.contains(e.kind) || Self.equal(e.kind, Self.held(e), $0.was ?? "")) }
+        if e.kind == .plan { return newest.first { $0.mine && $0.current && $0.at < e.at && Leg.rank($0, e) > 0 } }
+        return newest.first { $0.mine && $0.kind == e.kind && $0.at < e.at && $0.current && (Self.single.contains(e.kind) || Self.equal(e.kind, Self.held(e), $0.was ?? "")) }
     }
 
     /// What the person has not seen yet. `mails` gave no entry, and `waiting` is how many more wait for them.
@@ -109,7 +120,8 @@ nonisolated struct FolderState: Sendable {
     }
 
     /// Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry.
-    func own() -> String {
+    func own(_ at: Date = .now) -> String {
+        if let trip { return trip.said(at) }
         var first = "No mails yet."
         if let n = next {
             first = n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full)."
@@ -160,6 +172,7 @@ nonisolated struct FolderState: Sendable {
     private static func clock(_ t: (hour: Int, minute: Int)) -> String { String(format: "%02d:%02d", t.hour, t.minute) }
     /// The value of `e` for a person.
     static func shown(_ e: FolderEntry) -> String {
+        if e.kind == .plan { return Leg.of(e)?.line(e.value) ?? e.value }
         guard e.kind == .deadline || e.kind == .appointment, let d = FolderCheck.date(e.value) else { return e.value }
         return d.full + (FolderCheck.time(e.value).map { " at \(clock($0))" } ?? "")
     }
@@ -212,19 +225,32 @@ nonisolated struct FolderState: Sendable {
             var marked: [FolderEntry] = []
             // Oldest first, so that a number is known only when the one before it was not doubtful.
             for e in all {
-                let asks = e.fix == nil && !e.confirmed && speaksAgainst(e, marked)
+                let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
                 if e.doubt != .compare { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
                 marked.append(e)
             }
             let sure = marked.filter { $0.sure && follows[$0.id] == nil }
+            let ahead = Leg.follow(marked.filter { $0.kind == .plan && !$0.gone }) { $0.sure && follows[$0.id] == nil }
             return marked.map { e in
                 var e = e
-                if !e.gone { e.replaced = follows[e.id] ?? over(e, sure) }
+                if !e.gone { e.replaced = follows[e.id] ?? (e.kind == .plan ? ahead[e.id] : over(e, sure)) }
                 return e
             }
         }
+        /// For a booking: notes in `follows` when it says what the person wrote about this very booking, unless they took the word of a later
+        /// mail since. True when it says otherwise and they have to decide.
+        private mutating func booked(_ e: FolderEntry) -> Bool {
+            guard let d = all.last(where: { $0.fix != nil && $0.id != e.id && !Self.together($0, e) && Leg.rank($0, e) > 0 }),
+                  !all.contains(where: { $0.confirmed && $0.at > d.at && Leg.rank($0, d) > 0 }) else { return false }
+            if later(e, d) {
+                guard d.mine, Bookings.sameStart(d.value, e.value), Leg.of(d)?.cancelled == Leg.of(e)?.cancelled else { return true }
+                follows[e.id] = d.id
+            } else if d.gone, d.at > e.at { follows[e.id] = d.id }
+            return false
+        }
+        private static func together(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.said == b.said && a.mail == b.mail && a.message == b.message }
         /// What took the place of `e`.
         private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
@@ -236,7 +262,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money: return nil
+            case .event, .money, .plan: return nil
             }
         }
 
@@ -294,9 +320,17 @@ nonisolated struct FolderState: Sendable {
             let m = e.said ? nil : mails.first { $0.id == e.mail }, money = entries.filter { $0.kind == .money && $0.mail == e.mail && $0.message == e.message }
             switch e.kind {
             case .money: return e.label == "asked"
+            case .plan:
+                // A booking that says where to go and whom to call, other than before, or that comes from who may be forged.
+                if m?.failed == true { return true }
+                guard let n = Leg.of(e), let o = before.last(where: { $0.sure && $0.at < e.at && Leg.rank($0, e) > 0 }).flatMap(Leg.of) else { return false }
+                return [(o.from.phone, n.from.phone), (o.from.address, n.from.address), (o.to.phone, n.to.phone), (o.to.address, n.to.address)].contains { !$0.isEmpty && !$1.isEmpty && Leg.plain($0) != Leg.plain($1) }
             case .number:
                 guard ["phone", "account", "address"].contains(e.label) else { return false }
+                // The airline, the hotel and the others of a trip each have a number of their own.
+                let travel = Set(entries.filter { $0.kind == .plan }.compactMap { p in p.said ? nil : mails.first { $0.id == p.mail }?.sender })
                 let old = before.filter { $0.sure && $0.kind == .number && $0.label == e.label && $0.at < e.at }
+                    .filter { o in m.map { !travel.contains($0.sender) || (o.said ? nil : mails.first { $0.id == o.mail })?.sender == $0.sender } ?? true }
                 return !old.contains { same($0, e) } && (!old.isEmpty || e.label == "account" || m?.failed == true)
             case .step:
                 // Who may be forged can write what they like as the label, so the link and the amount count as well.

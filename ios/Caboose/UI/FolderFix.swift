@@ -11,12 +11,12 @@ struct FolderFix: View {
         _new = State(initialValue: entry)
     }
     private var named: Bool { entry.kind == .number || entry.kind == .person }
-    private var dated: Bool { entry.kind == .deadline || entry.kind == .appointment }
+    private var dated: Bool { entry.kind == .deadline || entry.kind == .appointment || entry.kind == .plan }
 
     var body: some View {
         SheetPage(title: "What is right?") {
             source
-            if !named { field(entry.kind == .step ? "What to do" : "What it is", "Words", $new.words) }
+            if !named, entry.kind != .plan { field(entry.kind == .step ? "What to do" : "What it is", "Words", $new.words) }
             if entry.kind == .number { ChoiceRow("Kind", FolderWords.kinds + [("other", "Other")], kind) { new.label = $0 }.frame(minHeight: 48) }
             if named || entry.kind == .money { amount }
             if entry.kind == .step { turn; lastDay }
@@ -80,6 +80,7 @@ struct FolderFix: View {
         case .number, .person: !new.value.isBlank
         case .deadline, .appointment: FolderCheck.date(new.value) != nil && !new.words.isBlank
         case .event, .step: !new.words.isBlank
+        case .plan: FolderCheck.date(new.value) != nil
         }
     }
 }

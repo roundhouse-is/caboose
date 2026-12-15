@@ -20,7 +20,7 @@ enum FolderWords {
         return e.kind == .person ? own("Contact") : kinds.first { $0.0 == e.label }?.1 ?? own("Number")
     }
     /// What the model may call a number, as the person reads it.
-    static let kinds = [("case", "Case number"), ("order", "Order number"), ("serial", "Serial number"), ("tracking", "Parcel number"), ("phone", "Phone"), ("account", "Account"), ("address", "Address")]
+    static let kinds = [("case", "Case number"), ("order", "Order number"), ("booking", "Booking number"), ("serial", "Serial number"), ("tracking", "Parcel number"), ("phone", "Phone"), ("account", "Account"), ("address", "Address")]
     /// The day, amount or last day of an entry.
     static func value(_ e: FolderEntry) -> String { e.kind == .step ? FolderCheck.date(e.due).map { "By \($0.full)" } ?? "" : FolderState.shown(e) }
     /// An entry in one line, as in: Repair ready: Monday 11 January 2027.

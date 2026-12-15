@@ -1,0 +1,220 @@
+import Foundation
+
+/// One booking of a journey, as it stands after all mails. `before` and `endBefore` are the times that a later mail changed, else blank.
+nonisolated struct Stop: Sendable {
+    let entry: FolderEntry, leg: Leg, start: String
+    var before = "", endBefore = ""
+    /// As it was booked at first.
+    var firstStart = "", firstEnd = ""
+    var day: Day { FolderCheck.date(start)! }
+    /// Minutes of the day.
+    var time: Int? { FolderCheck.time(start).map { $0.hour * 60 + $0.minute } }
+    var endDay: Day? { FolderCheck.date(leg.end) }
+    var endTime: Int? { FolderCheck.time(leg.end).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(leg.end) }
+    /// Two lines on the page: a stay on the day it begins and on the day it ends.
+    var returns: Bool { (leg.type == Leg.stay || leg.type == Leg.car) && endDay != nil }
+    func with(_ leg: Leg) -> Stop { Stop(entry: entry, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: firstStart, firstEnd: firstEnd) }
+}
+
+/// A line of a day. `ends`: the stay or the rental ends here.
+nonisolated struct TripRow: Sendable { let stop: Stop, ends: Bool, at: Date }
+nonisolated struct TripDay: Sendable { let day: Day, rows: [TripRow] }
+/// Something that the person has to be in time for. `at` puts it in order, and after `until` it is over.
+nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date }
+/// A change that leaves less time between two parts of the journey. `gap` is in minutes, below zero when the second leaves first.
+nonisolated struct Tight: Sendable { let words: String, arrives: Stop, leaves: Stop, gap: Int }
+
+/// The journey in the bookings of a folder. Every time is the one on the clocks of its place and is shown as the mail has it. Where the zone is
+/// not known it says "local time". Then the zone of the last place that is known serves to put things in order, and for nothing else.
+nonisolated final class FolderTrip: @unchecked Sendable {
+    let stops: [Stop]
+    /// Set once, at the end of `init`.
+    private(set) var days: [TripDay] = []
+    private let state: FolderState, home: TimeZone, legs: [Stop]
+
+    private init(_ state: FolderState, _ stops: [Stop], _ home: TimeZone) {
+        self.state = state; self.stops = stops; self.home = home
+        let held = stops.filter { !$0.leg.cancelled }
+        legs = held.isEmpty ? stops : held
+        days = Self.group(stops.flatMap { s in [TripRow(stop: s, ends: false, at: begins(s))] + (s.returns ? [TripRow(stop: s, ends: true, at: lands(s)!)] : []) })
+    }
+    /// In the order of the journey. Who flies across the date line can have the same day twice.
+    private static func group(_ rows: [TripRow]) -> [TripDay] {
+        let sorted = rows.enumerated().sorted { a, b in
+            let x = a.element, y = b.element
+            return (x.at, x.ends ? 1 : 0, x.stop.entry.id, a.offset) < (y.at, y.ends ? 1 : 0, y.stop.entry.id, b.offset)
+        }.map(\.element)
+        var out: [(Day, [TripRow])] = []
+        for r in sorted {
+            let d = r.ends ? r.stop.endDay! : r.stop.day
+            if out.last?.0 == d { out[out.count - 1].1.append(r) } else { out.append((d, [r])) }
+        }
+        return out.map { TripDay(day: $0.0, rows: $0.1) }
+    }
+
+    private func guess(_ d: Day) -> TimeZone {
+        let known = stops.filter { $0.leg.moves && !$0.leg.cancelled && !$0.leg.to.zone.isEmpty && ($0.endDay ?? $0.day) <= d }
+        guard let last = known.max(by: { ($0.endDay ?? $0.day) < ($1.endDay ?? $1.day) }) else { return home }
+        return Zones.of(last.leg.to.zone) ?? home
+    }
+    private func at(_ t: Moment, _ zone: String) -> Date { t.date(Zones.of(zone) ?? guess(t.day)) }
+    private static let noon = 720
+
+    func begins(_ s: Stop) -> Date {
+        let t = at(Moment(s.day, s.time ?? Self.noon), s.leg.from.zone)
+        guard s.leg.type == Leg.stay else { return t }
+        // "From 15:00" does not mean before the landing of that day.
+        return (legs.filter { $0.leg.moves && $0.endDay == s.day }.compactMap(lands) + [t]).max()!
+    }
+    private func lands(_ s: Stop) -> Date? { s.endDay.map { at(Moment($0, s.endTime ?? Self.noon), s.leg.last.zone) } }
+
+    private func place(_ s: TripSpot, _ way: Bool) -> String {
+        [s.terminal.isEmpty ? nil : "terminal \(s.terminal)", s.gate.isEmpty ? nil : way ? "gate \(s.gate)" : "platform \(s.gate)"].compactMap(\.self).map { ", \($0)" }.joined()
+    }
+
+    private func moments(_ s: Stop) -> [TripMoment] {
+        let l = s.leg, from = l.from.zone, start = begins(s), stop = s.time.map { " \(Self.shown($0))" } ?? ""
+        func end(_ d: Day, _ zone: String) -> Date { at(Moment(d.plus(days: 1), 0), zone) }
+        func one(_ words: String, _ day: Day, _ at: Date, _ until: Date) -> TripMoment { TripMoment(stop: s, words: words, day: day, at: at, until: until) }
+        if l.moves {
+            let where_ = place(l.from, l.type == Leg.flight)
+            var out: [TripMoment] = []
+            for (word, t) in [("Boarding", l.boards), ("Gate closes", l.closes)] {
+                if let c = Self.clock(t), let m = early(s, c) { out.append(one("\(word) \(Self.shown(c))\(where_)", m.day, at(m, from), at(m, from))) }
+            }
+            out.append(one(l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, s.day, start, s.time == nil ? end(s.day, from) : start))
+            if let t = s.endTime, let a = lands(s) {
+                let to = l.to.name.isEmpty ? l.to.code : l.to.name
+                out.append(one((l.type == Leg.flight ? "Lands " : "Arrives ") + Self.shown(t) + (to.isEmpty ? "" : " in \(to)"), s.endDay!, a, a))
+            }
+            return out
+        }
+        if l.type == Leg.stay || l.type == Leg.car {
+            let name = l.name.isEmpty ? "your hotel" : l.name
+            var out = [one(l.type == Leg.car ? "Pick up the rental car\(stop)" : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from))]
+            if let d = s.endDay, let a = lands(s) {
+                let t = s.endTime
+                out.append(one((l.type == Leg.car ? "Return the rental car" : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a))
+            }
+            return out
+        }
+        return [one(l.title(s.entry.words) + stop, s.day, start, s.time == nil ? end(s.day, from) : start)]
+    }
+    /// The last time the clocks show `t` before it leaves.
+    private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
+
+    /// What comes next, and what comes after that for another booking.
+    func next(_ now: Date) -> [TripMoment] {
+        let l = stops.filter { !$0.leg.cancelled }.flatMap(moments).filter { $0.until > now }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        guard let first = l.first else { return [] }
+        let n = first.stop.leg.number
+        let then = l.first { $0.stop.entry.id != first.stop.entry.id && ($0.stop.leg.number.isEmpty || $0.stop.leg.number != n) }
+        return [first] + (then.map { [$0] } ?? [])
+    }
+
+    /// The first of `days` that is not over yet.
+    func current(_ now: Date) -> Int {
+        days.firstIndex { d in
+            d.rows.contains { r in
+                let s = r.stop, z = r.ends ? s.leg.last.zone : s.leg.from.zone, today = Day(now, Zones.of(z) ?? guess(d.day))
+                return today <= (r.ends || s.returns ? d.day : max(d.day, s.endDay ?? d.day))
+            }
+        } ?? days.count
+    }
+
+    /// True from the day after the last one.
+    func over(_ now: Date) -> Bool {
+        legs.allSatisfy { s in let d = max(s.day, s.endDay ?? s.day); return Day(now, Zones.of(s.leg.last.zone) ?? guess(d)) > d }
+    }
+
+    private static let tightest = 120, day = 1_440
+    /// Two things that travel on from the same place, with less time between them than there was.
+    func tight(_ now: Date) -> [Tight] {
+        let ways = legs.filter { $0.leg.moves && !$0.leg.cancelled }.enumerated().sorted { (begins($0.element), $0.offset) < (begins($1.element), $1.offset) }.map(\.element)
+        return ways.compactMap { a in
+            guard let b = ways.first(where: { $0.entry.id != a.entry.id && begins($0) > begins(a) && Self.here(a.leg.to, $0.leg.from) && Self.together(a.leg, $0.leg) }),
+                  let gap = Self.gap(a.leg.end, b.start) else { return nil }
+            let first = Self.gap(a.firstEnd, b.firstStart)
+            guard begins(b) > now, gap <= Self.day, gap < 0 || first.map { gap < $0 } == true && gap < Self.tightest else { return nil }
+            let town = b.leg.from.name.isEmpty ? "" : " in \(b.leg.from.name)", next = b.leg.type == a.leg.type ? "next \(b.leg.type)" : b.leg.type
+            let t = "Your \(a.leg.type) arrives\(town) at \(a.endTime.map(Self.shown) ?? ""), and the \(next) leaves at \(b.time.map(Self.shown) ?? "")."
+            let more = gap < 0 ? " That is before you arrive." : " That leaves \(Self.spoken(gap))." + (first.flatMap { $0 > 0 ? " It was \(Self.spoken($0)) before the change." : nil } ?? "")
+            return Tight(words: t + more, arrives: a, leaves: b, gap: gap)
+        }
+    }
+    private static func here(_ a: TripSpot, _ b: TripSpot) -> Bool { !a.code.isEmpty && !b.code.isEmpty ? a.code == b.code : !a.name.isEmpty && Leg.plain(a.name) == Leg.plain(b.name) }
+    private static func together(_ a: Leg, _ b: Leg) -> Bool {
+        let x = a.people.map { Leg.plain($0.name) }.filter { !$0.isEmpty }, y = b.people.map { Leg.plain($0.name) }.filter { !$0.isEmpty }
+        return x.isEmpty || y.isEmpty || x.contains(where: y.contains)
+    }
+    /// Both are times of one place, so no zone is needed.
+    private static func gap(_ end: String, _ start: String) -> Int? {
+        guard let a = Moment(end), let b = Moment(start) else { return nil }
+        return a.day.days(to: b.day) * day + b.minute - a.minute
+    }
+
+    /// Whose word it is, and that nobody looks at the board of the airport.
+    func from(_ s: Stop) -> String {
+        let board = s.leg.moves ? " Check the board." : ""
+        if s.entry.mine { return "You wrote this." + board }
+        guard let m = state.mail(s.entry) else { return "" }
+        return "From \(m.own ? "your own" : (m.name.isBlank ? Providers.domain(m.sender) : m.name) + "'s") mail of \(state.day(m.at).short)." + board
+    }
+
+    func said(_ now: Date) -> String {
+        if let n = next(now).first { return "Next: \(n.words), on \(n.day.full)." }
+        return stops.allSatisfy(\.leg.cancelled) ? "All bookings of this trip are cancelled." : over(now) ? "This trip is over." : "Nothing more is booked for this trip."
+    }
+
+    /// "Friday 19 March".
+    static func on(_ d: Day) -> String { String(d.full.dropLast(5)) }
+    static func shown(_ minutes: Int) -> String { String(format: "%02d:%02d", minutes / 60, minutes % 60) }
+    /// Minutes of the day in "06:15" or "T06:15".
+    static func clock(_ s: String) -> Int? {
+        let t = s.hasPrefix("T") ? String(s.dropFirst()) : s
+        guard t.count == 5, let m = t.wholeMatch(of: /([0-9]{2}):([0-9]{2})/), let h = Int(m.1), let min = Int(m.2), h < 24, min < 60 else { return nil }
+        return h * 60 + min
+    }
+    static func spoken(_ minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        return [h == 0 ? "" : h == 1 ? "1 hour" : "\(h) hours", m == 0 && h > 0 ? "" : m == 1 ? "1 minute" : "\(m) minutes"].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// The journey, when at least two bookings that hold have a day and a place. With `least` 1 also a single one, to know when it is.
+    static func of(_ state: FolderState, _ home: TimeZone, least: Int = 2) -> FolderTrip? {
+        let stops = state.plans.compactMap { e -> Stop? in
+            var steps: [(String, Leg)] = []
+            for n in state.chain(e) {
+                guard let l = Leg.of(n) else { if let last = steps.last { steps.append(last) }; continue }
+                guard let old = steps.last else { steps.append((n.value, l)); continue }
+                let held = FolderState.held(old.0, n.value)
+                steps.append((held, old.1.with(l, sameStart: held == old.0)))
+            }
+            guard let last = steps.last, FolderCheck.date(last.0) != nil, last.1.from.known || last.1.to.known || !last.1.name.isEmpty else { return nil }
+            let (start, leg) = last
+            let before = steps.last { $0.0 != start && $0.0.count > 10 || $0.0.prefix(10) != start.prefix(10) }?.0 ?? ""
+            let endBefore = steps.last { !$0.1.end.isEmpty && $0.1.end != leg.end }?.1.end ?? ""
+            return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
+        }
+        guard stops.count >= least else { return nil }
+        let known = stops.flatMap { [$0.leg.from, $0.leg.to] }.filter { !$0.zone.isEmpty && !$0.name.isEmpty }
+        func zoned(_ s: TripSpot, _ more: String) -> TripSpot {
+            if !s.zone.isEmpty || !s.known && more.isEmpty { return s }
+            var s = s
+            let zones = known.filter { k in names(k.name).contains { holds("\(s.name) \(s.address) \(more)", $0) } }.map(\.zone).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            s.zone = zones.count == 1 ? zones[0] : ""
+            return s
+        }
+        return FolderTrip(state, stops.map { s in
+            var l = s.leg
+            l.from = zoned(l.from, l.moves ? "" : l.name); l.to = zoned(l.to, "")
+            return s.with(l)
+        }, home)
+    }
+    /// "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks.
+    private static func names(_ s: String) -> [String] {
+        let words = s.split { $0 == " " || $0 == "-" || $0 == "/" }.map(String.init)
+        return (0..<words.count).map { words[..<(words.count - $0)].joined(separator: " ") }.filter { $0.count >= 4 }
+    }
+    private static func holds(_ text: String, _ name: String) -> Bool { Finder(#"(?i)(?<!\p{L})"# + NSRegularExpression.escapedPattern(for: name) + #"(?!\p{L})"#).hit(text) }
+}

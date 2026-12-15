@@ -173,8 +173,8 @@ import UIKit
         let entries = [entry(1, "event", "mail", 1, by: "2"), entry(2, "event", "mail", 2), entry(3, "event", "letter", -1), entry(4, "plan", "mail", 1), entry(5, "event", "said", 9)]
         let card = UUID(), json = #"{"folders":[{"id":7,"name":"Trip","state":"kept","createdAt":5,"told":"x","filed":"no"}],"mails":[\#(mail(1, "")),\#(mail(2, "camera"))],"entries":[\#(entries.joined(separator: ","))],"files":[{"id":1}]}"#
         let f = try #require(try JSONDecoder().decode(FolderCopy.self, from: Data(json.utf8)).all([1: card]).first)
-        #expect(f.mails.map(\.subject) == ["S1"] && f.entries.map(\.id) == [1, 3, 5] && f.entries.allSatisfy { $0.replaced == nil })
-        #expect(f.entries.map(\.letter) == [nil, card, nil] && f.entries.map(\.posted) == [false, true, false] && f.entries[2].said)
+        #expect(f.mails.map(\.subject) == ["S1"] && f.entries.map(\.id) == [1, 3, 4, 5] && f.entries.allSatisfy { $0.replaced == nil })
+        #expect(f.entries.map(\.letter) == [nil, card, nil, nil] && f.entries.map(\.posted) == [false, true, false, false] && f.entries[3].said && f.entries[2].plan == "{}", "a booking comes along")
     }
     @Test func aLetterGoesAlongWithItsFolder() async throws {
         let a = try phone(), b = try phone(), c = Chat(title: "Letter", system: ""), f = Folder(name: "Income", at: .now)

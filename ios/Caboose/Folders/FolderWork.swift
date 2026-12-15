@@ -33,7 +33,7 @@ struct FolderWork {
         var out = FolderMail()
         out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
         out.sender = m.from; out.name = MailText.header(m.name); out.subject = MailText.header(m.subject); out.at = m.date ?? .distantPast
-        out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m)
+        out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data
         // A sent mail was never checked. One that came in with the person's own address is like any other.
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank
         out.newsletter = !m.parsed.header("list-id").isBlank || !m.parsed.header("list-unsubscribe").isBlank
@@ -346,7 +346,7 @@ struct FolderWork {
             do {
                 guard let got = try await mail.whole(m.box, m.uid), got.id == m.messageId else { continue }
                 let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
-                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got) }; return o }
+                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data }; return o }
             } catch {
                 try Task.checkCancellation()
                 off.insert(m.box)
@@ -371,7 +371,9 @@ struct FolderWork {
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got { for e in got { found[e.mail, default: []].append(e) } } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }, at = now(), f = try one(id)
-            f.entries += ready.flatMap { found[$0] ?? [] }.map { e in var e = e; e.id = f.numbered(); return e }
+            let byId = Dictionary(f.mails.map { ($0.id, $0) }) { a, _ in a }
+            // The booking data of a mail wins over what the model read in it.
+            f.entries += ready.flatMap { id in byId[id].map { Bookings.join($0, found[id] ?? []) } ?? found[id] ?? [] }.map { e in var e = e; e.id = f.numbered(); return e }
             f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at }; return o }
             settle(f)
             progress(open.count { $0.value == 0 }, todo.count)
@@ -382,6 +384,8 @@ struct FolderWork {
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
         let f = try one(id), name = f.name, state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name)
+        // A trip says by itself what comes next.
+        if state.trip != nil { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

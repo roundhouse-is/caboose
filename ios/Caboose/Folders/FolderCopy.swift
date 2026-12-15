@@ -9,10 +9,14 @@ nonisolated struct FolderCopy: Codable {
         var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
         /// Set for a paper, which this app does not have.
         var paper: String?
+        /// The reservations in it as data for programs.
+        var data: String?
     }
     struct Entry: Codable {
         var id: Int, folderId: Int, kind: String, label: String?, words: String?, value: String?, who: String?, due: String?, quote: String, source: String?, sourceId: Int, at: Int
         var doubt: String?, confirmed: Bool?, replacedBy: Int?, fix: String?, fixedAt: Int?, was: String?
+        /// Of a booking, its `Leg`.
+        var plan: String?
     }
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
 
@@ -41,13 +45,13 @@ nonisolated struct FolderCopy: Codable {
                 let n = c.mails.count + 1
                 mails[m.id] = n
                 c.mails.append(.init(id: n, folderId: f.code, account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, refs: m.refs.joined(separator: " "), sender: m.sender, senderName: m.name, subject: m.subject, at: max(0, m.at.milliseconds), text: m.text, hosts: m.hosts.joined(separator: " "),
-                    own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0))
+                    own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0, data: m.data ?? ""))
             }
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
             for e in l {
                 c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : "", due: e.due, quote: e.quote, source: e.said ? said : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
-                    doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? ""))
+                    doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? ""))
             }
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
@@ -90,7 +94,7 @@ nonisolated struct FolderCopy: Codable {
         m.sender = r.sender; m.name = r.senderName ?? ""; m.subject = r.subject; m.at = Date(milliseconds: r.at); m.text = r.text; m.hosts = split(r.hosts)
         m.own = r.own ?? false; m.newsletter = r.newsletter ?? false; m.failed = r.failed ?? false; m.fits = r.fits.flatMap(FolderMail.Fits.init); m.number = r.number ?? ""
         m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
-        m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt)
+        m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt); m.data = r.data.flatMap { $0.isEmpty ? nil : $0 }
         return m
     }
     /// Nil for a kind that this app does not know.
@@ -101,6 +105,7 @@ nonisolated struct FolderCopy: Codable {
         e.id = r.id; e.label = r.label ?? ""; e.words = r.words ?? ""; e.value = r.value ?? ""; e.yours = r.who == mine; e.due = r.due ?? ""
         e.message = told ? message() : nil; e.doubt = r.doubt.flatMap(FolderEntry.Doubt.init); e.confirmed = r.confirmed ?? false; e.replaced = r.replacedBy
         e.fix = r.fix.flatMap(FolderEntry.Fix.init); e.fixed = time(r.fixedAt); e.was = r.was.flatMap { $0.isEmpty ? nil : $0 }
+        e.plan = r.plan.flatMap { $0.isEmpty ? nil : $0 }
         return e
     }
 }

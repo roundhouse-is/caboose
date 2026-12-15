@@ -25,13 +25,14 @@ nonisolated enum FolderCheck {
         let whole = text as NSString
         if MailText.suspicious(whole.substring(with: whole.lineRange(for: at))) { return nil }
         let sent = Day(e.at, zone)
+        if e.kind == .plan { return PlanCheck.of(e, text, at, sent) }
         let right = switch e.kind {
         case .deadline, .appointment: named(e.value, e.quote, sent, e.said)
         case .step: e.due.isEmpty || named(e.due, e.quote, sent, e.said)
         case .number: has(e.quote, e.value)
         case .person: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
-        case .event: true
+        case .event, .plan: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }
         return e
@@ -41,7 +42,7 @@ nonisolated enum FolderCheck {
     private static func runs(_ s: String) -> Set<String> { Set(run.groups(s).compactMap { $0[0].map { String($0.drop { $0 == "0" }) } }) }
 
     /// `said`: the person wrote it in a chat, on the day `sent`. Then "tomorrow" counts too, and a weekday does not on that same weekday.
-    private static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool) -> Bool {
+    static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool) -> Bool {
         guard let d = date(value) else { return false }
         let all = FolderDates.find(quote), seen = all.filter { $0.names(d) }
         if seen.isEmpty {
@@ -58,7 +59,7 @@ nonisolated enum FolderCheck {
     }
 
     private static let hour = Finder(#"(?i)(?<![\d.,:])(\d{1,2})(?:[.:h](\d{2}))?(?![\d:])\s*(am|pm|a\.m|p\.m)?"#)
-    private static func clock(_ quote: String, _ t: (hour: Int, minute: Int)) -> Bool {
+    static func clock(_ quote: String, _ t: (hour: Int, minute: Int)) -> Bool {
         hour.groups(quote).contains { m in
             let h = m[1].flatMap { Int($0) } ?? 0, half = m[3]?.lowercased().first
             let full = half == "p" ? (h < 12 ? h + 12 : h) : half == "a" && h == 12 ? 0 : h
