@@ -133,7 +133,7 @@ Code: `ios/Caboose/Letters/`, `App/LetterDesk.swift` and `UI/LetterCard.swift`. 
 | Reminders | Local notifications with an id made of the card and a number. `LetterBook.change` is the only way to change a card, and sets and drops them with it |
 | What a notification cannot do | Be listed in the Timetable and deleted there, or wait for later. iOS keeps 64 for each app |
 | When the chat is deleted | Its reminders go, because no page could stop them |
-| Folders | No notices, so a folder and a card cannot both announce a day. The entry names the card, and opens the chat at it |
+| Folders | A folder leaves out a day that the card has a notice for, as on Android. **Done** on the card is written into the folder. The entry names the card, and opens the chat at it |
 
 A [backup](storage.md#on-iphone) holds a card in the form of Android. A reminder is a row of its own there, and one without a row was deleted in the Timetable. The iPhone keeps that mark when it reads the file, so the reminder stays away. Reminders are set again after a restore. A locked one has the number of the folder too, since the folders are in it.
 

@@ -197,7 +197,11 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | | On iPhone |
 |---|---|
 | Where they stand | Over the chats on the first page, not in Library |
-| Look for new mails | Pull the page down, or tap **Look now** |
+| Look for new mails | Pull the page down, or tap **Look now**. In the background only when iOS gives Caboose time, which iOS decides by itself. That can be hours apart, or not at all on a day when you never open Caboose |
+| Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time. So a notice about no answer cannot look first. It says "An answer was promised by today. Open to see if it came", and the tap looks in your mailbox before the page offers the mail that asks for news |
+| A notice on a locked iPhone | It names the folder when iOS hides the words until you unlock, as it does unless you changed **Show Previews**. Otherwise it says only "Something in a folder has its last day tomorrow" and the like. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
+| A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning |
+| **Write a mail** | Your server writes the mail that asks for news when you tap it, not before |
 | **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
 | **Keep track of this** for a chat | The menu beside the chat on the first page |
 | **Keep track of this** for the last answer | **More** below the answer |
@@ -206,5 +210,4 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 These are not there yet:
 
 - [Trips](#a-trip), [papers](#papers), **Share as PDF** and [papers in your Drive](#papers-in-your-drive). A backup from an Android phone brings the folders without them.
-- Looking for new mails in the background, reminders and the mail that asks for news.
 - The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.

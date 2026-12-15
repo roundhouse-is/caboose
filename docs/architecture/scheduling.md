@@ -99,7 +99,7 @@ Android gives an app its position only while it is on the screen or runs a foreg
 | A local notification | [Comes at its time](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) whether the app runs or not, and runs no code of the app |
 | Shortcuts | An automation that the person makes starts an App Intent at a time of day. No app can make one |
 
-So the notification keeps the time, and the run follows with the first of five starts: the tap, a background task, opening the app, a timer while the app is open, or the intent `RunFromTimetable`.
+The same background task looks after open [folders](folders.md#on-iphone). So the notification keeps the time, and the run follows with the first of five starts: the tap, a background task, opening the app, a timer while the app is open, or the intent `RunFromTimetable`.
 
 ### One run for each time
 
@@ -109,7 +109,7 @@ When more times have passed, `catchUp` keeps the newest as due and writes the ot
 
 ### Notices
 
-A notice has the name of its entry and its time, and the result is posted under the same name. [iOS alerts again for a notice that replaces another](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/add(_:withcompletionhandler:)), so a result whose notice is still unread is [passive](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel/passive): it stands in its place without a sound and without lighting the screen. The nearest 60 times of all runs are planned ahead, because iOS keeps no more than 64. One that Shortcuts started the last time gets its notice a minute after the time, so it only comes when Shortcuts did not.
+A notice has the name of its entry and its time, and the result is posted under the same name. [iOS alerts again for a notice that replaces another](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/add(_:withcompletionhandler:)), so a result whose notice is still unread is [passive](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel/passive): it stands in its place without a sound and without lighting the screen. The nearest 60 times of all runs are offered, and `PlannedNotices` plans the nearest 64 notices of runs, bills, letters and folders together, because iOS keeps no more than that. One that Shortcuts started the last time gets its notice a minute after the time, so it only comes when Shortcuts did not.
 
 Nothing runs in Caboose at the moment of a notice. When somebody ignores them for days and iOS never starts the app, the notices of those days stand in one group until it does.
 
