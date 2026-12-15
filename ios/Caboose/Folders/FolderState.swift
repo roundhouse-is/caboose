@@ -5,7 +5,7 @@ nonisolated struct NextStep: Equatable { let yours: Bool, words: String, by: Day
 
 /// Everything on the page that follows from the entries. Pure, so the same entries always give the same page.
 nonisolated struct FolderState: Sendable {
-    let mails: [FolderMail], zone: TimeZone
+    let mails: [FolderMail], zone: TimeZone, given: [FolderEntry]
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
     /// Newest first. Numbers and people have a part of their own.
     let timeline: [FolderEntry], numbers: [FolderEntry]
@@ -21,7 +21,7 @@ nonisolated struct FolderState: Sendable {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let all = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
-        self.mails = mails; self.zone = zone; newest = all
+        self.mails = mails; self.zone = zone; given = entries; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         timeline = all.filter { !known($0) && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }

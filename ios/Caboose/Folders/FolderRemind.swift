@@ -15,6 +15,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     /// What the person moved with Later, and to which day.
     var moved: [String: String] = [:]
     var draft: FolderDraft?
+    /// The day of a second notice, for a booking that changed shortly before it.
+    var more = ""
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -27,6 +29,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
+        more = try c.get(.more, "")
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -52,16 +55,18 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
 /// one notice of it.
 nonisolated struct Nudge: Equatable, Identifiable, Sendable {
     /// In the order in which a notice leads with them.
-    enum Kind: Int { case turn, silence, appointment, change }
+    enum Kind: Int { case moved, turn, silence, appointment, booking, change }
     let kind: Kind, about: String, key: String, at: Moment, end: Moment?, entry: FolderEntry?, told: Bool
     var id: String { key }
     func due(_ now: Moment) -> Bool { at <= now && (end.map { now < $0 } ?? true) }
+    /// A change of a booking in the last day before it does not wait for tomorrow.
+    func urgent(_ now: Moment) -> Bool { kind == .moved && end.map { now >= $0.earlier(1_440) } == true }
     /// The step of the person that it speaks of.
     var step: Int? { kind == .turn || entry?.kind == .step ? entry?.id : nil }
 }
 
 /// When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. The rules are those
-/// of the Android app. What is about bookings is not here, since there are no trips on the iPhone.
+/// of the Android app.
 nonisolated struct FolderRemind: Sendable {
     private let s: FolderState, told: FolderTold, seen: Date?, now: Moment
     /// Days that the card of a letter takes care of, as `day` writes them.
@@ -70,13 +75,16 @@ nonisolated struct FolderRemind: Sendable {
     private let theirs: Day?, last: Day?
     /// Everything that is or will be worth a notice, also what was said already.
     private(set) var all: [Nudge] = []
+    /// The words about bookings, by what they are about, with and without names.
+    private var said: [String: Said] = [:]
+    private struct Said: Sendable { let words: String, plain: String }
 
     init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = []) {
         self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards
         let spoken = s.timeline.filter { $0.said || $0.label == FolderEntry.done }
         theirs = (s.inside.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
         last = (s.inside.map(\.at) + spoken.map(\.at)).max().map(s.day)
-        if !told.off { all = (turn + silence + appointments + changes).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
+        if !told.off { let b = bookings; said = b.said; all = (turn + silence + appointments + b.nudges + changes).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
     }
 
     /// What has to be said now.
@@ -88,13 +96,18 @@ nonisolated struct FolderRemind: Sendable {
         if due.isEmpty { return [] }
         return all.filter { n in due.contains(n) || !n.told && n.kind != .silence && n.at > now && n.at.day == now.day }.grouped(by: \.about).map { $0.all[0] }
     }
+    /// A booking is ahead, so a change of it may speak up once more.
+    var booked: Bool { all.contains { $0.kind == .booking && $0.end.map { now < $0 } == true } }
     /// What stands open on the page, said or not.
     func open(_ kind: Nudge.Kind) -> Nudge? { all.filter { $0.kind == kind && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
     /// When the next notice can come, or nil when nothing is ahead.
     var next: Moment? {
         all.filter { !$0.told && ($0.end.map { now < $0 } ?? true) }.compactMap { n in
             var t = max(n.at, now)
-            if told.day == t.day.iso { t = Moment(t.day.plus(days: 1), Self.quietEnd) }
+            if told.day == t.day.iso {
+                let soon = n.kind == .moved && told.more != told.day ? n.end.map { max(t, $0.earlier(1_440)) } : nil
+                t = soon.flatMap { $0.day == t.day ? $0 : nil } ?? Moment(t.day.plus(days: 1), Self.quietEnd)
+            }
             t = Self.awake(t)
             // What is due now waits for a look at the mailbox or for the permission, and no clock helps with that.
             return t > now && (n.end.map { t < $0 } ?? true) ? t : nil
@@ -111,7 +124,8 @@ nonisolated struct FolderRemind: Sendable {
             guard let t = FolderRemind(s, told, seen: seen, now: at, cards: cards).next else { break }
             let r = FolderRemind(s, told, seen: seen, now: t, cards: cards), l = r.notice
             at = t
-            if l.isEmpty { continue }
+            // A second notice of a day would take the place of the first, so what cannot wait is said when Caboose looks.
+            if l.isEmpty || told.day == t.day.iso { continue }
             out.append(Planned(at: t, nudges: l, lines: r.lines(l, looked: false), plain: r.plain(l), moves: l.contains(where: r.canMove)))
             told.say(l.map(\.key), t.day); told.day = t.day.iso
         }
@@ -161,9 +175,45 @@ nonisolated struct FolderRemind: Sendable {
         }
     }
 
+    /// The evening before each booking, and what a later mail did to one. The evening is that of the phone, since it tells where the person is,
+    /// and it is counted from the moment itself, whatever day the place has then. With one booking it is no trip, and it has its evening all the same.
+    private var bookings: (nudges: [Nudge], said: [String: Said]) {
+        guard let t = FolderTrip.of(s, s.zone, least: 1) else { return ([], [:]) }
+        let came = self.came, zone = s.zone, now = self.now.date(zone)
+        var said: [String: Said] = [:]
+        let old = t.stops.contains { came[$0.entry.mail] != nil } ? FolderTrip.of(s.without(Set(came.keys)), zone, least: 1) : nil
+        func before(_ x: Stop) -> Stop? { let ids = Set(s.chain(x.entry).map(\.id)); return old?.stops.first { ids.contains($0.entry.id) } }
+        func end(_ x: Stop) -> Moment { let m = Moment(t.begins(x), zone); return x.time == nil ? Moment(m.day.plus(days: 1), 0) : m }
+        func late(_ end: Moment) -> (Day) -> Stage { { x in Stage(name: x.iso, at: max(Moment(x, Self.quietEnd), min(Moment(x, Self.morning), end.earlier(Self.ahead))), end: end) } }
+        func moved(_ about: String, _ e: FolderEntry, _ end: Moment, _ words: Said) -> [Nudge] {
+            guard let read = came[e.mail]?.readAt else { return [] }
+            said[about] = words
+            return nudges(.moved, about, e, [Stage(name: "", at: Self.awake(Moment(read, zone)), end: end)], then: late(end))
+        }
+        let ahead = t.stops.filter { !$0.leg.cancelled }.flatMap { x -> [Nudge] in
+            // The booking is the same when a later mail only says it once more.
+            let about = "booking:\(s.chain(x.entry)[0].id):\(x.start)", end = end(x)
+            said[about] = Said(words: booked(x), plain: "A booking from a folder is \(day(x.day)).")
+            return nudges(.booking, about, x.entry, [Stage(name: "before", at: Moment(Moment(t.begins(x), zone).day.plus(days: -1), Self.evening), end: end)], then: late(end))
+        }
+        let changed = t.stops.filter { came[$0.entry.mail] != nil }.flatMap { x -> [Nudge] in
+            guard let o = before(x), let w = change(o, x) else { return [] }
+            return moved("moved:\(x.entry.id)", x.entry, end(x), Said(words: w, plain: x.leg.cancelled ? "A booking from a folder is cancelled." : "A booking from a folder has changed."))
+        }
+        let short = t.tight(now).flatMap { g -> [Nudge] in
+            guard let e = [g.leaves, g.arrives].map(\.entry).filter({ came[$0.mail] != nil }).max(by: { $0.at < $1.at }) else { return [] }
+            let was = old?.tight(now).first { o in o.arrives.entry.id == before(g.arrives)?.entry.id && o.leaves.entry.id == before(g.leaves)?.entry.id }
+            return was?.gap == g.gap ? [] : moved("tight:\(e.id)", e, end(g.leaves), Said(words: g.words, plain: "Two bookings from a folder have less time between them."))
+        }
+        return (ahead + changed + short, said)
+    }
+
+    /// The mails that came in since the page was last seen, by their number.
+    private var came: [Int: FolderMail] { Dictionary(s.inside.filter { $0.found != nil && !$0.own && $0.readAt ?? .distantPast > seen ?? .distantPast }.map { ($0.id, $0) }) { a, _ in a } }
+
     /// What a later mail changed and the person has not seen on the page. The next thing the others do is not one of them.
     private var changes: [Nudge] {
-        let came = Dictionary(s.inside.filter { $0.found != nil && !$0.own && $0.readAt ?? .distantPast > seen ?? .distantPast }.map { ($0.id, $0) }) { a, _ in a }
+        let came = self.came
         let step = s.next.flatMap { $0.yours ? $0.entry?.id : nil }
         return s.timeline.filter { $0.current && !$0.said && !$0.posted }.flatMap { e -> [Nudge] in
             guard let m = came[e.mail], let read = m.readAt else { return [] }
@@ -185,13 +235,44 @@ nonisolated struct FolderRemind: Sendable {
 
     // MARK: Words
 
-    /// Whether Later can still move `n` to tomorrow.
-    func canMove(_ n: Nudge) -> Bool { n.kind != .appointment || n.end.map { $0.earlier(Self.ahead) >= Moment(now.day.plus(days: 1), Self.quietEnd) } ?? true }
+    /// Says whose clock it is when the phone shows another one.
+    private func clock(_ x: Stop) -> String {
+        let z = x.leg.from.zone, at = Moment(x.day, x.time ?? 720)
+        if let rules = Zones.of(z), rules.secondsFromGMT(for: at.date(rules)) == s.zone.secondsFromGMT(for: at.date(s.zone)) { return "" }
+        return ", \(Zones.shown(z))"
+    }
+    /// A flight with its number is known without where it goes.
+    private func name(_ x: Stop) -> String {
+        var l = x.leg
+        if l.moves && !l.number.isEmpty { l.to = TripSpot(); return l.title() }
+        return l.type == Leg.stay ? "Check in at \(l.name.isEmpty ? "your hotel" : l.name)" : l.title(x.entry.words)
+    }
+    private func gate(_ l: Leg) -> String? { FolderTrip.clock(l.closes).map { "gate closes \(FolderTrip.shown($0))" } }
+    private func day(_ d: Day) -> String { d == now.day ? "today" : d == now.day.plus(days: 1) ? "tomorrow" : "on \(d.full)" }
+    /// What the evening before says.
+    private func booked(_ x: Stop) -> String {
+        let l = x.leg, first = name(x) + " " + day(x.day)
+        if l.moves { return first + ((gate(l) ?? x.time.map { "leaves \(FolderTrip.shown($0))" }).map { ", \($0)\(clock(x))" } ?? "") }
+        guard let t = x.time else { return first }
+        return first + (l.type == Leg.stay ? " from " : " at ") + FolderTrip.shown(t) + clock(x)
+    }
+    /// What a later mail did to the booking `o`, which is `x` now. Nil when it says the same once more.
+    private func change(_ o: Stop, _ x: Stop) -> String? {
+        let name = x.leg.type == Leg.stay ? x.leg.title(x.entry.words) : name(x)
+        if x.leg.cancelled { return o.leg.cancelled ? nil : "\(name) \(day(o.day)) is cancelled" }
+        if Bookings.sameStart(o.start, x.start) { return nil }
+        let to = x.time.map(FolderTrip.shown) ?? "", more = (gate(x.leg).map { ", \($0)" } ?? "") + (to.isEmpty ? "" : clock(x))
+        if o.day == x.day { return "\(name) \(day(x.day)) moved from \(o.time.map(FolderTrip.shown) ?? "") to \(to)\(more)" }
+        return "\(name) moved from \(FolderTrip.on(o.day)) to \(FolderTrip.on(x.day))" + (to.isEmpty ? "" : " at \(to)") + more
+    }
+
+    /// Whether Later can still move `n` to tomorrow. What has an hour of its own cannot wait past it.
+    func canMove(_ n: Nudge) -> Bool { ![Nudge.Kind.appointment, .booking, .moved].contains(n.kind) || n.end.map { $0.earlier(Self.ahead) >= Moment(now.day.plus(days: 1), Self.quietEnd) } ?? true }
     /// The mail that ends the silence `n` is written.
     func ready(_ n: Nudge) -> Bool { told.draft?.about == n.about }
 
-    /// A step, a day and its change are one thing.
-    private func things(_ l: [Nudge]) -> [Nudge] { l.grouped { n in n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
+    /// A step, a day and its change are one thing. A connection that got short is one of its own.
+    private func things(_ l: [Nudge]) -> [Nudge] { l.grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
     /// What a notice says about `l`, one line for each thing. `looked`: the mailbox was asked just now.
     func lines(_ l: [Nudge], looked: Bool) -> [String] { things(l).map { words($0, looked: looked) } }
     func words(_ n: Nudge, looked: Bool = true) -> String {
@@ -203,6 +284,7 @@ nonisolated struct FolderRemind: Sendable {
             return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
         case .silence: return looked ? quiet + (ready(n) ? " A mail is ready" : "") : blind(n)
         case .appointment: return "\(named("An appointment")) \(when(e))"
+        case .booking, .moved: return said[n.about]?.words ?? ""
         case .change:
             switch e?.kind {
             case .step: return "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
@@ -219,6 +301,7 @@ nonisolated struct FolderRemind: Sendable {
             case .silence: return blind(n)
             case .appointment: return "An appointment from a folder is \(when(n.entry))."
             case .change: return "Something in a folder has changed."
+            case .booking, .moved: return said[n.about]?.plain ?? ""
             }
         }.grouped { $0 }.map(\.key)
     }
@@ -240,6 +323,11 @@ nonisolated struct FolderRemind: Sendable {
     static func asleep(_ t: Moment) -> Bool { t.minute >= quietStart || t.minute < quietEnd }
     /// `t`, or the end of the quiet hours that it falls in.
     static func awake(_ t: Moment) -> Moment { asleep(t) ? Moment(t.minute < quietEnd ? t.day : t.day.plus(days: 1), quietEnd) : t }
+}
+
+private nonisolated extension FolderState {
+    /// The folder as it was before the mails `gone` came.
+    func without(_ gone: Set<Int>) -> FolderState { FolderState(mails, Self.settle(given.filter { $0.said || $0.posted || !gone.contains($0.mail) }, mails, zone: zone), zone: zone) }
 }
 
 private nonisolated extension Moment {

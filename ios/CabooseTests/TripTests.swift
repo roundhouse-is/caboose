@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 @testable import Caboose
 
 /// The trips in folders.json, which the Android app reads too, and what a trip is made of besides its bookings.
@@ -76,6 +77,43 @@ import Testing
                 }
             }
         }
+    }
+
+    /// The folder with `kept` from the start and `came` found and read later.
+    func later(_ kept: [String], _ came: [String], _ home: TimeZone) throws -> FolderState {
+        let l = try (kept + came).map(mail)
+        var n = 0
+        let rows = l.map { m in var r = row(m); if came.contains(s(m, "id")) { r.found = r.at + 600; r.readAt = r.at + 600 }; return r }
+        let all = try l.flatMap(entries).map { e in n += 1; var e = e; e.id = n; return e }
+        return FolderState(rows, FolderState.settle(all, rows, zone: home), zone: home)
+    }
+    func remind(_ c: JSON) throws -> FolderRemind {
+        let home = try #require(TimeZone(identifier: s(c, "home")))
+        return FolderRemind(try later(all(c, "mails"), all(c, "came"), home), .init(), seen: Date(milliseconds: 1), now: Moment(date(s(c, "now")), home))
+    }
+
+    @Test func eachBookingIsSaidTheEveningBeforeAndWhenItChanged() throws {
+        for c in list(doc, "reminders") {
+            let r = try remind(c), about = Comment(rawValue: s(c, "about"))
+            #expect(r.lines(r.notice, looked: true) == all(c, "lines"), about)
+            #expect(r.next?.iso ?? "" == s(c, "next"), about)
+        }
+    }
+    @Test func aChangeInTheLastDayMaySpeakOnceMore() throws {
+        func urgent(_ about: String) throws -> [String] {
+            let c = try #require(list(doc, "reminders").first { s($0, "about") == about }), r = try remind(c), now = Moment(date(s(c, "now")), zone)
+            return r.due.filter { $0.urgent(now) }.map { r.words($0) }
+        }
+        #expect(try urgent("A flight that moved is not said twice") == ["Flight NV 412 tomorrow moved from 08:05 to 08:40"])
+        #expect(try urgent("A mail that moves a flight").isEmpty, "three days ahead it waits")
+    }
+    @Test func theEveningBeforeIsPlannedAndALockedPhoneHidesTheName() throws {
+        let r = FolderRemind(try state(["tickets", "moved", "hotel"]), .init(), seen: Date(milliseconds: 1), now: try #require(Moment("2027-03-10T12:00")))
+        let p = try #require(r.ahead(9).first)
+        #expect(p.at.iso == "2027-03-18T18:00" && p.lines == ["Flight NV 412 tomorrow, gate closes 07:35", "Check in at Casa Azulina tomorrow from 15:00, Lisbon time"])
+        #expect(r.booked && p.plain == ["A booking from a folder is tomorrow."])
+        func content(_ named: Bool) -> UNMutableNotificationContent { FolderBell.content("Lisbon", p.nudges, p.lines, plain: p.plain, named: named, moves: p.moves) }
+        #expect(content(true).title == "Lisbon" && content(true).body.hasPrefix("Flight NV 412") && content(false).title == "Folder" && content(false).body == "A booking from a folder is tomorrow.")
     }
 
     @Test func aNewDepartureTakesTheOldLandingAndGateWithIt() throws {

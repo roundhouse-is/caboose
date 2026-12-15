@@ -26,15 +26,18 @@ extension FolderWork {
     }
 
     /// What has to be said about the folder now, marked as said. Nil when there is nothing, in the quiet hours, and after the one notice of the
-    /// day. `looked`: the mailbox was asked just now, and only then can anybody say that no answer came.
+    /// day, but a booking that changed in its last day may speak up once more. `looked`: the mailbox was asked just now, and only then can
+    /// anybody say that no answer came.
     func notice(_ f: Folder, looked: Bool) -> Notice? {
         caughtUp(f)
         let t = moment
-        guard f.state == .kept, !FolderRemind.asleep(t), f.told.day != t.day.iso else { return nil }
+        guard f.state == .kept, !FolderRemind.asleep(t) else { return nil }
         let r = remind(f), sure = looked && !Self.unread(f).contains { !$0.own }, due = r.due
-        let l = r.notice.filter { $0.kind != .silence || sure }
+        let again = f.told.day == t.day.iso, once = again && f.told.more != t.day.iso && due.contains { $0.urgent(t) }
+        if again && !once { return nil }
+        let l = r.notice.filter { ($0.kind != .silence || sure) && (!again || $0.urgent(t)) }
         guard l.contains(where: due.contains) else { return nil }
-        note(f) { $0.say(l.map(\.key), t.day); $0.day = t.day.iso }
+        note(f) { $0.say(l.map(\.key), t.day); $0.day = t.day.iso; if once { $0.more = t.day.iso } }
         return Notice(nudges: l, lines: r.lines(l, looked: true), plain: r.plain(l), moves: l.contains(where: r.canMove), quiet: l.allSatisfy { $0.kind == .change })
     }
 

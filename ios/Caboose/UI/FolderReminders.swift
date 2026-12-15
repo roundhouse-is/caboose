@@ -57,7 +57,7 @@ struct FolderSwitch: View {
             Toggle(isOn: Binding { !off } set: { app.folders.work.turn(folder, reminders: $0) }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reminders").voice(.strong)
-                    Text(off ? "Caboose says nothing about this folder by itself." : next + "At most one a day, and none at night.").voice(.small, Ink.soft)
+                    Text(off ? "Caboose says nothing about this folder by itself." : next + (remind.booked ? "At most one a day, and one more when a booking changes on its last day. None at night." : "At most one a day, and none at night.")).voice(.small, Ink.soft)
                 }
             }
             .tint(Ink.green).frame(minHeight: 48)

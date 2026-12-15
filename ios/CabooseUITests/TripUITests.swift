@@ -93,6 +93,11 @@ final class TripUITests: ScreenTest {
         tap("Not now")
         text("Tuesday 23 March")
         shot("trip-back")
+        // A booking that changes in its last day may speak up once more.
+        let more = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "one more when a booking changes on its last day")).firstMatch
+        for _ in 0..<14 where !(more.exists && more.isHittable && more.frame.midY < app.frame.height * 0.8) { app.swipeUp(velocity: .slow) }
+        XCTAssert(more.exists, "the switch says that a booking may speak up once more")
+        shot("trip-switch")
     }
 
     func testATripCanBeReadInTheLargestText() throws {
