@@ -12,7 +12,17 @@ A folder holds one matter, such as a repair, a claim or a trip. Caboose finds th
 
 ## Start one
 
-Say "Keep track of my laptop repair". Caboose searches your mail and shows a card with what it found. Mails that fit are ticked. The ones under **Not sure about** are not, and each says why. Change the ticks if you like, then tap **Keep this folder**. Until then nothing is kept for good: a card you leave alone goes after a day.
+Tap **New folder** in [Library](library.md), above your folders. On iPhone it stands over the chats on the first page. Without a folder, a line there says what one is, with the same button. Three short steps follow, and **Back** goes one step back:
+
+| Step | What you do | When you skip it |
+|---|---|---|
+| What is it about | Write one line, such as "my laptop repair", or tap an example | **Start empty** makes an empty folder for papers you add yourself |
+| Where to look | Switch your mailboxes on or off, and **Photos and files** for papers of your own. Without a mailbox, **Connect mail** sets one up and brings you back here | All mailboxes are on |
+| How far back | Last month, Last 3 months, Last year or Any time | What your line says, such as "the last 3 months", or else the last year |
+
+**Gather** looks for the mails and keeps the folder at once. The page opens and says how far reading has come. What Caboose is not sure about waits under **Not sure about**.
+
+You can also say "Keep track of my laptop repair". Caboose searches your mail and shows a card with what it found. Mails that fit are ticked. The ones under **Not sure about** are not, and each says why. Change the ticks if you like, then tap **Keep this folder**. Until then nothing is kept for good: a card you leave alone goes after a day.
 
 You can also tap **Keep track of this**, which leads to the same card:
 
@@ -21,6 +31,8 @@ You can also tap **Keep track of this**, which leads to the same card:
 | A mail you opened from a notification | The button below the sender |
 | A chat in [Library](library.md) or the sidebar | The menu beside it |
 | The last answer of a chat | Its menu, under **Keep in Caboose** |
+
+**Add to a folder**, below a mail you opened from a notification, puts that mail into a folder you have.
 
 Sometimes Caboose asks by itself. When an answer was about several mails of one matter that goes on for a while, one line under it says **Keep track of this?** **Yes** leads to the card. **No**, or just writing on, ends it, and Caboose does not ask about that matter again. To decide whether to ask, your server gets the sender, the subject, the date and the first lines of these mails.
 
@@ -34,18 +46,26 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 
 | Part | What it is |
 |---|---|
-| First lines | Where the matter stands, in one or two sentences |
+| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one, and when the last mail came and how many there are |
 | **Your turn** or **Their turn** | The next step, and by when |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
 | **Since you last looked** | What new mails brought, with what it replaced struck through |
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
-| **Numbers and people** | Case numbers, phone numbers and names. Tap one to copy it, or to call |
+| **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
-| **Papers** | The PDF files, pictures and passes of this matter, see [Papers](#papers) |
-| **Mails** | The copies in this folder. **Not this**, in the menu of a mail, takes it out with all it says |
+| **Papers** | The PDF files, pictures and passes of this matter, each once, see [Papers](#papers) |
+| **Mails** | One row for each conversation, see [Conversations](#conversations). **Not this**, in its menu, takes out all its mails with all they say |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
+
+Long parts show their first few rows and **Show all**, with how many there are.
+
+## Conversations
+
+Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.
+
+A tap opens the conversation, oldest mail first. The newest is open, the others show who wrote, when and how they begin; a tap opens one. What a reply repeats of the mails before it is folded under **Show quoted text**. Lines that a mail program broke too early are joined again. Each paper of a mail is a button with its kind and size, and a small picture for a picture. One that an earlier mail of the conversation brought says so.
 
 ## A trip
 
@@ -87,10 +107,10 @@ This is in the Android app.
 | From another app | Share it with Caboose and tap **Keep in a folder** above the text box |
 | From a bill | **Keep in a folder** on its [card](pay-a-bill.md) |
 
-Each paper shows where it is from and of which day, and opens without a connection. Your phone reads the words in it, and your server makes entries from those words, as for a mail. The menu of a paper has:
+When the same file comes with several mails, as a photo that each reply carries again, it is kept and shown once, with "In 6 mails" and their days. A picture that only belongs to the look of a mail, such as a logo in a signature, is not a paper. A paper that came inside a forwarded mail counts too, and says which mail brought it. A name such as `40417.jpg` says nothing, so such a paper is called by its kind and sender, "Picture from Kestrel Laptops", with the name below. Each paper shows where it is from and of which day, and opens without a connection. Your phone reads the words in it, and your server makes entries from those words, as for a mail. The menu of a paper has:
 
 - **What it says**: the words that were read. Those of a photo can be wrong.
-- **Not this**: takes out the paper and all it says. **Undo** is there for a few seconds.
+- **Not this**: takes out the paper and all it says, from all its mails. **Undo** is there for a few seconds.
 
 A file may have up to 25 MB, and the papers of one folder up to 500 MB. When a limit is reached, the page says so. A file of a mail then stays in its mail.
 

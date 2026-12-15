@@ -68,7 +68,8 @@ When neither a mailbox nor a model is there, step 2 says "Caboose can look in yo
 | **Ask about this** | As before | Below the summary, not above it |
 | You decide, Since you last looked, reminders | As before | |
 | **Mail checked** | As before | |
-| Numbers and people, Timeline | As before | Timeline shows 5, then **Show all N** |
+| Numbers and people | People and the numbers that are not in the summary | A number stands in one place only |
+| Timeline | As before | 5, then **Show all N** |
 | **Papers** | One row per paper, also when it came with many mails | 3 rows, then **Show all N** |
 | **Mails** | One row per conversation | 3 rows, then **Show all N** |
 | Not sure about, Reminders, Drive | As before | |
@@ -82,7 +83,7 @@ One panel on top, made only of what the folder already holds. Nothing in it is w
 | Line | From | When it changes |
 |---|---|---|
 | Two sentences, "The workshop waits for a screen. Your laptop should be back on Monday 11 January." | The model, from the entries, checked as in [Truth](dossiers.md#truth). Without them, the app's own words | When an entry changes, as before |
-| Up to two key numbers, "Case KL-4471902", tap to copy | The first sure entries of kind number with the label case, order or claim, else the first sure numbers | When an entry changes |
+| Up to two key numbers, "Case KL-4471902", tap to copy | The first sure entries of kind number with the label case, order or booking, else the first sure numbers. A chip that needs two lines at a large text size becomes a block with small round corners, not a pill | When an entry changes |
 | Facts: "Last mail 14 December, from Kestrel Laptops. 31 mails in 4 conversations, 2 papers." | Counted from the rows | With every mail |
 | While it reads: "Caboose is still reading these mails." | The work in progress | Gone when it is done |
 
@@ -222,7 +223,14 @@ The cases are in `mail-threads.json`, which both apps read.
 
 The screen tests walk the three steps, with and without a mailbox, and open a folder of 31 invented mails at the largest text size, light and dark, and check that the summary comes first, that each part shows **Show all N**, and that the conversation opens at its newest mail with the quote folded.
 
-## Open questions
+## Decided
 
-- Whether a conversation row should show the first line of the newest mail, or of the newest mail of the other side. Now it is the newest.
-- Whether papers that are only in the quoted part of a forward should count. Now they do, since the server sent them as attachments.
+- A reply of the person's own counts when it belongs to a conversation that is in the folder, or names its number. The rule that leaves out unrelated mails applies only to mails outside those conversations.
+- A conversation row shows the newest mail, whoever sent it. Whose turn it is stays in the summary and its card.
+- A paper that came only inside a forwarded mail is kept once, and is labelled from the mail that carried it.
+- Calendar and past chats are not sources in step 2, and are not shown greyed out. They may come later.
+- Filing to Drive does not change. **Add to a folder** on a document is a follow-up, see [Follow-ups](#follow-ups).
+
+## Follow-ups
+
+- **Add to a folder** on a document of the phone, the same as on a mail.

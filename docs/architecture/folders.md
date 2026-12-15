@@ -232,7 +232,8 @@ A paper is a row of `folder_mails` with `paper` set to how it came in: with a ma
 
 | Step | Rule |
 |---|---|
-| Get | After the mails were read, the attachments of every mail are fetched: PDF files, pictures that are not part of the mail's looks, and `pkpass` files. The first bytes say what a file is. What fails is tried at the next visit |
+| Get | After the mails were read, the attachments of every mail are fetched: PDF files, pictures and `pkpass` files. A picture with a `Content-ID` that is not sent as an attachment is part of the mail's looks unless it has 100 KB or more, and one under 100 points on its longer side is a logo. The first bytes say what a file is. What fails is tried at the next visit |
+| Same file | A file whose bytes the folder holds already gets a row that points to that file (`FolderPapers.twin`). It is not stored, read or sent again. A file stays while any paper row inside points to it. The page groups rows by file, and files of the same name, kind and size that an older version kept twice (`FolderPapers.groups`) |
 | Put in | Pages from the camera become one PDF. A photo is written anew, without its place and device. The same file twice is refused |
 | Read | On the phone, by `PaperPages` in `scan/`, which [bills and letters](letters.md) use too. A pass is not read, since its mail has the same |
 | Ask | The words go to the model like those of a mail. A paper that the person put in shares a request with nothing else |
@@ -251,6 +252,23 @@ A file over a limit keeps a row with the reason in `why`, and the page says it i
 `tidy` deletes each file in `files/folders/` whose paper was taken out or whose folder is gone, whatever way that went, and also runs at the start of the app. A PDF, a picture and a pass open in the app without a connection. `Pass` reads the words and the code of a pass, and follows nothing in it.
 
 Papers are not in the [card of a message](#the-card-in-a-message). The tool gives their names, their entries, and with search words the lines that have them.
+
+## Many mails
+
+[Folders with many mails](../design/folder-many.md) is the design. On Android `ui/FolderMany.kt` has the page parts, `ui/FolderStart.kt` the guided start.
+
+| Part | Rule |
+|---|---|
+| Conversations | `Conversations.of` joins mails that share a Message-ID through `In-Reply-To` or `References`, also of a parent that is not in the folder. A mail without them, whose subject has a reply mark, joins the one with its subject. The subject is shown without the marks; what is stored and read stays |
+| Automatic replies | `auto` on `folder_mails`, from `Auto-Submitted` other than `no` (RFC 3834) or `X-Autoreply`. Counted apart, never the latest mail |
+| Not this | On a conversation, `FolderWork.decide` takes all its mails at once, so the rest of the thread follows as for one mail |
+| Quoted text | `MailBody.split`: a run of `>` lines to the end with the paragraph before it that ends in a colon, or where the words of an earlier mail of the conversation start, with a header block or a rule line before it. HTML `blockquote` becomes `>` lines in `MailText.htmlToText` |
+| Lines | `format=flowed` is joined in `Mime` (`MailBody.flowed`). Plain text is reflowed on the screen only (`MailBody.reflow`) |
+| Library | The row says whose turn it is and by when, else the day of the last mail (`FolderWords.stands`) |
+| Guided start | `FolderStart` in `FolderDesk.start` outlives the screen, so the person can connect a mailbox and come back. `FolderWork.begin` asks the model for a name and search words from the line, as for a chat, and searches only the chosen mailboxes from the chosen day (`Reach`). The folder is kept at once. `FolderSpan` reads the time from the line |
+| A mail by hand | `FolderWork.put` puts an opened mail into a folder, as the person's word |
+
+The cases are in `mail-threads.json`, which both apps read.
 
 ## Share as PDF
 
