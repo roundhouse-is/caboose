@@ -54,7 +54,9 @@ final class TripUITests: ScreenTest {
         var swiped = 0
         while !hotel.exists, !there.exists, swiped < 14 { app.swipeUp(velocity: .fast); swiped += 1 }
         if hotel.exists { hotel.tap() }
-        for _ in 0..<swiped { app.swipeDown(velocity: .fast) }
+        // The mail that belongs here adds its stay to the days above, so back to the top by its title, not by the count.
+        let title = app.staticTexts["Lisbon trip"].firstMatch
+        for _ in 0..<swiped + 8 where !(title.exists && title.isHittable) { app.swipeDown(velocity: .fast) }
     }
 
     /// Brings a row to the middle, away from the bars that would take the tap.

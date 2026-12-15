@@ -116,9 +116,9 @@ final class FolderUITests: ScreenTest {
         app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast)
         seen("SB-90133726")
         // Their new number is theirs after the person says so.
-        let word = button("This is right: ")
+        let word = find("This is right: ")
         let before = word.label
-        find("This is right: ").tap()
+        word.tap()
         XCTAssert(app.buttons[before].firstMatch.waitForNonExistence(timeout: patience))
 
         back()
