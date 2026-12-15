@@ -115,8 +115,8 @@ final class FolderUITests: ScreenTest {
         shot("doubtful")
         find("Not this: Your repair KL-4488315").tap()
         XCTAssert(button("Not this: Your repair KL-4488315").waitForNonExistence(timeout: patience))
-        app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast)
-        seen("SB-90133726")
+        // The numbers lie below the top of the page: up to the top, then down to the new number.
+        top(); reach("SB-90133726")
         // Their new number is theirs after the person says so.
         let word = find("This is right: ")
         let before = word.label
@@ -127,7 +127,7 @@ final class FolderUITests: ScreenTest {
         shot("kept")
         XCTAssert(app.buttons["Go to the end"].waitForNonExistence(timeout: 3), "all of it is on the screen")
         tap("Laptop repair, Folder, 8 mails")
-        seen("SB-90133726")
+        seen("Numbers and people"); reach("SB-90133726")
 
         tap("More for this folder"); tap("Delete folder")
         seen("This folder is deleted")
