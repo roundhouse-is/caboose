@@ -158,7 +158,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
     static func prepare() {
         let buttons = [UNNotificationAction(identifier: yes, title: "Allow once", options: .authenticationRequired), UNNotificationAction(identifier: no, title: "Not now", options: .authenticationRequired)]
-        center.setNotificationCategories(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category] + FolderBell.categories))
+        center.setNotificationCategories(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category, RunBell.category] + FolderBell.categories))
     }
     /// What fits into an open notice. Nobody should allow what is cut off.
     static let most = 400
@@ -196,10 +196,12 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let r = response.notification.request, name = r.identifier, chat = r.content.userInfo[NearPhone.chat] as? String ?? r.identifier, act = response.actionIdentifier
         let folder = FolderBell.read(r.content.userInfo), about = (r.content.userInfo[Self.asks] as? String).flatMap(UUID.init)
+        let words = ((response as? UNTextInputNotificationResponse)?.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         nonisolated(unsafe) let done = done
         MainActor.assumeIsolated {
             if [FolderBell.done, FolderBell.later, FolderBell.close].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
             if act == LetterBell.done { Router.did(letter: name); return done() }
+            if act == RunBell.reply { Router.reply(name, words); return done() }
             guard let about, [Self.yes, Self.no].contains(act) else { Router.show(chat, about: folder.about); return done() }
             if Router.answer(about, act == Self.yes) { return done() }
             // A button opens no app on iOS, so a notice leads to the chat.

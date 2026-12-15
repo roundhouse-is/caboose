@@ -116,6 +116,19 @@ import SwiftData
         if late(a) || running(a) != nil, let c = start(a, .person) { router?.open(c) } else { router?.path = [.timetable, .run(a.number)] }
         return true
     }
+    /// **Reply** on the notice of a run: the words go on in the chat of the run, as if typed there. A run whose chat is gone gets one that
+    /// holds its result. False when its entry is gone.
+    func reply(_ name: String, _ words: String) -> Bool {
+        let p = name.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2, let a = self[p[0]], let router, let r = a.runs.first(where: { Int($0.key.timeIntervalSince1970) == p[1] }) else { return false }
+        if let id = r.chat, router.open(ref: id.uuidString), let c = router.now { c.submit(words) } else {
+            let c = ChatModel(app)
+            c.holds(a.name, asked: a.prompt, said: r.text)
+            router.open(c)
+            c.submit(words)
+        }
+        return true
+    }
     /// For Shortcuts, which waits for the end while iOS lets it.
     func exact(_ number: Int) async throws {
         guard let a = self[number] else { throw IntentFault.noRun }
@@ -146,7 +159,7 @@ import SwiftData
         guard app.away.open() else { return true }
         if !seen(c, a), told != approval {
             told = approval
-            Task { await phone.post(name(a, r.key), thread(a), a.name, Self.needsOK) }
+            Task { await phone.post(name(a, r.key), thread(a), a.name, Self.needsOK, false) }
         }
         return false
     }
@@ -169,7 +182,9 @@ import SwiftData
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
         let notice = name(a, r.key)
-        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, NoticeText.plain(text)) }
+        // Reply only on an end, and where there is a model to answer it.
+        let reply = (r.end == .ok || r.end == .fault) && !app.model(.chat).isEmpty
+        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, NoticeText.plain(text), reply) }
         plan()
     }
 

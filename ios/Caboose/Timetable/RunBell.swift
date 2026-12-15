@@ -8,8 +8,8 @@ struct RunPhone {
     var now: () -> Date = { .now }
     /// Puts these notices in the place of those that are still to come, and takes away what is shown and not in `keep`.
     var plan: @MainActor ([Timed], _ keep: Set<String>) async -> Void = RunBell.plan
-    /// Shows how a run ended, in the place of the notice with the same name.
-    var post: @MainActor (_ id: String, _ thread: String, _ title: String, _ text: String) async -> Void = RunBell.post
+    /// Shows how a run ended, in the place of the notice with the same name. With `reply` it can be answered from the notice.
+    var post: @MainActor (_ id: String, _ thread: String, _ title: String, _ text: String, _ reply: Bool) async -> Void = RunBell.post
     /// Takes a notice back that is still to come, and one that is `shown` too.
     var drop: @MainActor (_ id: String, _ shown: Bool) -> Void = RunBell.drop
     /// Asks iOS to start Caboose at this time or later. Nil takes the wish back.
@@ -18,7 +18,12 @@ struct RunPhone {
 
 /// The notices of scheduled runs, as iOS keeps them.
 enum RunBell {
-    nonisolated static let front = "run:", due = "It is time. Tap to run it now."
+    nonisolated static let front = "run:", due = "It is time. Tap to run it now.", answered = "run result", reply = "reply"
+    /// **Reply** opens the app, since what is sent there may need an approval, and that is given in the chat.
+    static var category: UNNotificationCategory {
+        UNNotificationCategory(identifier: answered, actions: [UNTextInputNotificationAction(identifier: reply, title: "Reply", options: .foreground, textInputButtonTitle: "Send", textInputPlaceholder: "")],
+                               intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A result")
+    }
     private static var center: UNUserNotificationCenter { .current() }
 
     static func plan(_ all: [RunPhone.Timed], keep: Set<String>) async {
@@ -35,9 +40,10 @@ enum RunBell {
     private(set) static var planned: [Planned]?
     /// iOS lights the screen and plays a sound again for a notice that takes the place of another. One that is still unread has done both, so
     /// the result then only stands in its place.
-    static func post(_ id: String, _ thread: String, _ title: String, _ text: String) async {
+    static func post(_ id: String, _ thread: String, _ title: String, _ text: String, _ reply: Bool) async {
         let c = UNMutableNotificationContent(), unread = await center.deliveredNotifications().contains { $0.request.identifier == id }
         c.title = title; c.body = text; c.threadIdentifier = thread
+        if reply { c.categoryIdentifier = answered }
         if unread { c.interruptionLevel = .passive } else { c.sound = .default }
         try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }

@@ -259,6 +259,13 @@ import SwiftData
         start(question.search ? .search : .text, another: model, at: at, wishes: false, again: written)
     }
 
+    /// A chat for what a run said, when the run has none any more, so that a reply has something to go on from.
+    func holds(_ title: String, asked: String, said: String) {
+        begin(asked)
+        chat?.title = title
+        add(Entry(order: 0, role: .user, text: asked))
+        add(Entry(order: 0, role: .assistant, text: said))
+    }
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
     private func begin(_ first: String) {
         guard chat == nil else { return }

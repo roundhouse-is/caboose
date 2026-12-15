@@ -99,12 +99,12 @@ import Testing
 @MainActor struct TimetableTests {
     private final class Seen {
         var now = When.date("2026-12-14T06:00")!, open = true
-        var planned: [RunPhone.Timed] = [], keep: Set<String> = [], posted: [(id: String, title: String, text: String)] = [], dropped: [String] = [], wake: Date?
+        var planned: [RunPhone.Timed] = [], keep: Set<String> = [], posted: [(id: String, title: String, text: String, reply: Bool)] = [], dropped: [String] = [], wake: Date?
     }
     private func table(_ s: StandIn) throws -> (Router, Timetable, Seen) {
         let (a, _) = try saved(s), r = Router(a), seen = Seen()
         a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
-        r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text in seen.posted.append((id, title, text)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 })
+        r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text, reply in seen.posted.append((id, title, text, reply)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 })
         return (r, r.timetable, seen)
     }
     private func draft(_ times: Repeat = .daily, _ hour: Int = 7, day: Date? = nil, tools: Set<String>? = []) -> RunDraft { RunDraft(name: "Morning", prompt: "Brief me", times: times, hour: hour, minute: 0, day: day, tools: tools) }
@@ -120,11 +120,35 @@ import Testing
         seen.now = at("2026-12-14T07:20"); seen.open = false
         await t.serve()
         #expect(a.runs.map(\.end) == [.ok] && a.last?.text == "Sunny, two meetings." && a.due == at("2026-12-15T07:00"))
-        #expect(seen.posted.map(\.id) == [id("2026-12-14T07:00")] && seen.posted[0].title == "Morning" && seen.posted[0].text == "Sunny, two meetings.", "the result has the name of the notice that said it is time")
+        #expect(seen.posted.map(\.id) == [id("2026-12-14T07:00")] && seen.posted[0].title == "Morning" && seen.posted[0].text == "Sunny, two meetings." && seen.posted[0].reply, "the result has the name of the notice that said it is time")
         #expect(seen.planned.first?.at == at("2026-12-15T07:00") && seen.keep.contains(id("2026-12-14T07:00")) && seen.wake == a.due)
         let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
         #expect(chat.title == "Morning" && chat.ordered.map(\.text) == ["Brief me", "**Sunny**, two meetings."])
         #expect(s.chats.count == 1)
+    }
+
+    @Test func aReplyGoesOnInTheChatOfTheRun() async throws {
+        let s = try StandIn(.words("**Sunny**, two meetings."), .words("Take a coat.")), (r, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00"); seen.open = false; await t.serve()
+        // Reply opens the app.
+        seen.open = true
+        #expect(t.reply(id("2026-12-14T07:00"), "And tomorrow?"))
+        let c = try #require(r.now)
+        await c.wait()
+        #expect(c.chat?.id == a.last?.chat && c.entries.map(\.text) == ["Brief me", "**Sunny**, two meetings.", "And tomorrow?", "Take a coat."] && s.chats.count == 2)
+    }
+    @Test func aReplyToARunWithoutItsChatMakesOneWithTheResult() async throws {
+        let s = try StandIn(.words("**Sunny**, two meetings."), .words("Take a coat.")), (r, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00"); seen.open = false; await t.serve()
+        a.last?.chat = nil
+        // Reply opens the app.
+        seen.open = true
+        #expect(t.reply(id("2026-12-14T07:00"), "And tomorrow?"))
+        let c = try #require(r.now)
+        await c.wait()
+        #expect(c.chat?.title == "Morning" && c.entries.map(\.text) == ["Brief me", "Sunny, two meetings.", "And tomorrow?", "Take a coat."])
+        let asked = try #require(s.chats.last?.body)
+        #expect(asked.contains("Sunny, two meetings.") && asked.contains("And tomorrow?"))
     }
 
     /// The tap on the notice, a start by iOS, the opened app and Shortcuts, all for the same time.
@@ -188,7 +212,7 @@ import Testing
         seen.now = at("2026-12-14T07:00"); seen.open = false
         await t.serve()
         #expect(a.last?.end == .open && a.state(seen.now, next: nil) == .needsYou && s.chats.count == 1)
-        #expect(seen.posted.map(\.text) == ["It needs your OK. Open it to answer."] && seen.posted[0].id == id("2026-12-14T07:00"))
+        #expect(seen.posted.map(\.text) == ["It needs your OK. Open it to answer."] && seen.posted[0].id == id("2026-12-14T07:00") && !seen.posted[0].reply)
         await t.serve()
         #expect(a.runs.count == 1 && s.chats.count == 1, "nothing goes on before somebody opens it")
         seen.open = true

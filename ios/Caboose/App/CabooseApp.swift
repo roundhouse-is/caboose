@@ -64,6 +64,11 @@ extension ChatModel: Hashable {
         if let id = FolderBell.folder(chat) { if r.open(folder: id, at: about.first) { r.granted += 1 }; return }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
+    /// **Reply** on the notice of a run. Without words it only opens the chat.
+    static func reply(_ notice: String, _ words: String) {
+        guard let r = current, let t = timetable else { return }
+        if words.isEmpty ? t.tapped(notice) : t.reply(notice, words) { r.granted += 1 }
+    }
     /// **Done** on the notice of a letter. No chat has to be open for it.
     static func did(letter notice: String) { if let r = current { LetterBook(store: r.app.store).done(notice) } }
     /// A button on the notice of a folder.
