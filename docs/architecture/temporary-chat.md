@@ -41,7 +41,7 @@ Code: `agent/TempChat.kt`, with hooks in `agent/Agent.kt`, `agent/Context.kt`, `
 
 | Trigger | Action |
 |---|---|
-| `open` or `newChat` | Switch the store first, then wait for the running turn and close the database 1.5 seconds later, so the screen's flows have left it. Delete the folder. |
+| `open` or `newChat` | Switch the store first, then wait for the running turn and close the database once none of the screen's flows reads it, ten seconds at most. Delete the folder. |
 | `ChatVm.onCleared` (activity finished) | Cancel the turn and Live, delete the folder at once and close the database as soon as they have ended. |
 | Process death | The database was never on disk. `CabooseApp.onCreate` deletes `cache/temp/`. |
 

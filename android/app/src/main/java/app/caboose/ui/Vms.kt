@@ -20,6 +20,7 @@ import app.caboose.vision.Look
 import app.caboose.vision.LookSession
 import app.caboose.vision.Photo
 import app.caboose.agent.*
+import app.caboose.agent.TempChat.readsFrom
 import app.caboose.calendar.CalendarAdd
 import app.caboose.audio.AudioStore
 import app.caboose.audio.IcuNumbers
@@ -248,6 +249,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The open temporary chat, if any: its in-memory database and cache folder. Nothing of it reaches [saved]. */
     private var temp: TempChat.Session? = null
     private val dao get() = (temp?.db ?: saved).dao()
+    /** A flow of the open store, which a temporary chat waits for before it closes its database. */
+    private fun <T> reading(f: (AppDb) -> Flow<T>): Flow<T> = (temp?.db ?: saved).let { db -> f(db).readsFrom(db) }
     private val agent get() = if (temp != null) tempAgent!! else savedAgent
     private var tempAgent: Agent? = null
     private val speaker = Speaker()
@@ -279,13 +282,13 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     val convId = MutableStateFlow<String?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
-    val messages: StateFlow<List<Message>> = convId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.messages(id) }
+    val messages: StateFlow<List<Message>> = convId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else reading { it.dao().messages(id) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     @OptIn(ExperimentalCoroutinesApi::class)
-    val title: StateFlow<String> = convId.flatMapLatest { id -> if (id == null) flowOf("New chat") else dao.conversationFlow(id).map { it?.title ?: "New chat" } }
+    val title: StateFlow<String> = convId.flatMapLatest { id -> if (id == null) flowOf("New chat") else reading { it.dao().conversationFlow(id) }.map { it?.title ?: "New chat" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "New chat")
     @OptIn(ExperimentalCoroutinesApi::class)
-    val conv: StateFlow<Conversation?> = convId.flatMapLatest { id -> if (id == null) flowOf(null) else dao.conversationFlow(id) }
+    val conv: StateFlow<Conversation?> = convId.flatMapLatest { id -> if (id == null) flowOf(null) else reading { it.dao().conversationFlow(id) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     /** The answers of the open chat. Another chat has its own, which goes on when this one is opened. */
     val turn = MutableStateFlow(Turn())
@@ -293,7 +296,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val live: StateFlow<LiveTurn?> = turn.flatMapLatest { it.live }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     /** Estimated tokens of what tools said in the turns the model still sees. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val kept: StateFlow<Int> = conv.flatMapLatest { c -> if (c == null) flowOf(0) else (temp?.db ?: saved).turns().size(c.id, c.summaryUpTo).map { it * 10 / 36 } }
+    val kept: StateFlow<Int> = conv.flatMapLatest { c -> if (c == null) flowOf(0) else reading { it.turns().size(c.id, c.summaryUpTo) }.map { it * 10 / 36 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val speakingId = MutableStateFlow<Long?>(null)
     val recording = MutableStateFlow(false)
@@ -375,8 +378,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (turn.value.talk?.isActive == true) LiveBus.commands.tryEmit(LiveCmd.End)
         jobs.forEach { it.cancel() }
         temp = null; tempAgent = null; temporary.value = false; store.value = saved
-        // The screen has already moved to another chat; the delay lets its flows leave the old database before it closes.
-        ContextEngine.scope.launch { jobs.joinAll(); delay(1_500); t.discard() }
+        // The screen has already moved to another chat, and its flows leave the old database before it closes.
+        ContextEngine.scope.launch { jobs.joinAll(); t.discardUnread() }
     }
 
     /** Deletes a saved chat and what is only its own. Its turn is stopped first, so nothing is written after it. */
@@ -628,7 +631,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Every waiting message of the open store: all saved chats, or the one temporary chat, whose queue is in memory like the rest of it. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val queue: StateFlow<List<QueuedMessage>> = store.flatMapLatest { it.queue().all() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val queue: StateFlow<List<QueuedMessage>> = store.flatMapLatest { db -> db.queue().all().readsFrom(db) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     /** The waiting message open for editing. It is not sent until the edit is done. */
     val editing = MutableStateFlow<Long?>(null)
     private val enqueueing = Mutex()

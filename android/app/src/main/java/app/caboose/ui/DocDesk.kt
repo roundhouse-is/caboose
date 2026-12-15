@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.agent.TempChat.readsFrom
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
 import app.caboose.data.DocVersion
@@ -29,9 +30,9 @@ class DocDesk(private val scope: CoroutineScope, private val db: StateFlow<AppDb
         val docs = live.map { it?.docs.orEmpty() }.distinctUntilChanged()
         if (o == null) flowOf(null)
         else if (o.doc == null) docs.map { l -> l.firstOrNull { it.key == o.key }?.let { DocPage(null, it.name, it.about, it.kind, it.text, 0, whole = !it.busy, busy = it.busy) } }
-        else combine(dao.flow(o.doc), if (o.at == null) dao.newestFlow(o.doc) else flow { emit(dao.version(o.doc, o.at)) }, docs) { d, v, l ->
+        else db.value.let { store -> val dao = store.documents(); combine(dao.flow(o.doc).readsFrom(store), if (o.at == null) dao.newestFlow(o.doc).readsFrom(store) else flow { emit(dao.version(o.doc, o.at)) }, docs) { d, v, l ->
             if (d == null || v == null) null else DocPage(d.id, d.name, d.about, d.kind, v.text, v.number, v.whole, busy = l.any { it.doc == d.id && it.busy }, at = o.at != null)
-        }
+        } }
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The reader lies over the chat and has a text box of its own, which then gets the focus. */
@@ -39,7 +40,7 @@ class DocDesk(private val scope: CoroutineScope, private val db: StateFlow<AppDb
 
     /** The documents of the chat on the screen that can be opened, without one whose deletion can still be undone. */
     private val going = MutableStateFlow(setOf<Long>())
-    val list: StateFlow<List<Document>?> = combine(db, chat) { d, c -> d to c }.flatMapLatest { (d, c) -> if (c == null) flowOf(emptyList()) else d.documents().flowOf(c) }
+    val list: StateFlow<List<Document>?> = combine(db, chat) { d, c -> d to c }.flatMapLatest { (d, c) -> if (c == null) flowOf(emptyList()) else d.documents().flowOf(c).readsFrom(d) }
         .combine(going) { l, g -> l.filter { it.id !in g } }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
     /** Deleted a moment ago, for the line with Undo. */
     val removed = MutableSharedFlow<Document>(extraBufferCapacity = 4)

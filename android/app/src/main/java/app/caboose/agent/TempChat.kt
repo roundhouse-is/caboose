@@ -5,6 +5,13 @@ import androidx.room.Room
 import app.caboose.data.AppDb
 import app.caboose.data.Settings
 import app.caboose.mem.MemHub
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -58,7 +65,17 @@ object TempChat {
             files.discard()
             runCatching { db.close() }
         }
+        /** Discards once no flow of the screen reads the database any more, so none of them meets it closed. */
+        suspend fun discardUnread() { withTimeoutOrNull(UNREAD_MS) { readers.first { db !in it } }; discard() }
     }
+
+    /** How many flows read each database, see [readsFrom]. */
+    private val readers = MutableStateFlow<Map<AppDb, Int>>(emptyMap())
+    /** A flow of the screen that reads [db]. A temporary chat's database is closed only once no such flow is left. */
+    fun <T> Flow<T>.readsFrom(db: AppDb): Flow<T> =
+        onStart { readers.update { it + (db to (it[db] ?: 0) + 1) } }.onCompletion { readers.update { m -> val n = (m[db] ?: 1) - 1; if (n == 0) m - db else m + (db to n) } }
+    /** A flow that moved to the other chat ends within moments. The bound is for one that does not, so the memory is given back all the same. */
+    private const val UNREAD_MS = 10_000L
 
     fun start(ctx: Context): Session = Session(memoryDb(ctx), Files(File(ctx.cacheDir, ROOT).resolve("c${System.nanoTime()}")))
 
