@@ -122,6 +122,84 @@ struct HomeProgramTests {
         a.closeTight()
         #expect(!a.showsTight && a.tight != nil, "Settings keeps saying it")
     }
+    // MARK: While typing
+
+    private func loads(_ h: Home) -> Int { h.asked.count { $0 == "POST /v1/load" } }
+    private func settle(_ h: Home, loads n: Int) async throws { for _ in 0..<300 where loads(h) < n { try await Task.sleep(for: .milliseconds(10)) }; try await Task.sleep(for: .milliseconds(50)) }
+    @Test func typingStartsTheModelOnceAndTheMessageTakesItOver() async throws {
+        let h = try Home(lemonade()) { h, _ in h.put("/v1/health", #"{"all_models_loaded":[{"model_name":"Qwen3.5-4B-GGUF","recipe_options":{"ctx_size":4096}}]}"#); return .json(200, "{}") }
+        let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
+        a.warm.metered = { false }
+        c.typed("")
+        #expect(loads(h) == 0, "nothing is typed yet")
+        h.server.hold("/v1/load")
+        c.draft = "H"; c.typed("")
+        for _ in 0..<300 where !a.warm.starting { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(300))
+        c.draft = "Hel"; c.typed("H"); c.draft = "Hello"; c.typed("Hel")
+        c.submit("Hello")
+        for _ in 0..<300 where c.waitsFor == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(c.waitsFor == HomeWords.starting, "the message waits for the start that is on its way")
+        h.server.release("/v1/load"); await c.wait()
+        #expect(loads(h) == 1 && c.entries.last?.text == "Nothing more to say.")
+    }
+    @Test func theSameStateIsStartedOnceAndAgainAfterABreak() async throws {
+        let h = try Home(lemonade()) { _, _ in .json(200, "{}") }
+        let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
+        var clock = Date.now
+        a.warm.metered = { false }; a.warm.now = { clock }
+        c.draft = "H"; c.warm(); try await settle(h, loads: 1)
+        c.draft = "Hi"; c.warm(); try await settle(h, loads: 2)
+        #expect(loads(h) == 1, "typing on gains nothing")
+        clock += 3 * 60; c.warm(); try await settle(h, loads: 2)
+        #expect(loads(h) == 1)
+        clock += 2 * 60; c.warm(); try await settle(h, loads: 2)
+        #expect(loads(h) == 2, "the program may have put the model away by now")
+    }
+    @Test func nothingIsStartedOnMobileDataInLiveInAnImageOrWhileAnAnswerComes() async throws {
+        let h = try Home(lemonade()) { _, _ in .json(200, "{}") }
+        let (a, c) = try await chat(h, "Qwen3.5-4B-GGUF")
+        let before = h.asked.count
+        c.draft = "H"
+        a.warm.metered = { true }; c.warm()
+        a.warm.metered = { false }; a.warm.answering = { true }; c.warm()
+        a.warm.answering = { false }; c.mode = .image; c.warm(); c.mode = .research; c.warm(); c.mode = .text
+        a.network = false; c.warm(); a.network = true
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(h.asked.count { $0.hasPrefix("POST") } == 0, "\(h.asked) \(before)")
+    }
+    @Test func aServerThatIsNoProgramOrOnlyPassesOnGetsNothing() async throws {
+        let s = try StandIn(), a = try fresh()
+        try a.connect(url: s.url, key: "", list: ModelList(models: [ServerModel(id: "auto")], roundhouse: false, url: s.url), chatModel: nil)
+        a.warm.metered = { false }
+        let c = ChatModel(a); c.draft = "H"; c.warm()
+        let h = try Home(ollama())
+        let o = try fresh(), l = try await h.look()
+        var passed = l
+        passed.models[0].remote = true
+        try o.connect(url: h.server.url, key: "", list: passed, chatModel: passed.models[0].id)
+        o.warm.metered = { false }
+        let d = ChatModel(o); d.draft = "H"; d.warm()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(s.requests.filter { $0.method == "POST" }.isEmpty && !h.asked.contains { $0.hasPrefix("POST") }, "\(s.requests.map(\.path)) \(h.asked)")
+        #expect(a.program(of: "auto") == nil && o.program(of: passed.models[0].id) == nil && o.program(of: passed.models[1].id) == .ollama)
+    }
+    @Test func aStartEndsWhenTheChatIsLeftOrAnotherChatAnswers() async throws {
+        let w = Warm(); w.metered = { false }
+        var began = 0, ended = 0
+        func load() { w.start("a", by: ids.0) { began += 1; do { try await Task.sleep(for: .seconds(60)) } catch { ended += 1; throw error } } }
+        load(); await Task.yield(); await Task.yield()
+        w.answer(in: ids.0); await Task.yield(); #expect(ended == 0, "an answer of the same chat takes it over")
+        w.answer(in: ids.1); for _ in 0..<20 { await Task.yield() }
+        #expect(began == 1 && ended == 1)
+        load(); for _ in 0..<5 { await Task.yield() }
+        #expect(began == 2, "after it was cut short, typing starts it again")
+        w.left(ids.1); await Task.yield(); #expect(ended == 1)
+        w.left(ids.0); for _ in 0..<20 { await Task.yield() }
+        #expect(ended == 2)
+    }
+    private let ids = (UUID(), UUID())
+
     /// Before it is loaded the window is not known, which counts as a small one.
     @Test func theFirstPromptFitsTheWindowTheModelGot() async throws {
         let h = try Home(lemonade()) { h, _ in h.put("/v1/health", try? served("lemonade/health-loaded.json")); return .json(200, "{}") }

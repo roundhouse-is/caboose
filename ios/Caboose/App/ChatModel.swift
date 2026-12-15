@@ -139,6 +139,13 @@ import SwiftData
     /// A long text that came into the box at once becomes a card, so that the chat stays easy to scroll. A picture is drawn from the box only.
     func typed(_ before: String) {
         if !alone(mode), let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
+        if !draft.isBlank { warm() }
+    }
+    /// The person has started to type, so the computer at home can start the model. Only for words in a chat, never for a chat that waits.
+    func warm() {
+        let model = app.model(.chat)
+        guard app.network, mode == .text, !busy, talking == nil, !model.isEmpty, app.program(of: model) != nil else { return }
+        app.warm.start("\(id) \(entries.last?.id.uuidString ?? "") \(model) \(app.settings.url)", by: id) { [app] in try await app.startModel(model) { _ in } }
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
@@ -301,6 +308,7 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
         // What was deleted is not sent again.
         removal.finish()
+        app.warm.answer(in: id)
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
         let meter = CostMeter()
         self.meter = meter
@@ -374,6 +382,7 @@ import SwiftData
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
+            if on == nil, another == nil, app.warm.starting { waitsFor = HomeWords.starting; await app.warm.settled(); waitsFor = nil }
             try await app.startModel(model, on: on) { waitsFor = $0 }
             let budget = app.budget(of: model, on: on)
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.

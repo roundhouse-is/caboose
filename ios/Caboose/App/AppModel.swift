@@ -97,6 +97,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private(set) lazy var folders = FolderDesk(self)
 
     @ObservationIgnored var away = Away()
+    @ObservationIgnored let warm = Warm()
     @ObservationIgnored var position = Position()
     let near = NearAlerts()
     @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)
@@ -346,6 +347,12 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             now = then
         }
         if let new = states[at].list?.running(now) { states.set(at, list: new) }
+    }
+    /// The program on one's own computer that runs `model` of the chat server, so that the model can be started early. Nil for any other server,
+    /// and for a model that a program only passes on to a service.
+    func program(of model: String) -> HomeProgram? {
+        guard let list = list, let p = list.program, !list.models.contains(where: { $0.id == model && $0.remote == true }) else { return nil }
+        return p
     }
     /// What answers a chat: the server, with a question before it where a long chat would be cut in silence.
     func chatBackend(of chat: String, on s: ModelServer? = nil) -> ChatBackend {

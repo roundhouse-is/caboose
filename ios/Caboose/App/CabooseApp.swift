@@ -42,6 +42,7 @@ extension ChatModel: Hashable {
     init(_ app: AppModel) {
         self.app = app; removal = Removal { app.store.delete($0) }
         app.research.hidden = { [weak self] in self?.deleted }
+        app.warm.answering = { [weak self] in self?.answers ?? false }
     }
     func takeWishes() {
         Router.current = self
@@ -120,6 +121,7 @@ extension ChatModel: Hashable {
 
     /// Also when a document was read without its chat.
     func left(_ c: ChatModel) {
+        app.warm.left(c.id)
         c.removal.finish()
         if c.temporary { c.close() } else if c.busy { hold(c) }
     }
