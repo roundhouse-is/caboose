@@ -330,7 +330,7 @@ struct FolderPage: View {
             Button { read(m) } label: { MailLines(mail: m, why: FolderWords.why(m)).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
             Pair {
                 Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
-                Button("Belongs here") { desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
+                Button("Belongs here") { _ = desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
             }
             .padding(.trailing, 8).padding(.bottom, 8)
         }
