@@ -182,6 +182,15 @@ struct MailDesk {
         return try await ask(b) { try await $0.get(all: true, uid) }
     }
 
+    /// The number that the mail `id` has in all mail of a mailbox, which is mostly still `uid`. Nil when it is gone.
+    func place(of id: String, _ box: Int, _ uid: Int) async throws -> Int? {
+        guard let b = boxes().first(where: { $0.id == box }), works(b), b.read else { return nil }
+        return try await ask(b) { s in
+            if uid > 0, try await s.get(all: true, uid)?.id == id { return uid }
+            return try await s.list(all: true, ImapSearch.byId(id), 1).first { $0.id == id }?.uid
+        }
+    }
+
     // MARK: Write
 
     private func compose(_ a: Arguments, _ from: Mailbox, _ server: MailBackend) async throws -> (to: [String], raw: Data, id: String) {

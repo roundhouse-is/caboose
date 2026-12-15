@@ -47,8 +47,10 @@ struct BillBook {
     /// After a backup was opened: iOS knows nothing of the reminders in it, and still has those of the chats that are gone.
     func remindAgain() async {
         await BillBell.clear()
-        for (e, b) in all { if let at = b.reminder, at > .now { _ = await BillBell.set(e.id, b, at) } }
+        for p in ahead() { await p.add() }
     }
+    /// The reminders that are still to come.
+    func ahead(_ now: Date = .now) -> [Planned] { all.compactMap { e, b in b.reminder.flatMap { $0 > now ? BillBell.planned(e.id, b, $0) : nil } } }
 }
 
 /// The reminder of a bill. It comes on the iPhone alone, and it can be read on a locked one, so it has no name and no amount.
@@ -66,13 +68,15 @@ enum BillBell {
         guard let due, let d = BillWords.day(due) else { return "A bill is still open." }
         return due < BillCheck.day(at) ? "A bill was due on \(d)." : "A bill is due on \(d)."
     }
+    static func planned(_ id: UUID, _ b: Bill, _ at: Date) -> Planned {
+        let c = UNMutableNotificationContent()
+        c.title = words(b.due.value, at: at); c.body = "Tap to open it."; c.sound = .default
+        return Planned(id: front + id.uuidString, at: at, content: c)
+    }
     /// False when iOS does not let Caboose tell anybody.
     static func set(_ id: UUID, _ b: Bill, _ at: Date) async -> Bool {
         guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
-        let c = UNMutableNotificationContent()
-        c.title = words(b.due.value, at: at); c.body = "Tap to open it."; c.sound = .default
-        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
-        return (try? await center.add(UNNotificationRequest(identifier: front + id.uuidString, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))) != nil
+        return await planned(id, b, at).add()
     }
     static func drop(_ id: UUID) {
         let name = [front + id.uuidString]

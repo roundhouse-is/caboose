@@ -125,8 +125,16 @@ import SwiftData
         for _ in 0..<250 where c?.busy == true { try await Task.sleep(for: .milliseconds(100)) }
     }
     /// For a start by iOS, until all of it has ended.
-    func serve() async { await wake(); for e in ends.values { await e.value }; await planning?.value }
-    func timeUp() { if !app.away.open() { live.values.forEach { $0.end(.time) } } }
+    func serve() async {
+        async let folders: Void = app.folders.pass()
+        await wake()
+        for e in ends.values { await e.value }
+        await folders
+        // What came may have changed what is planned.
+        plan()
+        await planning?.value
+    }
+    func timeUp() { if !app.away.open() { live.values.forEach { $0.end(.time) }; app.folders.timeUp() } }
 
     // MARK: Ends
 
@@ -205,7 +213,7 @@ import SwiftData
         times = Array(times.sorted { $0.at < $1.at }.prefix(Self.most))
         let before = planning
         planning = Task { [phone, times, keep] in await before?.value; await phone.plan(times, keep) }
-        phone.wake(next?.due)
+        phone.wake([next?.due, app.folders.wakes].compactMap(\.self).min())
         timer?.cancel()
         guard let soon = runs.compactMap(\.due).filter({ $0 > now }).min() else { return }
         timer = Task { [weak self] in if (try? await Task.sleep(for: .seconds(soon.timeIntervalSince(now)))) != nil { await self?.wake() } }

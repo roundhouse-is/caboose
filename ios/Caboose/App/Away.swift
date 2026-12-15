@@ -158,7 +158,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
     static func prepare() {
         let buttons = [UNNotificationAction(identifier: yes, title: "Allow once", options: .authenticationRequired), UNNotificationAction(identifier: no, title: "Not now", options: .authenticationRequired)]
-        center.setNotificationCategories([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category])
+        center.setNotificationCategories(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category] + FolderBell.categories))
     }
     /// What fits into an open notice. Nobody should allow what is cut off.
     static let most = 400
@@ -188,16 +188,19 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         let near = n.request.content.userInfo[NearPhone.chat] != nil
         if near { MainActor.assumeIsolated { Router.arrived() } }
+        // What only changed in a folder is in the list and calls nobody.
+        if n.request.identifier.hasPrefix(FolderBell.front) { return done(n.request.content.sound == nil ? [.list] : [.banner, .list, .sound]) }
         done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
     }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let r = response.notification.request, name = r.identifier, chat = r.content.userInfo[NearPhone.chat] as? String ?? r.identifier, act = response.actionIdentifier
-        let about = (r.content.userInfo[Self.asks] as? String).flatMap(UUID.init)
+        let folder = FolderBell.read(r.content.userInfo), about = (r.content.userInfo[Self.asks] as? String).flatMap(UUID.init)
         nonisolated(unsafe) let done = done
         MainActor.assumeIsolated {
+            if [FolderBell.done, FolderBell.later, FolderBell.close].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
             if act == LetterBell.done { Router.did(letter: name); return done() }
-            guard let about, [Self.yes, Self.no].contains(act) else { Router.show(chat); return done() }
+            guard let about, [Self.yes, Self.no].contains(act) else { Router.show(chat, about: folder.about); return done() }
             if Router.answer(about, act == Self.yes) { return done() }
             // A button opens no app on iOS, so a notice leads to the chat.
             Task { if let id = Router.holds(chat) { _ = await Self.ring(.late, id) }; done() }

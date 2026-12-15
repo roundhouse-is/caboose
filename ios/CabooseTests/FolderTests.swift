@@ -205,7 +205,7 @@ import Testing
             if system == FolderRead.matter { return matter }
             if system == FolderRead.name { return name }
             if system.hasPrefix("You read what") { last = user; return heard }
-            if system.hasPrefix("You tell") { return says.isEmpty ? "Pay 17 euros." : says.removeFirst() }
+            if system.hasPrefix("You tell") || system == FolderFollow.ask { return says.isEmpty ? "Pay 17 euros." : says.removeFirst() }
             if broken > 0, system != FolderRead.sort { broken -= 1; return "Sorry." }
             return reply(system, user)
         }

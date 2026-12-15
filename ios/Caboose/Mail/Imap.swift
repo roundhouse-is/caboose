@@ -15,6 +15,7 @@ nonisolated enum ImapSearch {
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = format; f.isLenient = false
         return f
     }
+    static func byId(_ id: String) -> String { "HEADER Message-ID \(quote(id))" }
     static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false) throws -> String {
         var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(quote($0.1))" }
         if !after.isBlank { parts.append("SINCE \(try date(after))") }

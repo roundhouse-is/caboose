@@ -3,7 +3,7 @@ import Foundation
 /// The folders in a backup, as Android keeps them in its tables. Dates are milliseconds, 0 for none. The ids count through all folders, because
 /// the tables hold the rows of every folder together.
 nonisolated struct FolderCopy: Codable {
-    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int? }
+    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int?, told: String? }
     struct Mail: Codable {
         var id: Int, folderId: Int, account: String, box: String, uid: Int, messageId: String?, refs: String?, sender: String, senderName: String?, subject: String, at: Int, text: String, hosts: String?
         var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
@@ -35,7 +35,7 @@ nonisolated struct FolderCopy: Codable {
             return n
         }
         for f in all {
-            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0))
+            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil))
             var mails: [Int: Int] = [:], ids: [Int: Int] = [:]
             for m in f.mails {
                 let n = c.mails.count + 1
@@ -50,6 +50,7 @@ nonisolated struct FolderCopy: Codable {
                     doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? ""))
             }
             numbers[f.id] = ids
+            c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
         }
         return (c, numbers)
     }
@@ -69,7 +70,7 @@ nonisolated struct FolderCopy: Codable {
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
             let there = Set(f.entries.map(\.id))
             f.entries = f.entries.map { e in var e = e; if let r = e.replaced, !there.contains(r) { e.replaced = nil }; return e }
-            f.said = r.said ?? ""
+            f.said = r.said ?? ""; f.told = FolderTold(r.told ?? "")
             f.next = ((mails[r.id] ?? []).map(\.id) + (entries[r.id] ?? []).map(\.id)).max().map { $0 + 1 } ?? 1
             var letters: [Int: Int] = [:]
             f.entries = f.entries.map { e in

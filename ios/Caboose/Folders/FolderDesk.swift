@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
@@ -7,6 +8,10 @@ import Foundation
     private(set) var busy: [UUID: Busy] = [:]
     /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
+    /// What the folders say by themselves goes by this, and the watch over it.
+    @ObservationIgnored private var mark = 0
+    @ObservationIgnored private var saved: (any NSObjectProtocol)?
+    @ObservationIgnored private var passes: Task<Void, Never>?
     /// What a folder was before it was deleted on its page.
     @ObservationIgnored private var was: [UUID: Folder.State] = [:]
     @ObservationIgnored private unowned let app: AppModel
@@ -107,6 +112,83 @@ import Foundation
         app.store.context.delete(f)
         save()
     }
+
+    // MARK: By itself
+
+    /// Plans the notices again whenever something in a folder changes, whoever changed it.
+    func watch() {
+        mark = marked()
+        saved = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: app.store.context, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { if let self, case let now = self.marked(), now != self.mark { self.mark = now; PlannedNotices.soon() } }
+        }
+    }
+    private func marked() -> Int { app.store.everyFolder.filter { $0.state == .kept }.reduce(into: Hasher()) { h, f in h.combine(f.id); h.combine(f.name); h.combine(f.turns); h.combine(f.toldText); h.combine(f.seen) }.finalize() }
+
+    /// Whether there is anything to look for while nobody uses Caboose: an open folder, and a mailbox that can be read.
+    private var looks: Bool { app.ready && starts && !app.store.folders.isEmpty }
+    /// When iOS should start Caboose to look again.
+    var wakes: Date? { looks ? .now + Self.every : nil }
+    private static let every = 900.0, ahead = 12
+
+    /// Looks after every open folder: searches the mailboxes, reads what came, and says what is due. One at a time.
+    func pass() async {
+        if let passes { return await passes.value }
+        let task = Task { await once(); passes = nil }
+        passes = task
+        await task.value
+    }
+    private func once() async {
+        let start = Date.now
+        if looks, app.store.folders.contains(where: { work.due($0) }) {
+            // iOS may have started the app for this, and then nothing is known of the server yet.
+            if app.link != .ok { await app.refresh(quiet: true) }
+            for id in app.store.folders.map(\.id) where !Task.isCancelled { await look(id).value }
+        }
+        let leave = await FolderBell.Leave.now()
+        guard leave.may, !Task.isCancelled else { return }
+        for f in app.store.folders {
+            guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
+            await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.name, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
+        }
+    }
+    /// The time that iOS gave is over.
+    func timeUp() { passes?.cancel(); jobs.values.forEach { $0.task.cancel() } }
+
+    /// The notices that the folders want to have shown, if nothing changes.
+    func ahead(_ leave: FolderBell.Leave) -> [Planned] {
+        bells = [:]
+        let now = Moment(.now, .current)
+        return app.store.folders.flatMap { f -> [Planned] in
+            work.caughtUp(f)
+            guard leave.may else { return [] }
+            return work.remind(f).ahead(Self.ahead).filter { $0.at > now }.enumerated().map { n, p in
+                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.name, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves))
+                #if DEBUG
+                out.turn = n + 1
+                #endif
+                bells[f.id, default: []].append(.init(id: out.id, at: out.at, keys: p.nudges.map(\.key)))
+                return out
+            }
+        }
+    }
+    @ObservationIgnored private var bells: [UUID: [Folder.Bell]] = [:]
+    /// iOS took the notices `ids`. Once their time is over, they were said.
+    func planned(_ ids: Set<String>) {
+        for f in app.store.folders { let new = (bells[f.id] ?? []).filter { ids.contains($0.id) }; if f.bells != new { f.bells = new } }
+        save()
+    }
+    /// A button of a notice. No page has to be open for it.
+    func did(_ act: String, _ id: UUID, about: [String], step: Int?) {
+        guard let f = folder(id) else { return }
+        switch act {
+        case FolderBell.done: if work.done(f, step: step) != nil { read(id) }
+        case FolderBell.later: work.later(f, about)
+        default: close(f)
+        }
+    }
+    /// The page shows what there is to say.
+    func seen(_ f: Folder) { work.seen(f); Task { await FolderBell.clear(f.id) } }
+
     /// A restore puts other folders in their place.
     func stop() { jobs.values.forEach { $0.task.cancel() }; busy = [:] }
     private func save() { try? app.store.context.save() }

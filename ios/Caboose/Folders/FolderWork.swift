@@ -19,7 +19,7 @@ struct FolderWork {
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
     private static let start = 4_000, back = 180
     private static let chatLine = 1_500, saidMost = 60
-    private static let reply = Finder(#"(?i)^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\s*(?:\[\d+\])?:\s*)+"#)
+    static let reply = Finder(#"(?i)^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\s*(?:\[\d+\])?:\s*)+"#)
     /// Seconds until a mailbox is looked at again.
     static let pause = 300.0
 
@@ -319,13 +319,8 @@ struct FolderWork {
 
     // MARK: Reading
 
-    /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
-    private func settle(_ f: Folder) {
-        f.entries = FolderState.settle(f.entries, f.mails, zone: zone)
-        f.said = ""
-        save()
-    }
-    private func save() { try? store.context.save() }
+    func settle(_ f: Folder) { f.settle(zone); save() }
+    func save() { try? store.context.save() }
     /// The folder while it is open. Nothing is looked for and nothing is read for another one.
     private func open(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
     private func one(_ id: UUID) throws -> Folder { if let f = open(id) { f } else { throw CancellationError() } }

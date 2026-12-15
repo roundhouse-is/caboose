@@ -1628,7 +1628,7 @@
   ]
  },
   "reminders": {
-    "about": "What a folder says by itself at the time 'at', in the zone of Berlin. The mails of the claim that are in were read when it was kept. 'came' were found later, each ten minutes after its date, and those of 'waits' wait. 'mails' are more of them. 'seen' is the last visit of the page. 'said' and 'moved' are what was said and put off before: 'silence 1' is the first notice about the silence there is now, and 'turn' the step of the person. 'lines' is the notice, and 'next' the next time something is planned after 'at'. A phone that cannot look at the mailbox first says it in other words.",
+    "about": "What a folder says by itself at the time 'at', in the zone of Berlin. The mails of the claim that are in were read when it was kept. 'came' were found later, each ten minutes after its date, and those of 'waits' wait. 'mails' are more of them. 'seen' is the last visit of the page. 'said' and 'moved' are what was said and put off before: 'silence 1' is the first notice about the silence there is now, and 'turn' the step of the person. 'lines' is the notice, and 'next' the next time something is planned after 'at'. A phone that cannot look at the mailbox first says it in other words. In 'ahead' nothing happens after 'at', and 'notices' are all that come. 'unlooked' are the lines of a phone that cannot look first, where they are not the same.",
     "mails": [
       {"id": "visit", "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Re: Your repair KL-4471902", "date": "2027-01-11T09:00:00+01:00", "messageId": "<visit@mail.example>", "references": "<opened@mail.example>", "auth": "pass", "newsletter": false, "links": [], "text": "A technician comes on Wednesday 13 January 2027 at 10:00.", "sort": {"fits": "yes", "number": "KL-4471902"}, "place": "in", "why": "", "entries": [{"kind": "appointment", "quote": "A technician comes on Wednesday 13 January 2027 at 10:00.", "words": "A technician comes", "value": "2027-01-13T10:00", "check": ""}]},
       {"id": "night", "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Re: Your repair KL-4471902", "date": "2027-01-06T23:10:00+01:00", "messageId": "<night@mail.example>", "references": "<opened@mail.example>", "auth": "pass", "newsletter": false, "links": [], "text": "The new screen costs 120.00 euros.", "sort": {"fits": "yes", "number": "KL-4471902"}, "place": "in", "why": "", "entries": [{"kind": "money", "quote": "The new screen costs 120.00 euros.", "words": "Cost of the screen", "value": "120.00 EUR", "label": "cost", "check": ""}]}
@@ -1658,6 +1658,22 @@
       {"about": "Not after it has begun", "came": ["answer", "visit"], "at": "2027-01-13T10:00", "seen": "2027-01-11T12:00", "lines": [], "next": "2027-01-18T09:00"},
       {"about": "At night it waits for the morning", "came": ["answer", "night"], "at": "2027-01-06T23:30", "lines": [], "next": "2027-01-07T07:00"},
       {"about": "A folder whose reminders are off", "came": [], "at": "2027-01-05T09:00", "off": true, "lines": [], "next": ""}
+    ],
+    "ahead": [
+      {"about": "Both notices of a last day", "came": [], "at": "2027-01-01T13:00", "notices": [
+        {"at": "2027-01-04T09:00", "lines": ["Say yes or no to the repair of the hinge, by tomorrow"]},
+        {"at": "2027-01-05T09:00", "lines": ["Today is the last day: Say yes or no to the repair of the hinge"]}]},
+      {"about": "Two times of silence after a promised day, and then no more", "came": ["answer"], "at": "2027-01-02T12:00", "notices": [
+        {"at": "2027-01-12T09:00", "lines": ["No news since 30 December."], "unlooked": ["An answer was promised by today. Open to see if it came."]},
+        {"at": "2027-01-19T09:00", "lines": ["No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
+      {"about": "An appointment, and a week without a word where nothing was promised", "came": ["answer", "visit"], "at": "2027-01-11T12:30", "seen": "2027-01-11T12:00", "notices": [
+        {"at": "2027-01-12T18:00", "lines": ["A technician comes tomorrow at 10:00"]},
+        {"at": "2027-01-18T09:00", "lines": ["No news since 11 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]},
+        {"at": "2027-01-25T09:00", "lines": ["No news since 11 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
+      {"about": "What came at night is said in the morning", "came": ["night"], "at": "2027-01-06T23:30", "notices": [
+        {"at": "2027-01-07T07:00", "lines": ["New amount: 120.00 EUR, Cost of the screen"]},
+        {"at": "2027-01-12T09:00", "lines": ["No news since 6 January."], "unlooked": ["An answer was promised by today. Open to see if it came."]},
+        {"at": "2027-01-19T09:00", "lines": ["No news since 6 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]}
     ]
   },
   "followup": {

@@ -23,10 +23,12 @@ struct LetterBook {
         let today = Day(now, .current), title = LetterSay.chat(was.letter, today), next = LetterSay.chat(new.letter, today)
         // A title that the person or a model gave stays.
         if new.doneOn == nil, e.chat?.title == title { e.chat?.title = next }
+        if new.kept, let f = new.home.flatMap(store.folder) { f.letter(e.id, done: LetterSteps.did(new, now: now)) }
         try? store.context.save()
         if !store.temporary {
             let old = Set(was.reminders.map(\.id)), stay = Set(new.reminders.map(\.id))
             LetterBell.drop(e.id, Array(old.subtracting(stay)))
+            PlannedNotices.soon()
             let fresh = new.reminders.filter { !old.contains($0.id) }
             if !fresh.isEmpty { Task { await ring(e, new.letter, fresh) } }
         }
@@ -43,16 +45,19 @@ struct LetterBook {
     private func entry(_ id: UUID) -> Entry? { try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first }
     /// The card that a notice is about.
     func entry(of notice: String) -> Entry? { LetterBell.parts(notice).flatMap { entry($0.card) } }
+    /// What the cards say themselves about the days of the folder `id`, so that it does not say them once more.
+    func told(_ id: UUID) -> Set<String> { Set(all.filter { $0.note.kept && $0.note.home == id }.flatMap { LetterSteps.told($0.note) }) }
     /// **Done** on a notice.
     func done(_ notice: String) {
         guard let (card, id) = LetterBell.parts(notice), let e = entry(card) else { return }
         change(e) { $0.did(LetterSteps.ends($0, id), Day(.now, .current)) }
     }
+    /// The notices of all cards that are still to come.
+    func ahead(_ now: Date = .now) -> [Planned] { let at = Moment(now, .current); return all.flatMap { e, n in n.ahead(at).compactMap { LetterBell.planned(e.id, n.letter, $0) } } }
     /// After a backup was opened: iOS knows nothing of the reminders in it, and still has those of the chats that are gone.
     func remindAgain() async {
         await LetterBell.clear()
-        let now = Moment(.now, .current)
-        for (e, n) in all { for t in n.ahead(now) { await LetterBell.set(e.id, n.letter, t) } }
+        for p in ahead() { await p.add() }
     }
 }
 
@@ -76,15 +81,15 @@ enum LetterBell {
         c.title = "Letter"; c.body = LetterSteps.notice(t.items.map { l.items[$0] }, at); c.sound = .default; c.categoryIdentifier = kind
         return c
     }
-    static func set(_ card: UUID, _ l: Letter, _ t: LetterTime) async {
-        guard let at = t.time else { return }
-        let when = DateComponents(year: at.day.year, month: at.day.month, day: at.day.day, hour: at.minute / 60, minute: at.minute % 60)
-        var trigger: UNNotificationTrigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+    static func planned(_ card: UUID, _ l: Letter, _ t: LetterTime) -> Planned? {
+        guard let at = t.time else { return nil }
+        var p = Planned(id: name(card, t.id), at: at.date(), content: content(l, t, at))
         #if DEBUG
-        if let s = Debug.notice { trigger = UNTimeIntervalNotificationTrigger(timeInterval: s * Double(t.id), repeats: false) }
+        p.turn = t.id
         #endif
-        try? await center.add(UNNotificationRequest(identifier: name(card, t.id), content: content(l, t, at), trigger: trigger))
+        return p
     }
+    static func set(_ card: UUID, _ l: Letter, _ t: LetterTime) async { await planned(card, l, t)?.add() }
     static func drop(_ card: UUID, _ ids: [Int]) {
         let names = ids.map { name(card, $0) }
         center.removePendingNotificationRequests(withIdentifiers: names); center.removeDeliveredNotifications(withIdentifiers: names)

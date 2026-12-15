@@ -52,7 +52,7 @@ extension ChatModel: Hashable {
         }
     }
     /// From a notice.
-    static func show(_ chat: String) {
+    static func show(_ chat: String, about: [String] = []) {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(BillBell.front) {
@@ -61,10 +61,25 @@ extension ChatModel: Hashable {
             return
         }
         if chat.hasPrefix(LetterBell.front) { if let e = LetterBook(store: r.app.store).entry(of: chat), r.open(letter: e.id) { r.granted += 1 }; return }
+        if let id = FolderBell.folder(chat) { if r.open(folder: id, at: about.first) { r.granted += 1 }; return }
         if chat.hasPrefix(RunBell.front) ? r.timetable.tapped(chat) : r.open(ref: chat) { r.granted += 1 }
     }
     /// **Done** on the notice of a letter. No chat has to be open for it.
     static func did(letter notice: String) { if let r = current { LetterBook(store: r.app.store).done(notice) } }
+    /// A button on the notice of a folder.
+    static func did(_ act: String, folder notice: String, _ about: [String], _ step: Int?) async {
+        guard let r = current, let id = FolderBell.folder(notice) else { return }
+        r.app.folders.did(act, id, about: about, step: step)
+        await PlannedNotices.fit()
+    }
+    /// Everything that a notice can be planned for. Nil before the timetable has said what it wants.
+    static func notices(_ leave: FolderBell.Leave) -> [Planned]? {
+        guard let a = current?.app, a.ready, let runs = RunBell.planned else { return nil }
+        return runs + BillBook(store: a.store).ahead() + LetterBook(store: a.store).ahead() + a.folders.ahead(leave)
+    }
+    static func planned(_ ids: Set<String>) { current?.app.folders.planned(ids) }
+    /// The folders that may say something by themselves.
+    static var speaking: Set<UUID>? { current.map { Set($0.app.store.folders.filter { !$0.told.off }.map(\.id)) } }
     /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.
     static func answer(_ approval: UUID, _ yes: Bool) -> Bool {
         guard let r = current, let c = r.chats.first(where: { $0.approval?.id == approval }) else { return false }
@@ -149,6 +164,16 @@ extension ChatModel: Hashable {
         open(c, at: id)
         return true
     }
+    /// The page of a folder, at what a notice was `about`. The mailboxes are asked first, so that nothing is offered that an answer has ended.
+    func open(folder id: UUID, at about: String?) -> Bool {
+        guard app.folders.folder(id) != nil else { return false }
+        app.folders.look(id, asked: true)
+        spot = about.map { FolderSpot(folder: id, about: $0) }
+        if path.last != .folder(id) { path = path.filter { $0 != .folder(id) } + [.folder(id)] }
+        return true
+    }
+    /// Where the page of a folder goes to, once.
+    var spot: FolderSpot?
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }
@@ -218,6 +243,7 @@ extension ChatModel: Hashable {
         RunWake.take([BackupPhone.weekly]) { Router.backups }
         RunWake.take([MemSync.wake]) { Router.mem }
         app.backups.plan()
+        app.folders.watch()
         _meanings = State(initialValue: MeaningWatch(app))
     }
 
@@ -262,7 +288,7 @@ struct RootView: View {
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link == .ok { app.research.wake() }
-            if now == .active { Task { await app.backups.wake() }; app.mem.wake() }
+            if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers { Task { await Bell.ask() } }

@@ -1,0 +1,113 @@
+import Foundation
+
+/// What a folder says by itself, and what the person answers: reminders and the follow-up mail. Free of iOS like the rest of `FolderWork`.
+extension FolderWork {
+    /// A notice for now. `quiet`: it only tells of something that changed, so nobody has to be called for it.
+    struct Notice { let nudges: [Nudge], lines: [String], plain: [String], moves: Bool, quiet: Bool }
+
+    private var moment: Moment { Moment(now(), zone) }
+    /// The reminders of `f` as they are now.
+    func remind(_ f: Folder) -> FolderRemind {
+        FolderRemind(FolderState(f.mails, f.entries, zone: zone), f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id))
+    }
+    private func note(_ f: Folder, _ to: (inout FolderTold) -> Void) {
+        var new = f.told
+        to(&new)
+        if new != f.told { f.told = new; save() }
+    }
+
+    /// iOS has shown what was planned until now, so it was said.
+    func caughtUp(_ f: Folder) {
+        let now = now(), over = f.bells.filter { $0.at <= now }
+        if over.isEmpty { return }
+        f.bells.removeAll { $0.at <= now }
+        note(f) { t in for b in over { let day = Day(b.at, zone); t.say(b.keys, day); t.day = max(t.day, day.iso) } }
+        save()
+    }
+
+    /// What has to be said about the folder now, marked as said. Nil when there is nothing, in the quiet hours, and after the one notice of the
+    /// day. `looked`: the mailbox was asked just now, and only then can anybody say that no answer came.
+    func notice(_ f: Folder, looked: Bool) -> Notice? {
+        caughtUp(f)
+        let t = moment
+        guard f.state == .kept, !FolderRemind.asleep(t), f.told.day != t.day.iso else { return nil }
+        let r = remind(f), sure = looked && !Self.unread(f).contains { !$0.own }, due = r.due
+        let l = r.notice.filter { $0.kind != .silence || sure }
+        guard l.contains(where: due.contains) else { return nil }
+        note(f) { $0.say(l.map(\.key), t.day); $0.day = t.day.iso }
+        return Notice(nudges: l, lines: r.lines(l, looked: true), plain: r.plain(l), moves: l.contains(where: r.canMove), quiet: l.allSatisfy { $0.kind == .change })
+    }
+
+    /// The page was opened. What it shows now needs no notice any more. A silence is shown only when the mailbox was `looked` at.
+    func seen(_ f: Folder) {
+        guard f.state == .kept else { return }
+        caughtUp(f)
+        let shown = remind(f).due.filter { $0.kind != .silence || looked(f, $0) }
+        note(f) { $0.say(shown.map(\.key), moment.day) }
+    }
+    /// Every mailbox answered since `n` was due, and what came is read, so it is known whether the answer is there.
+    func looked(_ f: Folder, _ n: Nudge) -> Bool { Moment(f.checked, zone) >= n.at && Self.unread(f).isEmpty }
+
+    /// The person did what was asked of them. Gives the entry that says so, for `untell`, or nil when it is not their turn. `step` is the one
+    /// that they were asked about, when that was a while ago.
+    @discardableResult func done(_ f: Folder, step: Int? = nil) -> Int? {
+        guard f.state == .kept, let n = FolderState(f.mails, f.entries, zone: zone).next, n.yours, let e = n.entry, e.sure, step == nil || step == e.id else { return nil }
+        let at = now(), id = f.numbered()
+        f.entries += [FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at)]
+        settle(f)
+        return id
+    }
+    /// Moves what the reminders are `about` by `days`, as far as each can still wait. Gives what was moved before, for Undo.
+    @discardableResult func later(_ f: Folder, _ about: [String], days: Int = 1) -> [String: String] {
+        let was = f.told.moved, r = remind(f), to = moment.day.plus(days: days)
+        note(f) { t in for n in r.all.grouped(by: \.about).map({ $0.all[0] }) where about.contains(n.about) && r.canMove(n) { t.move(n.about, to: to) } }
+        return was
+    }
+    func moved(_ f: Folder, _ was: [String: String]) { note(f) { $0.moved = was } }
+    func turn(_ f: Folder, reminders on: Bool) { note(f) { $0.off = !on } }
+
+    // MARK: The follow-up mail
+
+    /// The follow-up for the silence there is now, kept until something changes. Nil when there is none, or nobody to write to.
+    func draft(_ id: UUID) async throws -> FolderDraft? {
+        guard let f = store.folder(id), f.state == .kept else { return nil }
+        let s = FolderState(f.mails, f.entries, zone: zone), r = remind(f)
+        guard let n = r.open(.silence), let to = FolderFollow.answered(s.mails) else { return nil }
+        let facts = FolderFollow.facts(s, f.name, quiet: r.quiet, late: r.late), mark = FolderFollow.mark(facts), name = f.name
+        if let d = f.told.draft, d.about == n.about, d.facts == mark { return d }
+        let m = try await model(), input = MailText.wrap(id: "folder", from: "The folder", subject: name, date: "", body: facts)
+        var body: String?
+        for _ in 0..<2 where body == nil { body = FolderFollow.taken(s, try await m.ask(FolderFollow.ask, input)) }
+        guard var body else { throw ToolFault("Your server wrote nothing that agrees with this folder. Try again.") }
+        if let number = FolderFollow.number(s), !FolderCheck.has(body, number) { body += "\n\n\(number)" }
+        let d = FolderDraft(about: n.about, facts: mark, mail: to.id, to: to.sender, subject: "Re: " + Self.reply.replacing(to.subject) { _ in "" }.trimmingCharacters(in: .whitespaces), body: body)
+        // The folder may be gone or closed by now.
+        guard let f = store.folder(id), f.state == .kept else { return nil }
+        note(f) { $0.draft = d }
+        return d
+    }
+
+    /// `d` as the call of a mail tool, so that it goes the same way as every mail. The mail that it answers is looked up, since numbers change.
+    func call(_ f: Folder, _ d: FolderDraft) async throws -> Arguments {
+        guard let m = f.mails.first(where: { $0.id == d.mail }) else { throw ToolFault("The mail that this answers is no longer in the folder.") }
+        guard let b = mail.boxes().first(where: { $0.id == m.box }) else { throw ToolFault("The mailbox of this folder is no longer on this iPhone.") }
+        var a: [JSON.Field] = [.init("to", .string(d.to)), .init("subject", .string(d.subject)), .init("body", .string(d.body)), .init("account", .string(b.address))]
+        if !m.messageId.isBlank, let uid = try await mail.place(of: m.messageId, m.box, m.uid) { a.append(.init("reply_to_id", .string(MailId(box: m.box, all: true, uid: uid).text))) }
+        guard let call = Arguments(JSON.object(a).encoded) else { throw ToolFault("That did not work.") }
+        return call
+    }
+
+    /// The mail went out, as `messageId`. The folder has it at once, and the copy that a later look finds is known by that id.
+    func sent(_ f: Folder, _ d: FolderDraft, _ messageId: String) {
+        let all = f.mails
+        guard let m = all.first(where: { $0.id == d.mail }) else { return }
+        if !all.contains(where: { $0.messageId == messageId }) {
+            var new = FolderMail()
+            new.id = f.numbered(); new.box = m.box; new.messageId = messageId; new.refs = [m.messageId]; new.sender = mail.boxes().first { $0.id == m.box }?.address ?? ""
+            new.subject = d.subject; new.at = now(); new.text = d.body; new.own = true; new.place = .inside; new.found = now()
+            f.mails = all + [new]
+        }
+        note(f) { $0.draft = nil }
+        settle(f)
+    }
+}

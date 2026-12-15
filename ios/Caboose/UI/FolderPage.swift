@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 /// One mail of a folder, opened at a sentence of it.
 nonisolated struct FolderPlace: Hashable { let folder: UUID, mail: Int; var quote = "" }
@@ -23,7 +24,16 @@ struct FolderPage: View {
     @State private var back: Back?
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
     @State private var since: Date??
-    private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
+    /// The reminders as they are now. Nil while the folder is not open.
+    @State private var remind: FolderRemind?
+    /// The silence that stands open, once the mailboxes have said that no answer is there.
+    @State private var quiet: Nudge?
+    @State private var writes: Nudge?
+    /// What iOS lets Caboose show, and whether the person was asked about it here.
+    @State private var leave: UNAuthorizationStatus?
+    @State private var told = true
+    private static let toldKey = "folder notices asked"
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -36,9 +46,20 @@ struct FolderPage: View {
                 if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
             }
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
+            // What a notice leads to may be there only when the mailboxes have answered.
+            .task(id: goal) {
+                guard let goal, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                withAnimation { reader.scrollTo(goal, anchor: .top) }
+                router.spot = nil
+            }
         }
     }
     private static let top = "top"
+    /// The part that a notice leads to, when it is on the page.
+    private var goal: FolderSpot.Part? {
+        guard let s = router.spot, s.folder == id, remind != nil else { return nil }
+        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news }
+    }
     var body: some View {
         list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .choices($missing, "This letter is not on this iPhone any more.")
@@ -47,16 +68,43 @@ struct FolderPage: View {
         .background { Color.clear.choices($more, folder?.name ?? "") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
-        .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said) { back.undo(); self.back = nil } } }
+        .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
+        .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onChange(of: folder?.turns, initial: true) { show() }
-        .onChange(of: phase, initial: true) { if phase == .active { desk.look(id) } }
+        .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
+        .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(Removal<Folder>.seconds))) != nil { back = nil } }
+    }
+    /// What can change the reminders without a change of the entries.
+    private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase }
+    /// Brings the reminders up to date. What the page shows is said with that.
+    private func look() {
+        guard let folder, folder.state == .kept else { remind = nil; quiet = nil; return }
+        let w = desk.work, r = w.remind(folder)
+        remind = r
+        quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
+        if phase == .active { desk.seen(folder) }
+    }
+    private func ask() async {
+        told = app.kept(Self.toldKey) ?? false
+        leave = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+    private func asked() { app.keep(true, Self.toldKey); Task { await ask(); router.timetable.plan() } }
+    private func later(_ n: Nudge) {
+        guard let folder else { return }
+        let was = desk.work.later(folder, [n.about])
+        back = Back(said: "Moved to tomorrow") { desk.work.moved(folder, was) }
+    }
+    private func did(_ f: Folder) {
+        let id = desk.word(f) { $0.done(f) }
+        back = Back(said: "Done") { if let id { desk.word(f) { $0.untell(f, [id]) } } }
     }
     private func show() {
         guard let folder else { return }
         let mails = folder.mails
         state = FolderState(mails, folder.entries)
         if since == nil { since = .some(folder.seen) }
+        look()
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
@@ -123,23 +171,38 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open)
         title(f)
         top(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        if open { asked(acts); news(acts) }
+        if open {
+            if let remind {
+                FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
+                if !told, leave == .notDetermined, remind.next != nil || !remind.due.isEmpty { FolderNotices(over: asked).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            }
+            asked(acts); news(acts)
+        }
         checked(f).plainRow().listRowSeparator(.hidden)
         if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         if !state.timeline.isEmpty { part("Timeline") { FirstFew(all: state.timeline) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in mail(m, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
+        if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
     /// The title is a row like the others. One that stays at the top takes a third of the screen in large text.
-    @ViewBuilder private func part(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View {
-        Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+    @ViewBuilder private func part(_ name: String, at spot: FolderSpot.Part? = nil, @ViewBuilder _ rows: () -> some View) -> some View {
+        Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden).id(spot.map(AnyHashable.init) ?? AnyHashable(name))
         rows()
     }
     private func top(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
             if !state.empty { Text(f.said.isBlank ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
-            if let n = state.next { next(n) }
+            if let n = state.next {
+                next(n).id(FolderSpot.Part.next)
+                if f.state == .kept, n.yours, n.entry?.sure == true {
+                    Pair {
+                        if let turn = remind?.open(.turn) { Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow") }
+                        Button("Done") { did(f) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(n.words)")
+                    }
+                }
+            }
         }
     }
     private func closed(_ f: Folder) -> some View {
@@ -192,7 +255,7 @@ struct FolderPage: View {
     @ViewBuilder private func news(_ acts: FolderActs) -> some View {
         let n = state.news(since ?? nil)
         if !n.none {
-            part("Since you last looked") {
+            part("Since you last looked", at: .news) {
                 FirstFew(all: n.entries) { e in
                     if e.kind == .number || e.kind == .person { FolderNumberRow(state: state, entry: e, acts: acts).plainRow() } else { FolderTimeRow(state: state, entry: e, acts: acts, before: true).plainRow() }
                 }

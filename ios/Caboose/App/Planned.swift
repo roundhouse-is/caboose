@@ -1,0 +1,69 @@
+import UserNotifications
+
+/// A notice that iOS shows at its time, whether Caboose runs or not.
+struct Planned {
+    let id: String, at: Date, content: UNMutableNotificationContent
+    #if DEBUG
+    /// After how many times `CABOOSE_NOTICE_SECONDS` it comes in a test. 0 for one that keeps its time.
+    var turn = 0
+    private static var tried: Set<String> = []
+    #endif
+
+    /// The parts of a date and not a moment, so that 07:00 stays 07:00 in another time zone.
+    private var trigger: UNNotificationTrigger {
+        #if DEBUG
+        if let s = Debug.notice, turn > 0 { return UNTimeIntervalNotificationTrigger(timeInterval: s * Double(turn), repeats: false) }
+        #endif
+        return UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at), repeats: false)
+    }
+    /// False when iOS does not take it.
+    @discardableResult func add() async -> Bool {
+        #if DEBUG
+        // In a test it has come before its time is over, and must not come again.
+        if Debug.notice != nil, turn > 0, !Self.tried.insert("\(id) \(content.body)").inserted { return true }
+        #endif
+        return (try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))) != nil
+    }
+    fileprivate func same(_ r: UNNotificationRequest) -> Bool {
+        let c = r.content
+        guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier else { return false }
+        return (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { abs($0.timeIntervalSince(at)) < 1 } ?? true
+    }
+}
+
+/// All notices of the app that wait for their time. iOS keeps 64 of them and lets go of the others without a word, so the timetable, the
+/// letters, the bills and the folders share that room here, and the nearest ones get it. The rest are planned when there is room again, which
+/// is looked at whenever the app opens, something changes, or iOS starts the timetable.
+enum PlannedNotices {
+    nonisolated static let most = 64
+    private static var center: UNUserNotificationCenter { .current() }
+    private static var last: Task<Void, Never>?, wait: Task<Void, Never>?
+
+    /// The names of the nearest of `all`, when others already take up `taken` places.
+    nonisolated static func nearest(_ all: [(id: String, at: Date)], taken: Int) -> Set<String> {
+        Set(all.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.prefix(max(0, most - taken)).map(\.id))
+    }
+
+    /// Brings what iOS has in line with what there is to say now.
+    static func fit() async {
+        let before = last, task = Task { await before?.value; await once() }
+        last = task
+        await task.value
+    }
+    /// The same a moment later, for several changes at a time. It also tells iOS when Caboose wants to be started.
+    static func soon() {
+        wait?.cancel()
+        wait = Task { if (try? await Task.sleep(for: .milliseconds(300))) != nil { Router.timetable?.plan() } }
+    }
+    private static func once() async {
+        let now = await center.notificationSettings()
+        guard let all = Router.notices(FolderBell.Leave(now)) else { return }
+        let there = await center.pendingNotificationRequests(), mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front].contains { r.identifier.hasPrefix($0) } }
+        // A place alert has no time and keeps its place.
+        let pick = nearest(all.map { ($0.id, $0.at) }, taken: there.count - mine.count)
+        center.removePendingNotificationRequests(withIdentifiers: mine.map(\.identifier).filter { !pick.contains($0) })
+        for n in all where pick.contains(n.id) && !mine.contains(where: { $0.identifier == n.id && n.same($0) }) { await n.add() }
+        Router.planned(pick)
+        await FolderBell.tidy()
+    }
+}

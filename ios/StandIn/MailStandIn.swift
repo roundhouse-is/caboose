@@ -10,7 +10,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     private var held: [String]
     private let imap: NWListener, smtp: NWListener
     private let queue = DispatchQueue(label: "mail-stand-in"), lock = NSLock()
-    private var said: [String] = [], mail: [String] = []
+    private var said: [String] = [], mail: [String] = [], put: [String] = []
     /// The two ports, as the app is told them.
     var ports: String { "\(imap.port!.rawValue):\(smtp.port!.rawValue)" }
     var imapPort: Int { Int(imap.port!.rawValue) }
@@ -20,6 +20,8 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     /// One more comes in.
     func add(_ m: String) { lock.withLock { held.append(m.replacing("\n", with: "\r\n")) } }
     var sent: [String] { lock.withLock { mail } }
+    /// What the app put into a folder of the mailbox, such as a draft.
+    var saved: [String] { lock.withLock { put } }
 
     convenience init(password: String, _ mails: String..., files: [File] = []) throws { try self.init(password: password, mails: mails, files: files) }
     init(password: String, mails: [String], files: [File] = []) throws {
@@ -44,7 +46,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     }
     deinit { imap.cancel(); smtp.cancel() }
 
-    private final class Talk { let c: NWConnection, imap: Bool; var had = "", data: String?; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
+    private final class Talk { let c: NWConnection, imap: Bool; var had = "", data: String?, tag = "", left = 0; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }
     private func listen(_ t: Talk) {
         t.c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, end, e in
@@ -53,7 +55,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             while let r = t.had.range(of: "\r\n") {
                 let line = String(t.had[..<r.lowerBound])
                 t.had = String(t.had[r.upperBound...])
-                if t.imap { read(line, t) } else { take(line, t) }
+                if t.imap, t.left > 0 { keep(line, t) } else if t.imap { read(line, t) } else { take(line, t) }
             }
             if end { t.c.cancel() } else { listen(t) }
         }
@@ -76,6 +78,10 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             return say(t.c, rest.hasSuffix("\"\(password)\"") ? "\(tag) OK in" : "\(tag) NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
         }
         note(String(rest))
+        if rest.hasPrefix("APPEND"), let m = rest.firstMatch(of: /\{(\d+)\}$/), let n = Int(m.1) {
+            t.tag = String(tag); t.left = n + 2; t.data = ""
+            return say(t.c, "+ go")
+        }
         if rest.hasPrefix("UID SEARCH") { say(t.c, "* SEARCH " + mails.indices.map { "\($0 + 1)" }.joined(separator: " "), "\(tag) OK done") }
         else if rest.contains("BODYSTRUCTURE") { say(t.c, "* 1 FETCH (UID 1 BODYSTRUCTURE \(structure))", "\(tag) OK done") }
         else if let m = rest.firstMatch(of: /BODY\.PEEK\[(\d+)\]/), let n = Int(m.1), files.indices.contains(n - 2) {
@@ -88,6 +94,14 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             }
             say(t.c, "\(tag) OK done")
         } else { say(t.c, "\(tag) OK done") }
+    }
+    /// A line of a mail that is put into a folder of the mailbox.
+    private func keep(_ l: String, _ t: Talk) {
+        t.data = (t.data ?? "") + l + "\r\n"; t.left -= l.utf8.count + 2
+        guard t.left <= 0 else { return }
+        lock.withLock { put.append(t.data ?? "") }
+        t.data = nil
+        say(t.c, "\(t.tag) OK APPEND done")
     }
     private func take(_ l: String, _ t: Talk) {
         if let d = t.data {

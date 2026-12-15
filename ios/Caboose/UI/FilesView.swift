@@ -240,9 +240,9 @@ private struct Undoes: ViewModifier {
 }
 /// What was just done, and the way back.
 struct UndoBar: View {
-    let said: String, undo: () -> Void
+    let said: String, undo: (() -> Void)?
     var body: some View {
-        HStack { Text(said).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); Button("Undo", action: undo).buttonStyle(WordButton(color: Ink.ground)) }
+        HStack { Text(said).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); if let undo { Button("Undo", action: undo).buttonStyle(WordButton(color: Ink.ground)) } }.frame(minHeight: 44)
             .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
             .onAppear { AccessibilityNotification.Announcement(said).post() }
     }

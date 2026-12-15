@@ -22,17 +22,17 @@ enum RunBell {
     private static var center: UNUserNotificationCenter { .current() }
 
     static func plan(_ all: [RunPhone.Timed], keep: Set<String>) async {
-        let ids = Set(all.map(\.id)), shown = await center.deliveredNotifications().map(\.request.identifier), coming = await center.pendingNotificationRequests().map(\.identifier)
+        let shown = await center.deliveredNotifications().map(\.request.identifier)
         center.removeDeliveredNotifications(withIdentifiers: shown.filter { $0.hasPrefix(front) && !keep.contains($0) })
-        center.removePendingNotificationRequests(withIdentifiers: coming.filter { $0.hasPrefix(front) && !ids.contains($0) })
-        for t in all {
+        planned = all.map { t in
             let c = UNMutableNotificationContent()
             c.title = t.title; c.body = due; c.sound = .default; c.threadIdentifier = t.thread
-            // The parts of a date and not a moment, so that 07:00 stays 07:00 in another time zone.
-            let at = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: t.at)
-            try? await center.add(UNNotificationRequest(identifier: t.id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: at, repeats: false)))
+            return Planned(id: t.id, at: t.at, content: c)
         }
+        await PlannedNotices.fit()
     }
+    /// What the timetable wants to have shown. Nil until it has said so, which is at the first plan of the running app.
+    private(set) static var planned: [Planned]?
     /// iOS lights the screen and plays a sound again for a notice that takes the place of another. One that is still unread has done both, so
     /// the result then only stands in its place.
     static func post(_ id: String, _ thread: String, _ title: String, _ text: String) async {

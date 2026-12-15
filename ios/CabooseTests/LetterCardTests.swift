@@ -180,6 +180,25 @@ import UserNotifications
         #expect(n.home == f.id && !n.kept)
         c.file(e); c.file(e)
         #expect(e.letter?.kept == true && f.entries.count { $0.letter == e.id && $0.mail < 0 } == 2 && FolderState(f.mails, f.entries).next?.by == Self.last)
+        // What is done on the card is done there, and open again when that is taken back.
+        func yours() -> Bool? { FolderState(f.mails, f.entries).next?.yours }
+        c.done(e, e.letter?.letter.items.first)
+        #expect(yours() == false && f.entries.count { $0.label == FolderEntry.done && $0.letter == e.id && $0.posted } == 1 && f.said.isEmpty)
+        c.undone(e)
+        #expect(yours() == true && !f.entries.contains { $0.label == FolderEntry.done })
+        c.done(e)
+        #expect(yours() == false, "all of it")
+        c.undone(e)
+        #expect(yours() == true)
+    }
+    @Test func whatWasDoneBeforeItWasKeptIsDoneInTheFolder() async throws {
+        let s = try StandIn(), (a, c) = try saved(s), f = Folder(name: "Income", at: .now), e = try card(c)
+        f.state = .kept; a.store.context.insert(f)
+        LetterBook(store: a.store).change(e) { var n = $0; n.home = f.id; return n }
+        c.done(e, e.letter?.letter.items.first)
+        #expect(f.entries.isEmpty, "it is not kept there yet")
+        c.file(e)
+        #expect(f.entries.contains { $0.label == FolderEntry.done } && FolderState(f.mails, f.entries).next?.yours == false)
     }
     @Test func aNewAnswerLeavesTheCardOfAPerson() async throws {
         let s = try StandIn(.words("One."), .words("Two.")), (_, c) = try saved(s)

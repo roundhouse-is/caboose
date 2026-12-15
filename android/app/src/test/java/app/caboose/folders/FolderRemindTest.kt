@@ -47,6 +47,18 @@ class FolderRemindTest {
         }
     }
 
+    /** The iPhone has to plan them, and a plan holds only when nothing else is said here. */
+    @Test fun whatIsAheadComesOneAfterTheOther() {
+        for (c in cases.l("ahead")) {
+            val s = state(c); val seen = ms(at(c.s("seen").ifEmpty { "2027-01-01T12:00" })); var now = at(c.s("at")); var told = FolderTold(); val got = mutableListOf<Pair<String, List<String>>>()
+            while (got.size < 9) {
+                now = FolderRemind(s, told, seen, now).next ?: break
+                val r = FolderRemind(s, told, seen, now); got += "${now.toLocalDateTime()}" to r.lines(r.notice); told = told.say(r.notice.map { it.key }, now.toLocalDate()).copy(day = "${now.toLocalDate()}")
+            }
+            assertEquals(c.s("about"), c.l("notices").map { it.s("at") to it["lines"]!!.jsonArray.map { l -> l.jsonPrimitive.content } }, got)
+        }
+    }
+
     @Test fun aDayOfACardIsNotSaidAgain() {
         val c = cases.l("cases").first { it.s("about") == "The day before the last day" }; val s = state(c); val now = at(c.s("at"))
         fun lines(cards: Set<String>) = FolderRemind(s, FolderTold(), 0, now, cards).let { r -> r.lines(r.notice.filter { it.kind == Nudge.Kind.Turn }) }

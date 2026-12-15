@@ -22,6 +22,7 @@ final class FolderUITests: ScreenTest {
     nonisolated private static func reply(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
         func json(_ o: Any) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self) }
         if r.body.contains("You tell a person where") { return .words("The screen is late. Your laptop should be ready on Monday 11 January.") }
+        if r.body.contains("You write a short mail") { return .words("Dear Sir or Madam,\n\nI am still waiting for my laptop, KL-4471902. Please tell me how the repair stands.\n\nKind regards") }
         if r.body.contains("You read what a person wrote in a chat") {
             if r.body.contains("at the repair shop") { return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "My laptop is at the repair shop", "words": "Brought it to the shop"]]])) }
             return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "I called them", "words": "Called the workshop"], ["mail": "1", "kind": "promise", "quote": "they promised me 8 January 2027", "words": "Repair ready", "value": "2027-01-08"]]]))
@@ -40,18 +41,37 @@ final class FolderUITests: ScreenTest {
 
     /// The mail of folders.json that comes later and names another day.
     private var moved: Case!
-    private func start(_ folder: Bool = true) throws {
+    /// A claim whose others promised a day that was two days ago, and nothing came since.
+    private func silent() -> [Case] {
+        func at(_ days: Int) -> String { ISO8601DateFormatter().string(from: .now + Double(days) * 86_400) }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "d MMMM yyyy"
+        let due = f.string(from: .now - 2 * 86_400), sort = ["fits": "yes", "number": "KL-4471902"]; f.dateFormat = "yyyy-MM-dd"
+        let opened = "We opened repair case KL-4471902 for your laptop.", ready = "Your laptop will be ready on \(due)."
+        let one: [String: Any] = ["date": at(-12), "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Your repair KL-4471902", "messageId": "<one@mail.example>", "auth": "pass", "text": opened, "sort": sort,
+                                  "entries": [["kind": "event", "quote": opened, "words": "The repair case was opened"], ["kind": "number", "quote": opened, "value": "KL-4471902", "label": "case"]]]
+        let two: [String: Any] = ["date": at(-9), "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Re: Your repair KL-4471902", "messageId": "<two@mail.example>", "references": "<one@mail.example>", "auth": "pass", "text": ready, "sort": sort,
+                                  "entries": [["kind": "deadline", "quote": ready, "words": "Repair ready", "value": f.string(from: .now - 2 * 86_400), "who": "them"]]]
+        return [one, two].map(Case.init)
+    }
+    private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
-        let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init)
+        let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init), held = own ?? all
         moved = Case(try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" }))
-        let every = all + [moved!]
-        mail = try MailStandIn(password: "abcdefghijklmnop", mails: all.map(\.raw))
+        let every = held + [moved!]
+        mail = try MailStandIn(password: "abcdefghijklmnop", mails: held.map(\.raw))
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { Self.reply($0, every) }
         open(); openSettings(); tap("Services"); tap("Add mail")
         app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
-        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
+        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
+        if sends {
+            seen("What Caboose may do")
+            let send = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch
+            send.switches.firstMatch.tap()
+            XCTAssertEqual(send.value as? String, "1")
+        }
+        tap("Done")
         seen("Connected")
         app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()
         guard folder else { return }
@@ -214,5 +234,95 @@ final class FolderUITests: ScreenTest {
         back()
         _ = find("Belongs here")
         shot("doubtful-largest")
+    }
+
+    /// Looks for something that is further down.
+    private func reach(_ words: String) {
+        let it = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        for _ in 0..<14 { if it.exists, it.isHittable, it.frame.midY < app.frame.height * 0.8 { return }; app.swipeUp(velocity: .slow) }
+        // The end of the page cannot come higher.
+        XCTAssert(it.exists && it.isHittable, "\(words) is not on the screen")
+    }
+    private func top() { for _ in 0..<5 { app.swipeDown(velocity: .fast) } }
+
+    /// A notice that iOS shows by itself, its tap, and what the person answers on the page.
+    func testAFolderRemindsAndTheStepIsDone() throws {
+        app.launchEnvironment["CABOOSE_NOTICE_SECONDS"] = "6"
+        try start()
+        find("Keep this folder").tap()
+        seen("The screen is late.")
+        // iOS asks once for each install, and another test may have been first.
+        if button("Allow notices").waitForExistence(timeout: 5) { shot("ask"); tap("Allow notices"); allow("Allow") }
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notice = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Say yes or no to the repair of the hinge, by tomorrow' OR label CONTAINS 'Something in a folder has its last day tomorrow.'")).firstMatch
+        XCTAssert(notice.waitForExistence(timeout: patience), "no notice came"); shotHome("notice")
+        let searches = mail.commands.count { $0.contains("SEARCH") }
+        notice.tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: patience))
+        seen("Your turn")
+        let looked = XCTNSPredicateExpectation(predicate: NSPredicate { [mail] _, _ in mail!.commands.count { $0.contains("SEARCH") } > searches }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [looked], timeout: patience), .completed, "the mailbox is asked first")
+        shot("turn")
+        // The mails of the claim are dated after today, so a step done today does not end it. The unit tests show that it does.
+        find("Done: Say yes or no").tap()
+        seen("Done"); XCTAssert(app.buttons["Undo"].firstMatch.waitForExistence(timeout: patience)); shot("done")
+        app.buttons["Undo"].firstMatch.tap()
+        reach("At most one a day, and none at night."); shot("switch")
+        app.switches.firstMatch.switches.firstMatch.tap()
+        seen("Caboose says nothing about this folder by itself."); shot("switch-off")
+    }
+    private func shotHome(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
+    /// The mail that asks for news is shown, can be changed, and goes out only after the question.
+    func testSilenceIsEndedByAMailThatThePersonSends() throws {
+        try start(true, silent(), sends: true)
+        find("Keep this folder").tap()
+        seen("No news since"); seen("Your server can write a mail that asks for news.")
+        shot("silence")
+        tap("Later, remind me tomorrow"); seen("Moved to tomorrow")
+        XCTAssertFalse(button("Write a mail").exists)
+        tap("Undo"); tap("Write a mail")
+        seen("It answers the mail of"); shot("draft")
+        XCTAssertEqual(app.textViews["To"].firstMatch.exists ? app.textViews["To"].firstMatch.value as? String : app.textFields["To"].firstMatch.value as? String, "support@kestrel-laptops.example")
+        for _ in 0..<4 where !app.buttons["Send"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Send"].firstMatch.tap()
+        seen("Send this email?"); shot("question")
+        XCTAssert(mail.sent.isEmpty, "nothing goes out before the yes")
+        tap("Not now"); XCTAssert(mail.sent.isEmpty)
+        for _ in 0..<4 where !app.buttons["Send"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Send"].firstMatch.tap(); tap("Send it")
+        seen("Sent")
+        XCTAssertEqual(mail.sent.count, 1)
+        XCTAssert(mail.sent.first?.contains("In-Reply-To: <two@mail.example>") == true, mail.sent.first ?? "")
+        XCTAssert(button("Write a mail").waitForNonExistence(timeout: patience)); shot("sent")
+    }
+
+    /// The same in the largest text, where a draft is saved and nothing is sent.
+    func testADraftIsSavedInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try start(true, silent())
+        find("Keep this folder").tap()
+        reach("No news since"); shot("silence-largest")
+        find("Write a mail").tap()
+        seen("It answers the mail of"); shot("draft-largest")
+        find("Save as draft").tap()
+        seen("It is not sent."); shot("question-largest")
+        find("Save it").tap()
+        seen("Saved in your drafts"); XCTAssert(mail.sent.isEmpty && mail.saved.count == 1)
+        shot("saved-largest")
+        reach("Reminders"); shot("switch-largest")
+    }
+
+    /// For a look in the dark: the simulator is set to it outside the test, since a change of the appearance in a test ends the app.
+    func testTheSilenceAndItsQuestion() throws {
+        try start(true, silent(), sends: true)
+        find("Keep this folder").tap()
+        seen("No news since"); shot("silence-again")
+        tap("Write a mail"); seen("It answers the mail of"); shot("draft-again")
+        for _ in 0..<4 where !app.buttons["Send"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Send"].firstMatch.tap(); seen("Send this email?"); shot("question-again"); tap("Not now"); app.buttons["Close"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Ask for news"].waitForNonExistence(timeout: patience))
+        reach("Reminders"); shot("switch-again")
     }
 }

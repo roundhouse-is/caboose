@@ -29,11 +29,24 @@ import SwiftData
     /// The number that the next mail or entry gets, and how often something changed.
     var next = 1
     var turns = 0
+    /// Its `FolderTold`, as text.
+    var toldText = ""
+    /// Its `bells`.
+    var bellData = Data()
     @Attribute(.externalStorage) var mailData = Data()
     @Attribute(.externalStorage) var entryData = Data()
 
     init(name: String, at: Date) { self.name = name; created = at; checked = at }
     var state: State { get { State(rawValue: stateName) ?? .removed } set { stateName = newValue.rawValue } }
+
+    /// What was said of its reminders, and the switch for them.
+    var told: FolderTold { get { FolderTold(toldText) } set { toldText = newValue.text } }
+    /// The notices that iOS was given for it, until their time is over.
+    struct Bell: Codable, Equatable { let id: String, at: Date, keys: [String] }
+    var bells: [Bell] {
+        get { (try? JSONDecoder().decode([Bell].self, from: bellData)) ?? [] }
+        set { bellData = newValue.isEmpty ? Data() : (try? JSONEncoder().encode(newValue)) ?? bellData }
+    }
 
     /// The newest first.
     var mails: [FolderMail] {
@@ -43,6 +56,19 @@ import SwiftData
     var entries: [FolderEntry] {
         get { (try? JSONDecoder().decode([FolderEntry].self, from: entryData)) ?? [] }
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
+    }
+    /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
+    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = "" }
+    /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.
+    func letter(_ letter: UUID, done: [FolderEntry]) {
+        func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.words == b.words && a.quote == b.quote }
+        let all = entries, its = all.filter { $0.letter == letter }, old = its.filter { $0.label == FolderEntry.done }
+        // It goes by the number that the rest of the letter has here.
+        guard let place = its.first?.mail else { return }
+        let gone = Set(old.filter { o in !done.contains { same($0, o) } }.map(\.id)), new = done.filter { d in !old.contains { same($0, d) } }
+        if gone.isEmpty, new.isEmpty { return }
+        entries = all.filter { !gone.contains($0.id) } + new.map { var e = $0; e.id = numbered(); e.mail = place; e.letter = letter; return e }
+        settle()
     }
     func saw(_ news: Date) { seen = max(seen ?? news, news); fresh = FolderState.fresh(mails, seen).count }
     func numbered() -> Int { defer { next += 1 }; return next }
