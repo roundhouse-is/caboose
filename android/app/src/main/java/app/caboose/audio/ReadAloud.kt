@@ -127,6 +127,17 @@ object ReadAloud {
         maker.check()
     }
 
+    /**
+     * Writes [words] of any length as sound to [wav], part by part, the first one short, and says how many bytes there are after each.
+     * True when all of it was said. Fails when nothing could be.
+     */
+    suspend fun keep(words: String, maker: SpeechMaker<Pair<ByteArray, Int>>, wav: GrowingWav, made: (Long) -> Unit = {}): Boolean {
+        val parts = parts(words).ifEmpty { throw NoWords() }
+        run(parts, maker::make) { sounds -> sounds.forEach { (pcm, rate) -> wav.add(pcm, rate) }; made(wav.bytes) }
+        maker.check()
+        return maker.skipped == 0
+    }
+
     class Clip(val sound: Pair<ByteArray, Int>, val whole: Boolean)
 
     /** One clip of 16-bit PCM and its rate. Nobody waits for a first part here, so there are fewer and larger ones. */

@@ -41,7 +41,7 @@ data class Caps(
     val live get() = stt && tts
 
     /** Whether the tool called [name] can work at all. */
-    fun offers(name: String) = when (name) { "image_generate" -> image; ClipTool.NAME -> clips; in researchTools -> research; else -> true }
+    fun offers(name: String) = when (name) { "image_generate" -> image; ClipTool.NAME -> clips; ReadOut.NAME -> tts; in researchTools -> research; else -> true }
 
     companion object {
         /** Tools that exist only when [research] is true. */

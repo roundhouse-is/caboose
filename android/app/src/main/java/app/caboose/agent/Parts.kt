@@ -197,7 +197,7 @@ object PartTools {
     /** The browser asks by itself, and on a page the rules are the same as for the chat. So what is set to ask is there too, see [Delegate]. */
     val browse = BrowserTools.names
     /** They act, spend, ask, need the screen, or say something that is not kept: where the person is, or a code. */
-    val closed = setOf("memory_save", MemTools.SAVE, "image_generate", ClipTool.NAME, "device_info", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url", "location_read", "trip_follow", "maps_open",
+    val closed = setOf("memory_save", MemTools.SAVE, "image_generate", ClipTool.NAME, ReadOut.NAME, "device_info", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url", "location_read", "trip_follow", "maps_open",
         "document_read", "document_write", "bill_read", "letter_read", "delegate", "research", "ui_show", "screen", "email_verification_code", "email_draft", "email_send", "email_watch", "folder")
 
     /**

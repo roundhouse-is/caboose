@@ -21,7 +21,7 @@ Your server reads answers aloud when it has a voice. When it has none, the phone
 - The phone uses only voices that work without a connection, so what it reads does not leave the phone.
 - When the server's voice fails in the middle of an answer, the phone reads the rest and a line says so. The next answer asks the server again. While the server cannot be reached, the phone begins at once.
 - An answer is read in its own language. When the phone has no voice for that language, the server reads it, or the app says which voice is missing. You add voices in the settings of Android, under text-to-speech.
-- Clips are made by the server only.
+- Clips are made by the server only. A page, a file or an answer that you ask to [hear](rich-chat.md#read-this-to-me) is read by whoever reads answers.
 
 On iPhone it is the same, under **Voice** in Settings, with **This iPhone** for the phone. Its voices are those that are on it. More can be added in the Settings app of the iPhone, under **Accessibility**. An **Enhanced** or **Premium** one sounds more natural, and once it is there Caboose reads with it, unless you picked another.
 

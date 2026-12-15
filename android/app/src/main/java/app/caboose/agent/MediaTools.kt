@@ -54,7 +54,7 @@ object ClipTool {
     const val NAME = "clip_make"
     const val LABEL = "clip.make"
 
-    val def = ToolDef(NAME, LABEL, "Make an audio clip that speaks a text aloud. The clip is shown to the user, who can play and share it. Use it only when the user asks for audio or a clip.",
+    val def = ToolDef(NAME, LABEL, "Make an audio clip that speaks a text aloud. The clip is shown to the user, who can play and share it. Use it only when the user asks for audio or a clip of words you write. To read out a page, a file or an earlier answer, use ${ReadOut.NAME}.",
         obj("text" to "The exact words to speak, at most ${AudioStore.MAX_CHARS} characters"), "remote", "auto", "Built in") { a, env -> run(a["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(), env) }
 
     private suspend fun run(text: String, env: ToolEnv): String {

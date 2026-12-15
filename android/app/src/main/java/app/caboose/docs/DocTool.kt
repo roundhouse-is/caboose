@@ -44,14 +44,14 @@ object DocTool {
     }
 
     /** All the words of a file, for a script. [missing] says what is not among them. */
-    class Whole(val text: String, val missing: String = "")
+    class Whole(val text: String, val missing: String = "", val name: String = "")
     suspend fun whole(file: String, env: ToolEnv): Whole = all(env).let { (refs, texts) -> whole(file, refs, env.mediaDir(), texts) }
     internal fun whole(file: String, refs: List<DocRef>, dir: File, texts: Map<String, DocText> = emptyMap()): Whole {
         if (refs.isEmpty()) throw RhException(NONE)
         val r = pick(refs, file) ?: throw RhException(unknown(refs))
         val d = load(dir, r, texts) ?: throw RhException(gone(r))
         if (d.unread.size == d.pages.size) throw RhException("${r.name} is a scan, and none of its pages has been read. Read them with $NAME first.")
-        return Whole(d.pages.joinToString("\n"), if (d.pages.size < d.total) "text has only the start of this file, which is longer than the phone keeps" else if (d.unread.isEmpty()) "" else "text is without ${list(d.unread, d.unit)} of this file, which $NAME has not read yet")
+        return Whole(d.pages.joinToString("\n"), if (d.pages.size < d.total) "text has only the start of this file, which is longer than the phone keeps" else if (d.unread.isEmpty()) "" else "text is without ${list(d.unread, d.unit)} of this file, which $NAME has not read yet", r.name)
     }
     private const val NONE = "No file is attached to this chat."
     private fun unknown(refs: List<DocRef>) = "no file with that name. Attached: ${refs.map { it.name }.distinct().joinToString(", ")}."

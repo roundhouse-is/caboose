@@ -176,6 +176,7 @@ Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is t
 |---|---|
 | Read aloud | Makes the next part while one plays. Stop cancels both. |
 | Clips | Joins all parts into one clip, and says so when a part is missing. |
+| [Read this to me](../design/read-to-me.md) | Writes each part to one WAV file that grows, whose header is written again after each part, and plays it as it grows through `Listen`, in a `mediaPlayback` service with a media session. The next part is made while one is written. A part from the phone takes the rate of the first one. |
 | Live | Speaks each sentence as it arrives. Words that turn out to be [thinking](context-engine.md#thinking-that-comes-as-text) end the speech, and the answer is spoken instead. A code block is left out from its first fence to its last, and so is a card that the model wrote as text: the voice waits until an open object is whole. |
 
 ## Voice and speed

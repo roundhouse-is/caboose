@@ -51,6 +51,7 @@ Write what you want. Caboose answers, searches, draws, makes a clip, plans a res
 | "Research the health effects of fasting" | A [plan](#research) that you start. Nothing is searched before |
 | "What is in the news?", "Search the web for" something | Caboose searches first. An answer with no finished search behind it says `No web search was run for this answer.` |
 | "Make a clip that says good morning" | An audio clip with a player |
+| "Read this page out to me" and a link, "Read the file to me", "I want to listen to your answer" | Caboose [reads it out](#read-this-to-me) and keeps the sound in the chat |
 | "Set a timer for 10 minutes" | The tool on the phone, by [its own level](connections.md) |
 
 When the model starts to answer in words although you asked for a picture, a report or a search, Caboose drops that answer and does it.
@@ -68,6 +69,26 @@ To be sure, press **+**. Below what you can attach are the things to do. A line 
 Drawing does not ask first, at any server. To be asked, set **Draw an image** to **Asks first** in Tools.
 
 Clips live in the cache folder, are not backed up, and the oldest go first past 200 MB or 14 days. A missing clip shows "Audio no longer stored." with **Make it again**.
+
+## Read this to me
+
+Ask to hear a web page, a file or document in the chat, or an answer, and Caboose reads it out. It fetches the words itself, so the model types no summary, and there is no limit on the length.
+
+| What you see | What it means |
+|---|---|
+| A card with the title, play, a bar and the length | The first words come after a few seconds. You can move in what is made |
+| `Making audio · 2:10 so far` | The rest is still made while it plays. The length grows |
+| **1x** | The speed: 1, 1.25, 1.5 or 2 times |
+| **Share** | Sends the sound as a WAV file, once it is whole |
+| `Audio no longer stored.` and **Make it again** | The file was cleared from the cache. It is read again from the page, the file or the answer |
+
+- It goes on when you leave the app or lock the phone. The notice and the lock screen have the title, play and pause, and a headset's buttons work. Pulling out the headset pauses it. Only one sound plays at a time, and clips play the same way.
+- Of a page only the main text is read, without menus, headers and footers. A page that wants a sign-in is not read.
+- The server's voice reads it when it has one, else the phone's. With the phone's voice the words stay on the phone. See [Voice](voice.md#who-speaks).
+- **Keep as audio** in the menu of an answer makes the same card from that answer. **Read aloud** still only speaks.
+- The sound is kept like clips, in the cache, and the oldest go first past 200 MB or 14 days. A minute takes about 3 MB.
+
+On iPhone it is the same, and the iPhone makes clips too, with the server's voice. The lock screen and Control Center have play, pause, the place and a jump of 15 seconds, and a call or another app pauses it until iOS says it may go on. A backup keeps the words of a clip or the title of a reading, not the sound. A scheduled run makes no sound on either phone.
 
 This works best with a [decision model](model-servers.md). Without one, Caboose goes by plain words such as "search the web for" or "draw", in about 20 languages, and leaves the rest to the model.
 

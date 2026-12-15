@@ -2,7 +2,6 @@ package app.caboose.ui
 
 import androidx.compose.ui.text.style.TextOverflow
 import android.content.Intent
-import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +44,9 @@ import app.caboose.agent.ResearchPlan
 import app.caboose.agent.UiShow
 import app.caboose.agent.UiShow.Lamp as CardLamp
 import app.caboose.audio.AudioStore
+import app.caboose.audio.GrowingWav
+import app.caboose.audio.Listen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,8 +55,6 @@ import java.io.File
 
 /** The time a research job has run, in seconds. */
 private const val RESEARCH_TICK_MS = 1_000L
-/** The player tells no position as it goes, so the bar reads it this often. */
-private const val CLIP_TICK_MS = 200L
 
 // Drawing for the cards of docs/architecture/generative-ui.md. Everything here is inert: no fetch, no markup, no run.
 
@@ -308,75 +308,83 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
 
 // ---- audio -----------------------------------------------------------------------------------------
 
-/** Only one clip plays at a time. */
-private object Clip { var stop: (() -> Unit)? = null }
+private fun clock(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 
-private fun clock(ms: Int): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
-
-/** A clip: the text it speaks, and a player. */
+/** A clip, or the sound of a page, a file or an answer: what it says, and a player. */
 @Composable
-fun AudioRow(m: Message, making: Boolean, onRemake: () -> Unit) = if (m.role == "user") AudioClip(m, making, onRemake) else
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { ArchMark(30.dp); Box(Modifier.weight(1f)) { AudioClip(m, making, onRemake) } }
+fun AudioRow(m: Message, making: Boolean, chat: String?, onRemake: () -> Unit) = if (m.role == "user") AudioClip(m, making, chat, onRemake) else
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { ArchMark(30.dp); Box(Modifier.weight(1f)) { AudioClip(m, making, chat, onRemake) } }
 
 @Composable
-private fun AudioClip(m: Message, making: Boolean, onRemake: () -> Unit) {
+private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -> Unit) {
     val path = m.mediaPath.orEmpty()
-    if (path == app.caboose.data.ChatFiles.DELETED) { Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) { DeletedLine("Clip deleted"); Text(m.content, style = T.small, color = C.text2) }; return }
-    val failed = path == AudioStore.FAILED || (path == AudioStore.MAKING && !making)
+    val read = remember(m.made) { app.caboose.agent.ReadOut.of(m) != null }
+    if (path == app.caboose.data.ChatFiles.DELETED) { Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) { DeletedLine(if (read) "Audio deleted" else "Clip deleted"); Text(m.content, style = T.small, color = C.text2) }; return }
+    val made by Listen.making.collectAsStateWithLifecycle()
+    val failedOnes by Listen.failed.collectAsStateWithLifecycle()
+    // A reading that was cut off before its first sound, by a fault or by the end of the app, has an empty file.
+    val empty = remember(path, made[path]) { path.startsWith("/") && File(path).length() <= GrowingWav.HEADER }
+    val failed = path == AudioStore.FAILED || (path == AudioStore.MAKING && !making) || path in failedOnes || (read && empty && path !in made)
     val own = m.role == "user"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // A clip that Caboose made: its words are in the answer or come from it, so a few of them are enough to know it by.
-        if (!own) Text(m.content, style = T.small, color = C.text2, maxLines = upTo(3), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (!own && !read) Text(m.content, style = T.small, color = C.text2, maxLines = upTo(3), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (own) Box(Modifier.widthIn(max = 320.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(m.content, style = T.body, color = C.onInv) }
-        Column(Modifier.widthIn(max = 320.dp).fillMaxWidth().clip(CardShape).border(2.dp, C.line, CardShape).padding(12.dp)) {
+        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (read) Text(m.content, style = T.bold, color = C.text, maxLines = upTo(3), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             when {
-                path == AudioStore.MAKING && making -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
-                failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text("Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }
+                (path == AudioStore.MAKING && making) || (read && empty && path in made) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
+                failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text(failedOnes[path] ?: "Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }
                 !File(path).exists() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.text3); Text("Audio no longer stored.", style = T.small, color = C.text2, modifier = Modifier.weight(1f)); TextAction("Make it again", onClick = onRemake) }
-                else -> AudioPlayer(path)
+                else -> AudioPlayer(path, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, chat)
             }
         }
     }
 }
 
+/**
+ * The player of a kept sound. It plays through [Listen], so it goes on with the screen off and stops what played before. A file that
+ * is still being made plays as far as it is made and goes on as it grows.
+ */
 @Composable
-internal fun AudioPlayer(path: String) {
-    var player by remember(path) { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember(path) { mutableStateOf(false) }
-    var pos by remember(path) { mutableIntStateOf(0) }
-    var dur by remember(path) { mutableIntStateOf(0) }
-    var speed by remember { mutableIntStateOf(0) }
+internal fun AudioPlayer(path: String, title: String, chat: String?) {
+    val ctx = LocalContext.current
+    val now by Listen.now.collectAsStateWithLifecycle()
+    val made by Listen.making.collectAsStateWithLifecycle()
+    val speed by Listen.speed.collectAsStateWithLifecycle()
+    val mine = now?.takeIf { it.path == path }
+    val making = path in made
+    val rate = remember(path, made[path] ?: -1L) { GrowingWav.rate(File(path)) }
+    val length = mine?.length ?: remember(path, made[path] ?: -1L, rate) { GrowingWav.ms(made[path] ?: GrowingWav.sound(File(path)), rate) }
+    val playing = mine?.playing == true
+    val at = mine?.at ?: 0L
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
-    LaunchedEffect(path) {
-        withContext(Dispatchers.IO) {
-            runCatching { MediaPlayer().apply { setDataSource(path); prepare() } }.getOrNull()
-        }?.let { p -> p.setOnCompletionListener { playing = false; pos = 0 }; dur = p.duration; player = p }
-    }
-    DisposableEffect(path) { onDispose { player?.let { runCatching { it.release() } }; if (Clip.stop != null && playing) Clip.stop = null } }
-    LaunchedEffect(playing) { while (playing) { pos = player?.currentPosition ?: 0; delay(CLIP_TICK_MS) } }
-    fun toggle() {
-        val p = player ?: return
-        if (playing) { p.pause(); playing = false; return }
-        Clip.stop?.invoke()
-        runCatching { p.playbackParams = p.playbackParams.setSpeed(speeds[speed]) }
-        p.start(); playing = true
-        Clip.stop = { runCatching { p.pause() }; playing = false }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(if (playing) C.accent else C.surface2).clickable(role = Role.Button) { toggle() }
-            .semantics { contentDescription = if (playing) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
-            Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (playing) Ic.Stop else Ic.Play), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (playing) C.onAccent else C.text), modifier = Modifier.size(22.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(if (playing) C.accent else C.surface2).clickable(role = Role.Button) { if (mine == null) Listen.play(ctx, path, title, chat) else Listen.toggle(ctx) }
+                .semantics { contentDescription = if (playing) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
+                Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (playing) Ic.Pause else Ic.Play), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (playing) C.onAccent else C.text), modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.edge)
+                val place = remember(length) { SliderState(trackRange = 0f..maxOf(length, 1).toFloat()) }
+                place.value = at.coerceIn(0, maxOf(length, 1)).toFloat()
+                Slider(place, onValueChange = { to -> if (mine != null) Listen.seek(to.toLong()) else Listen.play(ctx, path, title, chat, to.toLong()) },
+                    // Red is for the main action and for faults, so the place in the clip is ink, like the switch.
+                    thumb = { Box(Modifier.size(16.dp).background(C.text, CircleShape)) },
+                    track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = ink, drawStopIndicator = null, thumbTrackGapSize = 0.dp) }, modifier = Modifier.semantics { contentDescription = "Position" })
+                Text(if (making) "Making audio · ${clock(length)} so far" else clock(at) + " / " + clock(length), style = T.mono.copy(fontSize = 12.sp), color = C.text2)
+            }
         }
-        Column(Modifier.weight(1f)) {
-            val ink = SliderDefaults.colors(thumbColor = C.text, activeTrackColor = C.text, inactiveTrackColor = C.edge)
-            val place = remember(dur) { SliderState(trackRange = 0f..maxOf(dur, 1).toFloat()) }
-            place.value = pos.toFloat()
-            Slider(place, onValueChange = { pos = it.toInt(); player?.seekTo(it.toInt()) },
-                // Red is for the main action and for faults, so the place in the clip is ink, like the switch.
-                thumb = { Box(Modifier.size(16.dp).background(C.text, CircleShape)) },
-                track = { SliderDefaults.Track(it, Modifier.height(4.dp), colors = ink, drawStopIndicator = null, thumbTrackGapSize = 0.dp) }, modifier = Modifier.semantics { contentDescription = "Position" })
-            Text(clock(pos) + " / " + clock(dur), style = T.mono.copy(fontSize = 12.sp), color = C.text3)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            TextAction("${speed.toString().removeSuffix(".0")}x", C.text, "Speed ${speed.toString().removeSuffix(".0")} times") { Listen.setSpeed(speeds[(speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size]) }
+            if (!making) TextAction("Share", C.text) { shareAudio(ctx, path, title) }
         }
-        TextAction("${speeds[speed].toString().removeSuffix(".0")}x", C.text) { speed = (speed + 1) % speeds.size; if (playing) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(speeds[speed]) } } }
     }
+}
+
+internal fun shareAudio(ctx: android.content.Context, path: String, title: String) {
+    val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path)) }.getOrNull() ?: return
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
+        .apply { clipData = android.content.ClipData.newUri(ctx.contentResolver, title, uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share audio"))
 }

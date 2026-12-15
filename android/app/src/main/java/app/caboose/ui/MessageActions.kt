@@ -59,6 +59,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     val all = buildList {
         add(MsgAction("Copy", Ic.Copy) { clip.setText(AnnotatedString(app.caboose.agent.PastChats.plain(text))) })
         if (words && canSpeak) add(MsgAction(if (speaking) "Stop reading" else "Read aloud", if (speaking) Ic.Stop else Ic.Speaker, speaking) { vm.speak(m) })
+        if (words && canSpeak) add(MsgAction("Keep as audio", note = "Read it aloud and keep the sound in the chat") { vm.keepAsAudio(m) })
         // Regenerating an added answer would drop the first one, which stays by promise. A failed turn has Try again.
         if (assistant && m.kind != "image" && AnswerTag.added(m.mediaPath) == null && Fault.asked(m) == null && !(last && m.kind == "error")) add(MsgAction("Regenerate from here", Ic.Refresh) { vm.regenerateFrom(m) })
         // An image is drawn again below and the first one stays.

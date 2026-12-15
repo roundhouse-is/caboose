@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -179,6 +180,8 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="mail_idle" />
         </service>
         <!-- Keeps the local address for a sign-in open while the browser is in front: Android freezes an app soon after it leaves the screen. -->
+        <!-- Plays a page, a file or a clip that is kept in a chat on with the screen off, with controls on the lock screen and a headset. -->
+        <service android:name=".audio.ListenService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".net.SignInService" android:exported="false" android:foregroundServiceType="shortService" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

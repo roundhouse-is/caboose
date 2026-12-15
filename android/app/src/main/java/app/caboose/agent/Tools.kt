@@ -95,7 +95,7 @@ private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.or
 
 object Builtins {
     /** Labels of the tools whose result is on the screen, so that no words are needed after them. */
-    val shown = setOf(UiShow.LABEL, app.caboose.documents.DocWrite.LABEL, "image.generate", ClipTool.LABEL)
+    val shown = setOf(UiShow.LABEL, app.caboose.documents.DocWrite.LABEL, "image.generate", ClipTool.LABEL, ReadOut.LABEL)
 
     internal fun stripHtml(h: String): String = h
         .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
@@ -261,7 +261,7 @@ object Builtins {
             obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */

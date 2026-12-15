@@ -55,6 +55,7 @@ object Ic {
     val Chevron = ic("chev", "M9 5l7 7-7 7")
     val Refresh = ic("refresh", "M20 5v6h-6M4 19v-6h6M5.5 9A8 8 0 0 1 20 11M18.5 15A8 8 0 0 1 4 13")
     val Play = ic("play", "M7 4l13 8-13 8z")
+    val Pause = ic("pause", "M7 5h3v14H7zM14 5h3v14h-3z")
     val More = ic("more", "M12 5v0.01M12 12v0.01M12 19v0.01")
     val Panel = ic("panel", "M3 4h18v16H3zM15 4v16")
     val Attach = ic("attach", "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8")

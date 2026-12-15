@@ -40,6 +40,9 @@ object AudioStore {
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "audio").apply { mkdirs() }
 
+    /** A new file name in the folder of clips. */
+    fun file(ctx: Context, prefix: String): File = dir(ctx).resolve("${prefix}_${System.nanoTime()}.wav")
+
     fun write(ctx: Context, pcm: ByteArray, rate: Int): File =
         dir(ctx).resolve("clip_${System.nanoTime()}.wav").also { it.writeBytes(wav(pcm, rate)) }
 

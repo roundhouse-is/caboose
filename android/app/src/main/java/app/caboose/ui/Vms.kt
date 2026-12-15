@@ -23,6 +23,7 @@ import app.caboose.agent.*
 import app.caboose.agent.TempChat.readsFrom
 import app.caboose.calendar.CalendarAdd
 import app.caboose.audio.AudioStore
+import app.caboose.audio.Listen
 import app.caboose.audio.IcuNumbers
 import app.caboose.audio.ReadAloud
 import app.caboose.audio.Speakable
@@ -1084,7 +1085,35 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
-    fun remakeAudio(m: Message) { val dao = dao; val clips = temp?.files; viewModelScope.launch(Dispatchers.IO) { produce(dao, clips, m) } }
+    fun remakeAudio(m: Message) {
+        if (ReadOut.of(m) != null) { readOut(m, null); return }
+        val dao = dao; val clips = temp?.files; viewModelScope.launch(Dispatchers.IO) { produce(dao, clips, m) }
+    }
+
+    /** Keeps an answer as sound: the same card as when the model reads one out. */
+    fun keepAsAudio(answer: Message) = readOut(null, answer)
+
+    /**
+     * Reads a source out into a new file and plays it. [m] is the card of an earlier reading, which gets the new file. Without it a card
+     * is made for [answer].
+     */
+    private fun readOut(m: Message?, answer: Message?) {
+        val s = here(); val clips = temp?.files
+        viewModelScope.launch(Dispatchers.IO) {
+            val chat = m?.conversationId ?: answer?.conversationId ?: return@launch
+            val env = ToolEnv(ctx, s.db, prefs, {}, chat = chat, temporary = s.temp, tempDir = clips?.dir)
+            try {
+                if (WhoSpeaks.now(prefs.value).isEmpty()) { notice.tryEmit("Neither your server nor this phone has a voice."); return@launch }
+                val w = if (answer != null) ReadOut.words(answer) else ReadOut.words(ReadOut.of(m!!)!!, env)
+                val f = ReadOut.file(env)
+                m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.cancel(it); if (Listen.now.value?.path == it) Listen.stop(ctx); File(it).delete() }
+                val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source))
+                ReadOut.begin(env, w, f, chat.takeIf { !s.temp })
+                if (m != null) s.dao.update(row) else { s.dao.insert(row); touch(s.dao, chat) }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(e.message ?: ReadAloud.UNREADABLE) }
+        }
+    }
 
     private suspend fun produce(dao: ChatDao, clips: TempChat.Files?, m: Message) {
         making.update { it + m.id }

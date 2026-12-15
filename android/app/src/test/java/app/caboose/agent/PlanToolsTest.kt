@@ -12,10 +12,10 @@ class PlanToolsTest {
     private fun plan(b: Budget, vararg texts: String) = Fixtures.byWords(all, texts.toList(), b).map { it.name }
 
     @Test fun newToolsAreRegisteredLastAndBuiltIn() {
-        // ui_show, the four browser tools document_write, clip_make, bill_read and letter_read come after them.
-        assertEquals(listOf("delegate", "research", "ui_show"), all.dropLast(8).takeLast(3).map { it.name })
-        assertTrue(all.dropLast(8).takeLast(3).all { it.group == "Built in" })
-        assertEquals(listOf("browser_open", "browser_read", "browser_click", "browser_type", "document_write", "clip_make", "bill_read", "letter_read"), all.takeLast(8).map { it.name })
+        // ui_show, the four browser tools document_write, clip_make, bill_read, letter_read and read_out come after them.
+        assertEquals(listOf("delegate", "research", "ui_show"), all.dropLast(9).takeLast(3).map { it.name })
+        assertTrue(all.dropLast(9).takeLast(3).all { it.group == "Built in" })
+        assertEquals(listOf("browser_open", "browser_read", "browser_click", "browser_type", "document_write", "clip_make", "bill_read", "letter_read", "read_out"), all.takeLast(9).map { it.name })
         assertEquals("auto", all.first { it.name == "web_fetch" }.defaultPerm)
         assertEquals("read", all.first { it.name == "web_fetch" }.risk)
     }

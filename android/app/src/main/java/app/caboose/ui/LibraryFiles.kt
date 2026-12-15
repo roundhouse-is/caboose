@@ -188,7 +188,7 @@ internal fun LibraryBody(e: LibraryEntry, modifier: Modifier) {
     when {
         m.isImage -> BoxWithConstraints(modifier, contentAlignment = Alignment.Center) { FileImage(m.path, Modifier.fillMaxWidth(), 1600, desc = e.name, maxHeight = maxHeight, ground = Color.Transparent) }
         m.isClip -> Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AudioPlayer(m.path)
+            AudioPlayer(m.path, e.name, null)
             androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) { LazyColumn { item { Text(m.caption, style = T.body, color = C.text) } } }
         }
         else -> FileWords(m.path, modifier)

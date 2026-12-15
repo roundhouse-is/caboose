@@ -13,7 +13,8 @@ private val core = mapOf(
 )
 private val intents = listOf(
     "image_generate" to Regex("\\b(draw|drawing|image|picture|illustrat|render|logo|sketch|paint|wallpaper)", RegexOption.IGNORE_CASE),
-    ClipTool.NAME to Regex("\\b(audio|clip|mp3|voice message|read (it|this|that) out|spoken)\\b", RegexOption.IGNORE_CASE),
+    ClipTool.NAME to Regex("\\b(audio|clip|mp3|voice message|spoken)\\b", RegexOption.IGNORE_CASE),
+    ReadOut.NAME to Regex("\\b(read (it|this|that|the \\w+|\\w+) (out|aloud|to me)|read out|listen|hear it)\\b", RegexOption.IGNORE_CASE),
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
     "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
     "location_read" to Regex("\\b(where am i|near me|nearby|near here|around here|around me|weather|how far|distance|closest|nearest|my location|i parked|did i park|are we there|am i there)\\b", RegexOption.IGNORE_CASE),

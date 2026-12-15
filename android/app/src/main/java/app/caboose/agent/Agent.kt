@@ -33,8 +33,8 @@ sealed interface AgentEvent {
     }
     /** Several pictures of one prompt come as [tiles], and [path] is empty then. */
     data class Image(val path: String, val prompt: String, val model: String, val made: String, val tiles: String? = null) : AgentEvent
-    /** A clip that speaks [text]. */
-    data class Clip(val path: String, val text: String) : AgentEvent
+    /** A clip that speaks [text], or the sound of a page, a file or an answer called [text]. [made] is set for the second, see [ReadOut.note]. */
+    data class Clip(val path: String, val text: String, val made: String? = null) : AgentEvent
     /** A folder, for its card: one that asks whether to keep what was found, one that was asked, or what was noted in one, see [app.caboose.folders.FolderTool]. */
     data class Offer(val card: String, /** The call that noted something, which Undo on the card answers anew. */ val call: String = "", /** It belongs under the answer, as what the answer was read from. */ val late: Boolean = false) : AgentEvent
     /** A question for the plan card, where the person reads and starts it, see [Research.PLANNED]. */
@@ -471,6 +471,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 DocWrite.NAME -> action != Action.Background
                 DocTool.NAME -> files || (budget.allBuiltIn && action != Action.Scheduled)
                 SkillTool.NAME -> skills
+                // Nobody would hear it.
+                ReadOut.NAME -> !alone
                 else -> true
             } && (it.name !in Caps.cardTools || caps.tools && chats) && app.caboose.mail.MailTools.mayOffer(it.name, caps.email, interactive && !alone) && (!alone || it.name !in app.caboose.place.PlaceTools.needScreen)
         }
