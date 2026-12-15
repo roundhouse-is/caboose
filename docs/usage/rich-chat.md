@@ -79,7 +79,7 @@ Ask to hear a web page, a file or document in the chat, or an answer, and Caboos
 | A card with the title, play, a bar and the length | The first words come after a few seconds. You can move in what is made |
 | `Making audio · 2:10 so far` | The rest is still made while it plays. The length grows |
 | **1x** | The speed: 1, 1.25, 1.5 or 2 times |
-| **Share** | Sends the sound as an m4a file, once it is whole |
+| **Share** | Sends the sound as an m4a file named after its title, such as `The Old Bridge.m4a`, once it is whole |
 | `Audio no longer stored.` and **Make it again** | The file was cleared from the cache. It is read again from the page, the file or the answer |
 
 - It goes on when you leave the app or lock the phone. The notice and the lock screen have the title, play and pause, and a headset's buttons work. Pulling out the headset pauses it. Only one sound plays at a time, and clips play the same way.
