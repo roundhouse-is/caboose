@@ -44,7 +44,7 @@ struct FolderPaperPart: View {
     @State private var busy = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var fault = ""
-    @State private var looks: URL?
+    @State private var opening: FolderMail?
 
     /// Mails whose files were not asked for yet.
     private var waiting: Int { folder.mails.count { $0.place == .inside && !$0.isPaper && $0.filed == nil } }
@@ -52,7 +52,7 @@ struct FolderPaperPart: View {
         if !state.papers.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
                 .background { Color.clear.choices($asks, row?.subject ?? "") { row.map(choices) ?? [] } }
-                .quickLookPreview($looks)
+                .paperOpen($opening, words: words)
             FirstFew(all: state.papers) { line($0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
         }
@@ -62,7 +62,7 @@ struct FolderPaperPart: View {
     private func line(_ p: FolderMail) -> some View {
         let able = p.file != nil || !p.text.isBlank, gone = PaperWords.missing(p)
         return FolderLine(menu: "More for this paper: \(p.subject)", more: { row = p; asks = true }) {
-            Button { show(p) } label: {
+            Button { opening = p } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong)
                     if let f = p.file { Text("\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
@@ -78,16 +78,6 @@ struct FolderPaperPart: View {
         (p.text.isBlank ? [] : [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(p) }])
             + (open ? [Choice(label: "Not this", detail: "Takes out the paper and what it says", icon: "minus.circle") { out(p) }] : [])
     }
-    /// The file opens under its own name, from a copy that iOS may show.
-    private func show(_ p: FolderMail) {
-        guard let f = p.file else { return words(p) }
-        let folder = URL.temporaryDirectory.appending(path: "papers"), name = (p.subject as NSString).pathExtension.lowercased() == f.end ? p.subject : "\(p.subject).\(f.end)"
-        let to = folder.appending(path: DocExport.fileName((name as NSString).deletingPathExtension) + ".\(f.end)")
-        try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        looks = (try? FileManager.default.copyItem(at: FolderFiles.url(app.store, f), to: to)) == nil ? nil : to
-    }
-
     // MARK: Putting one in
 
     private var add: some View {

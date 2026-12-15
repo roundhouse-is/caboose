@@ -4,6 +4,8 @@ import SwiftUI
 struct TripActs {
     let open: Bool, calendar: Bool
     let read: (FolderEntry) -> Void, more: (Stop) -> Void, add: ([Stop]) -> Void, close: () -> Void
+    /// Opens a ticket or pass.
+    var paper: (FolderMail) -> Void = { _ in }
 }
 
 /// "Today, Friday 19 March", by the calendar of the phone.
@@ -61,7 +63,7 @@ struct TripTop: View {
                 Text(trip.from(s)).voice(.small)
             }
             .accessibilityElement(children: .combine)
-            TripActions(stop: s)
+            TripActions(stop: s, papers: trip.papers(s), opens: acts.paper)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
     }
@@ -96,7 +98,7 @@ private struct TripStopRow: View {
                 Button { acts.read(s.entry) } label: { words.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }
                     .buttonStyle(.plain).disabled(s.entry.said).accessibilityElement(children: .combine).accessibilityHint(s.entry.said ? "" : "Opens its mail")
             }
-            if !l.cancelled { TripActions(stop: s, ends: row.ends) }
+            if !l.cancelled { TripActions(stop: s, ends: row.ends, papers: row.ends ? [] : trip.papers(s), opens: acts.paper) }
         }
     }
     private var words: some View {
@@ -151,17 +153,25 @@ private struct TripStopRow: View {
     }
 }
 
-/// The map and the phone of a place. Both are in other apps, which may need a connection.
+/// The tickets, the map and the phone of a place. The tickets open without a connection. The map and the phone are in other apps, which may
+/// need one.
 private struct TripActions: View {
     let stop: Stop
     var ends = false
+    var papers: [FolderMail] = []
+    var opens: (FolderMail) -> Void = { _ in }
     @Environment(\.openURL) private var open
     var body: some View {
         let l = stop.leg, at = ends ? l.last : l.from
         let place = l.moves ? (l.from.known ? (at.address.isEmpty ? (l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name) : at.address) : "")
             : (at.address.isEmpty && at.name.isEmpty ? "" : [l.name, at.address.isEmpty ? at.name : at.address].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", "))
-        if !place.isEmpty || !at.phone.isEmpty {
+        if !place.isEmpty || !at.phone.isEmpty || !papers.isEmpty {
             Wrap(gap: 4) {
+                ForEach(papers.prefix(3)) { p in
+                    let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased(), named = papers.count { $0.file?.kind == p.file?.kind } > 1
+                    Button("Open " + (named ? (p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : p.subject) : short)) { opens(p) }
+                        .buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Open \(short) \(p.subject)")
+                }
                 if !place.isEmpty, let u = MapLink.search(place) { Button("Map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Map of \(place)") }
                 if !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
                     Button("Call") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Call \(at.phone)")

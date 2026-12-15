@@ -158,7 +158,14 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         let board = s.leg.moves ? " Check the board." : ""
         if s.entry.mine { return "You wrote this." + board }
         guard let m = state.mail(s.entry) else { return "" }
+        if m.isPaper { return "From the paper \"\(m.subject)\"." + board }
         return "From \(m.own ? "your own" : (m.name.isBlank ? Providers.domain(m.sender) : m.name) + "'s") mail of \(state.day(m.at).short)." + board
+    }
+
+    /// The tickets and passes of `s`: the papers it comes from, and those of its mails, as on Android.
+    func papers(_ s: Stop) -> [FolderMail] {
+        let from = Set(state.chain(s.entry).filter { !$0.said && !$0.posted }.flatMap { e in [e.mail] + [state.mail(e)?.part].compactMap(\.self) })
+        return state.papers.filter { p in p.file != nil && (from.contains(p.id) || p.part.map(from.contains) == true) }
     }
 
     func said(_ now: Date) -> String {

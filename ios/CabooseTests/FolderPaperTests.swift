@@ -180,4 +180,35 @@ import UIKit
         #expect(book.text.contains("left out because"), "what is not checked is left out, and the document says so")
         #expect(FolderBook.plain("1. a *b*\n# c") == "\u{200B}1. a \u{2217}b\u{2217}\n\u{200B}# c")
     }
+
+    @Test func onlyTheFirstPagesAreRead() async throws {
+        let store = try Store.temporary(), pages = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
+            for n in 1...25 { c.beginPage(); ("Page number \(n) of the offer" as NSString).draw(at: CGPoint(x: 50, y: 50), withAttributes: [.font: UIFont.systemFont(ofSize: 14)]) }
+        }
+        let f = try FolderFiles.put(store, pages, PaperFile.pdf), text = await FolderFiles.words(FolderFiles.url(store, f), f)
+        #expect(text.contains("Page number 20 of") && !text.contains("Page number 21 of"), "as on Android, 20 pages")
+    }
+
+    @Test func aPassGivesItsWordsAndItsCode() throws {
+        let json = #"{"organizationName":"NordVia","description":"pass_title","barcode":{"format":"PKBarcodeFormatQR","message":"M1LINDQVIST","altText":"NV8K2P"},"boardingPass":{"headerFields":[{"label":"gate","value":"B12"}],"primaryFields":[{"label":"Berlin","value":"BER"}],"backFields":[{"label":"Terms","value":"Long"}]}}"#
+        let p = try #require(Pass.parse(Data(json.utf8), words: ["gate": "Tor", "pass_title": "Bordkarte"]))
+        #expect([p.from, p.title, p.alt] == ["NordVia", "Bordkarte", "NV8K2P"] && p.fields.map { "\($0.label) \($0.value)" } == ["Tor B12", "Berlin BER"] && p.code() != nil)
+        #expect(Pass.parse(Data(#"{"organizationName":"X"}"#.utf8))?.code() == nil && Pass.parse(Data("not a pass".utf8)) == nil && Pass.of(Data("PK".utf8)) == nil)
+        #expect(Pass.words(try #require(#""gate" = "Tor";"#.data(using: .utf16))) == ["gate": "Tor"])
+    }
+
+    @Test func aTicketStandsAtItsBooking() throws {
+        let trips = try TripTests(), j = try #require(trips.doc["journeys"]?.items?.first { $0["none"] == nil }), ids = trips.all(j, "mails")
+        let l = try ids.map(trips.mail), mails = l.map(trips.row)
+        var n = 0
+        let kept = FolderState.settle(try l.flatMap(trips.entries).map { e in n += 1; var e = e; e.id = n; return e }, mails, zone: trips.zone)
+        let first = try #require(FolderState(mails, kept, zone: trips.zone).trip?.stops.first)
+        var ticket = FolderMail(); ticket.id = 900; ticket.paper = .mail; ticket.part = first.entry.mail; ticket.subject = "ticket.pkpass"; ticket.place = .inside; ticket.read = true
+        ticket.file = PaperFile(name: "a.pkpass", kind: PaperFile.pass, size: 3)
+        var loose = ticket; loose.id = 901; loose.part = nil; loose.paper = .camera; loose.subject = "Scan"
+        let state = FolderState(mails + [ticket, loose], kept, zone: trips.zone), t = try #require(state.trip)
+        let at = try #require(t.stops.first { $0.entry.id == first.entry.id })
+        #expect(t.papers(at).map(\.id) == [900], "the pass of its mail, not a paper of another")
+        #expect(t.stops.filter { $0.entry.mail != first.entry.mail }.allSatisfy { t.papers($0).isEmpty })
+    }
 }

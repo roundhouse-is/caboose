@@ -213,5 +213,5 @@ A [trip](#a-trip) shows itself on iPhone too. **Add to your calendar** shows the
 
 These are not there yet:
 
-- The tickets and passes of a trip, and [papers in your Drive](#papers-in-your-drive).
+- [Papers in your Drive](#papers-in-your-drive).
 - The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.

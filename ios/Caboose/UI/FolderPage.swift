@@ -21,6 +21,7 @@ struct FolderPage: View {
     @State private var asks = false
     @State private var fixing: FolderEntry?
     @State private var sharing = false
+    @State private var ticket: FolderMail?
     /// What was taken away last, and the way back.
     @State private var back: Back?
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
@@ -77,6 +78,7 @@ struct FolderPage: View {
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
+        .paperOpen($ticket, words: read)
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -138,7 +140,7 @@ struct FolderPage: View {
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
-        var l: [Choice] = s.entry.said ? [] : [Choice(label: "Open its mail", icon: "envelope") { read(s.entry) }]
+        var l: [Choice] = s.entry.said ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
         if !s.leg.booking.isEmpty { l.append(Choice(label: "Copy booking number", detail: s.leg.booking, icon: "doc.on.doc") { UIPasteboard.general.string = s.leg.booking }) }
         if acts.calendar, !s.leg.cancelled { l.append(Choice(label: "Add to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: [s]) }) }
         if acts.open { l.append(Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
@@ -146,7 +148,7 @@ struct FolderPage: View {
     }
     private func tripActs(_ open: Bool) -> TripActs {
         let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
-        return TripActs(open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }) { if let folder { desk.close(folder) } }
+        return TripActs(open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } }) { ticket = $0 }
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
