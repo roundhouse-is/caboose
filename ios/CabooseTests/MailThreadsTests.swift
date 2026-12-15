@@ -120,6 +120,21 @@ private final class Here {}
         #expect(FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path))
         #expect(f.mails.first { $0.id == 1 }?.file == nil)
     }
+
+    /// An own reply that its conversation put inside stays, though it names no case number; one outside the conversation does not.
+    @Test func ownRepliesInAConversationStay() {
+        func own(_ id: Int, _ messageId: String, _ refs: [String]) -> FolderMail {
+            var m = FolderMail()
+            m.id = id; m.uid = id; m.sender = "mara@post.example"; m.subject = "Re: Screen"; m.text = "Thank you."; m.own = true; m.messageId = messageId; m.refs = refs
+            return m
+        }
+        var kept = FolderMail()
+        kept.id = 2; kept.uid = 2; kept.sender = "help@kestrel.example"; kept.subject = "Screen"; kept.messageId = "<k1@kestrel.example>"
+        kept.fits = .yes; kept.number = "KL-1"; kept.place = .inside; kept.byPerson = true
+        let key = FolderKey([kept])
+        let placed = FolderFit.settle([kept, own(3, "<m1@post.example>", ["<k1@kestrel.example>"]), own(4, "<m2@post.example>", [])], key)
+        #expect(placed.dropFirst().map { FolderFit.stray($0, key) } == [false, true])
+    }
 }
 
 /// The same shuffle on every run.

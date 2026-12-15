@@ -107,6 +107,8 @@ nonisolated enum FolderFit {
     static func stray(_ m: FolderMail, _ here: FolderKey?) -> Bool {
         let off = m.fits != .yes && m.fits != .unsure
         if m.place == .out { return true }
+        // A reply of the person's own is inside by its conversation or its number, so it belongs.
+        if m.own && m.place == .inside { return false }
         guard let here else { return off }
         if here.senders.contains(sender(m.sender)) || here.numbers.contains(where: { has(m, $0) }) { return false }
         return m.failed || m.newsletter || off
