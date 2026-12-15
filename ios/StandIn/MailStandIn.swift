@@ -4,9 +4,11 @@ import Network
 /// A small IMAP and SMTP server for tests, without TLS. It holds a few mails and keeps what it was sent.
 nonisolated final class MailStandIn: @unchecked Sendable {
     let password: String
-    /// What is attached to the last mail.
-    struct File { let name: String, type: String, data: Data }
-    private let files: [File]
+    /// A file of a mail. With an `id` it stands inside the mail with that Content-ID, as a logo does, else it is an attachment.
+    struct File { let name: String, type: String, data: Data; var id: String? }
+    /// The files of each mail, by its number from 1.
+    private let files: [Int: [File]]
+    private let sifts: Bool
     private var held: [String]
     private let imap: NWListener, smtp: NWListener
     private let queue = DispatchQueue(label: "mail-stand-in"), lock = NSLock()
@@ -24,14 +26,14 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     var saved: [String] { lock.withLock { put } }
 
     convenience init(password: String, _ mails: String..., files: [File] = []) throws { try self.init(password: password, mails: mails, files: files) }
-    init(password: String, mails: [String], files: [File] = []) throws {
-        self.password = password; self.files = files
-        var mails = mails
-        if !files.isEmpty, let last = mails.popLast(), let end = last.range(of: "\n\n") {
-            let parts = files.map { "Content-Type: \($0.type); name=\"\($0.name)\"\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename=\"\($0.name)\"\n\n\(Self.packed($0))" }
-            mails.append("\(last[..<end.lowerBound])\nContent-Type: multipart/mixed; boundary=B1\n\n" + (["Content-Type: text/plain; charset=utf-8\n\n\(last[end.upperBound...])"] + parts).map { "--B1\n\($0)\n" }.joined() + "--B1--\n")
-        }
-        held = mails.map { $0.replacing("\n", with: "\r\n") }
+    /// `files` go with the last mail, `each` with the mail of that number from 1.
+    /// With `sifts` a search by sender, receiver, subject or words finds only the mails that have them, as a real server does.
+    init(password: String, mails: [String], files: [File] = [], each: [Int: [File]] = [:], sifts: Bool = false) throws {
+        self.password = password; self.sifts = sifts
+        var all = each
+        if !files.isEmpty, !mails.isEmpty { all[mails.count, default: []] += files }
+        self.files = all
+        held = mails.enumerated().map { i, m in Self.parted(m, all[i + 1] ?? []).replacing("\n", with: "\r\n") }
         imap = try NWListener(using: .tcp, on: .any); smtp = try NWListener(using: .tcp, on: .any)
         for (l, greeting) in [(imap, "* OK ready"), (smtp, "220 ready")] {
             let ready = DispatchSemaphore(value: 0)
@@ -66,13 +68,34 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     private func note(_ l: String) { lock.withLock { said.append(l) } }
 
     private static func packed(_ f: File) -> String { f.data.base64EncodedString(options: [.lineLength76Characters, .endLineWithLineFeed]) }
-    /// The shape of the last mail, and one part of it.
-    private var structure: String {
-        "((\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 20 1 NIL NIL NIL NIL)" + files.map { f in
-            let type = f.type.split(separator: "/")
-            return "(\"\(type[0])\" \"\(type[1])\" (\"NAME\" \"\(f.name)\") NIL NIL \"BASE64\" \(f.data.count * 78 / 57) NIL (\"ATTACHMENT\" (\"FILENAME\" \"\(f.name)\")) NIL NIL)"
+    /// The mail `m` with `files` as the parts after its text. Its own type of plain text gives way to the one of several parts.
+    private static func parted(_ m: String, _ files: [File]) -> String {
+        guard !files.isEmpty, let end = m.range(of: "\n\n") else { return m }
+        let head = m[..<end.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.lowercased().hasPrefix("content-type:") }.joined(separator: "\n")
+        let parts = files.map { f in
+            let place = f.id.map { "Content-ID: <\($0)>\nContent-Disposition: inline; filename=\"\(f.name)\"" } ?? "Content-Disposition: attachment; filename=\"\(f.name)\""
+            return "Content-Type: \(f.type); name=\"\(f.name)\"\nContent-Transfer-Encoding: base64\n\(place)\n\n\(packed(f))"
+        }
+        return "\(head)\nContent-Type: multipart/mixed; boundary=B1\n\n" + (["Content-Type: text/plain; charset=utf-8\n\n\(m[end.upperBound...])"] + parts).map { "--B1\n\($0)\n" }.joined() + "--B1--\n"
+    }
+    /// The shape of the mail `uid`.
+    private func structure(_ uid: Int) -> String {
+        let text = "(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 20 1 NIL NIL NIL NIL)", l = files[uid] ?? []
+        guard !l.isEmpty else { return text }
+        return "(" + text + l.map { f in
+            let type = f.type.split(separator: "/"), place = f.id == nil ? "ATTACHMENT" : "INLINE"
+            return "(\"\(type[0])\" \"\(type[1])\" (\"NAME\" \"\(f.name)\") \(f.id.map { "\"<\($0)>\"" } ?? "NIL") NIL \"BASE64\" \(f.data.count * 78 / 57) NIL (\"\(place)\" (\"FILENAME\" \"\(f.name)\")) NIL NIL)"
         }.joined() + " \"MIXED\" (\"BOUNDARY\" \"B1\") NIL NIL NIL)"
     }
+    private static func fits(_ m: String, _ command: Substring) -> Bool {
+        let head = (m.components(separatedBy: "\r\n\r\n").first ?? m).components(separatedBy: "\r\n")
+        func header(_ n: String) -> String { head.filter { $0.lowercased().hasPrefix(n) }.joined().lowercased() }
+        return command.matches(of: /(FROM|TO|TEXT|SUBJECT) "([^"]*)"/).allSatisfy { k in
+            let w = String(k.2).lowercased()
+            return switch k.1 { case "FROM": header("from:").contains(w); case "TO": header("to:").contains(w); case "SUBJECT": header("subject:").contains(w); default: m.lowercased().contains(w) }
+        }
+    }
+    private static func uid(_ command: Substring) -> Int { command.firstMatch(of: /^UID FETCH (\d+)\s/).flatMap { Int($0.1) } ?? 0 }
 
     private func read(_ l: String, _ t: Talk) {
         let tag = l.prefix { $0 != " " }, rest = l.dropFirst(tag.count + 1)
@@ -85,15 +108,16 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             t.tag = String(tag); t.left = n + 2; t.data = ""
             return say(t.c, "+ go")
         }
-        // A search by number finds those, and any other finds all.
+        // A search by number finds those, and any other finds all unless it sifts.
         if rest.hasPrefix("UID SEARCH") {
             let asked = rest.firstMatch(of: /^UID SEARCH UID ([\d,]+)$/).map { $0.1.split(separator: ",").compactMap { Int($0) }.filter { mails.indices.contains($0 - 1) } }
-            say(t.c, "* SEARCH " + (asked ?? mails.indices.map { $0 + 1 }).map(String.init).joined(separator: " "), "\(tag) OK done")
+            let all = mails.indices.map { $0 + 1 }.filter { !sifts || Self.fits(mails[$0 - 1], rest) }
+            say(t.c, "* SEARCH " + (asked ?? all).map(String.init).joined(separator: " "), "\(tag) OK done")
         }
-        else if rest.contains("BODYSTRUCTURE") { say(t.c, "* 1 FETCH (UID 1 BODYSTRUCTURE \(structure))", "\(tag) OK done") }
-        else if let m = rest.firstMatch(of: /BODY\.PEEK\[(\d+)\]/), let n = Int(m.1), files.indices.contains(n - 2) {
-            let d = Self.packed(files[n - 2])
-            say(t.c, "* 1 FETCH (UID 1 BODY[\(n)]<0> {\(d.utf8.count)}", d + ")", "\(tag) OK done")
+        else if rest.contains("BODYSTRUCTURE") { let u = Self.uid(rest); say(t.c, "* 1 FETCH (UID \(u) BODYSTRUCTURE \(structure(u)))", "\(tag) OK done") }
+        else if let m = rest.firstMatch(of: /BODY\.PEEK\[(\d+)\]/), let n = Int(m.1), case let u = Self.uid(rest), let l = files[u], l.indices.contains(n - 2) {
+            let d = Self.packed(l[n - 2])
+            say(t.c, "* 1 FETCH (UID \(u) BODY[\(n)]<0> {\(d.utf8.count)}", d + ")", "\(tag) OK done")
         }
         else if rest.hasPrefix("UID FETCH"), let ids = rest.split(separator: " ").dropFirst(2).first {
             for i in ids.split(separator: ",").compactMap({ Int($0) }) where mails.indices.contains(i - 1) {

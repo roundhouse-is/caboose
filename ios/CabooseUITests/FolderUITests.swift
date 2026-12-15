@@ -14,7 +14,7 @@ final class FolderUITests: ScreenTest {
             func written(_ format: String) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f.string(from: at) }
             subject = s("subject"); day = written("EEEE d MMMM yyyy")
             let check = s("auth").isEmpty ? "" : "Authentication-Results: mx.example; dmarc=\(s("auth"))\n", list = m["newsletter"] as? Bool == true ? "List-Id: <offers>\n" : ""
-            raw = "\(check)\(list)From: \(s("name")) <\(s("from"))>\nTo: alex@gmail.com\nSubject: \(subject)\nMessage-ID: \(s("messageId"))\nReferences: \(s("references"))\nDate: \(written("EEE, d MMM yyyy HH:mm:ss Z"))\nContent-Type: text/plain; charset=utf-8\n\n\(s("text"))\n"
+            raw = "\(check)\(list)\(s("headers"))From: \(s("name")) <\(s("from"))>\nTo: \(m["to"] as? String ?? "alex@gmail.com")\nSubject: \(subject)\nMessage-ID: \(s("messageId"))\nReferences: \(s("references"))\nDate: \(written("EEE, d MMM yyyy HH:mm:ss Z"))\nContent-Type: text/plain; charset=utf-8\n\n\(s("text"))\n"
             sort = m["sort"] as? [String: Any] ?? [:]; entries = m["entries"] as? [[String: Any]] ?? []
         }
     }
@@ -65,8 +65,7 @@ final class FolderUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { reply($0, every) }
         open(); openSettings(); tap("Services"); tap("Add mail")
-        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
-        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
+        signIn()
         if sends {
             seen("What Caboose may do")
             let send = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch
@@ -79,6 +78,11 @@ final class FolderUITests: ScreenTest {
         guard folder else { return }
         say("Keep track of my laptop repair")
         seen("Not kept yet")
+    }
+    /// The steps of **Add mail** up to the switches.
+    private func signIn() {
+        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
+        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
     }
     private func back() { app.buttons["BackButton"].firstMatch.tap() }
 
@@ -101,7 +105,7 @@ final class FolderUITests: ScreenTest {
         shot("page")
         XCTAssertFalse(server.chats.contains { $0.body.contains(#""role":"tool""#) && $0.body.contains("Kestrel") }, "no mail text goes back into the chat")
 
-        tapFirst(button("Your turn"), until: app.staticTexts["Re: Your repair KL-4471902"].firstMatch)
+        tapFirst(button("Your turn"), until: app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'From Kestrel Laptops'")).firstMatch)
         seen("Please tell us yes or no by Tuesday 5 January 2027.")
         shot("mail")
         back()
@@ -118,7 +122,8 @@ final class FolderUITests: ScreenTest {
         // The numbers lie below the top of the page: up to the top, then down to the new number.
         top(); reach("SB-90133726")
         // Their new number is theirs after the person says so.
-        let word = find("This is right: ")
+        // The first one on the screen: the panel on top makes the page longer, so others can be laid out above it.
+        let word = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This is right: '")).allElementsBoundByIndex.first { $0.isHittable })
         let before = word.label
         word.tap()
         XCTAssert(app.buttons[before].firstMatch.waitForNonExistence(timeout: patience))
@@ -126,7 +131,7 @@ final class FolderUITests: ScreenTest {
         back()
         shot("kept")
         XCTAssert(app.buttons["Go to the end"].waitForNonExistence(timeout: 3), "all of it is on the screen")
-        tap("Laptop repair, Folder, 8 mails")
+        tap("Laptop repair, Your turn")
         seen("Numbers and people"); reach("SB-90133726")
 
         tap("More for this folder"); tap("Delete folder")
@@ -144,6 +149,9 @@ final class FolderUITests: ScreenTest {
         try start()
         find("Keep this folder").tap()
         seen("The screen is late.")
+        // The timeline shows five entries at first.
+        let entry = button("More for Repair ready"), all = button("Show all")
+        for _ in 0..<12 where !(entry.exists && entry.isHittable) { if all.exists && all.isHittable { all.tap() } else { app.swipeUp(velocity: .slow) } }
         find("More for Repair ready").tap(); tap("Not right")
         seen("What is right?"); seen("The mail says:")
         shot("fix")
@@ -171,7 +179,7 @@ final class FolderUITests: ScreenTest {
         tap("Open again")
         XCTAssert(button("Look for new mails now").waitForExistence(timeout: patience))
 
-        find("More for this mail").tap(); tap("Not this")
+        find("More for the conversation").tap(); tap("Not this")
         seen("Taken out of this folder"); shot("undo"); tap("Undo")
         // Pulled down, the page looks again.
         for _ in 0..<8 where !app.staticTexts["Laptop repair"].firstMatch.isHittable { app.swipeDown(velocity: .fast) }
@@ -372,7 +380,7 @@ final class FolderUITests: ScreenTest {
         shot("papers\(end)")
         XCTAssert(server.chats.contains { $0.body.contains("Attachment offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
         XCTAssertFalse(server.chats.contains { $0.body.contains("JVBERi") }, "and never the file")
-        find("More for this paper: offer.pdf").tap(); tap("What it says")
+        find("More for the paper offer.pdf").tap(); tap("What it says")
         seen("Offer 2027-118")
         shot("paper-words\(end)")
         back()
@@ -435,5 +443,163 @@ final class FolderUITests: ScreenTest {
         shot("asked" + size)
         tap("Remove the folder from this chat")
         XCTAssert(button("About this folder").waitForNonExistence(timeout: patience))
+    }
+
+    // MARK: Many mails
+
+    /// A repair with 31 invented mails: a conversation of 13 with an automatic reply in it, the same photo in six mails, a parcel mail with a
+    /// logo in it, and a few more. The days lie before today, one mail a day.
+    private func many() throws -> (cases: [Case], each: [Int: [MailStandIn.File]]) {
+        let shop = "service@pinecrest.example", name = "Pinecrest Laptops", case_ = "PC-30418", sort: [String: Any] = ["fits": "yes", "number": "PC-30418"]
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "d MMMM yyyy"
+        let day = DateFormatter(); day.locale = Locale(identifier: "en_US_POSIX"); day.dateFormat = "yyyy-MM-dd"
+        let ready = Date.now + 3 * 86_400
+        func at(_ n: Int) -> Date { Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: .now - Double(n) * 86_400)! }
+        var out: [[String: Any]] = [], each: [Int: [MailStandIn.File]] = [:], back = 33
+        /// One mail, `mine` from the person, as the next day.
+        @discardableResult func add(_ subject: String, _ text: String, mine: Bool = false, id: String, refs: [String] = [], headers: String = "", entries: [[String: Any]] = [], files: [MailStandIn.File] = []) -> String {
+            back -= 1
+            var m: [String: Any] = ["date": ISO8601DateFormatter().string(from: at(back)), "subject": subject, "messageId": "<\(id)@mail.example>", "text": text, "sort": sort, "entries": entries]
+            if !refs.isEmpty { m["references"] = refs.map { "<\($0)@mail.example>" }.joined(separator: " "); m["headers"] = headers + "In-Reply-To: <\(refs.last!)@mail.example>\n" } else { m["headers"] = headers }
+            if mine { m["from"] = "alex@gmail.com"; m["name"] = "Alex Example"; m["to"] = shop } else { m["from"] = shop; m["name"] = name; m["auth"] = "pass" }
+            out.append(m)
+            if !files.isEmpty { each[out.count] = files }
+            return f.string(from: at(back))
+        }
+        // The same photo, sent once and carried by every reply.
+        let photo = try picture()
+        var prefs = ["p0"]
+        add("Photos of the damage, \(case_)", "Here are photos of the hinge.", mine: true, id: "p0", files: [photo])
+        for (i, t) in ["Thank you, the photo helps.", "Is this the left side?", "Yes, it is the left one.", "We see the crack now.", "The part is ordered."].enumerated() {
+            add("Re: Photos of the damage, \(case_)", t, mine: i % 2 == 1, id: "p\(i + 1)", refs: prefs, files: [photo]); prefs.append("p\(i + 1)")
+        }
+        let slots = ["You can collect your laptop from Thursday.", "Can I come on Friday after five?", "Friday until six is fine.", "See you on Friday."]
+        var srefs: [String] = []
+        for (i, t) in slots.enumerated() { add(i == 0 ? "Pick-up slot for \(case_)" : "Re: Pick-up slot for \(case_)", t, mine: i % 2 == 1, id: "s\(i)", refs: srefs); srefs.append("s\(i)") }
+        let invoice = try pdf("Invoice 2026-0412 for repair case \(case_): 89.00 euros")
+        add("Invoice for repair case \(case_)", "Your invoice is attached.", id: "i0", files: [invoice])
+        add("Re: Invoice for repair case \(case_)", "Thank you, I paid it today.", mine: true, id: "i1", refs: ["i0"])
+        let logo = MailStandIn.File(name: "logo.png", type: "image/png", data: try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20)).pngData { c in UIColor.darkGray.setFill(); c.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) }), id: "logo")
+        add("Your laptop \(case_) is on its way", "Your parcel with repair case \(case_) is on its way.", id: "l0", files: [logo])
+        add("Re: Your laptop \(case_) is on its way", "It arrived, thank you.", mine: true, id: "l1", refs: ["l0"])
+        let w = ["Is the repair under warranty?", "Yes, the hinge is under warranty.", "So the invoice is only for the fan?"]
+        var wrefs: [String] = []
+        for (i, t) in w.enumerated() { add(i == 0 ? "Warranty for \(case_)" : "Re: Warranty for \(case_)", t, mine: i % 2 == 0, id: "w\(i)", refs: wrefs); wrefs.append("w\(i)") }
+        let opened = "We opened repair case \(case_) for your laptop. The left hinge is broken."
+        var refs = ["r0"], said = opened, last = add("Repair case \(case_)", opened, id: "r0", entries: [["kind": "event", "quote": opened, "words": "The repair case was opened"], ["kind": "number", "quote": opened, "value": case_, "label": "case"]])
+        let talk: [(mine: Bool, text: String)] = [
+            (true, "Thank you. Do you need the charger too?"), (false, "No, only the laptop. Please pack it well."),
+            (true, "It goes out with the courier on Monday."), (false, "The laptop arrived in the workshop today."),
+            (true, "Good to hear. How long will it take?"), (false, "About two weeks, the hinge has to be ordered."),
+            (true, "Could you also look at the fan? It is loud."), (false, "We will check the fan as well."),
+            (true, "Thank you. Is there any news?"), (false, "The hinge came in. We start the repair tomorrow."),
+            (true, "Great, thank you for the news."),
+        ]
+        for (i, t) in talk.enumerated() {
+            let id = "r\(i + 1)", marks = ["Re: ", "RE: Re: ", "AW: ", "Re: "][i % 4]
+            let quote = said.split(separator: "\n").map { "> \($0)" }.joined(separator: "\n")
+            last = add("\(marks)Repair case \(case_)", "\(t.text)\n\nOn \(last), \(t.mine ? name : "Alex Example") wrote:\n\(quote)", mine: t.mine, id: id, refs: refs)
+            refs.append(id); said = t.text
+            if i == 6 { add("Automatic reply: Re: Repair case \(case_)", "I am out of the office until Monday. Your mail is read then.", id: "away", refs: refs, headers: "Auto-Submitted: auto-replied\n") }
+        }
+        let ask = "Your laptop will be ready on \(f.string(from: ready)). Please tell us by then if we should clean the keyboard too."
+        add("Re: Repair case \(case_)", "\(ask)\n\nOn \(last), Alex Example wrote:\n> \(said)", id: "r12", refs: refs,
+            entries: [["kind": "step", "who": "person", "label": "answer", "quote": ask, "words": "Say if the keyboard is cleaned too", "value": day.string(from: ready)]])
+        XCTAssertEqual(out.count, 31)
+        return (out.map(Case.init), each)
+    }
+    private func picture() throws -> MailStandIn.File {
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 480, height: 360), format: format).jpegData(withCompressionQuality: 0.95) { c in
+            UIColor(red: 0.55, green: 0.6, blue: 0.65, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 480, height: 360))
+            UIColor(white: 0.2, alpha: 1).setFill(); c.fill(CGRect(x: 60, y: 200, width: 360, height: 24))
+            UIColor(red: 0.8, green: 0.3, blue: 0.2, alpha: 1).setStroke(); let p = UIBezierPath(); p.move(to: CGPoint(x: 120, y: 190)); p.addLine(to: CGPoint(x: 150, y: 240)); p.lineWidth = 6; p.stroke()
+        }
+        return .init(name: "hinge.jpg", type: "image/jpeg", data: data)
+    }
+    private func pdf(_ text: String) throws -> MailStandIn.File {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { r in
+            r.beginPage(); (text as NSString).draw(in: CGRect(x: 60, y: 60, width: 475, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+        }
+        return .init(name: "invoice.pdf", type: "application/pdf", data: data)
+    }
+    /// The model for many mails: the matter of the line, each mail fits, and where it stands.
+    nonisolated private static func manyReply(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
+        if r.body.contains("You tell a person where") { return .words("The hinge is repaired and the laptop is on its way back. Pinecrest asks if they should clean the keyboard too.") }
+        if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Laptop repair","search":["Pinecrest","PC-30418"]}"#) }
+        return reply(r, all)
+    }
+    /// Connects the stand-in mailbox with `cases`, or leaves it for the person to connect when `connected` is false.
+    private func seed(connected: Bool) throws {
+        let (cases, each) = try many()
+        mail = try MailStandIn(password: "abcdefghijklmnop", mails: cases.map(\.raw), each: each, sifts: true)
+        app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
+        server.on("/v1/chat/completions") { Self.manyReply($0, cases) }
+        open()
+        if connected {
+            openSettings(); tap("Services"); tap("Add mail"); signIn(); tap("Done"); seen("Connected")
+            app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap()
+        } else { back() }
+    }
+    /// The three steps, from the list of chats: the example, the mailbox, how far back, and the page while it gathers.
+    private func gather(_ end: String, connect: Bool) {
+        tap("New folder")
+        seen("Step 1 of 3"); shot("new-1\(end)")
+        tap("Take the example My laptop repair")
+        tap("Next")
+        seen("Step 2 of 3")
+        if connect {
+            seen("Caboose can look in your mail once a mailbox is connected."); shot("new-2-none\(end)")
+            tap("Connect mail"); signIn(); tap("Done")
+            XCTAssert(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'alex@gmail.com'")).firstMatch.waitForExistence(timeout: patience), "the new mailbox is a switch")
+        }
+        shot("new-2\(end)")
+        tap("Next")
+        seen("Step 3 of 3"); seen("How far back?"); shot("new-3\(end)")
+        tap("Gather")
+        seen("Where it stands")
+    }
+
+    /// Started from the list in three steps, after connecting mail on the way. The page leads with where it stands, the conversations come
+    /// three at first, and the long one opens at its newest mail with the history folded.
+    func testManyMailsInThreeSteps() throws { try manyMails("", connect: true) }
+    func testManyMailsInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try manyMails("-largest", connect: false)
+    }
+    private func manyMails(_ end: String, connect: Bool) throws {
+        try seed(connected: !connect)
+        seen("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.")
+        shot("chats-empty\(end)")
+        gather(end, connect: connect)
+        seen("Pinecrest asks if they should clean the keyboard too.")
+        shot("folder-top\(end)")
+        let summary = app.staticTexts["Where it stands"].firstMatch, ask = button("Ask about this")
+        reach("Ask about this")
+        // In the largest text the question can push the panel off the top, which still puts it first.
+        if summary.exists { XCTAssertLessThan(summary.frame.minY, ask.frame.minY, "where it stands comes before the question") }
+        top()
+        seen("31 mails in 6 conversations")
+        reach("Show all 6")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Photos of the damage'")).firstMatch.exists, "three conversations at first")
+        shot("folder-mails\(end)")
+        top(); reach("hinge.jpg")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'In 6 mails'")).firstMatch.exists, "the photo is one paper")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'logo.png'")).firstMatch.exists, "a logo is no paper")
+        shot("folder-papers\(end)")
+        reach("Show all 6"); find("Show all 6").tap()
+        reach("Photos of the damage")
+        top()
+        find("Repair case PC-30418").tap()
+        seen("Please tell us by then if we should clean the keyboard too.")
+        XCTAssert(button("Show quoted text").waitForExistence(timeout: patience))
+        let quoted = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Quote: Great, thank you for the news.'")).firstMatch
+        shot("conversation\(end)")
+        XCTAssertFalse(quoted.exists, "the history is folded")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'automatic reply'")).firstMatch.exists)
+        button("Show quoted text").tap()
+        XCTAssert(quoted.waitForExistence(timeout: patience))
+        reach("Quote: Great, thank you for the news.")
+        shot("conversation-quote\(end)")
     }
 }
