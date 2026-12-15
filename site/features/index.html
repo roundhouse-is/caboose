@@ -28,6 +28,7 @@
 <link rel="preload" href="/assets/fonts/archivo-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/archivo-body.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
+<script src="/assets/js/phone.js"></script>
 </head>
 <body class="catalogue">
 <a class="skip" href="#main">Skip to content</a>
@@ -958,9 +959,10 @@
       <h2 id="h-get">Try it</h2>
       <p class="moment">Caboose has no account. You choose a server, and ask.</p>
       <div class="action">
-        <a class="btn" href="@DOWNLOAD_URL@">Get Caboose</a>
-        <p class="status">From GitHub, for Android 10 or newer.</p>
-        <p class="also"><a href="@TESTFLIGHT_URL@">Try the test version for iPhone</a></p>
+        <div class="get">
+          <div><a class="btn for-android" href="@DOWNLOAD_URL@">Get it for Android</a><p>From GitHub, Android 10 or newer</p></div>
+          <div><a class="btn outline for-iphone" href="@TESTFLIGHT_URL@">Get it for iPhone</a><p>Test version on TestFlight, iOS 26.1 or newer</p></div>
+        </div>
         <p class="also"><a href="/privacy/">What Caboose keeps and sends: Privacy</a></p>
       </div>
     </section>

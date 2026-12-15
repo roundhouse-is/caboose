@@ -96,6 +96,15 @@ i, em { font-style: normal; }
 
 .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-weight: 800; text-decoration: none; transition: background 120ms; }
 .btn:hover { background: #b92c19; }
+/* The outlined button. On an iPhone, phone.js marks the page so that the iPhone button is the filled one. */
+.btn.outline, [data-phone="iphone"] .btn.for-android { background: transparent; color: var(--accent-text); box-shadow: inset 0 0 0 2px var(--accent-text); }
+.btn.outline:hover, [data-phone="iphone"] .btn.for-android:hover { background: var(--surface-2); }
+[data-phone="iphone"] .btn.for-iphone { background: var(--fill); color: var(--on-fill); box-shadow: none; }
+[data-phone="iphone"] .btn.for-iphone:hover { background: #b92c19; }
+.get { display: flex; flex-wrap: wrap; gap: 20px 24px; }
+.get > div { display: grid; gap: 8px; align-content: start; justify-items: start; }
+.get .btn { max-width: 100%; min-height: 52px; line-height: 1.2; padding-block: 8px; }
+.get p { max-width: 18em; font-size: .9375rem; line-height: 1.35; color: var(--text-2); }
 .status { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; }
 .lede { font-size: clamp(1.25rem, 2vw, 1.5rem); line-height: 1.35; color: var(--text); }
 

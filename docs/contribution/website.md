@@ -8,7 +8,7 @@ tags: [website, cloudflare, contribution]
 
 # The website
 
-The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML and CSS with no JavaScript, no third-party request and no tracker. These docs are not published with it.
+The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML and CSS with no third-party request and no tracker. Its only script is [the choice of a phone](#the-one-action) for the download buttons. These docs are not published with it.
 
 | Path | Holds |
 |---|---|
@@ -16,6 +16,7 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 | `site/features/index.html` | [Everything Caboose can do](#the-catalogue-of-features), served at `/features/` |
 | `site/privacy/index.html` | The [privacy policy](#the-privacy-policy) of both apps and of this website |
 | `site/assets/css/site.css` | Colours, type, layout and the demos |
+| `site/assets/js/phone.js` | Fills the download button of the phone the page is open on |
 | `site/assets/fonts/` | Archivo and JetBrains Mono subsets with their OFL licences |
 | `site/brand/` | The mark, lockups, avatar, icons and social cards, with their sources. Its `README.md` says which file is for what |
 | `site/_headers` | Security headers and cache rules, read by Cloudflare |
@@ -32,7 +33,14 @@ The landing page for `caboose.roundhouse.is` lives in `site/`. It is static HTML
 
 ## The one action
 
-`SITE_DOWNLOAD_URL` in the `Makefile` is where every "Get Caboose" button leads: the latest GitHub release. `SITE_TESTFLIGHT_URL` is the public link to the test version for iPhone, a plain link and no button. The APK people download there is the `play` flavor: Play Protect stops the `full` one, see [Build flavors](../architecture/build-flavors.md). The page says that Android asks once to allow installs from the browser, and that the app does not update itself.
+Each place to get Caboose, in the hero, under "What you need" and at the end of `/features/`, has two buttons side by side, each with a note under it. On a narrow screen they stack.
+
+| Button | Leads to | Note |
+|---|---|---|
+| Get it for Android | `SITE_DOWNLOAD_URL` in the `Makefile`: the latest GitHub release | From GitHub, Android 10 or newer |
+| Get it for iPhone | `SITE_TESTFLIGHT_URL`: the public link to the test version on TestFlight | Test version on TestFlight, iOS 26.1 or newer |
+
+The Android button is filled and the iPhone one outlined (`.btn.outline`). On an iPhone or iPad, `phone.js` marks the page with `data-phone="iphone"`: the two swap, and the iPhone button moves first, also in the tab order. It reads only `navigator.userAgentData.platform` and the user agent, and sends nothing. Without JavaScript, or on a computer, Android stays filled. Both buttons are always shown. The Content Security Policy in `_headers` allows scripts from the site itself only, so the script is a file and not inline. The APK on GitHub is the `play` flavor: Play Protect stops the `full` one, see [Build flavors](../architecture/build-flavors.md). The page says that Android asks once to allow installs from the browser, and that the app does not update itself.
 
 ## The privacy policy
 
