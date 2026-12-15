@@ -29,4 +29,18 @@ class AudioStoreTest {
     @Test fun theLimitsAreTheSpecifiedOnes() {
         assertEquals(200L * 1024 * 1024, AudioStore.MAX_BYTES); assertEquals(14 * day, AudioStore.MAX_AGE_MS); assertEquals(2000, AudioStore.MAX_CHARS)
     }
+
+    @Test fun aKeptSoundIsMadeInAWavBesideIt() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val m4a = dir.resolve("read_1.m4a").path
+        assertEquals(dir.resolve("read_1.wav").path, AudioStore.making(m4a).path)
+        assertEquals("an old clip is its own file", dir.resolve("clip_2.wav").path, AudioStore.making(dir.resolve("clip_2.wav").path).path)
+        AudioStore.making(m4a).writeBytes(AudioStore.wav(ByteArray(48_000), 24_000))
+        assertEquals("while it is made, the WAV plays", AudioStore.making(m4a), AudioStore.sound(m4a))
+        assertEquals(24_000 to 1_000L, AudioStore.info(m4a))
+        AudioStore.making(m4a).delete()
+        assertEquals(java.io.File(m4a), AudioStore.sound(m4a)); assertEquals(0 to 0L, AudioStore.info(m4a))
+        assertEquals("audio/mp4", AudioStore.mime(m4a)); assertEquals("audio/wav", AudioStore.mime("/a/clip.wav"))
+        dir.deleteRecursively()
+    }
 }

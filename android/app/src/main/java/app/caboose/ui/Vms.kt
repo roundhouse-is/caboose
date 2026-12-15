@@ -1106,7 +1106,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 if (WhoSpeaks.now(prefs.value).isEmpty()) { notice.tryEmit("Neither your server nor this phone has a voice."); return@launch }
                 val w = if (answer != null) ReadOut.words(answer) else ReadOut.words(ReadOut.of(m!!)!!, env)
                 val f = ReadOut.file(env)
-                m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.cancel(it); if (Listen.now.value?.path == it) Listen.stop(ctx); File(it).delete() }
+                m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.cancel(it); if (Listen.now.value?.path == it) Listen.stop(ctx); File(it).delete(); AudioStore.making(it).delete() }
                 val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source))
                 ReadOut.begin(env, w, f, chat.takeIf { !s.temp })
                 if (m != null) s.dao.update(row) else { s.dao.insert(row); touch(s.dao, chat) }
@@ -1123,7 +1123,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val made = ReadAloud.clip(m.content, s.ttsVoice, { IcuNumbers.of(ctx, it) }) { Voices.speech(prefs, it, model) }
             val (pcm, rate) = made.sound
             // A temporary chat's clips live in its own folder, which is deleted with it, and are not part of the shared audio cache.
-            val clip = clips?.file("clip", "wav")?.also { it.writeBytes(AudioStore.wav(pcm, rate)) } ?: AudioStore.write(ctx, pcm, rate)
+            val clip = clips?.file("clip", AudioStore.KEPT)?.let { AudioStore.keep(it, pcm, rate) } ?: AudioStore.write(ctx, pcm, rate)
             dao.update(m.copy(mediaPath = clip.path))
             if (clips == null) AudioStore.trim(ctx)
             if (!made.whole) notice.tryEmit("The server could not read a part of this text. The clip is shorter.")

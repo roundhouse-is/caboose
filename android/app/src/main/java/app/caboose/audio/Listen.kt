@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -42,17 +43,26 @@ object Listen {
 
     // ----- making -----
 
-    /** Starts making [file] from [words] and returns at once. [done] hears whether all of it was said, after the end. */
+    /**
+     * Starts making [file] from [words] and returns at once. The sound grows in a WAV beside it, see [AudioStore.making], which plays while
+     * it is made. An m4a [file] is written from it at the end. [done] hears whether all of it was said, after that.
+     */
     fun start(file: File, words: String, maker: SpeechMaker<Pair<ByteArray, Int>>, why: (Throwable) -> String, done: (Boolean) -> Unit = {}): Job {
         val path = file.path
-        file.parentFile?.mkdirs(); file.writeBytes(ByteArray(0))
+        val wavFile = AudioStore.making(path).also { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(0)) }
         failed.update { it - path }; making.update { it + (path to 0L) }
         return scope.launch {
-            val wav = GrowingWav(file)
-            try { done(ReadAloud.keep(words, maker, wav) { n -> making.update { if (path in it) it + (path to n) else it } }) }
+            val wav = GrowingWav(wavFile)
+            var whole = false
+            try { whole = ReadAloud.keep(words, maker, wav) { n -> making.update { if (path in it) it + (path to n) else it } } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (wav.bytes == 0L) failed.update { it + (path to why(e)) } }
-            finally { making.update { it - path }; jobs.remove(path) }
+            finally {
+                // What plays holds the WAV open and reads on from it when it is removed here.
+                if (wav.bytes > 0L) withContext(NonCancellable) { AudioStore.seal(path) }
+                making.update { it - path }; jobs.remove(path)
+            }
+            done(whole)
         }.also { jobs[path] = it }
     }
 
@@ -76,8 +86,9 @@ object Listen {
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
     /** Plays [path] from [fromMs], or goes on with it when it is the one that plays. */
-    @Synchronized fun play(ctx: Context, path: String, title: String, chat: String?, fromMs: Long? = null) {
+    @Synchronized fun play(ctx: Context, path: String, title: String, chat: String?, fromMs: Long? = null, speed: Float? = null) {
         val app = ctx.applicationContext
+        speed?.let { setSpeed(it) }
         val n = now.value
         if (n != null && n.path == path && player?.isActive == true) { fromMs?.let { seek(it) }; resume(app); return }
         stopPlayer()
@@ -125,19 +136,25 @@ object Listen {
         player?.cancel(); player = null
     }
 
-    private fun rateOf(path: String) = GrowingWav.rate(File(path))
-    private fun lengthOf(path: String) = File(path).let { GrowingWav.ms(GrowingWav.sound(it), GrowingWav.rate(it)) }
-    private fun bytesAt(path: String, ms: Long): Long { val r = rateOf(path); return if (r <= 0) 0 else (ms * r / 1000 * 2).coerceAtMost(GrowingWav.sound(File(path))) }
+    private fun rateOf(path: String) = AudioStore.info(path).first
+    private fun lengthOf(path: String) = AudioStore.info(path).second
+    private fun bytesAt(path: String, ms: Long): Long { val (r, len) = AudioStore.info(path); return if (r <= 0) 0 else (ms.coerceAtMost(len) * r / 1000 * 2) and 1L.inv() }
 
-    /** Sound in the file now: what the maker says while it makes, which is written before it says so, else what the file has. */
-    private fun ready(path: String): Long = making.value[path] ?: GrowingWav.sound(File(path))
+    private fun open(path: String): PcmSource? = runCatching { AudioStore.sound(path).let { if (it.path.endsWith(".wav")) WavSource(it) else AacSource(it) } }.getOrNull()
 
     private suspend fun loop(path: String) {
-        val file = File(path)
         // The first part may still be on its way.
         combine(making, ctl) { m, c -> c.stop || path !in m || (m[path] ?: 0) > 0 }.first { it }
         if (ctl.value.stop) return
-        val rate = GrowingWav.rate(file).takeIf { it > 0 } ?: return
+        val src = open(path) ?: return
+        src.use { play(path, it) }
+    }
+
+    /** Sound there is now: what the maker says while it makes, which is written before it says so, else what the source has. */
+    private fun ready(path: String, src: PcmSource): Long = making.value[path] ?: src.available()
+
+    private suspend fun play(path: String, src: PcmSource) {
+        val rate = src.rate.takeIf { it > 0 } ?: return
         val t = AudioTrack.Builder().setAudioAttributes(attrs)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 4 * 2))
@@ -149,11 +166,11 @@ object Listen {
             override fun onPeriodicNotification(track: AudioTrack) {}
         }, android.os.Handler(android.os.Looper.getMainLooper()))
         runCatching { if (speed.value != 1f) t.playbackParams = PlaybackParams().setSpeed(speed.value).setPitch(1f) }
-        var pos = 0L; var base = 0L; var head0 = 0L; var sent = 0L; var marked = -1L
+        var pos = 0L; var base = 0L; var head0 = 0L; var sent = 0L; var marked = -1L; var dry = false
         fun at() = (base + (t.playbackHeadPosition.toLong() and 0xffffffffL) - head0).coerceAtLeast(base) * 1000 / rate
-        fun tell(making: Boolean = path in this.making.value) = now.update { n -> if (n?.path == path) n.copy(at = at(), length = GrowingWav.ms(ready(path), rate), making = making) else n }
+        fun tell(making: Boolean = path in this.making.value) = now.update { n -> if (n?.path == path) n.copy(at = at(), length = GrowingWav.ms(ready(path, src), rate), making = making) else n }
         try {
-            RandomAccessFile(file, "r").use { f ->
+            run {
                 val buf = ByteArray(rate / 10 * 2)
                 if (ctl.value.playing) t.play()
                 while (true) {
@@ -161,7 +178,7 @@ object Listen {
                     if (c.stop) return
                     if (c.seek != null) {
                         runCatching { t.pause(); t.flush() }
-                        pos = c.seek and 1L.inv(); base = pos / 2; head0 = t.playbackHeadPosition.toLong() and 0xffffffffL; sent = 0; marked = -1
+                        pos = c.seek and 1L.inv(); base = pos / 2; dry = false; head0 = t.playbackHeadPosition.toLong() and 0xffffffffL; sent = 0; marked = -1
                         ctl.update { if (it.seek == c.seek) Ctl(it.playing, null, it.stop) else it }
                         if (ctl.value.playing) t.play()
                         tell(); continue
@@ -172,12 +189,12 @@ object Listen {
                         if (ctl.value.playing && ctl.value.seek == null) t.play()
                         continue
                     }
-                    val end = ready(path)
-                    if (pos >= end) {
+                    val end = ready(path, src)
+                    if (pos >= end || dry) {
                         if (path in making.value) {
                             tell(true)
                             combine(making, ctl) { m, k -> k !== c || path !in m || (m[path] ?: 0) > pos }.first { it }
-                            continue
+                            dry = false; continue
                         }
                         // All of it is written: the track says when the last of it has been heard.
                         if (marked < 0) { marked = head0 + sent; t.notificationMarkerPosition = marked.toInt().coerceAtLeast(1); tell(false) }
@@ -190,8 +207,9 @@ object Listen {
                         if (ended != false) break
                         continue
                     }
-                    val n = minOf(buf.size.toLong(), end - pos).toInt() and 1.inv()
-                    f.seek(GrowingWav.HEADER + pos); f.readFully(buf, 0, n)
+                    val n = src.read(pos, buf, minOf(buf.size.toLong(), end - pos).toInt() and 1.inv())
+                    // An m4a can say that it is a little longer than the sound in it.
+                    if (n <= 0) { dry = true; continue }
                     val w = t.write(buf, 0, n)
                     if (w < 0) break
                     pos += w; sent += w / 2

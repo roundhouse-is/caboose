@@ -101,7 +101,7 @@ object ReadOut {
     }
 
     /** A new, empty file for the sound. A temporary chat keeps it in its own folder. */
-    fun file(env: ToolEnv): File = if (env.tempDir != null) env.mediaDir().resolve("read_${System.nanoTime()}.wav") else AudioStore.file(env.ctx, "read")
+    fun file(env: ToolEnv): File = if (env.tempDir != null) env.mediaDir().resolve("read_${System.nanoTime()}.${AudioStore.KEPT}") else AudioStore.file(env.ctx, "read")
 
     /** Starts making [w] into [f] and playing it. The words go to whoever speaks, as for Read aloud. */
     suspend fun begin(env: ToolEnv, w: Words, f: File, chat: String?) {

@@ -66,7 +66,7 @@ object ClipTool {
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { return "Error: ${ReadAloud.why(e, s.ttsVoice)}" }
         val (pcm, rate) = made.sound
-        val f = if (env.tempDir != null) env.mediaDir().resolve("clip_${System.nanoTime()}.wav").also { it.writeBytes(AudioStore.wav(pcm, rate)) } else AudioStore.write(env.ctx, pcm, rate).also { AudioStore.trim(env.ctx) }
+        val f = if (env.tempDir != null) AudioStore.keep(env.mediaDir().resolve("clip_${System.nanoTime()}.${AudioStore.KEPT}"), pcm, rate) else AudioStore.write(env.ctx, pcm, rate).also { AudioStore.trim(env.ctx) }
         env.show(AgentEvent.Clip(f.path, text))
         return if (made.whole) "The clip is made and shown to the user." else "The clip is made and shown to the user, but a part of the text could not be read and is missing."
     }

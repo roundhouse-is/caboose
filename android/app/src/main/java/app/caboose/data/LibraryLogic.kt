@@ -51,7 +51,7 @@ data class MediaItem(val key: String, val path: String, val name: String, val mi
 /** [folder] is where the words of attached files are. */
 fun mediaItems(messages: List<Message>, files: List<StoredFile>, folder: String = "", sizeOf: (String) -> Long = { 0 }): List<MediaItem> =
     (messages.flatMap { m ->
-        if (m.kind == "audio") return@flatMap listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }?.let { MediaItem("m${m.id}", it, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, "audio/wav", sizeOf(it), m.createdAt, m.content, m.conversationId, m.id) })
+        if (m.kind == "audio") return@flatMap listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }?.let { MediaItem("m${m.id}", it, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, app.caboose.audio.AudioStore.mime(app.caboose.audio.AudioStore.sound(it).path), sizeOf(app.caboose.audio.AudioStore.sound(it).path), m.createdAt, m.content, m.conversationId, m.id) })
         (if (m.role == "user") DocMessage.refs(m.content).map { r -> "$folder/${r.id}".let { MediaItem("d${m.id}.${r.id}", it, r.name, "text/plain", sizeOf(it), m.createdAt, chat = m.conversationId, message = m.id) } } else emptyList()) +
         (if (m.kind != "image") emptyList() else listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }) + Tiles.paths(m.tiles)).mapIndexed { i, p ->
             MediaItem(if (i == 0) "m${m.id}" else "m${m.id}.$i", p, p.substringAfterLast('/'), "image/*", sizeOf(p), m.createdAt, if (m.role == "user") "" else m.content, m.conversationId, m.id)

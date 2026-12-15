@@ -323,7 +323,7 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -
     val made by Listen.making.collectAsStateWithLifecycle()
     val failedOnes by Listen.failed.collectAsStateWithLifecycle()
     // A reading that was cut off before its first sound, by a fault or by the end of the app, has an empty file.
-    val empty = remember(path, made[path]) { path.startsWith("/") && File(path).length() <= GrowingWav.HEADER }
+    val empty = remember(path, made[path]) { path.startsWith("/") && AudioStore.sound(path).let { it.exists() && it.path.endsWith(".wav") && it.length() <= GrowingWav.HEADER } }
     val failed = path == AudioStore.FAILED || (path == AudioStore.MAKING && !making) || path in failedOnes || (read && empty && path !in made)
     val own = m.role == "user"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -335,7 +335,7 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -
             when {
                 (path == AudioStore.MAKING && making) || (read && empty && path in made) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
                 failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text(failedOnes[path] ?: "Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }
-                !File(path).exists() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.text3); Text("Audio no longer stored.", style = T.small, color = C.text2, modifier = Modifier.weight(1f)); TextAction("Make it again", onClick = onRemake) }
+                !AudioStore.sound(path).exists() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.text3); Text("Audio no longer stored.", style = T.small, color = C.text2, modifier = Modifier.weight(1f)); TextAction("Make it again", onClick = onRemake) }
                 else -> AudioPlayer(path, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, chat)
             }
         }
@@ -354,8 +354,8 @@ internal fun AudioPlayer(path: String, title: String, chat: String?) {
     val speed by Listen.speed.collectAsStateWithLifecycle()
     val mine = now?.takeIf { it.path == path }
     val making = path in made
-    val rate = remember(path, made[path] ?: -1L) { GrowingWav.rate(File(path)) }
-    val length = mine?.length ?: remember(path, made[path] ?: -1L, rate) { GrowingWav.ms(made[path] ?: GrowingWav.sound(File(path)), rate) }
+    val info = remember(path, made[path] ?: -1L, making) { AudioStore.info(path) }
+    val length = mine?.length ?: made[path]?.let { GrowingWav.ms(it, info.first) } ?: info.second
     val playing = mine?.playing == true
     val at = mine?.at ?: 0L
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
@@ -384,7 +384,8 @@ internal fun AudioPlayer(path: String, title: String, chat: String?) {
 }
 
 internal fun shareAudio(ctx: android.content.Context, path: String, title: String) {
-    val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path)) }.getOrNull() ?: return
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
+    val f = AudioStore.sound(path)
+    val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }.getOrNull() ?: return
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(AudioStore.mime(f.path)).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
         .apply { clipData = android.content.ClipData.newUri(ctx.contentResolver, title, uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share audio"))
 }

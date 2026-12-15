@@ -25,7 +25,8 @@ object ChatFiles {
     val lock = Mutex()
 
     /** Media of a message. `mediaPath` also holds tags and states, which are not paths. */
-    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) + Tiles.paths(m.tiles) + texts(m.content) + app.caboose.bills.BillNote.files(m) + app.caboose.letters.LetterNote.files(m)
+    fun of(m: Message): List<String> = listOfNotNull(m.mediaPath?.takeIf { (m.kind == "image" || m.kind == "audio") && it.startsWith("/") }) +
+        listOfNotNull(m.mediaPath?.takeIf { m.kind == "audio" && it.startsWith("/") }?.let { app.caboose.audio.AudioStore.making(it).path }?.takeIf { it != m.mediaPath }) + Tiles.paths(m.tiles) + texts(m.content) + app.caboose.bills.BillNote.files(m) + app.caboose.letters.LetterNote.files(m)
     /** The words of attached files, which the message names but does not hold, and the PDF that stays beside them while pages are unread. */
     fun texts(content: String): List<String> = app.caboose.docs.DocMessage.refs(content).flatMap { withScan(it.id) }
     private fun withScan(path: String) = listOf(path, app.caboose.docs.DocScan.pdf(path))

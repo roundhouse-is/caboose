@@ -40,11 +40,42 @@ object AudioStore {
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "audio").apply { mkdirs() }
 
-    /** A new file name in the folder of clips. */
-    fun file(ctx: Context, prefix: String): File = dir(ctx).resolve("${prefix}_${System.nanoTime()}.wav")
+    /** A new name in the folder of clips for an m4a. */
+    fun file(ctx: Context, prefix: String): File = dir(ctx).resolve("${prefix}_${System.nanoTime()}.$KEPT")
 
-    fun write(ctx: Context, pcm: ByteArray, rate: Int): File =
-        dir(ctx).resolve("clip_${System.nanoTime()}.wav").also { it.writeBytes(wav(pcm, rate)) }
+    const val KEPT = "m4a"
+
+    /** The WAV that sound for the m4a [path] is made in, and played from, until it is whole. A WAV of old is its own. */
+    fun making(path: String): File = File(if (path.endsWith(".$KEPT")) path.removeSuffix(".$KEPT") + ".wav" else path)
+
+    /** What plays for [path] now: the WAV while it is made, or when the m4a could not be written, else the m4a. */
+    fun sound(path: String): File = making(path).takeIf { it.exists() } ?: File(path)
+
+    fun mime(path: String) = if (path.endsWith(".wav")) "audio/wav" else "audio/mp4"
+
+    /** The rate and the length in ms of what plays for [path]. Zeros while it has no sound. */
+    fun info(path: String): Pair<Int, Long> {
+        val f = sound(path)
+        if (!f.exists()) return 0 to 0L
+        if (f.path.endsWith(".wav")) return GrowingWav.rate(f).let { it to GrowingWav.ms(GrowingWav.sound(f), it) }
+        return Aac.info(f) ?: (0 to 0L)
+    }
+
+    /** Turns the WAV of [path] into its m4a. When that fails the WAV stays and plays, see [sound]. */
+    fun seal(path: String) {
+        val wav = making(path)
+        if (wav.path == path || !wav.exists()) return
+        runCatching { wav.inputStream().use { it.skip(GrowingWav.HEADER); Aac.write(it, GrowingWav.rate(wav), File(path)) } }.onSuccess { wav.delete() }
+    }
+
+    /** [pcm] kept at [path], an m4a, which [sound] finds. */
+    fun keep(path: File, pcm: ByteArray, rate: Int): File {
+        val wav = making(path.path).also { it.parentFile?.mkdirs(); it.writeBytes(wav(pcm, rate)) }
+        seal(path.path)
+        return path
+    }
+
+    fun write(ctx: Context, pcm: ByteArray, rate: Int): File = keep(file(ctx, "clip"), pcm, rate)
 
     fun trim(ctx: Context) {
         val files = dir(ctx).listFiles().orEmpty().filter { it.isFile }
