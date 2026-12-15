@@ -30,6 +30,12 @@ import java.util.concurrent.atomic.AtomicInteger
 class SpokenUiTest {
     @get:Rule val page = createComposeRule()
     private val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+    private companion object {
+        /** Changes go to a screen reader at most every 100 ms of real time, so the frames are spread over real time: a change that comes again would be heard many times. */
+        const val FRAME_GAP_MS = 20L
+        /** The events that were sent have all come once none came for this long. */
+        const val QUIET_MS = 300L
+    }
 
     @Test fun titlesCanBeJumpedTo() {
         page.setContent { CabooseTheme("light") { Column { ScreenBar("Library"); Section("Today"); Display("Versions", 28); Markdown("## Trains\n\nTwo.") } } }
@@ -71,10 +77,10 @@ class SpokenUiTest {
         val reader = InstrumentationRegistry.getInstrumentation().uiAutomation
         page.mainClock.autoAdvance = false
         page.setContent { CabooseTheme("light") { GateCard(GateReq(ToolStep("1", "timer_set", "", risk = "phone", status = "waiting"), "Start a timer", CompletableDeferred()), {}, {}) } }
-        page.mainClock.advanceTimeBy(2_000); Thread.sleep(1_500)
+        page.mainClock.advanceTimeBy(2_000); reader.waitForIdle(QUIET_MS, 10_000)
         reader.setOnAccessibilityEventListener { if (it.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) said.incrementAndGet() }
-        repeat(60) { page.mainClock.advanceTimeByFrame(); Thread.sleep(20) }
-        Thread.sleep(500); reader.setOnAccessibilityEventListener(null)
+        repeat(60) { page.mainClock.advanceTimeByFrame(); Thread.sleep(FRAME_GAP_MS) }
+        reader.waitForIdle(QUIET_MS, 10_000); reader.setOnAccessibilityEventListener(null)
         assertTrue("it told of ${said.get()} changes", said.get() <= 2)
         page.onAllNodesWithText("Not now").assertCountEquals(1)
     }

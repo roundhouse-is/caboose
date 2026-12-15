@@ -26,6 +26,8 @@ class LockedPageTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val out = File(inst.targetContext.cacheDir, "locked.pdf")
     @After fun clean() { out.delete() }
+    /** The bound of the wait for the post to end: it is answered on the phone, in well under a second. */
+    private companion object { const val WATCH_MS = 2_000L }
 
     private fun pdf(html: String, pictures: Map<String, PagePicture> = emptyMap()) = runBlocking { pagePdf(inst.targetContext, PageSource(html, "Test", pictures), out, PrintAttributes.MediaSize.ISO_A4) }
     private fun <T> read(f: (PdfRenderer) -> T): T = PdfRenderer(ParcelFileDescriptor.open(out, ParcelFileDescriptor.MODE_READ_ONLY)).use(f)
@@ -48,16 +50,17 @@ class LockedPageTest {
 
     /** The engine does not ask the app before it goes where a form is posted. */
     @Test fun aFormThatIsPostedLeavesThePageInPlace() {
-        val shown = CountDownLatch(1); var w: WebView? = null; var at: String? = null
+        val shown = CountDownLatch(1); val posted = CountDownLatch(1); var w: WebView? = null; var at: String? = null
         val page = "<form method=post action='https://example.org/'><button style='position:fixed;inset:0;width:100%;height:100%'>Send</button></form>"
         inst.runOnMainSync {
-            w = lockedWeb(inst.targetContext, PageSource(page, "Test"), PageLook.PAPER, onEnd = { shown.countDown() }) {}
+            w = lockedWeb(inst.targetContext, PageSource(page, "Test"), PageLook.PAPER, onEnd = { if (shown.count == 0L) posted.countDown() else shown.countDown() }) {}
             w!!.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY)); w!!.layout(0, 0, 500, 500)
         }
-        assertTrue(shown.await(15, TimeUnit.SECONDS)); Thread.sleep(500)
+        assertTrue(shown.await(15, TimeUnit.SECONDS)); drawn(inst, w!!)
         val t = SystemClock.uptimeMillis()
         listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 60).forEach { (a, then) -> inst.runOnMainSync { MotionEvent.obtain(t, then, a, 200f, 200f, 0).also(w!!::dispatchTouchEvent).recycle() } }
-        Thread.sleep(2_000)
+        // The post ends in a page load, of the page itself when it stays. Where it is then is what counts.
+        posted.await(WATCH_MS, TimeUnit.MILLISECONDS)
         inst.runOnMainSync { at = w!!.url; w!!.destroy() }
         assertEquals(PageSource.ORIGIN, at)
     }

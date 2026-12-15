@@ -61,15 +61,15 @@ class EscapeTest {
     /** A finger that stays on one link, then a tap on the other and on the button. The hold comes first, since a tap can take the page away. */
     private fun touch(w: WebView) {
         // A person sees the page first.
-        Thread.sleep(2_000)
-        for ((y, ms) in listOf(950f to 1_200L, 100f to 60L, 500f to 60L)) {
+        drawn(inst, w)
+        for ((y, ms) in listOf(950f to HOLD_MS, 100f to TAP_MS, 500f to TAP_MS)) {
             val t = android.os.SystemClock.uptimeMillis()
             fun finger(a: Int) = inst.runOnMainSync { android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, 200f, y, 0).also(w::dispatchTouchEvent).recycle() }
             finger(android.view.MotionEvent.ACTION_DOWN); Thread.sleep(ms)
             // Says that the finger was on the link, or a hold that lets nothing out proves nothing.
-            if (ms > 1_000) inst.runOnMainSync { println("LOCK held=${w.hitTestResult.extra}") }
+            if (ms == HOLD_MS) inst.runOnMainSync { println("LOCK held=${w.hitTestResult.extra}") }
             finger(android.view.MotionEvent.ACTION_UP)
-            Thread.sleep(500)
+            drawn(inst, w)
         }
     }
 
@@ -151,5 +151,12 @@ setTimeout(()=>g.submit(),3500); setTimeout(()=>{location='$http/location'},4500
 </script><meta http-equiv=refresh content="3;url=$http/refresh"></body></html>"""
     }
 
-    private companion object { const val SEE_MS = 8_000L }
+    private companion object {
+        /** The time a page has to try its ways out. What it sends is written down elsewhere, so nothing here says when it is done. */
+        const val SEE_MS = 8_000L
+        /** A finger that stays, longer than a long press. */
+        val HOLD_MS = android.view.ViewConfiguration.getLongPressTimeout() + 700L
+        /** A finger that taps. */
+        const val TAP_MS = 60L
+    }
 }
