@@ -71,6 +71,20 @@ LM Studio has a request that only loads, `/api/v1/models/load`, and Caboose does
 
 `HomeStart.reading` says `Reading your chat` when a request is silent for four seconds and the chat has an earlier answer or a long message.
 
+### On iPhone
+
+`Warm` does the first part only: it starts the model with `AppModel.startModel`, the call that a message makes before it is sent, and sends no request to read the front of the prompt. So the load is early and the reading of the chat is not. It begins at the same moment as on Android, with the first character in a chat in text mode, and not when a chat is opened or for Live, a picture or research. It ends in the same ways, except that a start on its way is not cut when the message comes: the message waits for it and says `Your computer is starting the model.`, because it would wait for the same load.
+
+| Rule | Same as on Android |
+|---|---|
+| One for each state of a chat, again after four minutes | Yes |
+| None while any chat waits for an answer, and an answer in another chat ends it | Yes |
+| Ends when the chat is left | Yes |
+| Not on mobile data | A hotspot counts too, as `NWPath.isExpensive` says |
+| Only with a program at home, and not for a model that it passes on to a service | Yes. Nothing goes to a service that costs money or to a ChatGPT plan |
+| Also in a temporary chat | Yes. It starts a model and sends no text, so nothing is left behind |
+| Dictation | There is none in the chat. Live does not start it |
+
 ## Errors in a stream
 
 LM Studio sends an error without a code inside the stream, with the answer of its engine as text in the message.
@@ -101,6 +115,7 @@ The window reaches the prompt through `Budget.forCtx`, like any other. Within on
 | `OllamaChatTest` | Both directions of the translation, refusals and cut answers. Checked once by hand with Ollama 0.40.22 and Qwen3 0.6B on a processor: answer, thinking, a tool call with its result, stop, the refusal of a photo and of a chat that is too long, a warm-up without a message and one that was cut. An answer about a photo was not |
 | `FrontTest` | What a warm-up sends is, byte for byte, how the next request starts: a new chat, kept tool rounds, cut ones, a summary, words only, a stopped answer, each for both ways to ask |
 | `WarmUpTest`, `ReadingTest` | When a warm-up starts and ends, what it sends, and when the chat speaks |
+| `HomeProgramTests` on iPhone | Typing starts the model once and the message waits for it instead of loading it again, again after four minutes, and no request on mobile data, while an answer comes, in a picture or research, without a network, for a server that is no program or that passes a model on |
 | `HomeServerTest` | Order of ports, the key, silent ports, and which failure wins |
 | `HomeWordsTest` | A cure for each failure, and when Settings says how to get more room |
 | `HomeBeaconTest` | What counts as an announcement, who cannot speak for whom, and that the list stays short. The message is the one in Lemonade's source |

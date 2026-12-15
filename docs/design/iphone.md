@@ -40,7 +40,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
 | A ChatGPT plan: **Continue with ChatGPT**, the page that says first that Plus or Pro is needed, **Using ChatGPT plan** with **Manage usage**, the cards for a plan that is used up, not covered, busy or signed out, several accounts | The same, in the sign-in sheet of iOS. **Manage usage** only opens the usage page of ChatGPT, and nothing links to buying a plan. An attempt is not kept when iOS ends the app. Live asks how Caboose should listen, because there is no microphone button | Built |
 | Lemonade, Ollama and LM Studio by name, a question to Ollama before it cuts a long chat | The same | Built |
-| Starting a model before the message | The same | Not yet, it is loaded when you send |
+| Starting a model before the message | [The same](../architecture/own-computer.md#on-iphone), for the start of the model. The front of the prompt is not read early | Built |
 | Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
 | Changing a photo or a picture of the chat, by an edit or a new drawing | The same [rules](../architecture/queue-and-ladder.md#changing-an-image-on-iphone) | Built |
 | More than one server, and a server of its own for a job | [The same](../usage/model-servers.md#on-iphone), without paths of one's own | Built |
