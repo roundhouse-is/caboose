@@ -145,6 +145,10 @@ nonisolated private struct ModelRow {
     private var decision: Bool { own != nil ? own?["caps"]?["decision"]?.flag == true : kind == Self.decide }
 
     private var tools: Bool? {
+        // What the gateway states about the model comes first.
+        if let said = own?["caps"]?["tools"]?.flag { return said }
+        // Roundhouse lists the same few parameters for every model it reaches in a cloud, so tools missing from them is no answer.
+        if own?["runs"]?.text == "cloud", params?.contains("tools") != true { return nil }
         // An alias that lists only encoding_format says nothing about tools: unknown, not no.
         if let params, params.contains(where: { $0 != "encoding_format" }) { return params.contains("tools") }
         if let features, !features.isEmpty { return features.contains("tools") }

@@ -44,6 +44,13 @@ struct KnownServerTests {
         #expect(l.drawing(pictures.encoded).models(for: .images).map(\.id) == c["draw"]?.items?.compactMap(\.text))
         #expect(l.drawing("<html>") == l)
     }
+    /// The case is shared with Android: Roundhouse lists the same few parameters for every model in a cloud, without tools.
+    @Test func aRoundhouseCloudRowThatStatesNoToolsLeavesThemUnknown() throws {
+        let row = #"{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":1000000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"#
+        func one(_ r: String) throws -> Bool? { try #require(ModelList.parse(Data(#"{"data":[\#(r)]}"#.utf8), url: "http://x")?.models.first).tools }
+        #expect(try one(row) == nil)
+        #expect(try one(row.replacingOccurrences(of: #""vision":true"#, with: #""tools":false,"vision":true"#)) == false, "what the gateway states wins")
+    }
     /// The list of Mammouth gives names and prices only, and its first name draws.
     @Test func aNameDecidesOnlyWhereTheListSaysNothing() throws {
         let l = try list("mammouth"), chat = l.models(for: .chat).map(\.id)

@@ -16,6 +16,15 @@ class ModelsParseTest {
         assertEquals(true, m.getValue("local-think").tools)
         assertEquals(false, m.getValue("plain-notools").tools)
     }
+    @Test fun aRoundhouseCloudRowThatStatesNoToolsLeavesThemUnknown() {
+        // The shape of a Roundhouse alias to a cloud model: its parameters are the same few for every cloud model, without tools.
+        val row = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":1000000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+        val d = parseModels("""{"data":[$row]}""").single()
+        assertNull(d.tools)
+        assertEquals(app.caboose.agent.Tri.Unknown, app.caboose.agent.Router.toolSupport(app.caboose.agent.Tri.Unknown, "deepseek", listOf(d)))
+        // What the gateway states about a model wins over its parameters.
+        assertEquals(false, parseModels(row.replace("\"vision\":true", "\"tools\":false,\"vision\":true").let { """{"data":[$it]}""" }).single().tools)
+    }
     @Test fun reasoningAndLocality() {
         assertTrue(m.getValue("local-think").reasoning); assertEquals(true, m.getValue("local-think").local)
         assertEquals(false, m.getValue("cloud-see").local); assertFalse(m.getValue("cloud-see").reasoning)

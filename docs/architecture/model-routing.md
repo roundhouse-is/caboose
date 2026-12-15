@@ -19,7 +19,7 @@ The open app loads the list. A worker, the notification listener and the mail se
 | Field | Source | Notes |
 |---|---|---|
 | `ctx` | `context_min` if present, else `context_length` | A pool alias advertises its largest member; what every member can take is `context_min`. |
-| `tools` | `supported_parameters` | Unknown (null) when a pool alias lists only `encoding_format`. Absence is never read as "no". |
+| `tools` | `roundhouse.caps.tools`, else `supported_parameters` | Unknown (null) when a pool alias lists only `encoding_format`, and for a model in a cloud whose caps do not say: Roundhouse lists the same few parameters for each of those. |
 | `vision` | input modalities | Pool aliases are unknown except `vision` and `ocr`. |
 | `pool` | gateway block | Tells the app that an alias can be served by several models. |
 | `decision` | `roundhouse.caps.decision` | A decision model. Without a stated kind it is not offered for chat. Asked by the sensor. |
@@ -30,10 +30,12 @@ The open app loads the list. A worker, the notification listener and the mail se
 |---|---|
 | A streamed tool call from this model | Yes for 7 days |
 | A 400 with no output when tools were sent | No for 24 hours; the turn is retried without tools |
+| `roundhouse.caps.tools` | What it says |
 | `supported_parameters` lists `tools` | Yes |
 | An alias of a Roundhouse made for chat and agents (`auto`, `chat`, `fast`, `sonnet`, ...), where its entry says nothing | Yes until a request says otherwise |
 | Pool alias `embed`, `extract`, `vision`, `ocr`, `savant` | No |
 | Anything else | Unknown, treated as yes with a smaller tool cap |
+
 
 ## No guesses about models
 

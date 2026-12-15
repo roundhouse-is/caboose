@@ -101,6 +101,10 @@ private class ModelRow(private val o: JsonObject) {
     private val decision get() = if (rhx != null) rhx.obj("caps")?.bool("decision") == true else kind == DECIDE
 
     private val tools: Boolean? get() = when {
+        // What the gateway states about the model comes first.
+        rhx?.obj("caps")?.bool("tools") != null -> rhx.obj("caps")?.bool("tools")
+        // Roundhouse lists the same few parameters for every model it reaches in a cloud, so tools missing from them is no answer.
+        rhx?.text("runs") == "cloud" && params?.contains("tools") != true -> null
         // A Roundhouse alias that lists only encoding_format says nothing about tools.
         params != null && params.any { it != "encoding_format" } -> "tools" in params
         !o.texts("supported_features").isNullOrEmpty() -> "tools" in o.texts("supported_features")!!
