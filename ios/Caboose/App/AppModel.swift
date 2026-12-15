@@ -117,7 +117,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = kept
         states = ServerStates(defaults, kept.servers.map(\.url))
         chatGpt = ChatGptAccounts(secrets)
-        blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
+        blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
@@ -146,6 +146,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let s = s ?? settings.of(.chat)
         var c = Caps.of(states[s.url].list, chatModel: chat, service: s.service)
         if let until = blind[sight(chat, s)], until > .now { c.vision = false }
+        if let known = takesTools[sight(chat, s)], known.until > .now { c.tools = known.yes }
         c.images = does(.images); c.hear = does(.hear); c.speak = does(.speak)
         c.phone = phone.ready; c.ear = ear.can
         return c
@@ -159,6 +160,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         if listed(model, s)?.alias != true { blind[sight(model, s)] = .now + 86_400 }
     }
     private struct Edits: Codable { var yes: Bool, until: Date }
+    /// Which chat models take tools, from what their servers did, over what their lists say. As on Android, a call proves it for a week, and a
+    /// request that went through only without tools rules them out for a day.
+    private var takesTools: [String: Edits] = [:] { didSet { save(takesTools, "tools") } }
+    func learnTools(_ model: String, _ yes: Bool, on s: ModelServer? = nil) { takesTools[sight(model, s)] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }
     /// Which models change a picture, from what their servers answered. A yes is kept for a week and a no for a day.
     private var edits: [String: Edits] = [:] { didSet { save(edits, "edits") } }
     /// What was learned of a model before the list said that it takes pictures does not count afterwards.

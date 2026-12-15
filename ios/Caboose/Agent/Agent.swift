@@ -19,6 +19,8 @@ enum AgentEvent {
     case rounds([KeptRound])
     /// The reasoning_content of the answer, which the next turn sends again with it.
     case thought(String)
+    /// What this turn showed about whether the model takes tools: it called one, or it answered only once they were left out.
+    case tools(Bool)
     /// The turn went on without the calls of earlier turns, after this error.
     case plain(ServerError)
     case remembered(String)
@@ -69,7 +71,7 @@ struct Agent {
         var spec = kit.next()
         var first = first
         var served: String?, finish: String?
-        var said = Said(), answered = false, counted = false, nudged = false
+        var said = Said(), answered = false, counted = false, nudged = false, dropped = false, called = false
         var round = 0, rounds = budget.rounds
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
         while round < rounds {
@@ -80,6 +82,7 @@ struct Agent {
             do {
                 for try await e in backend.chat(ask) {
                     if let r = refused { refused = nil; emit(.plain(r)) }
+                    if dropped { dropped = false; emit(.tools(false)) }
                     switch e {
                     case .text(let t):
                         text += t
@@ -112,7 +115,7 @@ struct Agent {
                 if e.tooLong { throw ServerError(kind: .refused, code: e.code, message: once ? "This chat is too long for it." : "This chat is too long for \(model). Start a new chat, or pick another chat model in Settings.") }
                 // A model that cannot take tools: once more without them.
                 guard e.code == 400, !spec.isEmpty, !PhotoRefusal.told(e) else { throw e }
-                spec = []; first = nil; round -= 1
+                spec = []; first = nil; round -= 1; dropped = true
                 continue
             }
             if let first, let wish = first.release() {
@@ -123,6 +126,7 @@ struct Agent {
                     try Task.checkCancellation()
                 } else if !held.isEmpty { say(held, &said, emit) }
             }
+            if !calls.isEmpty, !spec.isEmpty, !called { called = true; emit(.tools(true)) }
             let written = calls.isEmpty && !text.isEmpty ? TextCalls.parse(text) : []
             if !written.isEmpty, !written.contains(where: { $0.name == Cards.name }) {
                 // A call written as text is never the answer: it runs where it names a tool of the turn, else the model is told once.

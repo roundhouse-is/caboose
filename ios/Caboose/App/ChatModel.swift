@@ -490,6 +490,7 @@ import SwiftData
                     case .steps(let s): steps = s
                     case .rounds(let r): if another == nil { rounds = r }
                     case .thought(let t): if another == nil { thought = t }
+                    case .tools(let yes): app.learnTools(model, yes, on: on)
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
                     case .added(let names) where another == nil: carry(names)
