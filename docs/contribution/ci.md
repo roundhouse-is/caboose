@@ -19,7 +19,7 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-On the machines of GitHub the simulator sometimes loses the end of an animation, and then each step of that test waits a minute. The `ios` job therefore stops a test after five minutes and gives one that failed a second try. All interface tests take an hour or more there, so a push gets only the unit tests and `FirstRunTests`. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that needs its second try often is still a fault to look into: the log says `iteration 2`.
+All interface tests take an hour or more on the machines of GitHub, so a push gets only the unit tests and `FirstRunTests`. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that runs for more than three minutes is stopped as stuck: the slowest one takes under two. A failed test gets no second try.
 
 ## Tools
 
