@@ -236,7 +236,12 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     /** A page that hangs holds up the pages of all tasks, so its process is ended. */
     private suspend fun js(w: WebView, code: String): String = withTimeoutOrNull(ANSWER_MS) {
         withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> w.evaluateJavascript(code) { if (c.isActive) c.resume(it ?: "null") } } }
-    } ?: run { withContext(Dispatchers.Main) { if (web === w) w.webViewRenderProcess?.terminate() }; delay(2_000); throw RhException(CRASHED) }
+    } ?: run {
+        val ended = gone
+        withContext(Dispatchers.Main) { if (web === w) w.webViewRenderProcess?.terminate() }
+        // The end of the process is told to every task; until then the page is not known to be gone.
+        withTimeoutOrNull(GONE_MS) { ended.await() }; throw RhException(CRASHED)
+    }
 
     /** Draws the page small. Out of a window that is also what makes Chromium go on with its frames, which pages load and unfold by. */
     private suspend fun draw(): Bitmap? = withContext(Dispatchers.Main) {
@@ -443,7 +448,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
                 Meet.Go -> { keep(s); return note + (if (t != null) HandOver.still(t) else "") + PageText.wrap(s.url, s.title, s.text, s.els) }
                 Meet.Mail -> { keep(s); return note + HandOver.MAIL + PageText.wrap(s.url, s.title, s.text, s.els) }
                 // Some checks let the browser through by themselves after a moment.
-                Meet.Stop -> if (t == YourTurn.Captcha && !gave) { gave = true; delay(3_000) } else {
+                Meet.Stop -> if (t == YourTurn.Captcha && !gave) { gave = true; val next = CompletableDeferred<Unit>().also { loadDone = it }; withTimeoutOrNull(CHECK_MS) { next.await() } } else {
                     yours(ctx, t!!)
                     handOver.done(t, host)
                     note = HandOver.after(t)
@@ -480,13 +485,13 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
                 now = again
             }
         }
-        js(w, PageJs.ring(index)); delay(400)
+        js(w, PageJs.ring(index)); delay(RING_MS)
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
         // Nobody has judged a press on a trusted site.
         if (act != null || free) changed = true
         if (js(w, PageJs.click(index)).contains("missing")) throw RhException("The page changed. Read it again.")
         withTimeoutOrNull(4_000) { signal.await() }
-        delay(500)
+        delay(REACT_MS)
         val out = readNow(ctx, w, mail)
         done("done")
         "Clicked [$index].\n" + blockedNote?.let { "Blocked: $it\n" }.orEmpty() + out
@@ -508,7 +513,7 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         val now = described(w, index)
         if (now == null || BrowserPolicy.fingerprint(now) != BrowserPolicy.fingerprint(shown) || !ok(now)) throw RhException("The page changed. Read it again.")
         step("Type", if (resolve == null) "\"" + text.take(60) + "\" into " + PageText.line(now).substringAfter(": ") else "a code from your mail")
-        js(w, PageJs.ring(index)); delay(400)
+        js(w, PageJs.ring(index)); delay(RING_MS)
         if (resolve != null) changed = true
         val value = resolve?.invoke() ?: text
         if (js(w, PageJs.type(index, value)).contains("missing")) throw RhException("The page changed. Read it again.")
@@ -536,6 +541,14 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         private const val AGAIN = "The page stopped working and was opened again from its start. Nothing had been sent or changed. The last step was not done: do it again with the numbers of this page.\n"
         private const val ANSWER_MS = 30_000L
         private const val FRAME_MS = 250L
+        /** The bound of the wait for the end of a process that was told to end. */
+        private const val GONE_MS = 2_000L
+        /** The bound of the wait for a check that lets the browser through by itself: it then loads the page it held back. */
+        private const val CHECK_MS = 3_000L
+        /** How long the ring shows on the element before it is used, so that somebody watching sees what is done. */
+        private const val RING_MS = 400L
+        /** A page goes on with its own script after it has loaded or was pressed, and nothing tells when that is done. */
+        private const val REACT_MS = 500L
         private const val STILL_PX = 240
         private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     }
