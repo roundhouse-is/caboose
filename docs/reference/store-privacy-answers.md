@@ -18,7 +18,7 @@ These answers come from the same facts as the privacy policy on the website (`si
 | Shared | Data passed to a third party. Not counted: what the user starts or agrees to after a clear notice | No separate answer |
 | Not counted | Data that stays on the phone, and data that only sender and receiver can read | Data that stays on the phone |
 
-Caboose has no server of its maker. Its maker receives nothing but mails that people send themselves. Data still leaves the phone, to the AI server the person set up, and that counts as collected for Google.
+Caboose has no server of its maker. Its maker receives nothing but mails that people send themselves. Data still leaves the phone, to the AI server the person set up, and that counts as collected for Google. With a ChatGPT plan, OpenAI is that AI server.
 
 ## Google Play: Data safety
 
@@ -34,16 +34,16 @@ The answers are for the `play` flavor.
 | Data type | When it leaves the phone | Goes to |
 |---|---|---|
 | Other in-app messages | Every message in a chat. The start of past chats, to find them by meaning | AI server |
-| Emails | When Caboose reads a mail or a mail rule judges one | AI server. Sent mail goes to the mail provider |
-| Email address | Signing in to mail or Google Drive | Mail provider, Google |
+| Emails | When Caboose reads a mail, a mail rule judges one, or an open folder reads the mails of its matter | AI server. Sent mail goes to the mail provider |
+| Email address | Signing in to mail or Google Drive. With a ChatGPT plan, OpenAI tells the app the address, which stays on the phone | Mail provider, Google |
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
 | Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job |
-| Files and docs | A file added to a chat, an attachment of a mail that the person asked about, a backup to Google Drive | AI server, Google |
+| Files and docs | A file added to a chat, an attachment of a mail that the person asked about, the words of papers in a folder, a backup to Google Drive. On Android, the papers of a folder in the person's Drive once they said yes | AI server, Google |
 | Calendar events | When a question needs them. Events that Caboose adds are written on the phone, and the calendar account syncs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
-| Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device | |
+| Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device. The ChatGPT sign-in gives OpenAI a random name made for it, which identifies neither the phone nor the person | |
 | Crash logs, diagnostics | Not collected by the app. See the WebView below | |
 | Contacts, SMS, call log, health, payment | Not collected | |
 
@@ -62,7 +62,7 @@ Apple collects crash reports and usage data of a test version and passes them to
 | Question | Answer |
 |---|---|
 | Is data collected | "Data Not Collected" fits if the AI server, which the person picks and whose terms they accept, is not a partner of the maker. This is the one point that needs a decision, because the server may keep what it gets |
-| Otherwise | Photos or Videos, Audio Data, Precise Location, Coarse Location, Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
+| Otherwise | Photos or Videos, Audio Data, Precise Location, Coarse Location, Emails or Text Messages (mails that Caboose reads, folders), Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
 | Tracking | No |
 
 The safe choice is the second row. Declaring more than needed does no harm, and a wrong "not collected" can end in a rejection.
