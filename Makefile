@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 GRADLE := cd android && ./gradlew --console=plain
 FLAVOR ?= full
@@ -51,17 +51,23 @@ build/full: ## Build the full (sideload) debug APK
 build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the key's properties file
 	$(GRADLE) :app:assembleRelease
 
+TEST_TASKS := :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
+LINT_TASKS := :app:lintPlayDebug :app:lintFullDebug
+
 test: ## Run unit tests for both flavors
-	$(GRADLE) :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
+	$(GRADLE) $(TEST_TASKS)
 
 lint: ## Run Android lint
-	$(GRADLE) :app:lintPlayDebug :app:lintFullDebug
+	$(GRADLE) $(LINT_TASKS)
+
+# One Gradle run resolves the dependencies once, and --continue reports lint and tests together.
+android/check: ## Run Android lint and unit tests in one Gradle run
+	$(GRADLE) --continue $(LINT_TASKS) $(TEST_TASKS)
 
 check: ## Run every gate: hooks, docs validation, lint and tests
 	pre-commit run --all-files
 	$(MAKE) docs/check
-	$(MAKE) lint
-	$(MAKE) test
+	$(MAKE) android/check
 
 clean: ## Remove build output
 	$(GRADLE) clean
