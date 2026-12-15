@@ -47,7 +47,7 @@ struct ChatsView: View {
                 let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
                 NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", runs.count, "scheduled", waits ? "Needs you" : nil) }.plainRow()
             }
-            FolderShelf(folders: matters)
+            FolderShelf(folders: matters, searching: !typed.isEmpty)
             ForEach(groups(found), id: \.0) { name, rows in
                 Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
             }

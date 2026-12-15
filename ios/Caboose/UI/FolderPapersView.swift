@@ -32,9 +32,9 @@ enum PaperWords {
 /// The papers on the page of a folder, and the way to put one in. `out` is **Not this**, with its Undo on the page, and `words` opens what was
 /// read in a paper.
 struct FolderPaperPart: View {
-    let folder: Folder, state: FolderState, open: Bool, out: (FolderMail) -> Void, words: (FolderMail) -> Void
+    let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
     @Environment(AppModel.self) private var app
-    @State private var row: FolderMail?
+    @State private var row: PaperGroup?
     @State private var asks = false
     @State private var adding = false
     @State private var camera = false
@@ -49,34 +49,31 @@ struct FolderPaperPart: View {
     /// Mails whose files were not asked for yet.
     private var waiting: Int { folder.mails.count { $0.place == .inside && !$0.isPaper && $0.filed == nil } }
     var body: some View {
-        if !state.papers.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
+        let groups = FolderPapers.groups(state.papers)
+        if !groups.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
-                .background { Color.clear.choices($asks, row?.subject ?? "") { row.map(choices) ?? [] } }
+                .background { Color.clear.choices($asks, row.map(ManyWords.title) ?? "") { row.map(choices) ?? [] } }
                 .paperOpen($opening, words: words)
-            FirstFew(all: state.papers) { line($0).plainRow() }
+            FirstFew(all: groups, first: 3, whole: true) { line($0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
         }
-        if open { add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-    }
-
-    private func line(_ p: FolderMail) -> some View {
-        let able = p.file != nil || !p.text.isBlank, gone = PaperWords.missing(p)
-        return FolderLine(menu: "More for this paper: \(p.subject)", more: { row = p; asks = true }) {
-            Button { opening = p } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong)
-                    if let f = p.file { Text("\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
-                    Text(PaperWords.from(p)).voice(.small, Ink.soft)
-                    if let gone { Text(gone).voice(.small, Ink.amberText) }
-                }
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
-            }
-            .buttonStyle(.plain).disabled(!able).accessibilityElement(children: .combine).accessibilityHint(able ? "Opens this paper" : "")
+        if open {
+            add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                // Asked for when the folder was started.
+                .onAppear { if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true } }
         }
     }
-    private func choices(_ p: FolderMail) -> [Choice] {
-        (p.text.isBlank ? [] : [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(p) }])
-            + (open ? [Choice(label: "Not this", detail: "Takes out the paper and what it says", icon: "minus.circle") { out(p) }] : [])
+
+    private func line(_ g: PaperGroup) -> some View {
+        let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
+        return FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
+            Button { opening = p } label: { PaperGroupLine(group: g) }
+                .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
+        }
+    }
+    private func choices(_ g: PaperGroup) -> [Choice] {
+        (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
+            + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
     }
     // MARK: Putting one in
 

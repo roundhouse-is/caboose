@@ -44,6 +44,12 @@ enum FolderWords {
     static func from(_ m: FolderMail) -> String { m.own ? "You" : m.name.isBlank ? m.sender : m.name }
     static func subject(_ m: FolderMail) -> String { m.subject.isBlank ? "No subject" : m.subject }
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
+    /// Where a folder stands, in one line for the list: whose turn and by when, else the day of the last mail.
+    static func stands(_ f: Folder, _ s: FolderState) -> String {
+        if f.state == .closed { return "Closed folder" }
+        if let n = s.next { return (n.yours ? "Your turn" : "Their turn") + (n.by.map { ", by \($0.full)" } ?? "") }
+        return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "Folder"
+    }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
 
@@ -53,7 +59,7 @@ struct MailLines: View {
     var why = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(FolderWords.subject(mail)).voice(.strong)
+            Text(mail.subject.isBlank ? "No subject" : Conversations.subject(mail.subject)).voice(.strong)
             Text("\(FolderWords.from(mail)), \(FolderWords.day(mail.at))").voice(.small, Ink.soft)
             if !why.isEmpty { Text(mail.sender).voice(.small, Ink.soft); Text(why).voice(.small, Ink.amberText) }
         }
@@ -65,12 +71,14 @@ struct MailLines: View {
 struct FirstFew<Row: Identifiable, Content: View>: View {
     let all: [Row]
     var first = 6
+    /// The button names the count of all, so that a long part says what the tap opens.
+    var whole = false
     @ViewBuilder let row: (Row) -> Content
-    @State private var whole = false
-    private var cut: Bool { !whole && all.count > first + 1 }
+    @State private var shown = false
+    private var cut: Bool { !shown && all.count > first + 1 }
     var body: some View {
         ForEach(cut ? Array(all.prefix(first)) : all) { row($0) }
-        if cut { Button("Show \(all.count - first) more") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
+        if cut { Button(whole ? "Show all \(all.count)" : "Show \(all.count - first) more") { shown = true }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 44).plainRow() }
     }
 }
 
@@ -212,7 +220,7 @@ struct FolderRow: View {
             HStack(spacing: 14) {
                 // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.kept(folder))
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries)))
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -232,10 +240,12 @@ private struct FolderLines: View {
     }
 }
 
-/// The folders, above the chats. Nothing when there are none.
+/// The folders, above the chats, with the way to start one. When there are none, a line says what a folder is.
 struct FolderShelf: View {
     /// The open ones first.
     let folders: [Folder]
+    /// Only the folders that a search found are shown, and nothing when it found none.
+    var searching = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @State private var whole = false
@@ -246,8 +256,19 @@ struct FolderShelf: View {
         return folders.prefix(whole || folders.count <= most + 1 ? folders.count : most)
     }
     var body: some View {
-        if !folders.isEmpty {
+        if !folders.isEmpty || !searching {
             Section {
+                if !searching {
+                    if folders.isEmpty { Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.").voice(.body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden) }
+                    NavigationLink(value: Router.Page.newFolder) {
+                        HStack(spacing: 12) {
+                            if !type.isAccessibilitySize { Image(systemName: "plus").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true) }
+                            Text("New folder").voice(.strong)
+                        }
+                        .frame(minHeight: 48)
+                    }
+                    .plainRow()
+                }
                 ForEach(shown) { row($0) }
                 if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
             } header: { Stencil("Folders").padding(.top, 8) }
@@ -264,7 +285,7 @@ struct FolderShelf: View {
         .plainRow()
     }
     private func line(_ f: Folder) -> String {
-        guard f.state == .kept, let b = app.folders.busy[f.id] else { return f.state == .closed ? FolderWords.kept(f) : FolderWords.mails(f.inside) }
+        guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderWords.stands(f, FolderState(f.mails, f.entries)) }
         return b.runs ? FolderWords.busy(b) : "Not finished. Open it to try again."
     }
 }

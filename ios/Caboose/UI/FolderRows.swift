@@ -2,10 +2,11 @@ import SwiftUI
 
 /// What the rest of a row is about.
 enum FolderItem {
-    case mail(FolderMail), entry(FolderEntry)
+    case mail(FolderMail), entry(FolderEntry), conversation(Conversation)
     var title: String {
         switch self {
         case .mail(let m): FolderWords.subject(m)
+        case .conversation(let t): t.subject
         case .entry(let e): e.kind == .number || e.kind == .person ? "\(FolderWords.label(e)) \(e.value)" : e.words
         }
     }

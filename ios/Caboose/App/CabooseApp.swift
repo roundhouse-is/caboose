@@ -10,7 +10,7 @@ extension ChatModel: Hashable {
 /// Which chat is open. Chats are the root and an open chat stands on top, so a swipe back leads to the history.
 @Observable final class Router {
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace) }
+    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder }
     var path: [Page] = [] {
         didSet {
             for case .chat(let c) in oldValue where !path.contains(.chat(c)) { left(c) }
@@ -272,7 +272,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderMailPage(place: p) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage() } }
                 }
                 .onAppear { if router.path.isEmpty { router.start() }; router.receive() }
             } else { SetupView() }

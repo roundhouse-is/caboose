@@ -156,6 +156,7 @@ struct FolderPage: View {
         let open = folder?.state == .kept
         switch item {
         case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
+        case .conversation(let t): return open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : []
         case .entry(let e):
             return (e.said ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
@@ -169,9 +170,11 @@ struct FolderPage: View {
         if e.letter.map(router.open(letter:)) != true { missing = true }
     }
     private func read(_ m: FolderMail) { router.path.append(.mail(FolderPlace(folder: id, mail: m.id))) }
-    private func notThis(_ m: FolderMail) {
+    private func notThis(_ m: FolderMail) { notThese([m]) }
+    /// Takes out several at once, such as a conversation or the rows of one paper, with one Undo.
+    private func notThese(_ l: [FolderMail]) {
         guard let folder else { return }
-        let old = desk.word(folder) { $0.decide(folder, m.id, belongs: false) }
+        let old = desk.word(folder) { $0.decide(folder, Set(l.map(\.id)), belongs: false) }
         back = Back(said: "Taken out of this folder") { desk.word(folder) { $0.undo(folder, mails: old) } }
     }
     private func takeOut(_ e: FolderEntry, _ said: String) {
@@ -196,9 +199,9 @@ struct FolderPage: View {
     // MARK: Where it stands
 
     @ViewBuilder private func parts(_ f: Folder) -> some View {
-        let open = f.state == .kept, acts = acts(open)
+        let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         title(f)
-        top(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         if open {
             if let remind {
@@ -212,9 +215,9 @@ struct FolderPage: View {
         if !state.numbers.isEmpty { part("Numbers and people") { FirstFew(all: state.numbers, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
-        if !rest.isEmpty { part("Timeline") { FirstFew(all: rest) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in mail(m, open).plainRow() } } }
-        FolderPaperPart(folder: f, state: state, open: open, out: notThis, words: read)
+        if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read)
+        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
@@ -223,11 +226,11 @@ struct FolderPage: View {
         Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden).id(spot.map(AnyHashable.init) ?? AnyHashable(name))
         rows()
     }
-    private func top(_ f: Folder) -> some View {
+    private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
-            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !state.empty {
-                Text(f.said.isBlank ? state.own() : f.said).voice(.lead).fixedSize(horizontal: false, vertical: true)
+            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else {
+                FolderSummary(said: state.empty ? nil : f.said.isBlank ? state.own() : f.said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true)
             }
             if let n = state.next {
                 next(n).id(FolderSpot.Part.next)
@@ -320,6 +323,11 @@ struct FolderPage: View {
 
     // MARK: Mails
 
+    private func conversation(_ t: Conversation, _ menu: Bool) -> some View {
+        FolderLine(menu: menu ? "More for the conversation \(t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
+            Button { read(t.latest) } label: { ConversationRow(conversation: t) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+        }
+    }
     private func mail(_ m: FolderMail, _ menu: Bool) -> some View {
         FolderLine(menu: menu ? "More for this mail: \(m.subject)" : nil, more: { row = .mail(m); asks = true }) {
             Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
