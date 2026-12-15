@@ -54,9 +54,11 @@ struct FolderPage: View {
                 if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
             }
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
-            // What a notice leads to may be there only when the mailboxes have answered.
+            // What a notice leads to may be there only when the mailboxes have answered, and what they bring may push it down.
             .task(id: goal) {
-                guard let goal, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                guard let goal else { return }
+                await desk.settled(id)
+                guard !Task.isCancelled else { return }
                 withAnimation { reader.scrollTo(goal, anchor: .top) }
                 router.spot = nil
             }
@@ -335,6 +337,7 @@ struct FolderMailPage: View {
     private struct Cut { var before: [String] = [], line = AttributedString(), after: [String] = [], found = true }
     @State private var mail: FolderMail?
     @State private var cut = Cut()
+    @State private var laid = false
     private static let mark = "sentence"
 
     var body: some View {
@@ -342,8 +345,8 @@ struct FolderMailPage: View {
             ScrollView {
                 if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); Rule(); text }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
             }
-            // The place is there once the rows are laid out.
-            .task(id: mail?.id) { if mail != nil, !place.quote.isEmpty, cut.found { try? await Task.sleep(for: .milliseconds(50)); reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
+            // The place is there once its row is laid out.
+            .onChange(of: laid) { if laid, !place.quote.isEmpty, cut.found { reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
         }
         .grounded().navigationTitle(mail?.isPaper == true ? "Paper" : "Mail").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .onAppear(perform: load)
@@ -363,7 +366,7 @@ struct FolderMailPage: View {
     private var text: some View {
         VStack(alignment: .leading, spacing: 12) {
             words(cut.before)
-            if !cut.line.characters.isEmpty { Text(cut.line).voice(.body).id(Self.mark) }
+            if !cut.line.characters.isEmpty { Text(cut.line).voice(.body).id(Self.mark).onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { laid = $0 } }
             words(cut.after)
         }
         .textSelection(.enabled)

@@ -72,6 +72,8 @@ import SwiftData
             do { return try await w.look(id).joined(separator: " ") } catch let e as MailFault { return Self.why(e) } catch let e as ToolFault { return e.told("") }
         }
     }
+    /// Until the jobs of a folder are done, also those that came in the meantime.
+    func settled(_ id: UUID) async { while let t = jobs[id]?.task { await t.value } }
     static func why(_ e: MailFault) -> String { e.kind == .offline ? "Your mailbox could not be reached." : e.told("") }
     /// Reads what is not read yet and writes the sentences. What a mailbox could not say before is still so.
     private func read(_ id: UUID) { run(id) { [weak self] _ in self?.busy[id].flatMap { $0.mail ? $0.fault : nil } ?? "" } }
