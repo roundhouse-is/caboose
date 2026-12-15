@@ -158,7 +158,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
     static func prepare() {
         let buttons = [UNNotificationAction(identifier: yes, title: "Allow once", options: .authenticationRequired), UNNotificationAction(identifier: no, title: "Not now", options: .authenticationRequired)]
-        center.setNotificationCategories(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category, RunBell.category] + FolderBell.categories))
+        center.setNotificationCategories(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category, RunBell.category, RunBell.waitingCategory] + FolderBell.categories))
     }
     /// What fits into an open notice. Nobody should allow what is cut off.
     static let most = 400

@@ -26,7 +26,7 @@ struct Planned {
     }
     fileprivate func same(_ r: UNNotificationRequest) -> Bool {
         let c = r.content
-        guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier else { return false }
+        guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier, c.summaryArgument == content.summaryArgument else { return false }
         return (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { abs($0.timeIntervalSince(at)) < 1 } ?? true
     }
 }

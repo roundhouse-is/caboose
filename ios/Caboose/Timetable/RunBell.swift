@@ -18,11 +18,22 @@ struct RunPhone {
 
 /// The notices of scheduled runs, as iOS keeps them.
 enum RunBell {
-    nonisolated static let front = "run:", due = "It is time. Tap to run it now.", answered = "run result", reply = "reply"
+    nonisolated static let front = "run:", due = "It is time. Tap to run it now.", answered = "run result", reply = "reply", waiting = "run due"
+    /// The one stack of all notices of the timetable. iOS names it in the summary line, which says how many there are and from which schedules.
+    nonisolated static let stack = front + "all"
+    private static let more = "%u more from %@"
     /// **Reply** opens the app, since what is sent there may need an approval, and that is given in the chat.
     static var category: UNNotificationCategory {
         UNNotificationCategory(identifier: answered, actions: [UNTextInputNotificationAction(identifier: reply, title: "Reply", options: .foreground, textInputButtonTitle: "Send", textInputPlaceholder: "")],
-                               intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A result")
+                               intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A result", categorySummaryFormat: more, options: [])
+    }
+    /// A notice that comes at its time has no action, and stands in the same stack.
+    static var waitingCategory: UNNotificationCategory {
+        UNNotificationCategory(identifier: waiting, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A schedule is due", categorySummaryFormat: more, options: [])
+    }
+    /// Puts a notice of a schedule in the stack, with the name of the schedule for the summary.
+    static func stacked(_ c: UNMutableNotificationContent, _ title: String) {
+        c.threadIdentifier = stack; c.summaryArgument = title; c.summaryArgumentCount = 1
     }
     private static var center: UNUserNotificationCenter { .current() }
 
@@ -31,7 +42,7 @@ enum RunBell {
         center.removeDeliveredNotifications(withIdentifiers: shown.filter { $0.hasPrefix(front) && !keep.contains($0) })
         planned = all.map { t in
             let c = UNMutableNotificationContent()
-            c.title = t.title; c.body = due; c.sound = .default; c.threadIdentifier = t.thread
+            c.title = t.title; c.body = due; c.sound = .default; c.categoryIdentifier = waiting; stacked(c, t.title)
             return Planned(id: t.id, at: t.at, content: c)
         }
         await PlannedNotices.fit()
@@ -42,8 +53,8 @@ enum RunBell {
     /// the result then only stands in its place.
     static func post(_ id: String, _ thread: String, _ title: String, _ text: String, _ reply: Bool) async {
         let c = UNMutableNotificationContent(), unread = await center.deliveredNotifications().contains { $0.request.identifier == id }
-        c.title = title; c.body = text; c.threadIdentifier = thread
-        if reply { c.categoryIdentifier = answered }
+        c.title = title; c.body = text; stacked(c, title)
+        c.categoryIdentifier = reply ? answered : waiting
         if unread { c.interruptionLevel = .passive } else { c.sound = .default }
         try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }

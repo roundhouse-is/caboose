@@ -124,6 +124,8 @@ When more times have passed, `catchUp` keeps the newest as due and writes the ot
 
 A notice has the name of its entry and its time, and the result is posted under the same name. [iOS alerts again for a notice that replaces another](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/add(_:withcompletionhandler:)), so a result whose notice is still unread is [passive](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel/passive): it stands in its place without a sound and without lighting the screen. The nearest 60 times of all runs are offered, and `PlannedNotices` plans the nearest 64 notices of runs, bills, letters and folders together, because iOS keeps no more than that. One that Shortcuts started the last time gets its notice a minute after the time, so it only comes when Shortcuts did not.
 
+All notices of the timetable share one `threadIdentifier` (`RunBell.stack`), so results of several schedules stand in one stack, as they fold under one row on Android. Each carries its schedule's name as `summaryArgument`, and the categories give `categorySummaryFormat` "%u more from %@", so the summary line names the schedules. The hidden-preview placeholder stays, and **Reply** stays on the result category.
+
 Nothing runs in Caboose at the moment of a notice. When somebody ignores them for days and iOS never starts the app, the notices of those days stand in one group until it does.
 
 ### A run that cannot end alone

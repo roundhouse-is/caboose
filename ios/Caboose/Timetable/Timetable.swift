@@ -27,8 +27,8 @@ import SwiftData
     var next: Automation? { all.filter { $0.due != nil }.min { $0.due! < $1.due! } }
     func running(_ a: Automation) -> (run: AutomationRun, chat: ChatModel)? { a.runs.lazy.compactMap { r in self.live[r.id].map { (r, $0) } }.first }
     private func run(of chat: UUID) -> AutomationRun? { all.lazy.flatMap(\.runs).first { $0.chat == chat } }
-    private func name(_ a: Automation, _ key: Date) -> String { "\(thread(a)):\(Int(key.timeIntervalSince1970))" }
-    private func thread(_ a: Automation) -> String { "\(RunBell.front)\(a.number)" }
+    private func name(_ a: Automation, _ key: Date) -> String { "\(RunBell.front)\(a.number):\(Int(key.timeIntervalSince1970))" }
+    private func thread(_ a: Automation) -> String { RunBell.stack }
     private func save() { try? context.save() }
 
     // MARK: Changes

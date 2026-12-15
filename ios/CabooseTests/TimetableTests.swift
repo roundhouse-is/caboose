@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import Caboose
 
 /// The cases of ScheduleTest, RunDraftTest, RunToolsTest, RunsTest and AfterRunTest on Android.
@@ -116,7 +117,7 @@ import Testing
         let a = t.keep(draft())
         #expect(a.due == at("2026-12-14T07:00") && a.state(seen.now, next: t.next) == .next)
         await t.serve()
-        #expect(seen.planned.count == 60 && seen.planned[0] == .init(id: id("2026-12-14T07:00"), thread: "run:1", title: "Morning", at: at("2026-12-14T07:00")) && seen.wake == at("2026-12-14T07:00") && s.chats.isEmpty)
+        #expect(seen.planned.count == 60 && seen.planned[0] == .init(id: id("2026-12-14T07:00"), thread: RunBell.stack, title: "Morning", at: at("2026-12-14T07:00")) && seen.wake == at("2026-12-14T07:00") && s.chats.isEmpty)
         seen.now = at("2026-12-14T07:20"); seen.open = false
         await t.serve()
         #expect(a.runs.map(\.end) == [.ok] && a.last?.text == "Sunny, two meetings." && a.due == at("2026-12-15T07:00"))
@@ -125,6 +126,16 @@ import Testing
         let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
         #expect(chat.title == "Morning" && chat.ordered.map(\.text) == ["Brief me", "**Sunny**, two meetings."])
         #expect(s.chats.count == 1)
+    }
+
+    @Test func resultsOfSeveralSchedulesStandInOneStackWithASummary() {
+        let a = UNMutableNotificationContent(), b = UNMutableNotificationContent()
+        RunBell.stacked(a, "Morning"); RunBell.stacked(b, "Evening")
+        #expect(a.threadIdentifier == b.threadIdentifier && a.threadIdentifier == RunBell.stack)
+        #expect(a.summaryArgument == "Morning" && b.summaryArgument == "Evening" && a.summaryArgumentCount == 1)
+        for k in [RunBell.category, RunBell.waitingCategory] { #expect(k.categorySummaryFormat == "%u more from %@" && !k.hiddenPreviewsBodyPlaceholder.isEmpty) }
+        #expect(RunBell.category.actions.map(\.identifier) == [RunBell.reply] && RunBell.waitingCategory.actions.isEmpty)
+        #expect(RunBell.category.identifier == RunBell.answered && RunBell.waitingCategory.identifier == RunBell.waiting)
     }
 
     @Test func aReplyGoesOnInTheChatOfTheRun() async throws {
