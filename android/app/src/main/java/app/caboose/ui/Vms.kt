@@ -669,16 +669,20 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 else SendQueue.next(all.filter { it.conversationId == id }, held, System.currentTimeMillis())?.takeIf { there || Spare.reads(by!!.pick, it.photos.isNotBlank(), Catalog.lists.value) }?.let { it to by.takeUnless { there } }
             }.filterNotNull().first()
             idle()
-            val s = here()
+            val s = here(); val seen = sendState()
             val row = s.db.queue().byId(next.id)
             if (row != null && !busy && convId.value == row.conversationId && editing.value != row.id && if (by == null) !offline else spare.value == by)
                 Turns.start(s.turn) { turn(s, row.conversationId, row.content, row.photoPaths, row.ref, 0, row, by?.pick) }
-            else delay(100)
+            // Not now: the next try is when something it depends on has changed.
+            else sendStates().first { it != seen }
             idle()
         }
     }
 
     /** Waits until the open chat has no answer on its way. Asked again and again, since another chat may be opened meanwhile. */
+    /** What decides whether a waiting message can go now. A turn that starts or ends changes [live]. */
+    private fun sendStates() = combine(listOf(queue, convId, editing, live, spare, prefs.flow, GatewayLink.all)) { it.toList() }
+    private fun sendState() = listOf(queue.value, convId.value, editing.value, live.value, spare.value, prefs.value, GatewayLink.all.value)
     private suspend fun idle() { while (busy) withTimeoutOrNull(500) { turn.value.job?.join() } }
 
     fun editQueued(q: QueuedMessage, typed: String) {
