@@ -36,7 +36,13 @@ object StepText {
         }.trim()
     }
 
-    private fun unnoted(s: String) = s.replace(MailText.ACTS_SOME + "\n", "").replace(MailText.ACTS_ONE + "\n", "")
+    /** What a step says, in place of the notice for the model, when a mail in it asks the assistant to act. */
+    const val WARNS = "A mail here tells the assistant what to do. Caboose treated it as text only."
+
+    private fun unnoted(s: String) = s.replace(MailText.ACTS_SOME + "\n", WARNS + "\n").replace(MailText.ACTS_ONE + "\n", WARNS + "\n")
+
+    /** [shown] split into whether it starts with [WARNS], and the rest. */
+    fun warned(shown: String): Pair<Boolean, String> = if (shown.startsWith(WARNS)) true to shown.removePrefix(WARNS).trimStart() else false to shown
 
     /** "Ann Lee: Lunch on Friday". The name of the sender, or the address when there is none. */
     fun line(f: MailText.Fenced): String {

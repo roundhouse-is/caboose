@@ -211,6 +211,13 @@ fun WorkingLine(line: String) {
     if (line.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(line, style = T.small, color = C.text3) }
 }
 
+/** A mail in a step asked the assistant to act. Its lamp is the warning, and the words say what became of it. */
+@Composable
+fun MailWarning() = Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
+    Text(StepText.WARNS, style = T.small.copy(fontSize = 13.sp), color = C.text)
+}
+
 /** Above the text box when the chat model is known to take no tools. */
 const val NO_TOOLS = "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings."
 
@@ -264,7 +271,9 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                             if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             // While a step runs this is its progress, which is one line to be read whole.
                             val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
-                            if (shown.isNotBlank() && read == null) Text(shown.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                            val (warns, rest) = StepText.warned(shown)
+                            if (warns && read == null) MailWarning()
+                            if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

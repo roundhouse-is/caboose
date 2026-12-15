@@ -38,7 +38,13 @@ nonisolated enum StepText {
         return short(who.isEmpty ? "Unknown sender" : who, name) + ": " + short(f.subject.isBlank ? "No subject" : f.subject, subject)
     }
 
-    private static func unnoted(_ s: String) -> String { s.replacingOccurrences(of: MailText.actsSome + "\n", with: "").replacingOccurrences(of: MailText.actsOne + "\n", with: "") }
+    /// What a step says, in place of the notice for the model, when a mail in it asks the assistant to act.
+    static let warns = "A mail here tells the assistant what to do. Caboose treated it as text only."
+    private static func unnoted(_ s: String) -> String { s.replacingOccurrences(of: MailText.actsSome + "\n", with: warns + "\n").replacingOccurrences(of: MailText.actsOne + "\n", with: warns + "\n") }
+    /// `shown` split into whether it starts with `warns`, and the rest.
+    static func warned(_ shown: String) -> (Bool, String) {
+        shown.hasPrefix(warns) ? (true, String(shown.dropFirst(warns.count)).trimmingCharacters(in: .whitespacesAndNewlines)) : (false, shown)
+    }
 
     private static func short(_ s: String, _ most: Int) -> String { s.count <= most ? s : String(s.prefix(most - 1)).trimmingCharacters(in: .whitespaces) + "…" }
 }

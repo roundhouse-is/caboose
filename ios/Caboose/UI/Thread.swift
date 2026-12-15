@@ -51,7 +51,11 @@ struct TrackView: View {
                             if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
                             let ways = PastChats.ways(s)
                             // What such a search found is words for the model. The chats are what a person can use.
-                            if ways.isEmpty, case let shown = StepText.shown(s.tool, s.result), !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(4) }
+                            if ways.isEmpty, case let (warns, shown) = StepText.warned(StepText.shown(s.tool, s.result)) {
+                                // A mail asked the assistant to act. Its lamp is the warning, and the words say what became of it.
+                                if warns { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(StepText.warns).voice(.small, Ink.text) } }
+                                if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(4) }
+                            }
                             ChatLinks(ways: ways)
                             if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
                         }

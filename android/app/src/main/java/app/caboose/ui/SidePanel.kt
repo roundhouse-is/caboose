@@ -140,7 +140,7 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(picked) { if (picked) { open = true; view.bringIntoView() } }
-    val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
+    val (warns, shown) = remember(s.name, s.result) { StepText.warned(StepText.shown(s.name, s.result)) }
     val (color, word) = when (s.status) {
         "done" -> C.green to "done"; "failed" -> C.accent to "failed"; "denied" -> C.text3 to "declined"
         "waiting" -> C.amber to "needs your OK"; else -> C.amber to "running"
@@ -153,6 +153,7 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
                 if (ToolNames.plain(s.name) != s.name) Text(s.name, style = T.mono, color = C.text3)
                 Text(listOfNotNull(word, took(s.ms), s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (warns) MailWarning()
                 if (!open && shown.isNotBlank()) Text(shown, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (open) SelectionContainer {
