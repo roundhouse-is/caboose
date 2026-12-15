@@ -55,8 +55,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
     val dao = remember { FolderDesk.dao(ctx) }
     val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
-    val mails by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
-    val entries by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(emptyList())
+    // Null until read, so that the place a reminder points at is looked for once the page has all its parts.
+    val mailsRead by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(null); val mails = mailsRead.orEmpty()
+    val entriesRead by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null); val entries = entriesRead.orEmpty()
+    val filesRead by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(null); val files = filesRead.orEmpty()
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     LifecycleStartEffect(id) { FolderDesk.look(ctx, id); onStopOrDispose { } }
     /** The mail that is open, with the sentence to show in it. */
@@ -65,12 +67,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     BackHandler(open != null) { open = null }
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
-    val spot = rememberSpot(id, at, scroll); val remind = folderReminders(read, state)
+    val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null); val remind = folderReminders(read, state)
     val f = read
     if (f?.createdAt == -1L) return
     if (vm.since == null && f != null) vm.since = f.seenAt
     val newest = mails.maxOfOrNull { it.news } ?: 0
-    val files by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(emptyList())
     val viewed = rememberSaveable { mutableStateOf<Long?>(null) }
     files.firstOrNull { it.id == viewed.value }?.let { FolderFileView(it) { viewed.value = null } }
     mails.firstOrNull { it.id == open?.first }?.let { m -> MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }) { open = null }; return }

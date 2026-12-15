@@ -115,7 +115,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     var addMem by remember { mutableStateOf(false) }
     var view by rememberSaveable { mutableStateOf<String?>(null) }
     var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(Unit) { Links.wanted.collect { if (it == app.caboose.surfaces.Place.Search) { q = ""; view = null; chosen = null; delay(150); runCatching { find.requestFocus() }; Links.wanted.value = null } } }
+    LaunchedEffect(Unit) { Links.wanted.collect { if (it == app.caboose.surfaces.Place.Search) { q = ""; view = null; chosen = null; find.focusSoon(); Links.wanted.value = null } } }
     var asked by remember { mutableStateOf<Pair<List<LibraryEntry>, List<String>>?>(null) }
     val titles = remember(convs) { convs.associate { it.id to it.title } }
     var stored by remember { mutableStateOf<List<MediaItem>?>(null) }

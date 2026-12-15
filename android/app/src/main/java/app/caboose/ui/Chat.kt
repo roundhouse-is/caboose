@@ -128,6 +128,7 @@ import app.caboose.letters.LetterNote
 import app.caboose.net.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import java.io.File
@@ -152,11 +153,7 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}) {
     // The choice must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val buttons = remember { BringIntoViewRequester() }
-    val win = rememberWin()
-    LaunchedEffect(win) {
-        // Twice, because the keyboard may still be leaving.
-        repeat(2) { delay(400); buttons.bringIntoView() }
-    }
+    InViewOnceTheKeyboardLeaves(buttons, rememberWin())
     val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
     val picked = g.picks?.state?.collectAsState()?.value
     val ready = picked == null || picked.open == 0
@@ -550,6 +547,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     var askEar by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.transcript.collect { input = (input + " " + it).trim() } }
     val typeHere = remember { FocusRequester() }; val button = remember { FocusRequester() }
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
     LaunchedEffect(Unit) {
         Handoff.pending.collect { p ->
             if (p == null) return@collect
@@ -563,7 +561,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
                 p.files.forEach { vm.attachFile(it.uri, it) }
             }
-            Handoff.consume(p); delay(150); runCatching { typeHere.requestFocus(); kb?.show() }
+            Handoff.consume(p)
+            // The keyboard only comes to a window that has the focus, which a screen that was just opened may not have yet.
+            snapshotFlow { window.isWindowFocused }.first { it }
+            if (typeHere.focusSoon()) kb?.show()
         }
     }
     // Turning or folding the phone rebuilds the screen and drops focus. With a keyboard it would land on New chat, where Enter leaves the chat.
@@ -571,8 +572,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     var focused by remember { mutableStateOf(false) }
     // The loss during that rebuild comes before the state is saved, and must not count as leaving the field.
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(Unit) { if (typing) { delay(150); runCatching { typeHere.requestFocus() } } }
-    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { delay(50); if (!vm.papers.covers) { runCatching { typeHere.requestFocus() }; ComposerFocus.wanted.value = false } } } }
+    LaunchedEffect(Unit) { if (typing) typeHere.focusSoon() }
+    // A reader that opens with the same change covers the chat, and its own text box takes the focus.
+    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { composed(); if (!vm.papers.covers) { typeHere.focusSoon(); ComposerFocus.wanted.value = false } } } }
     // A reason takes longer to read than "Copied".
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }

@@ -52,7 +52,6 @@ import app.caboose.net.OpenRouter
 import app.caboose.net.Rh
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -129,7 +128,7 @@ fun CheckCard(c: ServerLogic.Card) {
     val col = lampColor(c.tone)
     val here = remember { BringIntoViewRequester() }
     // Once the keyboard has left, the answer must be in view.
-    LaunchedEffect(c) { repeat(2) { delay(300); here.bringIntoView() } }
+    InViewOnceTheKeyboardLeaves(here, c)
     Panel(Modifier.bringIntoViewRequester(here).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, border = col) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 6.dp)) { Lamp(col, 10.dp) }
@@ -171,7 +170,7 @@ fun AskChatModel(f: ServerForm, key: String) {
         var open by remember { mutableStateOf(false) }
         val here = remember { BringIntoViewRequester() }
         // After the check result, which comes into view first: with large text this question would stay below the screen.
-        LaunchedEffect(f.found) { if (ids.size > 1 && f.chat.isEmpty()) { delay(1_200); here.bringIntoView() } }
+        if (ids.size > 1 && f.chat.isEmpty()) InViewOnceTheKeyboardLeaves(here, f.found, later = 1)
         ValueRow("Chat model", f.chat.ifEmpty { "Choose" }, Modifier.bringIntoViewRequester(here)) { open = true }
         if (open) PickSheet("Chat model", listOf(PickGroup("", "", "", ids, list.state == ListState.Names, notes(list))), JobPick("", f.chat), typeFor = list.open(ModelJob.Chat), onClose = { open = false }) { f.chat = it.model }
     } else {

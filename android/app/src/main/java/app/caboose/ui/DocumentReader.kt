@@ -56,7 +56,6 @@ import app.caboose.page.PageState
 import app.caboose.share.DocFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
@@ -250,7 +249,7 @@ private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
     var before by rememberSaveable(p.doc) { mutableIntStateOf(0) }
     val here = remember { FocusRequester() }
     DisposableEffect(Unit) { vm.papers.covers = true; onDispose { vm.papers.covers = false } }
-    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { delay(50); runCatching { here.requestFocus() }; ComposerFocus.wanted.value = false } } }
+    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { here.focusSoon(); ComposerFocus.wanted.value = false } } }
     fun send() { if (typed.isNotBlank() && live == null && vm.send(typed, emptyList(), "Text", about = vm.quote.value)) { before = p.version; typed = ""; kb?.hide() } }
     val answer = remember(messages) { messages.drop(messages.indexOfLast { it.role == "user" } + 1).lastOrNull { it.role == "assistant" } }
     val big = rememberWin().bigFont

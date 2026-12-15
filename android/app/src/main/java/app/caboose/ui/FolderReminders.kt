@@ -30,7 +30,6 @@ import app.caboose.remind.Reminders
 import app.caboose.work.Notif
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -55,9 +54,11 @@ class PageSpot(val at: String, private val scroll: ScrollState) {
 }
 
 @Composable
-fun rememberSpot(id: Long, at: String, scroll: ScrollState): PageSpot {
+fun rememberSpot(id: Long, at: String, scroll: ScrollState, read: Boolean): PageSpot {
     val spot = remember(id, at) { PageSpot(at, scroll) }; var gone by rememberSaveable(id, at) { mutableStateOf(at.isBlank()) }; val gap = with(LocalDensity.current) { 16.dp.toPx() }
-    if (!gone) LaunchedEffect(spot.y >= 0) { if (spot.y >= 0) { delay(400); scroll.scrollTo((spot.y - spot.head - gap).toInt().coerceAtLeast(0)); gone = true } }
+    // Once all of the page is [read] and laid out, so that nothing above the place moves it on.
+    val there = read && spot.y >= 0
+    if (!gone) LaunchedEffect(there) { if (there) { composed(); scroll.scrollTo((spot.y - spot.head - gap).toInt().coerceAtLeast(0)); gone = true } }
     return spot
 }
 
