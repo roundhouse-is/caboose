@@ -7,11 +7,14 @@ nonisolated struct FolderCopy: Codable {
     struct Mail: Codable {
         var id: Int, folderId: Int, account: String, box: String, uid: Int, messageId: String?, refs: String?, sender: String, senderName: String?, subject: String, at: Int, text: String, hosts: String?
         var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
-        /// Set for a paper, which this app does not have.
-        var paper: String?
+        /// Set for a paper. `part` is its mail, `file` its row in `files`, and `filesAt` when its words were read. Of a mail, when its papers were
+        /// kept, which a restore forgets, so they are fetched again.
+        var paper: String?, part: Int?, file: Int?, filesAt: Int?
         /// The reservations in it as data for programs.
         var data: String?
     }
+    /// A paper that the person put in. Those of mails come from the mailbox again. Its bytes are `folder-<id>.<end>` beside the file.
+    struct File: Codable { var id: Int, folderId: Int, mailId: Int, name: String, mime: String, size: Int }
     struct Entry: Codable {
         var id: Int, folderId: Int, kind: String, label: String?, words: String?, value: String?, who: String?, due: String?, quote: String, source: String?, sourceId: Int, at: Int
         var doubt: String?, confirmed: Bool?, replacedBy: Int?, fix: String?, fixedAt: Int?, was: String?
@@ -19,15 +22,20 @@ nonisolated struct FolderCopy: Codable {
         var plan: String?
     }
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
+    var files: [File]?
 
     private static let said = "said", written = "mail", letter = "letter", mine = "person"
     private static func time(_ ms: Int?) -> Date? { ms.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil } }
     private static func split(_ s: String?) -> [String] { (s ?? "").split(separator: " ").map(String.init) }
 
     init() {}
-    /// `messages` are the numbers that the messages of the chats have in the file. Also gives the numbers of the entries, for the cards.
-    @MainActor static func of(_ all: [Folder], _ messages: [UUID: Int]) -> (copy: FolderCopy, entries: [UUID: [Int: Int]]) {
-        var c = FolderCopy(), numbers: [UUID: [Int: Int]] = [:], gone: [UUID: Int] = [:]
+    /// The name that the bytes of `f` have in a backup, as on Android.
+    static func saved(_ f: File) -> String { "folder-\(f.id).\(PaperFile.ends[f.mime] ?? "bin")" }
+
+    /// `messages` are the numbers that the messages of the chats have in the file. Also gives the numbers of the entries, for the cards, and the
+    /// papers that go along with their names in the file.
+    @MainActor static func of(_ all: [Folder], _ messages: [UUID: Int]) -> (copy: FolderCopy, entries: [UUID: [Int: Int]], papers: [(saved: String, file: PaperFile)]) {
+        var c = FolderCopy(), numbers: [UUID: [Int: Int]] = [:], gone: [UUID: Int] = [:], papers: [(saved: String, file: PaperFile)] = [], files: [File] = []
         // What was said in a chat that is no longer there still comes from one message.
         func message(_ id: UUID) -> Int { if let n = messages[id] { return n }; let n = gone[id] ?? -gone.count - 1; gone[id] = n; return n }
         // What a letter said goes by the message of its card, below 0. A card that is gone gets a number that no message has.
@@ -41,11 +49,18 @@ nonisolated struct FolderCopy: Codable {
         for f in all {
             c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil))
             var mails: [Int: Int] = [:], ids: [Int: Int] = [:]
-            for m in f.mails {
+            let rows = f.mails
+            for (i, m) in rows.enumerated() { mails[m.id] = c.mails.count + i + 1 }
+            for m in rows {
                 let n = c.mails.count + 1
-                mails[m.id] = n
+                var file: Int?
+                if m.added, m.place == .inside, let p = m.file {
+                    let r = File(id: files.count + 1, folderId: f.code, mailId: n, name: m.subject, mime: p.kind, size: p.size)
+                    files.append(r); papers.append((saved(r), p)); file = r.id
+                }
                 c.mails.append(.init(id: n, folderId: f.code, account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, refs: m.refs.joined(separator: " "), sender: m.sender, senderName: m.name, subject: m.subject, at: max(0, m.at.milliseconds), text: m.text, hosts: m.hosts.joined(separator: " "),
-                    own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0, data: m.data ?? ""))
+                    own: m.own, newsletter: m.newsletter, failed: m.failed, fits: m.fits?.rawValue ?? "", number: m.number, place: m.place.rawValue, why: m.why?.rawValue ?? "", byPerson: m.byPerson, readAt: m.read ? (m.readAt ?? f.created).milliseconds : 0, foundAt: m.found?.milliseconds ?? 0,
+                    paper: m.paper?.rawValue ?? "", part: m.part.flatMap { mails[$0] } ?? 0, file: file ?? 0, filesAt: m.isPaper ? m.filed?.milliseconds ?? 0 : 0, data: m.data ?? ""))
             }
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
@@ -56,11 +71,13 @@ nonisolated struct FolderCopy: Codable {
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
         }
-        return (c, numbers)
+        c.files = files
+        return (c, numbers, papers)
     }
     /// The folders as this iPhone keeps them. Mails and entries keep the numbers of the file. `messages` are the messages of the chats by theirs.
-    @MainActor func all(_ messages: [Int: UUID]) -> [Folder] {
-        let known = self.mails.filter { ($0.paper ?? "").isEmpty }, ids = Set(known.map(\.id))
+    /// `file` puts a paper that came with the file in its place.
+    @MainActor func all(_ messages: [Int: UUID], file: (File) -> PaperFile? = { _ in nil }) -> [Folder] {
+        let known = self.mails, ids = Set(known.map(\.id)), files = Dictionary((self.files ?? []).map { ($0.id, $0) }) { a, _ in a }
         let mails = Dictionary(grouping: known, by: \.folderId)
         // What a paper said has nothing here that it could be looked up in.
         let entries = Dictionary(grouping: self.entries.filter { [Self.said, Self.letter].contains($0.source) || $0.source ?? Self.written == Self.written && ids.contains($0.sourceId) }, by: \.folderId)
@@ -70,7 +87,7 @@ nonisolated struct FolderCopy: Codable {
             let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
             f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created
             if let seen = Self.time(r.seenAt) { f.saw(seen) }
-            f.mails = (mails[r.id] ?? []).map(Self.mail)
+            f.mails = (mails[r.id] ?? []).map { m in var o = Self.mail(m); if let n = m.file, let r = files[n] { o.file = file(r) }; return o }
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
             let there = Set(f.entries.map(\.id))
             f.entries = f.entries.map { e in var e = e; if let r = e.replaced, !there.contains(r) { e.replaced = nil }; return e }
@@ -95,6 +112,11 @@ nonisolated struct FolderCopy: Codable {
         m.own = r.own ?? false; m.newsletter = r.newsletter ?? false; m.failed = r.failed ?? false; m.fits = r.fits.flatMap(FolderMail.Fits.init); m.number = r.number ?? ""
         m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
         m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt); m.data = r.data.flatMap { $0.isEmpty ? nil : $0 }
+        if let p = r.paper, !p.isEmpty {
+            // One of a kind that this app does not know came in some other way.
+            m.paper = FolderPaper(rawValue: p) ?? .shared; m.part = r.part.flatMap { $0 > 0 ? $0 : nil }; m.filed = time(r.filesAt)
+            if m.paper == .mail, m.part == nil { m.paper = .shared }
+        }
         return m
     }
     /// Nil for a kind that this app does not know.

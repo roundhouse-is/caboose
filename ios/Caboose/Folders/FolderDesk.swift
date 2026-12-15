@@ -4,7 +4,7 @@ import SwiftData
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
     /// What is done for a folder right now. `fault` is why it stopped before the end, and `mail` says that a mailbox is the reason.
-    struct Busy: Equatable { var done = 0, of = 0, fault = "", looking = false, mail = false; var runs: Bool { fault.isEmpty } }
+    struct Busy: Equatable { var done = 0, of = 0, fault = "", looking = false, mail = false, papers = ""; var runs: Bool { fault.isEmpty } }
     private(set) var busy: [UUID: Busy] = [:]
     /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
@@ -92,7 +92,11 @@ import SwiftData
         var left: Busy?
         do {
             let w = work, fault = try await step(w)
-            try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) }
+            // A server that is away does not keep the papers from the phone.
+            var away: Error?
+            do { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } } catch { try Task.checkCancellation(); away = error }
+            if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
+            if let away { throw away }
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
         } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
         stay.end(done: left == nil)
@@ -106,11 +110,18 @@ import SwiftData
         save()
     }
     func undo(_ f: Folder) { f.state = was[f.id] ?? .kept; save(); look(f.id) }
+    /// Puts a paper in and reads it. Gives why it could not be kept, or nil.
+    func paper(_ f: Folder, _ how: FolderPaper, _ came: [Data], name: String = "") async -> String? {
+        do { try await work.addPaper(f.id, how, came, name: name) } catch { return app.told(error, "The paper could not be kept.") }
+        read(f.id)
+        return nil
+    }
     /// Its page was left, so a folder that was deleted on it is gone for good.
     func left(_ id: UUID) {
-        guard let f = app.store.folder(id), f.state == .removed else { return }
+        guard let f = app.store.folder(id), f.state == .removed else { if let f = app.store.folder(id) { work.leftPapers(f) }; return }
         app.store.context.delete(f)
         save()
+        FolderFiles.tidy(app.store)
     }
 
     // MARK: By itself

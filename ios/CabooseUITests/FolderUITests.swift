@@ -53,13 +53,15 @@ final class FolderUITests: ScreenTest {
                                   "entries": [["kind": "deadline", "quote": ready, "words": "Repair ready", "value": f.string(from: .now - 2 * 86_400), "who": "them"]]]
         return [one, two].map(Case.init)
     }
-    private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false) throws {
+    private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false, files: [MailStandIn.File] = [], more: [Case] = []) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
         let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init), held = own ?? all
         moved = Case(try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" }))
-        let every = held + [moved!]
-        mail = try MailStandIn(password: "abcdefghijklmnop", mails: held.map(\.raw))
+        let every = held + [moved!] + more
+        // The stand-in makes the last mail one of several parts, which needs its own type.
+        let raws = held.map(\.raw).enumerated().map { $0.offset == held.count - 1 && !files.isEmpty ? $0.element.replacing("Content-Type: text/plain; charset=utf-8\n", with: "") : $0.element }
+        mail = try MailStandIn(password: "abcdefghijklmnop", mails: raws, files: files)
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { Self.reply($0, every) }
         open(); openSettings(); tap("Services"); tap("Add mail")
@@ -239,7 +241,7 @@ final class FolderUITests: ScreenTest {
     /// Looks for something that is further down.
     private func reach(_ words: String) {
         let it = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        for _ in 0..<14 { if it.exists, it.isHittable, it.frame.midY < app.frame.height * 0.8 { return }; app.swipeUp(velocity: .slow) }
+        for _ in 0..<30 { if it.exists, it.isHittable, it.frame.midY < app.frame.height * 0.8 { return }; app.swipeUp(velocity: .slow) }
         // The end of the page cannot come higher.
         XCTAssert(it.exists && it.isHittable, "\(words) is not on the screen")
     }
@@ -324,5 +326,71 @@ final class FolderUITests: ScreenTest {
         app.buttons["Send"].firstMatch.tap(); seen("Send this email?"); shot("question-again"); tap("Not now"); app.buttons["Close"].firstMatch.tap()
         XCTAssert(app.staticTexts["Ask for news"].waitForNonExistence(timeout: patience))
         reach("Reminders"); shot("switch-again")
+    }
+
+    // MARK: Papers
+
+    /// The offer of folders.json, as a PDF that came with the last mail, and what a model reads in it.
+    private func offer() throws -> (file: MailStandIn.File, read: Case) {
+        let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
+        let c = try XCTUnwrap((doc["papers"] as? [[String: Any]])?.first), last = try XCTUnwrap((doc["later"] as? [[String: Any]])?.first)
+        let text = c["text"] as? String ?? ""
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { r in
+            r.beginPage()
+            (text as NSString).draw(in: CGRect(x: 60, y: 60, width: 475, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+        }
+        return (.init(name: "offer.pdf", type: "application/pdf", data: pdf), Case(c.merging(["subject": "Attachment offer.pdf", "date": last["date"] ?? ""]) { _, b in b }))
+    }
+    /// A photo of a page, for the camera.
+    private func photo(_ lines: [String]) throws -> String {
+        let box = CGRect(x: 0, y: 0, width: 1_240, height: 1_754), file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg"), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        try UIGraphicsImageRenderer(size: box.size, format: format).jpegData(withCompressionQuality: 0.9) { c in
+            UIColor(white: 0.95, alpha: 1).setFill(); c.fill(box)
+            for (i, l) in lines.enumerated() { (l as NSString).draw(at: CGPoint(x: 130, y: 150 + i * 56), withAttributes: [.font: UIFont.systemFont(ofSize: 28)]) }
+        }.write(to: file)
+        return file.path()
+    }
+
+    /// The offer of a mail is kept and read on the phone, a photo of a receipt is put in, and the folder becomes one PDF.
+    func testPapersAreKeptReadAndShared() throws {
+        try papers(large: false)
+    }
+    func testPapersInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try papers(large: true)
+    }
+    private func papers(large: Bool) throws {
+        let (file, read) = try offer(), end = large ? "-largest" : ""
+        app.launchEnvironment["CABOOSE_CAMERA"] = try photo(["Kestrel Laptops", "Receipt 5512", "Price 1,149.00 euros"])
+        try start(files: [file], more: [read])
+        find("Keep this folder").tap()
+        seen("The screen is late.")
+        let asked = expectation(for: NSPredicate { _, _ in self.server.chats.contains { $0.body.contains("Attachment offer.pdf") } }, evaluatedWith: nil)
+        wait(for: [asked], timeout: patience * 3)
+        reach("offer.pdf")
+        shot("papers\(end)")
+        XCTAssert(server.chats.contains { $0.body.contains("Attachment offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
+        XCTAssertFalse(server.chats.contains { $0.body.contains("JVBERi") }, "and never the file")
+        find("More for this paper: offer.pdf").tap(); tap("What it says")
+        seen("Offer 2027-118")
+        shot("paper-words\(end)")
+        back()
+        find("Add a paper").tap()
+        shot("paper-add\(end)")
+        tap("Camera")
+        // The iPhone reads the photo first, which a slow machine takes a while for.
+        XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: patience * 2))
+        reach("Scan of")
+        shot("paper-scan\(end)")
+        tap("More for this folder"); tap("Share as PDF")
+        seen("Papers at the end")
+        let pick = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'offer.pdf'")).firstMatch
+        for _ in 0..<6 where !pick.isHittable { app.swipeUp(velocity: .slow) }
+        pick.tap()
+        shot("share\(end)")
+        tap("Look at it")
+        seen("It is still only on this iPhone.")
+        shot("share-look\(end)")
     }
 }

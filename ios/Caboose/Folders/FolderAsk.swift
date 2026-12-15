@@ -47,6 +47,7 @@ enum FolderAsk {
         if e.said { return "the user said it on \(on(e.at, w))" }
         if e.posted { return "letter on paper, \(on(e.at, w))" }
         let m = w.state.mail(e), from = m.map { $0.name.isBlank ? $0.sender : $0.name } ?? "an unknown sender"
+        if let m, m.isPaper { return "paper \"\(MailText.header(m.subject))\" " + (m.added ? "that the user put in on " : "that came with a mail from \(MailText.header(from)), ") + on(m.at, w) }
         let subject = m.flatMap { $0.subject.isBlank ? nil : ", \"\(MailText.header($0.subject))\"" } ?? ""
         return (m?.own == true ? "mail the user wrote on " : "mail from \(MailText.header(from)), ") + on(e.at, w) + subject
     }
@@ -86,11 +87,11 @@ enum FolderAsk {
         let long = said.filter { $0.count > 3 || $0.contains(where: \.isNumber) }, want = long.isEmpty ? said : long
         guard !want.isEmpty else { return "" }
         var out: [String] = [], left = room
-        for m in w.state.inside.sorted(by: { $0.at > $1.at }) {
+        for m in (w.state.inside + w.state.papers).sorted(by: { $0.at > $1.at }) {
             let hits = FolderRead.fresh(m.text).components(separatedBy: "\n").filter { l in !l.isBlank && want.contains { l.lowercased().contains($0) } && !MailText.suspicious(l) }
             guard !hits.isEmpty else { continue }
             let body = hits.prefix(lines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(400)) }.joined(separator: "\n")
-            let s = fence("\(w.id)-\(m.id)", from: m.own ? "the user" : "\(m.name) <\(m.sender)>".trimmingCharacters(in: .whitespaces), m.subject, body, date: on(m.at, w))
+            let s = fence("\(w.id)-\(m.id)", from: m.added ? "a paper of the user" : m.own ? "the user" : "\(m.name) <\(m.sender)>".trimmingCharacters(in: .whitespaces), m.isPaper ? "Paper \(m.subject)" : m.subject, body, date: on(m.at, w))
             if s.count > left || out.count == mails { break }
             out.append(s); left -= s.count + 1
         }
@@ -117,6 +118,9 @@ enum FolderAsk {
         let frame = fenced("").count
         func fits(_ b: String) -> Bool { b.count + frame <= room }
         let whole = body(list.map { line(w, $0, quotes: true) }, old.map { line(w, $0, quotes: false) })
+        // What the papers say is among the entries. Their names are for a question about a paper itself.
+        let papers = s.papers.sorted { $0.at > $1.at }, named = papers.isEmpty ? "" : "\nPapers: " + papers.prefix(listed).map { "\(MailText.header($0.subject)), \(on($0.at, w))" }.joined(separator: "; ") + (papers.count > listed ? " and \(papers.count - listed) more" : "")
+        if fits(whole + named) { return fenced(whole + named) }
         if fits(whole) { return fenced(whole) }
         let bare = list.map { line(w, $0, quotes: false) }
         if case let b = body(bare), fits(b) { return fenced(b) }

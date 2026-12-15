@@ -137,7 +137,7 @@ nonisolated enum FolderRead {
 
     static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current) -> String {
         let mails = pieces.enumerated().map { i, p in
-            MailText.wrap(id: "\(i + 1)", from: "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text, by: p.mail.own ? "person" : "")
+            MailText.wrap(id: "\(i + 1)", from: p.mail.added ? "a paper of the person" : "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.isPaper && !p.mail.added ? "Attachment \(p.mail.subject)" : p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text, by: p.mail.own ? "person" : "")
         }
         return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n")
     }

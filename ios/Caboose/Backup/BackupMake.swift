@@ -133,6 +133,8 @@ struct BackupMake {
         }
         let folders = FolderCopy.of(store.shelf, said)
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
+        // The papers that the person put into folders are nowhere else. They go where the folders go.
+        if keys { for p in folders.papers { media.append(.init(name: p.saved, source: .file(FolderFiles.url(store, p.file)))) } }
         let facts = app.memories.all.reversed().enumerated().map { BackupDoc.Fact(id: $0.offset + 1, text: $0.element.text, source: $0.element.learned ? "learned" : "you", createdAt: $0.element.created.milliseconds) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
         let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))

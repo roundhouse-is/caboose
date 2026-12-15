@@ -181,6 +181,13 @@ struct MailDesk {
         guard let b = boxes().first(where: { $0.id == box }), works(b), b.read else { return nil }
         return try await ask(b) { try await $0.get(all: true, uid) }
     }
+    /// Whether the mails of the mailbox `box` can be fetched now.
+    func reads(_ box: Int) -> Bool { boxes().first { $0.id == box }.map { works($0) && $0.read } ?? false }
+    /// One file of a mail that `whole` gave.
+    func file(_ box: Int, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? {
+        guard let b = boxes().first(where: { $0.id == box }), works(b), b.read else { return nil }
+        return try await ask(b) { try await $0.file(all: true, uid, a) }
+    }
 
     /// The number that the mail `id` has in all mail of a mailbox, which is mostly still `uid`. Nil when it is gone.
     func place(of id: String, _ box: Int, _ uid: Int) async throws -> Int? {

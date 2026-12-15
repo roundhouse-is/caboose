@@ -165,16 +165,19 @@ import UIKit
         #expect(b.connections.all.map(\.name) == ["Notes"] && b.connections.key(b.connections.all[0]) == "note-key")
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().appending(path: "media").path))
     }
+    /// A booking comes along, and a paper too, without its file when the backup has none.
     @Test func whatOnlyAndroidHasInAFolderIsLeftOut() throws {
         func entry(_ id: Int, _ kind: String, _ source: String, _ of: Int, by: String = "null") -> String {
             #"{"id":\#(id),"folderId":7,"kind":"\#(kind)","words":"Entry \#(id)","quote":"x","source":"\#(source)","sourceId":\#(of),"at":5,"replacedBy":\#(by),"plan":"{}"}"#
         }
         func mail(_ id: Int, _ paper: String) -> String { #"{"id":\#(id),"folderId":7,"account":"1","box":"all","uid":0,"sender":"a@shop.example","subject":"S\#(id)","at":5,"text":"x","place":"in","paper":"\#(paper)"}"# }
         let entries = [entry(1, "event", "mail", 1, by: "2"), entry(2, "event", "mail", 2), entry(3, "event", "letter", -1), entry(4, "plan", "mail", 1), entry(5, "event", "said", 9)]
-        let card = UUID(), json = #"{"folders":[{"id":7,"name":"Trip","state":"kept","createdAt":5,"told":"x","filed":"no"}],"mails":[\#(mail(1, "")),\#(mail(2, "camera"))],"entries":[\#(entries.joined(separator: ","))],"files":[{"id":1}]}"#
+        let card = UUID(), json = #"{"folders":[{"id":7,"name":"Trip","state":"kept","createdAt":5,"told":"x","filed":"no"}],"mails":[\#(mail(1, "")),\#(mail(2, "camera"))],"entries":[\#(entries.joined(separator: ","))],"files":[{"id":1,"folderId":7,"mailId":2,"name":"scan.pdf","mime":"application/pdf","size":3}]}"#
         let f = try #require(try JSONDecoder().decode(FolderCopy.self, from: Data(json.utf8)).all([1: card]).first)
-        #expect(f.mails.map(\.subject) == ["S1"] && f.entries.map(\.id) == [1, 3, 4, 5] && f.entries.allSatisfy { $0.replaced == nil })
-        #expect(f.entries.map(\.letter) == [nil, card, nil, nil] && f.entries.map(\.posted) == [false, true, false, false] && f.entries[3].said && f.entries[2].plan == "{}", "a booking comes along")
+        let scan = f.mails.first { $0.paper != nil }
+        #expect(f.mails.map(\.subject).sorted() == ["S1", "S2"] && scan?.paper == .camera && scan?.file == nil)
+        #expect(f.entries.map(\.id) == [1, 2, 3, 4, 5] && f.entries.first?.replaced == 2)
+        #expect(f.entries.map(\.letter) == [nil, nil, card, nil, nil] && f.entries.map(\.posted) == [false, false, true, false, false] && f.entries[4].said && f.entries[3].plan == "{}", "a booking comes along")
     }
     @Test func aLetterGoesAlongWithItsFolder() async throws {
         let a = try phone(), b = try phone(), c = Chat(title: "Letter", system: ""), f = Folder(name: "Income", at: .now)

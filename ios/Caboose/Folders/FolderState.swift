@@ -11,7 +11,8 @@ nonisolated struct FolderState: Sendable {
     let timeline: [FolderEntry], numbers: [FolderEntry]
     /// What speaks against a word of the person and waits for their answer.
     let asks: [FolderEntry]
-    let inside: [FolderMail], waiting: [FolderMail]
+    /// The papers stand apart from the mails, since one says nothing about who wrote last.
+    let inside: [FolderMail], waiting: [FolderMail], papers: [FolderMail]
     /// The mails that gave an entry which the person took out.
     private let emptied: Set<Int>
     /// The journey, when the bookings make one.
@@ -27,7 +28,8 @@ nonisolated struct FolderState: Sendable {
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
-        inside = mails.filter { $0.place == .inside }; waiting = mails.filter { $0.place == .waits }
+        inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
+        papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
         trip = FolderTrip.of(self, zone)
     }
 
@@ -57,12 +59,13 @@ nonisolated struct FolderState: Sendable {
     struct News { var entries: [FolderEntry] = [], mails: [FolderMail] = [], waiting = 0; var none: Bool { entries.isEmpty && mails.isEmpty && waiting == 0 } }
     /// What came in after `since`, the `Folder.seen` of the last visit.
     func news(_ since: Date?) -> News {
-        let l = Self.fresh(mails, since), came = l.filter { $0.place == .inside }, ids = Set(came.map(\.id)), open = Set(asks.map(\.id))
+        let l = Self.fresh(mails, since), came = l.filter { $0.place == .inside }, open = Set(asks.map(\.id))
+        let ids = Set(came.map(\.id)).union(since.map { s in papers.filter { !$0.own && ($0.readAt ?? .distantPast) > s }.map(\.id) } ?? [])
         let new = newest.filter { !$0.said && ids.contains($0.mail) && ($0.replaced == nil || !$0.sure) && !open.contains($0.id) }, told = Set((new + asks).map(\.mail)).union(emptied)
         return News(entries: new, mails: came.filter { !told.contains($0.id) }, waiting: l.count - came.count)
     }
     /// The mails of others that gave the page something after `since`. None before the first look.
-    static func fresh(_ mails: [FolderMail], _ since: Date?) -> [FolderMail] { since.map { s in mails.filter { !$0.own && ($0.news ?? .distantPast) > s } } ?? [] }
+    static func fresh(_ mails: [FolderMail], _ since: Date?) -> [FolderMail] { since.map { s in mails.filter { !$0.own && !$0.isPaper && ($0.news ?? .distantPast) > s } } ?? [] }
 
     /// The number of this kind that was known before the doubtful `e`.
     func known(_ e: FolderEntry) -> FolderEntry? { numbers.first { $0.sure && $0.label == "phone" && $0.at < e.at && $0.value != e.value } }
@@ -181,7 +184,7 @@ nonisolated struct FolderState: Sendable {
 
     /// The entries whose mail is in the folder. Those of a mail that was taken out are kept beside, in case it comes back.
     private static func live(_ entries: [FolderEntry], _ mails: [FolderMail]) -> [FolderEntry] {
-        let out = Set(mails.filter { $0.place != .inside }.map(\.id))
+        let out = Set(mails.filter { $0.place != .inside || FolderPapers.gone($0, mails) }.map(\.id))
         return entries.filter { $0.said || !out.contains($0.mail) }
     }
     /// Of these a folder has one at a time, and a newer one takes the place of the one before.

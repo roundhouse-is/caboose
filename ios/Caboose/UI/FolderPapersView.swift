@@ -1,0 +1,263 @@
+import PDFKit
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The words about where a paper is from, and why it is not here. The same as on Android.
+enum PaperWords {
+    static func from(_ p: FolderMail) -> String {
+        let day = FolderWords.day(p.at)
+        switch p.paper {
+        case .mail: return p.own ? "From your mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
+        case .camera: return "You took it with the camera on \(day)"
+        case .bill: return "From a bill in a chat, put in on \(day)"
+        default: return "You put it in on \(day)"
+        }
+    }
+    static func missing(_ p: FolderMail) -> String? {
+        switch p.why {
+        case .big: return "It is larger than \(FolderPapers.mostMB) MB, so it stays in its mail."
+        case .full: return "The papers of this folder take \(FolderPapers.roomMB) MB already, so it stays in its mail."
+        case .many: return "Its mail has more than \(FolderPapers.perMail) files, so this one stays there."
+        default: break
+        }
+        if p.file != nil || p.paper == .bill && !p.text.isBlank { return nil }
+        return p.added ? "The paper is not on this iPhone any more. Its words are." : "It is not on this iPhone yet. Tap Look now while you are online."
+    }
+    static func kind(_ f: PaperFile) -> String { f.kind == PaperFile.pdf ? "PDF" : f.kind == PaperFile.pass ? "Pass" : "Picture" }
+    static func size(_ f: PaperFile) -> String { ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file) }
+    static let add = "It stays with this folder on your iPhone. The iPhone reads the words in it, and your server reads those words like the ones of a mail."
+}
+
+/// The papers on the page of a folder, and the way to put one in. `out` is **Not this**, with its Undo on the page, and `words` opens what was
+/// read in a paper.
+struct FolderPaperPart: View {
+    let folder: Folder, state: FolderState, open: Bool, out: (FolderMail) -> Void, words: (FolderMail) -> Void
+    @Environment(AppModel.self) private var app
+    @State private var row: FolderMail?
+    @State private var asks = false
+    @State private var adding = false
+    @State private var camera = false
+    @State private var cameraOff = false
+    @State private var photos = false
+    @State private var files = false
+    @State private var busy = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var fault = ""
+    @State private var looks: URL?
+
+    /// Mails whose files were not asked for yet.
+    private var waiting: Int { folder.mails.count { $0.place == .inside && !$0.isPaper && $0.filed == nil } }
+    var body: some View {
+        if !state.papers.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
+            Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+                .background { Color.clear.choices($asks, row?.subject ?? "") { row.map(choices) ?? [] } }
+                .quickLookPreview($looks)
+            FirstFew(all: state.papers) { line($0).plainRow() }
+            if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
+        }
+        if open { add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+    }
+
+    private func line(_ p: FolderMail) -> some View {
+        let able = p.file != nil || !p.text.isBlank, gone = PaperWords.missing(p)
+        return FolderLine(menu: "More for this paper: \(p.subject)", more: { row = p; asks = true }) {
+            Button { show(p) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong)
+                    if let f = p.file { Text("\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
+                    Text(PaperWords.from(p)).voice(.small, Ink.soft)
+                    if let gone { Text(gone).voice(.small, Ink.amberText) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).disabled(!able).accessibilityElement(children: .combine).accessibilityHint(able ? "Opens this paper" : "")
+        }
+    }
+    private func choices(_ p: FolderMail) -> [Choice] {
+        (p.text.isBlank ? [] : [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(p) }])
+            + (open ? [Choice(label: "Not this", detail: "Takes out the paper and what it says", icon: "minus.circle") { out(p) }] : [])
+    }
+    /// The file opens under its own name, from a copy that iOS may show.
+    private func show(_ p: FolderMail) {
+        guard let f = p.file else { return words(p) }
+        let folder = URL.temporaryDirectory.appending(path: "papers"), name = (p.subject as NSString).pathExtension.lowercased() == f.end ? p.subject : "\(p.subject).\(f.end)"
+        let to = folder.appending(path: DocExport.fileName((name as NSString).deletingPathExtension) + ".\(f.end)")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        looks = (try? FileManager.default.copyItem(at: FolderFiles.url(app.store, f), to: to)) == nil ? nil : to
+    }
+
+    // MARK: Putting one in
+
+    private var add: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if busy {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+            } else { Button("Add a paper") { fault = ""; adding = true }.buttonStyle(OutlineButton()) }
+            if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
+            if cameraOff { OpenSettings() }
+        }
+        .choices($adding, "Add a paper", note: PaperWords.add) { ways }
+        .modifier(PageCamera(open: $camera, take: shot, failed: { fault = "The camera did not work. Try again." }, refused: $cameraOff))
+        .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: FolderPapers.perMail, selectionBehavior: .ordered, matching: .images)
+        .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image] + [UTType(filenameExtension: "pkpass")].compactMap(\.self), onCompletion: opened)
+        .onChange(of: picked) { took() }
+        .onChange(of: cameraOff) { if cameraOff { fault = "Caboose may not use the camera. You can allow it in Settings." } }
+    }
+    private var ways: [Choice] {
+        (PageCamera.there ? [Choice(label: "Camera", detail: "One page after the other", icon: "camera") { cameraOff = false; camera = true }] : [])
+            + [Choice(label: "Photos", detail: "Pages that you photographed before", icon: "photo") { photos = true },
+               Choice(label: "File", detail: "A PDF, a picture or a pass, up to \(FolderPapers.mostMB) MB", icon: "doc") { files = true }]
+    }
+    private func shot(_ pages: Int, _ page: @escaping (Int) -> UIImage) {
+        let l = (0..<pages).compactMap { page($0).jpegData(compressionQuality: 0.9) }
+        put(.camera, l)
+    }
+    private func took() {
+        let l = picked
+        guard !l.isEmpty else { return }
+        picked = []
+        Task {
+            var all: [Data] = []
+            for p in l { if let d = try? await p.loadTransferable(type: Data.self) { all.append(d) } }
+            put(all.count > 1 ? .camera : .shared, all)
+        }
+    }
+    private func opened(_ r: Result<URL, any Error>) {
+        guard case .success(let u) = r else { return }
+        let leave = u.startAccessingSecurityScopedResource()
+        defer { if leave { u.stopAccessingSecurityScopedResource() } }
+        let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= FolderPapers.most else { fault = "This file is larger than \(FolderPapers.mostMB) MB, so it cannot be kept here."; return }
+        guard let d = try? Data(contentsOf: u) else { fault = "This file could not be opened."; return }
+        put(.shared, [d], name: u.lastPathComponent)
+    }
+    private func put(_ how: FolderPaper, _ l: [Data], name: String = "") {
+        guard !l.isEmpty else { return }
+        busy = true; fault = ""
+        Task {
+            fault = await app.folders.paper(folder, how, l, name: name) ?? ""
+            busy = false
+            if fault.isEmpty { AccessibilityNotification.Announcement("The paper is in the folder").post() }
+        }
+    }
+}
+
+// MARK: Share as PDF
+
+/// Makes one document of a folder. The person says what is in it and sees every page before it goes anywhere.
+struct FolderShare: View {
+    let folder: Folder, state: FolderState
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var on: Set<FolderBook.Part> = [.dates, .numbers, .timeline]
+    @State private var papers: Set<Int> = []
+    @State private var made: Made?
+    @State private var busy = false
+    @State private var fault = ""
+    struct Made: Hashable { let url: URL, data: Data, lost: String }
+
+    private var can: [FolderMail] { state.papers.filter(FolderPdf.can) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Made on this iPhone. You see it before it goes anywhere.").voice(.body)
+                    VStack(spacing: 0) {
+                        ForEach(FolderBook.Part.allCases) { p in
+                            if p != .dates { Rule() }
+                            switchRow(p.title, p.note, Binding { on.contains(p) } set: { if $0 { on.insert(p) } else { on.remove(p) } })
+                        }
+                    }
+                    .card(Ink.edge)
+                    if !can.isEmpty {
+                        Stencil("Papers at the end").padding(.top, 8).accessibilityAddTraits(.isHeader)
+                        VStack(spacing: 0) {
+                            ForEach(can) { p in
+                                if p.id != can[0].id { Rule() }
+                                switchRow(p.subject, PaperWords.from(p), Binding { papers.contains(p.id) } set: { if $0 { papers.insert(p.id) } else { papers.remove(p.id) } })
+                            }
+                        }
+                        .card(Ink.edge)
+                    }
+                    if state.papers.contains(where: { $0.file?.kind == PaperFile.pass }) { Text("A pass with a code to scan is never put in.").voice(.small, Ink.soft) }
+                    if !fault.isEmpty { NoteCard(color: Ink.red, title: fault) }
+                }
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .grounded().navigationTitle("Share as PDF").toolbarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button(busy ? "Making the PDF" : "Look at it", action: make).buttonStyle(MainButton()).disabled(busy)
+                    .padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() }
+            }
+            .navigationDestination(item: $made) { FolderPdfLook(made: $0) }
+        }
+        .disabled(busy)
+    }
+    private func switchRow(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {
+        Toggle(isOn: value) {
+            VStack(alignment: .leading, spacing: 2) { Text(title).voice(.body); Text(note).voice(.small, Ink.soft) }.fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Ink.green).frame(minHeight: 48).padding(.horizontal, 14).padding(.vertical, 6)
+    }
+    private func make() {
+        busy = true; fault = ""
+        Task {
+            defer { busy = false }
+            let book = FolderBook(folder.name, said: folder.said, state, parts: on, papers: papers, now: .now)
+            do {
+                let (data, lost) = try await FolderPdf.make(book, store: app.store)
+                let dir = URL.temporaryDirectory.appending(path: "folder-pdf"), url = dir.appending(path: DocExport.fileName(folder.name) + ".pdf")
+                try? FileManager.default.removeItem(at: dir)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try data.write(to: url, options: .completeFileProtection)
+                made = Made(url: url, data: data, lost: lost)
+            } catch is CancellationError {} catch { fault = "Could not make the PDF. Is there room left on this iPhone?" }
+        }
+    }
+}
+
+/// Every page of the document, before it is saved or shared.
+private struct FolderPdfLook: View {
+    let made: FolderShare.Made
+    @State private var saves = false
+    @State private var said = ""
+    var body: some View {
+        PdfPages(data: made.data).ignoresSafeArea(edges: .horizontal).accessibilityLabel("The pages of the PDF")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !made.lost.isEmpty { Text(made.lost).voice(.small, Ink.amberText) }
+                    Text(said.isEmpty ? "It is still only on this iPhone." : said).voice(.small, Ink.soft)
+                    ShareLink(item: made.url) { Text("Share") }.buttonStyle(MainButton())
+                    Button("Save") { saves = true }.buttonStyle(OutlineButton())
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() }
+            }
+            .navigationTitle("Look at it").toolbarTitleDisplayMode(.inline)
+            .fileExporter(isPresented: $saves, document: PdfFile(data: made.data), contentType: .pdf, defaultFilename: made.url.lastPathComponent) { r in
+                said = if case .success = r { "Saved" } else { "It could not be saved there." }
+                AccessibilityNotification.Announcement(said).post()
+            }
+    }
+}
+
+private struct PdfFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.pdf]
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+private struct PdfPages: UIViewRepresentable {
+    let data: Data
+    func makeUIView(context: Context) -> PDFView {
+        let v = PDFView()
+        v.autoScales = true; v.displayMode = .singlePageContinuous; v.displayDirection = .vertical
+        v.backgroundColor = UIColor(Ink.raised); v.document = PDFDocument(data: data)
+        return v
+    }
+    func updateUIView(_ v: PDFView, context: Context) {}
+}

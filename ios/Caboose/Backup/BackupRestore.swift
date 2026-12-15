@@ -95,7 +95,11 @@ struct BackupRestore {
         if let new = doc.folders {
             app.folders.stop()
             for f in store.everyFolder { store.context.delete(f) }
-            new.all(said).forEach(store.context.insert)
+            new.all(said) { f in
+                let name = FolderCopy.saved(f), from = folder.appending(path: name)
+                guard media.contains(name), let d = try? Data(contentsOf: from), let kind = FolderFiles.kind(d) else { return nil }
+                return try? FolderFiles.put(store, d, kind)
+            }.forEach(store.context.insert)
         }
         let all = store.everyFolder, kind = Entry.Kind.folder.rawValue
         for e in try store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind })) { e.text = FolderSlip.of(saved: e.text, all)?.text ?? "" }

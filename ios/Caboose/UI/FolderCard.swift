@@ -11,6 +11,7 @@ enum FolderWords {
         case .number: "It has another number: \(m.number)"
         case .two: "You have two folders with this sender"
         case .unsure, nil: "It does not say clearly what it is about"
+        case .big, .full, .many: PaperWords.missing(m) ?? ""
         }
     }
     /// Where a tap on `e` leads, for VoiceOver.
@@ -43,7 +44,7 @@ enum FolderWords {
     static func from(_ m: FolderMail) -> String { m.own ? "You" : m.name.isBlank ? m.sender : m.name }
     static func subject(_ m: FolderMail) -> String { m.subject.isBlank ? "No subject" : m.subject }
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
-    static func busy(_ b: FolderDesk.Busy) -> String { b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
+    static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
 
 /// Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name.

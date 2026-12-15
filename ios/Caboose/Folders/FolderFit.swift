@@ -17,7 +17,7 @@ nonisolated struct FolderKey: Equatable, Sendable {
     var senders: Set<String> = [], numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []
     init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out }
     init(_ mails: [FolderMail]) {
-        for m in mails where m.place == .inside {
+        for m in mails where m.place == .inside && !m.isPaper {
             if !m.own { senders.insert(FolderFit.sender(m.sender)) }
             if !m.number.isEmpty { numbers.insert(m.number) }
             ids.formUnion(FolderFit.ids(m))
@@ -91,7 +91,7 @@ nonisolated enum FolderFit {
     }
 
     /// What makes two copies one mail.
-    static func same(_ m: FolderMail) -> String { m.messageId.isBlank ? "\(m.box):\(m.uid):\(m.at.timeIntervalSince1970)" : m.messageId }
+    static func same(_ m: FolderMail) -> String { m.isPaper ? "paper:\(m.id)" : m.messageId.isBlank ? "\(m.box):\(m.uid):\(m.at.timeIntervalSince1970)" : m.messageId }
 
     /// Whether the mails that were `found` for a new folder are about the matter that the folder with the mails `old` has already. Their numbers
     /// say it. Where one side has none, most of the mails have to be the same. The names say nothing: a second repair may have the same one.

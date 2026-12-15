@@ -51,7 +51,7 @@ import SwiftData
     /// The newest first.
     var mails: [FolderMail] {
         get { ((try? JSONDecoder().decode([FolderMail].self, from: mailData)) ?? []).sorted { ($0.at, $0.id) > ($1.at, $1.id) } }
-        set { mailData = (try? JSONEncoder().encode(newValue)) ?? mailData; inside = newValue.count { $0.place == .inside }; fresh = FolderState.fresh(newValue, seen).count; turns += 1 }
+        set { mailData = (try? JSONEncoder().encode(newValue)) ?? mailData; inside = newValue.count { $0.place == .inside && !$0.isPaper }; fresh = FolderState.fresh(newValue, seen).count; turns += 1 }
     }
     var entries: [FolderEntry] {
         get { (try? JSONDecoder().decode([FolderEntry].self, from: entryData)) ?? [] }
@@ -74,11 +74,12 @@ import SwiftData
     func numbered() -> Int { defer { next += 1 }; return next }
 }
 
-/// A copy of one mail.
+/// A copy of one mail, or a paper with its words, which is read and checked the same way. See `FolderPapers`.
 nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// Whether it belongs. `waits` is for the person, and `why` says the reason.
     enum Place: String, Codable { case inside = "in", waits, out }
-    enum Why: String, Codable { case failed, sender, number, two, unsure }
+    /// The last three are of a file of a mail that is not on the phone: too large, no room left in the folder, too many in one mail.
+    enum Why: String, Codable { case failed, sender, number, two, unsure, big, full, many }
     enum Fits: String, Codable { case yes, no, unsure }
     var id = 0
     /// Where it is: the number of the mailbox and its own in all mail.
@@ -108,6 +109,14 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var found: Date?
     /// The reservations in it as data for programs, see `MailData`.
     var data: String?
+    /// Nil for a mail. For a paper, how it came in. Then `subject` is its name and `text` its words.
+    var paper: FolderPaper?
+    /// The mail that the paper came with. Nil when the person put it in.
+    var part: Int?
+    /// The paper on the phone. Nil when there is none.
+    var file: PaperFile?
+    /// Of a mail, when its papers were kept. Of a paper, when its words were read.
+    var filed: Date?
 
     /// When the page last got something new from it.
     var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
@@ -181,5 +190,6 @@ extension Store {
             if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { context.delete(f) } else if f.code == 0 { number(f) }
         }
         try? context.save()
+        FolderFiles.tidy(self)
     }
 }

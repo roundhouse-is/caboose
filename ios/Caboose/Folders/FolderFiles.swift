@@ -1,0 +1,182 @@
+import Foundation
+import ImageIO
+
+/// The papers of the folders, kept on this iPhone so that they open without a connection: PDF files, pictures and passes. What a file is, its
+/// first bytes say and not its name. Their words are read here, by the reader of attached files. The files themselves never leave the phone
+/// for this, only their words go to the server, like those of a mail.
+enum FolderFiles {
+    /// Anything smaller is a logo and no paper.
+    nonisolated private static let edge = 100
+
+    static func folder(_ store: Store) -> URL { store.home.appending(path: "folders") }
+    static func url(_ store: Store, _ f: PaperFile) -> URL { folder(store).appending(path: f.name) }
+
+    /// Whether a file of a mail may be a paper, by what the mail says of it.
+    nonisolated static func paper(_ a: Parsed.Attachment) -> Bool {
+        let end = (a.name as NSString).pathExtension.lowercased(), type = a.type.lowercased()
+        return a.size > 0 && (["pdf", "pkpass", "png", "jpg", "jpeg", "webp"].contains(end) || type == PaperFile.pdf || type == PaperFile.pass || ["image/png", "image/jpeg", "image/webp"].contains(type))
+    }
+    /// What `d` is, or nil for what is not kept.
+    nonisolated static func kind(_ d: Data) -> String? {
+        let head = d.prefix(1_024)
+        if head.range(of: Data("%PDF-".utf8)) != nil { return PaperFile.pdf }
+        if head.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]) { return "image/png" }
+        if head.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if head.count >= 12, head.starts(with: Data("RIFF".utf8)), head.dropFirst(8).starts(with: Data("WEBP".utf8)) { return "image/webp" }
+        if head.starts(with: Data("PK".utf8)), (try? Zip(d, most: FolderPapers.most))?.names.contains("pass.json") == true { return PaperFile.pass }
+        return nil
+    }
+    nonisolated static func logo(_ d: Data, _ kind: String) -> Bool {
+        guard kind.hasPrefix("image/"), let s = CGImageSourceCreateWithData(d as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any] else { return false }
+        return max(p[kCGImagePropertyPixelWidth] as? Int ?? 0, p[kCGImagePropertyPixelHeight] as? Int ?? 0) < edge
+    }
+
+    /// Puts `d` into the folder of the papers under a name of its own.
+    static func put(_ store: Store, _ d: Data, _ kind: String) throws -> PaperFile {
+        let f = PaperFile(name: "\(UUID().uuidString.lowercased()).\(PaperFile.ends[kind] ?? "bin")", kind: kind, size: d.count)
+        try FileManager.default.createDirectory(at: folder(store), withIntermediateDirectories: true)
+        try d.write(to: url(store, f), options: .completeFileProtectionUnlessOpen)
+        return f
+    }
+
+    /// The words of a paper, read on the phone. A pass holds only codes and names that its mail has too, so it is not read.
+    @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile) async -> String {
+        guard f.kind != PaperFile.pass, let d = try? Data(contentsOf: url) else { return "" }
+        // The reader goes by the ending, and a paper may have none in its name.
+        guard let text = try? await MailFile.read(d, as: "paper.\(f.end)") else { return "" }
+        return MailText.clean(text.parts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Deletes each file that no paper of a folder holds any more, whatever way it went.
+    static func tidy(_ store: Store) {
+        let held = Set(store.everyFolder.flatMap { $0.mails.compactMap(\.file?.name) })
+        let there = (try? FileManager.default.contentsOfDirectory(atPath: folder(store).path)) ?? []
+        for n in there where !held.contains(n) { try? FileManager.default.removeItem(at: folder(store).appending(path: n)) }
+    }
+}
+
+extension FolderWork {
+    private func kept(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
+
+    /// Fetches what the mails of the folder came with and is not on the phone yet, and reads the words of each paper. What fails now is tried at
+    /// the next visit. `begins` hears what it does when there is something to do. True when there are new words to read.
+    func keepPapers(_ id: UUID, _ begins: (String) -> Void = { _ in }) async throws -> Bool {
+        guard let f = kept(id) else { return false }
+        let todo = f.mails.filter { $0.place == .inside && !$0.isPaper && $0.filed == nil }
+        if !todo.isEmpty { begins("Keeping the papers on this iPhone") }
+        var off = Set<Int>()
+        for m in todo where !off.contains(m.box) {
+            guard mail.reads(m.box) else { off.insert(m.box); continue }
+            do {
+                // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
+                if let got = try await mail.whole(m.box, m.uid), got.id == m.messageId { try await fetch(id, m, got) }
+                guard let f = kept(id) else { return false }
+                f.mails = f.mails.map { o in var o = o; if o.id == m.id { o.filed = now() }; return o }
+                save()
+            } catch {
+                try Task.checkCancellation()
+                if error is CocoaError { throw ToolFault("This iPhone has too little free space for the papers.") }
+                off.insert(m.box)
+            }
+        }
+        return await words(id, begins)
+    }
+
+    /// The papers of the mail `m`. One that is there already, as after a restore, gets its file back and is not read again.
+    private func fetch(_ id: UUID, _ m: FolderMail, _ got: Mail) async throws {
+        guard let f = kept(id) else { return }
+        var old = f.mails.filter { $0.part == m.id }
+        for (i, a) in got.parsed.attachments.filter(FolderFiles.paper).enumerated() {
+            try Task.checkCancellation()
+            let name = String(MailText.header(MailFile.named(a)).prefix(120)), row = old.first { $0.subject == name }
+            old.removeAll { $0.id == row?.id }
+            if let row, row.place != .inside || row.why != nil || row.file.map({ FileManager.default.fileExists(atPath: FolderFiles.url(store, $0).path) }) == true { continue }
+            guard let f = kept(id) else { return }
+            let used = f.mails.compactMap(\.file?.size).reduce(0, +)
+            let why: FolderMail.Why? = a.size > FolderPapers.most ? .big : i >= FolderPapers.perMail ? .many : used + a.size > FolderPapers.room ? .full : nil
+            if let why {
+                if row == nil { add(f, FolderPapers.of(m, name, nil, why, now: now())) }
+                continue
+            }
+            guard let d = try await mail.file(m.box, m.uid, a), let kind = FolderFiles.kind(d), !FolderFiles.logo(d, kind) else { continue }
+            // Taken out or deleted meanwhile.
+            guard let f = kept(id), f.mails.contains(where: { $0.id == m.id && $0.place == .inside }) else { return }
+            let file = try FolderFiles.put(store, d, kind)
+            if let row { f.mails = f.mails.map { o in var o = o; if o.id == row.id { o.file = file }; return o } } else { add(f, FolderPapers.of(m, name, file, nil, now: now())) }
+            save()
+        }
+    }
+    private func add(_ f: Folder, _ p: FolderMail) {
+        var p = p
+        p.id = f.numbered()
+        f.mails += [p]
+    }
+
+    /// Reads the words of the papers on the phone. One without words has nothing to read, so it is done.
+    private func words(_ id: UUID, _ begins: (String) -> Void) async -> Bool {
+        var any = false
+        while let f = kept(id), let p = f.mails.first(where: { $0.isPaper && $0.place == .inside && $0.filed == nil && $0.file != nil }), let file = p.file {
+            begins("Reading the papers on this iPhone")
+            let text = await FolderFiles.words(FolderFiles.url(store, file), file), at = now()
+            guard let f = kept(id) else { break }
+            f.mails = f.mails.map { o in
+                var o = o
+                if o.id == p.id { o.text = text; o.filed = at; if text.isEmpty { o.read = true; o.readAt = at } }
+                return o
+            }
+            save()
+            any = any || !text.isEmpty
+            if Task.isCancelled { break }
+        }
+        return any
+    }
+
+    // MARK: What the person puts in
+
+    /// A paper for the folder `id`: one file, or photos of its pages, which become one document. Throws why it could not be kept.
+    func addPaper(_ id: UUID, _ how: FolderPaper, _ came: [Data], name: String = "") async throws {
+        if came.contains(where: { $0.count > FolderPapers.most }) { throw ToolFault("This file is larger than \(FolderPapers.mostMB) MB, so it cannot be kept here.") }
+        guard !came.isEmpty else { return }
+        let kinds = came.map(FolderFiles.kind)
+        var d = came[0], kind = kinds[0] ?? ""
+        if came.count > 1 || ![PaperFile.pdf, PaperFile.pass, "image/png"].contains(kind) {
+            // A photo loses what its file says about the place and the device.
+            var pages: [Data] = []
+            for c in came {
+                guard let small = await PhotoPages.small(c) else { throw ToolFault("Only PDF files, pictures and passes can be kept here.") }
+                pages.append(small)
+            }
+            if how != .camera && pages.count == 1 { d = pages[0]; kind = "image/jpeg" } else {
+                guard let pdf = await PhotoPages.pdf(pages) else { throw ToolFault("Only PDF files, pictures and passes can be kept here.") }
+                d = pdf; kind = PaperFile.pdf
+            }
+        }
+        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        let inside = f.mails.filter { $0.isPaper && $0.place == .inside }.compactMap(\.file)
+        if inside.contains(where: { $0.size == d.count && (try? Data(contentsOf: FolderFiles.url(store, $0))) == d }) { throw ToolFault("This paper is in the folder already.") }
+        if f.mails.compactMap(\.file?.size).reduce(0, +) + d.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
+        let title = String(MailText.header(name).prefix(120)), at = now()
+        let file: PaperFile
+        do { file = try FolderFiles.put(store, d, kind) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
+        add(f, FolderPapers.added(how, title.isBlank ? FolderPapers.name(Day(at, zone), Set(f.mails.map(\.subject))) : title, file, now: at))
+        save()
+    }
+
+    /// Takes out for good what was taken out of the folder `f` on its page: the files, the entries, and the rows of what the person put in. One
+    /// of a mail stays known without its words, so that it is not fetched again.
+    func leftPapers(_ f: Folder) {
+        let out = f.mails.filter { $0.isPaper && $0.place != .inside && ($0.file != nil || $0.added) }
+        guard !out.isEmpty else { return }
+        let ids = Set(out.map(\.id)), at = now()
+        f.entries.removeAll { !$0.said && !$0.posted && ids.contains($0.mail) }
+        f.mails = f.mails.compactMap { o in
+            guard ids.contains(o.id) else { return o }
+            if o.added { return nil }
+            var o = o
+            o.file = nil; o.text = ""; o.filed = at
+            return o
+        }
+        save()
+        FolderFiles.tidy(store)
+    }
+}

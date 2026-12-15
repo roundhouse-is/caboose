@@ -20,6 +20,7 @@ struct FolderPage: View {
     @State private var row: FolderItem?
     @State private var asks = false
     @State private var fixing: FolderEntry?
+    @State private var sharing = false
     /// What was taken away last, and the way back.
     @State private var back: Back?
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
@@ -75,6 +76,7 @@ struct FolderPage: View {
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
+        .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -132,7 +134,7 @@ struct FolderPage: View {
             : Choice(label: "Close folder", detail: "It stays here to read and looks for no new mails", icon: "archivebox") { desk.close(f) }
         let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
         let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
-        return all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
@@ -151,7 +153,7 @@ struct FolderPage: View {
         switch item {
         case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
         case .entry(let e):
-            return (e.said ? [] : [Choice(label: e.posted ? "Open its letter" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
+            return (e.said ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
     private func acts(_ open: Bool) -> FolderActs {
@@ -207,6 +209,7 @@ struct FolderPage: View {
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         if !state.inside.isEmpty { part("Mails") { FirstFew(all: state.inside) { m in mail(m, open).plainRow() } } }
+        FolderPaperPart(folder: f, state: state, open: open, out: notThis, words: read)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
@@ -340,17 +343,19 @@ struct FolderMailPage: View {
             // The place is there once the rows are laid out.
             .task(id: mail?.id) { if mail != nil, !place.quote.isEmpty, cut.found { try? await Task.sleep(for: .milliseconds(50)); reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
         }
-        .grounded().navigationTitle("Mail").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+        .grounded().navigationTitle(mail?.isPaper == true ? "Paper" : "Mail").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .onAppear(perform: load)
     }
     private func head(_ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(FolderWords.subject(m)).voice(.title).accessibilityAddTraits(.isHeader)
-            Text(FolderWords.from(m)).voice(.strong)
-            Text(m.sender).voice(.small, Ink.soft)
+            if m.isPaper { Text(PaperWords.from(m)).voice(.strong); Text("The words that were read in it. Those of a photo can be wrong.").voice(.small, Ink.soft) } else {
+                Text(FolderWords.from(m)).voice(.strong)
+                Text(m.sender).voice(.small, Ink.soft)
+            }
             Text(FolderWords.day(m.at)).voice(.small, Ink.soft)
             if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
-            if !cut.found { Text("The sentence of this entry is not in the mail: \"\(place.quote)\"").voice(.body, Ink.amberText).padding(.top, 8) }
+            if !cut.found { Text("The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(place.quote)\"").voice(.body, Ink.amberText).padding(.top, 8) }
         }
     }
     private var text: some View {

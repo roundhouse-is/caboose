@@ -1,0 +1,183 @@
+import Foundation
+import PDFKit
+import Testing
+import UIKit
+@testable import Caboose
+
+/// The papers of the claim in folders.json, which `PapersTest` on Android reads too, and what the iPhone does with their files.
+@MainActor struct FolderPaperTests {
+    let t: FolderTests, cases: [JSON]
+    init() throws { t = try FolderTests(); cases = try #require(t.doc["papers"]?.items) }
+
+    /// What a model is shown of the paper `c`: the name, and the day of its mail or of the day it was put in.
+    private func shown(_ c: JSON) throws -> JSON {
+        let part = t.s(c, "part"), mail = part.isEmpty ? nil : try t.named(part)
+        return .object((c.fields ?? []) + [.init("subject", .string(mail == nil ? t.s(c, "name") : "Attachment \(t.s(c, "name"))")), .init("date", .string(mail.map { t.s($0, "date") } ?? t.s(c, "at")))])
+    }
+    /// A folder of the claim that was kept and read.
+    private func folder() async throws -> (Folder, FolderWork, FolderTests.Model, Store) {
+        let store = try Store.temporary(), m = t.model([FolderTests.well], t.ten + (try cases.map(shown))), w = t.work(m, store)
+        let f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))
+        w.keep(f, t.insiders(f)); try await w.read(f.id)
+        return (f, w, m, store)
+    }
+    /// Puts the paper `c` into the folder with its words, as the phone does after it read them.
+    @discardableResult private func put(_ c: JSON, _ f: Folder, _ w: FolderWork) async throws -> Int {
+        let part = t.s(c, "part")
+        var p: FolderMail
+        if part.isEmpty { p = FolderPapers.added(.shared, t.s(c, "name"), nil, now: t.date(t.s(c, "at"))) } else {
+            let id = t.s(try t.named(part), "messageId"), m = try #require(f.mails.first { $0.messageId == id })
+            p = FolderPapers.of(m, t.s(c, "name"), PaperFile(name: "a.pdf", kind: PaperFile.pdf, size: 3), nil, now: .now)
+        }
+        p.id = f.numbered(); p.text = t.s(c, "text"); p.filed = .now
+        f.mails += [p]
+        try await w.read(f.id)
+        return p.id
+    }
+    private func state(_ f: Folder) -> FolderState { FolderState(f.mails, f.entries, zone: t.zone) }
+
+    @Test func aPaperIsCheckedLikeAMail() async throws {
+        for c in cases {
+            let (f, w, _, _) = try await folder(), n = try await put(c, f, w)
+            let got = f.entries.filter { $0.mail == n && !$0.said }.sorted { $0.id < $1.id }.map { "\($0.kind.rawValue) \($0.value) \($0.doubt?.rawValue ?? "")" }
+            let want = t.list(c, "expect").map { "\(t.s($0, "kind")) \(t.s($0, "value")) \(t.s($0, "check"))" }
+            #expect(got == want, "\(t.s(c, "about"))")
+            #expect(f.mails.first { $0.id == n }?.read == true)
+        }
+    }
+
+    @Test func aPaperChangesNothingAboutWhoWroteLast() async throws {
+        let (f, w, _, _) = try await folder(), before = state(f), fresh = f.fresh, inside = f.inside
+        try await put(cases[1], f, w)
+        let s = state(f)
+        #expect(before.inside.map(\.id) == s.inside.map(\.id) && before.they == s.they && s.papers.count == 1 && before.next?.words == s.next?.words)
+        #expect(f.fresh == fresh && f.inside == inside && FolderKey(before.mails).senders == FolderKey(s.mails).senders)
+    }
+
+    @Test func notThisTakesOutWhatItSaysAndUndoBringsItBack() async throws {
+        let (f, w, _, _) = try await folder(), n = try await put(cases[0], f, w)
+        #expect(state(f).numbers.contains { $0.value == "2027-118" })
+        let old = w.decide(f, n, belongs: false)
+        #expect(state(f).papers.isEmpty && !state(f).numbers.contains { $0.value == "2027-118" })
+        let mail = try #require(f.mails.first { $0.id == n }?.part)
+        #expect(state(f).inside.contains { $0.id == mail }, "the mail stays")
+        w.undo(f, mails: old)
+        #expect(state(f).numbers.contains { $0.value == "2027-118" })
+        w.decide(f, mail, belongs: false)
+        #expect(state(f).papers.isEmpty && !state(f).numbers.contains { $0.value == "2027-118" }, "a paper goes with its mail")
+    }
+
+    @Test func aPaperWaitsUntilItsMailIsRead() {
+        var m = FolderMail(id: 1, box: 1, uid: 1, sender: "a@b.example", text: "x")
+        m.place = .inside
+        var p = FolderPapers.of(m, "a.pdf", nil, nil, now: .now)
+        p.id = 2; p.text = "words"; p.filed = .now
+        var read = m
+        read.read = true
+        #expect(!FolderPapers.ready(p, [m, p]) && FolderPapers.ready(p, [read, p]))
+        var bare = p
+        bare.filed = nil; bare.text = ""
+        #expect(!FolderPapers.ready(bare, [read, p]), "its words are not there")
+        #expect(FolderPapers.of(m, "big.pdf", nil, .big, now: .now).read, "one that is too large has nothing to read")
+        var a = FolderPapers.added(.shared, "a", nil, now: .now), b = FolderPapers.added(.shared, "b", nil, now: .now)
+        a.id = 7; b.id = 8
+        #expect(FolderPapers.writer(a) != FolderPapers.writer(b), "two papers of the person are of two writers")
+    }
+
+    @Test func aRestoredFolderFindsItsPapersAgain() async throws {
+        let (f, w, _, _) = try await folder()
+        try await put(cases[0], f, w)
+        let own = try await put(cases[1], f, w)
+        f.mails = f.mails.map { o in var o = o; if o.id == own { o.file = PaperFile(name: "r.jpg", kind: "image/jpeg", size: 3) }; return o }
+        f.code = 4_711
+        let (c, _, papers) = FolderCopy.of([f], [:])
+        #expect(c.files?.map(\.name) == ["receipt.jpg"] && papers.map(\.saved) == ["folder-1.jpg"], "only what the person put in")
+        let back = try #require(c.all([:]) { _ in PaperFile(name: "new.jpg", kind: "image/jpeg", size: 3) }.first)
+        #expect(back.mails.first { $0.subject == "offer.pdf" }?.file == nil && back.mails.first { $0.subject == "receipt.jpg" }?.file?.name == "new.jpg")
+        #expect(back.mails.filter { $0.isPaper }.allSatisfy { $0.read }, "read once")
+        let offer = try #require(back.mails.first { $0.subject == "offer.pdf" })
+        let late = t.s(try t.named("late"), "messageId")
+        #expect(back.mails.first { $0.id == offer.part }?.messageId == late, "it still came with its mail")
+        #expect(back.entries.count == f.entries.count)
+    }
+
+    @Test func aScanHasANameOfItsOwn() throws {
+        let d = try #require(Day("2026-12-14"))
+        #expect(FolderPapers.name(d, []) == "Scan of 14 December 2026" && FolderPapers.name(d, ["Scan of 14 December 2026", "Scan of 14 December 2026, 2"]) == "Scan of 14 December 2026, 3")
+    }
+
+    // MARK: The files
+
+    /// The mailbox of the claim, in which the mail `late` has an offer and a logo attached.
+    nonisolated final class PaperBox: MailBackend, @unchecked Sendable {
+        let box: FolderTests.Box, files: [String: Data]
+        init(_ box: FolderTests.Box, _ files: [String: Data]) { self.box = box; self.files = files }
+        func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] { try await box.list(all: all, c, limit) }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { try await box.get(all: all, uid) }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { files[a.name] }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws {}
+    }
+    static func pdf(_ lines: String) -> Data {
+        UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
+            c.beginPage()
+            (lines as NSString).draw(in: CGRect(x: 50, y: 50, width: 495, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+        }
+    }
+    static func picture(_ side: CGFloat) -> Data { UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).pngData { c in UIColor.gray.setFill(); c.fill(CGRect(x: 0, y: 0, width: side, height: side)) } }
+
+    @Test func theFilesOfAMailAreKeptAndReadOnThePhone() async throws {
+        let offer = t.s(cases[0], "text"), late = try t.named("late"), store = try Store.temporary()
+        let mails = t.ten.enumerated().map { i, j in
+            var m = t.mail(i + 1, j)
+            if t.s(j, "id") == "late" { m.parsed.attachments = [.init(name: "offer.pdf", size: 900, type: "application/pdf", part: "2"), .init(name: "logo.png", size: 90, type: "image/png", part: "3")] }
+            return m
+        }
+        let box = PaperBox(FolderTests.Box(mails, own: t.own), ["offer.pdf": Self.pdf(offer), "logo.png": Self.picture(20)])
+        var b = Mailbox(t.own, Provider(name: "Other", imap: "i", smtp: "s"))
+        b.id = 1
+        let m = t.model([FolderTests.well, FolderTests.well], t.ten + (try cases.map(shown)))
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 5_000) { m.ask($0, $1) } }, now: { Date(timeIntervalSince1970: 1_000) }, zone: t.zone, language: "English")
+        let f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))
+        w.keep(f, t.insiders(f)); try await w.read(f.id)
+        #expect(try await w.keepPapers(f.id))
+        let p = try #require(f.mails.first { $0.isPaper }), id = t.s(late, "messageId")
+        #expect(f.mails.count { $0.isPaper } == 1, "a logo is no paper")
+        #expect(p.subject == "offer.pdf" && p.file?.kind == PaperFile.pdf && p.text.contains("Offer 2027-118") && p.part == f.mails.first { $0.messageId == id }?.id)
+        #expect(f.mails.filter { $0.place == .inside && !$0.isPaper }.allSatisfy { $0.filed != nil })
+        let file = try #require(p.file), url = FolderFiles.url(store, file)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        try await w.read(f.id)
+        #expect(f.entries.contains { $0.mail == p.id && $0.value == "2027-118" })
+        let again = try await w.keepPapers(f.id)
+        #expect(!again, "nothing is fetched twice")
+        w.decide(f, p.id, belongs: false); w.leftPapers(f)
+        #expect(!FileManager.default.fileExists(atPath: url.path) && !f.entries.contains { $0.mail == p.id } && f.mails.first { $0.id == p.id }?.file == nil)
+    }
+
+    @Test func aPaperOfThePersonIsKeptOnce() async throws {
+        let (f, w, _, store) = try await folder(), d = Self.pdf("Receipt 5512")
+        try await w.addPaper(f.id, .shared, [d], name: "receipt.pdf")
+        await #expect(throws: ToolFault.self) { try await w.addPaper(f.id, .shared, [d], name: "again.pdf") }
+        let jpeg = try #require(UIImage(data: Self.picture(400))?.jpegData(compressionQuality: 0.9))
+        try await w.addPaper(f.id, .camera, [jpeg, jpeg])
+        let l = f.mails.filter { $0.added }.sorted { $0.id < $1.id }
+        #expect(l.map(\.subject) == ["receipt.pdf", "Scan of 1 January 1970"] && l.allSatisfy { $0.file?.kind == PaperFile.pdf && $0.byPerson })
+        let scan = try #require(l.last?.file)
+        #expect(PDFDocument(url: FolderFiles.url(store, scan))?.pageCount == 2, "all pages become one PDF")
+        await #expect(throws: ToolFault.self) { try await w.addPaper(f.id, .shared, [Data("hello".utf8)]) }
+    }
+
+    @Test func theDocumentNamesTheSourceOfEachLine() async throws {
+        let (f, w, _, _) = try await folder(), n = try await put(cases[0], f, w)
+        var pass = FolderPapers.added(.shared, "ticket.pkpass", PaperFile(name: "t.pkpass", kind: PaperFile.pass, size: 3), now: .now)
+        pass.id = f.numbered(); f.mails += [pass]
+        let s = state(f), book = FolderBook(f.name, said: f.said, s, parts: Set(FolderBook.Part.allCases), papers: [n, pass.id], now: Date(timeIntervalSince1970: 1_000))
+        let mail = try #require(book.sources.firstIndex { $0.id == f.mails.first { $0.id == n }?.part }) + 1
+        #expect(book.text.contains("Paper: offer.pdf, came with mail \(mail)") && book.text.contains("## Sources") && book.text.contains("## The mails, word for word"))
+        let paper = try #require(f.mails.first { $0.id == n })
+        #expect(!FolderPdf.can(pass) && FolderPdf.can(paper))
+        #expect(book.text.contains("left out because"), "what is not checked is left out, and the document says so")
+        #expect(FolderBook.plain("1. a *b*\n# c") == "\u{200B}1. a \u{2217}b\u{2217}\n\u{200B}# c")
+    }
+}

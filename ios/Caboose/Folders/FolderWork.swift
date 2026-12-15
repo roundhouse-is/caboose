@@ -337,12 +337,12 @@ struct FolderWork {
         }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
     }
-    static func unread(_ f: Folder) -> [FolderMail] { f.mails.filter { $0.place == .inside && !$0.read }.reversed() }
+    static func unread(_ f: Folder) -> [FolderMail] { let all = f.mails; return all.filter { $0.place == .inside && !$0.read && FolderPapers.ready($0, all) }.reversed() }
 
     /// The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays.
     private func copy(_ id: UUID, _ todo: [FolderMail]) async throws {
         var off = Set<Int>()
-        for m in todo where !off.contains(m.box) {
+        for m in todo where !off.contains(m.box) && !m.isPaper {
             do {
                 guard let got = try await mail.whole(m.box, m.uid), got.id == m.messageId else { continue }
                 let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
@@ -357,7 +357,7 @@ struct FolderWork {
 
     private func entries(_ id: UUID, _ todo: [Int], _ progress: (Int, Int) -> Void) async throws {
         let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.name, zone = zone
-        let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: \.sender).flatMap { FolderRead.batches($0.all, room: m.room) }
+        let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
         var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>()
         for batch in batches {
@@ -371,9 +371,12 @@ struct FolderWork {
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got { for e in got { found[e.mail, default: []].append(e) } } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }, at = now(), f = try one(id)
-            let byId = Dictionary(f.mails.map { ($0.id, $0) }) { a, _ in a }
-            // The booking data of a mail wins over what the model read in it.
-            f.entries += ready.flatMap { id in byId[id].map { Bookings.join($0, found[id] ?? []) } ?? found[id] ?? [] }.map { e in var e = e; e.id = f.numbered(); return e }
+            let mails = f.mails, known = f.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
+            // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
+            f.entries += ready.flatMap { id -> [FolderEntry] in
+                guard let m = byId[id] else { return found[id] ?? [] }
+                return m.isPaper ? FolderPapers.fit(m, found[id] ?? [], mails, known, zone: zone) : Bookings.join(m, found[id] ?? [])
+            }.map { e in var e = e; e.id = f.numbered(); return e }
             f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at }; return o }
             settle(f)
             progress(open.count { $0.value == 0 }, todo.count)
