@@ -203,14 +203,15 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | Trip reminders | The evening before a booking is planned ahead like the rest. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder is tomorrow" or "A booking from a folder has changed" |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
 | **Write a mail** | Your server writes the mail that asks for news when you tap it, not before |
+| Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **What it says** shows the words that were read, and a tap opens the paper |
 | **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
 | **Keep track of this** for a chat | The menu beside the chat on the first page |
 | **Keep track of this** for the last answer | **More** below the answer |
-| Your iPhone's own backup | Folders are not in it. Use a [locked backup](backup-and-restore.md#on-iphone), which an Android phone opens too |
+| Your iPhone's own backup | Folders are not in it, nor their papers. Use a [locked backup](backup-and-restore.md#on-iphone), which an Android phone opens too. The papers you put in are in it when it has files |
 
 A [trip](#a-trip) shows itself on iPhone too. **Add to your calendar** shows the events on the same card as in a chat and asks once. A time is put in with the clocks of its place, and the calendar shows it in those of your iPhone.
 
 These are not there yet:
 
-- [Papers](#papers), so also the tickets and passes of a trip, **Share as PDF** and [papers in your Drive](#papers-in-your-drive). A backup from an Android phone brings the folders and bookings without them.
+- The tickets and passes of a trip, and [papers in your Drive](#papers-in-your-drive).
 - The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.

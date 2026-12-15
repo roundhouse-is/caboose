@@ -8,7 +8,7 @@ tags: [design, dossier, folder, mail, memory, reminders, trips]
 
 # Folders that keep themselves
 
-One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. All steps of the [build](#build) are in the Android app and steps 1 to 4 are in the iPhone app, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
+One page for each thing that takes weeks: a repair, a claim, a trip. Caboose puts the mails, papers, dates and numbers together and keeps the page current. All steps of the [build](#build) are in the Android app and steps 1 to 6 are in the iPhone app, without a paper from a bill, the Drive and the passes of a trip, see [Folders](../architecture/folders.md). Sources were read on 14 December 2026.
 
 It builds on the card in [life admin](life-admin.md#the-shared-piece). The card reads one paper. A folder remembers many, and what changed between them.
 
