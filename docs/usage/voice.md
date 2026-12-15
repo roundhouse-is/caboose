@@ -46,7 +46,7 @@ Your server writes down what you say when it has a model for it. When the server
 
 On iPhone it is the same with these differences:
 
-- Caboose has no microphone button in a chat, because the keyboard has one. So **Listen on this iPhone** opens with Live, with the download as the only way.
+- Caboose has no microphone button in a chat, because the keyboard has one. So only Live asks **How should Caboose listen?**, with a voice service first and the download on this iPhone second. Once the download is here, it says **Listen on this iPhone**.
 - **Who listens** is a row of its own in Settings.
 - It listens with the screen off too. The model leaves the memory when Live ends or when iOS says that memory is short, and the next words start it again.
 - It needs an iPhone with 6 GB of memory. On a smaller one **Who listens** says so.

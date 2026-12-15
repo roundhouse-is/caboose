@@ -35,7 +35,7 @@ Steps 1 to 5 and 7 of the [build plan](#9-build-plan) are built on Android, and 
 
 The page used to ask "How do you want to power Caboose?", with Roundhouse first. A walk through the app as a new person showed that the four answers were product names, and the marked one needs a computer that runs models. Who has none could not tell what to choose.
 
-Android has this page. The iPhone takes over the same words and order for its first run, without the row for ChatGPT until it has that too. Its page for another server, in Settings, keeps its own words, since a person there has a server already.
+Android has this page. The iPhone takes over the same words and order for its first run. Its page for another server, in Settings, keeps its own words, since a person there has a server already.
 
 The table below ranks the work, not the choices on the page.
 

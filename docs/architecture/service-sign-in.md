@@ -141,6 +141,23 @@ sequenceDiagram
 
 The list keeps the order of OpenAI and shows its names. The first one is used until the person chooses, see `SavedList.ordered`. It holds chat models only, so pictures, voice and finding by meaning are hidden.
 
+### A ChatGPT plan on iPhone
+
+The rules, words and test cases (`chatgpt.json`) are those of Android. The way back and the store differ.
+
+| Part | How |
+|---|---|
+| Browser | The sign-in sheet of iOS, `ASWebAuthenticationSession`, as for OpenRouter. Caboose stays in front under it, so its listener keeps running |
+| Way back | `Loopback` listens on `127.0.0.1` at `/auth/callback`, the address that OpenAI names. It answers the one request with a redirect to the scheme of the app, which closes the sheet. A connection that does not begin with `GET` is closed at once, so a page that tries `https` first falls back to `http` |
+| The sheet is closed | The card says that ChatGPT did not take the sign-in and names the plan as a possible reason |
+| iOS ends the app meanwhile | Nothing of the attempt is stored, so the person starts again from the page of the plan |
+| Store | One Keychain item, for this device only and after the first unlock, holds the accounts, the issued id and the `urn:uuid:` of this iPhone. It is in no backup and no log |
+| Several accounts | Each plan server has an address of its own, `chatgpt://` and an id, which is never sent anywhere. Requests go to `https://api.openai.com` |
+| A backup | It names the plan with the address of the API and `login: chatgpt`, without tokens. A restore on the same iPhone finds its plan again, another iPhone gets a plan server that needs a sign-in |
+| Live | Asks **How should Caboose listen?**, with a voice service first and the download on this iPhone second. The iPhone has no microphone button in a chat |
+
+Code: `Net/ChatGpt.swift`, `Net/IdToken.swift`, `Net/ChatGptFault.swift`, `Net/Responses.swift`, `App/ChatGptAccounts.swift`, `App/ChatGptSignIn.swift`, `UI/ChatGptView.swift`. Tests: `ResponsesTests` and `ChatGptTests`, against `StandIn/PlanStandIn.swift`, and `ChatGptUITests`.
+
 ### What the pages leave open
 
 | Open | What Caboose does |

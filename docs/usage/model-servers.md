@@ -77,7 +77,7 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 | **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back. On iPhone, **I have a key** takes one you made there yourself |
 | **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
 | **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
-| **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan). Android only |
+| **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan) |
 | **I have an AI plan already** | Mammouth, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
 | **Type an address** | Any other server |
 | **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
@@ -86,11 +86,11 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 
 ### Your ChatGPT plan
 
-On Android. OpenAI lets open source apps use the ChatGPT plan you have, and names Plus and Pro for it. **The free plan does not work**, and the page says so before your browser opens. **Choose another way** leads back to the other servers. Caboose has no account, no server and no fee in between.
+OpenAI lets open source apps use the ChatGPT plan you have, and names Plus and Pro for it. **The free plan does not work**, and the page says so before your browser opens. **Choose another way** leads back to the other servers. Caboose has no account, no server and no fee in between.
 
-1. Tap **Continue with ChatGPT**, on the first page or in Settings, Models, **Add another server**.
+1. Tap **Continue with ChatGPT**, on the first page or in Settings, Models, **Add another server** (on iPhone **Add a server**).
 2. Read what it uses and who gets your messages, then tap **Continue with ChatGPT** again.
-3. Sign in and agree in your browser. The app comes back by itself.
+3. Sign in and agree in your browser, or on iPhone in the sign-in sheet. The app comes back by itself.
 
 | Part | With the plan |
 |---|---|
@@ -103,7 +103,7 @@ Above the message box it says **Using ChatGPT plan**. **Manage usage** opens you
 
 **Sign out** on the page of the server ends the sign-in at ChatGPT too. If ChatGPT does not confirm that, Caboose says so, and you can disconnect it in your ChatGPT settings. **Use another account** replaces the one in use. For two accounts at once, add the plan a second time.
 
-If Android closes Caboose while your browser is open, the page cannot come back. Open Caboose, tap **Open the page again** and agree once more.
+If Android closes Caboose while your browser is open, the page cannot come back. Open Caboose, tap **Open the page again** and agree once more. On iPhone the sheet stays over Caboose. If you close it, or iOS ends Caboose meanwhile, the sign-in starts again from the page of the plan.
 
 ### What a service costs
 

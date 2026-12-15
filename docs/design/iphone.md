@@ -38,6 +38,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 |---|---|---|
 | A first page that asks whether there is an AI server, sign-in with OpenRouter, known plans, an example chat | The same, without a link to a page that sells credit | Built |
 | A card that says why a service said no, and what an answer cost | The same. It never says where to buy credit | Built |
+| A ChatGPT plan: **Continue with ChatGPT**, the page that says first that Plus or Pro is needed, **Using ChatGPT plan** with **Manage usage**, the cards for a plan that is used up, not covered, busy or signed out, several accounts | The same, in the sign-in sheet of iOS. **Manage usage** only opens the usage page of ChatGPT, and nothing links to buying a plan. An attempt is not kept when iOS ends the app. Live asks how Caboose should listen, because there is no microphone button | Built |
 | Lemonade, Ollama and LM Studio by name, a question to Ollama before it cuts a long chat | The same | Built |
 | Starting a model before the message | The same | Not yet, it is loaded when you send |
 | Photos turned upright, and a line when a server cannot edit photos | The same. Photos carry no place | Built |
@@ -145,6 +146,7 @@ Setup ── Welcome, Do you have an AI server?
   ├─ Yes, Roundhouse; Type an address ── address and key             pushed
   ├─ Yes, on my computer ── let the iPhone in, its address           pushed
   ├─ I have an AI plan already ── a plan, its key                    pushed
+  ├─ Continue with ChatGPT ── what it uses, the account              pushed, then the sheet of iOS
   ├─ See an example ── a fixed chat                                  pushed
   └─ Ready ── what works with this server                            pushed
 Chats ── search, Folders, Pinned / Today / This week / Earlier, Memory   root
