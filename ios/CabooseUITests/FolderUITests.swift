@@ -575,6 +575,8 @@ final class FolderUITests: ScreenTest {
         gather(end, connect: connect)
         seen("Pinecrest asks if they should clean the keyboard too.")
         shot("folder-top\(end)")
+        // The numbers to copy stand above the facts.
+        reach("31 mails in 6 conversations"); shot("summary\(end)")
         let summary = app.staticTexts["Where it stands"].firstMatch, ask = button("Ask about this")
         reach("Ask about this")
         // In the largest text the question can push the panel off the top, which still puts it first.

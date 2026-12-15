@@ -72,11 +72,18 @@ struct FolderSummary: View {
             copied = e.id
             AccessibilityNotification.Announcement("Copied").post()
         } label: {
-            (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).bold()).voice(.body).multilineTextAlignment(.leading)
-                .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
-                .overlay { RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect(cornerRadius: 24, style: .circular))
+            let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).bold()).voice(.body).multilineTextAlignment(.leading)
+            // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
+            ViewThatFits(in: .horizontal) {
+                chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
+                chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
+            }
         }
         .buttonStyle(.plain).accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
+    }
+    private func chip(_ text: some View, corner: CGFloat) -> some View {
+        text.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+            .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect(cornerRadius: corner, style: .circular))
     }
 }
 
