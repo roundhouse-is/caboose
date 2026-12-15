@@ -26,6 +26,19 @@ The repeat is stored in the existing `kind` column: `daily`, `weekdays`, `once`,
 
 The worker schedules the following run when it finishes. It writes only the outcome to the schedule, onto the row as it is at that moment, so an edit or a pause made during the run stays. A one-off ends when its own time came, not after Run now. A run started by an alarm has its own work name, so that setting the next time does not stop it. Alarms are lost on reboot and on update, so a boot receiver puts them back on `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` and when the exact-alarm permission changes. WorkManager restores its own work.
 
+## Result notice
+
+Code: `work/Work.kt` (`Notif`), `work/RunReply.kt`, `surfaces/NoticeText.kt`. The text of a run is markdown of the model. `NoticeText` reads it with the parser of the chat (`ui/MarkdownText.kt`) and gives styled text: bold and italic spans, a heading as a bold line, a bullet as "•", a link as its words, code as plain text. The closed line is the first sentence of the first paragraph or item. Nothing is cut inside a word: the open text ends at the last space before 1200 characters, with "…". Reminders, folder notices, mail notices and research results use the same helper.
+
+| Button | When | What it does |
+|---|---|---|
+| Reply | A chat model is set up | A `RemoteInput` on a `PendingIntent` to `RunReplyActivity`, which is not exported, so no other app can start it. It writes the chat `auto-<id>-<time>` with the question and the result when there is none, puts the words in its send queue and opens it. The chat sends them, so approvals are those of a chat |
+| Snooze 1h | Always | See below |
+
+There is no Open button, because a tap opens the chat or the Timetable. Results fold under one row (`Shade`), whose lines name each run, newest first. On a locked phone the row is as private as the most private of them.
+
+On iPhone, `NoticeText.swift` takes the marks away, because iOS draws a notice in one style. **Reply** is a `UNTextInputNotificationAction` in the category of a result, with `.foreground`. `Timetable.reply` opens the chat of the run, or makes one that holds the result, and submits the words there.
+
 ## Snooze
 
 Snooze 1h enqueues one extra worker an hour out under its own name. It carries the "now" flag, so finishing it does not move the regular schedule.

@@ -68,7 +68,7 @@ A saved run lists its last 20 runs, newest first, on a phone in the box its row 
 
 | Notification | Buttons | Effect |
 |---|---|---|
-| Result | Snooze 1h | A tap on the notification goes to the chat the run wrote, or to the Timetable when the run failed. Snooze 1h runs the same instruction once more in an hour and leaves the schedule alone |
+| Result | Reply, Snooze 1h | The result reads as in the chat: bold, italic, headings and bullets, a link as its words. Closed, it shows the first sentence. A long result ends with "…" between two words, and a tap goes to the chat the run wrote, where all of it is, or to the Timetable when the run failed. Reply goes on in that chat: the app opens there and sends what you typed, and a tool asks first as it does in any chat. A run without a chat, or whose chat you deleted, gets one that holds its result. Reply is there only when a server is set up. Snooze 1h runs the same instruction once more in an hour and leaves the schedule alone. Results of several runs fold under one Timetable row that names each |
 | Approval (heads-up), titled with what would happen | Allow once, Not now | A scheduled run that reaches a tool needing approval waits for the answer. Allow once lets that one call through; Not now or dismissing it declines it. Without an answer within five minutes, or with notifications off, the action is not done, and the step says that nobody answered instead of that you refused. There is no "always" |
 | Tap to finish | None, tap the notification | A run that sets an alarm or timer, opens an event, a text or a link cannot open another app while Caboose is in the background. It shows "Tap to set an alarm for 07:30", and the result says "Not done yet" |
 | Reminder | Done, Later | See [Reminders](#reminders). A tap opens the Timetable |
@@ -109,4 +109,4 @@ Only the newest time that has passed is run, late. Earlier ones are not made up 
 
 The others are those of the board above. When the next time comes first, a run that still needs you ends as failed.
 
-A run on iPhone asks first as a chat does, and there is nothing to answer in the notification itself. It also cannot use Apple Maps or write a mail. Caboose asks for notifications when you add the first run. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.
+A run on iPhone asks first as a chat does, and there is nothing to approve in the notification itself. Its result notification shows the text without the marks of markdown, bullets as "•", and ends with "…" between two words when it is long. **Reply** on it opens the chat of the run and sends what you typed there, as on Android. It also cannot use Apple Maps or write a mail. Caboose asks for notifications when you add the first run. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.
