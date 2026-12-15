@@ -161,15 +161,15 @@ import SwiftData
             c.run = nil
             if c.stopped { r.end = .fault; text = "You stopped it." }
             else if let e = c.entries.last, e.kind == .fault { r.end = .fault; text = e.text; title += " did not run" }
-            else { r.end = .ok; text = c.entries.last { $0.role == .assistant && $0.kind == .text }.map { Markdown.plain($0.text) } ?? "" }
+            else { r.end = .ok; text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? "" }
         }
         if text.isEmpty { text = "The run ended without an answer." }
-        r.text = String(text.prefix(AutomationRun.most))
+        r.text = NoticeText.plain(text, most: AutomationRun.most)
         // One that comes once is over when its own time came, and not when it was moved or only tried.
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
         let notice = name(a, r.key)
-        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, String(text.prefix(1_200))) }
+        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, NoticeText.plain(text)) }
         plan()
     }
 

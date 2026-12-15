@@ -34,7 +34,7 @@ enum FolderBell {
     /// `moves`: it can still come tomorrow.
     static func content(_ folder: String, _ l: [Nudge], _ lines: [String], plain: [String], named: Bool, moves: Bool, quiet: Bool = false) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent(), step = l.first?.step
-        c.title = named ? MailText.header(folder) : "Folder"; c.body = (named ? lines : plain).joined(separator: "\n")
+        c.title = named ? MailText.header(folder) : "Folder"; c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
         c.categoryIdentifier = kinds[!moves ? 0 : step == nil ? 1 : 2]
         c.userInfo = [about: l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }
         if quiet { c.interruptionLevel = .passive } else { c.sound = .default }
