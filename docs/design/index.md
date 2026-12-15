@@ -22,6 +22,7 @@
 - [Model servers](providers.md) - More than one model server: one server for everything, a server and path for a single job, decisions, failure, keys, migration and slices (first slice built). Mock at `design/mocks/providers.html`.
 - [Hosted and home servers](hosted-providers.md) - How someone who never heard of an API powers Caboose: which services and plans may be used, sign-in, cost, home servers, model-list quirks and a build plan (draft). Mock at `design/mocks/hosted-providers.html`.
 - [Read this to me](read-to-me.md) - Reading a page, a file or an answer out loud from its own words, kept as audio in the chat, in the background and on the lock screen, on Android and iPhone (draft).
+- [Realtime voice in Live](realtime-voice.md) - Live talks to a server that hears and speaks in one session when its list says so, with the same tools, approvals and prompt, and keeps the loop for all others: what each service offers, finding it from facts, saving, privacy and the order to build (draft).
 - [No modes](no-modes.md) - How Caboose decides between an answer, a search, an action, a picture, a report and a clip by itself, with what was measured and what gets worse.
 - [Quick answers](quick-answers.md) - Where the time goes between a message and its answer, measured on everyday messages, and what Caboose does about it.
 - [Plain words](plain-words.md) - Every screen read as someone who knows none of the technical words: what is there, what a person can do with it, what became of it, and what is left for the owner.

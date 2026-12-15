@@ -1,0 +1,212 @@
+---
+type: Design
+title: Realtime voice in Live
+description: "When a server can hear and speak in one session, Live talks to it directly, with the same tools, approvals, memory and stable prompt, and keeps today's loop for every other server. What each service offers, how it is found from facts, the session on both phones, saving, privacy and the order to build."
+status: draft
+tags: [design, live, voice, audio, tools, providers]
+---
+
+# Realtime voice in Live
+
+The owner asked why Live cannot use ChatGPT's live voice "or similar endpoints when they exist, for example Gemini and OpenRouter", and set the rule: "We need to work well with any model thrown at us."
+
+**Live is a loop over three plain HTTP jobs that every OpenAI-compatible server shares: hear (`/v1/audio/transcriptions`), think (`/v1/chat/completions`) and speak (`/v1/audio/speech`). A realtime model is another protocol, one open WebSocket that hears and speaks itself, and no code in either app speaks it yet. ChatGPT's own voice is not reachable at all: the ChatGPT plan route allows the Responses API only, and says that audio input is not supported.**
+
+This page is a design. Nothing of it is built. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
+
+## 1. What each server offers
+
+| Server | Realtime voice | Transport and form | Tools in the session | Key on the phone | How its list says so |
+|---|---|---|---|---|---|
+| OpenAI API key | Yes. `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`, and `gpt-live-1.1` with its own protocol [O1] [O6] | WebRTC (`/v1/realtime/calls`), recommended for mobile, or WebSocket `wss://api.openai.com/v1/realtime?model=` [O1] [O2] | Function tools in `session.update`, calls in `response.done`, results as `function_call_output` [O3] [O4] | The API key, or a client secret of 10 s to 2 h made with it at `/v1/realtime/client_secrets` [O5] | Not at all. A model row has `id`, `created`, `object`, `owned_by`, `shutdown_date` [O7] |
+| ChatGPT plan | **No.** The route is `POST /v1/responses` and `GET /v1/models` only. "Audio/video input, the Files upload API, and the transcription API aren't supported." Realtime is not named [P1] [P2]. GPT-Live needs "a trusted server with an OpenAI project API key" [O6] | | | | |
+| Gemini key | Yes, the Live API. `gemini-4-live`, `gemini-3.8-live`, `gemini-3.1-flash-live-preview` and an older 2.5 preview [G2] | Its own WebSocket, `BidiGenerateContent` on `wss://generativelanguage.googleapis.com/ws/`, not OpenAI's events. Sound in: PCM 16 kHz. Out: PCM 24 kHz [G1] [G3] | Declared in `setup`, called with `toolCall`, answered with `toolResponse`. Newer models run calls `NON_BLOCKING` by default, `BLOCKING` where the model allows it [G4] | The key, or an ephemeral token for the Live API only, 30 min, 1 min to start [G5] | The native list has `supportedGenerationMethods` [G6]. That a Live model lists `bidiGenerateContent` there is **unverified**: the reference names only `generateContent` and `generateMessage` as examples |
+| Gemini through its OpenAI address | **No.** `…/v1beta/openai/` documents audio input only, and no realtime path [G7] | | | | |
+| OpenRouter | **Alpha.** `wss://openrouter.ai/api/alpha/realtime?model=`. Path, form, models, prices and limits "can change without notice". Access "can be limited to accounts OpenRouter enables", else 403 before the socket opens [R1] | OpenAI's realtime events for most models, with a flat GA `session.update`. Not for `gpt-live-1` | Function tools only. Supported for OpenAI's and Gemini's realtime models, passed on unchanged for some others. Hosted tools end the session [R1] | The key in the upgrade request. "Connections are server-side only for now: browser client secrets are not available during the alpha" [R1] | **Not in the list.** On 15 December the public list (`output_modalities=all`, 767 rows) had no realtime model and no realtime path in `endpoints`. A single model's page (`/models/{id}/endpoints`) shows `text+image+audio->text+audio` |
+| OpenRouter, chat with sound | Audio in as `input_audio`, audio out with `modalities: ["text","audio"]` on chat completions, streamed as `pcm16` over SSE [R2] | One HTTP request per turn, not a session | As in any chat | The key | `architecture` modalities |
+| llama.cpp | Yes, for some models. `/v1/realtime` on the OpenAI schema: transcription (Voxtral Realtime, live ASR), conversation (LFM3-Audio, LFM3-Omni) and full duplex (Hibiki) [L1] | WebSocket, PCM16 mono, any input rate from 8 to 192 kHz is resampled | Yes in a conversation: `tools` before the first audio, calls parsed as in chat completions [L1] | None, or the server's key | `architecture.input_modalities` and `output_modalities`. `audio` out means speech through `/tts` [L1]. Nothing says realtime |
+| vLLM | Transcription only in vLLM itself: `/v1/realtime` gives `transcription.delta` [V1]. vLLM-Omni has a turn-based and a full-duplex `/v1/realtime`, "currently only supported for Qwen3-Omni" [V2] | WebSocket, a subset of OpenAI's GA events | vLLM-Omni: function tools with a tool parser switched on [V2] | | Not stated |
+| LM Studio | No. Its OpenAI page lists models, responses, decisions, chat, embeddings and completions [S1] | | | | |
+| Ollama | No. Chat, completions, models, embeddings, speech, transcriptions, translations and responses, no WebSocket [S2] | | | | |
+| Roundhouse | Yes, by its own docs: `WS /v1/realtime` on OpenAI's GA events with a shim for the Beta ones, and `POST /v1/realtime/client_secrets`. Native speech-to-speech models, and a `voice` alias that chains hearing, a model with tools and a voice, with VAD and cut answers on speaking over. "Shipped, mock-proven", and the decision is a draft [H1] [H2] | WebSocket. WebRTC only in a later, opt-in phase [H1] | Not stated for the session in [H1]. The `voice` chain runs a model that takes tools | Its own key, as today | Local models carry `caps.realtime`, `caps.audio_in` and `caps.audio_out`, each only when true. A `voice` alias has `roundhouse.target.kind` `voice`. Cloud models carry no such flags [H3] |
+
+Two forms cover almost all of it: **OpenAI's realtime events over a WebSocket** (OpenAI, Roundhouse, OpenRouter, llama.cpp, vLLM-Omni) and **Gemini's Live API**. WebRTC is offered by OpenAI alone, and planned by Roundhouse as an option.
+
+**One client first: OpenAI's GA realtime events over a WebSocket.** It reaches OpenAI, Roundhouse and the home servers above, and OpenRouter once its list names realtime models. Gemini's Live API is a protocol of its own, and Roundhouse decided against serving it to clients [H1]. So Caboose reaches Gemini Live only through a server that converts it to OpenAI's form, and has no Gemini client of its own. Whether Roundhouse forwards realtime to cloud models is not stated in [H1], and its cloud rows carry no realtime flag [H3].
+
+## 2. Finding a realtime model from facts
+
+Caboose never guesses from a name, a size or a price. A model becomes a **candidate** from something stated, and is **used** only after a probe worked.
+
+| Step | Fact | Candidates |
+|---|---|---|
+| Stated in the list | A row with `caps.realtime` true, or whose `roundhouse.target.kind` is `voice` (Roundhouse) | That row, the strongest fact |
+| Stated in the list | A row whose `endpoints` names a realtime path, or whose `architecture` lists `audio` in both `input_modalities` and `output_modalities` | That row |
+| Chosen | The person picked or typed a model for the Live voice job | That model |
+| Nothing stated | The list says nothing about sound | None. Live stays the loop |
+
+A Roundhouse states it, so its realtime models and its `voice` alias are candidates without any choice. The test is the field, never the name `voice`. The list of a plain OpenAI key states nothing, so there a realtime model is used only when the person picks it for Live voice. OpenRouter states nothing today either, because its list leaves realtime models out. When it starts to list them with their path, they become candidates by the first step with no change in Caboose.
+
+### The probe
+
+| Step | What happens |
+|---|---|
+| 1. Open | WebSocket upgrade at `<base>/realtime?model=<id>` with the key |
+| 2. Wait | `session.created` |
+| 3. Ask | `session.update` with what a Live session would send: instructions, tools, sound in and out |
+| 4. Read | `session.updated`: output modalities include audio, and the tools are kept. Or `error` |
+| 5. Close | Normal close. No sound was sent and no `response.create`, so the model made nothing |
+
+| Answer | Kept as |
+|---|---|
+| The session takes sound out and the tools | Realtime with tools, 7 days, as tool support is kept in the [context engine](../architecture/context-engine.md#rules) |
+| Sound out, but tools refused | Realtime without tools. Live uses the mix, see [section 7](#7-falling-back-and-mixing) |
+| No sound out, such as a path that only transcribes | No |
+| 404 or a refused upgrade, `unsupported_model`, `error` on the session | No, 24 hours |
+| 401 or 403 | No for this key, until the key changes. OpenRouter's alpha answers 403 to an account it has not enabled |
+| No answer within the time limit | Unknown. Tried again with the next list |
+
+The probe runs when the list is read, only for candidates, one at a time. The time limit only bounds a failure: each step goes on at the event, not after a wait. Where nothing was probed yet, Live opens as the loop and nothing is hidden (invariant 2).
+
+## 3. Which route Live takes
+
+| Case | Route |
+|---|---|
+| The server of the Live voice job has a realtime model that passed the probe | Realtime |
+| More than one passed | The one the person picked for Live voice, else the first in the server's order. No ranking |
+| None passed, or the probe is not done | The loop, as today |
+| Only a realtime model, no hearing or voice job | Realtime. `Caps.live` becomes "the loop can run, or a realtime model passed" |
+
+## 4. The session
+
+```mermaid
+stateDiagram-v2
+  [*] --> Opening
+  Opening --> Ready: session.created
+  Opening --> Loop: refused or no answer
+  Ready --> Listening
+  Listening --> Answering: the server hears the end of speech
+  Answering --> Listening: the answer is played
+  Answering --> Listening: the person speaks over it
+  Answering --> Asking: a tool call
+  Asking --> Answering: the result is sent
+  Listening --> Ending: End or five quiet minutes
+  Answering --> Reopening: the socket drops or the time is up
+  Reopening --> Listening: the transcript is sent again
+  Reopening --> Loop: it fails once more
+  Ending --> [*]
+```
+
+| Part | Android | iPhone |
+|---|---|---|
+| Socket | `OkHttpClient.newWebSocket`, the client every request already uses, with a ping each 20 s | `URLSessionWebSocketTask`, `sendPing` each 20 s |
+| Microphone | `AudioRecord` with `VOICE_COMMUNICATION` and `AcousticEchoCanceler` where `isAvailable()` | The one `AVAudioEngine` of Live with voice processing on the input node |
+| Sound in | PCM16 mono at the rate the session states: 24 kHz for OpenAI, the model's own for llama.cpp. Cut into 40 ms parts, base64 | The same |
+| Sound out | PCM16 into the player of Live, so speed, Stop and captions stay one code | The same, through `AVAudioPlayerNode` |
+| Screen off | The Live foreground service holds the socket as it holds the loop | `audio` in `UIBackgroundModes`, as today |
+| Mute | Nothing is sent. The socket stays | Nothing is sent. What the microphone hears is dropped at once, as today |
+| Session length | OpenAI and Roundhouse end a session after 60 minutes [O4] [H1]. A new session gets the transcript so far as text items, and Live goes on |
+
+**Why WebSocket and not WebRTC.** OpenAI recommends WebRTC for phones [O2]. Only OpenAI offers it today, and Roundhouse, OpenRouter, llama.cpp and vLLM-Omni have a WebSocket. WebRTC would add a large native library for one service. What WebRTC brings, echo cancelling and cutting unheard sound, the phones and two events do here.
+
+**The key.** The person's own key goes in the upgrade request from the phone, sealed as for every request (invariant 3). Client secrets exist so that a developer's key stays on the developer's server, and Roundhouse makes them for browsers [H1]. Caboose has no server and the key is the person's, so it does not need them.
+
+## 5. Tools, approvals, memory and the prompt
+
+| Topic | Rule |
+|---|---|
+| Instructions | The chat's frozen system prompt, `ContextEngine.freeze`, byte for byte, as `instructions`. Sent once when the session opens, never changed in the session (invariant 1) |
+| Tools | The chat's tool block in registry order and its tier, sent once. It only grows, as in a chat: a tool added in the session opens the next session with it, never a `session.update` of the tools |
+| The history | A Live in an open chat sends the replayed history as text items before the first sound, the same bytes as a chat turn |
+| Volatile context | The tail of [the context engine](../architecture/context-engine.md#rules): the time, the next days, matching memories, a folder card and the language. It goes in as one user text item after each answer, ready for the next turn, and at the start. It never goes into the instructions. So the time is that of the end of the last answer |
+| A call | It goes into the same gate as a call in the loop: the bottom sheet in Live, **Always allow**, auto mode, the notification with the screen off (invariant 4). Nothing runs before a yes |
+| While it waits | The model waits for the result and a new `response.create`. Speech while a question waits is heard, but it is no yes |
+| No | The same result as **Not now** in a chat |
+| Results | Capped by `capResult` and marked as untrusted service text, as in a chat |
+| Rounds | The same limit as a turn of the loop. After that the next `response.create` carries `tool_choice: none` |
+| Memory | The same memory tools and tail. What the session learns is saved as in a chat |
+
+## 6. Speaking over it, echo, captions and saving
+
+| Topic | Rule |
+|---|---|
+| Speaking over an answer | On `input_audio_buffer.speech_started`: playback stops and what waits to be played is dropped. The server gets `conversation.item.truncate` with the milliseconds heard, and `response.cancel` while it is still made [O4]. Roundhouse then cuts the text of the answer at that point too [H1] |
+| Echo | A headset: full duplex. The loudspeaker with the phone's echo cancelling: full duplex. Without it (`AcousticEchoCanceler.isAvailable()` false): the microphone is closed while an answer plays, as in the loop, and a tap on the caption speaks over it |
+| Captions | The answer from the output transcript (`response.output_audio_transcript.delta`). The person's words from the input transcript where the server gives one. OpenRouter refuses transcription settings for several models [R1], so there the caption of the person shows "Listening" only |
+| Saved text | Each turn becomes a user message and an answer, with its tool calls and results, as a turn of the loop. A cut answer keeps the words that were heard. The person's words come from the server's transcript, else from the ear of the phone after the turn when it is loaded, else the line `[Spoken]` |
+| Saved sound | The sound of the answers of one session becomes one m4a in the chat, an audio card as in [Read this to me](read-to-me.md). The sound of the person is never kept, as today |
+| Later chats | The saved turns replay as text, so a chat that went through realtime reads like one that went through the loop |
+| Look | A frame goes in as an image item where the list states image input for that model. Where it does not, turning on the camera moves that Live to the loop |
+
+## 7. Falling back and mixing
+
+| Case | What Live does |
+|---|---|
+| The session does not open | The loop, without a word, when it can run. Else the reason, in the app's own words |
+| The socket drops | One new session with the transcript. If that fails, the loop with the same chat, and the caption says "Switched to the usual voice" |
+| The realtime model takes no tools, or a tool call from it fails twice | **The mix.** The session gets one tool, `ask`, whose argument is the question. It runs one turn of the loop's think step, `Agent.run` on the chat model with the chat's full tool set and the same gate, and returns its answer as the result, which the realtime model says |
+| The person turns on the camera without stated image input | The loop, see above |
+
+The mix is the "realtime speech with tools on another model" case. It is OpenAI's GPT-Live idea with Caboose as the backend [O6], and it lets a realtime model that cannot use tools well still do everything a chat can.
+
+## 8. Any model in the loop
+
+The loop's think step meets models that write a tool call as text instead of the tool field, and models with no tool support at all. A model with none answers in words, after one refused request rules tools out for 24 hours ([context engine](../architecture/context-engine.md#rules)), and Live speaks that answer. A fix that is under way reads a tool call written as plain text, runs it through the same gate, and keeps its text out of the caption and the voice, as Live already does for a card written as text ([speech](../architecture/speech.md#the-three-users)). Realtime sessions deliver calls as events, so they do not need it.
+
+## 9. Privacy
+
+Today the phone decides where a sentence ends and sends each recording after it. A realtime session streams the microphone while Live is on and not muted, silence and the room included. The [policy](../contribution/website.md#the-privacy-policy) would need, before release:
+
+> In Live, when your server can talk in real time, the sound from the microphone goes to it all the time Live is on and not muted, not only after each sentence. It hears and answers with its own voice. Caboose keeps the words of both sides in the chat, and the sound of the answers, never the sound of your voice.
+
+The line "A ChatGPT plan never gets the sound of your voice" stays true. The [store answers](../reference/store-privacy-answers.md) are checked in the same change.
+
+## 10. What the person sees
+
+| Topic | Rule |
+|---|---|
+| Choice | None new. The app takes realtime where a probe passed. Live voice under More jobs, when it is built, lists realtime models too |
+| Live screen | The same. The chip that names the route names the realtime model. Speaking over an answer now works |
+| Cost | Nothing is shown, no limit and no warning, as everywhere in Caboose |
+| Who wrote this | Names the realtime model, or both models in the mix |
+
+## 11. Order to build
+
+| Step | What | Size |
+|---|---|---|
+| 1 | Shared cases `realtime.json` beside `chatgpt.json`: probe answers and their result, event streams and the states they give, truncate times, the gate | S |
+| 2 | Android: OpenAI-form session and probe, `Caps.live`, route choice, the tail item, the gate, captions, saving | L |
+| 3 | Android: speaking over, echo cases, reopening, the mix | M |
+| 4 | iPhone: steps 2 and 3 on `URLSessionWebSocketTask` | L |
+| 5 | Privacy line and store answers, shown to the owner first | S |
+| 6 | A trial against a Roundhouse and with real accounts, only with the owner's yes | S |
+
+### Tests without accounts
+
+| Test | Stand-in |
+|---|---|
+| Android unit tests | OkHttp's `MockWebServer` with `withWebSocketUpgrade`: a scripted realtime server that answers `session.update`, streams sound and transcript deltas, calls a tool, drops the socket and answers 403 |
+| iPhone | A `RealtimeStandIn` in `ios/StandIn` on the Network framework's WebSocket, run by the same `realtime.json` |
+| Sound | Recorded PCM of a few spoken lines goes in, and the timing of the stand-in's sound out is checked against truncate times |
+| Real servers | Later, and only with a yes: a Roundhouse, whose realtime is mock-proven and not yet tried in the field, and llama.cpp with LFM3-Audio. No account at a service |
+
+## Open questions for the owner
+
+1. Roundhouse states `caps.realtime` for local models only. Should its cloud rows say so too, and does a realtime session forward to cloud models, Gemini Live among them?
+2. OpenRouter's alpha says "server-side only for now". A person's own key on their own phone is not a developer key in client code, but should OpenRouter be asked before Caboose connects from phones?
+3. The privacy line in section 9: may sound stream all the time Live is on, or should the phone still cut silence before sending?
+4. Should the answers' sound be kept in the chat as section 6 says, or only the text?
+5. A plain OpenAI key lists no facts, so realtime there needs a pick under Live voice. Is that one lever acceptable, or should More jobs be built first?
+6. Look without stated image input moves Live to the loop. Is the switch acceptable, or should Look be hidden in a realtime session?
+
+## Sources
+
+**OpenAI.** [O1] [Realtime API](https://developers.openai.com/api/docs/guides/realtime). [O2] [Realtime with WebSocket](https://developers.openai.com/api/docs/guides/voice-websockets.md?api=realtime). [O3] [Tools and MCP](https://developers.openai.com/api/docs/guides/realtime-mcp.md). [O4] [Managing conversations](https://developers.openai.com/api/docs/guides/realtime-conversations.md). [O5] [Client secrets](https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create). [O6] [GPT-Live](https://developers.openai.com/api/docs/guides/live.md) and [voice agents](https://developers.openai.com/api/docs/guides/voice-agents.md). [O7] [Models list](https://developers.openai.com/api/reference/resources/models/methods/list) and [models](https://developers.openai.com/api/docs/models). [P1] [Plan use: models and requests](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference.md). [P2] [Limits of the preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations.md).
+
+**Google.** [G1] [Live API](https://aistudio.google.com/docs/live-api). [G2] [Capabilities](https://aistudio.google.com/docs/live-api/capabilities). [G3] [WebSocket start](https://aistudio.google.com/docs/live-api/get-started-websocket). [G4] [Tools](https://aistudio.google.com/docs/live-api/tools). [G5] [Ephemeral tokens](https://aistudio.google.com/docs/live-api/ephemeral-tokens). [G6] [Models reference](https://aistudio.google.com/api-reference/models). [G7] [OpenAI compatibility](https://aistudio.google.com/docs/openai).
+
+**OpenRouter.** [R1] [Realtime audio (alpha)](https://openrouter.ai/docs/guides/overview/multimodal/realtime). [R2] [Audio](https://openrouter.ai/docs/guides/overview/multimodal/audio.md). Also the [model list](https://openrouter.ai/api/v1/models?output_modalities=all) and [one model's endpoints](https://openrouter.ai/api/v1/models/openai/gpt-realtime-2.1/endpoints).
+
+**Roundhouse**, in its own repository. [H1] The Roundhouse server's D1062, `docs/adr/0098-realtime-and-audio.md` (draft). [H2] `docs/capabilities.md`, the rows on audio and real-time voice. [H3] `crates/rh-gateway/src/pipeline/model_listing.rs`, the `caps` and `roundhouse.target` objects of `/v1/models`.
+
+**Home servers.** [L1] [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). [V1] [vLLM speech to text](https://docs.vllm.ai/en/stable/serving/online_serving/speech_to_text/). [V2] [vLLM-Omni realtime](https://docs.vllm.ai/projects/vllm-omni/en/latest/serving/realtime_openai_duplex_api/). [S1] [LM Studio](https://lmstudio.ai/docs/developer/openai-compat). [S2] [Ollama](https://docs.ollama.com/api/openai-compatibility).
