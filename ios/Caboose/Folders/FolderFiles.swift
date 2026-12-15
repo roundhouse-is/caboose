@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import PDFKit
 
 /// The papers of the folders, kept on this iPhone so that they open without a connection: PDF files, pictures and passes. What a file is, its
 /// first bytes say and not its name. Their words are read here, by the reader of attached files. The files themselves never leave the phone
@@ -41,10 +42,25 @@ enum FolderFiles {
 
     /// The words of a paper, read on the phone. A pass holds only codes and names that its mail has too, so it is not read.
     @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile) async -> String {
-        guard f.kind != PaperFile.pass, let d = try? Data(contentsOf: url) else { return "" }
+        guard f.kind != PaperFile.pass else { return "" }
+        if f.kind == PaperFile.pdf { return MailText.clean(await pdf(url).joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let d = try? Data(contentsOf: url) else { return "" }
         // The reader goes by the ending, and a paper may have none in its name.
         guard let text = try? await MailFile.read(d, as: "paper.\(f.end)") else { return "" }
         return MailText.clean(text.parts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// As on Android: the first `pages` pages, and of those the words of at most `eyed` that are pictures, since each takes some seconds.
+    nonisolated static let pages = 20, eyed = 6
+    @concurrent nonisolated private static func pdf(_ url: URL) async -> [String] {
+        guard let d = PDFDocument(url: url), !d.isLocked else { return [] }
+        var out: [String] = [], eyes = 0
+        for i in 0..<min(d.pageCount, pages) {
+            guard !Task.isCancelled, let page = d.page(at: i) else { break }
+            let t = autoreleasepool { page.string ?? "" }
+            if FileText.readable(t) { out.append(t) } else if eyes < eyed { eyes += 1; out.append((try? await PageEye.words(page)) ?? "") }
+        }
+        return out
     }
 
     /// Deletes each file that no paper of a folder holds any more, whatever way it went.
