@@ -562,9 +562,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 p.files.forEach { vm.attachFile(it.uri, it) }
             }
             Handoff.consume(p)
-            // The keyboard only comes to a window that has the focus, which a screen that was just opened may not have yet.
-            snapshotFlow { window.isWindowFocused }.first { it }
-            if (typeHere.focusSoon()) kb?.show()
+            typeHere.focusAndShow(window, kb)
         }
     }
     // Turning or folding the phone rebuilds the screen and drops focus. With a keyboard it would land on New chat, where Enter leaves the chat.
@@ -574,7 +572,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) { if (typing) typeHere.focusSoon() }
     // A reader that opens with the same change covers the chat, and its own text box takes the focus.
-    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { composed(); if (!vm.papers.covers) { typeHere.focusSoon(); ComposerFocus.wanted.value = false } } } }
+    LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { composed(); if (!vm.papers.covers) { typeHere.focusAndShow(window, kb); ComposerFocus.wanted.value = false } } } }
     // A reason takes longer to read than "Copied".
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
