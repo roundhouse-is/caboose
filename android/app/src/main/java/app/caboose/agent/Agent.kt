@@ -216,6 +216,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         suspend fun rebase() { val inTurn = msgs.drop(baseSize); msgs.clear(); msgs += base(); baseSize = msgs.size; msgs += inTurn }
         var recovered = false
         var toolsDropped = false
+        var textNudged = false
 
         val steps = found.steps.toMutableList()
         if (steps.isNotEmpty()) emit(AgentEvent.Steps(steps.toList()))
@@ -380,6 +381,22 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     text = StringBuilder()
                     calls = listOf(FirstTool.call(w, if (elsewhere) usual else s, userTexts, session))
                 }
+            }
+            if (calls.isEmpty() && text.isNotBlank()) TextCalls.parse(text.toString()).takeIf { w -> w.isNotEmpty() && w.none { it.name == UiShow.NAME } }?.let { written ->
+                // A call written as text is never the answer: it is run where it names a tool the turn has, else the model is told once.
+                emit(AgentEvent.Unsay(said.unsay()))
+                val pool = if (sendTools == null) emptyList() else usable
+                val meant = written.map { w -> TextCalls.resolve(w, pool) { q, st -> TextCalls.ask(usual, Decide.model(usual), q, st) } }
+                if (pool.isNotEmpty() && meant.none { it == null }) {
+                    text = StringBuilder()
+                    calls = written.mapIndexed { i, w -> ToolCall("call_text_${round}_$i", meant[i]!!.name, w.args.toString()) }
+                } else if (!textNudged) {
+                    textNudged = true
+                    msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
+                    msgs += buildJsonObject { put("role", "user"); put("content", TextCalls.nudge(sendTools != null)) }
+                    maxRounds = maxOf(maxRounds, round + 1)
+                    continue
+                } else { text = StringBuilder(TextCalls.SHOWN); say(TextCalls.SHOWN) }
             }
             if (calls.isEmpty()) {
                 if (sendTools != null && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }

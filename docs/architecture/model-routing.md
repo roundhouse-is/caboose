@@ -36,6 +36,7 @@ The open app loads the list. A worker, the notification listener and the mail se
 | Pool alias `embed`, `extract`, `vision`, `ocr`, `savant` | No |
 | Anything else | Unknown, treated as yes with a smaller tool cap |
 
+A model that writes a call as text instead of through the tool interface, as `name(key="value")`, as JSON with a name and arguments, in `<tool_call>` or `<function=...>` tags or in DeepSeek's DSML markup, is not shown that text as an answer (`TextCalls`). When the text holds nothing else and names a tool of the turn, the call runs as if it had come through the interface, with the same approvals. A name that is close but not the same, such as `search_emails`, is read by the decision model, never by a list of words. Otherwise the model is told once that nothing ran, and a second such answer is replaced by a line that says so.
 
 ## No guesses about models
 
