@@ -101,17 +101,20 @@ class DecideTest {
         assertEquals(Scored.Silent, ask(d)); assertNull(word(d)); assertEquals(Scored.Silent, ask(Decide("not an address", "k", "d")))
     }
     @Test fun oneServerIsAskedOneThingAtATime() = runBlocking {
-        val now = AtomicInteger(); val most = AtomicInteger()
-        api = { most.accumulateAndGet(now.incrementAndGet(), ::maxOf); Thread.sleep(150); now.decrementAndGet(); answer(0.8) }
-        val said = List(3) { async(Dispatchers.IO) { client().score("Is it?", buildJsonObject { put("message", "m$it") }, 3_000, "background") } }.awaitAll()
+        val now = AtomicInteger(); val most = AtomicInteger(); val all = java.util.concurrent.CountDownLatch(3)
+        // Each answer waits until all three have asked, so a second request would come while the first is open.
+        api = { most.accumulateAndGet(now.incrementAndGet(), ::maxOf); all.await(10, java.util.concurrent.TimeUnit.SECONDS); now.decrementAndGet(); answer(0.8) }
+        val said = List(3) { async(Dispatchers.IO) { all.countDown(); client().score("Is it?", buildJsonObject { put("message", "m$it") }, 3_000, "background") } }.awaitAll()
         assertEquals(1, most.get()); assertTrue(said.all { (it as Scored.Of).p() == 0.8 })
     }
     @Test fun waitingForTheOneBeforeCountsAsTime() = runBlocking {
-        api = { Thread.sleep(900); answer(0.8) }
+        val sent = CompletableDeferred<Unit>(); val answered = java.util.concurrent.CountDownLatch(1)
+        api = { sent.complete(Unit); answered.await(10, java.util.concurrent.TimeUnit.SECONDS); answer(0.8) }
         val first = async(Dispatchers.IO) { client().score("Is it?", buildJsonObject { }, 3_000, "background") }
-        while (asked.get() == 0) delay(5)
+        sent.await()
         val t0 = System.currentTimeMillis()
         assertEquals(Scored.Silent, client().score("Is it?", buildJsonObject { }, 200, "interactive")); assertTrue(System.currentTimeMillis() - t0 < 700)
+        answered.countDown()
         assertEquals("it was never sent", 1, asked.get()); assertTrue(first.await() is Scored.Of)
         assertTrue("the next one is asked again", client().score("Is it?", buildJsonObject { }, 3_000, "interactive") is Scored.Of)
     }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.*
@@ -32,7 +33,7 @@ class PartsTest {
         assertEquals(listOf(Part.DONE, Part.STOPPED, Part.DONE), seen.last().map { it.state }); assertEquals("answer 0", seen.last()[0].said); assertEquals("", seen.last()[1].said)
     }
 
-    @Test fun atHomeOneComesAfterTheOtherAndAWaitingOneCanBeStopped() = runBlocking {
+    @Test fun atHomeOneComesAfterTheOtherAndAWaitingOneCanBeStopped() = runTest {
         val now = AtomicInteger(); val most = AtomicInteger(); val ran = mutableListOf<Int>()
         val ends = withTimeout(5_000) {
             Delegate.together(names, 1, { l -> if (l[0].state == Part.WORKING && l[2].state == Part.WAITING) Parts.stop(l[2].key) }) { i, _ ->
@@ -49,7 +50,7 @@ class PartsTest {
         assertNotNull(ended)
     }
 
-    @Test fun whileOnePartWaitsForThePersonAnotherHasTheTurn() = runBlocking {
+    @Test fun whileOnePartWaitsForThePersonAnotherHasTheTurn() = runTest {
         val answered = CompletableDeferred<Unit>(); val order = java.util.concurrent.CopyOnWriteArrayList<String>()
         withTimeout(5_000) {
             Delegate.together(names.take(2), 1, {}) { i, lane ->
@@ -60,7 +61,7 @@ class PartsTest {
         assertEquals("the person's answer takes nobody's turn", listOf("second", "second is done", "first"), order)
     }
 
-    @Test fun aServerThatTakesOneRequestAtATimeGetsThemInTurn() = runBlocking {
+    @Test fun aServerThatTakesOneRequestAtATimeGetsThemInTurn() = runTest {
         val now = AtomicInteger(); val refused = AtomicInteger()
         suspend fun send(i: Int): Int { try { if (now.incrementAndGet() > 1) { refused.incrementAndGet(); throw app.caboose.net.RhException("busy", 429) }; kotlinx.coroutines.delay(20); return i } finally { now.decrementAndGet() } }
         val turns = PartTurns(3)

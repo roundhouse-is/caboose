@@ -15,6 +15,8 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * How much room a model gets in Ollama. The stand-in takes every window it is asked for, as the real one does, and grows as the real one
@@ -46,15 +48,18 @@ class HomeStartTest {
             }
         }
     }
-    private fun <T> at(o: Dispatcher, f: suspend CoroutineScope.(suspend (Boolean) -> Unit) -> T): Int = app.caboose.MockWebServer().use { s ->
+    /** [joined] runs on the test's one thread when a message has been told that the model is starting. What it launches runs once that message waits for the load. */
+    private fun <T> at(o: Dispatcher, joined: CoroutineScope.() -> Unit = {}, f: suspend CoroutineScope.(suspend (Boolean) -> Unit) -> T): Int = app.caboose.MockWebServer().use { s ->
         s.dispatcher = o; val sv = ModelServer("first", s.url("/").toString().trimEnd('/'))
         Catalog.put("first", SavedList(listOf(RhModel("m", "text", "m", false)), url = sv.url, program = HomeProgram.Ollama))
-        runBlocking { f { waits -> HomeStart.before(sv, Rh(sv), "m", waits) {} } }
+        runBlocking { val test = this; f { waits -> HomeStart.before(sv, Rh(sv), "m", waits) { if (waits) test.joined() } } }
         Catalog.lists.value["first"]!!.models.single().ctx
     }
     /** What a warm-up loads, [times] over. Whatever happens, the window never adds more than was promised. */
     private fun load(o: Ollama, times: Int = 1, between: () -> Unit = {}): Int =
         at(o) { go -> repeat(times) { if (it > 0) { o.now = null; between() }; go(false) } }.also { assertTrue("grew by ${o.grew}", o.grew <= 4 * GB) }
+    /** The load is answered once the message waits for it. */
+    private fun CountDownLatch.held() = check(await(10, TimeUnit.SECONDS)) { "no message came to wait" }
     private val room get() = Catalog.lists.value["first"]!!.room["m"]?.ctx
 
     @Test fun aSmallWindowIsMadeUseful() { val o = Ollama(); assertEquals(32_768, load(o)); assertEquals(listOf(0, 8_192, 32_768), o.loads) }
@@ -93,20 +98,20 @@ class HomeStartTest {
     /** Measuring is for the time in which somebody types. */
     @Test fun nobodyWaitsForTheMeasuring() { val o = Ollama(); assertEquals(4_096, at(o) { go -> go(true) }); assertEquals(listOf(0), o.loads); assertNull("so the next warm-up tries", room) }
     @Test fun aMessageEndsTheMeasuring() = listOf(1 to listOf(0), 2 to listOf(0, 8_192)).forEach { (during, loads) ->
-        val o = Ollama(); val here = CompletableDeferred<Unit>(); o.slow = { if (it == during) { here.complete(Unit); Thread.sleep(400) } }
-        assertEquals(if (during == 1) 4_096 else 8_192, at(o) { go -> val warm = launch(Dispatchers.Default) { go(false) }; here.await(); warm.cancelAndJoin(); go(true) })
+        val o = Ollama(); val here = CompletableDeferred<Unit>(); val waiting = CountDownLatch(1); o.slow = { if (it == during) { here.complete(Unit); waiting.held() } }
+        assertEquals(if (during == 1) 4_096 else 8_192, at(o, { launch { waiting.countDown() } }) { go -> val warm = launch(Dispatchers.Default) { go(false) }; here.await(); warm.cancelAndJoin(); go(true) })
         assertEquals(loads, o.loads); assertNull(room); reset()
     }
 
     /** The warm-up is left when the message is sent, and the load it began is the one the message needs. */
     @Test fun aMessageTakesOverTheLoadThatWasBegun() {
-        val o = Ollama(card = 0); val here = CompletableDeferred<Unit>(); o.slow = { here.complete(Unit); Thread.sleep(400) }
-        assertEquals(4_096, at(o) { go -> val warm = launch(Dispatchers.Default) { go(false) }; here.await(); warm.cancelAndJoin(); go(true) }); assertEquals(listOf(0), o.loads)
+        val o = Ollama(card = 0); val here = CompletableDeferred<Unit>(); val waiting = CountDownLatch(1); o.slow = { here.complete(Unit); waiting.held() }
+        assertEquals(4_096, at(o, { launch { waiting.countDown() } }) { go -> val warm = launch(Dispatchers.Default) { go(false) }; here.await(); warm.cancelAndJoin(); go(true) }); assertEquals(listOf(0), o.loads)
     }
     /** Between a large window that did not fit and the way back, the model is loaded, and not as it will stay. */
     @Test fun aMessageInTheMiddleOfALoadWaitsForItsEnd() {
-        val o = Ollama(card = 1_200_000_000); val here = CompletableDeferred<Unit>(); o.slow = { if (it == 2) { here.complete(Unit); Thread.sleep(400) } }
-        assertEquals(4_096, at(o) { go -> Catalog.room("first", "m", 32_768, 4 * GB); val warm = launch(Dispatchers.Default) { go(false) }; here.await(); go(true); warm.join() }); assertEquals(listOf(32_768, 0), o.loads)
+        val o = Ollama(card = 1_200_000_000); val here = CompletableDeferred<Unit>(); val waiting = CountDownLatch(1); o.slow = { if (it == 2) { here.complete(Unit); waiting.held() } }
+        assertEquals(4_096, at(o, { launch { waiting.countDown() } }) { go -> Catalog.room("first", "m", 32_768, 4 * GB); val warm = launch(Dispatchers.Default) { go(false) }; here.await(); go(true); warm.join() }); assertEquals(listOf(32_768, 0), o.loads)
     }
     /** Ollama also lists models that it only passes on, which can cost money. */
     @Test fun aModelThatRunsElsewhereIsNotAtHome() {

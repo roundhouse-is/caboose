@@ -71,7 +71,7 @@ class UnreachableTest {
             runBlocking {
                 val first = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val j = launch(Dispatchers.Default) { Rh(one(url = url, key = "k")).chat("m", JsonArray(emptyList()), null, "s") { first.complete(Unit) } }
-                first.await(); kotlinx.coroutines.delay(300) // until the next read is waiting
+                first.await()
                 j.cancelAndJoin()
             }
             null

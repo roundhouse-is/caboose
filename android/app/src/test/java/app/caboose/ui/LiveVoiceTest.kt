@@ -3,6 +3,8 @@ package app.caboose.ui
 import app.caboose.audio.Speakable
 import app.caboose.audio.SpeechMaker
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -26,8 +28,8 @@ class LiveVoiceTest {
         }
         assertEquals(listOf("Thought 0 is long.", "Hello there."), said)
     }
-    @Test fun aPatientVoiceWaitsForTheWholeAnswer() = runBlocking {
-        val v = voice(); v.patient = true; v.add("One is here. Two"); delay(100); assertTrue(said.isEmpty())
+    @Test fun aPatientVoiceWaitsForTheWholeAnswer() = runTest {
+        val v = voice(); v.patient = true; v.add("One is here. Two"); advanceUntilIdle(); assertTrue(said.isEmpty())
         v.last(); v.end(); assertEquals(listOf("One is here.", "Two"), said)
     }
     @Test fun aFailureIsToldOnce() = runBlocking {

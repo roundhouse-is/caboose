@@ -53,7 +53,7 @@ class MockWebServerTest {
             val closing = launch(Dispatchers.IO) {
                 Closing.run(Rh(one(url = s.url("/").toString(), key = "k")), "m", emptyList(), tools, "s", "interactive", null, emptyList()) { if (it is ChatEvent.Delta) out.append(it.text) }
             }
-            s.takeRequest(); delay(100); probe(s)
+            s.takeRequest(); probe(s)
             closing.join()
         }
         assertEquals("Fine.", out.toString()); assertEquals(2, s.requestCount)

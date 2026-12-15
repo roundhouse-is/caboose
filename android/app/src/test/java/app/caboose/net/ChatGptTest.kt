@@ -194,9 +194,10 @@ class ChatGptTest {
     }
     @Test fun stopDoesNotLoseATokenThatWasJustReplaced() = runBlocking {
         signIn(); now += 58 * 60_000
-        token = { grant(it).setBodyDelay(400, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val renewed = CompletableDeferred<Unit>()
+        token = { grant(it).setBodyDelay(400, java.util.concurrent.TimeUnit.MILLISECONDS).also { renewed.complete(Unit) } }
         val asking = launch(Dispatchers.IO) { accounts.token("s") }
-        while (renewals.get() == 0) delay(5)
+        renewed.await()
         asking.cancelAndJoin(); token = { null }
         assertEquals(access, accounts.token("s")); assertEquals(1, renewals.get()); assertEquals(refresh, open().of("s")!!.refresh)
     }

@@ -19,14 +19,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class ServerToolsTest {
     /** One fake server: its tools, how long it takes, and how often its list was read. */
     private class Srv(var tools: List<String>, var delayMs: Long = 0, var code: Int = 200) {
-        val listed = AtomicInteger(0)
+        val listed = AtomicInteger(0); val asked = CompletableDeferred<Unit>()
         val web = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val b = request.body.readUtf8(); if (request.method != "POST") return MockResponse().setResponseCode(404)
                     val id = Regex("\"id\":(\\d+)").find(b)?.groupValues?.get(1) ?: return MockResponse().setResponseCode(202)
                     if ("tools/list" !in b) return MockResponse().setBody("""{"id":$id,"result":{}}""")
-                    listed.incrementAndGet()
+                    listed.incrementAndGet(); asked.complete(Unit)
                     if (code != 200) return MockResponse().setResponseCode(code)
                     return MockResponse().setBody("""{"id":$id,"result":{"tools":[${tools.joinToString(",") { """{"name":"$it"}""" }}]}}""").setBodyDelay(delayMs, TimeUnit.MILLISECONDS)
                 }
@@ -69,8 +69,7 @@ class ServerToolsTest {
         a.delayMs = 3_000; rows = rows.take(1)
         val slow = ServerTools({ McpClient(it.url, "") }, { u, e -> reports += u to e })
         val j = launch(Dispatchers.Default) { slow.forChat("chat", rows) { false } }
-        while (a.listed.get() == 0) delay(20)
-        delay(200)
+        a.asked.await()
         val t0 = System.nanoTime(); j.cancelAndJoin()
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 1_500)
         assertTrue("$reports", reports.isEmpty())

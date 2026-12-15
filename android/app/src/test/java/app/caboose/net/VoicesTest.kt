@@ -7,6 +7,7 @@ import app.caboose.ui.GatewayLink
 import app.caboose.ui.ServerWatch
 import app.caboose.ui.SpeechSpeed
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import app.caboose.MockWebServer
@@ -30,7 +31,7 @@ class VoicesTest {
         }
     }
     private fun prefs(vararg s: Server) = Prefs(FakePrefs(), PlainBox()).apply { update { it.copy(servers = s.mapIndexed { i, x -> ModelServer("s$i", x.url) }) } }
-    private suspend fun Prefs.until(voice: String) = withTimeout(10_000) { while (value.ttsVoice != voice) delay(10) }
+    private suspend fun Prefs.until(voice: String) { withTimeout(10_000) { flow.first { it.ttsVoice == voice } } }
 
     @Test fun theServersOwnWordsAreShownAndNothingElse() {
         assertEquals(listOf(Voice("alba")), Voices.parse("""{"object":"list","data":[{"id":"alba","name":"alba","model":"m","languages":[],"kind":"builtin"}]}"""))
@@ -43,14 +44,16 @@ class VoicesTest {
     }
     @Test fun theFirstStartAnotherServerAndABackupAllEndWithAVoiceThatIsThere() = runBlocking {
         val one = Server(listOf("alba", "anna")); val two = Server(listOf("nova")); val p = prefs(one, two)
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        // One thread for the watch: a task queued on it after a change runs once the watch has taken that change in.
+        val watch = java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(watch + SupervisorJob())
         try {
             val w = ServerWatch(scope, p); w.start()
             p.until("alba")
-            p.update { it.copy(ttsVoice = "anna") }; delay(200); assertEquals("anna", p.value.ttsVoice)
+            p.update { it.copy(ttsVoice = "anna") }; withContext(watch) { yield() }; assertEquals("anna", p.value.ttsVoice)
             p.update { it.copy(ttsVoice = "from_a_backup") }; p.until("alba")
             p.update { it.choose(ModelJob.Tts, "tts", "s1") }; p.until("nova")
-        } finally { scope.cancel(); one.web.shutdown(); two.web.shutdown() }
+        } finally { scope.cancel(); watch.close(); one.web.shutdown(); two.web.shutdown() }
     }
     @Test fun aListThatFailedIsReadAgainWhenTheVoiceIsRefused() = runBlocking {
         val s = Server(null, has = listOf("alba")); val p = prefs(s)

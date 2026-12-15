@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -25,7 +26,7 @@ class CatalogLoadTest {
     @Before fun empty() { Catalog.lists.value.keys.forEach { Catalog.forget(it) } }
     @After fun reset() = empty()
 
-    @Test fun aFreshProcessFetchesTheListOnce() = runBlocking {
+    @Test fun aFreshProcessFetchesTheListOnce() = runTest {
         var calls = 0
         val all = List(4) { async { Catalog.load(s) { calls++; delay(20); found } } }.awaitAll()
         assertTrue(all.all { it }); assertEquals(1, calls); assertEquals(Fixtures.models(), Catalog.models)

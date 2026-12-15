@@ -67,8 +67,8 @@ class OpenRouterTest {
     }
     @Test fun givingUpEndsTheWait() = runBlocking {
         val l = Loopback.open()!!
-        val got = async(kotlinx.coroutines.Dispatchers.IO) { l.one("") }
-        delay(100); l.close(); assertNull(withTimeout(5_000) { got.await() })
+        val got = async(kotlinx.coroutines.Dispatchers.IO, kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { l.one("") }
+        l.close(); assertNull(withTimeout(5_000) { got.await() })
     }
     @Test fun aPortThatIsTakenGivesNoListener() { val l = Loopback.open()!!; assertNull(Loopback.open(l.port)); l.close() }
 

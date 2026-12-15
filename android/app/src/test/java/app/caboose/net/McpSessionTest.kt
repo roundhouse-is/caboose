@@ -70,9 +70,11 @@ class McpSessionTest {
     /** The body trickles in, so the stop comes while it is being read and not before the first byte. */
     @Test(timeout = 10_000) fun stopEndsACallWhoseAnswerIsStillComing() = runBlocking {
         answer = { _, o -> ok(o, """{"content":[]}""").throttleBody(1, 1, java.util.concurrent.TimeUnit.SECONDS) }
+        val reading = CompletableDeferred<Unit>()
+        val http = Http.client.newBuilder().eventListener(object : okhttp3.EventListener() { override fun responseBodyStart(call: okhttp3.Call) { if ("tools/call" in methods) reading.complete(Unit) } }).build()
+        val c = McpClient(srv.url("/mcp").toString(), "", http = http)
         val j = launch(Dispatchers.Default) { c.call("t", buildJsonObject { }) }
-        while ("tools/call" !in methods) delay(20)
-        delay(300); val t0 = System.nanoTime(); j.cancelAndJoin()
+        reading.await(); val t0 = System.nanoTime(); j.cancelAndJoin()
         assertTrue("took ${(System.nanoTime() - t0) / 1_000_000} ms", (System.nanoTime() - t0) / 1_000_000 < 1_500)
     }
 }

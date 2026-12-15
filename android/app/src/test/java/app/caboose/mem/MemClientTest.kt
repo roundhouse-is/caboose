@@ -107,7 +107,7 @@ class MemClientTest {
         srv.enqueue(MockResponse().setBody("{}").setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS))
         var got: MemHub.Bundle? = null
         val job = launch(kotlinx.coroutines.Dispatchers.Default) { got = MemHub.read(cfg()) }
-        kotlinx.coroutines.delay(300); job.cancelAndJoin()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { srv.takeRequest() }; job.cancelAndJoin()
         assertNull(got)
     }
 

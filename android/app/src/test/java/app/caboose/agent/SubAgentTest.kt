@@ -5,6 +5,7 @@ import app.caboose.data.one
 import app.caboose.net.Rh
 import app.caboose.surfaces.RunTools
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -75,9 +76,9 @@ class SubAgentTest {
         val b = SubBudget.of(Budget.forCtx(8_192))
         MockWebServer().use { s ->
             s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"))
-            val back = Thread { Thread.sleep(1_000); s.start(port) }.also { it.start() }
-            val out = runBlocking { SubAgent.run(Rh(one(url = "http://127.0.0.1:$port/", key = "k")), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens), { said += it }) { _, _ -> "" } }
-            back.join()
+            lateinit var out: Told
+            // The pause before the next try is virtual, so the server is back by then.
+            runTest { out = SubAgent.run(Rh(one(url = "http://127.0.0.1:$port/", key = "k")), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens), { said += it; if (it == "Waiting for the server") s.start(port) }) { _, _ -> "" } }
             assertEquals("ok", out.text); assertEquals(listOf("Waiting for the server", ""), said)
         }
     }

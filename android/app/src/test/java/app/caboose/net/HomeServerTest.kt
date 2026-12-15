@@ -51,7 +51,7 @@ class HomeServerTest {
     }
     @Test fun portsThatStaySilentDoNotHoldUpAnAnswer() {
         val t = System.nanoTime()
-        val f = runBlocking { HomeServer.find("192.168.1.20", "") { if (it.url.endsWith(":11434")) listed else { kotlinx.coroutines.delay(60_000); Checked.NoAnswer } } }
+        val f = runBlocking { HomeServer.find("192.168.1.20", "") { if (it.url.endsWith(":11434")) listed else kotlinx.coroutines.awaitCancellation() } }
         assertEquals(listed, f.found); assertTrue((System.nanoTime() - t) / 1_000_000 < 5_000)
     }
     @Test fun theProgramHasAName() = runBlocking {

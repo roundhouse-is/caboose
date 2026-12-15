@@ -9,6 +9,7 @@ import app.caboose.ui.GatewayLink
 import app.caboose.ui.Link
 import app.caboose.ui.ServerWatch
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import okhttp3.mockwebserver.MockResponse
 import app.caboose.MockWebServer
@@ -99,7 +100,7 @@ class ServerCheckTest {
     private val home = ModelServer("first", "http://home", "Home", "k")
     private val studio = ModelServer("b", "http://studio", "Studio")
     private fun two() = Prefs(FakePrefs(), PlainBox()).apply { update { it.put(home).put(studio).put(ModelServer("idle", "http://idle")).choose(ModelJob.Images, "draw", "b").choose(ModelJob.Chat, "auto", "first") } }
-    private suspend fun until(what: String, test: () -> Boolean) = withTimeoutOrNull(5_000) { while (!test()) delay(5) } ?: fail(what)
+    private suspend fun until(what: String, test: () -> Boolean) = withTimeoutOrNull(5_000) { GatewayLink.all.first { test() } } ?: fail(what)
 
     @Test fun oneSilentServerHoldsNobodyUp() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default); val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -121,7 +122,7 @@ class ServerCheckTest {
     @Test fun anAnswerFromAnOldAddressIsDropped() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default); val p = two(); val gate = CompletableDeferred<Unit>()
         val w = ServerWatch(scope, p) { gate.await(); Checked.Listed(parseList(full)!!) }
-        w.check("b"); p.update { it.put(studio.copy(url = "http://elsewhere")) }; gate.complete(Unit); delay(200)
+        w.check("b"); p.update { it.put(studio.copy(url = "http://elsewhere")) }; gate.complete(Unit); scope.coroutineContext.job.children.toList().joinAll()
         assertNull(Catalog.lists.value["b"]); scope.cancel()
     }
     @Test(timeout = 20_000) fun aStreamOnOneServerOutlivesTheLossOfAnother() = MockWebServer().use { s ->

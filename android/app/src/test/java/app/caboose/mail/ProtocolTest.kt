@@ -117,7 +117,7 @@ class ImapTest {
 
     @Test fun tlsToAServerThatSpeaksNoTlsFails() {
         val srv = java.net.ServerSocket(0)
-        val t = Thread { while (!srv.isClosed) runCatching { srv.accept().use { it.getOutputStream().write("not tls\r\n".toByteArray()); Thread.sleep(200) } } }.apply { start() }
+        val t = Thread { while (!srv.isClosed) runCatching { srv.accept().use { it.soTimeout = 10_000; it.getOutputStream().write("not tls\r\n".toByteArray()); it.getInputStream().readAllBytes() } } }.apply { start() }
         val e = assertThrows(MailException::class.java) { Transport.tls("localhost", srv.localPort) }
         assertNotEquals(Fault.Other, e.fault)
         srv.close(); t.join()
