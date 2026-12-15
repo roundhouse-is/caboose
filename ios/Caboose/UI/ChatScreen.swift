@@ -284,6 +284,7 @@ extension ChatModel.Mode {
 
 /// The text box with its one round button, and over it what was turned on for the next messages.
 private struct Composer: View {
+    static let noTools = "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings."
     @Bindable var chat: ChatModel
     var typing: FocusState<Bool>.Binding
     /// Set while the end of the chat is out of sight. The button stands over the box, so it never covers a word, a link or a table.
@@ -328,6 +329,8 @@ private struct Composer: View {
             }
             if chat.mode == .image { PictureStart(chat: chat) }
             if app.onPlan, !lit, toEnd == nil { PlanLine() }
+            // Only a fact counts: the list of the server says that this model takes no tools.
+            if !caps.tools { Text(Self.noTools).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             if cameraOff { CameraOff().padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {

@@ -13,6 +13,8 @@ import app.caboose.mem.MemHub
 import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
 import app.caboose.agent.ImageChange
+import app.caboose.agent.Router
+import app.caboose.agent.Tri
 import app.caboose.agent.ToolNames
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
@@ -208,6 +210,9 @@ private fun ChatLink(title: String, to: String) =
 fun WorkingLine(line: String) {
     if (line.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.amber, pulse = true); Text(line, style = T.small, color = C.text3) }
 }
+
+/** Above the text box when the chat model is known to take no tools. */
+const val NO_TOOLS = "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings."
 
 /** Under the line of a turn whose server has gone silent. Stop stays where it is, and this asks once more. */
 @Composable
@@ -755,6 +760,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             Rule(color = C.line)
+            // Only a fact counts: the list says so, or a request was refused for its tools.
+            val lists by Catalog.lists.collectAsStateWithLifecycle()
+            val noTools = remember(s, lists, busy) { Router.tools(ctx, s, s.chatModel) == Tri.No }
+            OptionSlot(noTools) { Text(NO_TOOLS, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp)) }
             val audioLong = mode == "Audio" && input.length > AudioStore.MAX_CHARS
             val needsServer = mode in SendQueue.needsGateway && away(SendQueue.job(mode))
             OptionSlot(roomy && mode == "Image") { ImageStart(vm, messages, photos, caps.vision) }
