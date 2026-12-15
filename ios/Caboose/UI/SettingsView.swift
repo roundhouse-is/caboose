@@ -20,6 +20,7 @@ struct SettingsView: View {
                             NavigationLink { ModelPicker(job: job) } label: { row(job) }
                             if job == .chat { spares }
                         }
+                        if let lacking = app.lacking { missingRow(lacking) }
                     } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
                     ListenSection()
@@ -76,15 +77,16 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
             }
             .accessibilityElement(children: .combine)
-            Button(PowerSheet.renews(app.settings.main)) { power = .again(app.settings.main) }.voice(.body)
+            let plan = ChatGpt.owns(app.settings.main.url)
+            if plan { ChatGptLogin(server: app.settings.main, out: false) } else { Button(PowerSheet.renews(app.settings.main)) { power = .again(app.settings.main) }.voice(.body) }
             add
             Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
-                .choices($signOut, "Sign out?", note: "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
+                .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
         } header: { head("Server") } footer: { room } }
     }
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : "Not chosen"
-        return valueRow(job.label, m.isEmpty ? none : m, under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+        return valueRow(job.label, m.isEmpty ? none : app.title(m, on: s), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
@@ -94,6 +96,13 @@ struct SettingsView: View {
             .tint(Ink.green)
         }
     }
+    /// Said once when chats run on a plan that can do nothing else, and nobody else does it.
+    private func missingRow(_ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(words).voice(.small, Ink.soft).padding(.top, 6)
+            Button(words.hasPrefix("Voice") ? "Add voice" : words.contains("voice") ? "Add pictures and voice" : "Add pictures") { power = .add() }.buttonStyle(WordButton()).sheet(item: $power) { $0 }
+        }
+    }
     private var add: some View { Button("Add a server") { power = .add() }.voice(.body).sheet(item: $power) { $0 } }
     @ViewBuilder private var room: some View { if let t = app.tight { foot(HomeWords.room(t)).textSelection(.enabled) } }
     private var state: (Color, String) {
@@ -101,7 +110,7 @@ struct SettingsView: View {
         case .ok: (Ink.green, app.list.map { $0.models.isEmpty ? "Connected, no model list" : $0.models.count == 1 ? "Connected, 1 model" : "Connected, \($0.models.count) models" } ?? "Connected")
         case .checking: (Ink.amber, "Checking")
         case .down: (Ink.red, "Not answering")
-        case .refused: (Ink.red, "Refused its key")
+        case .refused: (Ink.red, ChatGpt.owns(app.settings.url) ? app.settings.main.needsKey ? "Signed out." : "ChatGPT said no." : "Refused its key")
         case .unknown: (Ink.faint, "Not checked")
         }
     }
@@ -157,7 +166,7 @@ struct ModelPicker: View {
             Section {
                 if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(Ink.surface) }
                 if job == .second, !all.isEmpty, words.isEmpty { ModelChoice(name: Self.notSet, plain: true, on: app.model(.second).isEmpty) { pick("") } }
-                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: job == .chat || job == .second ? m.can : nil, on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
+                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.shown, detail: job == .chat || job == .second ? m.can : nil, on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
                 if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
             } header: { if several { head("Model") } }
         }
@@ -171,7 +180,7 @@ struct ModelPicker: View {
         Section {
             ForEach(app.settings.servers) { s in
                 let can = app.can(job, s) && !s.needsKey, first = s.id == app.settings.main.id
-                ModelChoice(name: first ? "Same server" : s.name, detail: [first ? s.name : "", s.needsKey ? "Needs its key." : can ? "" : ServerWords.none].filter { !$0.isEmpty }.joined(separator: ". "), plain: true, on: s.id == place.id) { give(s) }
+                ModelChoice(name: first ? "Same server" : s.name, detail: [first ? s.name : "", s.needsKey ? s.lacks.prefix(1).uppercased() + s.lacks.dropFirst() + "." : can ? "" : ServerWords.none].filter { !$0.isEmpty }.joined(separator: ". "), plain: true, on: s.id == place.id) { give(s) }
                     .disabled(!can && s.id != now.id)
             }
             Button("Add a server for this") { power = .add(job) }.voice(.body, Ink.redText).listRowBackground(Ink.surface)
@@ -184,7 +193,7 @@ struct ModelPicker: View {
 }
 
 extension ServerModel {
-    func fits(_ words: String) -> Bool { words.isEmpty || id.localizedCaseInsensitiveContains(words) }
+    func fits(_ words: String) -> Bool { words.isEmpty || id.localizedCaseInsensitiveContains(words) || title?.localizedCaseInsensitiveContains(words) == true }
     /// The line under a name: only what the server says about it.
     var can: String? {
         let parts = [vision == true ? "reads photos" : nil, tools == false ? "cannot use tools" : nil, loaded == false ? "not loaded yet" : nil].compactMap(\.self)

@@ -316,6 +316,7 @@ private struct Composer: View {
                 }
             }
             if chat.mode == .image { PictureStart(chat: chat) }
+            if app.onPlan, !lit, toEnd == nil { PlanLine() }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             if cameraOff { CameraOff().padding(.horizontal, 20) }
             VStack(alignment: .leading, spacing: 0) {

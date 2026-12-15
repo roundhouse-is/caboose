@@ -13,7 +13,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct Fact: Codable { var id: Int, text: String, source: String?, createdAt: Int }
     struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
     /// `paths` are places that are not the usual ones, which only Android knows.
-    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool?, typed: [Typed]?, paths: [String: String]? = nil }
+    /// `login` names a sign-in in the place of a key, `chatgpt` for a ChatGPT plan, whose `url` is then that of OpenAI.
+    struct ModelServer: Codable { var id: String, name: String, url: String, keyed: Bool?, typed: [Typed]?, paths: [String: String]? = nil, login: String? = nil }
     /// The name of a model that a person typed for a job, because the server does not list it.
     struct Typed: Codable { var model: String, job: String }
     struct Pick: Codable { var server: String?, model: String? }

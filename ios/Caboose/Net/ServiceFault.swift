@@ -10,6 +10,15 @@ nonisolated enum ServiceFault: String, Sendable {
     case busy
     case signedOut
     case message
+    /// The last five are ChatGPT's, see `ChatGptFault`. The plan is used up, or what was set for Caboose.
+    case usage
+    /// This account may not be used in other apps.
+    case notCovered
+    /// Signed in, and the plan was not allowed yet.
+    case planOff
+    /// It cannot say now whether it may answer.
+    case later
+    case refused
 
     var title: String {
         switch self {
@@ -19,10 +28,15 @@ nonisolated enum ServiceFault: String, Sendable {
         case .busy: "Too many at once"
         case .signedOut: "Signed out"
         case .message: "This message was refused"
+        case .usage: "ChatGPT usage limit reached"
+        case .notCovered: "This ChatGPT account cannot be used here"
+        case .planOff: "Your ChatGPT plan is not in use yet"
+        case .later: "ChatGPT cannot answer now"
+        case .refused: "ChatGPT said no"
         }
     }
 
-    private static let kept = " Your message is kept."
+    static let kept = " Your message is kept."
 
     /// What `service` means by an error, or the error as it was. OpenRouter names the limit that was reached in `limit_source`. Its pages give
     /// both 402 and 403 for the limit of a key, so the name counts before the number. Without a name `account` is asked.

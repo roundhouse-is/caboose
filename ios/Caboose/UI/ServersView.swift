@@ -38,13 +38,15 @@ struct ServerView: View {
                     TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(Ink.faint)).voice(.body).submitLabel(.done).accessibilityLabel("Name")
                         .onChange(of: name) { if name != s.name { app.rename(s, name) } }
                 } header: { head("Name") } footer: { if let p = app.settings.nameProblem(name, id) { Text(p).voice(.small, Ink.redText) } }
-                Section {
-                    Text(s.url).voice(.mono).textSelection(.enabled)
-                    Button(PowerSheet.renews(s)) { power = .again(s) }.voice(.body)
-                } header: { head("Address and key") } footer: { foot(s.needsKey ? "Its key is not on this iPhone." : keyed ? "Key saved. Paste a new one to replace it." : "It is used without a key.") }
+                if ChatGpt.owns(s.url) { Section { ChatGptLogin(server: s) } header: { head("Sign-in") } } else {
+                    Section {
+                        Text(s.url).voice(.mono).textSelection(.enabled)
+                        Button(PowerSheet.renews(s)) { power = .again(s) }.voice(.body)
+                    } header: { head("Address and key") } footer: { foot(s.needsKey ? "Its key is not on this iPhone." : keyed ? "Key saved. Paste a new one to replace it." : "It is used without a key.") }
+                }
                 Section {
                     if jobs.isEmpty { Text("Nothing. It is not contacted.").voice(.body, Ink.soft) }
-                    ForEach(jobs) { job in NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? "Not chosen" : app.model(job)) } }
+                    ForEach(jobs) { job in NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? "Not chosen" : app.title(app.model(job), on: s)) } }
                 } header: { head("Used for") }
                 Section {
                     if stays { Text(ServerWords.last).voice(.small, Ink.soft) } else { Button("Remove this server") { removes = true }.voice(.body, Ink.redText) }
@@ -72,7 +74,7 @@ private struct RemoveServer: View {
         // Read once, because the server is gone while the sheet closes.
         let all = app.moves(from: server)
         SetupPage(title: "Remove \(server.name)?") {
-            Text(ServerWords.lost).voice(.body, Ink.soft)
+            Text(ChatGpt.owns(server.url) ? ChatGptLogin.signOut : ServerWords.lost).voice(.body, Ink.soft)
             if !all.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(all, id: \.job) { m in if m.job != all[0].job { Rule() }; row(m.job, moves[m.job] ?? m.to) }

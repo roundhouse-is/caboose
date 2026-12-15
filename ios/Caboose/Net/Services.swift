@@ -18,7 +18,7 @@ nonisolated struct KeyPlan: Sendable {
 /// "pick one for me".
 nonisolated struct Service: Identifiable, Equatable, Sendable {
     let id: String, name: String
-    fileprivate let real: String
+    let real: String
     /// Where it differs from the usual places.
     var paths: [Job: String] = [:]
     var list = "/v1/models"
@@ -51,6 +51,7 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     var usualChat: String? { auto.isEmpty ? nil : auto }
 
     static func at(_ url: String) -> Service? {
+        if ChatGpt.owns(url) { return chatGpt }
         guard let u = Address.clean(url)?.url.lowercased() else { return nil }
         return all.first { $0.api.lowercased() == u }
     }
@@ -64,6 +65,10 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
             cost: ["You pay OpenRouter for what you use. Caboose takes nothing.", "One message can take several requests. Caboose shows what an answer cost when OpenRouter says so."],
             data: ["Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model.", "Settings in your OpenRouter account decide whether these companies may learn from them."],
             site: "openrouter.ai", way: "Keys"))
+
+    /// A ChatGPT plan. A server is this one because somebody signed in, never because of its address: that is also the address of who pays
+    /// OpenAI with a key.
+    static let chatGpt = Service(id: "chatgpt", name: ChatGpt.plan, real: "https://api.openai.com", paths: [.chat: ResponsesBody.path], jobs: [.chat])
 
     /// Plans people already pay for, reached with a key, in the order they are shown.
     static let plans = [

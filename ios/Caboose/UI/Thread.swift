@@ -220,7 +220,10 @@ struct EntryView: View {
                 Text(entry.text).voice(.small)
                 if newest, !chat.busy {
                     Wrap(gap: 18) {
-                        if entry.service == .signedOut, case let at = entry.place.flatMap(chat.app.settings.server(_:)) ?? chat.app.settings.of(.chat), let s = at.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = .again(at) }.buttonStyle(WordButton()) }
+                        let at = entry.place.flatMap(chat.app.settings.server(_:)) ?? chat.app.settings.of(.chat), plan = at.service == .chatGpt
+                        if entry.service == .usage { ManageUsage() }
+                        if plan, entry.service == .signedOut || entry.service == .planOff { Button(ChatGptView.go) { power = .again(at) }.buttonStyle(WordButton()) }
+                        if entry.service == .signedOut, !plan, let s = at.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = .again(at) }.buttonStyle(WordButton()) }
                         if entry.cut, entry.another == nil { Button("Go on") { chat.submit(ChatModel.goOn) }.buttonStyle(WordButton()) }
                         Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
                         if let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }

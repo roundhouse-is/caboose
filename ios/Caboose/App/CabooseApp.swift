@@ -252,6 +252,8 @@ struct RootView: View {
             await app.store.cleanSteps()
         }
         .modifier(NetworkWatch())
+        .modifier(SignOutUnsure())
+        .task { app.tidyPlans(); await app.chatGpt.sweep() }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in

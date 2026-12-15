@@ -4,10 +4,12 @@ import SwiftUI
 /// The pages that lead to a server: one question, the page behind the answer, and what works now.
 enum PowerPage: Hashable {
     case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), give, server(String), ready
+    /// A ChatGPT plan, for the server at this address or for a new one.
+    case chatGpt(String)
 
     /// Where the key or the sign-in of a server is renewed.
     static func again(_ url: String) -> PowerPage {
-        switch Service.at(url) { case nil: .address; case .openRouter: .openRouter; case let s?: .plan(s.id) }
+        switch Service.at(url) { case nil: .address; case .openRouter: .openRouter; case .chatGpt: .chatGpt(url); case let s?: .plan(s.id) }
     }
 }
 /// What somebody goes through these pages for.
@@ -32,7 +34,7 @@ struct PowerSheet: View, Identifiable {
     var id: String { "\(start) \(goal)" }
     static func again(_ s: ModelServer) -> PowerSheet { PowerSheet(start: .again(s.url), goal: .again(s.id)) }
     static func add(_ job: Job? = nil) -> PowerSheet { PowerSheet(start: .choose, goal: .add(job)) }
-    static func renews(_ s: ModelServer) -> String { s.service == .openRouter ? "Sign in again" : s.service != nil ? "Change the key" : "Change address or key" }
+    static func renews(_ s: ModelServer) -> String { s.service == .openRouter || s.service == .chatGpt ? "Sign in again" : s.service != nil ? "Change the key" : "Change address or key" }
     @Environment(\.dismiss) private var dismiss
     @State private var path: [PowerPage] = []
     @State private var found: Reached?
@@ -43,7 +45,10 @@ struct PowerSheet: View, Identifiable {
                 .navigationDestination(for: PowerPage.self) { page($0) }
         }
         .tint(Ink.redText)
+        // A plan that signed in for a server that was not added after all.
+        .onDisappear { app.tidyPlans() }
     }
+    @Environment(AppModel.self) private var app
     private func page(_ p: PowerPage) -> some View {
         PowerPages(page: p, path: $path, found: $found, goal: goal) { dismiss() }.environment(\.openServer) { path = [.server($0.id)] }
     }
@@ -81,6 +86,7 @@ struct PowerPages: View {
         case .give: if let found, case .add(let job) = goal { GiveView(found: found, only: job, done: close) }
         case .server(let id): ServerView(id: id)
         case .ready: ReadyView(change: goal != .setup, close: close)
+        case .chatGpt(let url): ChatGptView(server: url, take: take) { if path.dropLast().last == .choose { path.removeLast() } else { path.append(.choose) } }
         }
     }
     /// Keeps what was found. The way back from what comes next would lead to a form that is done.
@@ -156,11 +162,11 @@ private struct ChooseView: View {
         SetupPage(title: change ? "Add a server" : "Do you have an AI server?") {
             Text(why).voice(.body, Ink.soft)
             if change {
-                roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); plans("Use another AI plan")
+                roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); chatGpt; plans("Use another AI plan")
             } else {
                 // After a sign-out the server is still known and only needs its key.
-                if case let url = app.settings.url, !url.isEmpty { ChoiceCard(title: "Go on with \(Service.at(url)?.name ?? Address.host(url))", line: "Enter its key again.") { go(.again(url)) } }
-                openRouter("No, or I am not sure", "Use OpenRouter on the internet. "); roundhouse("Yes, Roundhouse"); home("Yes, on my computer"); plans("I have an AI plan already")
+                if case let url = app.settings.url, !url.isEmpty { ChoiceCard(title: "Go on with \(Service.at(url)?.name ?? Address.host(url))", line: ChatGpt.owns(url) ? "Sign in again." : "Enter its key again.") { go(.again(url)) } }
+                openRouter("No, or I am not sure", "Use OpenRouter on the internet. "); roundhouse("Yes, Roundhouse"); home("Yes, on my computer"); chatGpt; plans("I have an AI plan already")
             }
             Pair {
                 if !change { Button("See an example") { go(.example) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity) }
@@ -171,11 +177,12 @@ private struct ChooseView: View {
     private func roundhouse(_ title: String) -> some View { ChoiceCard(title: title, line: "Your own computers, joined into one private AI service that you run yourself.", tag: "Recommended") { go(.roundhouse) } }
     private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama, LM Studio or another program.") { go(.home) } }
     private func openRouter(_ title: String, _ first: String) -> some View { ChoiceCard(title: title, line: first + "Many models with one account. You pay for what you use, up to a limit you set.") { go(.openRouter) } }
+    private var chatGpt: some View { ChoiceCard(title: ChatGptView.go, line: ChatGptView.row) { go(.chatGpt("")) } }
     private func plans(_ title: String) -> some View { ChoiceCard(title: title, line: "Mammouth, Mistral, Gemini and others.") { go(.plans) } }
 }
 
 /// Short statements under a heading.
-private struct Facts: View {
+struct Facts: View {
     let title: String, lines: [String]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) { Stencil(title, Ink.soft); ForEach(lines, id: \.self) { Text($0).voice(.small) } }
@@ -441,7 +448,7 @@ private struct ReadyView: View {
             Text("Caboose uses \(app.serverName).").voice(.body, Ink.soft)
             if account?.free == true { NoteCard(color: Ink.amber, title: "No credit on this account yet", line: "Free models work for a few messages a day.") }
             VStack(spacing: 0) {
-                row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(chat)", true)
+                row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(app.title(chat))", true)
                 Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
                 Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
                 Rule(); row("Speaking and listening", speech(caps, no), caps.live && !caps.earToLoad)

@@ -102,6 +102,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)
     @ObservationIgnored private(set) lazy var mem = Mem(self, secrets)
     @ObservationIgnored private let secrets: Secrets
+    /// The ChatGPT accounts of this iPhone.
+    let chatGpt: ChatGptAccounts
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         self.store = store; self.defaults = defaults; self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
@@ -109,7 +111,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let kept = load("settings") ?? Settings()
         settings = kept
         states = ServerStates(defaults, kept.servers.map(\.url))
+        chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
+        chatGpt.lost = { [weak self] in self?.lostPlan($0) }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
     /// For a part of the app that keeps a value of its own.
@@ -125,6 +129,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// What a sentence calls the server.
     var serverName: String {
         let s = settings.of(.chat), named = settings.label(s)
+        if service == .chatGpt { return "your ChatGPT plan" }
         return service?.name ?? (!named.isEmpty ? named : list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? "your server at \(Address.host(s.url))")
     }
     var memories: MemoryStore { MemoryStore(context: store.context) }
@@ -231,6 +236,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             // Only a person who typed it there has made the usual name a choice, see `kept`.
             return (chosen, list?.models.isEmpty == false && chosen != usual && !there.contains(chosen))
         }
+        // The order of such a list says which one to begin with. Before it has come, the server is asked for it with the first message.
+        if list?.ordered == true, let first = there.first { return (first, false) }
         if list == nil || there.contains(usual) { return (usual, false) }
         return (there.count == 1 ? there[0] : "", false)
     }

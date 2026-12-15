@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
@@ -67,9 +68,11 @@ nonisolated struct Server: ChatBackend, Sendable {
     let service: Service?
     /// Said in its errors. Blank with one server.
     let name: String
+    /// Who has the tokens of a ChatGPT plan.
+    private let accounts: ChatGptAccounts?
 
-    init(url: String, key: String, roundhouse: Bool = true, name: String = "") {
-        self.url = url; self.key = key; self.name = name
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil) {
+        self.url = url; self.key = key; self.name = name; self.accounts = accounts
         service = Service.at(url)
         self.roundhouse = roundhouse && service == nil
     }
@@ -114,6 +117,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     // MARK: Models
 
     func look() async -> Checked {
+        if service == .chatGpt { return await account() }
         do {
             let (data, resp) = try await Self.session.data(for: request(service?.list ?? "/v1/models", timeout: 15))
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -218,6 +222,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             let task = Task {
                 var started = false
                 do {
+                    if service == .chatGpt { try await responses(ask) { out.yield($0) }; out.finish(); return }
                     do { try await once(ask) { started = true; out.yield($0) } } catch let e as ServerError where e.kind != .refused && !started {
                         // Nothing was shown yet, so one more try costs nothing the user can see.
                         try await once(ask) { out.yield($0) }
@@ -226,6 +231,97 @@ nonisolated struct Server: ChatBackend, Sendable {
                 } catch { out.finish(throwing: error) }
             }
             out.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: A ChatGPT plan
+
+    /// The models of the account that signed in.
+    private func account() async -> Checked {
+        do {
+            let (bytes, http) = try await signed { var r = $0; r.url = r.url?.appending(path: Service.chatGpt.list); r.timeoutInterval = 15; return r }
+            guard (200..<300).contains(http.statusCode) else { return [401, 403].contains(http.statusCode) ? .refused : .trouble(http.statusCode) }
+            var body = Data()
+            for try await b in bytes { body.append(b) }
+            guard let l = ChatGpt.list(String(decoding: body, as: UTF8.self), url: url) else { return .notAServer }
+            return l.models.isEmpty ? .empty : .listed(l)
+        } catch let e as ServerError where e.kind == .refused { return e.service == .later ? .trouble(e.code) : .needsKey } catch { return .noAnswer }
+    }
+
+    /// Sends a request with the token of the plan, and once more with another one when OpenAI refuses the first. It carries no header that
+    /// says more than that.
+    private func signed(_ make: (URLRequest) -> URLRequest) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+        guard let accounts, let api = URL(string: Service.chatGpt.api) else { throw ChatGptFault.signedOut }
+        func send(_ token: String) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+            var r = make(URLRequest(url: api))
+            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            do {
+                let (bytes, resp) = try await Self.session.bytes(for: r, delegate: ChatGpt.Stay())
+                if let http = resp as? HTTPURLResponse { return (bytes, http) }
+            } catch { try Task.checkCancellation() }
+            throw ServerError.unreachable.by(name.isEmpty ? ChatGpt.name : name)
+        }
+        let token = try await accounts.token(url)
+        try Task.checkCancellation()
+        let first = try await send(token)
+        guard first.1.statusCode == 401, let other = try await accounts.other(url, than: token) else { return first }
+        first.0.task.cancel()
+        return try await send(other)
+    }
+
+    /// Work that nobody waits for leaves a plan alone that was used up, until a person had an answer again or ten minutes are over.
+    private static let spent = Mutex<[String: (at: Date, why: ServerError)]>([:])
+    private static let rest: TimeInterval = 600
+
+    private func responses(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+        if ask.intent != "interactive", let s = Self.spent.withLock({ $0[url] }), s.at.distance(to: .now) < Self.rest { throw s.why }
+        var begun = false, waits = Self.waits[...], again = true
+        while true {
+            do {
+                try await answer(ask) { begun = true; emit($0) }
+                Self.spent.withLock { $0[url] = nil }
+                return
+            } catch let e as ServerError {
+                if e.service == .usage { Self.spent.withLock { $0[url] = (.now, e) } }
+                if begun { throw e }
+                if e.service == .later, let wait = waits.popFirst() { try await Task.sleep(for: wait) } else if again, e.service == nil, e.kind != .refused || e.code >= 500 { again = false } else { throw e }
+            }
+        }
+    }
+    /// How long to wait before each new try when ChatGPT cannot say whether it may answer.
+    @TaskLocal static var waits: [Duration] = [.seconds(1), .seconds(4)]
+
+    private func answer(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+        var model = ask.model
+        if model == Job.chat.usual {
+            // Nobody has chosen and no list has come yet. The first model of the list is the one to begin with. A sign-in that ended says so first.
+            _ = try await accounts?.token(url)
+            guard case .listed(let l) = await account(), let m = l.models.first?.id else { throw ServerError.unreachable.by(ChatGpt.name) }
+            model = m
+        }
+        let body = Data(ResponsesBody.of(model, ask.messages, tools: ask.tools, choice: ask.toolChoice).encoded.utf8)
+        let (bytes, http) = try await signed {
+            var r = $0
+            r.url = r.url?.appending(path: ResponsesBody.path); r.httpMethod = "POST"; r.httpBody = body
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            return r
+        }
+        let request = http.value(forHTTPHeaderField: "x-request-id")
+        if !(200..<300).contains(http.statusCode) {
+            var body = Data()
+            do { for try await b in bytes { body.append(b); if body.count > 20_000 { break } } } catch { try Task.checkCancellation() }
+            let text = String(decoding: body, as: UTF8.self), o = JSON.parse(text), e = o?["error"] ?? o?["detail"]
+            throw ChatGptFault.of(http.statusCode, e, said: e?["message"]?.text ?? e?.text ?? (o == nil ? text : ""), request: request)
+        }
+        var reader = ResponsesReader()
+        do {
+            for try await line in bytes.lines { for e in reader.take(line) { emit(e) }; if reader.end != nil { break } }
+        } catch { try Task.checkCancellation(); throw ServerError.lost }
+        try Task.checkCancellation()
+        switch reader.end {
+        case .whole, .short: return
+        case .failed(let e, let said): throw ChatGptFault.of(0, e, said: said, request: request)
+        case .broken, nil: throw ServerError.lost
         }
     }
 

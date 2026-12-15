@@ -50,6 +50,51 @@ struct EarOffer: View {
     private var stop: some View { Button("Stop") { app.ear.stop() }.buttonStyle(OutlineButton()) }
 }
 
+/// Nobody hears yet, and a person has to say who should: nothing was begun.
+extension PhoneEar {
+    var choosing: Bool { at == .none || at == .broken }
+    var title: String { choosing ? "How should Caboose listen?" : "Listen on this iPhone" }
+}
+
+/// The two ways to be heard when no server listens, side by side until one is taken. Neither stands out, and nothing begins by itself.
+/// `then` is what the person came for, `service` adds a server.
+struct EarChoice: View {
+    let then: String, service: () -> Void, go: () -> Void
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let ear = app.ear, size = megabytes(ear.bytes)
+        if !ear.choosing { EarOffer(then: then, go: go) } else {
+            VStack(alignment: .leading, spacing: 12) {
+                text(ChatGpt.owns(app.settings.url) ? "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." : "\(app.named(.hear)) cannot listen.", Ink.soft)
+                way("With a voice service") {
+                    text("Add a server that can listen and speak. Your voice then goes to it, and it may cost money.", Ink.soft)
+                    Button("Add a voice service", action: service).buttonStyle(OutlineButton())
+                }
+                way("On this iPhone") {
+                    text("Your voice stays here, at no extra cost. It knows German, English and 23 more languages.", Ink.soft)
+                    if ear.at == .broken { text(ear.note, Ink.redText) }
+                    if ear.done >= ear.bytes {
+                        text("The download of \(size) is here. It has to start once.")
+                        Button("Start it") { ear.load(mobile: false) }.buttonStyle(OutlineButton())
+                    } else {
+                        if ear.metered || ear.done > 0 { text("One download of \(size)\(ear.done > 0 ? ", \(megabytes(ear.done)) of it is here" : "").") }
+                        if ear.metered {
+                            text("You are on mobile data.")
+                            Pair { Button("Wait for Wi-Fi") { ear.load(mobile: false) }.buttonStyle(OutlineButton()); Button("Use mobile data") { ear.load(mobile: true) }.buttonStyle(MainButton()) }
+                        } else { Button("Download \(size)") { ear.load(mobile: false) }.buttonStyle(OutlineButton()) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    private func way(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) { Text(title).voice(.strong).accessibilityAddTraits(.isHeader); content() }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+    private func text(_ t: String, _ c: Color = Ink.text) -> some View { Text(t).voice(.body, c).fixedSize(horizontal: false, vertical: true) }
+}
+
 /// Who writes down what is said, as one row of Settings.
 struct ListenSection: View {
     @Environment(AppModel.self) private var app

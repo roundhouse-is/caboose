@@ -12,6 +12,8 @@ nonisolated struct ModelServer: Codable, Equatable, Identifiable, Sendable {
     var needsKey = false
     /// The known service at this address.
     var service: Service? { Service.at(url) }
+    /// What it lacks when `needsKey`.
+    var lacks: String { ChatGpt.owns(url) ? "needs a new sign-in" : "needs its key" }
 }
 
 /// Who does a job. A blank server is the main one, and a blank model means that nothing was chosen: the usual one of its kind.
@@ -65,6 +67,7 @@ nonisolated extension Settings {
     static func name(of url: String, _ program: HomeProgram? = nil) -> String { Service.at(url)?.name ?? program?.label ?? Address.host(url) }
     /// The same, so that no two servers are called alike.
     func freeName(_ url: String, _ program: HomeProgram? = nil) -> String {
+        if ChatGpt.owns(url) { return free([Self.name(of: url)]) }
         let port = URLComponents(string: url)?.port.map { "\(Address.host(url)):\($0)" }
         return free([Self.name(of: url, program), Address.host(url), port].compactMap(\.self))
     }
@@ -131,8 +134,14 @@ nonisolated struct JoinedServers {
         if !here.ready { settings.servers = []; settings.jobs = [:] }
         let had = settings
         var seen: Set<String> = []
-        let copies = (doc.modelServers ?? []).compactMap { c in
-            Address.clean(c.url).flatMap { at in c.id.isEmpty || !seen.insert(c.id).inserted ? nil : BackupDoc.ModelServer(id: c.id, name: c.name, url: at.url, keyed: c.keyed, typed: c.typed, paths: c.paths) }
+        let copies = (doc.modelServers ?? []).compactMap { c -> BackupDoc.ModelServer? in
+            guard !c.id.isEmpty, seen.insert(c.id).inserted else { return nil }
+            // A plan has no address of its own. It is the one here of that name or id, or a new one that needs its sign-in.
+            if c.login == ChatGpt.login {
+                let here = had.servers.first { ChatGpt.owns($0.url) && ($0.id == c.id || $0.name == c.name) }
+                return BackupDoc.ModelServer(id: c.id, name: c.name, url: here?.url ?? ChatGpt.address(newID()), keyed: true, typed: c.typed, paths: c.paths)
+            }
+            return Address.clean(c.url).map { at in BackupDoc.ModelServer(id: c.id, name: c.name, url: at.url, keyed: c.keyed, typed: c.typed, paths: c.paths) }
         }
         guard let ran = copies.first else {
             // A file from before there could be several brings names only.

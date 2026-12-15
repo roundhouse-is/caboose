@@ -19,6 +19,10 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var voices: [String]?
     /// A program at home only passes it on to a service. Nil when the list does not say.
     var remote: Bool?
+    /// What it is called for people, when the list has another name for that.
+    var title: String?
+    /// The name for a screen.
+    var shown: String { title ?? id }
 }
 
 /// A server's model list, kept on the phone with the address it came from, so it never speaks for another one.
@@ -30,12 +34,15 @@ nonisolated struct ModelList: Codable, Equatable {
     var url = ""
     /// The program on one's own computer that this list is from, when it is a known one.
     var program: HomeProgram?
+    /// The order of the list is the advice of the service, and its first model is the one to begin with.
+    var ordered: Bool?
 
     var service: Service? { Service.at(url) }
 
     func models(for job: Job) -> [ServerModel] {
         let job = job == .second ? .chat : job
         guard kinds || job == .chat, service?.jobs.contains(job) != false else { return [] }
+        if ordered == true { return models.filter { $0.kind == job.kind } }
         return models.filter { $0.kind == job.kind }.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
 

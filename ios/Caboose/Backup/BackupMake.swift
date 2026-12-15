@@ -163,7 +163,10 @@ struct BackupMake {
             }, servers: services,
             chatModel: s.jobs[Job.chat.rawValue].flatMap { $0.model.isEmpty ? nil : $0.model } ?? Job.chat.usual, imageModel: app.model(.images), sttModel: app.model(.hear), ttsModel: app.model(.speak), ttsVoice: s.voice, ttsSpeed: s.speed, theme: s.look.rawValue, instructions: s.instructions,
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
-            modelServers: s.servers.map { .init(id: $0.id, name: $0.name, url: $0.url, keyed: $0.needsKey || !app.states[$0.url].key.isEmpty, typed: typed($0)) },
+            modelServers: s.servers.map { m in
+                let plan = ChatGpt.owns(m.url)
+                return .init(id: m.id, name: m.name, url: plan ? Service.chatGpt.real : m.url, keyed: plan || m.needsKey || !app.states[m.url].key.isEmpty, typed: typed(m), login: plan ? ChatGpt.login : nil)
+            },
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.jobs[j.rawValue].map { (j.saved, .init(server: $0.server, model: $0.model)) } }),
             searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions,
             skillsIncluded: true, skills: skills.map { .init(id: $0.key, name: $0.name, head: $0.head, enabled: $0.ready, pinned: $0.pinned, source: $0.sourceName, trust: $0.source == .mine ? "MINE" : $0.reviewed ? "REVIEWED" : "UNREVIEWED", reviewedHash: $0.read, createdAt: $0.created.milliseconds, updatedAt: $0.changed.milliseconds) },

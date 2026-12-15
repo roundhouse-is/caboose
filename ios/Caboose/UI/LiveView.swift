@@ -47,6 +47,7 @@ struct LiveView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
+    @State private var voice: PowerSheet?
 
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
@@ -69,6 +70,7 @@ struct LiveView: View {
         page
             .sheet(item: approval, content: card)
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
+            .sheet(item: $voice) { $0 }
     }
     private var approval: Binding<Approval?> { Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } } }
     private var introduces: Binding<Bool> { Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } } }
@@ -163,8 +165,8 @@ struct LiveView: View {
     private var offer: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Display("Listen on this iPhone", 30)
-                EarOffer(why: "Your server cannot listen.", then: "Start talking") { live.start() }
+                Display(live.chat.app.ear.title, 30)
+                EarChoice(then: "Start talking", service: { voice = .add(.hear) }) { live.start() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

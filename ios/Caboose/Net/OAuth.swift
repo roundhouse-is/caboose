@@ -5,7 +5,9 @@ import Foundation
 nonisolated struct OAuthFault: Told, Equatable {
     enum Kind { case rules, grant, client, network }
     let message: String, kind: Kind
-    init(_ message: String, _ kind: Kind = .rules) { self.message = message; self.kind = kind }
+    /// A short line for a screenshot, such as the word of the service for what went wrong.
+    var fine = ""
+    init(_ message: String, _ kind: Kind = .rules, fine: String = "") { self.message = message; self.kind = kind; self.fine = fine }
     var errorDescription: String? { message }
 }
 
@@ -140,12 +142,17 @@ nonisolated struct OAuth: Sendable {
     func exchange(_ s: SignIn, code: String, verifier: String) async throws -> Grant { try await grant(s, ["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect, "code_verifier": verifier]) }
     func refresh(_ s: SignIn) async throws -> Grant { try await grant(s, ["grant_type": "refresh_token", "refresh_token": s.refresh]) }
 
+    /// The fields of a form, or of the query of an address.
+    static func form(_ fields: [(String, String)]) -> String {
+        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return fields.map { "\($0)=\($1.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
+    }
+
     @concurrent private func grant(_ s: SignIn, _ form: [String: String]) async throws -> Grant {
         var f = form
         f["client_id"] = s.client; f["resource"] = s.resource
         if !s.clientSecret.isEmpty { f["client_secret"] = s.clientSecret }
-        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        let body = f.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
+        let body = Self.form(f.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
         let (code, o) = try await Self.post(s.token, body, "application/x-www-form-urlencoded")
         guard (200..<300).contains(code) else {
             switch o?["error"]?.text {

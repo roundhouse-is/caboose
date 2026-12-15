@@ -2,22 +2,23 @@ import Foundation
 import Network
 import Synchronization
 
-/// The way back from a sign-in page that only knows `https` and `http://localhost`. It listens on this iPhone alone, sends the one browser
-/// request it waits for on to the app's own scheme, and that ends the sheet. OpenRouter documents a local address for apps and no scheme,
-/// and an `https` link that opens the app would need a server file and a signed entitlement.
+/// The way back from a sign-in page that only knows `https` and an address of this iPhone. It listens on this iPhone alone, sends the one
+/// browser request it waits for on to the app's own scheme, and that ends the sheet. OpenRouter and OpenAI document a local address for apps
+/// and no scheme, and an `https` link that opens the app would need a server file and a signed entitlement.
 nonisolated final class Loopback: Sendable {
-    static let path = "/signed-in"
+    private let host: String, path: String
     private struct State { var listener: NWListener?, port: NWEndpoint.Port? }
     private let state = Mutex(State())
     private let queue = DispatchQueue(label: "sign-in")
 
-    var callback: String { "http://localhost:\(state.withLock { $0.port?.rawValue ?? 0 })\(Self.path)" }
+    var callback: String { "http://\(host):\(state.withLock { $0.port?.rawValue ?? 0 })\(path)" }
 
     /// Nil when the phone gives no port.
-    static func open() async -> Loopback? {
-        let l = Loopback()
+    static func open(host: String = "localhost", path: String = "/signed-in") async -> Loopback? {
+        let l = Loopback(host, path)
         return await l.listen() ? l : nil
     }
+    private init(_ host: String, _ path: String) { self.host = host; self.path = path }
     deinit { state.withLock { $0.listener?.cancel() } }
     func close() { state.withLock { $0.listener?.cancel(); $0.listener = nil } }
 
@@ -50,7 +51,7 @@ nonisolated final class Loopback: Sendable {
     }
 
     /// Where the browser goes from here. Nil for anything that is not the page coming back, such as a request for an icon.
-    static func next(_ request: String) -> String? {
+    static func next(_ request: String, path: String = "/signed-in") -> String? {
         let first = request.prefix { $0 != "\r\n" && $0 != "\n" }.split(separator: " ")
         guard first.count == 3, first[0] == "GET", let c = URLComponents(string: String(first[1])), c.path == path else { return nil }
         return "\(OAuth.scheme):/signed-in" + (c.percentEncodedQuery.map { "?\($0)" } ?? "")
@@ -60,8 +61,10 @@ nonisolated final class Loopback: Sendable {
         c.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, end, _ in
             guard let self else { c.cancel(); return }
             let all = had + (data ?? Data())
+            // A browser that tries `https` first says something else than a word here, and then waits. Hung up on, it comes with `http`.
+            if let first = all.first, first != UInt8(ascii: "G") { c.cancel(); return }
             guard all.range(of: Data("\r\n\r\n".utf8)) != nil else { if end || all.count > 16_384 { c.cancel() } else { read(c, all) }; return }
-            let to = Self.next(String(decoding: all, as: UTF8.self))
+            let to = Self.next(String(decoding: all, as: UTF8.self), path: path)
             let head = to.map { "HTTP/1.1 302 Found\r\nLocation: \($0)" } ?? "HTTP/1.1 404 Not Found"
             c.send(content: Data("\(head)\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
         }

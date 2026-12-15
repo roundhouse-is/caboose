@@ -4,7 +4,7 @@ import Security
 /// What the app keeps secret. It can be read only on this phone and is in no backup.
 nonisolated enum Keychain {
     enum Drawer: String, CaseIterable {
-        case server = "server-key", search = "search-key", connection, backup, drive, mem = "mem-key"
+        case server = "server-key", search = "search-key", connection, backup, drive, mem = "mem-key", chatgpt
     }
     /// A scheduled run can begin while the phone is locked, and a sign-in that is renewed then has to be kept.
     private static var open: CFString { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly }
@@ -15,12 +15,11 @@ nonisolated enum Keychain {
     }
 
     static func save(_ key: String, for account: String, in drawer: Drawer = .server) throws {
-        remove(account, in: drawer)
-        guard !key.isEmpty else { return }
-        var q = query(account, drawer)
-        q[kSecValueData] = Data(key.utf8)
-        q[kSecAttrAccessible] = open
-        let status = SecItemAdd(q as CFDictionary, nil)
+        guard !key.isEmpty else { return remove(account, in: drawer) }
+        let q = query(account, drawer), new: [CFString: Any] = [kSecValueData: Data(key.utf8), kSecAttrAccessible: open]
+        // In one step: a token that was just replaced is worthless, so the old entry may not go before the new one is there.
+        var status = SecItemUpdate(q as CFDictionary, new as CFDictionary)
+        if status == errSecItemNotFound { status = SecItemAdd(q.merging(new) { $1 } as CFDictionary, nil) }
         guard status == errSecSuccess else { throw ToolFault("This iPhone did not keep the key. Try again.") }
     }
 

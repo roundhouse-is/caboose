@@ -33,7 +33,7 @@ extension ChatModel {
         let m = app.model(.second), s = app.settings.of(.second), server = app.called(s), listed = app.states[s.url].list?.models(for: .chat) ?? [], to = JobPick(server: s.id, model: m)
         if m.isEmpty { return (nil, "") }
         if o.by.contains(to) { return (nil, "\(m) was asked this already.") }
-        if s.needsKey { return (nil, "\(server) needs its key.") }
+        if s.needsKey { return (nil, "\(server) \(s.lacks).") }
         if app.link(of: s) == .down { return (nil, "\(server) is not answering.") }
         if !listed.isEmpty, !listed.contains(where: { $0.id == m }) { return (nil, "\(server) does not list \(m) any more.") }
         if o.photo, !app.caps(of: m, on: s).vision { return (nil, "\(m) cannot read photos.") }

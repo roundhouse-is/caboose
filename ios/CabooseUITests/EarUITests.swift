@@ -12,7 +12,9 @@ final class EarUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_EAR_URL"] = "\(server.url)/m/"
         open()
         tapFirst(app.buttons["Live"], until: button("Download"))
-        seen("Your server cannot listen."); shot("offer")
+        seen("How should Caboose listen?"); seen("Your server cannot listen.")
+        XCTAssert(button("Add a voice service").exists && button("Download").exists, "both ways, and neither has begun")
+        shot("offer")
         XCTAssertFalse(server.paths.contains("/m/words.txt"), "nothing without a tap")
         tap("Download")
         XCTAssert(app.buttons["Start talking"].waitForExistence(timeout: patience))

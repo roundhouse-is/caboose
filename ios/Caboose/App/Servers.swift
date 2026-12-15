@@ -39,13 +39,13 @@ import Foundation
 }
 
 /// What a look at an address found, with what a person said about it.
-struct Reached { var url: String, key: String, list: ModelList?, chat: String? }
+struct Reached: Equatable { var url: String, key: String, list: ModelList?, chat: String? }
 
 extension AppModel {
     func list(of job: Job) -> ModelList? { states[settings.of(job).url].list }
     func link(of job: Job) -> Link { link(of: settings.of(job)) }
     func link(of s: ModelServer) -> Link { s.needsKey ? .refused : states[s.url].link }
-    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s)) }
+    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt) }
     func client(_ job: Job) -> Server { client(settings.of(job)) }
 
     /// At the start of a line.
@@ -59,6 +59,7 @@ extension AppModel {
     /// Said over a chat whose server does not take the key.
     var keyTrouble: String {
         let s = settings.of(.chat), n = settings.label(s)
+        if ChatGpt.owns(s.url) { return s.needsKey ? "Sign in to ChatGPT again." : "ChatGPT said no. Open Settings to see why." }
         return s.needsKey ? "\(called(s)) needs its key." : n.isEmpty ? "The server refused this key." : "\(n) refused its key."
     }
     /// Why a button for this job can do nothing now. Nil while its server may answer. With one server a message waits instead.
@@ -124,7 +125,8 @@ extension AppModel {
     /// The lamp and the line of a server.
     func status(_ s: ModelServer) -> (light: Link, words: String) {
         let jobs = jobs(of: s), why = settings.servers.count > 1 && !jobs.isEmpty ? " " + ServerWords.needs(jobs) : "", used = settings.inUse.contains { $0.id == s.id }
-        if s.needsKey { return (.refused, "Needs its key.\(why)") }
+        if s.needsKey { return (.refused, ChatGpt.owns(s.url) ? "Signed out.\(why)" : "Needs its key.\(why)") }
+        if ChatGpt.owns(s.url), states[s.url].link == .refused { return (.refused, "ChatGPT said no.\(why)") }
         if !used { return (.unknown, settings.spares[s.url]?.isEmpty == false ? Spare.role : "Not used") }
         return switch states[s.url].link {
         case .ok: (.ok, states[s.url].list.map { "Connected, \(ServerWords.count($0))" } ?? "Connected")
@@ -148,6 +150,7 @@ extension AppModel {
             if id == nil, here.id != chats.id { s = s.choosing(.chat, "", on: here.id) }
         } else if let was = id.map({ s.server($0) ?? chats }) ?? (s.ready || s.servers.count == 1 ? chats : nil), !was.id.isEmpty {
             states.forget(was.url); s.spares[was.url] = nil
+            if was.url != r.url { leavePlan(was.url, forget: true) }
             var new = was
             new.url = r.url; new.needsKey = false
             if was.name == Settings.name(of: was.url) || HomeProgram.allCases.contains(where: { $0.label == was.name }) { new.name = s.removing(was.id).freeName(r.url, r.list?.program) }
@@ -204,11 +207,19 @@ extension AppModel {
         if let to = all[.chat], let o = settings.server(to.server) { all[.chat]?.model = Self.kept(.chat, to.model, at: o.url, typed: false) ?? "" }
         settings = settings.removing(s.id, all)
         states.forget(s.url); settings.spares[s.url] = nil
+        leavePlan(s.url, forget: true)
     }
     /// Deletes the key of the only server. Chats and memory stay, and setup offers its address again.
     func signOut() {
         settings.out = true
-        for i in settings.servers.indices { states.forget(settings.servers[i].url); settings.servers[i].needsKey = true }
+        for i in settings.servers.indices { leavePlan(settings.servers[i].url, forget: false); states.forget(settings.servers[i].url); settings.servers[i].needsKey = true }
+    }
+    /// Ends the sign-in of one ChatGPT plan among several. Its jobs wait for the next one.
+    func signOut(_ s: ModelServer) {
+        leavePlan(s.url, forget: false)
+        var out = s
+        out.needsKey = true
+        settings = settings.putting(out)
     }
 
     // MARK: Looking
