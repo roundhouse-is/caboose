@@ -138,6 +138,12 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      # The speech runtime comes as two archives from GitHub releases. Kept here, they are fetched once per
+      # version, and Swift Package Manager checks their sums either way.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/build/SourcePackages
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Hearing/Package.swift') }}
       # On a fresh machine the list of simulators can still be empty, and then no test starts.
       - name: Start the simulator
         run: |
