@@ -60,9 +60,14 @@ final class LiveUITests: ScreenTest {
         XCTAssertEqual(server.chats.filter { $0.body.contains("image_url") }.count, 1)
         // Away: the camera goes off and Live goes on.
         XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 3); shot(mark + "away")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssert(app.wait(for: .runningBackground, timeout: 10) && home.wait(for: .runningForeground, timeout: 10), "the home screen is not there")
+        shot(mark + "away")
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        Thread.sleep(forTimeInterval: 3); shot(mark + "locked")
+        // The Lock Screen shows Live as a card of its own.
+        let card = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Caboose Live'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 10), "Live is not on the Lock Screen")
+        shot(mark + "locked")
         app.activate()
         seen("On air"); XCTAssertFalse(app.buttons["Camera preview"].exists)
         app.buttons["End Live"].tap()

@@ -48,14 +48,18 @@ final class MemUITests: ScreenTest {
         shot("chats")
     }
     /// At the largest text size it can be further down, where a list has not made it yet.
+    /// What was reached last, which a picture shows.
+    private var last: XCUIElement?
     private func reach(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        last = found
         for _ in 0..<6 { if found.waitForExistence(timeout: 3) { return }; app.swipeUp(velocity: .slow) }
         seen(text, file, line)
     }
     private func shot(_ n: String) {
         guard let d = ProcessInfo.processInfo.environment["SHOTS"] else { return }
-        Thread.sleep(forTimeInterval: 1)
+        // The picture is taken once what was reached has come to rest where it can be tapped.
+        if let last { XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: last)], timeout: 10), .completed, "\(n): it is not on the screen") }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "\(d)-\(n).png"))
     }
 }
