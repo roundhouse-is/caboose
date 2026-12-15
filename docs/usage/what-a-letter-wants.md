@@ -59,7 +59,7 @@ The letter and its card stay in the chat and are deleted with it. The reminders 
 |---|---|
 | **Scan a bill or letter** | It asks whether to take a photo, pick photos of it or pick a PDF. The camera for documents takes page after page |
 | A bill with a payment code that you share | Its card comes by itself. Anything else waits for **Read it as a bill or letter** |
-| An attachment of a mail | The iPhone reads the words of photos and scanned PDFs itself. Your server gets the picture of a page only when a chat opens one and no words were found on it |
+| An attachment of a mail | The iPhone reads the words of photos and scanned PDFs itself. Your server gets the words, never the picture. A page with no words that the iPhone can read stays out |
 | **Show the letter** | Opens the pages that the card was made from |
 | **Another date** | You pick the day in a calendar |
 | Reminders | They are notifications. Hold one for **Done**, which needs the iPhone unlocked. They are not in the Timetable: to stop them, tap **Done** on the card |
