@@ -19,6 +19,7 @@ nonisolated enum StepText {
         if parts.count == 1 && !lines { return result }
         var out = "", n = 0
         for (before, f) in parts {
+            let before = unnoted(before)
             guard let f else { out += before; continue }
             if !lines { out += before + f.body.trimmingCharacters(in: .whitespacesAndNewlines); continue }
             // Cut off before its headers: a step saved before this way kept only the start of a result.
@@ -36,6 +37,8 @@ nonisolated enum StepText {
         if who.isEmpty, let at = f.from.firstIndex(of: "<") { who = String(f.from[f.from.index(after: at)...].prefix { $0 != ">" }).trimmingCharacters(in: .whitespaces) }
         return short(who.isEmpty ? "Unknown sender" : who, name) + ": " + short(f.subject.isBlank ? "No subject" : f.subject, subject)
     }
+
+    private static func unnoted(_ s: String) -> String { s.replacingOccurrences(of: MailText.actsSome + "\n", with: "").replacingOccurrences(of: MailText.actsOne + "\n", with: "") }
 
     private static func short(_ s: String, _ most: Int) -> String { s.count <= most ? s : String(s.prefix(most - 1)).trimmingCharacters(in: .whitespaces) + "…" }
 }

@@ -27,14 +27,16 @@ object StepText {
         var n = 0
         return buildString {
             for ((before, f) in parts) when {
-                f == null -> append(before)
-                !lines -> append(before).append(f.body.trim())
+                f == null -> append(unnoted(before))
+                !lines -> append(unnoted(before)).append(f.body.trim())
                 // Cut off before its headers: a step saved before this way kept only the start of a result.
                 f.from.isBlank() && f.subject.isBlank() -> {}
-                n++ < MESSAGES -> append(before).append(line(f))
+                n++ < MESSAGES -> append(unnoted(before)).append(line(f))
             }
         }.trim()
     }
+
+    private fun unnoted(s: String) = s.replace(MailText.ACTS_SOME + "\n", "").replace(MailText.ACTS_ONE + "\n", "")
 
     /** "Ann Lee: Lunch on Friday". The name of the sender, or the address when there is none. */
     fun line(f: MailText.Fenced): String {
