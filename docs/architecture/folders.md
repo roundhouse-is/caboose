@@ -8,7 +8,7 @@ tags: [folders, mail, android, ios]
 
 # Folders
 
-The [plan](../design/dossiers.md) has several steps. This page is what is built: all of them on Android, and the first six on iPhone, without a paper from a bill and the Drive. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and, for what is there, the same words for the model. [On iPhone](#on-iphone) says what differs.
+The [plan](../design/dossiers.md) has several steps. This page is what is built: all of them on Android, and all of them on iPhone too, without a paper from a bill and the Drive. [Folders](../usage/folders.md) says how it works for the user. The code on Android is in `folders/`, the page in `ui/FolderPage.kt`, with `ui/TripPage.kt` for a trip, and the card in `ui/FolderCard.kt`. The iPhone has its parts in `Folders/` and `UI/`, with the same rules and, for what is there, the same words for the model. [On iPhone](#on-iphone) says what differs.
 
 ## From a sentence to a page
 
@@ -297,7 +297,10 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 
 | Part | What differs |
 |---|---|
-| What is not there | Filing in a Drive, a paper from another app or a bill, the offer under an answer, and the action `undo` of the tool |
+| What is not there | Filing in a Drive, and a paper from another app or a bill |
+| The line under an answer | The same rules in `FolderOffer.swift`. `FolderOffers` keeps the hashes and the line of each chat in the settings of the app, and `MailDesk.listed` fetches the mails again with one search by their numbers in each mailbox. It does not look after **Ask another model** or a scheduled run |
+| The folder of a chat | `FolderChats` keeps it by chat in the settings of the app, which are in the iPhone's own backup. Like the hashes of the offers, it is ids only, no words of a mail |
+| In Live | New mails are looked for up to eight seconds, as in a chat. When the answer is done, `LiveFolder` shows the newest card of a folder: what was noted with **Undo**, **End and open the chat** for an offer, or **End and open the folder** |
 | Storage | One SwiftData model, `Folder`. Its mails and entries are data inside it, so they cannot outlive it. It is in the database of the app, which is in no backup of the iPhone. A folder also has a number, `code`, which the chat model knows it by. `toldText` is the `FolderTold` of Android, and `bellData` the notices that iOS was given and that have not come yet |
 | Reminders | `FolderRemind` and `FolderCare.swift` are the same rules. iOS starts no app at a time, so `FolderRemind.ahead` plans the next notices, each with the words of its day, as if nothing came in between. Their keys count as said once their time has passed, which `FolderWork.caughtUp` writes when the app runs next. A silence planned ahead cannot look first, so it says "An answer was due yesterday. Open to see if it came" or "No news when Caboose last looked. Open to see if something came". What the background finds is said by `FolderDesk.pass` as on Android, a change in the list only, without a sound. The open notice is not changed, so the rest waits for the next morning. Bookings are the same rules too: the evening before is planned ahead, and a change of a booking is found against the trip without the mails that came since the page was last seen. A second notice of a day is never planned, because it would take the place of the first under the same name, so the one more for a booking that changed in its last day comes only from `FolderCare.notice` |
 | 64 notices | iOS keeps 64 waiting notices for each app. `PlannedNotices` gathers those of the timetable, bills, letters and folders, plans the nearest that fit beside the place alerts, and takes back the rest. It runs whenever a folder, a card or the timetable changes, when the app opens and when iOS starts the background task. `FolderDesk.planned` keeps what iOS took |

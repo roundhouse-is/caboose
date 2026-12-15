@@ -192,7 +192,7 @@ The words of the mails are copied to your phone, so the folder stays whole when 
 
 ## On iPhone
 
-You can start folders, follow them, correct them, ask them and tell them something as above. These parts look different:
+You can start folders, follow them, correct them, ask them and tell them something as above, also in Live, and say **Yes** to the line under an answer. These parts look different:
 
 | | On iPhone |
 |---|---|
@@ -214,4 +214,3 @@ A [trip](#a-trip) shows itself on iPhone too. **Add to your calendar** shows the
 These are not there yet:
 
 - [Papers in your Drive](#papers-in-your-drive).
-- The line under an answer, **Ask about this**, the folder above the text box, and "Take that back". Use **Undo** on the card.
