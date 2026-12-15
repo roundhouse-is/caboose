@@ -107,7 +107,8 @@ object ResearchJob {
     fun doneText(j: ResearchRun): String {
         val mins = ((j.endedAt - j.startedAt) / 60_000L).coerceAtLeast(1)
         val n = if (j.found == 1) "1 source" else "${j.found} sources"
-        return "${j.question.take(60)}. $n, $mins min."
+        val q = app.caboose.surfaces.NoticeText.cut(j.question, 60)
+        return "$q${if (q.endsWith("…")) "" else "."} $n, $mins min."
     }
 
     fun elapsed(j: ResearchRun, now: Long): String {

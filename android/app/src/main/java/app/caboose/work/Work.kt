@@ -20,6 +20,7 @@ import app.caboose.agent.Gates
 import app.caboose.data.*
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Shade
 import app.caboose.surfaces.Plan
@@ -47,14 +48,14 @@ object Notif {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * A result notification. A tap opens [chat] when there is one. With [autoId] it is a scheduled run: without a chat it opens
+     * A result notification. Its text may be markdown of the model, and comes formatted. A tap opens [chat] when there is one. With [autoId] it is a scheduled run: without a chat it opens
      * the Timetable, which says why, and it carries Snooze 1h (run again in an hour).
      */
     fun post(ctx: Context, id: Int, title: String, text: String, channel: String = CH_AUTO, autoId: Long? = null, chat: String? = null) {
         if (!canPost(ctx)) return
         val open = when { chat != null -> Links.chat(ctx, id, chat); autoId != null -> Links.timetable(ctx, id); else -> Links.app(ctx, id) }
         val b = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title)
-            .setContentText(text.lineSequence().firstOrNull().orEmpty().take(120)).setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1200)))
+            .setContentText(NoticeText.line(text)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
             .setContentIntent(open).setAutoCancel(true)
         if (autoId != null) {
             val snooze = PendingIntent.getBroadcast(ctx, id + 2, Intent(ctx, ActionReceiver::class.java).setAction(Scheduler.ACTION_SNOOZE)

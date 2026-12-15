@@ -19,6 +19,7 @@ import app.caboose.net.Decide
 import app.caboose.net.Scored
 import app.caboose.net.Word
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Shade
 import app.caboose.work.Notif
@@ -73,8 +74,8 @@ object MailNotif {
         val id = "m$account/${h.uid}${h.from}".hashCode()
         val pub = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(PUBLIC).build()
         post(ctx, id, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_caboose)
-            .setContentTitle(MailText.header(h.fromName.ifBlank { h.from }).take(60)).setContentText(MailText.header(h.subject).take(80))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(MailText.header(h.subject) + "\n" + MailText.clean(preview).replace('\n', ' ').take(140)))
+            .setContentTitle(NoticeText.cut(MailText.header(h.fromName.ifBlank { h.from }), 60)).setContentText(NoticeText.cut(MailText.header(h.subject), 80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(MailText.header(h.subject) + "\n" + NoticeText.cut(MailText.clean(preview).replace('\n', ' '), 140)))
             .setSubText(MailHub.accounts(ctx).nameOf(account))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(OpenMail.pending(ctx, id, MailRef(h.messageId, h.uid, account))).setAutoCancel(true), h.messageId.ifBlank { h.uid.toString() }, account)
     }

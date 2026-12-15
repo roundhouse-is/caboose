@@ -17,6 +17,7 @@ import app.caboose.mail.*
 import app.caboose.remind.Reminders
 import app.caboose.surfaces.ActionReceiver
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Place
 import app.caboose.surfaces.Shade
@@ -175,7 +176,7 @@ object FolderWatch {
         val id = n.folder.id; val text = n.lines.joinToString("\n")
         fun at(place: String) = Links.pending(ctx, "$TAG:$id:$place".hashCode(), Links.of(Place.Folder(id, place)))
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
-        val b = b().setContentTitle(MailText.header(n.folder.name)).setContentText(n.lines.first()).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        val b = b().setContentTitle(MailText.header(n.folder.name)).setContentText(NoticeText.line(n.lines.first())).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(n.quiet).setAutoCancel(true)
             // Neither the name of the folder nor what is due is seen on a locked phone.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())

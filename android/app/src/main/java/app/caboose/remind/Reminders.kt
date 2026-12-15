@@ -16,6 +16,7 @@ import app.caboose.mail.MailText
 import app.caboose.net.RhException
 import app.caboose.surfaces.ActionReceiver
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Shade
@@ -136,7 +137,7 @@ object Reminders {
 
     private fun show(ctx: Context, r: PlainReminder, quiet: Boolean) {
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Reminder").setWhen(r.at).setShowWhen(true)
-        Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(r.text).setStyle(NotificationCompat.BigTextStyle().bigText(r.text))
+        Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(NoticeText.line(r.text)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(r.text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(quiet)
             // What it says is private, that there is one is not.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentText("Unlock to read it").build())
