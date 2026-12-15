@@ -74,6 +74,13 @@ class Speaker {
         try {
             // Some phones refuse a speed they cannot play. Normal speed is better than silence.
             if (speed != 1f) runCatching { t.playbackParams = android.media.PlaybackParams().setSpeed(speed).setPitch(1f) }
+            // The track says when its last frame has been played, so the sound is not cut off before it has drained.
+            val drained = CompletableDeferred<Unit>()
+            t.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                override fun onMarkerReached(track: AudioTrack) { drained.complete(Unit) }
+                override fun onPeriodicNotification(track: AudioTrack) {}
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+            t.notificationMarkerPosition = maxOf(pcm.size / 2, 1)
             t.play()
             var off = 0
             val chunk = rate / 20 * 2
@@ -83,9 +90,8 @@ class Speaker {
                 level.value = (rms(pcm.copyOfRange(off, off + n), n) * 10f).coerceIn(0f, 1f)
                 off += n
             }
-            // let the buffer drain
-            val drainMs = 400L
-            if (isActive) delay(drainMs)
+            // The bound is the time that a full buffer takes to play, and a second for a track that never says so.
+            if (isActive) withTimeoutOrNull(t.bufferSizeInFrames * 1000L / rate + 1_000L) { drained.await() }
         } finally {
             level.value = 0f
             runCatching { t.pause(); t.flush(); t.stop() }; t.release(); track = null
