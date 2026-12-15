@@ -282,6 +282,9 @@ struct RootView: View {
             if !app.ready { await Debug.connect(app); Debug.search(app) }
             #endif
             await app.refresh()
+            #if DEBUG
+            Debug.ask()
+            #endif
             await app.store.cleanSteps()
         }
         .modifier(NetworkWatch())

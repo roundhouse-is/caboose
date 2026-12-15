@@ -56,6 +56,8 @@ struct ChatScreen: View {
             .onAppear(perform: begin)
             .onDisappear { aloud.stop() }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
+            // One thing plays at a time.
+            .onChange(of: app.audio.player.playing) { if app.audio.player.playing { aloud.stop() } }
             .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
             .modifier(WaitingRunner(chat: chat))
             .onChange(of: chat.files.reading == nil) {
@@ -63,7 +65,8 @@ struct ChatScreen: View {
                 AccessibilityNotification.Announcement(said).post()
             }
             .onChange(of: chat.finished) {
-                if app.settings.readAnswers, app.caps.aloud, live == nil, phase == .active, let e = chat.answer { aloud.toggle(e, chat); return }
+                // What was made to be heard plays already.
+                if app.settings.readAnswers, app.caps.aloud, live == nil, phase == .active, !app.audio.player.playing, let e = chat.answer { aloud.toggle(e, chat); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }

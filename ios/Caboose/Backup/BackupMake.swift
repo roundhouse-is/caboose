@@ -115,6 +115,10 @@ struct BackupMake {
                 case .letter:
                     guard let n = e.letter.map({ add($0, folders: keys) }) else { continue }
                     m.kind = "letter"; m.content = n.text; m.mediaPath = n.media.first.map(BackupWords.path)
+                // As the clips of Android: their words, without the sound, which is in the caches and can be made again.
+                case .audio:
+                    guard let n = e.audio else { continue }
+                    m.role = Turn.Role.assistant.rawValue; m.kind = "audio"; m.content = n.shown
                 case .folder:
                     guard let card = FolderSlip(e.text) else { continue }
                     m.kind = "folder"; slips.append((messages.count, card))

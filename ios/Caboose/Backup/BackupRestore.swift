@@ -250,7 +250,7 @@ struct BackupRestore {
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }
             return [Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: k.name, about: k.about ?? "", version: k.version ?? 1, whole: k.whole ?? true).kept)]
-        // The words of a clip stay. The iPhone makes none.
+        // The words of a clip stay, as an answer: no sound comes with a backup.
         case "text", "audio":
             if role == .user { return [question(m)] }
             guard role == .assistant else { return [] }

@@ -77,6 +77,7 @@ nonisolated struct Quiet {
         guard !deaf else { return }
         if let why = app.liveNeeds { problem = why; phase = .fault; return }
         problem = nil; started = .now; stepped = false; heardInstead = false
+        app.audio.pause()
         first = hears == .phone && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
         note = first
         app.ear.hold(true, first: hears == .phone)

@@ -82,6 +82,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let connections: Connections
     let mail: Mailboxes
     let phone = PhoneVoice()
+    /// The sound that is kept in chats, and its player.
+    let audio = AudioDesk()
     let ear = PhoneEar()
     var settings: Settings { didSet { if settings != oldValue { save(settings, "settings") } } }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.

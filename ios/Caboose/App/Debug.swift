@@ -30,6 +30,9 @@ enum Debug {
         app.greeting = false
     }
 
+    /// Asks this in a new chat, as the Shortcut does, so that a screen can be seen without a test runner.
+    static func ask() { if let q = env["CABOOSE_ASK"], !q.isBlank { try? Wish.grant(.ask(q)) } }
+
     /// Uses a search service whose key must not be typed by a test.
     static func search(_ app: AppModel) {
         guard let k = env["CABOOSE_SEARCH"].flatMap(SearchKind.init(rawValue:)), k != .builtIn else { return }

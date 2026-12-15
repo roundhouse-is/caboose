@@ -253,6 +253,7 @@ struct EntryView: View {
         case .bill: if let b = entry.bill { BillCard(entry: entry, bill: b, chat: chat) }
         case .letter: if let n = entry.letter { LetterCard(entry: entry, note: n, chat: chat) }
         case .folder: FolderCard(FolderSlip(entry.text)) { chat.undoNote(entry) }
+        case .audio: if let n = entry.audio { AudioCard(entry: entry, note: n, chat: chat) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
@@ -370,6 +371,7 @@ struct EntryView: View {
                 if to != nil, chat.choices(o).count > 1 { all.append(Choice(label: "Pick another model", icon: "list.bullet") { picks = true }) }
             }
             if chat.app.caps.images, !chat.busy, alone, entry.kind == .picture, PictureSource(entry) != nil, !chat.removal.things.contains(.picture(entry)) { all.append(Choice(label: "Change this image", icon: "wand.and.stars") { chat.change(entry) }) }
+            if entry.kind == .text, !entry.text.isBlank, !chat.busy, chat.app.caps.aloud, !mute { all.append(Choice(label: "Keep as audio", detail: "Reads it into a player in the chat", icon: "waveform") { chat.keepAudio(entry) }) }
             if entry.kind == .text, !entry.text.isBlank, !chat.busy { all.append(Choice(label: "Make it a document", icon: "doc.text") { chat.keep(entry) }) }
             if newest, entry.kind == .text, !entry.text.isBlank, chat.tracks { all.append(Choice(label: ChatModel.track, detail: ChatModel.trackNote, icon: "tray.full") { chat.keepTrack() }) }
             if newest, entry.kind == .text, entry.another == nil, !entry.text.isBlank, !chat.busy, chat.app.skilled(chat.temporary) { all.append(Choice(label: "Save this as a skill", icon: "list.bullet.clipboard") { chat.submit("Save this as a skill.") }) }

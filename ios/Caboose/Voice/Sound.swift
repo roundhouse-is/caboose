@@ -220,6 +220,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         stop()
         guard !same else { return }
         reading = e.id; fault = nil; steppedIn = nil
+        chat.app.audio.pause()
         let text = e.text, app = chat.app, voice = app.voice, speaker = speaker
         let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
         let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)

@@ -190,6 +190,12 @@ import SwiftData
         add(e)
         place = e.id
     }
+    /// Adds the card of a sound, while an answer is written or from the menu of one. Its file is made after, see `AudioDesk`.
+    func put(audio n: AudioNote) -> Entry {
+        let e = Entry(order: 0, role: .system, kind: .audio, text: n.text)
+        add(e)
+        return e
+    }
     /// Runs one call that the person asked for on a card. It is asked about like any other, also in auto mode, and leaves the same receipt, which
     /// no model reads. False while an answer is on its way.
     func run(_ tool: Tool, _ arguments: JSON) -> Bool {
@@ -242,7 +248,7 @@ import SwiftData
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
         entries[at].files.forEach { if !$0.gone { $0.sent = "" } }
-        app.research.drop(old); store.delete(old)
+        app.research.drop(old); app.audio.drop(old); store.delete(old)
         try? store.context.save()
         if let question { return research(question) }
         start(drew ? .image : entries[at].search ? .search : .text, again: written)
@@ -257,7 +263,7 @@ import SwiftData
         if place != nil, at == nil { hint = "The server that has \(model) was removed."; return }
         let old = Array(entries.reversed().prefix { $0.another == model && $0.place == place }), written = old.compactMap { DocCard.of($0)?.doc }
         entries.removeLast(old.count)
-        store.delete(old)
+        app.audio.drop(old); store.delete(old)
         try? store.context.save()
         start(question.search ? .search : .text, another: model, at: at, wishes: false, again: written)
     }
@@ -454,7 +460,7 @@ import SwiftData
                         position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, voice: self.talking != nil), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
-                        }) },
+                        }, audio: { [unowned self] in try await audio($0) }) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in

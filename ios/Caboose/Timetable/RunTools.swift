@@ -3,9 +3,9 @@ import Foundation
 /// The tools of a run. It may use those that its draft showed and no other.
 enum RunTools {
     nonisolated static let web = ["web_search", "web_fetch"]
-    /// What needs somebody in front of the screen: a card, the position, another app, the plan of research, a script, which iOS runs only while Caboose is open, a mail that is written or sent, and the card of a folder. A run has no file to
-    /// read either.
-    private static let attended: Set<String> = [Cards.name, WhereTool.name, MapLink.name, DocRead.name, Research.name, CodeRun.name, "bill_read", LetterTool.name, MailTools.draft, MailTools.send, MailTools.folder]
+    /// What needs somebody in front of the screen: a card, the position, another app, the plan of research, a script, which iOS runs only while Caboose is open, a mail that is written or sent, the card of a folder, and
+    /// sound that plays. A run has no file to read either.
+    private static let attended: Set<String> = [Cards.name, WhereTool.name, MapLink.name, DocRead.name, Research.name, CodeRun.name, "bill_read", LetterTool.name, MailTools.draft, MailTools.send, MailTools.folder, Clip.name, ReadOut.name]
 
     static func may(_ t: Tool) -> Bool { !attended.contains(t.name) }
     /// A run never gets a tool that `only` does not name.

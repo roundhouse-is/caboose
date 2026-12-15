@@ -227,6 +227,8 @@ final class SpeechMaker<T: Sendable> {
     }
     /// Throws when all that was asked for was refused.
     func check() throws { if made == 0, skipped > 0, let last { throw last } }
+    /// Nothing was left out.
+    var whole: Bool { skipped == 0 }
 
     private func finer() -> [Speech.Breath] {
         [breath] + (0...finest).filter { $0 > breath.other }.map { .init(latin: breath.latin, other: $0) } + (0...finest).filter { $0 > breath.latin }.map { .init(latin: $0, other: breath.other) }

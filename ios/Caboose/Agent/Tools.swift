@@ -59,7 +59,12 @@ struct ToolContext {
     var mem: Mem?
     /// Shows a plan for research in the chat, and returns what the model is told.
     var research: @MainActor (String) -> String = { _ in "error: research is not available here." }
+    /// Puts the card of a sound in the chat and returns what the model is told.
+    var audio: @MainActor (AudioAsk) async throws -> String = { _ in "error: audio is not available here." }
 }
+
+/// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
+enum AudioAsk { case read(String), clip(String) }
 
 /// What a call comes to before anybody is asked about it.
 struct Settled {
@@ -213,6 +218,11 @@ enum Tools {
              parameters: [("file", "File name, if there are several", false)], ask: { $0.text("file") }) { a, c in await c.bill(a.text("file")) },
         FolderTool.tool,
         LetterTool.tool,
+        // It speaks and sends nothing to anybody but the speech server.
+        Tool(name: Clip.name, label: "Make an audio clip", icon: "waveform", description: Clip.description, usual: .auto,
+             parameters: [("text", Clip.text, true)], ask: { $0.text("text") }) { a, c in try await c.audio(.clip(a.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) },
+        Tool(name: ReadOut.name, label: "Read out a page or file", icon: "speaker.wave.2", description: ReadOut.description, usual: .auto,
+             parameters: [("source", ReadOut.source, true)], ask: { "Read out \($0.text("source"))" }) { a, c in try await c.audio(.read(a.text("source"))) },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }
@@ -223,7 +233,7 @@ enum Tools {
     /// what the mailboxes allow.
     static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool) -> [Tool] {
         guard caps.tools else { return [] }
-        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && (!MailTools.names.contains($0.name) || mail.contains($0.name)) && !(temporary && saved.contains($0.name)) }
+        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && ($0.name != Clip.name || caps.speak) && ($0.name != ReadOut.name || caps.aloud) && (!MailTools.names.contains($0.name) || mail.contains($0.name)) && !(temporary && saved.contains($0.name)) }
     }
 }
 
