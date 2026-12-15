@@ -116,7 +116,8 @@ struct SetupPage<Content: View, Foot: View>: View {
                 .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively).grounded()
-        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { foot }.padding(.horizontal, 24).padding(.vertical, 10).frame(maxWidth: .infinity).background(Ink.ground) }
+        // Pinned, so they stay above the keyboard. In the largest sizes they would leave the page a few lines, so their words stop at the size where the title stops too.
+        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { foot }.dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.horizontal, 24).padding(.vertical, 10).frame(maxWidth: .infinity).background(Ink.ground) }
         .toolbarTitleDisplayMode(.inline)
     }
 }
