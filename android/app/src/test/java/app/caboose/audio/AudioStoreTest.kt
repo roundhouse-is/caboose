@@ -43,4 +43,13 @@ class AudioStoreTest {
         assertEquals("audio/mp4", AudioStore.mime(m4a)); assertEquals("audio/wav", AudioStore.mime("/a/clip.wav"))
         dir.deleteRecursively()
     }
+
+    @Test fun aSharedSoundIsNamedAfterItsTitle() {
+        val m4a = java.io.File("/a/read_774321518659.m4a")
+        assertEquals("The Old Bridge.m4a", AudioStore.shareName("The Old Bridge", m4a))
+        assertEquals("Rain wind & sun.m4a", AudioStore.shareName("Rain: wind & sun?", m4a))
+        assertEquals("a b c.wav", AudioStore.shareName("a/b\\c.", java.io.File("/a/clip.wav")))
+        assertEquals("Caboose audio.m4a", AudioStore.shareName(" ... ", m4a))
+        assertEquals("Caboose audio.m4a", AudioStore.shareName("", m4a))
+    }
 }

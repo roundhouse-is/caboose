@@ -52,6 +52,13 @@ internal object ShareFiles {
         return Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), f.name, mime)
     }
 
+    /** Copies [from] to hand it on under [name]. Nothing of it stays when the copy fails. */
+    fun copy(ctx: Context, dir: File, name: String, mime: String, from: File): Kept {
+        val f = File(dir, name)
+        try { from.copyTo(f, overwrite = true) } catch (e: Throwable) { f.delete(); throw e }
+        return Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), f.name, mime)
+    }
+
     fun words(text: String, subject: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject)
 
     fun send(ctx: Context, k: Kept): Intent = Intent(Intent.ACTION_SEND).setType(k.mime).putExtra(Intent.EXTRA_STREAM, k.uri).putExtra(Intent.EXTRA_SUBJECT, k.name)

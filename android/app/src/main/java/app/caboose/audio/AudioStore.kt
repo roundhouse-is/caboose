@@ -51,6 +51,9 @@ object AudioStore {
     /** What plays for [path] now: the WAV while it is made, or when the m4a could not be written, else the m4a. */
     fun sound(path: String): File = making(path).takeIf { it.exists() } ?: File(path)
 
+    /** The name a copy of [sound] goes out under: its title, made safe for any file system, else "Caboose audio". */
+    fun shareName(title: String, sound: File): String = app.caboose.share.ChatText.fileName(title, or = "Caboose audio") + "." + sound.extension
+
     fun mime(path: String) = if (path.endsWith(".wav")) "audio/wav" else "audio/mp4"
 
     /** The rate and the length in ms of what plays for [path]. Zeros while it has no sound. */

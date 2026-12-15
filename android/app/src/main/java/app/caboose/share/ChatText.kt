@@ -117,12 +117,12 @@ internal object ChatText {
     }.flatMap { parseInline(it) }.mapNotNull { r -> r.url?.takeIf { !bare(r.text, it) }?.let { r.text to it } }.distinctBy { it.second }
 
     private val BAD = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+")
-    /** A name every file system takes. It comes from the first heading of an answer, else from the chat. */
-    fun fileName(chat: String, answer: String? = null): String {
+    /** A name every file system takes. It comes from the first heading of an answer, else from the chat, else it is [or]. */
+    fun fileName(chat: String, answer: String? = null, or: String = "Caboose answer"): String {
         val head = answer?.let { a -> parseBlocks(a).firstOrNull { it is Block.Heading }?.let { h -> parseInline((h as Block.Heading).text).joinToString("") { it.text } } }
         val n = (head ?: chat.takeIf { it != "New chat" } ?: "").replace(BAD, " ").replace(Regex("\\s+"), " ").trim(' ', '.', '…')
         val short = n.codePoints().limit(60).collect({ StringBuilder() }, { b, c -> b.appendCodePoint(c) }, { a, b -> a.append(b) }).toString().trim(' ', '.')
-        return short.ifBlank { "Caboose answer" }
+        return short.ifBlank { or }
     }
 }
 

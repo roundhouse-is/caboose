@@ -50,6 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import app.caboose.share.ShareFiles
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -312,11 +315,11 @@ private fun clock(ms: Long): String { val s = ms / 1000; return "%d:%02d".format
 
 /** A clip, or the sound of a page, a file or an answer: what it says, and a player. */
 @Composable
-fun AudioRow(m: Message, making: Boolean, chat: String?, onRemake: () -> Unit) = if (m.role == "user") AudioClip(m, making, chat, onRemake) else
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { ArchMark(30.dp); Box(Modifier.weight(1f)) { AudioClip(m, making, chat, onRemake) } }
+fun AudioRow(m: Message, making: Boolean, chat: String?, files: () -> File? = { null }, onRemake: () -> Unit) = if (m.role == "user") AudioClip(m, making, chat, files, onRemake) else
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { ArchMark(30.dp); Box(Modifier.weight(1f)) { AudioClip(m, making, chat, files, onRemake) } }
 
 @Composable
-private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -> Unit) {
+private fun AudioClip(m: Message, making: Boolean, chat: String?, files: () -> File?, onRemake: () -> Unit) {
     val path = m.mediaPath.orEmpty()
     val read = remember(m.made) { app.caboose.agent.ReadOut.of(m) != null }
     if (path == app.caboose.data.ChatFiles.DELETED) { Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) { DeletedLine(if (read) "Audio deleted" else "Clip deleted"); Text(m.content, style = T.small, color = C.text2) }; return }
@@ -336,7 +339,7 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -
                 (path == AudioStore.MAKING && making) || (read && empty && path in made) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
                 failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text(failedOnes[path] ?: "Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }
                 !AudioStore.sound(path).exists() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.text3); Text("Audio no longer stored.", style = T.small, color = C.text2, modifier = Modifier.weight(1f)); TextAction("Make it again", onClick = onRemake) }
-                else -> AudioPlayer(path, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, chat)
+                else -> AudioPlayer(path, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, chat, files)
             }
         }
     }
@@ -344,11 +347,13 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, onRemake: () -
 
 /**
  * The player of a kept sound. It plays through [Listen], so it goes on with the screen off and stops what played before. A file that
- * is still being made plays as far as it is made and goes on as it grows.
+ * is still being made plays as far as it is made and goes on as it grows. [files] is where a shared copy goes: the folder of a
+ * temporary chat, or null for the usual one.
  */
 @Composable
-internal fun AudioPlayer(path: String, title: String, chat: String?) {
+internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -> File? = { null }) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val now by Listen.now.collectAsStateWithLifecycle()
     val made by Listen.making.collectAsStateWithLifecycle()
     val speed by Listen.speed.collectAsStateWithLifecycle()
@@ -378,14 +383,16 @@ internal fun AudioPlayer(path: String, title: String, chat: String?) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextAction("${speed.toString().removeSuffix(".0")}x", C.text, "Speed ${speed.toString().removeSuffix(".0")} times") { Listen.setSpeed(speeds[(speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size]) }
-            if (!making) TextAction("Share", C.text) { shareAudio(ctx, path, title) }
+            if (!making) TextAction("Share", C.text) { scope.launch { shareAudio(ctx, path, title, files()) } }
         }
     }
 }
 
-internal fun shareAudio(ctx: android.content.Context, path: String, title: String) {
+/** Sends a copy named after its title, such as "The Old Bridge.m4a", so the other side does not get the name it is kept under. */
+internal suspend fun shareAudio(ctx: android.content.Context, path: String, title: String, dir: File?) {
     val f = AudioStore.sound(path)
-    val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }.getOrNull() ?: return
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(AudioStore.mime(f.path)).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
-        .apply { clipData = android.content.ClipData.newUri(ctx.contentResolver, title, uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share audio"))
+    val k = withContext(Dispatchers.IO) {
+        runCatching { ShareFiles.copy(ctx, ShareFiles.folder(ctx, dir), AudioStore.shareName(title, f), AudioStore.mime(f.path), f) }.getOrNull()
+    } ?: return
+    ctx.startActivity(Intent.createChooser(ShareFiles.send(ctx, k), "Share audio"))
 }
