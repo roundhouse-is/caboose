@@ -1,0 +1,3 @@
+self-hosted-runner:
+  # Not one of GitHub's standard labels: the Mac with Xcode 27 that release.yml asks for.
+  labels: [xcode-27]

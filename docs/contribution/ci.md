@@ -35,4 +35,4 @@ A failure that is still a download in the log is worth one rerun of the failed j
 
 Every action is pinned to a commit, with its version beside it. Dependabot opens one pull request a month for the actions and one for the Android libraries. A new major version comes in a pull request of its own.
 
-The versions of `okf` and `pre-commit` are in `ci.yml`, with the checksum of `okf`. Change both by hand.
+The workflows are checked by `actionlint`, a pre-commit hook. The versions of `okf` and `pre-commit` are in `ci.yml`, with the checksum of `okf`. Change both by hand.
