@@ -55,7 +55,7 @@ Tried on 2026-12-13 in an Android 16 emulator: the message waits under "Cannot r
 
 | Rule of Android 17 | Work |
 |---|---|
-| Sound from an app in the background needs a visible app or a foreground service that was started while it was visible | Clips and what is [read out](../design/read-to-me.md) play in `ListenService`, a media playback service started while the app is visible. Read aloud of an answer has no service of its own and would fall silent when the person leaves. Live has one: check that it goes on with the screen off |
+| Sound from an app in the background needs a visible app or a foreground service that was started while it was visible | Clips, what is [read out](../design/read-to-me.md) and Read aloud of an answer play in `ListenService`, a media playback service started while the app is visible. Live has one: check that it goes on with the screen off |
 | `MODE_BACKGROUND_ACTIVITY_START_ALLOWED` is replaced | `messages/OpenChat.kt`: use the mode that allows it while the app is visible. It opens from an activity, so that is enough |
 | Certificates must be in a public log, unless a certificate authority was added by the user | Try a server with a private certificate authority, with one the user installed |
 | One-time codes in SMS reach other apps three hours late | Check what the notification reader shows in `messages/` |

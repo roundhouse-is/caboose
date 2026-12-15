@@ -62,7 +62,8 @@ flowchart LR
 
 - **No length cap.** The 2000 characters of a clip do not apply. `ReadAloud.parts` cuts the words at lines, sentences and clauses, the first part about 120 letters so that it is heard soon, each next one up to three times the last, at most 1200.
 - **The next part is made while one plays**, as for Read aloud. A long page plays from the start while the rest is made.
-- **One file, written as it grows.** Each part is added to one WAV file, and its header is written again after each part. A file cut off by a crash is still a whole, shorter file.
+- **One file, written as it grows.** Each part is added to one WAV file, and its header is written again after each part. A file cut off by a crash is still a whole, shorter file. It plays from this WAV while it is made.
+- **Kept small.** When the making ends, the WAV becomes AAC in an `.m4a` file, about 0.4 MB a minute in place of 2.9 MB, and the WAV goes. What plays reads on from the WAV it has open. Share sends the m4a. Clips are kept the same way, and old WAV clips still play.
 - **One rate.** When the server fails and the phone reads the rest, the phone's parts are converted to the rate of the first part.
 - **Who speaks** is the rule of Read aloud ([who speaks](../architecture/speech.md#who-speaks)): the server's voice when it has one, else the phone's. With the phone's voice the words stay on the phone.
 - **Where it is kept**: Android puts it with the clips, in the cache, evicted past 200 MB or 14 days. A temporary chat keeps it in its own folder, deleted with it. The iPhone keeps it in its caches folder by the same rules.
@@ -83,11 +84,11 @@ The tool block stays the same from turn to turn: `read_out` is added at the end 
 | Another app plays | Audio focus is asked for. Playing pauses when it is taken, and goes on after a short loss | The session interruption pauses it, and it goes on when iOS says it may |
 | Ends | At the end of the file, on stop, or when another card plays | The same |
 
-Only one thing plays at a time. A clip card, the answer's Read aloud and Live stop what plays.
+Only one thing plays at a time. A card, the answer's Read aloud and Live stop what plays.
 
 ## The answer's Read aloud
 
-The menu of an answer has **Keep as audio** next to **Read aloud**. It makes the same card from that answer. Read aloud itself stays as it is: it speaks and keeps nothing.
+The menu of an answer has **Keep as audio** next to **Read aloud**. It makes the same card from that answer. Read aloud itself keeps nothing, and plays through the same player and service, so it too goes on with the screen off and has controls on the lock screen.
 
 ## Privacy
 
@@ -102,6 +103,4 @@ With the server's voice, the words of the page, the file or the answer go to the
 
 ## Not in this
 
-- Compressing the file. A WAV of 24 kHz mono is about 2.9 MB a minute, so a long page can take tens of MB of the 200 MB cache.
-- Reading the answer aloud in the background. It still stops when the app leaves the screen.
 - Pages that need a sign-in or are drawn by scripts. `read_out` says it could not read them, and the model can use the browser and then read out the answer.
