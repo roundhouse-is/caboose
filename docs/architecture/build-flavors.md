@@ -24,7 +24,7 @@ Both flavors share `src/main`, including the [browser lane](browser-lane.md). Fl
 
 ## Installing on a phone
 
-Play Protect stops an app that was downloaded to the phone (from a browser, a chat app or a file manager) and declares notification access, accessibility access or SMS permissions. It offers no way to go on. The `full` flavor declares the first two and was stopped this way on a real phone, so it is installed from a computer with `adb`. The `play` flavor declares none of them, and `PlainInstallTest` keeps it so. Both have the same id and signing key, so one can replace the other and the data stays.
+Play Protect stops an app that was downloaded to the phone (from a browser, a chat app or a file manager) and declares notification access, accessibility access or SMS permissions. Its dialog offers no way to go on. The `full` flavor declares the first two and was stopped this way on a real phone. It installs on the phone itself once **Scan apps with Play Protect** is off in the Play Store's Play Protect settings, or from a computer with `adb`. [Obtainium](https://obtainium.imranr.dev/) can follow the GitHub releases and install `Caboose-full.apk` with each new version. The `play` flavor declares none of them, and `PlainInstallTest` keeps it so. Both have the same id and signing key, so one can replace the other and the data stays.
 
 ## Where the line is
 

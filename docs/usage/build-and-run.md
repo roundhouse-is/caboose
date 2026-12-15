@@ -21,7 +21,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk   # or: make android/install
 ```
 
-There are two flavors, `play` and `full`; see [Build flavors](../architecture/build-flavors.md). `make android/install FLAVOR=play` installs the other one, which can also be opened as a file on the phone. Play Protect stops the `full` APK there.
+There are two flavors, `play` and `full`; see [Build flavors](../architecture/build-flavors.md). `make android/install FLAVOR=play` installs the other one, which can also be opened as a file on the phone. Play Protect stops the `full` APK there unless its app scanning is off; see [Build flavors](../architecture/build-flavors.md#installing-on-a-phone).
 
 First launch asks for a Roundhouse URL and key. Another OpenAI-compatible server works too, also without a key; see [model servers](model-servers.md). The key is sealed with the Android Keystore and is never written to a backup. The phone must be able to reach the gateway, for example over a VPN.
 
