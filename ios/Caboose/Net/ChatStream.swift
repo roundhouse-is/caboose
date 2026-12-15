@@ -12,7 +12,8 @@ nonisolated struct Usage: Equatable, Codable, Sendable {
 
 nonisolated enum ChatEvent: Equatable, Sendable {
     case text(String)
-    case reasoning(String)
+    /// `echo` when it came as reasoning_content, which DeepSeek wants back with every later request that has tools.
+    case reasoning(String, echo: Bool = false)
     /// All text of this answer so far was thinking. See `Thinking`.
     case unsaid
     /// A piece of a call that writes a document, which is shown as it comes. Any other call stays out of sight until it is whole, so a broken
@@ -132,7 +133,8 @@ nonisolated struct ChatStream {
         guard let choice = (o["choices"] as? [[String: Any]])?.first else { return out }
         if let f = choice["finish_reason"] as? String { finish = f }
         guard let delta = choice["delta"] as? [String: Any] else { return out }
-        if let r = ["reasoning_content", "reasoning"].lazy.compactMap({ delta[$0] as? String }).first(where: { !$0.isEmpty }) { out.append(.reasoning(r)) }
+        if let r = delta["reasoning_content"] as? String, !r.isEmpty { out.append(.reasoning(r, echo: true)) }
+        else if let r = delta["reasoning"] as? String, !r.isEmpty { out.append(.reasoning(r)) }
         if let t = delta["content"] as? String, !t.isEmpty { out += thinking.take(t) }
         for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
             let i = c["index"] as? Int ?? 0

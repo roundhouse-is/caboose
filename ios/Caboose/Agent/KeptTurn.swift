@@ -6,14 +6,26 @@ nonisolated struct KeptCall: Codable, Equatable { var id: String, name: String, 
 nonisolated struct KeptRound: Codable, Equatable {
     var text = ""
     var calls: [KeptCall]
+    /// The reasoning_content of this round, sent back as it came.
+    var thought = ""
+    private enum CodingKeys: String, CodingKey { case text, calls, thought }
     static let notRun = "[Not run. The answer was stopped before this.]"
 
-    init(_ text: String, _ calls: [KeptCall]) { self.text = text; self.calls = calls }
+    init(_ text: String, _ calls: [KeptCall], thought: String = "") { self.text = text; self.calls = calls; self.thought = thought }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""; calls = try c.decode([KeptCall].self, forKey: .calls); thought = try c.decodeIfPresent(String.self, forKey: .thought) ?? ""
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(text, forKey: .text); try c.encode(calls, forKey: .calls)
+        if !thought.isEmpty { try c.encode(thought, forKey: .thought) }
+    }
     /// The results come later. A call that never ran keeps a fixed line, because a call without a result is refused.
-    init(_ text: String, asking calls: [ToolCall]) { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }) }
+    init(_ text: String, asking calls: [ToolCall], thought: String = "") { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }, thought: thought) }
 
-    var wire: [JSON] { [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) })] + calls.map { Prompt.result($0.id, $0.result) } }
-    var tokens: Int { Budget.tokens(text) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 } }
+    var wire: [JSON] { [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, thought: thought)] + calls.map { Prompt.result($0.id, $0.result) } }
+    var tokens: Int { Budget.tokens(text) + Budget.tokens(thought) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 } }
 }
 
 /// The rounds of one finished turn, so that the next turn sends them again as they were and a follow-up question needs no second look.
@@ -21,11 +33,27 @@ nonisolated struct KeptRound: Codable, Equatable {
 nonisolated struct KeptTurn: Codable, Equatable {
     var lead = ""
     var rounds: [KeptRound]
+    /// The reasoning_content of the answer after the rounds.
+    var thought = ""
+    private enum CodingKeys: String, CodingKey { case lead, rounds, thought }
     /// Stands for an answer that never came. Some chat templates need words between a tool result and the next message of the user.
     static let cut = "[This answer was cut off.]"
 
     var drew: Bool { rounds.contains { $0.calls.contains { $0.name == "image_generate" } } }
-    var tokens: Int { rounds.reduce(0) { $0 + $1.tokens } }
+    var tokens: Int { Budget.tokens(thought) + rounds.reduce(0) { $0 + $1.tokens } }
+    /// Nothing to send again.
+    var isEmpty: Bool { rounds.isEmpty && thought.isEmpty }
+
+    init(lead: String = "", rounds: [KeptRound], thought: String = "") { self.lead = lead; self.rounds = rounds; self.thought = thought }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        lead = try c.decodeIfPresent(String.self, forKey: .lead) ?? ""; rounds = try c.decode([KeptRound].self, forKey: .rounds); thought = try c.decodeIfPresent(String.self, forKey: .thought) ?? ""
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(lead, forKey: .lead); try c.encode(rounds, forKey: .rounds)
+        if !thought.isEmpty { try c.encode(thought, forKey: .thought) }
+    }
 
     /// `answer` as the thread has it, all words of the turn in one, without those that the rounds carry. The breaks between two rounds are
     /// not in them, so only the signs count.
@@ -44,7 +72,7 @@ nonisolated struct KeptTurn: Codable, Equatable {
     func last(_ room: Int) -> KeptTurn? {
         var left = room
         let keep = rounds.reversed().prefix { left -= $0.tokens; return left >= 0 }.count
-        return keep == 0 ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).map(\.text).joined(), rounds: rounds.suffix(keep))
+        return keep == 0 && thought.isEmpty ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).map(\.text).joined(), rounds: Array(rounds.suffix(keep)), thought: thought)
     }
 
     /// How much of what tools said stays in a chat: `Budget.part`, so that one long page does not push out what people said.

@@ -18,7 +18,7 @@ struct ThinkingTests {
     private func read(_ pieces: [String], whole: Bool = true) -> [ChatEvent] { var t = Thinking(); return pieces.flatMap { t.take($0) } + t.end(whole: whole) }
     private func text(_ ev: [ChatEvent]) -> String { ev.reduce(into: "") { $0.collect($1) } }
     private func said(_ ev: [ChatEvent]) -> [String] { ev.compactMap { if case .text(let t) = $0 { t } else { nil } } }
-    private func thought(_ ev: [ChatEvent]) -> String { ev.map { if case .reasoning(let t) = $0 { t } else { "" } }.joined() }
+    private func thought(_ ev: [ChatEvent]) -> String { ev.map { if case .reasoning(let t, _) = $0 { t } else { "" } }.joined() }
     private func answer(_ p: String...) -> String { text(read(p)) }
     private func chars(_ s: String) -> [String] { s.unicodeScalars.map { String($0) } }
 
@@ -174,6 +174,13 @@ struct ThinkingTests {
     @Test func aSearchThatTheModelWritesOutHasNoThinking() async throws {
         let s = try StandIn(.tokens(Recorded.closing), .tokens(Recorded.both))
         for _ in 0..<2 { #expect(await Server(url: s.url, key: "k").ask("m", "", "Say hi", session: "s", seconds: 5) == Recorded.answer) }
+    }
+    @Test func onlyReasoningContentIsToBeSentBack() throws {
+        for (field, echo) in [("reasoning_content", true), ("reasoning", false)] {
+            var s = ChatStream()
+            let got = try s.read("data: {\"choices\":[{\"delta\":{\"\(field)\":\"Hm\"}}]}")
+            #expect(got == [.reasoning("Hm", echo: echo)])
+        }
     }
     /// A model with little room may only get to think when its name is tried.
     @Test func thinkingInEitherFieldIsAnAnswerToATest() async throws {

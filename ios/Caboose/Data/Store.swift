@@ -141,7 +141,7 @@ import SwiftData
     /// Follows `Kept` when it is made, see `KeptRound`.
     var kept: KeptTurn? {
         get { keptData.flatMap { try? JSONDecoder().decode(KeptTurn.self, from: $0) } }
-        set { keptData = newValue.flatMap { $0.rounds.isEmpty ? nil : try? JSONEncoder().encode($0) } }
+        set { keptData = newValue.flatMap { $0.isEmpty ? nil : try? JSONEncoder().encode($0) } }
     }
     var made: Made? {
         get { madeData.flatMap { try? JSONDecoder().decode(Made.self, from: $0) } }

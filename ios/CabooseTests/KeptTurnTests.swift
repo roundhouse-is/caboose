@@ -46,6 +46,23 @@ struct KeptTurnTests {
         let m = Prompt.replay([asked("Which?", [KeptRound("Let me look. ", [call("A"), call("B", id: "b")])], tail: "\n\n[Now]"), said("Let me look.\n\nThe first."), Turn(role: .user, text: "Why?")]) { _ in nil }
         #expect(roles(m) == "uattau" && m[0]["content"]?.text == "Which?\n\n[Now]" && m[1]["content"]?.text == "Let me look. " && m[4]["content"]?.text == "The first.")
     }
+    @Test func reasoningComesBackWithEveryAnswerAndRound() throws {
+        // DeepSeek refuses a request with tools when an earlier answer or call of the chat lacks its reasoning_content.
+        func refused(_ m: [JSON]) -> Bool { m.contains { $0["role"]?.text == "assistant" && $0["reasoning_content"] == nil } }
+        let one = KeptTurn(rounds: [KeptRound("", [call("A")], thought: "Look it up.")], thought: "It says A."), two = KeptTurn(rounds: [], thought: "Plain.")
+        // As the chat stores them.
+        let kept = try [one, two].map { try JSONDecoder().decode(KeptTurn.self, from: JSONEncoder().encode($0)) }
+        let turns = [Turn(role: .user, text: "q", kept: kept[0]), said("A it is."), Turn(role: .user, text: "and?", kept: kept[1]), said("Nothing more."), Turn(role: .user, text: "ok")]
+        let out = Prompt.replay(turns) { _ in nil }
+        #expect(!refused(out))
+        #expect(out.compactMap { $0["reasoning_content"]?.text } == ["Look it up.", "It says A.", "Plain."])
+        // The same bytes on every later turn.
+        #expect(out == Prompt.replay(turns) { _ in nil })
+        // A turn kept before there was thought reads as before, and one without it writes no more than before.
+        let old = try JSONDecoder().decode(KeptTurn.self, from: Data(#"{"lead":"","rounds":[{"text":"","calls":[{"id":"a","name":"web_fetch","arguments":"{}","result":"A"}]}]}"#.utf8))
+        let written = String(decoding: try JSONEncoder().encode(old), as: UTF8.self)
+        #expect(old == KeptTurn(rounds: [KeptRound("", [call("A")])]) && !written.contains("thought"))
+    }
     @Test func aModelWithoutToolsGetsTheWords() {
         let m = Prompt.replay([asked("a", [KeptRound("Looking.", [call("secret page")])]), said("Looking.\n\nDone.")], calls: false) { _ in nil }
         #expect(roles(m) == "ua" && m[1]["content"]?.text == "Looking.\n\nDone.")

@@ -17,6 +17,8 @@ enum AgentEvent {
     case steps([Step])
     /// What the next turn sends again, after each result.
     case rounds([KeptRound])
+    /// The reasoning_content of the answer, which the next turn sends again with it.
+    case thought(String)
     /// The turn went on without the calls of earlier turns, after this error.
     case plain(ServerError)
     case remembered(String)
@@ -72,7 +74,7 @@ struct Agent {
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
         while round < rounds {
             round += 1
-            var text = "", held = "", calls: [ToolCall] = []
+            var text = "", held = "", calls: [ToolCall] = [], thought = ""
             said.round(); documents?.next()
             let ask = ChatRequest(model: model, messages: messages, tools: spec, session: session, maxOut: budget.maxOut)
             do {
@@ -89,7 +91,7 @@ struct Agent {
                     case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
                     case .done(let f, let m): finish = f; served = m ?? served
                     case .usage(let u): if !counted { counted = true; emit(.usage(u)) }
-                    case .reasoning: break
+                    case .reasoning(let t, let echo): if echo { thought += t }
                     }
                 }
                 try Task.checkCancellation()
@@ -148,11 +150,12 @@ struct Agent {
                 if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
                 // A picture, a card or a document answers on its own. Other steps with no words after them still need some.
                 answered = !text.isEmpty || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
+                if !thought.isEmpty { emit(.thought(thought)) }
                 break
             }
             let sent = calls.map(DocWrite.sent)
-            messages.append(Prompt.calls(text, sent))
-            log.append(KeptRound(text, asking: sent)); emit(.rounds(log))
+            messages.append(Prompt.calls(text, sent, thought: thought))
+            log.append(KeptRound(text, asking: sent, thought: thought)); emit(.rounds(log))
             for (i, c) in calls.enumerated() {
                 func answer(_ words: String) {
                     messages.append(Prompt.result(c.id, words))

@@ -77,6 +77,8 @@ import SwiftData
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
     @ObservationIgnored private var full = ""
     @ObservationIgnored private var rounds: [KeptRound] = []
+    /// The reasoning_content of the answer, kept with the rounds.
+    @ObservationIgnored private var thought = ""
     /// What this turn has cost so far.
     @ObservationIgnored private var meter = CostMeter()
     @ObservationIgnored private var flush: Task<Void, Never>?
@@ -328,7 +330,7 @@ import SwiftData
         // What was deleted is not sent again.
         removal.finish()
         app.warm.answer(in: id)
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -487,6 +489,7 @@ import SwiftData
                     case .reworded(let t): full = t; streaming = t
                     case .steps(let s): steps = s
                     case .rounds(let r): if another == nil { rounds = r }
+                    case .thought(let t): if another == nil { thought = t }
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
                     case .added(let names) where another == nil: carry(names)
@@ -521,7 +524,7 @@ import SwiftData
             why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
         }
         // However the turn ended: what it found is there for the next question.
-        if !rounds.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds) }
+        if !rounds.isEmpty || !thought.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds, thought: thought) }
         // A card that was stopped on its way is no word of the answer.
         let written = documents.close()
         let words = [(Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines), written.text].filter { !$0.isEmpty }.joined(separator: "\n\n")

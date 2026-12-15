@@ -80,6 +80,8 @@ nonisolated enum Prompt {
                 if !open, let by = t.another, let first = out.last, first["role"]?.text == "assistant", first["tool_calls"] == nil {
                     // One that was stopped before its first word says nothing.
                     if !t.text.isEmpty { out[out.count - 1] = message(.assistant, "\(first["content"]?.text ?? "")\n\n[The same message was also answered by another model, \(by):]\n\n\(t.text)") }
+                } else if open, let thought = kept?.thought, !thought.isEmpty {
+                    out.append(.obj(("role", .string("assistant")), ("content", .string(words.isEmpty ? KeptTurn.cut : words)), ("reasoning_content", .string(thought))))
                 } else { out.append(message(t.role, words.isEmpty ? KeptTurn.cut : words)) }
                 open = false
             }
@@ -108,8 +110,10 @@ nonisolated enum Prompt {
     }
 
     /// The message of a round. It is built here for the turn that sends it and for every replay, so both are the same bytes.
-    static func calls(_ text: String, _ calls: [ToolCall]) -> JSON {
-        .obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("tool_calls", .array(calls.map(call))))
+    /// `thought` is the reasoning_content the model streamed: DeepSeek refuses a request with tools whose earlier answers lack it.
+    static func calls(_ text: String, _ calls: [ToolCall], thought: String = "") -> JSON {
+        thought.isEmpty ? .obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("tool_calls", .array(calls.map(call))))
+            : .obj(("role", .string("assistant")), ("content", text.isEmpty ? .null : .string(text)), ("reasoning_content", .string(thought)), ("tool_calls", .array(calls.map(call))))
     }
     static func call(_ c: ToolCall) -> JSON {
         .obj(("id", .string(c.id)), ("type", .string("function")), ("function", .obj(("name", .string(c.name)), ("arguments", .string(c.arguments)))))

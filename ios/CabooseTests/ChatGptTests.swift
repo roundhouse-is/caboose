@@ -35,7 +35,7 @@ struct ResponsesTests {
     private func shown(_ e: ChatEvent) -> JSON {
         switch e {
         case .text(let t): .obj(("text", .string(t)))
-        case .reasoning(let t): .obj(("thinking", .string(t)))
+        case .reasoning(let t, _): .obj(("thinking", .string(t)))
         case .writing(let i, let d): .obj(("writing", .int(i)), ("name", .string(DocWrite.name)), ("delta", .string(d)))
         case .calls(let all): .obj(("calls", .array(all.map { .array([.string($0.id), .string($0.name), .string($0.arguments)]) })))
         case .usage(let u): .obj(("usage", .array([.int(u.prompt), .int(u.cached), .int(u.completion)])))
