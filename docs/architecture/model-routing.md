@@ -36,7 +36,7 @@ The open app loads the list. A worker, the notification listener and the mail se
 | Pool alias `embed`, `extract`, `vision`, `ocr`, `savant` | No |
 | Anything else | Unknown, treated as yes with a smaller tool cap |
 
-When the answer for the chat model is no, a line above the text box says so: "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings." It is never shown on a guess.
+When the answer for the chat model is no, it gets its tools in words, see [tool calling for any model](tool-calling.md#the-text-protocol). Only when that failed twice does a line above the text box say: "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings." It is never shown on a guess. Where the list states that the server holds answers to a schema, the tools go in [strict mode](tool-calling.md#strict-mode).
 
 A model that writes a call as text instead of through the tool interface, as `name(key="value")`, as JSON with a name and arguments, in `<tool_call>` or `<function=...>` tags or in DeepSeek's DSML markup, is not shown that text as an answer (`TextCalls`). When the text holds nothing else and names a tool of the turn, the call runs as if it had come through the interface, with the same approvals. A name that is close but not the same, such as `search_emails`, is read by the decision model, never by a list of words. Otherwise the model is told once that nothing ran, and a second such answer is replaced by a line that says so.
 
