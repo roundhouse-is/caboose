@@ -228,13 +228,13 @@ The calendar goes through the [calendar tool](calendar-events.md) with its one O
 
 ## Papers
 
-A paper is a row of `folder_mails` with `paper` set to how it came in: with a mail, from the camera, from another app, or from a bill. So its words are read, checked and shown like those of a mail, with the sentence they come from, and **Not this** works the same. `FolderPapers` has the rules and is free of Android. `FolderFiles` has the files.
+A paper is a row of `folder_mails` with `paper` set to how it came in: with a mail, from the camera, from another app, from a bill, or from Library (`doc`, with words and no file). So its words are read, checked and shown like those of a mail, with the sentence they come from, and **Not this** works the same. `FolderPapers` has the rules and is free of Android. `FolderFiles` has the files.
 
 | Step | Rule |
 |---|---|
 | Get | After the mails were read, the attachments of every mail are fetched: PDF files, pictures and `pkpass` files. A picture with a `Content-ID` that is not sent as an attachment is part of the mail's looks unless it has 100 KB or more, and one under 100 points on its longer side is a logo. The first bytes say what a file is. What fails is tried at the next visit |
 | Same file | A file whose bytes the folder holds already gets a row that points to that file (`FolderPapers.twin`). It is not stored, read or sent again. A file stays while any paper row inside points to it. The page groups rows by file, and files of the same name, kind and size that an older version kept twice (`FolderPapers.groups`) |
-| Put in | Pages from the camera become one PDF. A photo is written anew, without its place and device. The same file twice is refused |
+| Put in | Pages from the camera become one PDF. A photo is written anew, without its place and device. The same file twice is refused, and so are the same words twice (`FolderPapers.hasWords`). From Library, `FolderThing` is the copy: a document as its plain words (`DocExport.text`, a table as written), a picture or kept PDF as its file |
 | Read | On the phone, by `PaperPages` in `scan/`, which [bills and letters](letters.md) use too. A pass is not read, since its mail has the same |
 | Ask | The words go to the model like those of a mail. A paper that the person put in shares a request with nothing else |
 | Join | What the mail of a paper says already is not noted twice. Another time for a booking that the mail has is marked **Compare** |

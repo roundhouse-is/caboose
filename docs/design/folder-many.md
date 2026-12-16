@@ -39,6 +39,7 @@ One way in, used everywhere: **New folder**. It stands in Library above the fold
 | A mail, a chat, an answer | **Keep track of this**, as before | The card with what was found, as before |
 | A mail | **Add to a folder** | The mail goes into the open folder that the person picks. With none open, the button is not there |
 | A paper, a file or photo in a chat, a bill | **Keep in a folder**, as before | The paper goes into the folder the person picks |
+| A document, picture or attached file in Library, or the open document | **Add to a folder** | The open folders and **New folder**. A copy goes in: a document as its words, a picture as itself, an attached file as its kept PDF or else its words. **New folder** opens the three steps with "It starts with “Repair notes” in it." on step 1, and puts it in once the folder is made. Taking it out with **Not this** never touches Library |
 | Under an answer about mails of one matter | **Keep track of this?**, as before | The offer stays, but it is no longer the only way that shows folders |
 
 ### Three steps
@@ -229,8 +230,5 @@ The screen tests walk the three steps, with and without a mailbox, and open a fo
 - A conversation row shows the newest mail, whoever sent it. Whose turn it is stays in the summary and its card.
 - A paper that came only inside a forwarded mail is kept once, and is labelled from the mail that carried it.
 - Calendar and past chats are not sources in step 2, and are not shown greyed out. They may come later.
-- Filing to Drive does not change. **Add to a folder** on a document is a follow-up, see [Follow-ups](#follow-ups).
-
-## Follow-ups
-
-- **Add to a folder** on a document of the phone, the same as on a mail.
+- Filing to Drive does not change. A document in a folder is a paper like any other: it goes to the drive as a PDF of its words only for a folder whose filing the person said yes to, and it is in a backup only when that is locked.
+- A document goes in as a copy, not as a link. So taking it out, or deleting the folder, never deletes it, and changing it later does not change the folder. Adding the changed document again puts in a second paper.

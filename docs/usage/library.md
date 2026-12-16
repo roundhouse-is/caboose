@@ -18,6 +18,7 @@ This page is about Android, and [On iPhone](#on-iphone) says what is different t
 |---|---|
 | See it | Tap it. On a wide screen it opens beside the list |
 | Go to its chat | **Open chat**, in the menu of a row or under an open picture. The chat opens at that place |
+| Put it in a [folder](folders.md#papers) | **Add to a folder**, in the menu of a row or under an open picture or file, and in the menu of an open document. A copy goes in; the document stays here |
 | Send it to another app | **Share** |
 | Turn a photo | Open it and tap **Turn**. Each tap is a quarter to the right. Photos added before 12 December 2026 may lie on their side, and nothing in them says so |
 | Delete it | **Delete**, in the same places. **Undo** is there for a few seconds |

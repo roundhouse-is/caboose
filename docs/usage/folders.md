@@ -106,6 +106,9 @@ This is in the Android app.
 | As a file | **Add a paper**, then **Photos** or **File** |
 | From another app | Share it with Caboose and tap **Keep in a folder** above the text box |
 | From a bill | **Keep in a folder** on its [card](pay-a-bill.md) |
+| From [Library](library.md#files) | **Add to a folder** in the menu of a document, picture or attached file, or where it is open. Pick a folder, or **New folder**, whose three steps start with it in it |
+
+A document from Library goes in as a copy of its words, a picture as itself, and an attached file as its PDF when your phone keeps one, else as its words. Such a paper says "From your Library, put in on 16 December", and a tap shows its words. **Not this** takes the copy out of the folder; the document stays in Library. The same words or the same file twice are refused: "This paper is in the folder already."
 
 When the same file comes with several mails, as a photo that each reply carries again, it is kept and shown once, with "In 6 mails" and their days. A picture that only belongs to the look of a mail, such as a logo in a signature, is not a paper. A paper that came inside a forwarded mail counts too, and says which mail brought it. A name such as `40417.jpg` says nothing, so such a paper is called by its kind and sender, "Picture from Kestrel Laptops", with the name below. Each paper shows where it is from and of which day, and opens without a connection. Your phone reads the words in it, and your server makes entries from those words, as for a mail. The menu of a paper has:
 
@@ -126,6 +129,7 @@ When backups go to your [Google Drive](backup-and-restore.md#google-drive), or t
 
 - They are in `Caboose folders`, in a folder with the name of yours: the papers, each mail as a PDF, and `Overview.pdf`, which is kept current.
 - They are readable files for your computer, not locked like a backup.
+- A document you added from Library goes there like any other paper, as a PDF of its words, and only for a folder whose switch is on.
 - What you change there does not change your folder in Caboose. A file you delete there does not come back.
 - Without a connection they wait. The page says how many are not there yet.
 - Nothing is deleted there by itself. When you take a paper out, switch it off or delete the folder, Caboose says how many copies are still there and offers to delete them.
@@ -223,7 +227,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | Trip reminders | The evening before a booking is planned ahead like the rest. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder is tomorrow" or "A booking from a folder has changed" |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
 | **Write a mail** | Your server writes the mail that asks for news when you tap it, not before |
-| Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **What it says** shows the words that were read, and a tap opens the paper |
+| Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |
 | **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
 | **Keep track of this** for a chat | The menu beside the chat on the first page |
 | **Keep track of this** for the last answer | **More** below the answer |
