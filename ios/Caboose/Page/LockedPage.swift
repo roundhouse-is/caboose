@@ -90,12 +90,16 @@ final class LockedWeb: NSObject, WKNavigationDelegate {
         web.allowsLinkPreview = false
     }
 
-    func load() async -> PageEnd {
-        await withCheckedContinuation { c in
-            done = c
-            late = Task { [weak self] in try? await Task.sleep(for: .seconds(10)); if !Task.isCancelled { self?.web.stopLoading(); self?.end(.stopped) } }
-            web.load(URLRequest(url: URL(string: PageSource.origin)!))
-        }
+    /// A view shows after `within` that nothing came. Paper has no bound: a busy phone can take longer to draw a long page, and the person waits for it
+    /// or cancels.
+    func load(within: Duration? = .seconds(10)) async -> PageEnd {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { c in
+                done = c
+                if let within { late = Task { [weak self] in try? await Task.sleep(for: within); if !Task.isCancelled { self?.stop() } } }
+                web.load(URLRequest(url: URL(string: PageSource.origin)!))
+            }
+        } onCancel: { Task { @MainActor [weak self] in self?.stop() } }
     }
     /// The view is gone.
     func stop() { web.stopLoading(); end(.stopped) }

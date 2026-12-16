@@ -36,14 +36,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         held = mails.enumerated().map { i, m in Self.parted(m, all[i + 1] ?? []).replacing("\n", with: "\r\n") }
         imap = try NWListener(using: .tcp, on: .any); smtp = try NWListener(using: .tcp, on: .any)
         for (l, greeting) in [(imap, "* OK ready"), (smtp, "220 ready")] {
-            let ready = DispatchSemaphore(value: 0)
-            l.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
             l.newConnectionHandler = { [weak self] c in
                 guard let self else { return c.cancel() }
                 c.start(queue: queue); say(c, greeting); listen(Talk(c, imap: l === imap))
             }
-            l.start(queue: queue)
-            guard ready.wait(timeout: .now() + 5) == .success else { throw CocoaError(.fileReadUnknown) }
+            try l.open(on: queue)
         }
     }
     deinit { imap.cancel(); smtp.cancel() }

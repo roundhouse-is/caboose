@@ -35,7 +35,7 @@ page.alone { name -> dataAddress(name) }        // one file for a browser, which
 | Paper | Always light, 11 point, margins of 15 mm. Headings stay with the text after them, rows and pictures are not cut |
 | A link | A tap is handed to the app, which shows the address. A link to a place in the page moves there |
 | A form | Sent by `post`, nothing happens and the page stays. Sent by `get`, it is an address and is handed on like a link |
-| Time | Nothing to see after 10 seconds: `Stopped` |
+| Time | Nothing to see after 10 seconds: `Stopped`. A PDF waits for the page, as a busy phone can take longer to draw a long one |
 
 Links can carry words out, as in any answer, but only when a person opens them.
 

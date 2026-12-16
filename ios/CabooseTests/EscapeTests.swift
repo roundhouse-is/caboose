@@ -173,11 +173,8 @@ struct EscapeTests {
         var port: UInt16 { listener.port!.rawValue }
         init(_ by: NWParameters = .tcp) throws {
             listener = try NWListener(using: by, on: .any)
-            let ready = DispatchSemaphore(value: 0)
-            listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
             listener.newConnectionHandler = { [weak self] c in self?.lock.withLock { self?.n += 1 }; c.cancel() }
-            listener.start(queue: .global())
-            _ = ready.wait(timeout: .now() + 5)
+            try listener.open(on: .global())
         }
         deinit { listener.cancel() }
     }

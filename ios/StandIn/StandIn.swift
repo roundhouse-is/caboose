@@ -64,11 +64,8 @@ nonisolated final class StandIn: @unchecked Sendable {
     init(_ replies: Reply..., models: String = StandIn.models) throws {
         self.replies = replies; list = models
         listener = try NWListener(using: .tcp, on: .any)
-        let ready = DispatchSemaphore(value: 0)
-        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
         listener.newConnectionHandler = { [weak self] c in guard let self, !lock.withLock({ away }) else { return c.cancel() }; c.start(queue: queue); read(c, Data()) }
-        listener.start(queue: queue)
-        guard ready.wait(timeout: .now() + 5) == .success else { throw CocoaError(.fileReadUnknown) }
+        try listener.open(on: queue)
     }
     deinit { listener.cancel() }
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
@@ -143,5 +140,29 @@ nonisolated final class StandIn: @unchecked Sendable {
                 c.send(content: body, completion: .contentProcessed { _ in }); if i == r.pieces.count - 1 { end() }
             }
         }
+    }
+}
+
+extension NWListener {
+    /// Starts and returns once the port is open, or throws why it is not. A machine that runs all the tests at once can take seconds to open one, so the
+    /// bound is only for a listener that neither opens nor fails.
+    nonisolated func open(on queue: DispatchQueue) throws {
+        final class Fault: @unchecked Sendable {
+            private let lock = NSLock()
+            private var e: NWError?
+            var error: NWError? { get { lock.withLock { e } } set { lock.withLock { e = newValue } } }
+        }
+        let ended = DispatchSemaphore(value: 0), fault = Fault()
+        stateUpdateHandler = {
+            switch $0 {
+            case .ready: ended.signal()
+            case .failed(let e): fault.error = e; ended.signal()
+            case .waiting(let e): fault.error = e
+            default: break
+            }
+        }
+        start(queue: queue)
+        guard ended.wait(timeout: .now() + 60) == .success else { throw fault.error ?? NWError.posix(.ETIMEDOUT) }
+        if let e = fault.error, port == nil { throw e }
     }
 }

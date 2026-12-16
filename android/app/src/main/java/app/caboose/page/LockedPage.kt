@@ -51,7 +51,7 @@ fun LockedPage(source: PageSource, modifier: Modifier = Modifier, state: PageSta
         AndroidView(factory = { ctx ->
             state.end = PageEnd.Loading
             val from = state.at; lateinit var web: WebView
-            web = lockedWeb(ctx, source, look, zoom, { end -> state.end = end; if (end == PageEnd.Shown) web.resume(from, state) }) { link(it) }
+            web = lockedWeb(ctx, source, look, zoom, onEnd = { end -> state.end = end; if (end == PageEnd.Shown) web.resume(from, state) }) { link(it) }
             // Two fingers make anything larger, also what does not follow the text size.
             web.settings.builtInZoomControls = true; web.settings.displayZoomControls = false
             web.setBackgroundColor(look.ground)
@@ -72,7 +72,7 @@ private fun WebView.resume(from: Int, state: PageState) = postVisualStateCallbac
 /** The page as a PDF, on paper of the size [paper], without showing it. */
 suspend fun pagePdf(ctx: Context, source: PageSource, out: File, paper: PrintAttributes.MediaSize) = withContext(Dispatchers.Main) {
     val end = CompletableDeferred<PageEnd>()
-    val w = lockedWeb(ctx, source, PageLook.PAPER, onEnd = { end.complete(it) }) {}
+    val w = lockedWeb(ctx, source, PageLook.PAPER, bounded = false, onEnd = { end.complete(it) }) {}
     try {
         // Without a size the engine lays out nothing.
         w.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)); w.layout(0, 0, 1080, 1920)
@@ -81,10 +81,10 @@ suspend fun pagePdf(ctx: Context, source: PageSource, out: File, paper: PrintAtt
     } finally { withContext(NonCancellable) { w.destroy() } }
 }
 
-/** The bound of the wait for a page to be shown. */
+/** The bound of the wait for a page to be shown. Paper has none: a busy phone can take longer to draw a long page, and the person waits for it or cancels. */
 private const val LOAD_MS = 10_000L
 
-internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, zoom: Int = 100, onEnd: (PageEnd) -> Unit, onLink: (String) -> Unit): WebView {
+internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, zoom: Int = 100, bounded: Boolean = true, onEnd: (PageEnd) -> Unit, onLink: (String) -> Unit): WebView {
     val bytes = source.file(look, zoom)
     val main = Handler(Looper.getMainLooper())
     return WebView(ctx).apply {
@@ -102,7 +102,7 @@ internal fun lockedWeb(ctx: Context, source: PageSource, look: PageLook, zoom: I
             override fun onPageFinished(v: WebView, url: String) { main.removeCallbacks(late); onEnd(PageEnd.Shown) }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { main.removeCallbacks(late); onEnd(PageEnd.Stopped); return true }
         }
-        main.postDelayed(late, LOAD_MS)
+        if (bounded) main.postDelayed(late, LOAD_MS)
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) { main.removeCallbacks(late) }

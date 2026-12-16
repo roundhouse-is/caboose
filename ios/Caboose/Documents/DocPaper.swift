@@ -44,8 +44,9 @@ enum DocPaper {
         let sheet = sheet, web = LockedWeb(page, .paper)
         web.web.frame = CGRect(x: 0, y: 0, width: (sheet.width - 2 * edge) * fine, height: sheet.height * fine)
         web.web.mediaType = "print"; web.web.overrideUserInterfaceStyle = .light
-        guard await web.load() == .shown else { throw CocoaError(.fileWriteUnknown) }
+        let end = await web.load(within: nil)
         try Task.checkCancellation()
+        guard end == .shown else { throw CocoaError(.fileWriteUnknown) }
         return drawing(page.title, sheet, web.web)(nil)
     }
 
