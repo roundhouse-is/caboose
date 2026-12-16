@@ -101,7 +101,7 @@ final class PaperPicturesUITests: ScreenTest {
         server.on("/v1/chat/completions") { Self.reply($0) }
         open()
         openSettings(); tap("Services"); tap("Add mail")
-        app.textFields["Mail address"].tap(); write(Self.me); tap("Continue"); tap("I have one already")
+        write(Self.me, into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
         tap("Done"); seen("Connected")
         app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap()

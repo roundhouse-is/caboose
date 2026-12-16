@@ -12,7 +12,7 @@ final class MailUITests: ScreenTest {
         openSettings()
         tap("Services")
         tap("Add mail")
-        app.textFields["Mail address"].tap(); write("alex@gmail.com")
+        write("alex@gmail.com", into: app.textFields["Mail address"])
         tap("Continue")
         tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("wrongwrongwrongw")
@@ -67,7 +67,7 @@ final class MailUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.add(.call("email_read", #"{"id":"1-i1"}"#), .words("Dana sent the lease."), .call("email_read", #"{"id":"1-i1","attachment":"Lease.pdf"}"#), .words("It ends on 31 March 2027."))
         open(); openSettings(); tap("Services"); tap("Add mail")
-        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
+        write("alex@gmail.com", into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
         seen("Connected")
         app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()

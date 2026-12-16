@@ -6,9 +6,7 @@ final class FirstRunTests: ScreenTest {
         app.launch()
         getStarted()
         tap("Type an address")
-        let address = app.textFields["Server address"]
-        XCTAssert(address.waitForExistence(timeout: patience))
-        address.tap(); write(server.url)
+        write(server.url, into: app.textFields["Server address"])
         app.buttons["Connect"].tap()
         seen("Connected, 5 models")
         app.buttons["Continue"].tap()

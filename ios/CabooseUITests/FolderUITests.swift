@@ -81,7 +81,7 @@ final class FolderUITests: ScreenTest {
     }
     /// The steps of **Add mail** up to the switches.
     private func signIn() {
-        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
+        write("alex@gmail.com", into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
     }
     private func back() { app.buttons["BackButton"].firstMatch.tap() }

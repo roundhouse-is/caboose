@@ -41,7 +41,7 @@ final class TripUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { Self.reply($0, all) }
         open(); openSettings(); tap("Services"); tap("Add mail")
-        app.textFields["Mail address"].tap(); write("alex@gmail.com"); tap("Continue"); tap("I have one already")
+        write("alex@gmail.com", into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
         seen("Connected")
         app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()

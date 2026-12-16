@@ -58,6 +58,18 @@ import XCTest
         tapFirst(box, until: app.keyboards.firstMatch)
         send(text)
     }
+    /// Puts the cursor in `field`. On a GitHub Mac a field that had just come with its page took a tap without the cursor, and 30 s later still
+    /// had none, so it waits until the field can be tapped, and taps again when the cursor did not come.
+    func focus(_ field: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: patience), .completed, "\(field) cannot be tapped", file: file, line: line)
+        twice(field, file, line) { XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: $0) == .completed }
+    }
+    /// Types into `field`.
+    func write(_ text: String, into field: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        focus(field, file, line)
+        write(text, file, line)
+    }
     /// Types where the cursor is. On a slow machine the letters still come in when `typeText` is done, and a button that is tapped then takes
     /// only the first of them.
     func write(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {

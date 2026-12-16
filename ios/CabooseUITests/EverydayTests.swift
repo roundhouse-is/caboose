@@ -318,7 +318,7 @@ final class EverydayTests: ScreenTest {
         XCTAssertFalse(app.buttons["Save and check"].isEnabled, "Kagi needs a key")
         tap("SearXNG")
         let address = app.textFields["Address"]
-        address.tap(); write(server.url + "/nothing")
+        write(server.url + "/nothing", into: address)
         app.buttons["Save and check"].tap()
         seen("Nothing is at this address. Not in use.")
         address.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()

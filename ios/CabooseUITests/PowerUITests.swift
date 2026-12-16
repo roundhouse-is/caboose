@@ -131,7 +131,7 @@ final class PowerUITests: ScreenTest {
         let address = app.textFields["Server address"]
         XCTAssert(address.waitForExistence(timeout: patience))
         shot("address")
-        address.tap(); write(server.url + "/bare")
+        write(server.url + "/bare", into: address)
         app.buttons["Connect"].tap()
         seen("Connected, 1 model")
         shot("address-found")
