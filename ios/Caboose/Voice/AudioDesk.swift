@@ -77,7 +77,7 @@ import Foundation
         let first: Result<(Double, Bool), Error>? = await withTaskCancellationHandler {
             for await r in news { return r }
             return nil
-        } onCancel: { [weak self] in Task { @MainActor in self?.stop(id) } }
+        } onCancel: { Task { @MainActor in self.stop(id) } }
         guard let first else { throw CancellationError() }
         return try first.get()
     }
