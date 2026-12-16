@@ -25,8 +25,8 @@ class KnownServersTest {
             val want = json(d.resolve("expect.json")); val got = parseList(d.resolve("models.json").readText())!!
             assertTrue(d.name, want.s("origin") in setOf("from documentation", "recorded")); assertTrue(d.name, want.s("source").startsWith("https://"))
             assertEquals(d.name, want.s("state"), got.state.name); assertFalse(d.name, got.roundhouse)
-            val rows = want.getValue("models").jsonArray.map { it.jsonObject }.map { o -> listOf(o.s("id"), o.s("kind"), o["photos"]!!.jsonPrimitive.booleanOrNull, o["tools"]!!.jsonPrimitive.booleanOrNull, o["ctx"]!!.jsonPrimitive.int, o["loaded"]!!.jsonPrimitive.booleanOrNull) }
-            assertEquals(d.name, rows.joinToString("\n"), got.models.joinToString("\n") { m -> listOf(m.id, m.modality, m.vision, m.tools, m.ctx, m.loaded).toString() })
+            val rows = want.getValue("models").jsonArray.map { it.jsonObject }.map { o -> listOf(o.s("id"), o.s("kind"), o["photos"]!!.jsonPrimitive.booleanOrNull, o["tools"]!!.jsonPrimitive.booleanOrNull, o["ctx"]!!.jsonPrimitive.int, o["loaded"]!!.jsonPrimitive.booleanOrNull, o["strict"]?.jsonPrimitive?.booleanOrNull) }
+            assertEquals(d.name, rows.joinToString("\n"), got.models.joinToString("\n") { m -> listOf(m.id, m.modality, m.vision, m.tools, m.ctx, m.loaded, m.strict).toString() })
         }
     }
 

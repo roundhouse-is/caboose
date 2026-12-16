@@ -1,7 +1,7 @@
 {"source": "https://openrouter.ai/api/v1/models?output_modalities=all", "origin": "recorded", "read": "2026-12-12", "note": "Trimmed. The list without output_modalities=all holds only the rows that write text.", "state": "Full", "models": [
-  {"id": "openai/gpt-6.3-astra", "kind": "text", "photos": true, "tools": true, "ctx": 1050000, "loaded": null},
-  {"id": "ricursiveai/ripple-65b-preview", "kind": "text", "photos": false, "tools": false, "ctx": 131072, "loaded": null},
-  {"id": "openai/gpt-6.3-astra:batch", "kind": "other", "photos": true, "tools": true, "ctx": 1050000, "loaded": null},
+  {"id": "openai/gpt-6.3-astra", "kind": "text", "photos": true, "tools": true, "ctx": 1050000, "loaded": null, "strict": true},
+  {"id": "ricursiveai/ripple-65b-preview", "kind": "text", "photos": false, "tools": false, "ctx": 131072, "loaded": null, "strict": true},
+  {"id": "openai/gpt-6.3-astra:batch", "kind": "other", "photos": true, "tools": true, "ctx": 1050000, "loaded": null, "strict": true},
   {"id": "google/gemini-nano-banana-3", "kind": "text", "photos": true, "tools": true, "ctx": 131072, "loaded": null},
   {"id": "recraft/recraft-v2", "kind": "image_generation", "photos": false, "tools": null, "ctx": 65536, "loaded": null},
   {"id": "qwen/qwen-audio-3.1-tts-next", "kind": "speech", "photos": false, "tools": null, "ctx": 0, "loaded": null},

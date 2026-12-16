@@ -77,7 +77,7 @@ object TextCalls {
     private fun one(s: String): List<WrittenCall>? = runCatching { Json.parseToJsonElement(s) }.getOrNull()?.let { call(it) }?.let { listOf(it) }
 
     /** `{"name": ..., "arguments": ...}`, also inside `{"function": ...}`, with arguments as an object or as a string of one. */
-    private fun call(e: JsonElement): WrittenCall? {
+    internal fun call(e: JsonElement): WrittenCall? {
         val o = (e as? JsonObject)?.let { it["function"] as? JsonObject ?: it } ?: return null
         val name = (o["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { Regex(NAME).matches(it) } ?: return null
         val a = o["arguments"] ?: o["parameters"] ?: o["args"] ?: JsonObject(emptyMap())

@@ -31,13 +31,32 @@ object LearnedRule {
 /** What this phone has learned about a gateway's models from real requests. Survives restarts, expires on its own. */
 object Learned {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("learned", Context.MODE_PRIVATE)
-    private fun k(url: String, model: String) = "tools:${url.trimEnd('/')}:$model"
+    private fun k(url: String, model: String, what: String = "tools") = "$what:${url.trimEnd('/')}:$model"
 
     fun tools(ctx: Context, url: String, model: String): Tri =
         LearnedRule.read(sp(ctx).getString(k(url, model), null), System.currentTimeMillis())
 
     fun record(ctx: Context, url: String, model: String, yes: Boolean) {
         sp(ctx).edit().putString(k(url, model), LearnedRule.write(yes, System.currentTimeMillis())).apply()
+    }
+
+    /** Whether the server took tools in strict mode for this model, see [StrictTools]. */
+    fun strict(ctx: Context, url: String, model: String): Tri =
+        LearnedRule.read(sp(ctx).getString(k(url, model, "strict"), null), System.currentTimeMillis())
+
+    fun recordStrict(ctx: Context, url: String, model: String, yes: Boolean) {
+        sp(ctx).edit().putString(k(url, model, "strict"), LearnedRule.write(yes, System.currentTimeMillis())).apply()
+    }
+
+    /** Turns in which a model without tools wrote a call that could not be run, see [ToolProtocol]. Kept for as long as a no. */
+    fun protocolFails(ctx: Context, url: String, model: String): Int =
+        ToolProtocol.fails(sp(ctx).getString(k(url, model, "protocol"), null), System.currentTimeMillis())
+
+    fun recordProtocol(ctx: Context, url: String, model: String, worked: Boolean) {
+        val e = sp(ctx).edit()
+        if (worked) e.remove(k(url, model, "protocol"))
+        else e.putString(k(url, model, "protocol"), ToolProtocol.failed(protocolFails(ctx, url, model), System.currentTimeMillis()))
+        e.apply()
     }
 }
 
@@ -51,6 +70,9 @@ object Router {
     internal val noTools = setOf("embed", "extract", "vision", "ocr", "savant")
 
     fun tools(ctx: Context, s: Settings, id: String): Tri = toolSupport(Learned.tools(ctx, s.url, id), id, Catalog.lists.value[s.of(ModelJob.Chat).id]?.models.orEmpty())
+
+    /** No tools at all: none through the interface, and the model failed to write calls in words, see [ToolProtocol]. */
+    fun toolsOff(ctx: Context, s: Settings, id: String): Boolean = tools(ctx, s, id) == Tri.No && Learned.protocolFails(ctx, s.url, id) >= ToolProtocol.GIVE_UP
 
     /** A learned answer wins; then what the model list says; then the pool-alias allowlists. */
     fun toolSupport(learned: Tri, id: String, models: List<RhModel> = Catalog.models): Tri {

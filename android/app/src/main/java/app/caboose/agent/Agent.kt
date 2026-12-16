@@ -126,13 +126,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (!warm && conv != null && (action == Action.Main || action == Action.Live)) Router.follow(conv, s.chatModel).let { if (it != conv) { conv = it; dao.upsert(it) } }
         val useModel = pick.model
         val toolsState = if (useTools) Router.tools(ctx, s, useModel) else Tri.No
+        // A model that takes no tools through the interface gets them in words, see ToolProtocol, until that failed too.
+        var protocol = useTools && toolsState == Tri.No && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
         HomeStart.before(s.of(ModelJob.Chat), rh, useModel, waits = !warm) { emit(AgentEvent.Working(it)) }
         val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
         val home = HomeStart.program(s.of(ModelJob.Chat), useModel) != null
         val prof = list?.models?.firstOrNull { it.id == useModel }
         // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
         val ctxWindow = ContextWindow.of(ctx, s.url, useModel, prof)
-        val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown, ReadSpeed.of(ctx, s.url, useModel))
+        val budget = Budget.forCtx(ctxWindow, toolsUnknown = toolsState == Tri.Unknown || protocol, ReadSpeed.of(ctx, s.url, useModel))
         // A second opinion must leave the chat as it was: its own session and skill ledger, and no compaction.
         val oneOff = action == Action.Second
         // Files went out for the window of the usual model. Another one may have a smaller window, and its turn is not compacted.
@@ -151,9 +153,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val made = docs.found()
         val offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
-        val usable = if (toolsState == Tri.No) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
+        val usable = if (toolsState == Tri.No && !protocol) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
         val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual))
         val kit = ToolKit(usable, budget, sensed.extra) { registry.spec(it, budget.tier) }
+        val strictKnown = Learned.strict(ctx, s.url, useModel)
+        val strict = StrictWire(StrictTools.on(strictKnown, prof), strictKnown) { Learned.recordStrict(ctx, s.url, useModel, it) }
+        // The words list the tools a chat starts with, without what this turn sensed, so that the head of the prompt is the same in every turn.
+        val listed by lazy { ToolKit(usable, budget, emptySet()) { registry.spec(it, budget.tier) } }
+        fun words() = if (!protocol || usable.isEmpty()) "" else "\n\n" + ToolProtocol.frozen("$session|$useModel") { ToolProtocol.prompt(listed.spec) }
+        fun wordsMore() = if (!protocol || usable.isEmpty()) "" else ToolProtocol.more(registry.spec(kit.defs.filter { d -> listed.defs.none { it.name == d.name } }, budget.tier))
 
         val skillBudget = SkillBudget.forCtx(budget.ctx)
         val skillRepo = if (kit.defs.any { it.name == SkillTool.NAME }) SkillRuntime.repo(ctx) else null
@@ -163,25 +171,25 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val skillBlock: suspend () -> String = { SkillStart.join(skillRepo?.let { r -> SkillText.block(SkillText.select(r.pool().filter { it.name != starting?.name }, userTexts.firstOrNull().orEmpty(), skillBudget)) }.orEmpty(), starting) }
         // The words of a chat are fixed, and written down, by its first turn. That is not for a warm-up to do.
         if (warm && conv?.sys?.isBlank() == true) return
-        var sys = engine.system(conversationId, budget, skillBlock)
+        var sys = engine.system(conversationId, budget, skillBlock) + words()
         // Everything since the last summary, as it was. Nothing slides; the chat is compacted once, late.
         fun window(c: Conversation?) = liveWindow(history, c?.summaryUpTo)
         var live = window(conv)
         val log = Front.log(db.turns(), conversationId, history, budget, keeps = !oneOff, warm).also(begun)
         var cut = log.load(conv?.summaryUpTo ?: 0)
         // A request without tools, or a server that refused the calls of earlier turns, gets the words only.
-        var plain = usable.isEmpty() || PlainHistory.of(s.url, useModel)
+        var plain = usable.isEmpty() || protocol || PlainHistory.of(s.url, useModel)
         var plainFor = 0
-        fun est() = estTokens(sys) + log.size + (if (usable.isEmpty()) 0 else estTokens(kit.spec.toString())) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
+        fun est() = estTokens(sys) + log.size + (if (usable.isEmpty() || protocol) 0 else estTokens(kit.spec.toString())) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
         // The half of the request that is certain before its message is written.
         fun front(photos: Boolean) = Front(sys, live, photos, log, !plain)
         if (warm) {
             // A chat that is about to be cut or summed up starts with other words, and a skill brings words of its own.
-            if (starting == null && !compactFirst(budget, est(), ctxSeen[conversationId])) ReadSpeed.timed(ctx, s.url, useModel) { clock -> WarmUp.read(rh, useModel, front(Router.vision(useModel, list) != Tri.No).messages(), if (usable.isEmpty()) null else kit.next(), session, clock) }
+            if (starting == null && !compactFirst(budget, est(), ctxSeen[conversationId])) ReadSpeed.timed(ctx, s.url, useModel) { clock -> WarmUp.read(rh, useModel, front(Router.vision(useModel, list) != Tri.No).messages(), if (usable.isEmpty() || protocol) null else strict.block(kit.next()), session, clock) }
             return
         }
         // Re-reads the summary after a compaction, so the prompt and the skill ledger follow it.
-        suspend fun reload() { conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock); live = window(conv); cut = log.load(conv?.summaryUpTo ?: 0) || cut }
+        suspend fun reload() { conv = dao.conversation(conversationId); sys = engine.system(conversationId, budget, skillBlock) + words(); live = window(conv); cut = log.load(conv?.summaryUpTo ?: 0) || cut }
         val skillSes = SkillSessions.of(ledger)
         fun syncSkills() = SkillSessions.sync(ledger, conv?.summaryUpTo ?: 0, live.filter { it.role == "assistant" }.flatMap { m ->
             m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() }.let { all ->
@@ -210,7 +218,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + found.tail).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size
@@ -225,7 +233,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val cards = UiShow.Turn()
         val net = CardNet(capsNow.tools && (action == Action.Main || inChat || oneOff), userTexts.lastOrNull().orEmpty(), cards)
         var served: String? = null
-        var sendTools = if (usable.isEmpty()) null else kit.next()
+        var sendTools = if (usable.isEmpty()) null else kit.next().takeIf { !protocol }
+        fun tooled() = sendTools != null || protocol
+        val protocolFails = if (protocol) Learned.protocolFails(ctx, s.url, useModel) else 0
         // Tools a loaded skill names that matter (not read-only), and those that have run to a result in this turn.
         val skillNamed = LinkedHashSet<String>()
         val skillOk = HashSet<String>()
@@ -341,7 +351,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // A model that cannot take tools: retry the turn once without them.
             if (e.code == 400 && sendTools != null && nothing) {
                 toolsDropped = true; sendTools = null
+                // From the first round on, it gets the tools in words.
+                val inWords = msgs.size == baseSize && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
+                if (inWords) { protocol = true; plain = true; cut = true; sys = engine.system(conversationId, budget, skillBlock) + words(); syncSkills() }
                 if (files.isNotEmpty() && found.steps.isEmpty() && msgs.size == baseSize) { found = look(false); steps += found.steps; emit(AgentEvent.Steps(steps.toList())); rebase() }
+                else if (inWords) rebase()
                 return true
             }
             return false
@@ -350,9 +364,38 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var text = StringBuilder()
             val thought = StringBuilder()
             var calls: List<ToolCall> = emptyList()
+            // What the model wrote when its calls came in words.
+            var wrote: String? = null
             said.round(); docs.round()
+            /** A call written as text is never the answer: it is run where it names a tool the turn has, else the model is told once. True when it was told. */
+            suspend fun written(): Boolean {
+                if (calls.isNotEmpty() || text.isBlank()) return false
+                val raw = text.toString()
+                // In words, a block that cannot be read is a failure too.
+                val w = if (protocol) ToolProtocol.calls(raw) else TextCalls.parse(raw)
+                if (w != null && (w.isEmpty() || w.any { it.name == UiShow.NAME })) return false
+                emit(AgentEvent.Unsay(said.unsay()))
+                val pool = if (tooled()) usable else emptyList()
+                val meant = w.orEmpty().map { c -> TextCalls.resolve(c, pool) { q, st -> TextCalls.ask(usual, Decide.model(usual), q, st) } }
+                if (w != null && pool.isNotEmpty() && meant.none { it == null }) {
+                    text = StringBuilder()
+                    calls = w.mapIndexed { i, c -> ToolCall("call_text_${round}_$i", meant[i]!!.name, c.args.toString()) }
+                    if (protocol) wrote = raw
+                    return false
+                }
+                if (protocol) Learned.recordProtocol(ctx, s.url, useModel, false)
+                if (!textNudged) {
+                    textNudged = true
+                    msgs += buildJsonObject { put("role", "assistant"); put("content", raw) }
+                    msgs += buildJsonObject { put("role", "user"); put("content", if (protocol) ToolProtocol.NUDGE else TextCalls.nudge(sendTools != null)) }
+                    maxRounds = maxOf(maxRounds, round + 1)
+                    return true
+                }
+                text = StringBuilder(TextCalls.SHOWN); say(TextCalls.SHOWN)
+                return false
+            }
             try {
-                Quiet.watched(emit) { HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> rh.chat(useModel, JsonArray(msgs), sendTools, session, pick.intent, budget.maxOut) { ev ->
+                Quiet.watched(emit) { HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> strict.send(sendTools, { ev ->
                     heard(); clock(ev)
                     // Only now: until the server answers, this turn may go back to the queue and start again.
                     starting?.let { s -> starting = null; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
@@ -365,7 +408,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
-                } } } }
+                }) { t, on -> rh.chat(useModel, JsonArray(msgs), t, session, pick.intent, budget.maxOut, onEvent = on) } } } }
                 registry.sent(conversationId)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
                 // Known only now: the 400 was about the tools, since the same turn without them went through.
@@ -376,33 +419,20 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!retry(e, nothing = text.isEmpty())) throw e
                 round--; continue
             }
+            // A call in words comes before the call the app would make in its place.
+            if (protocol && written()) continue
             if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
             first.release()?.let { w ->
-                if (calls.isNotEmpty() || sendTools == null) say(text.toString())
+                if (calls.isNotEmpty() || !tooled()) say(text.toString())
                 else {
                     // Some servers ignore a tool choice in the request, so the app makes the call the model left out.
                     text = StringBuilder()
                     calls = listOf(FirstTool.call(w, if (elsewhere) usual else s, userTexts, session))
                 }
             }
-            if (calls.isEmpty() && text.isNotBlank()) TextCalls.parse(text.toString()).takeIf { w -> w.isNotEmpty() && w.none { it.name == UiShow.NAME } }?.let { written ->
-                // A call written as text is never the answer: it is run where it names a tool the turn has, else the model is told once.
-                emit(AgentEvent.Unsay(said.unsay()))
-                val pool = if (sendTools == null) emptyList() else usable
-                val meant = written.map { w -> TextCalls.resolve(w, pool) { q, st -> TextCalls.ask(usual, Decide.model(usual), q, st) } }
-                if (pool.isNotEmpty() && meant.none { it == null }) {
-                    text = StringBuilder()
-                    calls = written.mapIndexed { i, w -> ToolCall("call_text_${round}_$i", meant[i]!!.name, w.args.toString()) }
-                } else if (!textNudged) {
-                    textNudged = true
-                    msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
-                    msgs += buildJsonObject { put("role", "user"); put("content", TextCalls.nudge(sendTools != null)) }
-                    maxRounds = maxOf(maxRounds, round + 1)
-                    continue
-                } else { text = StringBuilder(TextCalls.SHOWN); say(TextCalls.SHOWN) }
-            }
+            if (!protocol && written()) continue
             if (calls.isEmpty()) {
-                if (sendTools != null && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
+                if (tooled() && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
                 if (!said.any && steps.isEmpty()) throw RhException(Fault.empty(finish))
                 // A card or a picture answers on its own. Other steps with no words after them still need some.
                 answered = text.isNotBlank() || steps.none { it.name !in Builtins.shown }
@@ -410,9 +440,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 break
             }
             if (sendTools != null) Learned.record(ctx, s.url, useModel, true)
+            if (wrote != null && protocolFails > 0) Learned.recordProtocol(ctx, s.url, useModel, true)
 
             val raw = calls; calls = calls.map(DocWrite::sent)
-            msgs += callMessage(text.toString(), calls, thought.toString())
+            msgs += if (protocol) ToolProtocol.callsMessage(wrote, calls, thought.toString()) else callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
@@ -423,7 +454,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (more) {
                     // Answered here too: what it adds is in the block of the next round. One such round per turn is on the house.
                     if (kit.answers == 0) maxRounds++
-                    result = kit.answer(c.name, c.args)
+                    val had = kit.defs.map { it.name }.toSet()
+                    result = kit.answer(c.name, c.args).let { r -> if (protocol) r + ToolProtocol.more(registry.spec(kit.defs.filter { it.name !in had }, budget.tier)) else r }
                     if (kit.added.isNotEmpty() && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.added)
                     step = step.copy(status = "done", result = result.take(400))
                 } else if (def == null || !registry.enabled(def) || registry.perm(def) == "off") {
@@ -460,14 +492,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         }
                     }
                 }
-                msgs += resultMessage(c.id, shown)
+                if (!protocol) msgs += resultMessage(c.id, shown)
                 results += shown; log.round(text.toString(), calls, results, thought.toString())?.let { emit(AgentEvent.Kept(it)) }
             }
-            if (sendTools != null) sendTools = kit.next()
+            if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results)
+            if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
         if (!answered) {
             said.round()
-            Closing.run(rh, useModel, msgs, sendTools, session, pick.intent, budget.maxOut, steps) { ev ->
+            Closing.run(rh, useModel, msgs, strict.block(sendTools), session, pick.intent, budget.maxOut, steps) { ev ->
                 if (ev is ChatEvent.Delta) say(ev.text) else if (ev is ChatEvent.Unsaid) emit(AgentEvent.Unsay(said.unsay())) else if (ev is ChatEvent.Done) { served = ev.model ?: served; finish = ev.finish }
             }
         }

@@ -14,7 +14,6 @@ import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
-import app.caboose.agent.Tri
 import app.caboose.agent.ToolNames
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
@@ -218,7 +217,7 @@ fun MailWarning() = Row(verticalAlignment = Alignment.Top, horizontalArrangement
     Text(StepText.WARNS, style = T.small.copy(fontSize = 13.sp), color = C.text)
 }
 
-/** Above the text box when the chat model is known to take no tools. */
+/** Above the text box when the chat model takes no tools, also not in words. */
 const val NO_TOOLS = "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings."
 
 /** Under the line of a turn whose server has gone silent. Stop stays where it is, and this asks once more. */
@@ -769,9 +768,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             Rule(color = C.line)
-            // Only a fact counts: the list says so, or a request was refused for its tools.
+            // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
             val lists by Catalog.lists.collectAsStateWithLifecycle()
-            val noTools = remember(s, lists, busy) { Router.tools(ctx, s, s.chatModel) == Tri.No }
+            val noTools = remember(s, lists, busy) { Router.toolsOff(ctx, s, s.chatModel) }
             OptionSlot(noTools) { Text(NO_TOOLS, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp)) }
             val audioLong = mode == "Audio" && input.length > AudioStore.MAX_CHARS
             val needsServer = mode in SendQueue.needsGateway && away(SendQueue.job(mode))

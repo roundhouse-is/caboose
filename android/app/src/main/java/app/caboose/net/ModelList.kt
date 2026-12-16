@@ -15,6 +15,8 @@ data class RhModel(
     val tools: Boolean? = null,
     /** Whether it can read images, null when the list does not say. */
     val vision: Boolean? = null,
+    /** Whether the server holds its answers to a schema, so tools may go in strict mode. Null when the list does not say. */
+    val strict: Boolean? = null,
     /** An image model that only changes a picture it is given and cannot draw from words, null when nothing says so. */
     val needsPicture: Boolean? = null,
     val local: Boolean? = null,
@@ -118,6 +120,9 @@ private class ModelRow(private val o: JsonObject) {
         else -> null
     }
 
+    /** Roundhouse states it in its caps, OpenRouter among the parameters. */
+    private val strict: Boolean? get() = rhx?.obj("caps")?.bool("structured_output") ?: true.takeIf { params?.contains("structured_outputs") == true }
+
     private val vision: Boolean? get() = when {
         reads != null -> "image" in reads
         // It names what each model reads, so one without has none.
@@ -148,7 +153,7 @@ private class ModelRow(private val o: JsonObject) {
             modality = o.text("modality") ?: if (decision) DECIDE else kind ?: named(id) ?: CHAT,
             name = o.text("name") ?: o.text("display_name") ?: id,
             alias = o.text("owned_by") == "roundhouse-alias",
-            ctx = ctx, tools = tools, vision = vision, loaded = loaded, decision = decision,
+            ctx = ctx, tools = tools, vision = vision, strict = strict, loaded = loaded, decision = decision,
             pool = rhx?.obj("target")?.text("kind") == "pool",
             local = rhx?.text("runs")?.let { it == "local" } ?: false.takeIf { "remote_host" in o },
             reasoning = o["reasoning"] != null,

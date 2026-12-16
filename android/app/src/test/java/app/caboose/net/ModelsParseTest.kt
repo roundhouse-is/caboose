@@ -25,6 +25,14 @@ class ModelsParseTest {
         // What the gateway states about a model wins over its parameters.
         assertEquals(false, parseModels(row.replace("\"vision\":true", "\"tools\":false,\"vision\":true").let { """{"data":[$it]}""" }).single().tools)
     }
+    @Test fun strictModeOnlyWhereTheListStatesIt() {
+        val local = """{"id":"qwen","owned_by":"roundhouse","roundhouse":{"runs":"local","caps":{"tools":true,"structured_output":true}}}"""
+        val cloud = """{"id":"deepseek","owned_by":"roundhouse-alias","supported_parameters":["max_tokens","seed"],"roundhouse":{"runs":"cloud","caps":{"vision":true}}}"""
+        val openRouter = """{"id":"a/b","supported_parameters":["tools","structured_outputs"]}"""
+        val plain = """{"id":"c/d","supported_parameters":["tools","response_format"]}"""
+        val said = parseModels("""{"data":[$local,$cloud,$openRouter,$plain,${local.replace("qwen", "small").replace("\"structured_output\":true", "\"structured_output\":false")}]}""").associate { it.id to it.strict }
+        assertEquals(mapOf("qwen" to true, "deepseek" to null, "a/b" to true, "c/d" to null, "small" to false), said)
+    }
     @Test fun reasoningAndLocality() {
         assertTrue(m.getValue("local-think").reasoning); assertEquals(true, m.getValue("local-think").local)
         assertEquals(false, m.getValue("cloud-see").local); assertFalse(m.getValue("cloud-see").reasoning)
