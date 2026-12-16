@@ -105,6 +105,10 @@ class RtTalk(private val c: RtConfig) {
             }
             "session.created" -> if (!updateSent) { updateSent = true; out += RtOut.Send(RtWire.sessionUpdate(c)) }
             "session.updated" -> if (updateSent && !ready) {
+                // A session that states no turn detection never hears the end of speech, and Live sends no commit: it would stay quiet.
+                if (e.obj("session")?.obj("audio")?.obj("input")?.get("turn_detection") is JsonNull) {
+                    failed = true; out += RtOut.Failed(TURNS_OFF, "The session hears no turns"); return
+                }
                 ready = true
                 c.history.forEach { (role, text) -> out += RtOut.Send(RtWire.item(role, text)) }
                 out += RtOut.Ready; out += RtOut.NeedTail
@@ -186,6 +190,8 @@ class RtTalk(private val c: RtConfig) {
     companion object {
         /** The person's words when the server wrote none down. */
         const val SPOKEN = "[Spoken]"
+        /** The refusal of a session that turned the server's turn detection off. */
+        const val TURNS_OFF = "turn_detection_off"
     }
 }
 

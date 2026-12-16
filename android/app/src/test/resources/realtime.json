@@ -306,6 +306,85 @@
    "turns": []
   },
   {
+   "name": "a session that turns off the server's hearing of turns is a refusal",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "output_modalities": [
+        "audio"
+       ],
+       "audio": {
+        "input": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         },
+         "turn_detection": null
+        },
+        "output": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    }
+   ],
+   "effects": [
+    "failed turn_detection_off"
+   ],
+   "turns": []
+  },
+  {
    "name": "a turn is heard, answered, played and saved",
    "config": {
     "instructions": "You are Caboose.",

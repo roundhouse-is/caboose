@@ -98,7 +98,7 @@ A realtime model that takes no tools, or one whose window has no room for the ch
 
 | Case | What Live does |
 |---|---|
-| The upgrade is refused, an `error` comes before `session.updated`, or nothing comes within the bound | The loop, with "The live voice did not start, so Live uses the usual voice." The refusal is kept, see above |
+| The upgrade is refused, an `error` comes before `session.updated`, `session.updated` states `turn_detection` null, or nothing comes within the bound | The loop, with "The live voice did not start, so Live uses the usual voice." The refusal is kept, see above |
 | The socket goes after it opened | One new session with the saved history. If that fails too, the loop with "Switched to the usual voice." |
 | Look is turned on and the list does not state image input for the model | The loop, with "Switched to the usual voice, which can see." |
 | The loop cannot run either | The reason, and **Try again** |

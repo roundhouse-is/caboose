@@ -155,6 +155,8 @@ nonisolated struct RealtimeTalk {
             return [.send(update)]
         case "session.updated":
             guard updating, !ready else { return [] }
+            // A session that states no turn detection never hears the end of speech, and Live sends no commit: it would stay quiet.
+            if e["session"]?["audio"]?["input"]?["turn_detection"] == .null { return [.failed("turn_detection_off")] }
             ready = true
             return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready, .tail]
         case "input_audio_buffer.speech_started":
